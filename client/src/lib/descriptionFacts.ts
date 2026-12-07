@@ -1,9 +1,11 @@
 /**
  * Answers the site's own description already states (owner, 2026-12-02: "remove friction"; "Don't make things up").
  *
- * The job's brief, in the same one model call (`server/agents/tasks/job-brief.ts`), names for each of five facts the exact
+ * The job's brief, in the same one model call (`server/agents/tasks/job-brief.ts`), names for each of nine facts the exact
  * words of the description that state it: the heaviest item, the size, how often, the hours (what deployment-offer
- * matching reads, `pilotOfferFit.ts`) and where the load is picked up. The model never gives a value. Plain code here
+ * matching reads, `pilotOfferFit.ts`), where the load is picked up, and the four business questions (owner, 2026-12-07:
+ * when the site wants the job, whether it is approved, the site's part in the decision, how many people do the job). The
+ * model never gives a value. Plain code here
  * keeps a fact only when its words are in the description word for word (case and spacing aside, never part of a word
  * or a number) and the value parses from those words alone:
  *
@@ -17,7 +19,17 @@
  *   is, which the description does not say, so it is not kept and the question is still asked;
  * - hours: one shift, two shifts, three shifts or around the clock ("24/7"), or 8, 16 or 24 hours a day;
  * - pickup: a conveyor, or a cart or mobile robot, that the load is taken from ("from the end of conveyor 3"), never one
- *   it is put on.
+ *   it is put on;
+ * - timing: as soon as possible, within three months, this year, or just looking, in a few plain phrases; anything else
+ *   is not read;
+ * - funding: approved, planned, or not yet; a negation flips it ("not approved yet" is never "approved") and a condition
+ *   ("if approved", "once approved") or two different answers blocks it;
+ * - decider: "I decide", "I recommend" (or a manager decides), or gathering options; anything hedged is not read;
+ * - people: a count of people, workers, staff, operators or employees who do the job, in the people bands. Never a count
+ *   of something else (cartons, robots, shifts), a bound, a rate or people who are only nearby.
+ *
+ * The four business facts are stored only as the site's answer on `job_facts`: never written into the brief's rows, title
+ * or summary, and never sent to the Pipeline.
  *
  * Anything else, a fact named twice, or words that do not say the value plainly, and the fact is simply not read: the
  * site is asked it, as before. A value kept is stored as the site's answer with its words (`fromDescription` on
@@ -30,11 +42,12 @@ import {
 } from "./jobFacts";
 
 /** The facts the brief may read from the description, by the names its answer uses. */
-export const DESCRIPTION_FACTS = ["weight", "size", "rate", "hours", "pickup"] as const;
+export const DESCRIPTION_FACTS = ["weight", "size", "rate", "hours", "pickup", "timing", "funding", "decider", "people"] as const;
 export type DescriptionFact = (typeof DESCRIPTION_FACTS)[number];
 /** The catalog question each fact is stored as the answer to. */
 export const DESCRIPTION_FACT_KEY: Readonly<Record<DescriptionFact, DescriptionReadKey>> = {
   weight: "maxLoadedWeightKg", size: "size", rate: "perHour", hours: "hours", pickup: "pickupHandoff",
+  timing: "timing", funding: "funding", decider: "deciderRole", people: "peopleOnJob",
 };
 
 /** One fact read from the description: the catalog question, the code stored as its answer, and the words it was read from. */
@@ -267,8 +280,105 @@ export function pickupFromWords(words: string): string | null {
   return found.size === 1 ? [...found][0] : null;
 }
 
+/* ------------------------------------------------------------------------------------- the four business questions */
+
+/** Words that make a fact a maybe, not a statement ("if approved", "might start this year"). */
+const HEDGED = /\b(?:if|unless|whether|maybe|perhaps|might|could|depends?|depending|hopefully|ideally)\b/i;
+
+/** The one code every matching phrase gives; null when none matches or two phrases give different codes. */
+function onlyCode(words: string, phrases: ReadonlyArray<[RegExp, string]>): string | null {
+  const found = new Set(phrases.filter(([pattern]) => pattern.test(words)).map(([, code]) => code));
+  return found.size === 1 ? [...found][0] : null;
+}
+
+const NOT_AFTER = String.raw`(?![\p{L}\p{N}'’])`;
+
+const TIMING: ReadonlyArray<[RegExp, string]> = [
+  [new RegExp(String.raw`\b(?:as soon as possible|asap|right away|immediately)${NOT_AFTER}(?!\s+(?:after|following|before|when|upon))`, "iu"), "asap"],
+  [new RegExp(String.raw`\b(?:within (?:three|3) months|in the next month or two|next month)${NOT_AFTER}`, "iu"), "3_months"],
+  [new RegExp(String.raw`\b(?:this year|by the end of the year)${NOT_AFTER}`, "iu"), "this_year"],
+  [new RegExp(String.raw`\b(?:just looking|just exploring|researching options)${NOT_AFTER}`, "iu"), "just_looking"],
+];
+
+/** When the site wants the job, from a few plain phrases; null for anything else, a negation, a maybe or two answers. */
+export function timingFromWords(words: string): string | null {
+  if (NEGATED.test(words) || HEDGED.test(words)) return null;
+  return onlyCode(words, TIMING);
+}
+
+/** "not approved (yet)", "no budget (yet)", "not yet approved" and the like: the answer is "not yet", flipped by the negation. */
+const NOT_YET = /\b(?:not (?:yet )?(?:approved|budgeted|funded)(?: yet)?|no budget(?: yet)?|no funding(?: yet)?)(?![\p{L}\p{N}])/giu;
+const FUNDING: ReadonlyArray<[RegExp, string]> = [
+  [/\b(?:approved|budgeted|funded)(?![\p{L}\p{N}])/iu, "approved"],
+  [/\b(?:planned|planning to budget|in next year['’]s budget)(?![\p{L}\p{N}'’])/iu, "planned"],
+];
+/** A condition or a part: "once approved", "partly funded" say nothing plain. */
+const FUNDING_BLOCKED = /\b(?:once|when|until|after|before|pending|awaiting|waiting|needs?|needed|subject|partly|partially|half|almost|nearly)\b/i;
+
+/** Whether the job is approved to go ahead: approved, planned, or not yet; null when the words do not say it plainly. */
+export function fundingFromWords(words: string): string | null {
+  if (HEDGED.test(words) || FUNDING_BLOCKED.test(words)) return null;
+  const negated = NOT_YET.test(words);
+  NOT_YET.lastIndex = 0;
+  // What is left once the "not yet" phrases are taken out: any negation still there blocks, so "not planned" is never read.
+  const rest = words.replace(NOT_YET, " ");
+  if (negated) return NEGATED.test(rest) || FUNDING.some(([pattern]) => pattern.test(rest)) ? null : "not_yet";
+  if (NEGATED.test(rest)) return null;
+  return onlyCode(rest, FUNDING);
+}
+
+const DECIDER: ReadonlyArray<[RegExp, string]> = [
+  [new RegExp(String.raw`\b(?:i decide|i (?:make|take) the (?:final )?decision|my (?:final )?decision|i(?:'|’)?m the decision[- ]?maker)${NOT_AFTER}`, "iu"), "decide"],
+  [new RegExp(String.raw`\b(?:i recommend|i(?:'|’)ll recommend|i will recommend|my (?:manager|boss|director|supervisor) decides)${NOT_AFTER}`, "iu"), "recommend"],
+  [new RegExp(String.raw`\b(?:gathering options|looking at options)${NOT_AFTER}`, "iu"), "gathering"],
+];
+
+/** The site's part in the decision: decide, recommend or gathering options; null for anything else or a maybe. */
+export function deciderFromWords(words: string): string | null {
+  if (NEGATED.test(words) || HEDGED.test(words)) return null;
+  return onlyCode(words, DECIDER);
+}
+
+const COUNT_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
+const COUNT = String.raw`\d{1,4}|${Object.keys(COUNT_WORDS).join("|")}`;
+/** The people who do the job: only these nouns, with at most one plain word before ("3 trained operators"). */
+const PEOPLE_ADJECTIVE = String.raw`(?:(?:full[- ]time|part[- ]time|trained|skilled|dedicated|temp(?:orary)?|human|manual|regular)\s+)?`;
+const PEOPLE = new RegExp(String.raw`(?<![\p{L}\p{N}.,/-])(?:(?:a|an)\s+(?:single\s+)?${PEOPLE_ADJECTIVE}(?:person|worker|operator|employee)`
+  + String.raw`|(${COUNT})(?:\s*(?:-|–|to|or)\s*(${COUNT}))?\s+${PEOPLE_ADJECTIVE}(?:people|persons?|workers?|staff|operators?|employees?))`
+  + String.raw`(?![\p{L}\p{N}])(?=(?<tail>[^.;]*))`, "giu");
+/** After the count: people near the work, passing by, or counted per time are not the people doing the job. */
+const NOT_ON_THE_JOB = /\b(?:near|nearby|around|pass(?:es|ing)?|walk(?:s|ing)?|visit\w*|customers?|visitors?|shoppers?|guests?|per (?:hour|minute)|an? (?:hour|minute)|each (?:hour|minute))\b/i;
+const PEOPLE_BAND = (count: number) => count === 1 ? "1" : count <= 3 ? "2_3" : count <= 10 ? "4_10" : "over_10";
+
+/** How many people do the job, in the people bands; null when the words do not count the people who do it plainly. */
+export function peopleFromWords(words: string): string | null {
+  if (NEGATED.test(words) || HEDGED.test(words) || /\d\s*\+/.test(words)) return null;
+  const bands: Array<string | null> = [];
+  for (const match of words.matchAll(PEOPLE)) {
+    const before = words.slice(0, match.index);
+    if (NOT_ON_THE_JOB.test(match.groups?.tail ?? "")) { bands.push(null); continue; }
+    const one = match[1] === undefined;
+    const figures = [match[1], match[2]].filter((item): item is string => item !== undefined)
+      .map(item => /^\d/.test(item) ? Number(item) : COUNT_WORDS[item.toLowerCase()]);
+    const count = one ? 1 : figures[0];
+    const top = one ? 1 : figures[figures.length - 1];
+    if (!Number.isInteger(count) || !Number.isInteger(top) || count < 1 || top < count) { bands.push(null); continue; }
+    if (figures.length === 1 && !one) {
+      // A bound says only so much: more than ten is the top band; the other bounds do not settle a band.
+      if (MORE_THAN_BEFORE.test(before)) { bands.push(count >= 10 ? "over_10" : null); continue; }
+      if (AT_LEAST_BEFORE.test(before)) { bands.push(count > 10 ? "over_10" : null); continue; }
+      if (LESS_THAN_BEFORE.test(before) || /\b(?:up to|at most|maximum)\s*$/i.test(before)) { bands.push(null); continue; }
+    }
+    const [low, high] = [PEOPLE_BAND(count), PEOPLE_BAND(top)];
+    bands.push(low === high ? low : null);
+  }
+  return bands.length && bands.every(band => band !== null && band === bands[0]) ? bands[0] : null;
+}
+
 const READERS: Readonly<Record<DescriptionFact, (words: string) => string | null>> = {
   weight: weightFromWords, size: sizeFromWords, rate: rateFromWords, hours: hoursFromWords, pickup: pickupFromWords,
+  timing: timingFromWords, funding: fundingFromWords, decider: deciderFromWords, people: peopleFromWords,
 };
 
 /* -------------------------------------------------------------------------------------------- the brief's answer */

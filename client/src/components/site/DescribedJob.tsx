@@ -6,8 +6,10 @@
  *   at most three, one per screen, large chips with an icon where one fits, one short line saying why companies ask it,
  *   a progress bar that never moves back, "Not sure", and "Skip for now" to leave at any time. Only the facts
  *   deployment-offer matching reads that are still unknown, in the order that most often rules an offer in or out
- *   (`postingTapKeys` in `adaptiveTaps.ts`): no "when" and no decision question; after them, up to two of the brief's own
- *   questions when it is ready (owner, 2026-12-07; `postingBriefTapQuestions`), never waited for. What the site's
+ *   (`postingTapKeys` in `adaptiveTaps.ts`); after them ONE screen with the business questions still unanswered (when,
+ *   approved, the site's part in the decision, people on a job; owner, 2026-12-07; `postingBusinessTapKeys`): a labelled
+ *   group of choices per row, each tap saved at once, one "Next" that moves on whether or not every row is answered, no
+ *   screen when none is left; after that, up to two of the brief's own questions when it is ready (`postingBriefTapQuestions`), never waited for. What the site's
  *   description already states, read by the job's brief, shows above as "We read" with "Change" (`WeRead`), and is never
  *   asked. Nothing waits for the brief: the step asks the fit questions for the job's kind at once and drops any the
  *   brief fills when it lands. It saves each tap through the same route as the job page's questions (`/api/job-facts`).
@@ -34,8 +36,9 @@ import {
 } from "@/lib/jobFacts";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import {
-  TAPS_MAX, catalogTapQuestion, factKnown, fitFactOf, fitQuestionKeys, jobPageQuestions, postingBriefTapQuestions, slotAnswersOf, tapSaveBody,
-  type TapQuestion,
+  TAPS_MAX, catalogTapQuestion, factKnown, fitFactOf, fitQuestionKeys, jobPageQuestions, postingBriefTapQuestions, postingBusinessTapKeys, slotAnswersOf,
+  tapSaveBody,
+  type TapQuestion, type TapSlot,
 } from "@/lib/adaptiveTaps";
 import { descriptionReadsOf } from "@/lib/descriptionFacts";
 import { WeRead } from "@/components/site/WeRead";
@@ -55,6 +58,11 @@ import { StartProgress } from "@/components/site/StartProgress";
 export { START_STEPS, StartProgress } from "@/components/site/StartProgress";
 
 export const TAPS_SKIP = "Skip for now";
+/** The one screen of the four business questions after the fact taps (owner, 2026-12-07), and its one button. */
+export const BUSINESS_TAPS_HEADING = "A few more questions";
+export const BUSINESS_TAPS_NEXT = "Next";
+type BusinessStep = { slot: "business"; kind: "business" };
+const BUSINESS_STEP: BusinessStep = { slot: "business", kind: "business" };
 export const TAPS_SAVE_FAILED = "That answer could not be saved. Try again.";
 export const tapsStep = (step: number, total: number) => `${step} of ${total}`;
 export const POSTED_TITLE = "Your job is posted.";
@@ -102,14 +110,14 @@ const QUESTION_ICONS: Partial<Record<JobFactKey, LucideIcon>> = {
 
 /**
  * Whether the job page's quick questions have anything for the site: a question it has not answered (`jobPageQuestions`:
- * the fit questions, when and the three once a company applied, the brief's or the kind's others), or an answer read from
- * its description that it can change ("We read").
+ * the fit questions, the four business questions, the brief's or the kind's others), or an answer read from its
+ * description that it can change ("We read").
  */
-export function questionsLeft(taskFamily: string | undefined, facts: unknown, brief?: SiteJobBrief | null, applied = false,
+export function questionsLeft(taskFamily: string | undefined, facts: unknown, brief?: SiteJobBrief | null,
   reading: JobReading | null = null): boolean {
   const answers = slotAnswersOf(facts);
   return descriptionReadsOf(facts).length > 0
-    || jobPageQuestions({ taskFamily, brief, answers, reading: reading ?? brief?.reading ?? null, applied }).some(question => !answers[question.slot]);
+    || jobPageQuestions({ taskFamily, brief, answers, reading: reading ?? brief?.reading ?? null }).some(question => !answers[question.slot]);
 }
 
 /** While the brief may land, the questions are read this often, at most this many times (about twenty seconds). */
@@ -124,9 +132,9 @@ const readFactsOf = (facts: JobFactsValue | null): string[] =>
  * The focused step. `onDone` when every question is answered or skipped, or when the site presses "Skip for now".
  * Nothing is lost by leaving: the job page asks what is left, in place. `brief` and `briefPending` are the status read's
  * (`jobBrief`, `jobBriefPending`). The questions are the fit questions still unknown when the step opens (the brief's
- * reading of the kind when it is in already, else the kind the words give), at most three; nothing waits for the brief.
- * When the brief is ready, up to two of its own questions follow the fact taps (owner, 2026-12-07,
- * `postingBriefTapQuestions`): from the status read at mount, or appended to the end when it lands while the site is still
+ * reading of the kind when it is in already, else the kind the words give), at most three; then one screen of the business
+ * questions still unanswered (owner, 2026-12-07), counted as one step; nothing waits for the brief.
+ * When the brief is ready, up to two of its own questions follow those (`postingBriefTapQuestions`): from the status read at mount, or appended to the end when it lands while the site is still
  * in the step. A brief that lands after the step is over, or never lands, adds nothing: the job page asks them later.
  * While it may land the step reads the job's questions quickly (`GET /api/job-facts/:token/questions`) for what it read
  * from the description: those answers show as "We read" and their questions leave the step.
@@ -146,9 +154,11 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     const before = slotAnswersOf(facts);
     const keys = fitQuestionKeys({ taskFamily, reading: reading ?? givenBrief?.reading ?? null, brief: givenBrief, answers: before })
       .filter(key => !factKnown(key, before));
-    return { keys, briefTaps: givenBrief ? postingBriefTapQuestions(givenBrief, before, keys) : [] };
+    return { keys, business: postingBusinessTapKeys(before), briefTaps: givenBrief ? postingBriefTapQuestions(givenBrief, before, keys) : [] };
   });
   const open = initial.keys;
+  // The business questions still unanswered when the step opened, in their order, after the fact taps.
+  const business = initial.business;
   // The brief's own questions that follow the fact taps, taken once: at mount when the brief is current, else appended when
   // it lands while the step is open (never after the step is over). Only ever added to at the end, so the count never
   // goes back; a question the brief refuses (409) is dropped (`dropped`).
@@ -156,17 +166,24 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const [read, setRead] = useState<ReadonlySet<string>>(() => new Set(readFactsOf(latest.current)));
   const [saving, setSaving] = useState<string | null>(null);
+  // "Next" on the business screen: it moves on whether or not every row is answered.
+  const [businessDone, setBusinessDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
   const done = useRef(false);
   const shownFraction = useRef(0);
   const named = reading ?? brief?.reading ?? null;
 
-  const sequence: TapQuestion[] = [
+  // The business questions on their one screen: those unanswered when the step opened, less any the description has read
+  // since. A row the site answers stays on the screen (chosen), so nothing moves under its finger.
+  const businessRows = business.filter(key => !read.has(key));
+  const sequence: Array<TapQuestion | BusinessStep> = [
     ...open.filter(key => !read.has(fitFactOf(key) ?? key)).slice(0, TAPS_MAX).map(catalogTapQuestion),
+    ...(businessRows.length ? [BUSINESS_STEP] : []),
     ...briefTaps.filter(question => !dropped.has(question.slot)),
   ];
-  const known = (question: TapQuestion) => question.kind === "catalog" ? factKnown(question.key, answers) : answers[question.slot] !== undefined;
+  const known = (question: TapQuestion | BusinessStep) => question.kind === "business" ? businessDone
+    : question.kind === "catalog" ? factKnown(question.key, answers) : answers[question.slot] !== undefined;
   // Once the step is over (`leave`), nothing more is asked, whatever lands after.
   const currentQuestion = done.current ? undefined : sequence.find(question => !known(question));
   const current = currentQuestion?.slot;
@@ -233,10 +250,11 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   shownFraction.current = Math.max(shownFraction.current, Math.min(1, place / Math.max(total, 1)));
   const count = tapsStep(place, total);
 
-  async function choose(code: string) {
-    if (saving || !current) return;
-    const key = current;
-    setSaving(code); setError(null);
+  async function choose(code: string, forKey: TapSlot | undefined = current as TapSlot | undefined) {
+    // One save at a time per question; the business screen's rows save on their own, so a second row can be tapped meanwhile.
+    if (!forKey || (saving && (current !== "business" || saving.startsWith(`${forKey}|`)))) return;
+    const key = forKey;
+    setSaving(`${key}|${code}`); setError(null);
     try {
       // The same body the job page sends (`tapSaveBody`), with the version of the brief for one of its own questions.
       const response = await fetch(`/api/job-facts/${encodeURIComponent(token)}`, {
@@ -274,6 +292,29 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     </div>
   </>;
   const asked = currentQuestion!;
+  if (asked.kind === "business") return <section className="dj-taps jp-taps dj-taps-business" aria-labelledby="dj-taps-question">
+    <StartProgress step={1} />
+    {progress}
+    <WeRead token={token} facts={stored} reading={named} onStored={next => take(next, {})} />
+    <div className="dj-taps-head">
+      <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{BUSINESS_TAPS_HEADING}</h1>
+    </div>
+    {businessRows.map(rowKey => {
+      const rowWhy = JOB_FACT_WHY[rowKey];
+      return <div key={rowKey} className="dj-taps-business-row" role="group" aria-labelledby={`dj-biz-${rowKey}`} aria-describedby={`dj-biz-why-${rowKey}`}>
+        <p id={`dj-biz-${rowKey}`} className="dj-taps-business-question">{jobFactQuestion(rowKey, named)}</p>
+        <p className="dj-taps-why" id={`dj-biz-why-${rowKey}`}>{rowWhy}</p>
+        <div className="dj-chips">
+          {JOB_FACT_CHOICES[rowKey].map(choice => <button key={choice.code} type="button"
+            className={`dj-chip${choice.label === NOT_SURE_LABEL ? " dj-chip-quiet" : ""}${answers[rowKey] === choice.code ? " dj-chip-solid" : ""}`}
+            aria-pressed={answers[rowKey] === choice.code} aria-busy={saving === `${rowKey}|${choice.code}` || undefined}
+            onClick={() => void choose(choice.code, rowKey)}>{choice.label}</button>)}
+        </div>
+      </div>;
+    })}
+    {error && <p className="dj-error" role="alert">{error}</p>}
+    <button type="button" className="dj-chip dj-chip-solid dj-taps-next" onClick={() => setBusinessDone(true)}>{BUSINESS_TAPS_NEXT}</button>
+  </section>;
   const key = asked.kind === "catalog" ? asked.key : null;
   const Icon = key ? QUESTION_ICONS[key] : undefined;
   const numeric = key ? JOB_FACT_NUMBERS[key] : undefined;
@@ -304,7 +345,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     </form>}
     <div className="dj-chips" role="group" aria-labelledby="dj-taps-question" aria-describedby={why ? "dj-taps-why" : undefined}>
       {choices.map(choice => <button key={choice.code} type="button" className={`dj-chip${choice.label === NOT_SURE_LABEL ? " dj-chip-quiet" : ""}`}
-        aria-busy={saving === choice.code || undefined} onClick={() => void choose(choice.code)}>{choice.label}</button>)}
+        aria-busy={saving === `${current}|${choice.code}` || undefined} onClick={() => void choose(choice.code)}>{choice.label}</button>)}
     </div>
     {error && <p className="dj-error" role="alert">{error}</p>}
   </section>;

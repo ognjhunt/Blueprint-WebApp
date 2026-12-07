@@ -9,12 +9,15 @@ import { JOB_BRIEF_SCHEMA_VERSION, jobBriefFitSummary, siteJobBriefPayload, type
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
 /**
- * The quick taps after posting (owner, 2026-12-02: "remove friction"): at most three, only the facts offer matching reads
- * that are still unknown, in the order weight, rate, hours, size. What the description states, read by the brief, shows
- * as "We read" with Change and is never asked. No "when" and no decision question. Nothing waits for the brief: a fact it
- * reads while the taps are open leaves them. After the fact taps, up to two of the brief's own questions follow when it is
- * ready (owner, 2026-12-07): at mount, or appended when it lands while the step is open, and never after the step is over.
+ * The quick taps after posting (owner, 2026-12-02: "remove friction"): at most three fact taps, only the facts offer matching
+ * reads that are still unknown, in the order weight, rate, hours, size. What the description states, read by the brief,
+ * shows as "We read" with Change and is never asked. After them one screen of the business questions still unanswered (owner,
+ * 2026-12-07: when, approved, the site's part in the decision, people on a job: one screen, one step). Nothing waits for the brief: a fact it
+ * reads while the taps are open leaves them. After those, up to two of the brief's own questions follow when it is
+ * ready: at mount, or appended when it lands while the step is open, and never after the step is over.
  */
+/** The four business questions answered ("Not sure"), so a test about the fact taps or the brief's own walks past them. */
+const BIZ = { timing: "unsure", funding: "unsure", deciderRole: "unsure", peopleOnJob: "unsure" } as const;
 const BRIEF: SiteJobBrief = { version: "0123456789abcdef", reading: { kind: "palletizing", object: "cartons", others: [] }, questions: [
   { kind: "catalog", key: "maxLoadedWeightKg" },
   { kind: "custom", id: "facing_one_way", question: "Do the cartons have to face one way on the pallet?", choices: ["Yes, labels out", "No, any way"],
@@ -22,6 +25,7 @@ const BRIEF: SiteJobBrief = { version: "0123456789abcdef", reading: { kind: "pal
   { kind: "catalog", key: "hours" },
 ] };
 const READ = { maxLoadedWeightKg: "40lb", fromDescription: { maxLoadedWeightKg: "each carton is up to 40 lb" }, updatedAtIso: "2026-12-02T10:00:05.000Z" };
+const READ_AND_BIZ = { ...READ, ...BIZ };
 
 /** The job-facts route as the server answers it: the questions read (the brief and what it read, once `landsAfter` reads), and each tap stored. */
 function server({ landsAfter = 0, pending = true, read = READ as Record<string, unknown> | null, initial = {} as Record<string, unknown>,
@@ -62,10 +66,10 @@ const barWidth = () => Number((screen.getByRole("progressbar").firstElementChild
 describe("the quick taps after posting", () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-  it("asks only the fit facts still unknown, shows what was read as We read, then the brief's own question, and never when or a decision question", async () => {
-    const reads = server({ initial: READ });
+  it("asks only the fit facts still unknown, shows what was read as We read, then the brief's own question", async () => {
+    const reads = server({ initial: READ_AND_BIZ });
     const onDone = vi.fn();
-    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={READ} brief={BRIEF} onDone={onDone} />);
+    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={READ_AND_BIZ} brief={BRIEF} onDone={onDone} />);
     const weRead = screen.getByTestId("we-read");
     expect(within(weRead).getByText(WE_READ_TITLE)).toBeVisible();
     expect(weRead).toHaveTextContent("Heaviest loaded item: 40 lb (about 18 kg)");
@@ -92,19 +96,89 @@ describe("the quick taps after posting", () => {
     expect(onDone.mock.calls[0][0]).toMatchObject({ peakPerMinute: "12", hours: "two_shifts", custom: { facing_one_way: 1 } });
   });
 
-  it("asks at most three, weight, rate and hours first, with no brief and nothing read", async () => {
-    server({ pending: false, read: null });
-    render(<QuickTaps token="tok" taskFamily={undefined} facts={null} onDone={() => undefined} />);
+  const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  const rowGroup = (question: string) => screen.getByRole("group", { name: question });
+
+  it("asks at most three fact taps, weight, rate and hours first, then the four business questions on one screen, with no brief and nothing read", async () => {
+    const reads = server({ pending: false, read: null });
+    const onDone = vi.fn();
+    render(<QuickTaps token="tok" taskFamily={undefined} facts={null} onDone={onDone} />);
     expect(heading()).toHaveTextContent("How heavy is the heaviest thing the robot handles?");
-    expect(screen.getByText("1 of 3")).toBeVisible();
+    // Three fact taps and one business screen: four steps in all.
+    expect(screen.getByText("1 of 4")).toBeVisible();
     expect(screen.queryByTestId("we-read")).toBeNull();
-    for (const [answer, next] of [["5 to 15 kg (11 to 33 lb)", "How many times an hour is the job done?"],
-      ["60 to 300", "How many hours a day does this job run?"]]) {
+    for (const [answer, following] of [["5 to 15 kg (11 to 33 lb)", "How many times an hour is the job done?"],
+      ["60 to 300", "How many hours a day does this job run?"], ["One shift", "A few more questions"]]) {
       fireEvent.click(chip(answer));
-      await waitFor(() => expect(heading()).toHaveTextContent(next));
+      await waitFor(() => expect(heading()).toHaveTextContent(following));
     }
-    expect(screen.getByText("3 of 3")).toBeVisible();
-    expect(screen.queryByText("When would you want this?")).toBeNull();
+    expect(screen.getByText("4 of 4")).toBeVisible();
+    // One labelled group per row, in order, each with its why line and its own choices, "Not sure" included.
+    const rows = ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?"];
+    expect(screen.getAllByRole("group").map(group => group.getAttribute("aria-labelledby")).map(id => document.getElementById(id!)?.textContent)).toEqual(rows);
+    expect(within(rowGroup(rows[3])).getAllByRole("button").map(button => button.textContent)).toEqual(["1", "2 to 3", "4 to 10", "More than 10", "Not sure"]);
+    expect(screen.getByText(JOB_FACT_WHY.peopleOnJob)).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Next" })).toHaveLength(1);
+    // Each tap saves at once, one key per tap, and the row stays where it is, its choice marked.
+    fireEvent.click(within(rowGroup(rows[0])).getByRole("button", { name: "This year" }));
+    await waitFor(() => expect(within(rowGroup(rows[0])).getByRole("button", { name: "This year" })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getAllByRole("group")).toHaveLength(4);
+    expect(onDone).not.toHaveBeenCalled();
+    next();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(reads.posts.map(post => post.key)).toEqual(["weight", "perHour", "hours", "timing"]);
+    expect(reads.posts.at(-1)).toEqual({ key: "timing", code: "this_year" });
+  });
+
+  it("leaves off the rows already answered or read, counts the screen as one step, and Next with two answered leaves the other two for the job page", async () => {
+    const answered = { weight: "unsure", perHour: "unsure", hours: "unsure", size: "unsure", funding: "approved", peopleOnJob: "2_3",
+      updatedAtIso: "2026-12-07T10:00:00.000Z" };
+    const reads = server({ pending: false, read: null, initial: answered });
+    const onDone = vi.fn();
+    render(<QuickTaps token="tok" taskFamily={undefined} facts={answered} onDone={onDone} />);
+    expect(heading()).toHaveTextContent("A few more questions");
+    expect(screen.getByText("1 of 1")).toBeVisible();
+    expect(screen.getAllByRole("group")).toHaveLength(2);
+    expect(screen.queryByText("Is this job approved to go ahead?")).toBeNull();
+    fireEvent.click(within(rowGroup("When would you want this?")).getByRole("button", { name: "Within three months" }));
+    fireEvent.click(within(rowGroup("What is your part in the decision?")).getByRole("button", { name: "I recommend" }));
+    await waitFor(() => expect(reads.posts).toHaveLength(2));
+    next();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDone.mock.calls[0][0]).toMatchObject({ timing: "3_months", deciderRole: "recommend", funding: "approved", peopleOnJob: "2_3" });
+    // Answer two of four and press Next: the other two stay unanswered, and the job page asks exactly them.
+    const four = { ...BIZ, timing: "asap", deciderRole: "decide" } as Record<string, string>;
+    delete four.funding; delete four.peopleOnJob;
+    const taps = render(<QuickTaps token="tok" taskFamily="Cleaning" facts={{ perHour: "unsure", hours: "unsure", updatedAtIso: "" }} onDone={onDone} />);
+    expect(screen.getAllByRole("group")).toHaveLength(4);
+    taps.unmount();
+    render(<JobFacts token="tok-two-left" taskFamily="Cleaning" facts={{ perHour: "unsure", hours: "unsure", ...four, updatedAtIso: "2026-12-07T10:00:00.000Z" } as never} />);
+    expect(screen.getByText("Is this job approved to go ahead?")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(screen.getByText("How many people do this job on a shift?")).toBeVisible();
+  });
+
+  it("Skip for now ends the whole step in one press from the business screen", async () => {
+    server({ pending: false, read: null });
+    const onDone = vi.fn();
+    render(<QuickTaps token="tok" taskFamily="Cleaning" facts={{ perHour: "unsure", hours: "unsure", updatedAtIso: "" }} onDone={onDone} />);
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the business screen after the fact taps and before the brief's own question", async () => {
+    const reads = server({ pending: false, read: null, brief: BRIEF });
+    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={null} brief={BRIEF} onDone={() => undefined} />);
+    const asked: string[] = [];
+    while (asked.length < 5 && screen.queryByRole("heading", { level: 1 })) {
+      const text = heading().textContent ?? "";
+      asked.push(text);
+      if (text === "A few more questions") next(); else fireEvent.click(chip("Not sure"));
+      await waitFor(() => expect(screen.queryByRole("heading", { level: 1 })?.textContent ?? null).not.toBe(text));
+    }
+    expect(asked).toEqual(["How heavy is the heaviest loaded item?", "How many items arrive per minute at the busiest time?",
+      "How many hours a day does this job run?", "A few more questions", "Do the cartons have to face one way on the pallet?"]);
+    expect(reads.posts.at(-1)).toEqual({ custom: "facing_one_way", code: "unsure", version: "0123456789abcdef" });
   });
 
   it("asks at once while the brief is written, and drops a question once the brief reads it from the description", async () => {
@@ -112,13 +186,13 @@ describe("the quick taps after posting", () => {
     render(<QuickTaps token="tok" taskFamily="Palletizing" facts={null} briefPending onDone={() => undefined} />);
     // No waiting screen: the first fit question for the kind, at once.
     expect(heading()).toHaveTextContent("How heavy is the heaviest loaded item?");
-    expect(screen.getByText("1 of 3")).toBeVisible();
+    expect(screen.getByText("1 of 4")).toBeVisible();
     const before = barWidth();
     // The brief lands with the weight read from the description: it shows as We read and leaves the taps.
     await waitFor(() => expect(screen.getByTestId("we-read")).toHaveTextContent("Heaviest loaded item: 40 lb"), { timeout: 3_000 });
     expect(heading()).toHaveTextContent("How many items arrive per minute at the busiest time?");
-    // The brief's own question joined the end of the step: the count grew, the bar did not move back.
-    expect(screen.getByText("1 of 3")).toBeVisible();
+    // The brief's own question joined the end of the step (the weight left it): the count holds, the bar did not move back.
+    expect(screen.getByText("1 of 4")).toBeVisible();
     expect(barWidth()).toBeGreaterThanOrEqual(before);
     expect(heading()).toHaveFocus();
     expect(reads.questions).toBeGreaterThanOrEqual(2);
@@ -129,8 +203,8 @@ describe("the quick taps after posting", () => {
   });
 
   it("changes or removes what it read in place, and still does not ask it", async () => {
-    const reads = server({ pending: false, initial: READ });
-    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={READ} onDone={() => undefined} />);
+    const reads = server({ pending: false, initial: READ_AND_BIZ });
+    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={READ_AND_BIZ} onDone={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Change heaviest loaded item" }));
     const edit = within(screen.getByTestId("we-read"));
     expect(edit.getByText("How heavy is the heaviest loaded item?")).toHaveFocus();
@@ -142,11 +216,20 @@ describe("the quick taps after posting", () => {
     expect(screen.getByText("1 of 2")).toBeVisible();
   });
 
-  it("leaves at once when every fit fact is known", async () => {
+  it("leaves at once when every fit fact and every business question is known", async () => {
+    server({ pending: false });
+    const onDone = vi.fn();
+    render(<QuickTaps token="tok" taskFamily="Cleaning" facts={{ perHour: "under_60", hours: "unsure", ...BIZ, updatedAtIso: "" }} onDone={onDone} />);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  });
+
+  it("still asks the business questions when every fit fact is known", async () => {
     server({ pending: false });
     const onDone = vi.fn();
     render(<QuickTaps token="tok" taskFamily="Cleaning" facts={{ perHour: "under_60", hours: "unsure", updatedAtIso: "" }} onDone={onDone} />);
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(heading()).toHaveTextContent("A few more questions");
+    expect(screen.getByText("1 of 1")).toBeVisible();
+    expect(onDone).not.toHaveBeenCalled();
   });
 });
 
@@ -159,7 +242,7 @@ const TRANSPORT: SiteJobBrief = { version: "fedcba9876543210", reading: { kind: 
 
 describe("the brief's own questions in the taps after posting (owner, 2026-12-07)", () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
-  const facts = { perHour: "60_300", hours: "one_shift", weight: "unsure", updatedAtIso: "2026-12-02T10:00:00.000Z" };
+  const facts = { perHour: "60_300", hours: "one_shift", weight: "unsure", ...BIZ, updatedAtIso: "2026-12-02T10:00:00.000Z" };
 
   it("asks two of them, in the brief's order, when it is current at mount: ask_site first, then the catalog route; none after two", async () => {
     const reads = server({ pending: false, brief: TRANSPORT, initial: facts });
@@ -195,10 +278,10 @@ describe("the brief's own questions in the taps after posting (owner, 2026-12-07
     // Still the first fact tap (its wording now names the object the brief read), not the brief's question.
     expect(heading()).toHaveTextContent(/How heavy/);
     expect(barWidth()).toBeGreaterThanOrEqual(before);
-    // Answer the fact taps; the brief's questions follow them.
-    for (let guard = 0; guard < 6 && !/lift or go through doors/.test(heading().textContent ?? ""); guard += 1) {
+    // Answer the fact taps and the business screen; the brief's questions follow them.
+    for (let guard = 0; guard < 10 && !/lift or go through doors/.test(heading().textContent ?? ""); guard += 1) {
       const text = heading().textContent;
-      fireEvent.click(chip("Not sure"));
+      if (text === "A few more questions") fireEvent.click(screen.getByRole("button", { name: "Next" })); else fireEvent.click(chip("Not sure"));
       await waitFor(() => expect(heading().textContent).not.toBe(text));
     }
     expect(heading()).toHaveTextContent("Does the route use a lift or go through doors?");
@@ -251,21 +334,20 @@ describe("the brief's own questions in the taps after posting (owner, 2026-12-07
 describe("the job page's quick questions with the job's brief", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows what was read, then the brief's own question; when and the three only once a company applied", async () => {
+  it("shows what was read, then the four business questions with no application, then the brief's own question", async () => {
     server({ pending: false });
     const facts = { ...READ, peakPerMinute: "12", hours: "two_shifts" };
-    let view!: ReturnType<typeof render>;
-    await act(async () => { view = render(<JobFacts token="tok" taskFamily="Palletizing" facts={facts as never} brief={BRIEF} />); });
+    await act(async () => { render(<JobFacts token="tok" taskFamily="Palletizing" facts={facts as never} brief={BRIEF} />); });
     expect(screen.getByTestId("we-read")).toHaveTextContent("Heaviest loaded item: 40 lb");
-    expect(screen.getByText("Do the cartons have to face one way on the pallet?")).toBeVisible();
-    expect(screen.getByText("4 of 4")).toBeVisible();
-    expect(screen.queryByText("When would you want this?")).toBeNull();
-    view.unmount();
-    await act(async () => { render(<JobFacts token="tok" taskFamily="Palletizing" facts={facts as never} brief={BRIEF} applied />); });
+    // The fit questions are answered: when and the three come before the brief's own, whether or not a company applied.
     expect(screen.getByText("When would you want this?")).toBeVisible();
     expect(screen.getByText("4 of 8")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(await screen.findByText("Is this job approved to go ahead?")).toBeVisible();
+    for (const next of ["Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?",
+      "Do the cartons have to face one way on the pallet?"]) {
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+      expect(await screen.findByText(next)).toBeVisible();
+    }
+    expect(screen.getByText("8 of 8")).toBeVisible();
   });
 });
 
@@ -278,7 +360,7 @@ describe("an answer given in the taps reads to a company as one given on the job
       { id: "the_route", label: "The route", evidence: "site_answer", answer_key: "route" },
       { id: "on_the_way", label: "On the way", evidence: "site_answer", answer_key: "routeObstacles" },
     ] };
-  const facts = { perHour: "60_300", hours: "one_shift", weight: "unsure", updatedAtIso: "2026-12-07T10:00:00.000Z" };
+  const facts = { perHour: "60_300", hours: "one_shift", weight: "unsure", ...BIZ, updatedAtIso: "2026-12-07T10:00:00.000Z" };
 
   it("sends the same body, stores it in the same place and shows the same \"At a glance\" row", async () => {
     const brief = siteJobBriefPayload(stored);

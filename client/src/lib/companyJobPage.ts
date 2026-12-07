@@ -11,8 +11,8 @@
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
 import { robotsWantedFact } from "./robotPreference";
 import type { JobSummaryFields } from "./jobSummaryLine";
-import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, PERMISSION_JOB_FACT_KEYS, isAfterApplicationJobFactKey, isSiteJobFactKey, jobFactKeysFor,
-  jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, withDecisionJobFactKeys, type JobFactKey, type JobReading,
+import { BUSINESS_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, PERMISSION_JOB_FACT_KEYS, isBusinessJobFactKey, isSiteJobFactKey,
+  jobFactKeysFor, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, withBusinessJobFactKeys, type JobFactKey, type JobReading,
   type ReaderJobKind } from "./jobFacts";
 
 /** The words for what the reading saw done to the object (`OTHER_ACTIONS` in `site-video-evidence.ts`), as a verb. */
@@ -160,9 +160,10 @@ export function robotsWantedRow(kinds: unknown): FitSummaryRow | null {
 
 /**
  * One of a job's key facts on its Find jobs card: a short label above its value, as its page's At a glance row says them.
- * `robots`: the kinds of robot the site wants, said on the card whenever the site chose (owner, 2026-12-01).
+ * `robots`: the kinds of robot the site wants, said on the card whenever the site chose (owner, 2026-12-01). `business`: one
+ * of the four business answers (when, approved, the site's part in the decision, people on a job; owner, 2026-12-07).
  */
-export interface CardKeyFact { label: string; value: string; kind?: "robots" }
+export interface CardKeyFact { label: string; value: string; kind?: "robots" | "business" }
 export const CARD_KEY_FACTS_MAX = 3;
 /** A value longer than this does not fit a card's fact; the job's page shows it. */
 export const CARD_KEY_FACT_VALUE_MAX = 48;
@@ -173,10 +174,10 @@ const CARD_FACT_SLOTS: ReadonlyArray<{ keys: readonly JobFactKey[]; label: RegEx
   { keys: ["hours"], label: /\b(shifts?|hours)\b/i },
 ];
 /**
- * Not among a card's three: the object (the title names it), what the "Validated" line already says (approval, who decides,
- * when), and the robots wanted, which a card says after them whenever the site chose (`cardKeyFacts`).
+ * Not among a card's three: the object (the title names it), the four business answers (a card says each answered one after
+ * the three, `cardKeyFacts`) and the robots wanted, which a card says after them whenever the site chose.
  */
-const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", "timing", "funding", "deciderRole", "peopleOnJob", "robots",
+const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", ...BUSINESS_JOB_FACT_KEYS, "robots",
   // The site's recording and training answers are read only beside the line that they are not a permission (the job's
   // page), and who is near and what a mistake costs with them; the kind of place may be one of a card's facts.
   "recording", "training", "peopleNear", "mistakeCost"]);
@@ -188,6 +189,10 @@ const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", "timing", "fundin
  * choice, or its own words quoted, in quotation marks), never "Not sure", "Not stated" or Blueprint's estimate. The heaviest
  * item, the rate and the hours first, then the page's other answers in its order; then, when the site chose, the kinds of
  * robot it wants (its page's `robots` row). None when the site answered none.
+ *
+ * After the three, each of the four business answers the site gave (`BUSINESS_JOB_FACT_KEYS`, owner 2026-12-07: "in the job
+ * page/card anyone should be able to see this info"), in their order, never taking a fit fact's place and never "Not sure"
+ * or "Not stated" (the page names those). Then the robots wanted.
  */
 export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
   const answered = rows.filter(row => row.state === "stated" && row.value && row.source !== "video_estimate" && !NOT_CARD_FACTS.has(row.key)
@@ -203,6 +208,9 @@ export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
     value: row.source === "site_sentence" ? `“${row.value}”` : row.value! }));
   // The kinds of robot the site wants (owner, 2026-12-01: "Robot wanted: Humanoid on wheels"), after the three, whenever the
   // site chose: an offer fits the job only with one of them, so the card always says it. Its page's own row, never longer.
+  const business = BUSINESS_JOB_FACT_KEYS.flatMap(key => rows.filter(row => row.key === key && row.state === "stated" && row.value
+    && row.value.length <= CARD_KEY_FACT_VALUE_MAX).slice(0, 1));
+  for (const row of business) facts.push({ label: row.label, value: row.value!, kind: "business" });
   const robots = rows.find(row => row.key === "robots" && row.state === "stated" && row.value);
   if (robots) facts.push({ label: robots.label, value: robots.value!, kind: "robots" });
   return facts;
@@ -251,20 +259,19 @@ export function fitObjectRow(reading: Pick<JobReading, "object" | "others"> | nu
  * The facts a company decides "worth a conversation" on, in a fixed order it can scan like a load post: the object
  * from the video, then each question the site's page asked (chosen the same way, `jobFactKeysFor`), with any other
  * answer the site gave after them. A question the site skipped says "Not stated" rather than disappearing, since rate
- * and hours are also the baseline a success rule needs; when and the three decision questions, asked only once a company
- * applied, show only once answered. These are the catalog's rows: a job whose brief can be shown
+ * and hours are also the baseline a success rule needs. The four business questions (`BUSINESS_JOB_FACT_KEYS`: when,
+ * approved, the site's part in the decision, people on a job; owner, 2026-12-07) are rows like the others: shown when
+ * answered, named as not stated when skipped. These are the catalog's rows: a job whose brief can be shown
  * gets its brief's rows instead (`jobBriefFitSummary`), and this is its fallback.
  */
 export function fitSummary(facts: unknown, taskFamily: string, reading: Pick<JobReading, "kind" | "object" | "others"> | null,
   estimated: ReadonlySet<JobFactKey> = new Set()): FitSummaryRow[] {
   const answers = sanitizeJobFacts(facts);
   // A fact asked in two ways is read in the way the site answered it (a heaviest item typed, or read from its description,
-  // for "Weight"), so it is never also named as not stated. When the site wants the job and the three decision questions
-  // (`AFTER_APPLICATION_JOB_FACT_KEYS`) are asked only once a company applied (owner, 2026-12-02): a company reads each
-  // only once the site gave it, never as not stated.
-  const asked = withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading))
+  // for "Weight"), so it is never also named as not stated. The four business questions follow the kind's own.
+  const asked = withBusinessJobFactKeys(jobFactKeysFor(taskFamily, reading))
     .map(key => answers?.[key] ? key : sameFactKeys(key).find(other => answers?.[other]) ?? key)
-    .filter((key, index, list) => list.indexOf(key) === index && (!isAfterApplicationJobFactKey(key) || Boolean(answers?.[key])));
+    .filter((key, index, list) => list.indexOf(key) === index);
   const extra = JOB_FACT_KEYS.filter(key => !asked.includes(key) && !isSiteJobFactKey(key) && answers?.[key] && answers[key] !== "unsure");
   const object = fitObjectRow(reading);
   const rows: FitSummaryRow[] = object ? [object] : [];

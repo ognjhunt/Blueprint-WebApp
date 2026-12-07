@@ -64,16 +64,20 @@ describe("the fit summary", () => {
       ["Size, longest side", null, "not_stated", false],
       ["Times an hour", null, "not_stated", true],
       ["Hours a day", null, "unsure", false],
-      // When and the three decision questions are asked only once a company applied (owner, 2026-12-02): a company reads
-      // each only once the site gave it, never as not stated.
+      // The four business questions (owner, 2026-12-07) are rows like the others: named as not stated when skipped.
+      ["When", null, "not_stated", false],
+      ["Approval", null, "not_stated", false],
+      ["Who you're talking to", null, "not_stated", false],
+      ["People on the job", null, "not_stated", false],
     ]);
   });
 
   it("asks the same questions the site's page asked, and adds any other answer the site gave", () => {
     const rows = fitSummary({ route: "floors", weight: "under_5kg", updatedAtIso: "" }, "Other", { kind: "transport", object: null, others: [] });
-    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "weight"]);
+    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob", "weight"]);
     const answered = fitSummary({ route: "floors", timing: "asap", funding: "unsure", updatedAtIso: "" }, "Other", { kind: "transport", object: null, others: [] });
-    expect(answered.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding"]);
+    expect(answered.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob"]);
+    expect(answered.map(row => row.state).slice(4)).toEqual(["stated", "unsure", "not_stated", "not_stated"]);
   });
 
   // Owner, 2026-12-02: a heaviest item read from the description (typed weight) answers the kind's "Weight", and a rate
@@ -82,10 +86,10 @@ describe("the fit summary", () => {
     const facts = { maxLoadedWeightKg: "30lb", perHour: "60_300", fromDescription: { maxLoadedWeightKg: "each up to 30 lb", perHour: "about 200 an hour" },
       updatedAtIso: "" };
     const general = fitSummary(facts, "", null);
-    expect(general.map(row => [row.key, row.state])).toEqual([["maxLoadedWeightKg", "stated"], ["size", "not_stated"],
+    expect(general.map(row => [row.key, row.state]).slice(0, 4)).toEqual([["maxLoadedWeightKg", "stated"], ["size", "not_stated"],
       ["perHour", "stated"], ["hours", "not_stated"]]);
     const pallet = fitSummary(facts, "Palletizing", null);
-    expect(pallet.map(row => row.key)).toEqual(["maxLoadedWeightKg", "perHour", "palletPattern", "hours"]);
+    expect(pallet.map(row => row.key).slice(0, 4)).toEqual(["maxLoadedWeightKg", "perHour", "palletPattern", "hours"]);
     expect(pallet.find(row => row.key === "maxLoadedWeightKg")?.value).toBe("30 lb (about 14 kg)");
   });
 
@@ -115,20 +119,30 @@ describe("At a glance as the page and the job summary show it", () => {
     expect(skipped.map(row => row.label)).toEqual(["Size"]);
   });
 
-  // Owner, 2026-11-28: the three a company's first call asks sit with the site's other answers. Since 2026-12-02 they (and
-  // when) are asked only once a company applied, so one the site has not answered is not named at all.
-  it("shows the three a company's first call asks with the other answers once given, and never names one not answered", () => {
+  // Owner, 2026-11-28: the three a company's first call asks sit with the site's other answers; owner, 2026-12-07: with when,
+  // each is shown when answered and named on the "Not stated yet" line when skipped, like the other questions.
+  it("shows the four business answers with the other answers once given, and names one skipped as not stated", () => {
     const facts = { weight: "under_5kg", funding: "approved", deciderRole: "unsure", updatedAtIso: "" };
     const { shown, skipped } = fitRowsShown(fitSummary(facts, "", null));
     expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Weight: Under 5 kg (11 lb)", "Approval: Yes, approved",
       "Who you're talking to: Not sure"]);
-    expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day"]);
+    expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day", "When", "People on the job"]);
     // A-10 (owner-approved): a job the reading cannot place ("Other") was asked how the work varies, not a weight; a weight
     // the site gave anyway is still shown, after the job's own rows.
     const other = fitRowsShown(fitSummary(facts, "Other", null));
     expect(other.shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Approval: Yes, approved",
       "Who you're talking to: Not sure", "Weight: Under 5 kg (11 lb)"]);
-    expect(other.skipped.map(row => row.label)).toEqual(["How much it varies", "Work area can change", "Times an hour", "Hours a day"]);
+    expect(other.skipped.map(row => row.label)).toEqual(["How much it varies", "Work area can change", "Times an hour", "Hours a day", "When",
+      "People on the job"]);
+  });
+
+  it("shows every business answer, as the site gave or read it, and none as not stated once all four are answered", () => {
+    const facts = { timing: "3_months", funding: "planned", deciderRole: "recommend", peopleOnJob: "2_3", updatedAtIso: "",
+      fromDescription: { timing: "within three months", peopleOnJob: "two people" } };
+    const { shown, skipped } = fitRowsShown(fitSummary(facts, "", null));
+    expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["When: Within three months", "Approval: Planned, not approved yet",
+      "Who you're talking to: I recommend", "People on the job: 2 to 3"]);
+    expect(skipped.map(row => row.label)).toEqual(["Weight", "Size, longest side", "Times an hour", "Hours a day"]);
   });
 });
 

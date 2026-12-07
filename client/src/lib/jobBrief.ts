@@ -37,8 +37,8 @@ import type { FitSummaryRow } from "./companyJobPage";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
 import { isDescriptionOfferJobType, type DescriptionOfferJobType } from "./pilotOffers";
 import {
-  CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, READER_JOB_KINDS,
-  isAfterApplicationJobFactKey, isJobFactKey, isSiteJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, type JobFactKey,
+  BUSINESS_JOB_FACT_KEYS, CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, READER_JOB_KINDS,
+  isBusinessJobFactKey, isJobFactKey, isSiteJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, type JobFactKey,
   type JobFacts, type ReaderJobKind,
 } from "./jobFacts";
 
@@ -292,8 +292,9 @@ export function sanitizeJobBriefRow(raw: unknown, context: { sentence?: string; 
   const base = { id: row.id, label: row.label };
   switch (row.evidence) {
     case "site_answer":
-      // Never one of the five about the site: they are asked of every job, after the brief's own, and never in its rows.
-      return isJobFactKey(row.answer_key) && !isSiteJobFactKey(row.answer_key) ? { ...base, evidence: "site_answer", answer_key: row.answer_key } : null;
+      // Never one of the five about the site, and never one of the four business questions (when, approved, the site's part in
+      // the decision, people on a job): the fixed taps ask them of every job, and they are never in the brief's rows.
+      return isJobFactKey(row.answer_key) && !isSiteJobFactKey(row.answer_key) && !isBusinessJobFactKey(row.answer_key) ? { ...base, evidence: "site_answer", answer_key: row.answer_key } : null;
     case "video_estimate": {
       const known = [...new Set(row.estimate_fields)].filter((field): field is JobBriefEstimateField =>
         (JOB_BRIEF_ESTIMATE_FIELDS as readonly string[]).includes(field) && (!context.estimates || context.estimates.has(field as JobBriefEstimateField)));
@@ -464,12 +465,10 @@ function companyRow(row: JobBriefRow, inputs: JobBriefCompanyInputs, answers: Jo
   switch (row.evidence) {
     case "site_answer": {
       // A fact asked in two ways is read in the way the site answered it (a heaviest item typed, or read from its
-      // description, under a "Weight" row). When and the three decision questions are asked only once a company applied
-      // (owner, 2026-12-02): such a row shows only once the site answered it.
+      // description, under a "Weight" row).
       const answerKey = answers?.[row.answer_key] ? row.answer_key
         : sameFactKeys(row.answer_key).find(other => answers?.[other]) ?? row.answer_key;
       const code = answers?.[answerKey];
-      if (!code && isAfterApplicationJobFactKey(answerKey)) return null;
       const estimateBelow = inputs.estimated?.has(row.answer_key) ? { estimateBelow: true } : {};
       const base = { key: answerKey, label: row.label, source: "site" as const };
       if (code === "unsure") return { ...base, value: null, state: "unsure", ...estimateBelow };
@@ -534,23 +533,23 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
   // The questions the rows read, in either of a fact's two ways (a row may read the other way's answer).
   const asked = new Set([...brief.rows.flatMap(row => row.evidence === "site_answer" ? [row.answer_key] : []),
     ...rows.flatMap(row => isJobFactKey(row.key) ? [row.key] : [])]);
-  const isDecision = (key: JobFactKey) => (DECISION_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
-  const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && !isDecision(key) && !isSiteJobFactKey(key) && answers?.[key]
+  const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && !isBusinessJobFactKey(key) && !isSiteJobFactKey(key) && answers?.[key]
     && answers[key] !== "unsure").flatMap(key => {
     const label = jobFactLabel(key, answers![key]!);
     return label ? [{ key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: "stated" as const, source: "site" as const }] : [];
   });
-  // The three decision questions (`DECISION_JOB_FACT_KEYS`) last, each only once the site answered it: they are asked
-  // only once a company applied (owner, 2026-12-02), so one not answered is not named.
-  const decision = DECISION_JOB_FACT_KEYS.filter(key => !asked.has(key) && answers?.[key]).map((key): FitSummaryRow => {
-    const code = answers![key]!;
-    const label = code !== "unsure" ? jobFactLabel(key, code) : null;
+  // The four business questions (`BUSINESS_JOB_FACT_KEYS`, owner 2026-12-07) last, as the catalog's rows have them: each
+  // answered one stated, "Not sure" as such, and a skipped one named as not stated. Values are the site's own answers in the
+  // catalog's words, never the brief's.
+  const business = BUSINESS_JOB_FACT_KEYS.filter(key => !asked.has(key)).map((key): FitSummaryRow => {
+    const code = answers?.[key];
+    const label = code && code !== "unsure" ? jobFactLabel(key, code) : null;
     return { key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: code === "unsure" ? "unsure" : label ? "stated" : "not_stated",
       source: "site" };
   });
   // Then the five about the site (`SITE_JOB_FACT_KEYS`), each only once given.
   const site = siteJobFactRows(answers).filter(row => !asked.has(row.key)).map((row): FitSummaryRow => ({ ...row, source: "site" }));
-  return [...(inputs.objectRow ? [inputs.objectRow] : []), ...rows, ...extra, ...decision, ...site];
+  return [...(inputs.objectRow ? [inputs.objectRow] : []), ...rows, ...extra, ...business, ...site];
 }
 
 /**
@@ -559,7 +558,9 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
  */
 export function jobBriefShowable(brief: StoredJobBrief | null, inputs: Pick<JobBriefCompanyInputs, "estimates" | "sentence">): boolean {
   if (!brief) return false;
-  return (jobBriefFitSummary(brief, { ...inputs, facts: null, shown: () => true })?.length ?? 0) >= JOB_BRIEF_MIN_ROWS;
+  // The four business questions are named on every page (as not stated when skipped), so they do not make a brief showable.
+  const rows = jobBriefFitSummary(brief, { ...inputs, facts: null, shown: () => true }) ?? [];
+  return rows.filter(row => !(isJobFactKey(row.key) && isBusinessJobFactKey(row.key))).length >= JOB_BRIEF_MIN_ROWS;
 }
 
 /* ------------------------------------------------------------------------------------- the questions the site is asked */

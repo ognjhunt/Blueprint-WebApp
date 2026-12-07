@@ -32,12 +32,14 @@
  * policy permits configured, or `BLUEPRINT_JOB_BRIEF_AT_POSTING` set to exactly "off" for a job with no reading, no run
  * starts and nothing is held or counted.
  *
- * The same call also names, for the heaviest item, the size, how often, the hours and where the load is picked up, the
+ * The same call also names, for the heaviest item, the size, how often, the hours, where the load is picked up and the four
+ * business facts (when, approved, the site's part in the decision, people on a job; owner, 2026-12-07), the
  * exact words of the description that state each (owner, 2026-12-02: remove friction). Plain code keeps a value only when
  * those words are in the description the model read, word for word, and the value parses from them
  * (`readDescriptionFacts` in `client/src/lib/descriptionFacts.ts`), and stores it as the site's answer, marked as read from
  * its description, in the same transaction as the brief (never over an answer the site gave itself). The site sees it as
- * "We read" and can change or remove it; the taps after posting never ask it.
+ * "We read" and can change or remove it; the taps after posting never ask it. A business fact read is stored only there:
+ * never in the brief's rows, summary or title, never in the model's input on a later run, never sent to the Pipeline.
  *
  * The brief also names the line drawing for the job's picture, in the same call (owner, 2026-12-01). Plain code keeps it
  * only from the closed list, and not when it clearly disagrees with the job's own words and its kind
@@ -54,9 +56,11 @@ import {
   JOB_BRIEF_MIN_ROWS, JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, jobBriefShowable, sanitizeJobBriefRows, sanitizeJobBriefTitle,
   readerKindOfBriefKind, sanitizeDescriptionKind, sanitizeSentenceReading, sanitizeStoredJobBrief, siteJobBriefPayload, type JobBriefEstimateField, type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
 } from "../../client/src/lib/jobBrief";
-// The catalog the brief is written from is the one before the three every job is asked (`DECISION_JOB_FACT_KEYS`): the
-// brief never reads them, and no brief's digest moves for them.
-import { KIND_JOB_FACT_KEYS as JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, jobFactLabel, type JobReading } from "../../client/src/lib/jobFacts";
+// The catalog the brief is written from is the one before the three every job is asked (`DECISION_JOB_FACT_KEYS`): no
+// brief's digest moves for them. The model is also never shown the four business questions or the site's answers to them
+// (`BUSINESS_JOB_FACT_KEYS`, owner 2026-12-07): they are stored only as the site's answer, never read into the brief.
+import { KIND_JOB_FACT_KEYS as JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, isBusinessJobFactKey, jobFactLabel,
+  type JobReading } from "../../client/src/lib/jobFacts";
 import type { JobBriefInput } from "../agents/tasks/job-brief";
 import { checkJobDrawing, type JobDrawingDisagreement, type JobDrawingKind } from "../../client/src/lib/jobDrawings";
 import { mergeDescriptionReads, readDescriptionFacts, type DescriptionRead } from "../../client/src/lib/descriptionFacts";
@@ -311,12 +315,12 @@ function taskInputOf(record: Record<string, any>, sources: JobBriefSources, know
       others: sources.reading.others.map(plain).filter(Boolean), summary: sources.summary ? plain(sources.summary) || null : null,
       notEvidenced: sources.notEvidenced.map(plain).filter(Boolean) },
     videoEstimates,
-    siteAnswers: JOB_FACT_KEYS.flatMap(key => {
+    siteAnswers: JOB_FACT_KEYS.filter(key => !isBusinessJobFactKey(key)).flatMap(key => {
       const code = facts?.[key];
       const answer = code === "unsure" ? NOT_SURE_LABEL : code ? jobFactLabel(key, code) : null;
       return answer ? [{ key, answer }] : [];
     }),
-    catalog: JOB_FACT_KEYS.map(key => ({ key, label: JOB_FACT_SHORT_LABELS[key], question: JOB_FACT_QUESTIONS[key] })),
+    catalog: JOB_FACT_KEYS.filter(key => !isBusinessJobFactKey(key)).map(key => ({ key, label: JOB_FACT_SHORT_LABELS[key], question: JOB_FACT_QUESTIONS[key] })),
     lessons,
   };
 }

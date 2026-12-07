@@ -61,22 +61,25 @@ and on what evidence.
   from; once proven the address cannot change.
 - **First email.** A receipt: the code and link first, and that the site is
   emailed when a company applies. No reminder follows.
-- **Quick questions.** Right after posting the site is asked at most three,
-  only facts offer matching reads that are still unknown (weight, rate, hours,
-  size; `postingTapKeys` in `adaptiveTaps.ts`). After those up-to-three fact
-  taps, up to two of the brief's own questions follow when the brief is ready,
-  never waited for: a brief that lands while the site is still in the step is
-  appended at the end, and one that lands later is asked on the job page
-  (`postingBriefTapQuestions`; owner, 2026-12-07). The job brief's one model call
-  (`jobBrief.ts`) also names the words of the description that state those
-  facts; plain code keeps a value only when the words are in the description
-  and the value parses from them (`descriptionFacts.ts`), and the page shows it
-  as "We read" with Change and Remove. Nothing waits for the brief. When the
-  site wants the job and the three a company's first call asks (approved to go
-  ahead, the site's part in the decision, people on a shift) are asked on the
-  job page, optional, only once a company has applied
-  (`AFTER_APPLICATION_JOB_FACT_KEYS`); a company reads each only once given.
-  Choices only, never free text.
+- **Quick questions.** Right after posting the site is asked, in "A few taps":
+  first at most three fit facts offer matching reads that are still unknown
+  (weight, rate, hours, size; `postingTapKeys` in `adaptiveTaps.ts`); then ONE
+  screen of the business questions still unanswered (when, approved to go
+  ahead, the site's part in the decision, people on a shift;
+  `BUSINESS_JOB_FACT_KEYS`), each choice saved at once and one "Next"; then,
+  when the brief is ready and never waited for, up to two of its own questions
+  (`postingBriefTapQuestions`; a brief that lands later is asked on the job
+  page). At most six screens; "Skip for now" ends the step in one press.
+  The job page asks the same, one at a time, always, fit first. The job brief's
+  one model call (`jobBrief.ts`) also names the words of the description that
+  state the fit facts and the four business facts; plain code keeps a value only
+  when the words are in the description and the value parses from them
+  (`descriptionFacts.ts`), and the page shows it as "We read" with Change and
+  Remove. The business answers are the site's own and nothing else: never in
+  the brief's rows or title, the Pipeline, the first look or the fit rule. A
+  company reads each once given, or on the "Not stated yet" line when skipped,
+  and the Find jobs card shows the answered ones after its fit facts. Choices
+  only, never free text.
 - **What companies read.** The description whole under "The job, in the site's
   words", folded after about six lines (`FoldedDescription`), with the summary
   line's four chips beside it ("Summary by Blueprint, from the site's words"),

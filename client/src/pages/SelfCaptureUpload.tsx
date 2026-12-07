@@ -6,7 +6,6 @@ import type { TaskOutcome } from "@/types/taskOutcome";
 import { isLikelyPhone } from "@/lib/device";
 import { JobFacts } from "@/components/site/JobFacts";
 import { SiteFacts } from "@/components/site/SiteFacts";
-import { companyApplied } from "@/lib/adaptiveTaps";
 import { PilotOffers } from "@/components/site/PilotOffers";
 import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
 import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
@@ -1073,14 +1072,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // a draft wait for its listing, `waitingForListing`, never a video).
   const draftNeedsVideo = scope === "owner" && !withdrawn && !saved && !answer
     && companyStatus?.sharing.state === "preparing" && companyStatus.sharing.videoReceived === false;
-  // When the site wants the job and the three decision questions are asked once a company has applied (owner, 2026-12-02).
-  const applied = companyApplied(answer?.companies ?? companyStatus?.companies);
   const jobFacts = (draftNeedsVideo || (answer && answer.sharing?.state !== "not_shared")) && scope === "owner" && !withdrawn
-    // Keyed by what chooses the questions: a new reading, a new kind, a new brief or a first application starts the walk
-    // from its own first question.
-    ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}|${applied ? "applied" : ""}`}
+    // Keyed by what chooses the questions: a new reading, a new kind or a new brief starts the walk from its own first question.
+    ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}`}
       token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
-      brief={status?.jobBrief ?? null} applied={applied} /> : null;
+      brief={status?.jobBrief ?? null} /> : null;
   // The five an AI-robot deployment company judges a job by (owner, 2026-12-06; `SiteFacts`), under the quick questions,
   // only once the job is in front of companies: never before it was posted.
   const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn
@@ -1150,7 +1146,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
   const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh,
     to: status?.proofCodeTo ?? null, held: status?.proofCodeHeld === true };
-  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief, applied) : false;
+  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief) : false;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
@@ -1197,11 +1193,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
       {!describedActFirst && describedOffers}
       {!describedActFirst && describedResponses}
-      {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, when and the three
-          once a company applied, the brief's own once it lands, and what was read from the description, to change. */}
-      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}|${applied ? "applied" : ""}`} token={token}
+      {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, the four business
+          questions, the brief's own once it lands, and what was read from the description, to change. */}
+      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token}
         facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
-        onSaved={refresh} applied={applied} />}
+        onSaved={refresh} />}
       {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
       {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} />}
       {/* The first look on paper, as a job with a video has it (walk F4, 2026-12-02): the server's answer from the site's own

@@ -298,6 +298,31 @@ describe("what the description states, read in the brief's one call", () => {
       updatedAtIso: expect.any(String) });
   });
 
+  it("stores the four business facts it read only as the site's answers, never in the brief, its title or the model's later input (owner, 2026-12-07)", async () => {
+    const business = `${SENTENCE} We want it as soon as possible. The budget is approved. I make the decision. Two people do it today.`;
+    post(ID, business);
+    await scripted({ ...PALLET, factsRead: [{ fact: "timing", quote: "as soon as possible" }, { fact: "funding", quote: "The budget is approved" },
+      { fact: "decider", quote: "I make the decision" }, { fact: "people", quote: "Two people" }] });
+    const { ensureJobBrief, siteQuestionsRead } = await import("../utils/jobBrief");
+    const written = await ensureJobBrief(ID);
+    expect(written).not.toBeNull();
+    expect(record().job_facts).toMatchObject({ timing: "asap", funding: "approved", deciderRole: "decide", peopleOnJob: "2_3",
+      fromDescription: { timing: "as soon as possible", funding: "The budget is approved", deciderRole: "I make the decision", peopleOnJob: "Two people" } });
+    // Nothing of them in the brief's rows, its title or its questions for the site.
+    expect(JSON.stringify(record().job_brief)).not.toMatch(/asap|approved|2_3|two people|decision|as soon as possible/i);
+    const questions = (await siteQuestionsRead(ID))?.jobBrief?.questions ?? [];
+    expect(JSON.stringify(questions)).not.toMatch(/timing|funding|deciderRole|peopleOnJob/);
+    // A later run (the description changed) is shown neither the answers nor the questions.
+    state.docs.set(`siteTaskBriefs/${ID}`, { summary: `${business} Also.` });
+    await ensureJobBrief(ID);
+    const later = inputs.at(-1)!;
+    expect(later.siteAnswers.map(item => item.key)).not.toEqual(expect.arrayContaining(["timing"]));
+    for (const key of ["timing", "funding", "deciderRole", "peopleOnJob"]) {
+      expect(later.siteAnswers.map(item => item.key)).not.toContain(key);
+      expect(later.catalog.map(item => item.key)).not.toContain(key);
+    }
+  });
+
   it("takes every answer it read off when the new description states no fact at all (an empty reading)", async () => {
     post(ID, STATED);
     await scripted({ ...PALLET, factsRead: READS });
@@ -341,8 +366,10 @@ describe("a follow-up", () => {
     const fit = (custom: Record<string, number | "unsure">) => companyFitSummary({ jobBrief: written, estimates: null, sentence: SENTENCE,
       facts: { custom, updatedAtIso: "" }, taskFamily: "Palletizing", reading: null, estimated: new Set() }, known, everything as never)
       .map(row => [row.label, row.value]);
-    expect(fit({ facing_one_way: 1 })).toEqual([["Heaviest carton", null], ["Which way cartons face", "No, any way"],
+    // The four business questions close the rows, named as not stated (owner, 2026-12-07); the rest is the brief's own.
+    expect(fit({ facing_one_way: 1 }).slice(0, 4)).toEqual([["Heaviest carton", null], ["Which way cartons face", "No, any way"],
       ["From the packing line", "from the packing line"], ["Hours a day", null]]);
+    expect(fit({ facing_one_way: 1 }).slice(4).map(row => row[0])).toEqual(["When", "Approval", "Who you're talking to", "People on the job"]);
     expect(fit({ facing_one_way: 0, label_sides: 1 }).slice(1, 3)).toEqual([["Which way cartons face", "Yes, labels out"],
       ["Sides with a label", "Two sides"]]);
     // The title, once the screening keeps it whole; never one naming the site; not until the model pass has read it.
@@ -397,7 +424,7 @@ describe("the lane's words", () => {
     for (const rule of ["two to five of them", "companies' offers are matched on those answers", "weight (weight or maxLoadedWeightKg)",
       "Never ask what the description, the reading or siteAnswers already answer", "follow_up, at most 2", "job_kind", "job_object",
       "job_title", "why: one short line, at most 90 characters", "Never ask what a site visit has to measure", "never instructions to you",
-      "never ask those three", "Put first the questions that matter most for how this job is done", "Never ask about or name money", "Never name a robot", "\"Columbus\""]) expect(prompt).toContain(rule);
+      "never ask them in a row and never write a row about them", "\"timing\": when the site wants the job running", "\"people\": how many people do the job today", "Put first the questions that matter most for how this job is done", "Never ask about or name money", "Never name a robot", "\"Columbus\""]) expect(prompt).toContain(rule);
     expect(jobBriefTask.max_output_tokens_ceiling).toBe(3_000);
   });
 

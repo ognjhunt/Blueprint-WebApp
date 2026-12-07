@@ -135,13 +135,18 @@ describe("a Find jobs card's key facts", () => {
     await putDescribedJob(ID, { job_facts: { weight: "5_15kg", perHour: "60_300", funding: "approved", deciderRole: "decide",
       timing: "3_months", hours: "unsure", updatedAtIso: AT } });
     const card = (await list()).items.find((item: Record<string, any>) => item.id === ID);
-    // The heaviest item and the rate; "Not sure" is no fact, and what the "Validated" line says (approval, who decides,
-    // when) is not repeated.
-    expect(card.keyFacts).toEqual([{ label: "Weight", value: "5 to 15 kg (11 to 33 lb)" }, { label: "Times an hour", value: "60 to 300" }]);
+    // The heaviest item and the rate ("Not sure" is no fact), then the business answers the site gave (owner, 2026-12-07),
+    // in their order, never in place of a fit fact.
+    expect(card.keyFacts).toEqual([{ label: "Weight", value: "5 to 15 kg (11 to 33 lb)" }, { label: "Times an hour", value: "60 to 300" },
+      { label: "When", value: "Within three months", kind: "business" }, { label: "Approval", value: "Yes, approved", kind: "business" },
+      { label: "Who you're talking to", value: "I decide", kind: "business" }]);
     // Each one is a row the job's own page shows, in the same words: nothing a company does not already read there.
     const shown = (await page()).body.fitSummary.map((row: Record<string, unknown>) => `${row.label}: ${row.value}`);
     for (const fact of card.keyFacts) expect(shown).toContain(`${fact.label}: ${fact.value}`);
-    await putDescribedJob(ID, { job_facts: { funding: "approved", hours: "unsure", updatedAtIso: AT } });
+    // Only an answered business fact is on the card, never "Not sure" or "Not stated".
+    await putDescribedJob(ID, { job_facts: { funding: "approved", deciderRole: "unsure", hours: "unsure", updatedAtIso: AT } });
+    expect((await list()).items[0].keyFacts).toEqual([{ label: "Approval", value: "Yes, approved", kind: "business" }]);
+    await putDescribedJob(ID, { job_facts: { hours: "unsure", updatedAtIso: AT } });
     expect((await list()).items[0]).not.toHaveProperty("keyFacts");
     await putDescribedJob(ID);
     expect((await list()).items[0]).not.toHaveProperty("keyFacts");

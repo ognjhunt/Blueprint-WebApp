@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { AddVideoCard, DescribedAgreement, DescribedJobStatus, HELD_AT_LABEL, PostedState, QuickTaps,
   StartProgress, TAPS_MAX, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
-import { AFTER_APPLICATION_JOB_FACT_KEYS } from "@/lib/jobFacts";
+import { BUSINESS_JOB_FACT_KEYS } from "@/lib/jobFacts";
 import { postingTapKeys } from "@/lib/adaptiveTaps";
 import { JobFacts } from "@/components/site/JobFacts";
 import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, changedTo, jobEmailsTo } from "@/lib/jobLinkEmail";
@@ -27,13 +27,13 @@ describe("a described job's own pieces", () => {
     expect(within(steps).getAllByRole("listitem")[1]).toHaveAttribute("aria-current", "step");
   });
 
-  // Owner, 2026-12-02 ("remove friction"): at most three, only facts offer matching reads, none already answered; when and
-  // the three decision questions wait for a company's application, on the job page.
-  it("asks at most three questions, only facts offer matching reads, none already answered", () => {
+  // Owner, 2026-12-02 ("remove friction"): at most three fact taps, only facts offer matching reads, none already answered;
+  // owner, 2026-12-07: the four business questions follow them (`postingBusinessTapKeys`), not among the fact taps.
+  it("asks at most three fact questions, only facts offer matching reads, none already answered", () => {
     expect(TAPS_MAX).toBe(3);
     const questions = postingTapKeys({ taskFamily: "Palletizing", answers: {} });
     expect(questions).toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours"]);
-    for (const key of AFTER_APPLICATION_JOB_FACT_KEYS) expect(questions).not.toContain(key);
+    for (const key of BUSINESS_JOB_FACT_KEYS) expect(questions).not.toContain(key);
     expect(postingTapKeys({ taskFamily: "Palletizing", answers: { hours: "one_shift" } })).toEqual(["maxLoadedWeightKg", "peakPerMinute"]);
   });
 
@@ -58,8 +58,8 @@ describe("a described job's own pieces", () => {
   });
 
   // J-25 (stress test 2026-11-29, owner-approved): the taps and the job page right after must not disagree about the same
-  // question. Since 2026-12-02 the taps ask the job page's first questions (the fit facts), in its order, and count only
-  // their own few.
+  // question. Since 2026-12-02 the taps ask the job page's first questions (the fit facts), in its order, then one screen of the
+  // four business questions (2026-12-07), and count only their own.
   it("asks the job page's first questions in its order, and counts only its own", async () => {
     const counter = () => screen.getByText(/^\d+ of \d+$/).textContent;
     for (const family of ["Packaging", "Palletizing", "Case packing", "Machine tending", "Transport", "Other", "Cleaning"]) {
@@ -72,7 +72,7 @@ describe("a described job's own pieces", () => {
         jobPage.unmount();
         const label = `${family} ${facts ? "after an answer" : "at first"}`;
         expect(tapped.question, label).toBe(asked);
-        expect(tapped.count, label).toMatch(new RegExp(`^1 of [1-${TAPS_MAX}]$`));
+        expect(tapped.count, label).toMatch(new RegExp(`^1 of [1-${TAPS_MAX + 1}]$`));
       }
     }
     // A typed number is asked in the taps too, with its own box, and the next one's box starts empty.
@@ -80,11 +80,11 @@ describe("a described job's own pieces", () => {
       jobFacts: { maxLoadedWeightKg: "50lb", updatedAtIso: "2026-11-29T10:00:00.000Z" } }), { status: 200 })));
     render(<QuickTaps token="tok" taskFamily="Palletizing" facts={null} onDone={() => undefined} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("How heavy is the heaviest loaded item?");
-    expect(counter()).toBe("1 of 3");
+    expect(counter()).toBe("1 of 4");
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("How many items arrive per minute at the busiest time?"));
-    expect(counter()).toBe("2 of 3");
+    expect(counter()).toBe("2 of 4");
     expect(screen.getByRole("spinbutton")).toHaveValue(null);
   });
 
@@ -95,7 +95,8 @@ describe("a described job's own pieces", () => {
       { kind: "custom" as const, id: "lifts_doors", question: "Does the route use a lift or go through doors?", choices: ["A lift", "Doors"], why: "A robot has to call a lift." },
       { kind: "catalog" as const, key: "route" as const }, { kind: "catalog" as const, key: "routeObstacles" as const },
     ] };
-    const known = { perHour: "60_300", hours: "one_shift", weight: "unsure", updatedAtIso: "2026-12-07T10:00:00.000Z" };
+    const known = { perHour: "60_300", hours: "one_shift", weight: "unsure", timing: "asap", funding: "approved", deciderRole: "decide",
+      peopleOnJob: "1", updatedAtIso: "2026-12-07T10:00:00.000Z" };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true,
       jobFacts: { ...known, custom: { lifts_doors: 1 }, updatedAtIso: "2026-12-07T10:00:05.000Z" } }), { status: 200 })));
     const taps = render(<QuickTaps token="tok" taskFamily="Transport" facts={known} brief={brief} onDone={() => undefined} />);

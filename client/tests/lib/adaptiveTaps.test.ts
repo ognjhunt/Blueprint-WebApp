@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  BRIEF_TAPS_MAX, FIT_FACT_GROUPS, TAPS_MAX, companyApplied, fitQuestionKeys, jobPageQuestions, postingBriefTapQuestions, postingTapKeys, slotAnswersOf,
+  BRIEF_TAPS_MAX, FIT_FACT_GROUPS, TAPS_MAX, fitQuestionKeys, jobPageQuestions, postingBriefTapQuestions, postingBusinessTapKeys, postingTapKeys, slotAnswersOf,
   tapQuestionText, tapSaveBody,
 } from "../../src/lib/adaptiveTaps";
-import { AFTER_APPLICATION_JOB_FACT_KEYS, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY } from "../../src/lib/jobFacts";
+import { BUSINESS_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY, isBusinessJobFactKey } from "../../src/lib/jobFacts";
 import { PILOT_FIT_FACTS } from "../../src/lib/pilotOffers";
 import type { SiteJobBrief } from "../../src/lib/jobBrief";
 
 /**
  * Which quick questions are asked, where and in what order (owner, 2026-12-02: "remove friction"): at most three taps
  * after posting, only the facts offer matching reads that are still unknown, weight, rate, hours and size in that order;
- * on the job page, optional, the same first, then when and the three decision questions once a company applied, then the
- * brief's own questions or the kind's others.
+ * then the four business questions still unanswered, then the brief's own; on the job page, optional, the same first,
+ * then the four business questions whether or not a company applied, then the brief's own questions or the kind's others.
  */
 const PALLET: SiteJobBrief = { version: "0123456789abcdef", reading: { kind: "palletizing", object: "cartons", others: [] }, questions: [
   { kind: "catalog", key: "maxLoadedWeightKg" },
@@ -23,7 +23,7 @@ const PALLET: SiteJobBrief = { version: "0123456789abcdef", reading: { kind: "pa
   { kind: "catalog", key: "timing" },
 ] };
 const slots = (questions: ReturnType<typeof jobPageQuestions>) => questions.map(question => question.slot);
-const NEVER_IN_TAPS = [...AFTER_APPLICATION_JOB_FACT_KEYS, "palletPattern", "pickupHandoff", "variation", "route"];
+const NEVER_IN_TAPS = [...BUSINESS_JOB_FACT_KEYS, "palletPattern", "pickupHandoff", "variation", "route"];
 
 describe("the taps after posting", () => {
   it("ask only facts offer matching reads, at most three, in the order weight, rate, hours, size", () => {
@@ -62,56 +62,82 @@ describe("the taps after posting", () => {
 });
 
 describe("the job page's quick questions", () => {
-  it("ask the fit questions first, then the brief's own (a follow-up after its choice), and no when or decision question before an application", () => {
-    expect(slots(jobPageQuestions({ taskFamily: "Palletizing", brief: PALLET, answers: {}, applied: false })))
-      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", "custom:facing_one_way"]);
-    expect(slots(jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": "0" }, applied: false })))
-      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", "custom:facing_one_way", "custom:label_sides"]);
+  it("ask the fit questions first, then the four business questions, then the brief's own (a follow-up after its choice)", () => {
+    expect(slots(jobPageQuestions({ taskFamily: "Palletizing", brief: PALLET, answers: {} })))
+      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "custom:facing_one_way"]);
+    expect(slots(jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": "0" } })))
+      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "custom:facing_one_way", "custom:label_sides"]);
     for (const answer of ["1", "unsure"])
-      expect(slots(jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": answer }, applied: false }))).not.toContain("custom:label_sides");
-    const follow = jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": "0" }, applied: false })[4];
+      expect(slots(jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": answer } }))).not.toContain("custom:label_sides");
+    const follow = jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": "0" } })[8];
     expect(follow).toMatchObject({ kind: "custom", id: "label_sides", followUpOf: "facing_one_way", why: "More labelled sides give the robot more ways to place it." });
   });
 
-  it("ask when and the three decision questions once a company has applied, after the fit questions", () => {
-    expect(slots(jobPageQuestions({ taskFamily: "Palletizing", brief: PALLET, answers: {}, applied: true })))
-      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", "timing", ...DECISION_JOB_FACT_KEYS, "custom:facing_one_way"]);
+  it("ask when, approved, the site's part in the decision and people on a job always, once each, in that order after the fit questions", () => {
+    expect([...BUSINESS_JOB_FACT_KEYS]).toEqual(["timing", "funding", "deciderRole", "peopleOnJob"]);
+    // Timing is in the kind's own list and in the brief's catalog rows: still asked once, and only in this place.
+    for (const family of ["Palletizing", "Machine tending", "Transport", "Cleaning", undefined]) {
+      for (const brief of [null, PALLET]) {
+        const all = slots(jobPageQuestions({ taskFamily: family, brief, answers: {} }));
+        expect(all.filter(slot => isBusinessJobFactKey(slot as never)), String(family)).toEqual([...BUSINESS_JOB_FACT_KEYS]);
+        const first = all.indexOf("timing");
+        expect(all.slice(first, first + 4)).toEqual([...BUSINESS_JOB_FACT_KEYS]);
+        expect(new Set(all).size).toBe(all.length);
+      }
+    }
   });
 
   it("without a brief, ask the kind's other questions after the fit ones", () => {
-    expect(slots(jobPageQuestions({ taskFamily: "Palletizing", brief: null, answers: {}, applied: false })))
-      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", "palletPattern"]);
-    expect(slots(jobPageQuestions({ taskFamily: "Machine tending", brief: null, answers: {}, applied: false })))
-      .toEqual(["weight", "hours", "machineAccess", "machineCycleSeconds"]);
-    expect(slots(jobPageQuestions({ taskFamily: "Machine tending", brief: null, answers: {}, applied: true })))
-      .toEqual(["weight", "hours", "timing", ...DECISION_JOB_FACT_KEYS, "machineAccess", "machineCycleSeconds"]);
+    expect(slots(jobPageQuestions({ taskFamily: "Palletizing", brief: null, answers: {} })))
+      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "palletPattern"]);
+    expect(slots(jobPageQuestions({ taskFamily: "Machine tending", brief: null, answers: {} })))
+      .toEqual(["weight", "hours", ...BUSINESS_JOB_FACT_KEYS, "machineAccess", "machineCycleSeconds"]);
     // A fact answered in its other way is not asked again in the first.
-    expect(slots(jobPageQuestions({ brief: null, answers: { maxLoadedWeightKg: "30lb" }, applied: false })))
-      .toEqual(["maxLoadedWeightKg", "perHour", "hours", "size"]);
+    expect(slots(jobPageQuestions({ brief: null, answers: { maxLoadedWeightKg: "30lb" } })))
+      .toEqual(["maxLoadedWeightKg", "perHour", "hours", "size", ...BUSINESS_JOB_FACT_KEYS]);
   });
 
   it("gives each question one line on why companies ask it, and names the object the brief read", () => {
-    const questions = jobPageQuestions({ brief: PALLET, answers: {}, applied: false });
+    const questions = jobPageQuestions({ brief: PALLET, answers: {} });
     expect(questions[0].why).toBe(JOB_FACT_WHY.maxLoadedWeightKg);
-    expect(questions[3].why).toBe("Facing one way needs a robot that can find the label.");
+    expect(questions.find(question => question.slot === "custom:facing_one_way")!.why).toBe("Facing one way needs a robot that can find the label.");
     for (const key of JOB_FACT_KEYS) {
       expect(JOB_FACT_WHY[key].length, key).toBeLessThanOrEqual(90);
       expect(JOB_FACT_WHY[key], key).not.toMatch(/\d|\$|price|cost|pilot/i);
     }
-    const weight = jobPageQuestions({ taskFamily: "Packaging", brief: null, answers: {}, applied: false })
+    const weight = jobPageQuestions({ taskFamily: "Packaging", brief: null, answers: {} })
       .find(question => question.slot === "weight")!;
     expect(tapQuestionText(weight, PALLET.reading)).toBe("How heavy are the cartons?");
     expect(tapQuestionText(weight, null)).toBe("How heavy is the heaviest thing the robot handles?");
   });
 });
 
-describe("a company has applied", () => {
-  const entry = (state: string) => ({ kind: "answered", alias: "Company A", atIso: "2026-12-02T10:00:00.000Z", state });
-  it("once an answer under Applicants may be accepted: an application, or a company that sent its offer", () => {
-    expect(companyApplied({ interested: true, entries: [entry("interested")] })).toBe(true);
-    expect(companyApplied({ interested: false, entries: [entry("declined"), entry("needs_something")] })).toBe(false);
-    expect(companyApplied({ interested: false, entries: [{ kind: "sent", alias: "Company A", atIso: "2026-12-02T10:00:00.000Z" }] })).toBe(false);
-    expect(companyApplied(undefined)).toBe(false);
+describe("the business questions in the taps after posting (owner, 2026-12-07)", () => {
+  it("are the four, in their order, each only while unanswered", () => {
+    expect(postingBusinessTapKeys({})).toEqual(["timing", "funding", "deciderRole", "peopleOnJob"]);
+    expect(postingBusinessTapKeys({ funding: "approved", peopleOnJob: "unsure" })).toEqual(["timing", "deciderRole"]);
+    // "Not sure" is an answer; so is a value read from the description (stored as the answer).
+    expect(postingBusinessTapKeys({ timing: "unsure", funding: "planned", deciderRole: "decide", peopleOnJob: "2_3" })).toEqual([]);
+  });
+
+  it("follow the fit taps and come before the brief's own questions, whatever the job", () => {
+    for (const family of ["Palletizing", "Transport", "Cleaning", undefined]) {
+      const fit = postingTapKeys({ taskFamily: family, brief: TRANSPORT, answers: {} });
+      const business = postingBusinessTapKeys({});
+      const brief = postingBriefTapQuestions(TRANSPORT, {}, fit).map(question => question.slot);
+      const order = [...fit, ...business, ...brief];
+      expect(order.slice(0, fit.length), String(family)).toEqual(fit);
+      expect(order.slice(fit.length, fit.length + 4)).toEqual(["timing", "funding", "deciderRole", "peopleOnJob"]);
+      expect(order.slice(fit.length + 4)).toEqual(brief);
+    }
+  });
+
+  it("are never one of the brief's own taps, and never a fit tap", () => {
+    for (const key of BUSINESS_JOB_FACT_KEYS) {
+      const brief: SiteJobBrief = { version: "0123456789abcdef", questions: [{ kind: "catalog", key }] };
+      expect(postingBriefTapQuestions(brief, {})).toEqual([]);
+      expect(postingTapKeys({ brief, answers: {} })).not.toContain(key);
+    }
   });
 });
 
@@ -165,7 +191,7 @@ describe("the brief's own questions in the taps after posting (owner, 2026-12-07
     const tapped = { "custom:lifts_doors": "0" };
     expect(asked(tapped).map(question => question.slot)).not.toContain("custom:lift_size");
     expect(postingBriefTapQuestions(TRANSPORT, tapped, []).every(question => question.kind === "catalog" || question.followUpOf === null)).toBe(true);
-    const page = jobPageQuestions({ taskFamily: "Transport", brief: TRANSPORT, answers: tapped, applied: false }).map(question => question.slot);
+    const page = jobPageQuestions({ taskFamily: "Transport", brief: TRANSPORT, answers: tapped }).map(question => question.slot);
     expect(page).toContain("custom:lift_size");
     expect(page.indexOf("custom:lift_size")).toBe(page.indexOf("custom:lifts_doors") + 1);
   });
@@ -173,7 +199,7 @@ describe("the brief's own questions in the taps after posting (owner, 2026-12-07
   it("is empty with no brief or none of its own to ask, and asks the same questions the job page asks (a shared builder)", () => {
     expect(postingBriefTapQuestions(null, {}, [])).toEqual([]);
     expect(postingBriefTapQuestions({ version: "0123456789abcdef", questions: [] }, {}, [])).toEqual([]);
-    const page = jobPageQuestions({ taskFamily: "Transport", brief: TRANSPORT, answers: {}, applied: false });
+    const page = jobPageQuestions({ taskFamily: "Transport", brief: TRANSPORT, answers: {} });
     for (const question of asked()) expect(page).toContainEqual(question);
   });
 

@@ -8,6 +8,9 @@ type Call = [string, RequestInit];
 const bodyOf = (fetchMock: ReturnType<typeof vi.fn>, index: number) =>
   JSON.parse(String((fetchMock.mock.calls[index] as unknown as Call)[1].body));
 
+/** The four business questions answered ("Not sure"), so a test about the fit questions or the brief's own walks past them. */
+const BIZ = { timing: "unsure", funding: "unsure", deciderRole: "unsure", peopleOnJob: "unsure" } as const;
+
 /** A server that stores what it is sent, as the route does. */
 function savingServer(initial: Record<string, string> = {}) {
   const stored: Record<string, string> = { ...initial };
@@ -56,7 +59,7 @@ describe("JobFacts", () => {
 
   // Owner, 2026-12-02: the facts offer matching reads come first; the kind's own questions after them.
   it("asks an inspection job its rate and hours, then the defect to catch, and never a weight", () => {
-    render(<JobFacts token="tok" taskFamily="Quality inspection" />);
+    render(<JobFacts token="tok" taskFamily="Quality inspection" facts={{ ...BIZ, updatedAtIso: "2026-12-07T10:00:00.000Z" } as never} />);
     expect(screen.getByText("How many items arrive per minute at the busiest time?")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
@@ -72,24 +75,24 @@ describe("JobFacts", () => {
     expect(groups).toHaveLength(1);
     expect(within(groups[0]).getByText("How heavy is the heaviest thing the robot handles?")).toBeTruthy();
     expect(within(groups[0]).getByRole("button", { name: "Not sure" })).toBeTruthy();
-    expect(screen.getByText("1 of 4")).toBeTruthy();
+    expect(screen.getByText("1 of 8")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
   it("saves a tap at once and shows the next unanswered question, until all four are answered", async () => {
-    const fetchMock = savingServer();
+    const fetchMock = savingServer(BIZ);
     vi.stubGlobal("fetch", fetchMock);
     const onSaved = vi.fn();
-    render(<JobFacts token="tok/1" facts={null} onSaved={onSaved} />);
+    render(<JobFacts token="tok/1" facts={{ ...BIZ, updatedAtIso: "2026-11-12T09:00:00.000Z" } as never} onSaved={onSaved} />);
     fireEvent.click(screen.getByRole("button", { name: "5 to 15 kg (11 to 33 lb)" }));
     // The order that most often rules an offer in or out (owner, 2026-12-02): weight, how often, hours, size.
     await waitFor(() => expect(screen.getByText("How many times an hour is the job done?")).toBeTruthy());
-    expect(screen.getByText("2 of 4")).toBeTruthy();
+    expect(screen.getByText("2 of 8")).toBeTruthy();
     expect((fetchMock.mock.calls[0] as unknown as Call)[0]).toBe("/api/job-facts/tok%2F1");
     expect((fetchMock.mock.calls[0] as unknown as Call)[1].method).toBe("POST");
     expect(bodyOf(fetchMock, 0)).toEqual({ key: "weight", code: "5_15kg" });
-    await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith({ weight: "5_15kg", updatedAtIso: "2026-11-12T10:00:00.000Z" }));
+    await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith({ ...BIZ, weight: "5_15kg", updatedAtIso: "2026-11-12T10:00:00.000Z" }));
     for (const label of ["60 to 300", "One shift", "Not sure"]) {
       fireEvent.click(screen.getAllByRole("button", { name: label })[0]);
       await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(0));
@@ -100,7 +103,7 @@ describe("JobFacts", () => {
   });
 
   it("walks every question again from Change, showing the stored answers, and a tap changes one", async () => {
-    const all = { weight: "under_5kg", size: "unsure", perHour: "under_60", hours: "unsure", updatedAtIso: "2026-11-12T10:00:00.000Z" };
+    const all = { weight: "under_5kg", size: "unsure", perHour: "under_60", hours: "unsure", ...BIZ, updatedAtIso: "2026-11-12T10:00:00.000Z" };
     const { updatedAtIso: _at, ...stored } = all;
     const fetchMock = savingServer(stored);
     vi.stubGlobal("fetch", fetchMock);
@@ -108,14 +111,14 @@ describe("JobFacts", () => {
     expect(screen.getByText(/Thanks\. Your answers help companies decide\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(screen.getByRole("button", { name: "Under 5 kg (11 lb)" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("1 of 4")).toBeTruthy();
+    expect(screen.getByText("1 of 8")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Over 30 kg (66 lb)" }));
-    await waitFor(() => expect(screen.getByText("2 of 4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("2 of 8")).toBeTruthy());
     expect(bodyOf(fetchMock, 0)).toEqual({ key: "weight", code: "over_30kg" });
     // Keeping an answer: tap it again and the walk moves on, nothing is sent. How often comes second.
     expect(screen.getByRole("button", { name: "Fewer than 60" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Fewer than 60" }));
-    expect(screen.getByText("3 of 4")).toBeTruthy();
+    expect(screen.getByText("3 of 8")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -187,13 +190,13 @@ describe("JobFacts", () => {
 
   it("stays on the question when a save fails while changing an answer, and says so", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false }), { status: 503 })));
-    const all = { weight: "under_5kg", size: "unsure", perHour: "under_60", hours: "unsure", updatedAtIso: "2026-11-12T10:00:00.000Z" };
+    const all = { weight: "under_5kg", size: "unsure", perHour: "under_60", hours: "unsure", ...BIZ, updatedAtIso: "2026-11-12T10:00:00.000Z" };
     render(<JobFacts token="tok" facts={all} />);
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.click(screen.getByRole("button", { name: "Over 30 kg (66 lb)" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Your answer could not be saved. Try again shortly."));
     expect(screen.getByText("How heavy is the heaviest thing the robot handles?")).toBeTruthy();
-    expect(screen.getByText("1 of 4")).toBeTruthy();
+    expect(screen.getByText("1 of 8")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Under 5 kg (11 lb)" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -224,30 +227,30 @@ describe("JobFacts", () => {
     const { unmount } = render(<JobFacts token="tok" facts={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     await waitFor(() => expect(screen.getByText("How many times an hour is the job done?")).toBeTruthy());
-    expect(screen.getByText("2 of 4")).toBeTruthy();
+    expect(screen.getByText("2 of 8")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     unmount();
     render(<JobFacts token="tok" facts={null} />);
-    expect(screen.getByText("2 of 4")).toBeTruthy();
+    expect(screen.getByText("2 of 8")).toBeTruthy();
   });
 
   it("says when every question was skipped, and walks them again from Answer them", async () => {
     vi.stubGlobal("fetch", savingServer());
     render(<JobFacts token="tok" facts={null} />);
-    for (let step = 0; step < 4; step += 1) fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    for (let step = 0; step < 8; step += 1) fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByText(/You skipped these for now\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Answer them" }));
-    expect(screen.getByText("1 of 4")).toBeTruthy();
+    expect(screen.getByText("1 of 8")).toBeTruthy();
   });
 
   it("moves on from Skip while changing answers, keeping the stored answer", () => {
-    const all = { weight: "under_5kg", size: "unsure", perHour: "under_60", hours: "unsure", updatedAtIso: "2026-11-12T10:00:00.000Z" };
+    const all = { weight: "under_5kg", size: "unsure", perHour: "under_60", hours: "unsure", ...BIZ, updatedAtIso: "2026-11-12T10:00:00.000Z" };
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<JobFacts token="tok" facts={all} />);
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(screen.getByText("2 of 4")).toBeTruthy();
+    expect(screen.getByText("2 of 8")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -267,9 +270,10 @@ describe("JobFacts", () => {
   });
 
   it("asks a job the reading says works a material its rate and hours, then whether it varies, naming the object, never a weight", () => {
-    render(<JobFacts token="tok" facts={null} taskFamily="Other" reading={{ kind: "other", object: "cake batter", others: [] }} />);
+    render(<JobFacts token="tok" facts={{ ...BIZ, updatedAtIso: "2026-12-07T10:00:00.000Z" } as never} taskFamily="Other"
+      reading={{ kind: "other", object: "cake batter", others: [] }} />);
     expect(screen.getByText("How many times an hour is the job done?")).toBeTruthy();
-    expect(screen.getByText("1 of 4")).toBeTruthy();
+    expect(screen.getByText("1 of 8")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByText("Is the cake batter the same every time?")).toBeTruthy();
@@ -277,9 +281,9 @@ describe("JobFacts", () => {
   });
 
   it("asks a job that moves between places its rate and hours, then where it goes", () => {
-    render(<JobFacts token="tok" facts={null} reading={{ kind: "transport", object: null, others: [] }} />);
+    render(<JobFacts token="tok" facts={{ ...BIZ, updatedAtIso: "2026-12-07T10:00:00.000Z" } as never} reading={{ kind: "transport", object: null, others: [] }} />);
     expect(screen.getByText("How many times an hour is the job done?")).toBeTruthy();
-    expect(screen.getByText("1 of 4")).toBeTruthy();
+    expect(screen.getByText("1 of 8")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByText("Where does the robot need to go?")).toBeTruthy();
@@ -288,7 +292,7 @@ describe("JobFacts", () => {
 
   // Owner, 2026-12-02: the facts offer matching reads first (its weight and hours), then the kind's own questions.
   it("asks a machine tending job its weight and hours, then who opens the machine and its cycle", async () => {
-    render(<JobFacts token="tok" facts={null} taskFamily="Machine tending" />);
+    render(<JobFacts token="tok" facts={{ ...BIZ, updatedAtIso: "2026-12-07T10:00:00.000Z" } as never} taskFamily="Machine tending" />);
     const asked: string[] = [];
     for (let step = 0; step < 4; step += 1) {
       asked.push(screen.getByRole("group").querySelector(".site-job-fact-question")?.textContent ?? "");
@@ -298,9 +302,9 @@ describe("JobFacts", () => {
       "Who opens the machine door or lid?", "How long is the machine’s own cycle?"]);
   });
 
-  // Owner, 2026-11-28: three questions a company's first call asks. Since 2026-12-02 they and when are asked only once a
-  // company has applied, after the facts offer matching reads, optional, one at a time.
-  it("asks when, whether the job is approved, the site's part in the decision and how many people do it, only once a company applied", () => {
+  // Owner, 2026-11-28: three questions a company's first call asks; owner, 2026-12-07: they and when are asked on every job's
+  // page, whether or not a company has applied, after the facts offer matching reads, optional, one at a time, once each.
+  it("asks when, whether the job is approved, the site's part in the decision and how many people do it, with no application", () => {
     vi.stubGlobal("fetch", savingServer());
     const walk = () => {
       const asked: string[] = [];
@@ -313,18 +317,28 @@ describe("JobFacts", () => {
       }
       return { asked, choices };
     };
-    const before = render(<JobFacts token="tok-before" facts={null} />);
-    expect(walk().asked).toEqual(["How heavy is the heaviest thing the robot handles?", "How many times an hour is the job done?",
-      "How many hours a day does this job run?", "How big is the biggest thing the robot handles, on its longest side?"]);
-    before.unmount();
-    render(<JobFacts token="tok-after" facts={null} applied />);
+    render(<JobFacts token="tok-after" facts={null} />);
     const { asked, choices } = walk();
     expect(asked).toEqual(["How heavy is the heaviest thing the robot handles?", "How many times an hour is the job done?",
       "How many hours a day does this job run?", "How big is the biggest thing the robot handles, on its longest side?",
       "When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?",
       "How many people do this job on a shift?"]);
-    expect(choices.slice(5, 8)).toEqual([["Yes, approved", "Planned, not approved yet", "Not yet", "Not sure"],
+    expect(choices.slice(4, 8)).toEqual([["As soon as possible", "Within three months", "This year", "Just looking", "Not sure"],
+      ["Yes, approved", "Planned, not approved yet", "Not yet", "Not sure"],
       ["I decide", "I recommend", "I'm gathering options", "Not sure"], ["1", "2 to 3", "4 to 10", "More than 10", "Not sure"]]);
+  });
+
+  it("asks a business question once, as the kind's own list and the brief's catalog rows both name when, and never one that is answered", () => {
+    vi.stubGlobal("fetch", savingServer());
+    const brief = { version: "0123456789abcdef", questions: [{ kind: "catalog" as const, key: "timing" as const }, { kind: "catalog" as const, key: "hours" as const }] };
+    render(<JobFacts token="tok-once" taskFamily="Palletizing" brief={brief}
+      facts={{ weight: "unsure", peakPerMinute: "unsure", hours: "unsure", funding: "approved", updatedAtIso: "2026-12-07T10:00:00.000Z" } as never} />);
+    const asked: string[] = [];
+    while (screen.queryByRole("group")) {
+      asked.push(screen.getByRole("group").querySelector(".site-job-fact-question")?.textContent ?? "");
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    }
+    expect(asked).toEqual(["When would you want this?", "What is your part in the decision?", "How many people do this job on a shift?"]);
   });
 
   // Ported from the independent check (review-jobfacts.test.tsx).
@@ -364,14 +378,13 @@ describe("JobFacts", () => {
       });
     }
 
-    it("asks the brief's own question with Not sure, after the fit questions and the ones an application brings, and saves the choice's index", async () => {
+    it("asks the brief's own question with Not sure, after the fit questions and the business ones, and saves the choice's index", async () => {
       const fit = { weight: "unsure", perHour: "unsure", hours: "unsure", size: "unsure", updatedAtIso: "2026-11-25T10:00:00.000Z" };
       const fetchMock = briefServer(fit);
       vi.stubGlobal("fetch", fetchMock);
       render(<JobFacts token="tok" taskFamily="Material handling" reading={{ kind: "pick_and_place", object: "lamp", others: [] }} brief={brief}
-        facts={fit as never} applied />);
-      // The fit questions are answered; a company applied, so when and the three come before the brief's own (owner,
-      // 2026-12-02), each optional.
+        facts={fit as never} />);
+      // The fit questions are answered; when and the three come before the brief's own (owner, 2026-12-07), each optional.
       expect(screen.getByText("When would you want this?")).toBeVisible();
       expect(screen.getByText("5 of 9")).toBeVisible();
       for (let step = 0; step < 4; step += 1) fireEvent.click(screen.getByRole("button", { name: "Skip" }));
@@ -388,13 +401,13 @@ describe("JobFacts", () => {
     it("saves Not sure as unsure, and shows a stored answer when the walk is changed", async () => {
       const fetchMock = briefServer();
       vi.stubGlobal("fetch", fetchMock);
-      const facts = { weight: "unsure", perHour: "unsure", size: "unsure", hours: "one_shift", custom: { how_often_moved: 2 },
+      const facts = { weight: "unsure", perHour: "unsure", size: "unsure", hours: "one_shift", ...BIZ, custom: { how_often_moved: 2 },
         updatedAtIso: "2026-11-25T10:00:00.000Z" };
       render(<JobFacts token="tok" facts={facts as never} brief={brief} />);
       fireEvent.click(screen.getByRole("button", { name: "Change" }));
-      // The fit questions come first; Skip keeps each answer and moves on.
+      // The fit questions come first, then the four business ones; Skip keeps each answer and moves on.
       expect(screen.getAllByRole("button", { name: "Not sure" })[0]).toHaveAttribute("aria-pressed", "true");
-      for (let step = 0; step < 4; step += 1) fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+      for (let step = 0; step < 8; step += 1) fireEvent.click(screen.getByRole("button", { name: "Skip" }));
       expect(screen.getByRole("button", { name: "Once a week or less" })).toHaveAttribute("aria-pressed", "true");
       fireEvent.click(screen.getByRole("button", { name: "Not sure" }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
