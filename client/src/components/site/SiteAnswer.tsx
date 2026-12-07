@@ -725,7 +725,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       </ApplicantOffer> : <>{answeredOn}{updatedAfter}{lines}{accept}</>}
       {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
       {/* Refused for lack of the emailed link's proof: the 6-digit code field and "Email me a code" where the page can take one (S-2). */}
-      {errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
+      {errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal retry={() => introduce(entry.alias, entry.atIso)} />
         : <p role="alert">{errorFor(entry)}</p>)}
     </li>;
   };

@@ -57,8 +57,6 @@ export const PROOF_CODE_BUTTON = "Use code";
 export const PROOF_CODE_FIELD = "6-digit code from the email";
 /** After a correct code: the page reads the job again. */
 export const PROOF_CODE_DONE = "Code accepted.";
-/** After a correct code typed beside a refused press. */
-export const PROOF_CODE_PRESS_AGAIN = "Code accepted. Press the button again.";
 export const PROOF_CODE_WRONG = "That code is not right. Check the newest email from us, or open its link.";
 export const PROOF_CODE_TOO_MANY = "Too many tries. Use the link in the email, or try again in an hour.";
 export const PROOF_CODE_FAILED = "We could not check that code just now. Try again.";
