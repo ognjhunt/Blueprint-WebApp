@@ -55,7 +55,10 @@ describe("your application", () => {
     expect(await screen.findByText("Not approved on December 2, 2026.")).toBeVisible();
     expect(screen.getByText("Your website does not show robots yet.")).toBeVisible();
     expect(screen.getByLabelText("Company website")).toHaveValue("https://arm.example");
-    fireEvent.click(screen.getByRole("button", { name: "Apply again" }));
+    // The form turns usable in an effect after the fetched status renders; a press before that is ignored, as for a person.
+    const again = screen.getByRole("button", { name: "Apply again" });
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.click(again);
     await waitFor(() => expect(application.save).toHaveBeenCalledWith({ partnerRole: "deployment", name: "Ada Lovelace",
       email: "ada@arm.example", company: "Arm Co", website: "https://arm.example" }));
     expect(await screen.findByRole("heading", { name: "Your application is saved." })).toBeVisible();
