@@ -84,6 +84,8 @@ export interface TaskBrowseCard extends TaskListingDetails {
   tagAtIso?: string;
   /** With the tag "Applied": the site has not decided on it fourteen days after it (C2-10; `noSiteAnswerYet`). */
   noSiteAnswer?: true;
+  /** With the tag "Applied" or "Sent": the site opened its job page and saw the application (`siteSawApplication.ts`); no introduction yet. */
+  siteSeen?: true;
   /**
    * For a signed-in company: its standing on the job (owner-approved, C2-5, 2026-11-30; `companyHome.ts`): a site asked for
    * its offer and waits on its Confirm, the job fits its offer with nothing passed, or they are introduced. Find jobs
@@ -502,7 +504,9 @@ export interface CompanyJobPage {
   aboutSite: string[];
   /** This company's own answer on this job, if any. */
   myAnswer: { state: "interested" | "declined" | "needs_something" | "tested_can_do" | "tested_cannot_yet"; inputs: string; updatedAtIso: string;
-    statementVersion: string | null; details?: import("../lib/companyResponses").CompanyReplyDetails } | null;
+    statementVersion: string | null; details?: import("../lib/companyResponses").CompanyReplyDetails;
+    /** The site opened its job page and saw this application, first on this day (`server/utils/siteSawApplication.ts`). */
+    siteSeenAtIso?: string } | null;
   /** The site's reply to this company's question; `answer` is null while names and contact details are being taken out
    * of it (`server/utils/freeTextScreening.ts`). */
   clarification?: { question: string; answer: string | null;
