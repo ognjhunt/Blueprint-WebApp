@@ -24,7 +24,10 @@ lane took 10 to 25 minutes under the lock. Five more lanes were then chosen by w
 | `audit2-link-digest-wait`, `audit2-link-week` | One company's failing name check against another's application in the same answers email; every email of a busy week opened on a fresh device | 2 of 2 and 1 of 1 (webkit2) |
 | `co-gallery`, `jobui-gallery` | Every company screen and every site screen after "Post my job", shot | 1 of 1 and 1 of 1 (webkit) |
 | `qa-n-moves` | What moves as each of 14 pages loads (part A) | 0 of 1 on `bab1cba` (run webkit-moves-bab1cba): the companies list's footer 151 px down at 1 s (S-60, new), Find jobs' "See a sample job" 20 px at 3 s (S-54's first room, fixed in `33ab276`), the job library's way to apply gone and its footer 105 px (S-57, fixed in `d061e6f`); 1 of 1 on `88add50` (run webkit-moves-88add50): no move on any page |
-<!-- WEBKITPICK -->
+| `qa-d-upload` | A video: a good one, wrong files, a .mov, one over the limit, one cut off by the network, a page closed or reloaded mid-upload, the server cut off part-way, a second video (`bab1cba`'s build) | 9 of 11 (run webkit-pick): the two mid-upload tests failed at once, on the lane's Chromium-only throttle (`b9ed2d5`); after it both passed in WebKit on the same build (run webkit-upload-mid, 2 of 2) |
+| `qa-b-5-double` | A double click on "Post my job", two requests in flight, a lost answer, a second tab and a reload mid-step, an expired link: one job and one email each (`bab1cba`) | 5 of 5 (webkit-pick) |
+| `qa-e-2-introductions` | Every way to meet, declines, presses at once, a stale press, a withdrawn job, an approval ended mid-way (`bab1cba`) | 17 of 17 (webkit-pick) |
+| `qa-o-recovery` | "Post my job" through a 500, offline, Back, two tabs, a slow name check (`bab1cba`) | 6 of 6 (webkit-pick) |
 
 The `audit2-*` walks and the two galleries measure and shoot; they assert nothing about the product, so their pass says
 each walk reached its end in WebKit. Their notes (in the folder the walks share, `qa-2026-11-30-audit2/`, ignored by
