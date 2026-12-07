@@ -1023,7 +1023,7 @@ describe("the company's booking link", () => {
     expect(JSON.stringify(await companyPage(SOUTH))).not.toContain("calendly");
     expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
     const [siteEmail] = docsUnder("captureOutbox/").filter(row => row.kind === "introduction_made_site");
-    expect(siteEmail.body).toContain(`Book a time: ${LINK}`);
+    expect(siteEmail.body).toContain(`Book a call with North Robotics: ${LINK}`);
     const [companyEmail] = docsUnder("captureOutbox/").filter(row => row.kind === "introduction_made_company");
     expect(companyEmail.body).not.toContain("calendly");
     // Sealed with the company's other details on the introduction record, as every contact detail is.
@@ -1038,7 +1038,7 @@ describe("the company's booking link", () => {
     await requestPilot((await sitePilot())!.offers[0].offerRef);
     await confirm(NORTH);
     const [siteEmail] = docsUnder("captureOutbox/").filter(row => row.kind === "introduction_made_site");
-    expect(siteEmail.body).not.toContain("Book a time");
+    expect(siteEmail.body).not.toContain("Book a call");
     markIntroductionSent(NORTH);
     const entry = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, any>) => row.company);
     expect(entry.company).not.toHaveProperty("bookingUrl");

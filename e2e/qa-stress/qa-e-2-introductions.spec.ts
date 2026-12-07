@@ -169,7 +169,7 @@ test("Ask to meet, then Confirm: one billable event, one email each side, the bo
   // The site's page in its browser: the sheet, folded, and the booking button under Applicants.
   await site.page.goto(site.jobUrl);
   await expect(site.page.getByText("Deployment sheet").first()).toBeVisible({ timeout: 30_000 });
-  await expect(site.page.getByRole("link", { name: "Book a time" })).toBeVisible();
+  await expect(site.page.getByRole("link", { name: /^Book a call with / })).toBeVisible();
   await site.page.screenshot({ path: `${EVIDENCE}/screens/intro-request-confirm-site.png`, fullPage: true });
 });
 

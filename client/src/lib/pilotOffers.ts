@@ -761,9 +761,11 @@ export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
 export const BOOKING_LINK_LABEL = "Booking link (optional)";
 export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after you both agree to meet.";
 export const BOOKING_LINK_REFUSED = "Use an https link on your website or a calendar service.";
-export const BOOK_A_TIME_LABEL = "Book a time";
-/** The line before the link in the site's introduction email. */
-export const BOOK_A_TIME_EMAIL_LINE = "Book a time:";
+/** The site's one-click link to the company's calendar, in the introduction email (before the link, then a colon) and on the job page. */
+export const bookCallLabel = (companyName: string) => `Book a call with ${companyName}`;
+/** The nudge to a company with a published offer and no booking link: on its home and on its offer form. */
+export const BOOKING_NUDGE = "Add a booking link so a site you meet can book a call in one click.";
+export const BOOKING_NUDGE_PRESS = "Add a booking link";
 export const BOOKING_URL_MAX = 300;
 export const BOOKING_HOSTS = ["calendly.com", "cal.com", "calendar.app.google", "calendar.google.com", "outlook.office.com",
   "outlook.office365.com", "book.ms", "meetings.hubspot.com", "savvycal.com", "tidycal.com", "zcal.co", "koalendar.com",
