@@ -9,6 +9,7 @@ import { forgetPracticeRunVideos } from "./websiteCaptureWithdrawalPracticeRunVi
 import { forgetWebsiteScenePreviews } from "./websiteScenePreview";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { resetPublicLiveJobsCache } from "./publicLiveJobsCache";
+import { resetOpenNowDemandCache } from "./openNowDemand";
 
 /** The explicit confirmation the signed owner link must send to withdraw. */
 export const OWNER_WITHDRAWAL_CONFIRMATION = "withdraw_recording_permission" as const;
@@ -123,6 +124,7 @@ export async function recordWebsiteCaptureWithdrawal(params: {
   // The public live-jobs list is read again at its next request, so the withdrawn job leaves it at once (stress test
   // round 2, 2026-11-24: it stayed up to six minutes).
   resetPublicLiveJobsCache();
+  resetOpenNowDemandCache();
   // The Pipeline takes its company copies back within a minute rather than at its next read. Best effort, not awaited.
   if (recorded.created) {
     try {

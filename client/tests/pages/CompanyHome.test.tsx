@@ -277,6 +277,33 @@ describe("your company page", () => {
   });
 });
 
+describe("the booking link nudge", () => {
+  const NUDGE = "Add a booking link so a site you meet can book a call in one click.";
+  it("shows one line with a published offer and no booking link, linking to the field", async () => {
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
+    const { container } = render(<Overview />);
+    await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
+    const nudge = container.querySelector<HTMLElement>(".ch-booking-nudge")!;
+    expect(nudge).toHaveTextContent(NUDGE);
+    expect(within(nudge).getByRole("link", { name: "Add a booking link" })).toHaveAttribute("href", "/settings/deployment-offer#booking-link");
+  });
+
+  it("is not shown once the offer has a booking link", async () => {
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({
+      offer: { ...OFFER_1, bookingUrl: "https://elm-robotics.example.test/book" } }));
+    const { container } = render(<Overview />);
+    await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
+    expect(container.querySelector(".ch-booking-nudge")).toBeNull();
+  });
+
+  it("is not shown with no published offer, where Publish your offer is the one ask", async () => {
+    serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
+    const { container } = render(<Overview />);
+    await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
+    expect(container.querySelector(".ch-booking-nudge")).toBeNull();
+  });
+});
+
 describe("with no published offer", () => {
   it("makes Publish your offer the one primary press, its reason under it, and Find jobs a plain press", async () => {
     serve({ items: [card("a")], access: APPROVED, home: ZERO }, { offer: null, offers: [] });

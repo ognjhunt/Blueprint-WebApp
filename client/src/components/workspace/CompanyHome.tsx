@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { ArrowRight, BellRing, Building2, Check, CircleHelp, CircleX, ExternalLink, Handshake, History, Layers, MapPin, Pencil, Plus,
+import { ArrowRight, BellRing, CalendarDays, Building2, Check, CircleHelp, CircleX, ExternalLink, Handshake, History, Layers, MapPin, Pencil, Plus,
   Send, Sparkles, Video, type LucideIcon } from "lucide-react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
-import { PILOT_CONFIRM_LABEL, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
+import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_CONFIRM_LABEL, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
   type PilotOfferLine, type PilotOfferView } from "@/lib/pilotOffers";
 import { RESPONDED_TAGS, STANDING_FILTER_PARAM, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
 import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, robotKindsShown, type RobotKind } from "@/lib/companyProfiles";
@@ -403,6 +403,11 @@ export function companyPageChecklist(offers: Extract<CompanyOffersState, { state
   ];
 }
 
+/** A published offer and no booking link: the one nudge on the home and the offer form (`BOOKING_NUDGE`). */
+export function bookingNudgeShown(offers: CompanyOffersState): boolean {
+  return offers.state === "ready" && offers.lines.some(line => line.published) && !offers.offer?.bookingUrl;
+}
+
 /** The company's public page, when anyone can see it: its address, or null. */
 export function listedPagePath(offers: CompanyOffersState): string | null {
   if (offers.state !== "ready" || !offers.offer?.publicSlug) return null;
@@ -481,6 +486,12 @@ export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: 
       <NewJobs home={home} />
     </>}
     <YourOffers offers={offers} publishFirst={publishFirst} />
+    {bookingNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-booking-nudge">
+      <span className="ch-callout-icon" aria-hidden="true"><CalendarDays size={20} /></span>
+      <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>
+      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}
+        <ArrowRight size={17} aria-hidden="true" /></Link>
+    </section>}
     <div className="ch-columns">
       <RecentActivity home={home} offers={offers} />
       <CompanyPage offers={offers} />

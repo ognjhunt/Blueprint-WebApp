@@ -879,19 +879,19 @@ describe("the deployment companies section, with sends, answers and introduction
   });
 
   // Owner, 2026-11-28 (Part E): the company's own calendar page, given with its contact details by the introduction.
-  it("shows Book a time with a calendar icon on the introduced company's row when it has a booking link, and nothing without one", () => {
+  it("shows Book a call with <company> with a calendar icon on the introduced company's row when it has a booking link, and nothing without one", () => {
     const withLink = (bookingUrl?: string) => ({ ...activity, introductions: { used: 1 }, entries: [
       { ...activity.entries[1], canIntroduce: false, introducedAtIso: "2026-11-14T09:00:00.000Z",
         company: { name: "Northwind Robotics", contactName: "Ada Contact", email: "ada@northwind.example", ...(bookingUrl ? { bookingUrl } : {}) } },
     ] });
     const { unmount } = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: withLink("https://calendly.com/northwind/intro") }} />);
-    const book = within(companies()).getByRole("link", { name: "Book a time" });
+    const book = within(companies()).getByRole("link", { name: "Book a call with Northwind Robotics" });
     expect(book).toHaveAttribute("href", "https://calendly.com/northwind/intro");
     expect(book).toHaveAttribute("target", "_blank");
     expect(book.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     unmount();
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: withLink() }} />);
-    expect(within(companies()).queryByRole("link", { name: "Book a time" })).toBeNull();
+    expect(within(companies()).queryByRole("link", { name: "Book a call with Northwind Robotics" })).toBeNull();
   });
 
   // Owner, 2026-11-23: a company's question carries a reply date; past it, the site is told it can still reply.

@@ -55,6 +55,8 @@ const CLAIM_FILES = [
   "client/src/lib/companyResponses.ts",
   // "This kind of job today" on a described job's page (owner, 2026-12-06): its sentences and its sourced examples.
   "client/src/components/site/JobKindToday.tsx",
+  // "Open now" on Find jobs (owner, 2026-12-07): counts of the work listed to companies, no single job.
+  "client/src/components/site/OpenNow.tsx",
   "client/src/data/jobKindToday.ts",
   "client/public/llms.txt",
   "client/public/llms-full.txt",
