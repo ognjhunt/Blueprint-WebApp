@@ -416,7 +416,7 @@ left held, a build without the harness's Firebase settings, a run stopped for a 
 Each was a fault in a lane, not in the product; each fix is its own commit, and the lane then passed or failed on the
 product alone.
 
-There were 30, each listed with its commit, its lane and the run where it showed in `findings.md` ("Tests and
+There were 31, each listed with its commit, its lane and the run where it showed in `findings.md` ("Tests and
 harness"). Four kinds recur and are worth knowing before the next stress test:
 - **One cookie jar, many first asks at once.** The page token is a cookie; a jar without one is given a new one on
   each ask, so a lane that sends many first requests at once from one jar sees most refused with "This page needs a
