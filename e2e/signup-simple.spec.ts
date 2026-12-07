@@ -39,7 +39,10 @@ test('valid invitations fix the email and team type despite query overrides', as
   await expect(page.getByLabel('Work email')).toHaveValue('approved@example.com');
   await expect(page.getByLabel('Work email')).toHaveAttribute('readonly', '');
   await expect(page.getByRole('radio')).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: /I agree/ })).not.toBeChecked();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByLabel('Your name')).toHaveValue('Alex');
+  await expect(page.getByLabel('Company')).toHaveValue('Approved Co');
+  await expect(page.getByRole('button', { name: 'Accept and see jobs' })).toBeVisible();
 });
 test('expired or revoked invitations expose no account-creation form', async ({ page }) => {
   await page.route('**/api/csrf', route => route.fulfill({ json: { csrfToken: 'test' } }));
@@ -47,4 +50,5 @@ test('expired or revoked invitations expose no account-creation form', async ({ 
   await page.goto('/signup/business?invitation=expired');
   await expect(page.getByRole('alert')).toContainText('This invitation link no longer works.');
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Email me a new link' })).toBeVisible();
 });

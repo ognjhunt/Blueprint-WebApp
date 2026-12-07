@@ -114,7 +114,7 @@ test("1. a stranger applies on /jobs; the application is saved with one receipt 
   observed.approvalEmailSubject = rows[0].subject;
 });
 
-test("2. the invitation link: GET, HEAD and a scanner's load create nothing; the tick and Create account land on Find jobs with zero jobs", async ({ request, browser }) => {
+test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Accept and see jobs lands on Find jobs with zero jobs", async ({ request, browser }) => {
   const body = (await outboxTo(request, C.email)).find(row => row.kind === "robot_team_access_approved")!.body;
   const invitation = urlIn(body, /\/signup\/business\?invitation=/);
   // "Find jobs" goes through sign-in (2026-11-27): read signed out, Find jobs itself leads with "Apply to see jobs".
@@ -131,11 +131,9 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; the
   const { context, page } = await freshPage(browser, C.ip);
   await page.goto(invitation);
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible({ timeout: 30_000 });
-  // Without the tick: refused with a message.
-  await page.getByRole("button", { name: /^Create account/ }).click();
-  await expect(page.getByRole("alert")).toContainText("agree to the Terms and Privacy Policy");
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /^Create account/ }).click();
+  // One screen: name and company are filled in from the application, no box to tick; one press.
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Accept and see jobs/ }).click();
   await expect(page).toHaveURL(/\/contact\/robot-team/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "No jobs yet." })).toBeVisible({ timeout: 30_000 });
   observed.findJobsZero = await mainText(page);
@@ -152,8 +150,7 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; the
   const again = await freshPage(browser, C.ip);
   await again.page.goto(invitation);
   await expect(again.page.getByRole("heading", { name: /Create your account|Access by invitation/ })).toBeVisible({ timeout: 30_000 });
-  await again.page.getByRole("checkbox").check().catch(() => undefined);
-  await again.page.getByRole("button", { name: /^Create account/ }).click().catch(() => undefined);
+  await again.page.getByRole("button", { name: /^Accept and see jobs/ }).click().catch(() => undefined);
   await again.page.waitForTimeout(3_000);
   observed.invitationSecondOpen = await mainText(again.page);
   await again.context.close();
