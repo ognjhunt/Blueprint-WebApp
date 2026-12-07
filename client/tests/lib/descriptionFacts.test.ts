@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  descriptionReadsOf, hoursFromWords, mergeDescriptionReads, pickupFromWords, quoteInDescription, rateFromWords, readDescriptionFacts,
-  sizeFromWords, weightFromWords,
+  deciderFromWords, descriptionReadsOf, fundingFromWords, hoursFromWords, mergeDescriptionReads, peopleFromWords, pickupFromWords, quoteInDescription, rateFromWords,
+  readDescriptionFacts, sizeFromWords, timingFromWords, weightFromWords,
 } from "../../src/lib/descriptionFacts";
 import { sanitizeJobFacts } from "../../src/lib/jobFacts";
 
@@ -64,6 +64,68 @@ describe("a value, read only from the words that say it", () => {
       .map(pickupFromWords)).toEqual(["conveyor", "conveyor", "mobile", "mobile"]);
     expect(["onto a rolling cart", "the conveyor feeds them", "from a shelf", "not from the conveyor"].map(pickupFromWords))
       .toEqual([null, null, null, null]);
+  });
+});
+
+describe("the four business facts (owner, 2026-12-07), read only from the words that say them", () => {
+  it("reads when from a few plain phrases, and nothing else, no negation, no maybe, no two answers", () => {
+    expect(["as soon as possible", "ASAP", "right away", "immediately", "within three months", "within 3 months", "in the next month or two",
+      "next month", "this year", "by the end of the year", "just looking", "just exploring", "researching options"].map(timingFromWords))
+      .toEqual(["asap", "asap", "asap", "asap", "3_months", "3_months", "3_months", "3_months", "this_year", "this_year", "just_looking",
+        "just_looking", "just_looking"]);
+    expect(["not right away", "not this year", "maybe this year", "if we move immediately", "asap or next month", "sometime soon", "in the spring",
+      "this year's budget", "immediately after lunch", "within 30 months", "next monthly review"].map(timingFromWords))
+      .toEqual([null, null, null, null, null, null, null, null, null, null, null]);
+  });
+
+  it("reads approved, planned or not yet, and a negation flips it or blocks it: \"not approved\" is never \"approved\"", () => {
+    expect(["approved", "the budget is approved", "budgeted", "funded", "planned", "planning to budget", "in next year's budget",
+      "not approved yet", "not approved", "no budget yet", "not yet approved"].map(fundingFromWords))
+      .toEqual(["approved", "approved", "approved", "approved", "planned", "planned", "planned", "not_yet", "not_yet", "not_yet", "not_yet"]);
+    expect(["not planned", "never approved, but planned", "approved and planned", "if approved", "once approved", "pending approval",
+      "partly funded", "unapproved", "not approved yet but funded", "we might get it approved"].map(fundingFromWords))
+      .toEqual([null, null, null, null, null, null, null, null, null, null]);
+  });
+
+  it("reads the site's part in the decision, conservatively", () => {
+    expect(["I decide", "I make the decision", "my decision", "I recommend", "my manager decides", "I'll recommend", "gathering options",
+      "looking at options"].map(deciderFromWords)).toEqual(["decide", "decide", "decide", "recommend", "recommend", "recommend", "gathering", "gathering"]);
+    expect(["I don't decide", "if I decide", "I decide and my manager decides", "not my decision", "who decides", "I might recommend"]
+      .map(deciderFromWords)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it("reads how many people do the job into the bands, only from a count of people", () => {
+    expect(["two people", "3 workers a shift", "one person does it", "a single operator", "4 employees", "10 staff", "12 operators",
+      "2 to 3 workers", "2-3 people", "more than 10 workers", "3 trained operators", "five full-time employees"].map(peopleFromWords))
+      .toEqual(["2_3", "2_3", "1", "1", "4_10", "4_10", "over_10", "2_3", "2_3", "over_10", "2_3", "4_10"]);
+    // A count of something else, a bound, a rate, people only nearby, an uneven range, or a figure that is not whole.
+    expect(["400 cartons a shift", "2 robots", "three shifts", "5 people walk by", "2 people an hour", "customers: 30 people nearby", "at least 3 workers",
+      "up to 4 people", "fewer than 5 staff", "3 to 5 people", "1.5 people", "10+ workers", "no workers", "if we had two people",
+      "20 pallets with 2 people nearby", "two peoples"].map(peopleFromWords))
+      .toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
+    expect(["a person on each line", "3 workers and 3 workers"].map(peopleFromWords)).toEqual(["1", "2_3"]);
+    expect(peopleFromWords("two people and five staff")).toBeNull();
+  });
+
+  it("is kept from the brief's answer only when the words are in the description, once per fact, as the site's answer", () => {
+    const description = "We want this live as soon as possible. The budget is approved and I make the decision. Two people do it today, 40 cartons a shift.";
+    const reads = readDescriptionFacts([
+      { fact: "timing", quote: "as soon as possible" }, { fact: "funding", quote: "The budget is approved" },
+      { fact: "decider", quote: "I make the decision" }, { fact: "people", quote: "Two people" },
+      // A fact named twice is read from the first only; words not in the description are not read.
+      { fact: "people", quote: "40 cartons" }, { fact: "timing", quote: "this year" },
+    ], description);
+    expect(reads).toEqual([{ key: "timing", code: "asap", quote: "as soon as possible" },
+      { key: "funding", code: "approved", quote: "The budget is approved" }, { key: "deciderRole", code: "decide", quote: "I make the decision" },
+      { key: "peopleOnJob", code: "2_3", quote: "Two people" }]);
+    expect(readDescriptionFacts([{ fact: "people", quote: "40 cartons" }, { fact: "funding", quote: "budget is not approved" },
+      { fact: "timing", quote: "right away" }], description)).toEqual([]);
+    // Stored as the site's answer, marked with its words; never over an answer the site gave itself.
+    const merged = mergeDescriptionReads({ timing: "just_looking", updatedAtIso: "" }, reads, description, "2026-12-07T10:00:00.000Z");
+    expect(merged).toMatchObject({ timing: "just_looking", funding: "approved", deciderRole: "decide", peopleOnJob: "2_3",
+      fromDescription: { funding: "The budget is approved", deciderRole: "I make the decision", peopleOnJob: "Two people" } });
+    expect(merged?.fromDescription).not.toHaveProperty("timing");
+    expect(descriptionReadsOf(merged).map(read => read.key)).toEqual(["funding", "deciderRole", "peopleOnJob"]);
   });
 });
 

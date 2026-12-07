@@ -37,10 +37,12 @@ import type { JobBriefLessonForBrief } from "../../../client/src/lib/jobBriefLes
  * AI/agents wherever possible / for checking as well as doing work"): one more field of this same call, never a call
  * of its own; plain code keeps it only from the list and only when it does not clearly disagree with the job's own words
  * and its kind (`checkJobDrawing` in `client/src/lib/jobDrawings.ts`). And, in the same call (owner, 2026-12-02: remove
- * friction), the exact words of the description that state the heaviest item, the size, how often, the hours and where
- * the load is picked up (`job_facts_read`): the model names words, never a value; plain code keeps a value only when the
- * words are in the description and the value parses from them (`readDescriptionFacts` in
- * `client/src/lib/descriptionFacts.ts`), and the site is not asked it. The lessons are not in
+ * friction), the exact words of the description that state the heaviest item, the size, how often, the hours, where
+ * the load is picked up, and the four business facts (owner, 2026-12-07: when the site wants the job, whether it is approved,
+ * the site's part in the decision, how many people do the job) (`job_facts_read`): the model names words, never a value;
+ * plain code keeps a value only when the words are in the description and the value parses from them
+ * (`readDescriptionFacts` in `client/src/lib/descriptionFacts.ts`), and the site is not asked it. The four business facts
+ * are never rows of the brief: the fixed taps ask them, and a value read is stored only as the site's answer. The lessons are not in
  * the digest: a brief already written is not written again when the lessons change; the next brief written reads them.
  * The stored run keeps a digest of the site's text, never the text.
  */
@@ -76,7 +78,7 @@ export const JOB_BRIEF_INSTRUCTION = `You choose the "At a glance" facts for one
 
 Choose ${JOB_BRIEF_MIN_ROWS} to ${JOB_BRIEF_MAX_ROWS} rows for THIS job, the most decisive first. What decides it for a deployment company: whether the object is within a robot's published limits (its weight, its size, how it is packed or held, how fragile it is, its surface); where it is picked up and where it goes (the two places, their heights and how far apart); how often the job is done and for how many hours a day (these are also the baseline the success rule is measured against); how much the object or the work varies; what is around the work (people nearby, space to stand); and when the site wants it running. Leave out what does not matter for this job: a flow rate or an incoming load for one object moved now and then, a pallet pattern for a job with no pallet, a weight for a job that carries nothing.
 
-The site_answer and ask_site rows are the quick questions the site may answer on its page: two to five of them, the most decisive first. Prefer a catalog question (site_answer) wherever one asks the fact: companies' offers are matched on those answers, so keep the catalog questions on weight (weight or maxLoadedWeightKg), rate (perHour or peakPerMinute) and hours whenever they apply to this job. Write an ask_site question only where no catalog question fits. Put first the questions that matter most for how this job is done: for moving things between floors, the lifts, the doors and the people on the way. Never ask what the description, the reading or siteAnswers already answer. When is asked later, once a company applies, and so are whether the job is approved, the site's part in the decision and how many people do it: leave timing out, and never ask those three.
+The site_answer and ask_site rows are the quick questions the site may answer on its page: two to five of them, the most decisive first. Prefer a catalog question (site_answer) wherever one asks the fact: companies' offers are matched on those answers, so keep the catalog questions on weight (weight or maxLoadedWeightKg), rate (perHour or peakPerMinute) and hours whenever they apply to this job. Write an ask_site question only where no catalog question fits. Put first the questions that matter most for how this job is done: for moving things between floors, the lifts, the doors and the people on the way. Never ask what the description, the reading or siteAnswers already answer. When the site wants the job, whether it is approved, the site's part in the decision and how many people do the job are asked by fixed questions of their own after posting: never ask them in a row and never write a row about them.
 
 Also return job_facts_read: for each of these facts that the description itself states, the words of sentence that state it, copied exactly, character for character (as few words as give the fact, at most ${DESCRIPTION_QUOTE_MAX} characters). Code reads the value from your words, and keeps it only when they are in sentence and say it plainly, so never compute, convert, round or guess a value, and leave out a fact the description does not state. At most one item per fact:
 - "weight": the heaviest single item the robot handles, with its unit ("each up to 30 lb").
@@ -84,6 +86,10 @@ Also return job_facts_read: for each of these facts that the description itself 
 - "rate": how many items or times per hour, per minute, per shift or per day ("about 200 an hour").
 - "hours": how many shifts or hours a day the job runs ("two shifts", "24/7").
 - "pickup": where the robot takes the item from, when it is a conveyor or a cart ("from the end of conveyor 3").
+- "timing": when the site wants the job running ("as soon as possible", "within three months", "this year", "just looking").
+- "funding": whether the job is approved to go ahead ("the budget is approved", "planned for next year's budget", "not approved yet").
+- "decider": the site's own part in the decision ("I decide", "I recommend", "gathering options").
+- "people": how many people do the job today ("two people", "3 workers a shift"); never a count of cartons, robots or shifts.
 A fact you return in job_facts_read is answered: never ask it in a row.
 
 lessons lists what deployment companies looking at earlier jobs of this kind asked, or why they said those jobs were not a fit, with how many companies did. Prefer rows that answer them: a site_answer, video_estimate or site_sentence row when the evidence already answers one, else an ask_site row that asks it. A lesson that does not apply to this job, or that the rules below forbid asking, stays out. When reading.kind is null, each lesson names the kind of job it was learnt on: use only those of the kind you give as job_kind.

@@ -9,6 +9,50 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-07: the business questions after posting, and read from the description (owner)
+
+Companies answer a job without knowing whether the site is approved to go
+ahead, who decides, when it wants the job, or how many people do it today,
+because those four were asked only on the site's job page once a company had
+applied (2026-12-02, "fewer questions"). The owner: "in the job page/card anyone
+should be able to see this info", and chose both changes below.
+
+- **Asked right after posting (A).** In the "A few taps" step, after the
+  up-to-three fit taps and before the brief's up-to-two own questions, the four
+  business questions (`BUSINESS_JOB_FACT_KEYS`: when, approved to go ahead, the
+  site's part in the decision, people on a shift) come on ONE screen (owner's
+  word, same day): up to four rows in that order, each the question with its
+  existing choices, "Not sure" and its short why line. A choice saves at once
+  (the same body and route as any tap, one key per tap); one "Next" moves on
+  whether or not every row is answered. A row already answered or read from
+  the description is left off, and with none left there is no screen. The
+  screen is one step in the "N of M" count, so the step has at most six screens
+  in all. "Skip for now" still ends the whole step in one press. A row left
+  unanswered is asked on the job page. On the job page they are always asked,
+  one at a time, after the fit questions, whether or not a company has
+  applied; each is asked once, though when is also in many kinds' own lists.
+- **Read from the description (B).** The job brief's one model call names the
+  exact words of the description that state each of the four, as it does for
+  the fit facts; plain code (`descriptionFacts.ts`) keeps a value only when
+  those words are in the description word for word and the value parses from
+  them alone, with a few plain phrases per code, a negation flipping or
+  blocking ("not approved yet" is never "approved"), a maybe ("if", "might")
+  blocking, and a count only of people who do the job (never cartons, robots
+  or shifts). It is stored as the site's answer with `fromDescription`, shown
+  as "We read" with Change and Remove, never over an answer the site gave, and
+  a fact named twice is not read. The brief never asks these four as rows of
+  its own, and the model is shown neither the questions nor the site's answers
+  to them. They stay out of the brief's rows, summary and title, the Pipeline,
+  the first look and the fit rule.
+- **What companies see.** On the company page's "At a glance" the four are rows
+  like the others: shown when answered, named on the "Not stated yet" line when
+  skipped. On the Find jobs card, after the up-to-three fit facts and without
+  taking their place, each answered one is shown (never "Not sure" or "Not
+  stated" there).
+- **What it replaces.** The timing part of 2026-12-02's "fewer questions": the
+  four are no longer held back until a company applies. The rest of that entry
+  (at most three fit taps first, nothing waits for the brief) stands.
+
 ## 2026-12-07: after the fact taps, up to two of the brief's own questions (owner)
 
 The owner asked whether the optional questions adapt to the job ("what if its

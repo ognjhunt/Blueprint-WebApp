@@ -63,16 +63,14 @@ const answersOf = (facts: unknown): Answers => slotAnswersOf(facts) as Answers;
  * from and its own, each of its own with "Not sure" added. The choices wrap at phone width. Saves through its
  * own route with the site's signed link. Blocks of different kinds sit at least 8 px apart (the job page's phone
  * layout check). The order (`jobPageQuestions`, owner 2026-12-02: remove friction): the facts deployment-offer matching
- * reads first, then, only once a company has applied (`applied`), when the site wants it and the three decision
- * questions, then the brief's questions (a follow-up straight after the choice that asks it) or the kind's others; each
+ * reads first, then the four business questions (when, approved, the site's part in the decision, people on a job; owner,
+ * 2026-12-07: asked whether or not a company has applied), then the brief's questions (a follow-up straight after the choice that asks it) or the kind's others; each
  * question with one short line saying why companies ask it. Every one is optional. Above them, what the job's brief read
  * from the site's description ("We read", `WeRead`), to change or remove.
  */
-export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, applied = false }: {
+export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: {
   token: string; facts?: Partial<JobFactsValue> | null; onSaved?: (facts: JobFactsValue) => void; taskFamily?: string;
   reading?: JobReading | null; brief?: SiteJobBrief | null;
-  /** At least one company has applied to the job (`companyApplied`): when and the three decision questions are asked. */
-  applied?: boolean;
 }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
   // The answers as stored, with what was read from the description (for "We read").
@@ -92,7 +90,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, ap
 
   // A job with no video reading names its object as its brief read it from the description.
   const named = reading ?? brief?.reading ?? null;
-  const questions = jobPageQuestions({ taskFamily, reading: named, brief, answers, applied });
+  const questions = jobPageQuestions({ taskFamily, reading: named, brief, answers });
   const total = questions.length;
   const currentQuestion: Question | null = changing !== null ? questions[changing] ?? null
     : questions.find(question => !answers[question.slot] && !skipped.has(question.slot)) ?? null;

@@ -286,6 +286,7 @@
 .dj-taps.jp-taps .dj-taps-icon { width: 48px; height: 48px; border-radius: 12px; margin-bottom: var(--jp-4); }
 .dj-taps.jp-taps .dj-taps-why { margin: var(--jp-2) 0 0; }
 .dj-taps.jp-taps .dj-chips, .dj-taps.jp-taps .dj-taps-number { margin-top: 20px; }
+.dj-taps.jp-taps.dj-taps-business .dj-taps-business-row .dj-chips { margin-top: 12px; }
 .dj-taps.jp-taps .dj-taps-number + .dj-chips { margin-top: var(--jp-3); }
 .dj-taps.jp-taps .dj-chip { min-height: 52px; border-radius: 10px; font-size: 16px; }
 .dj-taps.jp-taps .dj-taps-number { align-items: stretch; }

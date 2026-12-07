@@ -1,7 +1,8 @@
 /**
  * A few quick questions for the site (PACKAGE_E E1).
  *
- * Asked one at a time: at most three right after posting, and the rest on the site's job page (`adaptiveTaps.ts`). Every
+ * Asked one at a time: right after posting, up to three fit facts, then one screen of the four business questions still unanswered, then up
+ * to two of the brief's own, and the rest on the site's job page (`adaptiveTaps.ts`). Every
  * question has "Not sure", and skipping never holds a job. An answer the site's own description states is read from it
  * (`descriptionFacts.ts`) and marked so the site can change or remove it. The answers are stored on the job as `job_facts` with
  * exactly the codes below, and a deployment company reads them in the same words
@@ -42,27 +43,30 @@ export const PERMISSION_JOB_FACT_KEYS = ["recording", "training"] as const satis
 
 /**
  * Three questions a company's first call asks (owner, 2026-11-28): whether the job is approved to go ahead, the site's
- * part in the decision, and how many people do the job. Asked of every job on its page once a company has applied
- * (owner, 2026-12-02; `AFTER_APPLICATION_JOB_FACT_KEYS`); fixed
- * choices, never a figure, never a name. They are the site's own answers and nothing else: never in the task context,
- * anything sent to the Pipeline, the first look, the fit rule, the job's brief or its title.
+ * part in the decision, and how many people do the job. Fixed choices, never a figure, never a name. They are the site's
+ * own answers and nothing else: never in the task context, anything sent to the Pipeline, the first look, the fit rule,
+ * the job's brief or its title.
  */
 export const DECISION_JOB_FACT_KEYS = ["funding", "deciderRole", "peopleOnJob"] as const satisfies readonly JobFactKey[];
 /**
- * Asked on the site's job page only once a company has applied to the job (owner, 2026-12-02: remove friction): when the
- * site wants it and the three above. Never in the quick taps after posting; optional, one at a time; a company reads each
- * only once the site gave it (`fitSummary` in `companyJobPage.ts`, `jobBriefFitSummary` in `jobBrief.ts`).
+ * The four business questions (owner, 2026-12-07: "in the job page/card anyone should be able to see this info"): when the
+ * site wants the job and the three above. Asked right after posting, on one screen after the fit facts and before the
+ * brief's own questions, and on the job page after the fit questions (`adaptiveTaps.ts`); optional, one at a time, each also read from
+ * the site's description when it states it (`descriptionFacts.ts`). A company reads each on the job's page and the card
+ * once the site gave it (`fitSummary` in `companyJobPage.ts`, `jobBriefFitSummary` in `jobBrief.ts`); the brief never asks
+ * them as rows of its own, and they are never in the fit rule.
  */
-export const AFTER_APPLICATION_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
-export const isAfterApplicationJobFactKey = (key: JobFactKey) => (AFTER_APPLICATION_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
+export const BUSINESS_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
+export const isBusinessJobFactKey = (key: JobFactKey) => (BUSINESS_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
 
 /**
- * The catalog questions whose answer the job's brief may read from the site's own description (owner, 2026-12-02;
- * `client/src/lib/descriptionFacts.ts`): the heaviest item, the size, how often, the hours (what deployment-offer matching
- * reads, `pilotOfferFit.ts`) and where the load is picked up. Stored as the site's answer with the words it was read from
+ * The catalog questions whose answer the job's brief may read from the site's own description (owner, 2026-12-02 and
+ * 2026-12-07; `client/src/lib/descriptionFacts.ts`): the heaviest item, the size, how often, the hours (what deployment-offer
+ * matching reads, `pilotOfferFit.ts`), where the load is picked up, and the four business questions
+ * (`BUSINESS_JOB_FACT_KEYS`). Stored as the site's answer with the words it was read from
  * (`fromDescription`); the site sees it as "We read" and can change or remove it.
  */
-export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff"] as const satisfies readonly JobFactKey[];
+export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff", ...BUSINESS_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
 export type DescriptionReadKey = (typeof DESCRIPTION_READ_KEYS)[number];
 /** The longest words an answer is read from (the brief's quote limit). */
 export const DESCRIPTION_QUOTE_MAX = 200;
@@ -83,9 +87,9 @@ export const sameFactKeys = (key: JobFactKey): JobFactKey[] => SAME_FACT[key] ? 
  */
 export const KIND_JOB_FACT_KEYS: readonly JobFactKey[] = JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)
   && !isSiteJobFactKey(key));
-/** A kind's questions with the three after them (any the list already has stays where it is). */
-export function withDecisionJobFactKeys(keys: readonly JobFactKey[]): JobFactKey[] {
-  return [...keys, ...DECISION_JOB_FACT_KEYS.filter(key => !keys.includes(key))];
+/** A kind's questions with the four business questions after them (any the list already has stays where it is). */
+export function withBusinessJobFactKeys(keys: readonly JobFactKey[]): JobFactKey[] {
+  return [...keys, ...BUSINESS_JOB_FACT_KEYS.filter(key => !keys.includes(key))];
 }
 
 export const NOT_SURE_LABEL = "Not sure";
@@ -686,8 +690,8 @@ function descriptionQuotes(value: unknown, keep: (key: DescriptionReadKey) => bo
 
 /**
  * The site's answers in the same words on both pages: one line per answered question, in question order. Only the
- * job's own questions (chosen as the site's page chose them, `jobFactKeysFor`), the general five, the three asked once a
- * company applied (`DECISION_JOB_FACT_KEYS`), the five about the site (`SITE_JOB_FACT_KEYS`) and any answer read from the
+ * job's own questions (chosen as the site's page chose them, `jobFactKeysFor`), the general five, the three decision
+ * questions (`DECISION_JOB_FACT_KEYS`), the five about the site (`SITE_JOB_FACT_KEYS`) and any answer read from the
  * site's own description are said.
  */
 export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: Pick<JobReading, "kind" | "object"> | null): string[] {

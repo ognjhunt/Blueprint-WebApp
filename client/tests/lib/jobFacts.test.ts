@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   JOB_FACT_CHOICES, JOB_FACT_KEYS, NOT_SURE_LABEL, isJobFactCode, jobFactKeysForType, jobFactLabel, jobFactNumber, jobFactQuestion, jobFactQuestionHint,
   jobFactsInWords, jobFactKeysFor, looksPlural, sanitizeJobFacts, sanitizeJobReading, typedJobFactNumber, weightLowerBoundKg, weightUpperBoundKg,
-  DECISION_JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, KIND_JOB_FACT_KEYS, siteAskOrder, withDecisionJobFactKeys,
+  DECISION_JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, KIND_JOB_FACT_KEYS, siteAskOrder, withBusinessJobFactKeys,
   type JobFactKey,
 } from "@/lib/jobFacts";
 import { jobBriefWordsRefused } from "@/lib/jobBrief";
@@ -283,7 +283,7 @@ describe("the three questions a company's first call asks", () => {
   });
 
   it("are asked after each kind's opening question and the early three, before the rest", () => {
-    const order = (keys: readonly JobFactKey[]) => siteAskOrder(withDecisionJobFactKeys(keys), key => key);
+    const order = (keys: readonly JobFactKey[]) => siteAskOrder(withBusinessJobFactKeys(keys), key => key);
     expect(order(jobFactKeysFor(undefined, null))).toEqual(["weight", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "size", "hours"]);
     expect(order(jobFactKeysFor("Machine tending", null))).toEqual(["machineAccess", "weight", "machineCycleSeconds", "timing",
       "funding", "deciderRole", "peopleOnJob", "hours"]);
@@ -467,7 +467,7 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
     expect(jobTitleForDisplay(transport.title)).toBe("Move things between places");
     expect(storedAnonymizedOpportunityDraft(transport.title).taskFamily).toBe("Transport");
     expect(jobFactKeysFor("Transport", null)).toEqual(["route", "routeObstacles", "weight", "perHour", "hours", "timing"]);
-    expect(siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor("Transport", null)), key => key).slice(0, 2)).toEqual(["route", "weight"]);
+    expect(siteAskOrder(withBusinessJobFactKeys(jobFactKeysFor("Transport", null)), key => key).slice(0, 2)).toEqual(["route", "weight"]);
     // A reading of the same kind keeps these questions; a reading of another kind wins.
     expect(jobFactKeysFor("Transport", { kind: "transport", object: "linen cart" })).toEqual(jobFactKeysForType("Transport"));
     expect(jobFactKeysFor("Transport", { kind: "pick_and_place", object: "tray" })).toEqual(["weight", "size", "perHour", "hours", "timing"]);
@@ -511,7 +511,7 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
     // A weight the site already gave is still said to a company.
     expect(jobFactsInWords({ weight: "under_5kg", variation: "same", updatedAtIso: "" }, "Other"))
       .toEqual(["How much it varies: Same every time", "Weight: Under 5 kg (11 lb)"]);
-    expect(siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor("Other", null)), key => key))
+    expect(siteAskOrder(withBusinessJobFactKeys(jobFactKeysFor("Other", null)), key => key))
       .toEqual(["variation", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "areaChange", "hours"]);
   });
 });

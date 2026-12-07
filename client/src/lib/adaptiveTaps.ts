@@ -1,40 +1,41 @@
 /**
- * Which of a site's quick questions are asked, where and in what order (owner, 2026-12-02: "remove friction"; it replaces
- * the order of 2026-11-30 where they conflict). Pure functions, read by the focused taps after posting (`QuickTaps`) and
- * the job page's quick questions (`JobFacts`).
+ * Which of a site's quick questions are asked, where and in what order (owner, 2026-12-02: "remove friction"; 2026-12-07:
+ * the business questions and the brief's own after the fact taps). Pure functions, read by the focused taps after posting
+ * (`QuickTaps`) and the job page's quick questions (`JobFacts`).
  *
- * Right after posting, at most three taps (`postingTapKeys`), and only the facts deployment-offer matching reads
- * (`pilotOfferFit.ts`) that are still unknown: the heaviest item, how often, the hours and the size, for the kinds of job
- * whose questions ask them (`jobFactKeysFor`, and the brief's catalog questions). What the site's description already
- * states is read from it (`descriptionFacts.ts`) and shown as "We read", never asked. No "when" and no decision question
- * there. After those, when the job's brief is ready, up to two of its own questions follow (owner, 2026-12-07:
- * `postingBriefTapQuestions`): its `ask_site` rows and the catalog rows the fact taps do not ask (route, route obstacles),
- * in its order, without follow-ups; nothing waits for the brief, and a brief that lands after the step is over is asked on
- * the job page.
+ * Right after posting, in this order: first at most three fact taps (`postingTapKeys`), only the facts deployment-offer
+ * matching reads (`pilotOfferFit.ts`) that are still unknown: the heaviest item, how often, the hours and the size, for the
+ * kinds of job whose questions ask them (`jobFactKeysFor`, and the brief's catalog questions). Then ONE screen with the
+ * business questions still unanswered (`postingBusinessTapKeys`, `BUSINESS_JOB_FACT_KEYS`): when, whether the job is
+ * approved, the site's part in the decision and how many people do the job, in that order, a row each, each tap saved at
+ * once and one "Next" (counted as one step; no screen when none is left, so at most six screens in all). Then, when the job's brief is
+ * ready, up to two of its own questions (`postingBriefTapQuestions`): its `ask_site` rows and the catalog rows the fact
+ * taps do not ask (route, route obstacles), in its order, without follow-ups. What the site's description already states
+ * is read from it (`descriptionFacts.ts`), shown as "We read", and never asked. Every question is optional, and "Skip for now" ends the step in one press. Nothing waits for the brief, and a brief that lands after the step
+ * is over is asked on the job page.
  *
- * The order, `FIT_FACT_GROUPS`, is the order that most often rules an offer in or out. The weight first: every robot has
- * a weight it can lift, so a published offer almost always states one (`maxKg`), and a stated item heavier than it is out
- * outright. Then how often: the smallest job a company takes by rate (`minRate`) rules out the many jobs done fewer than
- * 60 times an hour, and the rate is half of what a deployment is measured against. Then the hours: a minimum of one shift
- * rules out nothing, so only an offer that asks for two shifts or around the clock is settled by it. The size last: it is
- * asked only of jobs whose questions ask it (picking and placing), and a band rules an offer out only past its gripper's
- * largest side. It is also the owner's own order for a job's key facts (2026-12-01: "heaviest item, rate, shifts") and
- * the early order the site was asked in since 2026-11-28.
+ * The order of the fact taps, `FIT_FACT_GROUPS`, is the order that most often rules an offer in or out. The weight first:
+ * every robot has a weight it can lift, so a published offer almost always states one (`maxKg`), and a stated item heavier
+ * than it is out outright. Then how often: the smallest job a company takes by rate (`minRate`) rules out the many jobs done
+ * fewer than 60 times an hour, and the rate is half of what a deployment is measured against. Then the hours: a minimum of
+ * one shift rules out nothing, so only an offer that asks for two shifts or around the clock is settled by it. The size
+ * last: it is asked only of jobs whose questions ask it (picking and placing), and a band rules an offer out only past its
+ * gripper's largest side. It is also the owner's own order for a job's key facts (2026-12-01: "heaviest item, rate,
+ * shifts") and the early order the site was asked in since 2026-11-28. The business questions are never in the fit rule.
  *
- * On the job page (`jobPageQuestions`), optional and one at a time: the fit questions first, then, only once a company has
- * applied (`companyApplied`), when the site wants it and the three a company's first call asks
- * (`AFTER_APPLICATION_JOB_FACT_KEYS`), then the brief's questions (its own with their follow-ups, and its catalog ones),
- * or without a brief the rest of the job kind's own questions.
+ * On the job page (`jobPageQuestions`), optional and one at a time, for every job whether or not a company has applied:
+ * the fit questions first, then the four business questions, then the brief's questions (its own with their follow-ups,
+ * and its catalog ones), or without a brief the rest of the job kind's own questions. No question twice (when is also in
+ * many kinds' own lists).
  *
  * Each question carries one short line saying why companies ask it: the catalog's fixed line (`JOB_FACT_WHY`), or the
  * brief's own for its questions (`why`, checked in `jobBrief.ts`), or none.
  */
 import {
-  AFTER_APPLICATION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY, isAfterApplicationJobFactKey, jobFactKeysFor, jobFactQuestion, sanitizeJobFacts,
+  BUSINESS_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY, isBusinessJobFactKey, jobFactKeysFor, jobFactQuestion, sanitizeJobFacts,
   type JobFactKey, type JobReading,
 } from "./jobFacts";
 import { JOB_BRIEF_QUESTIONS_MAX, type JobBriefQuestion, type SiteJobBrief } from "./jobBrief";
-import { INTRODUCIBLE_RESPONSE_STATES, isSiteCompanyActivity } from "./companyResponses";
 
 /** The most fact questions the taps after posting ask (owner, 2026-12-02). */
 export const TAPS_MAX = 3;
@@ -117,36 +118,36 @@ export function postingTapKeys(input: QuestionsInput): JobFactKey[] {
 }
 
 /**
- * Whether at least one company has applied to the job (or sent its offer, which is an application too): an answer under
- * Applicants that the site may accept (`INTRODUCIBLE_RESPONSE_STATES`), whatever happened to it since.
+ * The business questions the taps after posting ask (owner, 2026-12-07): each of the four still unanswered, in their order.
+ * An answer read from the description is an answer, so a fact it states is never asked. They follow the fact taps and come
+ * before the brief's own questions.
  */
-export function companyApplied(activity: unknown): boolean {
-  return isSiteCompanyActivity(activity) && activity.entries.some(entry => entry.kind === "answered"
-    && INTRODUCIBLE_RESPONSE_STATES.includes(entry.state));
+export function postingBusinessTapKeys(answers: TapAnswers): JobFactKey[] {
+  return BUSINESS_JOB_FACT_KEYS.filter(key => answers[key] === undefined);
 }
 
 /**
- * The job page's quick questions, in order: the fit questions; once a company applied, when and the three decision
- * questions; then the brief's questions in its order (a catalog question by its key, its own with their choices, a
+ * The job page's quick questions, in order: the fit questions; the four business questions (when, approved, the site's part
+ * in the decision, people on a job), always; then the brief's questions in its order (a catalog question by its key, its own with their choices, a
  * follow-up straight after its question once the site tapped a choice that asks it), or without a brief the job kind's
  * other questions. No question twice, and no fact asked in a second way.
  */
-export function jobPageQuestions(input: QuestionsInput & { applied: boolean }): TapQuestion[] {
+export function jobPageQuestions(input: QuestionsInput): TapQuestion[] {
   const out: TapQuestion[] = fitQuestionKeys(input).map(catalog);
   const has = (slot: string) => out.some(question => question.slot === slot);
   const covered = (key: JobFactKey) => has(key) || (fitFactOf(key) !== null
     && out.some(question => question.kind === "catalog" && fitFactOf(question.key) === fitFactOf(key)));
-  if (input.applied) for (const key of AFTER_APPLICATION_JOB_FACT_KEYS) out.push(catalog(key));
+  for (const key of BUSINESS_JOB_FACT_KEYS) if (!has(key)) out.push(catalog(key));
   const asked = input.brief?.questions.slice(0, JOB_BRIEF_QUESTIONS_MAX) ?? [];
   if (!asked.length) {
     for (const key of jobFactKeysFor(input.taskFamily, input.reading ?? input.brief?.reading ?? null))
-      if (!covered(key) && !isAfterApplicationJobFactKey(key)) out.push(catalog(key));
+      if (!covered(key) && !isBusinessJobFactKey(key)) out.push(catalog(key));
     return out;
   }
   for (const question of asked) {
     if (question.kind === "catalog") {
-      // When and the three are asked only once a company applied, whatever the brief says.
-      if (!covered(question.key) && !isAfterApplicationJobFactKey(question.key)) out.push(catalog(question.key));
+      // The four business questions are asked once, after the fit questions, whatever the brief says.
+      if (!covered(question.key) && !isBusinessJobFactKey(question.key)) out.push(catalog(question.key));
       continue;
     }
     pushCustomQuestion(out, question, input.answers, true);
@@ -173,7 +174,7 @@ function pushCustomQuestion(out: TapQuestion[], question: Extract<JobBriefQuesti
 /**
  * The brief's own questions the taps after posting add after the fact taps (owner, 2026-12-07): up to `BRIEF_TAPS_MAX`, in
  * the brief's order, still unanswered. Its `ask_site` rows, and the catalog rows no fact tap owns (route, route obstacles:
- * not a fit fact, not asked after a company applies). A fit fact is the fact taps' (asked there, answered or read from the
+ * not a fit fact, not a business question). A fit fact is the fact taps' (asked there, answered or read from the
  * description, else left to the job page), and `askedFactKeys` are the catalog keys the fact taps ask. No follow-ups: the job
  * page asks them. Pure: the step takes the list once, when the brief is read, so it never reorders under the site.
  */
@@ -182,7 +183,7 @@ export function postingBriefTapQuestions(brief: SiteJobBrief | null | undefined,
   for (const question of brief?.questions.slice(0, JOB_BRIEF_QUESTIONS_MAX) ?? []) {
     if (out.length >= BRIEF_TAPS_MAX) break;
     if (question.kind === "catalog") {
-      if (fitFactOf(question.key) !== null || askedFactKeys.includes(question.key) || isAfterApplicationJobFactKey(question.key)
+      if (fitFactOf(question.key) !== null || askedFactKeys.includes(question.key) || isBusinessJobFactKey(question.key)
         || answers[question.key] !== undefined || out.some(item => item.slot === question.key)) continue;
       out.push(catalog(question.key));
       continue;
