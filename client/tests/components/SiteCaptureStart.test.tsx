@@ -425,6 +425,34 @@ describe("the country comes only from the address picked", () => {
     expect(sentBody().siteLocationMetadata).not.toHaveProperty("city");
   });
 
+  // Owner, 2026-12-07: a second job from the same browser keeps the email, like a remembered sign-in email.
+  it("prefills the email on a second job from a browser that posted, and editable", async () => {
+    answerPosts();
+    const first = await renderReady(<SiteCaptureStart />);
+    expect(document.querySelector("#start-email")).toHaveValue("");
+    readyToPost();
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Acme Foods, 43301" } });
+    answerPlaces(null);
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem("bp-last-job-email")!)).toEqual({ email: "owner@example.test" }));
+    first.unmount();
+    // A fresh job: the saved draft of the first one is gone, the remembered email is not.
+    for (const key of Object.keys(window.localStorage)) if (key !== "bp-last-job-email") window.localStorage.removeItem(key);
+    await renderReady(<SiteCaptureStart />);
+    const field = document.querySelector<HTMLInputElement>("#start-email")!;
+    await waitFor(() => expect(field).toHaveValue("owner@example.test"));
+    expect(screen.getByText("We send your private job link here.")).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: "other@example.test" } });
+    expect(field).toHaveValue("other@example.test");
+  });
+
+  it("leaves the email empty on a browser that never posted", async () => {
+    await renderReady(<SiteCaptureStart />);
+    expect(document.querySelector("#start-email")).toHaveValue("");
+    expect(window.localStorage.getItem("bp-last-job-email")).toBeNull();
+  });
+
   it.each([["fail", null], ["find nothing", []]] as const)(
     "does not post a typed address with no state or ZIP code when Google and Photon both %s for it, and says so under the field",
     async (_how, features) => {

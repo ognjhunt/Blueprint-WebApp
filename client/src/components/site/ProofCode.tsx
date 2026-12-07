@@ -12,11 +12,11 @@
  * - `ProofRefusal`: what a refused press says: the code field and "Email me a code" on a page that can take one, else the
  *   old sentence.
  */
-import { createContext, useContext, useId, useState, type FormEvent } from "react";
+import { createContext, useContext, useId, useRef, useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { busyButton } from "@/lib/keepFocus";
 import { CODE_SEND_FAILED, EMAIL_ME_A_CODE, PROOF_CODE_BUTTON, PROOF_CODE_DONE, PROOF_CODE_FAILED, PROOF_CODE_FIELD,
-  PROOF_CODE_PRESS_AGAIN, PROOF_CODE_PROMPT, PROOF_CODE_WRONG, codeAsked, proofCodeAsk, type ProofCodeAction } from "@/lib/jobLinkEmail";
+  PROOF_CODE_PROMPT, PROOF_CODE_WRONG, codeAsked, proofCodeAsk, type ProofCodeAction } from "@/lib/jobLinkEmail";
 import { SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 
 export type SiteProofCode = { token: string; offered: boolean; onProven: () => void;
@@ -92,17 +92,19 @@ export function EmailMeACode({ token, to }: { token: string; to?: string | null 
 /**
  * A press refused because this browser has not proven the job's address. On a page that can take a code (any browser
  * without the job's proof, owner 2026-12-02): what the code is for and where it went, the field, and "Email me a code";
- * else the sentence it always said. `onProven` clears the refusal.
+ * else the sentence it always said. A correct code carries out the refused press once (`retry`, owner 2026-12-07: no
+ * second press after the code) and the press shows its own result; the page is read again as before (`onProven`).
  */
-export function ProofRefusal({ className, action = "accept" }: { className?: string; action?: ProofCodeAction }) {
+export function ProofRefusal({ className, action = "accept", retry }: { className?: string; action?: ProofCodeAction;
+  /** The refused press, carried out once when the code was right: the same call the button makes. */
+  retry: () => void | Promise<void> }) {
   const proof = useContext(SiteProofCodeContext);
-  // Once the code was right the page is read again and stops offering it: the refusal then says to press again.
-  const [accepted, setAccepted] = useState(false);
-  if (accepted) return <p className={className} role="status">{PROOF_CODE_PRESS_AGAIN}</p>;
+  const latest = useRef(retry);
+  latest.current = retry;
   if (!proof?.offered) return <p className={className} role="alert">{SITE_PROOF_REQUIRED}</p>;
   return <div className="proof-refusal">
     <p className={className} role="alert">{proofCodeAsk(action, proof.to, proof.held === true)}</p>
-    <ProofCodeForm token={proof.token} label={PROOF_CODE_FIELD} onProven={() => { setAccepted(true); proof.onProven(); }} />
+    <ProofCodeForm token={proof.token} label={PROOF_CODE_FIELD} onProven={() => { void latest.current(); proof.onProven(); }} />
     <EmailMeACode token={proof.token} to={proof.to} />
   </div>;
 }

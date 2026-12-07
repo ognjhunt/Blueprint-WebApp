@@ -10,7 +10,7 @@
 import { test, expect } from "@playwright/test";
 import { ORIGIN, applicants, applyAndApprove, autoSend, companyBrowser, companyFor, jobOf, jobRecord, localOnly, openEmailedLink, outbox,
   respond } from "./helpers/journey";
-import { EMAIL_ME_A_CODE, PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_FIELD, PROOF_CODE_PRESS_AGAIN, jobEmailsTo, CHANGE_EMAIL_BUTTON }
+import { EMAIL_ME_A_CODE, PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_FIELD, jobEmailsTo, CHANGE_EMAIL_BUTTON }
   from "../client/src/lib/jobLinkEmail";
 import { pickSitePlace } from "./helpers/sitePlace";
 
@@ -87,14 +87,11 @@ test("the laptop the job was posted from presses Accept after typing the code fr
   expect(code, first?.body).toMatch(/^\d{6}$/);
   await field.fill(code!);
   const typed = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(token)}/email-code`));
+  // A correct code carries out the refused press once, with no second press (owner, 2026-12-07).
+  reply = pressed();
   await item.getByRole("button", { name: PROOF_CODE_BUTTON }).click();
   expect((await typed).status()).toBe(200);
-  await expect(item.getByRole("status").filter({ hasText: PROOF_CODE_PRESS_AGAIN })).toBeVisible();
   expect((await page.context().cookies(`${ORIGIN}/api/site-task-brief/`)).some(cookie => cookie.name.startsWith("bp_site_"))).toBe(true);
-
-  // The same tab, no reload: Accept is the site's own press now.
-  reply = pressed();
-  await accept.click();
   const made = await reply;
   expect(made.status(), await made.text()).toBe(200);
   await expect(item.getByRole("status").first()).toContainText(/We are emailing you/);
