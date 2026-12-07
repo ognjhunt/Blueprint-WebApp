@@ -508,11 +508,37 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   border-radius: 10px; background: #fff; }
 .live-jobs li span { color: var(--ms-muted); font-size: 14px; }
 .live-jobs a { color: var(--ms-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.sample-job > .bare-example-tag { display: none; }
+.sample-job .sample-job-lead { margin: 0 0 14px; color: var(--ms-muted); }
+.sample-job-tabs { display: flex; gap: 8px; margin: 0 0 18px; padding-bottom: 4px; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+.sample-job-tabs button { flex: none; padding: 8px 14px; border: 1px solid #c9cec1; border-radius: 999px; background: #fff; color: var(--ms-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sample-job-tabs button[aria-selected="true"] { background: var(--ms-ink); border-color: var(--ms-ink); color: #fff; }
+.sample-job-tabs button:focus-visible, .sample-job-step:focus-visible { outline: 2px solid var(--ms-green); outline-offset: 2px; }
+.sample-job .sample-job-name { margin: 0 0 4px; font-size: clamp(22px, 3vw, 28px); font-weight: 650; letter-spacing: -.035em; line-height: 1.15; }
+.sample-visual { margin: 0 0 20px; }
+.sample-visual img { display: block; width: 100%; height: auto; }
+.sample-visual-frame { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
+.sample-visual-frame iframe, .sample-visual-play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.sample-visual-play { padding: 0; background: #000; cursor: pointer; }
+.sample-visual-play img { height: 100%; object-fit: cover; }
+.sample-visual-play img[data-fit="contain"] { object-fit: contain; }
+.sample-visual-play:focus-visible { outline: 3px solid var(--ms-green); outline-offset: -3px; }
+.sample-visual-button { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.65); color: #fff; border: 2px solid rgba(255,255,255,.85); transition: background .15s; }
+.sample-visual-button svg { margin-left: 3px; fill: currentColor; }
+.sample-visual-play:hover .sample-visual-button { background: rgba(0,0,0,.8); }
+.sample-visual-title { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; text-align: left; font-size: 13px; font-weight: 600; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.7)); }
+.sample-visual figcaption { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--ms-muted); }
+.sample-job #sample-job-panel > section > .ms-field-hint { margin-top: 14px; }
+.sample-job-steps { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; font-size: 14px; color: var(--ms-muted); }
+.sample-job-step { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid #c9cec1; border-radius: 8px; background: #fff; color: var(--ms-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sample-job-step:disabled { opacity: .45; cursor: default; }
 .sample-job > h2 { margin: 6px 0 4px; font-size: clamp(26px, 3.6vw, 36px); font-weight: 650; letter-spacing: -.04em; line-height: 1.12; }
 .sample-job .opportunity-meta { margin: 0 0 18px; }
 .sample-job h3 { margin: 0 0 8px; font-size: 16px; letter-spacing: -.02em; }
 .sample-job .company-job-success h3 { font-size: 14px; }
-.sample-job video { display: block; width: 100%; height: auto; background: #1f241f; }
+.sample-job #sample-job-panel > section > p { margin: 8px 0 0; }
+.sample-job #sample-job-panel > section + section { margin-top: 24px; }
+.sample-job-source { display: inline-flex; align-items: center; gap: 6px; color: var(--ms-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .sample-job .company-job-overview ul { margin: 12px 0 0; padding-left: 20px; }
 .sample-job .company-job-overview li + li { margin-top: 4px; }
 .sample-job-live p { margin: 8px 0 0; }

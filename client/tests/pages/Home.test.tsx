@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
 import { SITE_RESPONSE_LABELS } from "@/lib/companyResponses";
 import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
-import { JOB_EXAMPLES } from "@/lib/jobExamples";
-import { jobFromLink } from "@/lib/jobLink";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
+import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 
 const SITES = ["Warehouse", "Café", "Lab"];
 
@@ -34,12 +35,17 @@ describe("Site-led homepage", () => {
 
   it("offers six example jobs, each opening the posting form with its words in the box", () => {
     render(<Home />);
-    const tiles = within(screen.getByRole("list", { name: "Start from an example" })).getAllByRole("link");
+    const tiles = within(screen.getByRole("list", { name: JOB_EXAMPLES_TITLE })).getAllByRole("link");
     expect(tiles.map(tile => tile.querySelector(".pp-tile-title")?.textContent)).toEqual(JOB_EXAMPLES.map(example => example.title));
     tiles.forEach((tile, index) => {
       const href = new URL(tile.getAttribute("href")!, "https://tryblueprint.io");
       expect(href.pathname).toBe("/post");
       expect(jobFromLink(href.search)).toBe(JOB_EXAMPLES[index].starter);
+      expect(new URLSearchParams(href.search).get("job")).toBe(JOB_EXAMPLES[index].starter);
+      // The starter is the job's one sentence, with no label and no bracket; the example's key rides along for its hints.
+      expect(JOB_EXAMPLES[index].starter).not.toMatch(/[\[\]\n:]/);
+      expect(exampleFromLink(href.search)).toBe(JOB_EXAMPLES[index].key);
+      expect(JOB_EXAMPLES[index].starter.length).toBeLessThan(JOB_DESCRIPTION_MAX_LENGTH);
     });
   });
 

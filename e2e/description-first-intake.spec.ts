@@ -75,10 +75,11 @@ for (const device of ["desktop", "mobile"] as const) {
       // The home page's Post a job button (2026-12-06 redesign: /post) carries the tags.
       await page.locator('a[href="/post"]').first().click();
       await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
-      // An example tile's own `?job=` keeps the tags beside it; the job is the tile's, never the arriving address's.
+      // An example tile's own `?job=` (and `&example=`, which sets the form's questions) keeps the tags beside it; the job is
+      // the tile's, never the arriving address's.
       await page.goBack();
       await page.locator("a.pp-tile").first().click();
-      await expect(page).toHaveURL(/\/post\?job=[^&]+&ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
+      await expect(page).toHaveURL(/\/post\?job=[^&]+&example=[a-z]+&ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
       expect(page.url()).not.toContain("private-value");
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await pickSitePlace(page, "Austin");

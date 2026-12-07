@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import Partners from "@/pages/Partners";
 
 describe("the page for deployment companies", () => {
@@ -15,31 +15,151 @@ describe("the page for deployment companies", () => {
     expect(document.body.textContent).not.toMatch(/\btest (?:it|on|in)\b|to test\b|can test\b/i);
   });
 
-  // Owner, 2026-11-20: the Find jobs page shows one sample job, laid out as a live job, so a company sees what it gets.
-  it("shows one sample job, said to be stock footage and not a live job where it starts, with no sound", () => {
+  // Owner, 2026-11-20: the Find jobs page shows sample jobs, laid out as a live job, so a company sees what it gets.
+  // Owner, 2026-12-07: six recent real ones from the companies' own pages and official videos, to click through.
+  it("shows six sample jobs as tabs, the first selected, each said to be not a live job and dated", () => {
     render(<Partners />);
-    const sample = screen.getByRole("region", { name: "Load parcels onto a hand truck" });
-    expect(within(sample).getByText("Sample job")).toBeVisible();
-    expect(within(sample).getByText("Stock footage, not a live job. No site posted it.")).toBeVisible();
-    expect(within(sample).getByText("Pick up each parcel and stack it on the hand truck.")).toBeVisible();
-    const video = within(sample).getByLabelText("Sample video, without sound") as HTMLVideoElement;
-    expect(video).toHaveAttribute("src", "/samples/sample-job-parcels.mp4");
-    expect(video.muted).toBe(true);
-    expect(video).toHaveAttribute("preload", "none");
-    // The clip's license (Mixkit, free) is credited beside it.
-    expect(within(sample).getByText(/^Video: Mixkit, free license\./)).toBeVisible();
-    // A live job's simulation is named, never imitated: no viewer, download or result on the sample. No first look: a
-    // company's page shows none (owner, 2026-11-25).
+    const sample = screen.getByRole("region", { name: "Sample jobs" });
+    expect(sample).toHaveAttribute("id", "sample-job");
+    const tabs = within(sample).getAllByRole("tab");
+    expect(tabs.map(tab => tab.textContent)).toEqual(["Pack orders", "Portion meals", "Sequence parts", "Palletize cases", "Move totes", "Feed the sorter"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    for (const tab of tabs.slice(1)) expect(tab).toHaveAttribute("aria-selected", "false");
+    expect(tabs[0]).toHaveAttribute("aria-controls", "sample-job-panel");
+    expect(within(sample).getAllByRole("tabpanel")).toHaveLength(1);
+    expect(within(sample).getByText("1 of 6")).toBeVisible();
+    expect(within(sample).getByRole("heading", { name: "Pack orders on the morning shift" })).toBeVisible();
+    expect(within(sample).getByText("Not a live job. Written from a video Ultra Robotics published in August 2026 of its robot at a warehouse in Pennsylvania. Ultra is not connected with Blueprint.")).toBeVisible();
+    expect(within(sample).getByText("Pennsylvania")).toBeVisible();
+    const story = within(sample).getByRole("link", { name: /^Watch it on YouTube/ });
+    expect(story).toHaveAttribute("href", "https://www.youtube.com/watch?v=9BQX2Pwf7XE");
+    expect(within(sample).getByText(/^Source: Ultra Robotics, "Fast packing, unique workflows \| OP1", August 2026/)).toBeVisible();
+    expect(within(sample).getByRole("button", { name: /^Play video: Fast packing/ })).toBeVisible();
+    // A live job's simulation is named, never imitated: no viewer, download or result on the sample. No first look.
     expect(within(sample).queryByRole("link", { name: /Download|View the simulation/ })).toBeNull();
-    expect(within(sample).getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
-    // Launch copy (2026-11-20): what a live job can include, the answers without a timing promise, and the privacy line
-    // where the introduction is explained.
-    expect(within(sample).getByRole("heading", { name: "A live job can also include" })).toBeVisible();
-    expect(within(sample).getByText("Choose Apply, Not a fit or Need more details.", { exact: true })).toBeVisible();
-    expect(sample).not.toHaveTextContent(/Tested it|first look/i);
-    expect(within(sample).getByText("The site sees your company's name and website when you answer. You see no site name, address or contact details until the site accepts you. Then we email you both each other's details.")).toBeVisible();
-    expect(sample).not.toHaveTextContent(/in a minute|busiest/);
-    expect(screen.getByRole("link", { name: "See a sample job" })).toHaveAttribute("href", "#sample-job");
+    expect(sample).not.toHaveTextContent(/Tested it|first look|in a minute|busiest/);
+    expect(screen.getByRole("link", { name: "See sample jobs" })).toHaveAttribute("href", "#sample-job");
+  });
+
+  it("every sample's meta line says it is not a live job and gives a month and year", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    for (const tab of within(sample).getAllByRole("tab")) {
+      fireEvent.click(tab);
+      const meta = sample.querySelector(".opportunity-meta")!.textContent!;
+      expect(meta).toMatch(/^Not a live job\. Written from /);
+      expect(meta).toMatch(/(January|February|March|April|May|June|July|August|September|October|November|December) 2026/);
+      expect(meta).toMatch(/connected with Blueprint\.$/);
+    }
+  });
+
+  it("clicking a tab or Next shows that sample and hides the others; Previous goes back", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    fireEvent.click(within(sample).getByRole("tab", { name: "Portion meals" }));
+    expect(within(sample).getByRole("tab", { name: "Portion meals" })).toHaveAttribute("aria-selected", "true");
+    expect(within(sample).getByRole("heading", { name: "Portion ingredients for medically tailored meals" })).toBeVisible();
+    expect(within(sample).queryByText("Pack orders on the morning shift")).toBeNull();
+    expect(within(sample).getByText("2 of 6")).toBeVisible();
+    fireEvent.click(within(sample).getByRole("button", { name: "Next" }));
+    expect(within(sample).getByText("3 of 6")).toBeVisible();
+    expect(within(sample).getByRole("heading", { name: "Sequence parts for the assembly line" })).toBeVisible();
+    expect(within(sample).queryByText("Portion ingredients for medically tailored meals")).toBeNull();
+    for (let i = 0; i < 3; i += 1) fireEvent.click(within(sample).getByRole("button", { name: "Next" }));
+    expect(within(sample).getByText("6 of 6")).toBeVisible();
+    expect(within(sample).getByRole("button", { name: "Next" })).toBeDisabled();
+    fireEvent.click(within(sample).getByRole("button", { name: "Previous" }));
+    expect(within(sample).getByText("5 of 6")).toBeVisible();
+  });
+
+  it("moves between tabs with the arrow keys", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    const tabs = within(sample).getAllByRole("tab");
+    tabs[0]!.focus();
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(tabs[1]).toHaveFocus();
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(tabs[1]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowLeft" });
+    expect(tabs[5]).toHaveFocus();
+    expect(tabs[5]).toHaveAttribute("aria-selected", "true");
+    expect(within(sample).getByRole("tabpanel")).toHaveAccessibleName("Feed the sorter");
+  });
+
+  it("links each sample to its source, opens it in a new tab, and loads no frame until play", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    const expected = [
+      [/^Watch it on YouTube/, "https://www.youtube.com/watch?v=9BQX2Pwf7XE"],
+      [/^Read it on Chef Robotics' site/, "https://chefrobotics.ai/case-studies/project-open-hand"],
+      [/^Watch it on Figure AI's site/, "https://figure.ai/news/f-03-at-bmw"],
+      [/^Watch it on Tutor Intelligence's site/, "https://tutorintelligence.com/palletizing"],
+      [/^Watch it on Humanoid's site/, "https://thehumanoid.ai/siemens-and-humanoid-bring-physical-ai-to-the-factory-floor-deploying-humanoids-in-industrial-operations-with-nvidia/"],
+      [/^Watch it on YouTube/, "https://www.youtube.com/watch?v=DVXPjs64Ucw"],
+    ] as const;
+    const credits: string[] = [];
+    const tabs = within(sample).getAllByRole("tab");
+    for (const [i, [name, href]] of expected.entries()) {
+      fireEvent.click(tabs[i]!);
+      const link = within(sample).getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(sample.querySelector("video, iframe")).toBeNull();
+      expect(within(sample).getByRole("button", { name: /^Play video: / })).toBeVisible();
+      // The site's name is only in the source line; the job's words and the meta line carry none.
+      const jobText = [within(sample).getByRole("region", { name: "The job" }).textContent, sample.querySelector(".opportunity-meta")!.textContent].join(" ");
+      credits.push(within(sample).getByText(/^Source: /).textContent!);
+      expect(jobText).not.toMatch(/Productiv|Project Open Hand|BMW|Siemens|China Post|Cassie|Digit|Taku|HMND|OP1|Figure 0?3|F\.03/);
+    }
+    expect(credits[0]).toMatch(/customer is not named/);
+    expect(credits[1]).toMatch(/Project Open Hand/);
+    expect(credits[2]).toMatch(/BMW/);
+    expect(credits[3]).toMatch(/Productiv/);
+    expect(credits[4]).toMatch(/Siemens/);
+    expect(credits[5]).toMatch(/China Post/);
+  });
+
+  it("gives each sample its official YouTube video, ahead of the job's words, with the place shown", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    const expected = [
+      ["9BQX2Pwf7XE", "Pennsylvania"],
+      ["36YDoSRzEBo", "San Francisco, California"],
+      ["tv90GFM9RAo", "Spartanburg, South Carolina"],
+      ["xoQNAxOvy5Q", "Dallas, Texas"],
+      ["3FIXjy2GWTg", "Erlangen, Germany"],
+      ["DVXPjs64Ucw", "Guangdong, China"],
+    ] as const;
+    const channels = ["Ultra Robotics", "Chef Robotics", "Figure", "Tutor Intelligence", "Humanoid", "ROBOTERA"];
+    for (const [i, tab] of within(sample).getAllByRole("tab").entries()) {
+      fireEvent.click(tab);
+      const [id, place] = expected[i]!;
+      const thumb = sample.querySelector<HTMLImageElement>(".sample-visual img")!;
+      // YouTube's own image of the video: oEmbed's thumbnail, or for Figure (a title card) its still of the robot at work.
+      expect(thumb.getAttribute("src")).toBe(`https://i.ytimg.com/vi/${id}/${id === "tv90GFM9RAo" ? "maxres2" : "hqdefault"}.jpg`);
+      expect(within(sample).getByText(`Video: ${channels[i]} on YouTube.`)).toBeVisible();
+      expect(within(sample).getByText(place)).toBeVisible();
+      const meta = sample.querySelector(".opportunity-meta")!;
+      const job = within(sample).getByRole("region", { name: "The job" });
+      expect(meta.compareDocumentPosition(thumb) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(thumb.compareDocumentPosition(job) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(sample.querySelector("iframe")).toBeNull();
+    }
+  });
+
+  it("keeps the right column the same on every sample", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    for (const tab of within(sample).getAllByRole("tab")) {
+      fireEvent.click(tab);
+      expect(within(sample).getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
+      expect(within(sample).getByRole("heading", { name: "A live job can also include" })).toBeVisible();
+      expect(within(sample).getByRole("heading", { name: "How you answer" })).toBeVisible();
+      expect(within(sample).getByText("Choose Apply, Not a fit or Need more details.", { exact: true })).toBeVisible();
+      expect(within(sample).getByText("The site sees your company's name and website when you answer. You see no site name, address or contact details until the site accepts you. Then we email you both each other's details.")).toBeVisible();
+    }
   });
 
   it("shows the sample job before the application, and /jobs#sample-job opens on the sample", () => {

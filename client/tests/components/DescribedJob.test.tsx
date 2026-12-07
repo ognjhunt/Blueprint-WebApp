@@ -88,6 +88,29 @@ describe("a described job's own pieces", () => {
     expect(screen.getByRole("spinbutton")).toHaveValue(null);
   });
 
+  // Owner, 2026-12-07: after the fact taps, the brief's own questions (up to two) follow, worded as the job page words them,
+  // so a site never meets the same question twice: what the taps answered, the job page does not ask again.
+  it("follows the fact taps with the brief's own question, worded as the job page words it, and the page then asks the rest", async () => {
+    const brief = { version: "fedcba9876543210", reading: { kind: "transport" as const, object: "carts", others: [] }, questions: [
+      { kind: "custom" as const, id: "lifts_doors", question: "Does the route use a lift or go through doors?", choices: ["A lift", "Doors"], why: "A robot has to call a lift." },
+      { kind: "catalog" as const, key: "route" as const }, { kind: "catalog" as const, key: "routeObstacles" as const },
+    ] };
+    const known = { perHour: "60_300", hours: "one_shift", weight: "unsure", updatedAtIso: "2026-12-07T10:00:00.000Z" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true,
+      jobFacts: { ...known, custom: { lifts_doors: 1 }, updatedAtIso: "2026-12-07T10:00:05.000Z" } }), { status: 200 })));
+    const taps = render(<QuickTaps token="tok" taskFamily="Transport" facts={known} brief={brief} onDone={() => undefined} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Does the route use a lift or go through doors?");
+    expect(screen.getByText("A robot has to call a lift.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Doors" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).not.toHaveTextContent("lift or go through doors"));
+    const next = screen.getByRole("heading", { level: 1 }).textContent;
+    taps.unmount();
+    const answered = { ...known, custom: { lifts_doors: 1 } };
+    render(<JobFacts token="tok" taskFamily="Transport" facts={answered as never} reading={null} brief={brief} />);
+    // The job page picks up where the taps left off: the question after the one answered, the same words.
+    expect(screen.getByTestId("job-facts").querySelector(".site-job-fact-question")?.textContent).toBe(next);
+  });
+
   it("puts focus on the next question after a tap, so a keyboard or screen reader stays on the step (stress test, 2026-11-29)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () =>
       new Response(JSON.stringify({ ok: true, jobFacts: { weight: "5_15kg", updatedAtIso: "2026-11-29T10:00:00.000Z" } }), { status: 200 })));

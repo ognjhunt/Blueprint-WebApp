@@ -44,7 +44,7 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toBeInViewport();
   await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toHaveAttribute("href", "#partner-application");
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
-  await expect(intro.getByRole("link", { name: "See a sample job" })).toHaveAttribute("href", "#sample-job");
+  await expect(intro.getByRole("link", { name: "See sample jobs" })).toHaveAttribute("href", "#sample-job");
   await page.goto("/contact/robot-team");
   await expect(page.getByRole("heading", { name: "Apply to see jobs", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");

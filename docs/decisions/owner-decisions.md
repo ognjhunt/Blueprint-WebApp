@@ -9,6 +9,84 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-07: after the fact taps, up to two of the brief's own questions (owner)
+
+The owner asked whether the optional questions adapt to the job ("what if its
+mostly a navigation task? do we use AI here at all?") and chose both: plain-code
+question sets per kind on the posting form, and AI-written questions after
+posting, in the "A few taps" step.
+
+- **No new model call.** The job brief's one call already writes job-specific,
+  choices-only questions (its `ask_site` rows, and the catalog rows it picks,
+  such as the route and what is on the way for a moving job). They were asked
+  only on the job page. After the up-to-three fact taps, up to two of them now
+  follow in the taps (`postingBriefTapQuestions`), in the brief's own order,
+  skipping what is answered or read from the description, with no follow-ups
+  (the job page keeps those).
+- **Nothing waits for the brief.** A brief that is current when the step opens
+  is asked at once; one that lands while the site is still in the step is
+  appended to the end (the count grows, the bar never moves back); one that
+  lands after the site has finished, or never lands, is asked on the job page as
+  before. A brief written again while the site taps refuses the tap (409) and its
+  questions are dropped quietly.
+- **Same answers, same place.** A tap saves with the job page's own body
+  (`tapSaveBody`, with the brief's version) under `job_facts` and
+  `job_facts.custom`, so a company reads it exactly as an answer given on the
+  job page ("At a glance"). Nothing new for companies.
+- **The prompt** asks the model to put first the questions that matter most for
+  how the job is done. Its wording is not part of the brief's digest, so no
+  existing brief is written again.
+- **What it changes.** Part of the 2026-12-02 "fewer questions" decision, at the
+  owner's word: "no question of the brief's own" in the taps after posting no
+  longer holds. The fact taps are still at most three, and everything else in
+  that decision stands.
+
+## 2026-12-07: the Find jobs page's sample jobs are six recent real deployments (owner)
+
+The owner disliked the stock-footage sample (a Mixkit clip) and asked: "can we
+actually get a few options that we show - and then you can click through ? just
+real world examples of successful deployments", and "if no video can use images
+instead - but the job NEEDS visuals of some kind". Later the same day: "some of
+the samples are kinda outdated".
+
+- **Six samples, with tabs, the newest first picked.** Pack orders (Ultra
+  Robotics, a warehouse in Pennsylvania, video August 2026), portion meals (Chef
+  Robotics at Project Open Hand, San Francisco, video July 2026), sequence
+  parts (Figure AI, Figure 03 at BMW Group Plant Spartanburg, June 2026,
+  the first demonstration of that workflow there), palletize cases (Tutor
+  Intelligence at Productiv, Dallas, video July 2026), move totes (Humanoid at
+  Siemens' electronics factory in Erlangen, Germany, April 2026, a two-week
+  on-site deployment) and feed the sorter (ROBOTERA with China Post,
+  Guangdong, China, video November 2026). Each is worded as a site would post
+  it and built only from sentences on the company's own page or in its official
+  video's description; no price, saving or staffing figure, no target given as
+  a result (Humanoid's figures are the target metrics its page says were met,
+  and the sample shows them as what the job asks). Every meta line carries the month and year.
+- **The sweep.** Researchers went through the 13 group A, 3 group B and 12
+  group C companies on the reference list and kept the newest strong ones.
+  Dropped: Dyna Robotics' laundromat (no recent named customer; its video is
+  generic), Agility Robotics at GXO (the video is 2024 footage), Chef
+  Robotics at Cafe Spice (the video is from August 2025; Project Open Hand
+  replaces it) and Figure 02 sheet metal (November 2025; Figure 03 replaces it).
+  Mecka was checked: no named deployment to show.
+- **Each leads with the company's official YouTube video,** through YouTube's
+  own player (youtube-nocookie.com), loaded only when the visitor presses
+  play; before that only YouTube's thumbnail shows (a portrait video's is shown
+  whole; Figure's is a title card, so YouTube's own still of the robot at work
+  shows instead). Project Open Hand's thumbnail is an interview; the robots are
+  in the video. Captions say what the video is where it is not this deployment. The
+  page links to the company's story, or to the video where there is no story
+  page (Ultra; ROBOTERA's own site is an empty page). We host no copy of any
+  company's video or image. Record: `client/public/licenses/sample-jobs/README.txt`.
+- **The site is named only in the source line.** The job words and the meta
+  line show the kind of site and the place (city and state, or city and
+  country), as a live job does. "Not a live job"; the companies are not
+  connected with Blueprint.
+- **The right column is shared** and unchanged ("A live job can also include",
+  "How you answer", the meeting line, "Apply to see jobs").
+- Code: `SAMPLE_JOBS` and `SAMPLE_JOB` in `client/src/lib/publicCopy.ts`,
+  `SampleJob.tsx`, `SampleVisual.tsx`.
+
 ## 2026-12-06: the focus is AI robots; a reference list of deployment companies (owner)
 
 The owner, after a round of research went to traditional automation:
@@ -185,7 +263,31 @@ unusual; never required) and a worked example behind one quiet line under the
 box, "What helps ›", which opens them in place, so "Post my job" is above the
 fold on a phone (owner, 2026-11-30), and shows a counter only near the 5,000-character
 limit; nothing a site or a company reads asks for one sentence
-(`client/tests/jobDescriptionWords.guard.test.ts`). A company reads the
+(`client/tests/jobDescriptionWords.guard.test.ts`). The worked example stands out
+as an example (owner, 2026-12-07): an "Example" caption over the words, quoted
+with a left rule on a light tint, a sentence a line, under "What helps ›". The
+description box holds only the site's own words (owner, 2026-12-07: the labels
+are the form's, not the site's words): a "Start from an example" press, or a
+home tile's `?job=` link, puts just the job's one sentence in it, with no
+labelled lines and no brackets. Once the box has text, four optional labelled
+fields appear under it, "What the robot handles", "Where it picks up and puts
+down", "How often, and for how long" and "Anything unusual", under "Tell
+companies more", each with a grey hint written as an example (a placeholder
+only, never a value). The four questions change with the kind of job (owner,
+2026-12-07: "what if it's mostly a navigation task?"), in plain code on the form
+with no model call before posting: the example pressed (or the tile's
+`&example=<key>`), else the kind the words say (`jobKindFromWords`, re-read as
+the site types), else the generic four. The kinds are the offer kinds
+(`OfferJobType`); moving things between places asks what it carries, where it
+starts and goes, what is on the way (doors, elevators, ramps, people) and how
+often. A quiet line, "Questions for: <kind> · Change", names the kind and lets
+the site pick another; once an answer is typed or the site picks, the kind no
+longer changes by itself, and answers keep their places when it does. Posting joins them to the description:
+the box's words, then for each filled field a blank line and "Label: answer",
+in that order, empty ones left out, each part ending in a full stop (so the
+rule-based name check keeps the labels), using the kind's labels; the server still gets one description, the
+5,000-character limit counts the combined text, and the draft keeps the details
+apart from the box (`jobDetails.ts`). Posting is never blocked by empty details. A company reads the
 description whole on the job's page under "The job, in the site's words",
 folded after about six lines with "Show the whole description", never cut
 silently (`FoldedDescription`); the site's "What companies read" folds it the

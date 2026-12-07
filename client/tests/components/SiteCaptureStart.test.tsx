@@ -10,8 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
-import { JOB_EXAMPLES } from "@/lib/jobExamples";
+import { DESCRIBE_EXAMPLE, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
+import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, jobDetailFields } from "@/lib/jobDetails";
+import { jobDetailHints } from "@/lib/jobDetailKinds";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
@@ -86,10 +88,10 @@ vi.mock("@/lib/siteCaptureDurability", () => ({
     const current = durability.rows.get(key);
     if (!replaceIdentity && current && (current.retired || current.value?.requestId !== value.requestId
       || current.value?.retryToken !== value.retryToken)) throw new Error("Fixture durability transaction aborted");
-    const { task, location, email, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness } = value.draft;
+    const { task, location, email, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, details, example, kind, kindByHand } = value.draft;
     durability.rows.set(key, { retired: false, value: {
       version: value.version, savedAt: value.savedAt, requestId: value.requestId, retryToken: value.retryToken,
-      draft: { task, location, email, method, region, regionManuallySet, ...(regionFromPlace ? { regionFromPlace } : {}), ...(regionFromPlace && placeParts ? { placeParts } : {}), ...(privateHandling === true ? { privateHandling } : {}), ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}) },
+      draft: { task, location, email, method, region, regionManuallySet, ...(regionFromPlace ? { regionFromPlace } : {}), ...(regionFromPlace && placeParts ? { placeParts } : {}), ...(privateHandling === true ? { privateHandling } : {}), ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(details ? { details } : {}), ...(example ? { example } : {}), ...(kind ? { kind } : {}), ...(kindByHand ? { kindByHand } : {}) },
       pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null,
     } });
   },
@@ -861,10 +863,15 @@ describe("the job's description invites detail", () => {
       "How often, and for how long",
       "Anything unusual",
     ]);
+    // The worked example is marked as one (owner, 2026-12-07): an "Example" caption over the words, quoted, a line a sentence.
     const example = more.querySelector(".dj-describe-example")!;
-    expect(example.textContent!.split("\n").length).toBeGreaterThanOrEqual(3);
-    expect(example.textContent).toMatch(/^For example:/);
-    expect(example.textContent).toMatch(/\b(?:lb|inches)\b/);
+    expect(example.tagName).toBe("FIGURE");
+    expect(example.querySelector("figcaption")).toHaveTextContent("Example");
+    const quote = example.querySelector("blockquote")!;
+    expect(quote.textContent).toBe(DESCRIBE_EXAMPLE);
+    expect(quote.textContent!.split("\n")).toHaveLength(3);
+    expect(quote.textContent).toMatch(/\b(?:lb|inches)\b/);
+    expect(example.textContent).not.toMatch(/For example/);
     // No line under it asks to be agreed to (owner, 2026-12-01): the press under the one line confirms the description.
     expect(document.querySelector("#start-task-help")).toBeNull();
     expect(screen.queryByText(/Typing it confirms/)).toBeNull();
@@ -1010,6 +1017,62 @@ it("says a description over 5,000 characters is too long, keeps it whole and sen
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toHaveLength("Move sealed cartons to the dock. ".repeat(100).trim().length);
+});
+
+// The four optional details (owner, 2026-12-07) are fields of the form; the server still gets one description: the box's
+// words, then each filled detail as "Label: answer" in the form's order, empty ones left out.
+it("sends the box's words, then each filled detail as its own labelled paragraph, in order, leaving empty ones out", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  describeTask(JOB_EXAMPLES[1].starter);
+  const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+  await waitFor(() => expect(within(group).getByLabelText("What it folds")).toBeInTheDocument());
+  // Typed out of order; sent in the form's order. The hint is never a value.
+  fireEvent.change(within(group).getByLabelText("The fold, and anything unusual"), { target: { value: "stained pieces set aside" } });
+  fireEvent.change(within(group).getByLabelText("What it folds"), { target: { value: "bath towels, all dry" } });
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+  await pickPlace("us");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
+  const expected = `${JOB_EXAMPLES[1].starter}\n\nWhat it folds: bath towels, all dry.\n\nThe fold, and anything unusual: stained pieces set aside.`;
+  expect(sent.taskStatement).toBe(expected);
+  expect(sent.taskDescription).toBe(expected);
+  expect(expected).not.toContain("e.g.");
+});
+
+it("sends just the words when no detail is filled", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  describeTask(JOB_EXAMPLES[2].starter);
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+  await pickPlace("us");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskDescription).toBe(JOB_EXAMPLES[2].starter);
+});
+
+it("counts the limit on the combined text: the details push a description over it, with the error and the counter on the total", async () => {
+  fetchMock.mockImplementation(async () => ({ ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/phone.signed" }) }));
+  await renderReady(<SiteCaptureStart />);
+  describeTask("x".repeat(4990));
+  const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+  expect(document.querySelector("#start-task-error")).toBeNull();
+  // 4990 + "." + "\n\n" + "Anything unusual: " + 10 characters + "." = 4990 + 1 + 2 + 18 + 11.
+  fireEvent.change(within(group).getByLabelText("Anything unusual"), { target: { value: "y".repeat(10) } });
+  expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 5,022 characters. Shorten it to 5,000 characters or fewer.");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+  await pickPlace("us");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  fireEvent.change(within(group).getByLabelText("Anything unusual"), { target: { value: "" } });
+  expect(document.querySelector("#start-task-error")).toBeNull();
 });
 
 // Stress test 2026-11-29 (lane A, A-5): the form and the routes count the description trimmed, but the browser's draft
@@ -1457,10 +1520,12 @@ it("shows the form while auth resolves, and reads no private draft until it has"
 });
 
 /** A saved draft for this account (null: signed out) as an earlier visit left it, in both stores. */
-function seedDraft(uid: string | null, draft: { task: string; location?: string; email?: string }) {
+function seedDraft(uid: string | null, draft: { task: string; location?: string; email?: string; details?: Record<string, string>; example?: string; kind?: string; kindByHand?: boolean }) {
   const key = siteCaptureDraftKey(uid, "default");
   const value = { ...newSiteCaptureRecovery(), draft: { task: draft.task, location: draft.location ?? "", email: draft.email ?? "",
-    method: "phone" as const, region: "" as const, regionManuallySet: false } };
+    method: "phone" as const, region: "" as const, regionManuallySet: false,
+    ...(draft.details ? { details: draft.details } : {}), ...(draft.example ? { example: draft.example } : {}),
+    ...(draft.kind ? { kind: draft.kind } : {}), ...(draft.kindByHand ? { kindByHand: true } : {}) } };
   window.localStorage.setItem(key, JSON.stringify(value));
   durability.rows.set(key, { retired: false, value: JSON.parse(JSON.stringify(value)) });
   return key;
@@ -2438,14 +2503,181 @@ describe("the kind of robot, under Add details", () => {
 describe("example jobs on the posting form", () => {
   it("offers the six examples while the box is empty, fills the box from one, then steps aside", async () => {
     await renderReady(<SiteCaptureStart />);
-    const examples = screen.getByRole("group", { name: "Start from an example" });
+    const examples = screen.getByRole("group", { name: JOB_EXAMPLES_TITLE });
     expect(within(examples).getAllByRole("button").map(button => button.textContent)).toEqual(JOB_EXAMPLES.map(example => example.title));
     fireEvent.click(within(examples).getByRole("button", { name: "Fold towels and linens" }));
     await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[1].starter));
     expect(document.activeElement).toBe(document.querySelector("#start-task"));
-    await waitFor(() => expect(screen.queryByRole("group", { name: "Start from an example" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeNull());
     expect(fetchMock).not.toHaveBeenCalled();
     describeTask("");
-    await waitFor(() => expect(screen.getByRole("group", { name: "Start from an example" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument());
+  });
+
+  it("sets only the job sentence in the box, with that job's hints in the fields under it", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const box = () => document.querySelector<HTMLTextAreaElement>("#start-task")!;
+    // Empty box: the chips, no details.
+    expect(screen.queryByRole("group", { name: JOB_DETAILS_TITLE })).toBeNull();
+    fireEvent.click(within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getByRole("button", { name: "Fold towels and linens" }));
+    await waitFor(() => expect(box()).toHaveValue(JOB_EXAMPLES[1].starter));
+    expect(box().value).not.toMatch(/[\[\]\n]|What the robot handles/);
+    expect([box().selectionStart, box().selectionEnd]).toEqual([box().value.length, box().value.length]);
+    expect(document.activeElement).toBe(box());
+    const group = screen.getByRole("group", { name: JOB_DETAILS_TITLE });
+    expect(group.tagName).toBe("FIELDSET");
+    jobDetailFields("laundry_folding").forEach((field, index) => {
+      const input = within(group).getByLabelText(field.label) as HTMLTextAreaElement;
+      expect(input.value).toBe("");
+      expect(input).toHaveAttribute("placeholder", JOB_EXAMPLES[1].hints[index]);
+    });
+    // Posting is never blocked by empty details.
+    expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled();
+    // The box emptied: the group steps aside and the chips come back.
+    describeTask("");
+    await waitFor(() => expect(screen.queryByRole("group", { name: JOB_DETAILS_TITLE })).toBeNull());
+    expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument();
+  });
+
+  it("shows the generic hints when the words were typed", async () => {
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Move boxes");
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    JOB_DETAIL_FIELDS.forEach((field, index) =>
+      expect(within(group).getByLabelText(field.label)).toHaveAttribute("placeholder", GENERIC_DETAIL_HINTS[index]));
+  });
+
+  it("opens with the details group and that example's hints from a ?job=...&example= link, the box holding only the words", async () => {
+    window.history.replaceState(null, "", `/post?job=${encodeURIComponent(JOB_EXAMPLES[1].starter)}&example=fold`);
+    try {
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[1].starter));
+      const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+      expect(within(group).getByLabelText("What it folds")).toHaveAttribute("placeholder", JOB_EXAMPLES[1].hints[0]);
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+
+  it("ignores an example key it does not know", async () => {
+    window.history.replaceState(null, "", `/post?job=${encodeURIComponent("Move boxes")}&example=nope`);
+    try {
+      await renderReady(<SiteCaptureStart />);
+      const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+      expect(within(group).getByLabelText("What the robot handles")).toHaveAttribute("placeholder", GENERIC_DETAIL_HINTS[0]);
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+
+  it("puts a saved draft's details back into their fields, not the box, with its example's hints", async () => {
+    seedDraft(null, { task: JOB_EXAMPLES[1].starter, location: "Austin, TX", email: "draft@example.test",
+      details: { handles: "bath towels", often: "300 an hour" }, example: "fold" });
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[1].starter));
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    await waitFor(() => expect(within(group).getByLabelText("What it folds")).toHaveValue("bath towels"));
+    expect(within(group).getByLabelText("How many, and for how long")).toHaveValue("300 an hour");
+    expect(within(group).getByLabelText("From where to where")).toHaveValue("");
+    expect(within(group).getByLabelText("From where to where")).toHaveAttribute("placeholder", JOB_EXAMPLES[1].hints[1]);
+  });
+
+  it("shows the questions of the kind the words say, with its own hints, and says which kind in one quiet line", async () => {
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Bring clean linens from the laundry to each floor's supply closet");
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    // Read about 400 ms after the last key, by plain code.
+    await waitFor(() => expect(within(group).getByLabelText("What it carries")).toBeInTheDocument());
+    for (const label of ["Where it starts and where it goes", "On the way (doors, elevators, ramps, people)", "How often, and for how long"])
+      expect(within(group).getByLabelText(label)).toBeInTheDocument();
+    expect(within(group).getByLabelText("What it carries")).toHaveAttribute("placeholder", "e.g. carts of linens, totes up to 30 lb");
+    expect(within(group).getByLabelText("On the way (doors, elevators, ramps, people)")).toHaveAttribute("placeholder", "e.g. two doors, one elevator, busy halls at shift change");
+    expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Moving things between placesChange");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("gives each chip its kind's questions", async () => {
+    await renderReady(<SiteCaptureStart />);
+    fireEvent.click(within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getByRole("button", { name: "Move totes" }));
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    expect(within(group).getByLabelText("What it carries")).toHaveAttribute("placeholder", JOB_EXAMPLES[4].hints[0]);
+    expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Moving things between places");
+  });
+
+  it("stops changing the kind once an answer is typed, and once the site picks it itself, keeping every answer in its place", async () => {
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Mop the lobby and hallway floors every night");
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    await waitFor(() => expect(within(group).getByLabelText("What it cleans")).toBeInTheDocument());
+    fireEvent.change(within(group).getByLabelText("What it cleans"), { target: { value: "floors" } });
+    // An answer is in: new words do not change the labels under it.
+    describeTask("Bring clean linens from the laundry to each floor's supply closet");
+    await new Promise(resolve => setTimeout(resolve, 600));
+    expect(within(group).getByLabelText("What it cleans")).toHaveValue("floors");
+    // "Change" opens a select of the kinds; the pick is for good and keeps the answer in its position.
+    fireEvent.click(within(group).getByRole("button", { name: "Change" }));
+    const pick = within(group).getByRole("combobox", { name: "Questions for" });
+    expect(within(pick).getAllByRole("option").map(option => option.textContent)).toContain("Other hands-on jobs");
+    fireEvent.change(pick, { target: { value: "transport" } });
+    expect(within(group).getByLabelText("What it carries")).toHaveValue("floors");
+    expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Moving things between places");
+    describeTask("Mop the lobby and hallway floors every night");
+    await new Promise(resolve => setTimeout(resolve, 600));
+    expect(within(group).getByLabelText("What it carries")).toBeInTheDocument();
+    // The labels of the kind in force are the ones the description carries.
+    const key = siteCaptureDraftKey(null, "default");
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft).toMatchObject({ kind: "transport", kindByHand: true, details: { handles: "floors" } }));
+  });
+
+  it("sends the labels of the kind in force", async () => {
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+      json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Bring clean linens from the laundry to each floor's supply closet");
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    await waitFor(() => expect(within(group).getByLabelText("What it carries")).toBeInTheDocument());
+    fireEvent.change(within(group).getByLabelText("On the way (doors, elevators, ramps, people)"), { target: { value: "two doors and an elevator" } });
+    fireEvent.change(within(group).getByLabelText("What it carries"), { target: { value: "linen carts" } });
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+    await pickPlace("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByRole("heading", { name: "Your job is saved." });
+    expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskDescription).toBe(
+      "Bring clean linens from the laundry to each floor's supply closet.\n\nWhat it carries: linen carts.\n\nOn the way (doors, elevators, ramps, people): two doors and an elevator.");
+  });
+
+  it("brings back the same labels when a saved draft is restored, by hand or read", async () => {
+    seedDraft(null, { task: "Pick parts out of a bin", location: "Austin, TX", email: "draft@example.test", details: { handles: "brackets" }, kind: "machine_tending", kindByHand: true });
+    await renderReady(<SiteCaptureStart />);
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    await waitFor(() => expect(within(group).getByLabelText("The machine and the parts")).toHaveValue("brackets"));
+    expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Machine tending");
+    expect(jobDetailHints("machine_tending", null)[0]).toBe(within(group).getByLabelText("The machine and the parts").getAttribute("placeholder"));
+  });
+
+  it("keeps the details in the saved draft as they are typed", async () => {
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Move boxes");
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    fireEvent.change(within(group).getByLabelText("Anything unusual"), { target: { value: "a ramp" } });
+    const key = siteCaptureDraftKey(null, "default");
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.details).toEqual({ unusual: "a ramp" }));
+    expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Move boxes");
+  });
+
+  // CI 2026-12-07: the kind read ~400 ms after the last key kept the draft through the render it was typed in, so a place
+  // picked inside that wait was lost from the draft and the job no longer matched it ("can't save your job").
+  it("posts when the kind is read after the place was picked: the draft keeps the picked place", async () => {
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/fixture.synthetic" }) } : photon([]));
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Pick up each packed carton and place it at the end of the table");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Chicago, Illinois" } });
+    await pickPlace("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    await waitFor(() => expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Packing and kitting"));
+    const key = siteCaptureDraftKey(null, "default");
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft).toMatchObject({ region: "us", kind: "packing_kitting" }));
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(screen.queryByText(/can't save your job/)).toBeNull();
   });
 });

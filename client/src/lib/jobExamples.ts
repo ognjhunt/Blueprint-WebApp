@@ -4,6 +4,12 @@
  * (`jobLink.ts`), and on the posting form itself while the box is empty. The words are only put in the box; the site
  * edits them and presses "Post my job" itself.
  *
+ * A starter is the job's one sentence and nothing else (owner, 2026-12-07): the box holds only the site's own words, so a
+ * label such as "What the robot handles" is never text in it. The four parts of a good description (the four
+ * `DESCRIBE_HELPS`) are their own labelled, optional fields under the box (`JOB_DETAIL_FIELDS`, `jobDetails.ts`), shown
+ * once the box has text. A kind's starter also sets that kind's hints, grey placeholders written as examples ("e.g. ..."),
+ * so the site sees what an answer looks like for its job. A hint is a placeholder only: never a value, never posted.
+ *
  * Each kind is one that companies in `docs/reference/ai-robot-deployment-companies.md` (checked 2026-12-06) name as
  * paid or trial work at a customer's site: packing (Ultra, Dyna, Avatar), folding towels and linens (Weave, Dyna),
  * palletizing (Tutor Intelligence, Standard Bots), portioning food into trays (Chef Robotics, Dyna), moving totes and
@@ -13,27 +19,56 @@ import { POST_PATH } from "./publicCopy";
 
 export type JobExampleIcon = "package" | "shirt" | "layers" | "utensils" | "boxes" | "split";
 
-export type JobExample = { key: string; title: string; starter: string; icon: JobExampleIcon };
+/** The four optional fields under the box, one for each help, in the order they are joined to the description. */
+export const JOB_DETAIL_KEYS = ["handles", "where", "often", "unusual"] as const;
+export type JobDetailKey = (typeof JOB_DETAIL_KEYS)[number];
+/** Placeholder hints for the four fields, in `JOB_DETAIL_KEYS` order. */
+export type JobDetailHints = readonly [string, string, string, string];
+
+export type JobExample = { key: string; title: string; starter: string; icon: JobExampleIcon; hints: JobDetailHints };
 
 export const JOB_EXAMPLES_TITLE = "Start from an example";
-export const JOB_EXAMPLES_LEAD = "Kinds of job that companies deploying AI robots take today. Pick one and change the words to fit your site.";
+export const JOB_EXAMPLES_LEAD = "Kinds of job that companies deploying AI robots take today. Pick one and add the details of your site.";
+
+/** The hints when no example was picked. */
+export const GENERIC_DETAIL_HINTS: JobDetailHints = [
+  "e.g. cartons, up to 25 lb, on a conveyor",
+  "e.g. from the conveyor to a pallet by the dock door",
+  "e.g. about 300 an hour, two 8-hour shifts",
+  "e.g. fragile items, labels facing out",
+];
 
 export const JOB_EXAMPLES: readonly JobExample[] = [
   { key: "pack", title: "Pack orders", icon: "package",
-    starter: "Pick the items for each order from bins and pack them into a box or bag." },
+    starter: "Pick the items for each order from bins and pack them into a box or mailer bag.",
+    hints: ["e.g. bottles and jars, up to 2 lb, loose in bins", "e.g. from bins on shelves to the outbound conveyor",
+      "e.g. about 200 orders an hour, two shifts", "e.g. fragile items, a slip in each box"] },
   { key: "fold", title: "Fold towels and linens", icon: "shirt",
-    starter: "Fold clean towels and linens from a cart and stack them by size." },
+    starter: "Fold clean towels and linens from a laundry cart and stack them by size.",
+    hints: ["e.g. bath towels and hand towels, dry", "e.g. from the laundry cart to the folding table",
+      "e.g. about 300 pieces an hour, 8 hours a day", "e.g. a three-way fold, stained pieces set aside"] },
   { key: "palletize", title: "Stack cases on a pallet", icon: "layers",
-    starter: "Take cases off the end of the line and stack them on a pallet." },
+    starter: "Take cases off the end of the line and stack them on a pallet.",
+    hints: ["e.g. sealed cartons, up to 30 lb, two sizes", "e.g. from the end of the line to a pallet by the dock door",
+      "e.g. about 12 cases a minute, two shifts", "e.g. five layers high, labels facing out"] },
   { key: "portion", title: "Portion food into trays", icon: "utensils",
-    starter: "Place a measured portion of each ingredient into trays moving on a conveyor." },
+    starter: "Place a measured portion of each ingredient into trays moving on a conveyor.",
+    hints: ["e.g. diced vegetables and rice, one scoop per tray", "e.g. from the pans beside the line to the trays on the conveyor",
+      "e.g. about 20 trays a minute, one shift", "e.g. sticky food, a cold room, a changeover each hour"] },
   { key: "totes", title: "Move totes", icon: "boxes",
-    starter: "Take totes off a cart or conveyor and put them on the right shelf or conveyor." },
+    starter: "Take totes off a cart or conveyor and put them on the right shelf or conveyor.",
+    hints: ["e.g. grey totes, 24 x 16 in, up to 40 lb when full", "e.g. from the cart at the dock to the shelves in aisle 4",
+      "e.g. about 150 totes an hour, two shifts", "e.g. a narrow aisle, a ramp, a door to prop open"] },
   { key: "sort", title: "Sort items into bins", icon: "split",
-    starter: "Sort mixed items into the right bin or tote." },
+    starter: "Sort mixed items into the right bin or tote.",
+    hints: ["e.g. small parcels and bags, up to 5 lb, mixed in a bin", "e.g. from the mixed bin to bins marked by destination",
+      "e.g. about 600 items an hour, two shifts", "e.g. damaged items, items that look alike"] },
 ] as const;
 
-/** The posting form's address with the example's words in its `?job=` (read by `jobFromLink`). */
-export function jobExampleHref(example: Pick<JobExample, "starter">): string {
-  return `${POST_PATH}?${new URLSearchParams({ job: example.starter })}`;
+/** The example with this key, or null. */
+export const jobExampleByKey = (key: unknown): JobExample | null => JOB_EXAMPLES.find(example => example.key === key) ?? null;
+
+/** The posting form's address with the example's words in its `?job=` (read by `jobFromLink`) and its key in `example`. */
+export function jobExampleHref(example: Pick<JobExample, "starter" | "key">): string {
+  return `${POST_PATH}?${new URLSearchParams({ job: example.starter, example: example.key })}`;
 }

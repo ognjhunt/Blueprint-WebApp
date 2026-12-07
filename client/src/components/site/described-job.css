@@ -43,6 +43,14 @@
 .dj-field .bare-field { margin: 0; }
 .dj-field .bare-textarea, .dj-field .bare-input, .dj-field input[type="text"] { min-height: 48px; font-size: 17px; }
 .dj-field .bare-helper { margin-top: 4px; }
+/* On a phone the field icons are not a column (owner, 2026-12-07): each sits small, inline before its label, and the field
+   takes the card's full width. */
+@media (max-width: 640px) {
+  .dj-field { position: relative; grid-template-columns: minmax(0, 1fr); }
+  .dj-field > .dj-field-icon { position: absolute; top: 8px; left: 0; width: 18px; height: 18px; margin: 0; border-radius: 0; background: none; }
+  .dj-field > .dj-field-icon svg { width: 16px; height: 16px; }
+  .dj-field > .bare-field > .bare-label { padding-left: 24px; }
+}
 /* The job, described (owner, 2026-11-30: "as descriptive as possible"): a box that grows with the text from three lines
    (`BareGrowingTextarea`; five before S2-8), then the error or, near the limit, the counter, then one quiet line, "What
    helps ›" (the helper line, what helps, never required, and the example) beside "Add details ›". No line under it asks to
@@ -54,6 +62,24 @@
 /* One quiet line under the box (S2-8): "What helps ›" (the helper line, the four helps and the worked example) and "Add
    details ›" (the optional success rule), each opening in place under the line, full width. */
 .dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 24px; margin-top: 2px; }
+/* The four optional details under the box (owner, 2026-12-07): labelled fields of their own, one rhythm: a step of 12 px
+   between the box and the group and between its parts, 4 px between a label and its field. */
+.dj-details { margin: var(--bare-s3, 16px) 0 0; padding: 0; border: 0; min-width: 0; }
+.dj-details > legend { display: block; width: 100%; padding: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--bare-ink, #22251e); }
+.dj-details > .bare-helper { margin: var(--bare-s1, 4px) 0 0; }
+/* The kind the four questions are for, one quiet line with "Change" (owner, 2026-12-07). */
+.dj-details > .dj-details-kind { display: flex; align-items: baseline; justify-content: space-between; gap: var(--bare-s2, 8px); margin: var(--bare-s1, 4px) 0 0; font-size: 14px; line-height: 1.4; color: var(--bare-muted, #5d5f58); }
+.dj-details-kind strong { font-weight: 600; color: var(--bare-ink, #22251e); }
+.dj-details-kind button { flex: none; padding: 6px 2px; border: 0; background: none; font: inherit; color: var(--bare-ink, #22251e); text-decoration: underline; cursor: pointer; }
+.dj-details-kind label { display: block; margin-bottom: var(--bare-s1, 4px); }
+.dj-details-kind select.bare-select { width: auto; min-height: 40px; max-width: 100%; padding: 6px 36px 6px 10px; font-size: 15px; background-position: calc(100% - 18px) 17px, calc(100% - 12px) 17px; }
+.dj-details .dj-detail { margin: var(--bare-s12, 12px) 0 0; }
+.dj-details .dj-detail > .bare-label { margin: 0 0 var(--bare-s1, 4px); font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--bare-ink, #22251e); }
+.dj-details .bare-textarea-grows { min-height: 0; font-size: 16px; }
+/* One line tall on a wide screen, growing as the site types; two lines on a phone, where a hint is longer than a line
+   (16 px * 1.45 line * 2 + 24 px padding + 2 px border). The box's own growing measure still raises it above this. */
+@media (max-width: 640px) { .dj-details .bare-textarea-grows { min-height: 72.4px; } }
+.dj-details .bare-textarea-grows::placeholder { color: #767870; opacity: 1; }
 .dj-describe-links > details[open] { flex: 1 0 100%; }
 .dj-describe-more-body { margin-top: 0; }
 .dj-describe-more .bare-field { margin-top: 4px; }
@@ -72,7 +98,13 @@
 .dj-describe-helps li { margin: 0; display: list-item; }
 .dj-describe-helps li + li { margin-top: 2px; }
 .dj-describe-more-body p { margin: 0; }
-.dj-describe-more-body .dj-describe-example { margin-top: 8px; white-space: pre-line; }
+/* The worked example reads as an example (owner, 2026-12-07): a small caption, then the words quoted, on the tint and
+   left rule of a sample job (`.company-job-success`), one sentence a line, apart from the helper text above it. */
+.dj-describe-more-body .dj-describe-example { margin: 12px 0 4px; }
+.dj-describe-example figcaption { margin: 0 0 4px; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--bare-green, #203d2e); }
+.dj-describe-example blockquote { margin: 0; padding: 10px 12px; border-left: 3px solid #7b9480; border-radius: 0 8px 8px 0;
+  background: #f2f5ee; color: var(--bare-ink, #22251e); font-size: 15px; line-height: 1.45; white-space: pre-line; }
 .dj-account-line { padding: 12px 0; margin: 0; }
 .dj-more { margin-top: 0; }
 .dj-start .bare-button { min-height: 56px; font-size: 18px; border-radius: 10px; }

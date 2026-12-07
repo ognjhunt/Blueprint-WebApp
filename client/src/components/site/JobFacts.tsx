@@ -6,7 +6,7 @@ import {
   type JobFactKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
 import type { SiteJobBrief } from "@/lib/jobBrief";
-import { jobPageQuestions, slotAnswersOf, tapQuestionText, type TapQuestion, type TapSlot } from "@/lib/adaptiveTaps";
+import { jobPageQuestions, slotAnswersOf, tapQuestionText, tapSaveBody, type TapQuestion, type TapSlot } from "@/lib/adaptiveTaps";
 import { WeRead } from "@/components/site/WeRead";
 
 export const JOB_FACTS_SAVED = "Saved";
@@ -129,11 +129,8 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, ap
     saving.current = true;
     setStatus("saving"); setError("");
     try {
-      // A brief's own question is saved by its row id, with the index of the choice tapped or "unsure".
-      // With the version of the brief shown, so a brief written again since refuses the tap rather than record another
-      // answer under the same index.
-      const body = key.startsWith("custom:") ? { custom: key.slice(7), code: code === "unsure" ? "unsure" : Number(code),
-        version: brief?.version } : { key, code };
+      // The same body as the taps after posting send (`tapSaveBody`: a brief's own question by its row id, with the version).
+      const body = tapSaveBody(key, code, brief?.version);
       const response = await fetch(`/api/job-facts/${encodeURIComponent(token)}`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
         body: JSON.stringify(body),

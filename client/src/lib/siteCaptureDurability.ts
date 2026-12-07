@@ -1,5 +1,6 @@
 /** Device-local crash recovery. No provider, server, or bearer URL is stored here. */
 import type { SiteCaptureRecovery } from "./siteCaptureDraft";
+import { cleanJobDetails } from "./jobDetails";
 import { parseRobotPreference } from "./robotPreference";
 export type DurableSiteCaptureRow = { value: SiteCaptureRecovery | null; retired: boolean };
 const DATABASE = "blueprint-site-capture-recovery-v1";
@@ -42,14 +43,15 @@ export async function writeDurableSiteCaptureRecovery(key: string, value: SiteCa
       // Ordinary delayed writes cannot reopen a logout tombstone or replace another generation.
       if (!replaceIdentity && current && (current.retired || current.value?.requestId !== value.requestId
         || current.value?.retryToken !== value.retryToken)) { request.transaction!.abort(); return; }
-      const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition, robotKinds } = value.draft;
+      const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition, robotKinds, details, example, kind, kindByHand } = value.draft;
       const keepsPlace = Boolean(regionFromPlace && region && !regionManuallySet);
       const robots = parseRobotPreference(robotKinds);
       const canonical = { version: value.version, savedAt: value.savedAt, requestId: value.requestId, retryToken: value.retryToken,
         draft: { task, location, email, ...(company !== undefined ? { company } : {}), method, region, regionManuallySet,
           ...(keepsPlace ? { regionFromPlace } : {}), ...(keepsPlace && placeParts ? { placeParts } : {}), ...(privateHandling === true ? { privateHandling } : {}),
           ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(successDefinition ? { successDefinition } : {}),
-          ...(robots?.length ? { robotKinds: robots } : {}) },
+          ...(robots?.length ? { robotKinds: robots } : {}), ...(cleanJobDetails(details) ? { details: cleanJobDetails(details)! } : {}),
+          ...(example ? { example } : {}), ...(kind ? { kind } : {}), ...(kindByHand ? { kindByHand } : {}) },
         pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null };
       store.put({ value: canonical, retired: false } satisfies DurableSiteCaptureRow, key); done(undefined);
     };

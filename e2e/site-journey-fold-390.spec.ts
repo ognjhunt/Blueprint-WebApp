@@ -58,7 +58,8 @@ test("the empty start form shows Post my job above the fold at 390 x 844, with w
   await expect(helps).toBeHidden();
   await page.getByText("What helps", { exact: true }).click();
   await expect(helps.getByRole("listitem")).toHaveCount(4);
-  await expect(page.getByText(/^For example:/)).toBeVisible();
+  await expect(page.locator(".dj-describe-example figcaption")).toHaveText("Example");
+  await expect(page.locator(".dj-describe-example blockquote")).toContainText("Pick up each sealed carton");
   await page.screenshot({ path: test.info().outputPath("start-what-helps-open-390.png"), fullPage: true });
   // The recorded agreement sentence under the button, word for word.
   await expect(page.locator("[data-consent-line]")).toHaveText(SITE_START_CONSENT_DESCRIBED_V7);

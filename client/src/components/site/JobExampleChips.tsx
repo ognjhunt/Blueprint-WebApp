@@ -4,10 +4,11 @@ import { JobExampleIconFor } from "./PublicParts";
 /**
  * The six example jobs on the posting form, offered only while the description box is empty (2026-12-06 redesign).
  * A press puts the example's words in the box, as typing would (the form's own change handlers run), and moves the
- * cursor there for the site to edit. Nothing is posted: the site still presses "Post my job" itself.
+ * cursor to its end for the site to add to; the example's hints go under the box (`onPick`, owner, 2026-12-07). Nothing is posted: the site still presses "Post my job" itself.
  */
-export function JobExampleChips({ textareaId }: { textareaId: string }) {
-  function fill(words: string) {
+export function JobExampleChips({ textareaId, onPick }: { textareaId: string; onPick?: (key: string) => void }) {
+  function fill(key: string, words: string) {
+    onPick?.(key);
     const box = document.getElementById(textareaId);
     if (!(box instanceof HTMLTextAreaElement)) return;
     // React tracks the value it last set; the native setter and an input event make it see this as typed text.
@@ -20,7 +21,7 @@ export function JobExampleChips({ textareaId }: { textareaId: string }) {
     <p className="bare-helper" id={`${textareaId}-examples`}>{JOB_EXAMPLES_TITLE}</p>
     <ul>
       {JOB_EXAMPLES.map(example => <li key={example.key}>
-        <button type="button" onClick={() => fill(example.starter)}>
+        <button type="button" onClick={() => fill(example.key, example.starter)}>
           <JobExampleIconFor icon={example.icon} size={16} />{example.title}
         </button>
       </li>)}

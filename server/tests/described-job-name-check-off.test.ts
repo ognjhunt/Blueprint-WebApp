@@ -9,6 +9,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { describedJobWordsForCompany } from "../utils/describedJob";
+import { JOB_EXAMPLES } from "../../client/src/lib/jobExamples";
+import { composeJobDescription } from "../../client/src/lib/jobDetails";
+import { jobDetailLabels } from "../../client/src/lib/jobDetailKinds";
+import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 
 const NONE = { names: [], addresses: [], contacts: [] };
 const read = (text: string) => describedJobWordsForCompany(text, NONE);
@@ -32,5 +36,30 @@ describe("the name check switched off: what the rule-based screening alone takes
     expect(read("STACK CARTONS ONTO THE PALLET.")).toContain("[removed]");
     expect(guide).toContain("German nouns and words in capitals");
     expect(guide).toContain("a missed name is the worse error");
+  });
+});
+
+// The start form joins its four optional details to the description as "Label: answer" paragraphs (owner, 2026-12-07).
+// The fallback takes a capitalised word that does not follow a full stop for a name, so the form ends each part in one
+// (`composeJobDescription`): the labels survive the off position.
+describe("the name check switched off: a composed description keeps its labels", () => {
+  const answers = { handles: "bath towels, up to 3 lb, all dry", where: "from the cart by the door to the table", often: "about 300 an hour, two shifts", unusual: "stained pieces set aside" };
+
+  it("for each kind's labels, with each starter and a box sentence typed with no full stop", () => {
+    const boxes = [...JOB_EXAMPLES.map(example => example.starter), "Fold towels"];
+    for (const kind of PILOT_OFFER_JOB_TYPES) {
+      for (const box of boxes) {
+        const out = read(composeJobDescription(box, answers, kind));
+        expect(out, `${kind} / ${box}`).not.toContain("[removed]");
+        for (const label of jobDetailLabels(kind)) expect(out, `${kind} / ${label}`).toContain(label);
+      }
+    }
+  });
+
+  it("with only some details filled", () => {
+    const out = read(composeJobDescription("Sort mixed items into the right bin or tote.", { unusual: "damaged items", often: "600 an hour" }));
+    expect(out).not.toContain("[removed]");
+    expect(out).toContain("How often, and for how long");
+    expect(out).toContain("Anything unusual");
   });
 });
