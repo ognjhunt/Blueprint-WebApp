@@ -35,9 +35,12 @@ import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, Bare
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
-import { jobFromLink } from "@/lib/jobLink";
+import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
-import { hasJobBlank } from "@/lib/jobExamples";
+import { jobExampleByKey } from "@/lib/jobExamples";
+import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
+import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "@/lib/pilotOffers";
+import { JOB_DETAILS_LINE, JOB_DETAILS_TITLE, JOB_DETAIL_MAX_LENGTH, jobDetailFields, cleanJobDetails, composeJobDescription, composedLength, endsSentence, hasJobDetails, type JobDetails } from "@/lib/jobDetails";
 import {
   CAPTURE_VIDEO_ACCEPT,
   captureTokenFromUrl,
@@ -217,9 +220,6 @@ export const DRAFT_NOT_SENT_HERE = "What you typed in this tab was not sent. The
 export const JOB_NOT_SAVED = "Your job was not saved.";
 
 /** Said under the description box when its words came from the link the person opened (`jobFromLink`; owner, 2026-12-05). */
-/** Said under the box while a `[ ]` blank from a starter is left in the words (owner, 2026-12-07): a nudge, never a stop. */
-export const FILL_BLANKS_LINE = "Fill in each [ ] with your job's details, then add anything else about your site.";
-
 export const JOB_FROM_LINK_LINE = "Filled in from your link. Change anything that isn't right.";
 
 export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
@@ -255,17 +255,20 @@ export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: bo
 }
 
 /** The fields a person types or picks in, read from the form as it stands: whether any holds something. */
-function typedInForm(form: HTMLFormElement | null, robotKinds: readonly RobotKind[]): boolean {
+function typedInForm(form: HTMLFormElement | null, robotKinds: readonly RobotKind[], details?: JobDetails | null): boolean {
   if (!form) return false;
   const data = new FormData(form);
-  return robotKinds.length > 0
+  return robotKinds.length > 0 || hasJobDetails(details)
     || ["startTask", "startLocation", "startEmail", "startSuccess"].some(name => String(data.get(name) ?? "").trim() !== "");
 }
+
+/** The draft's description as the limit counts it: its words with its filled details joined to them. */
+const draftLength = (draft: SiteCaptureDraft) => composedLength(draft.task.trim().length, endsSentence(draft.task), cleanJobDetails(draft.details), isJobKind(draft.kind) ? draft.kind : null);
 
 /** Whether a saved draft holds anything to put back in the form. */
 function draftHasContent(draft: SiteCaptureDraft): boolean {
   return [draft.task, draft.location, draft.email, draft.successDefinition ?? ""].some(value => value.trim() !== "")
-    || robotKindsOf(draft.robotKinds).length > 0 || Boolean(restoredRegion(draft));
+    || robotKindsOf(draft.robotKinds).length > 0 || hasJobDetails(draft.details) || Boolean(restoredRegion(draft));
 }
 
 /**
@@ -330,16 +333,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
    */
   function takeUpSavedCopy() {
     const saved = readSiteCaptureRecovery(storageKey);
-    if (!typedInForm(formRef.current, robotKindsNow.current)) {
+    if (!typedInForm(formRef.current, robotKindsNow.current, detailsNow.current)) {
       if (!saved) { if (!fillFromLink(recovery.current)) void retain(recovery.current); return; }
       const restore = Boolean(saved.pending) || draftHasContent(saved.draft);
       const focused = typeof document === "undefined" ? null : document.activeElement;
       if (restore && focused instanceof HTMLElement && focused.id && formRef.current?.contains(focused)) refocus.current = focused.id;
       adoptRecovery(saved, restore);
       // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
-      const length = saved.draft.task.trim().length;
+      const length = draftLength(saved.draft);
       setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null);
-      setTaskBlank(hasJobBlank(saved.draft.task));
       if (restore || !fillFromLink(saved)) void retain(saved);
       return;
     }
@@ -364,9 +366,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   function fillFromLink(base: SiteCaptureRecovery): boolean {
     const words = jobFromLink(window.location.search);
     if (!words) return false;
-    const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...base.draft, task: words } };
+    const linked = exampleFromLink(window.location.search);
+    const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...base.draft, task: words, ...(linked ? { example: linked } : {}),
+      ...((linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words)) ? { kind: (linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words))! } : {}) } };
     if (!siteCaptureRecoveryFits(next)) return false;
-    setTaskLength(words.length); setTaskBlank(hasJobBlank(words));
+    setTaskLength(words.length, words);
+    // The link may name an example whose hints go under the box (owner, 2026-12-07); the words stay in the box alone.
+    const example = exampleFromLink(window.location.search);
+    if (example) { exampleNow.current = example; setExample(example); }
+    setKind(example ? EXAMPLE_KIND[example] : jobKindFromWords(words));
     setFromLink(true);
     setResetVersion(value => value + 1);
     void retain(next);
@@ -499,14 +507,49 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // What the job needs, said under its field when the button is pressed without it.
   // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
   const [taskError, setTaskError] = useState<string | null>(() => {
-    const length = initial.draft.task.trim().length;
+    const length = draftLength(initial.draft);
     return length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null;
   });
   // The description's length as the routes count it, for the counter shown only near the limit (owner, 2026-11-30).
-  const [taskLength, setTaskLength] = useState(() => initial.draft.task.trim().length);
-  // Whether a `[ ]` blank from a starter is still in the words: the nudge under the box (owner, 2026-12-07).
-  const [taskBlank, setTaskBlank] = useState(() => hasJobBlank(initial.draft.task));
-  const taskCount = jobDescriptionCount(taskLength);
+  const [taskLength, setTaskLengthShown] = useState(() => initial.draft.task.trim().length);
+  // Whether the box's words already end a sentence: with details filled, the description joins them after a full stop.
+  const [taskClosed, setTaskClosed] = useState(() => endsSentence(initial.draft.task));
+  const taskClosedNow = useRef(taskClosed);
+  function setTaskLength(length: number, words: string) { setTaskLengthShown(length); taskClosedNow.current = endsSentence(words); setTaskClosed(taskClosedNow.current); }
+  // The four optional details under the box and the example whose hints they show (owner, 2026-12-07). The refs hold them
+  // as just changed, so the draft saved in the same change reads them (like `robotKindsNow`).
+  const [details, setDetailsShown] = useState<JobDetails>(() => cleanJobDetails(initial.draft.details) ?? {});
+  const detailsNow = useRef<JobDetails>(details);
+  const [example, setExample] = useState<string | null>(() => jobExampleByKey(initial.draft.example)?.key ?? null);
+  const exampleNow = useRef<string | null>(example);
+  function setDetails(next: JobDetails) { detailsNow.current = next; setDetailsShown(next); }
+  // The kind of job whose four questions are shown (`jobDetailKinds.ts`): the example's, else read from the words by plain
+  // code while no answer is typed and the site has not picked one, else generic. Nothing is sent anywhere to read it.
+  const [kind, setKindShown] = useState<OfferJobType | null>(() => isJobKind(initial.draft.kind) ? initial.draft.kind : jobKindFromWords(initial.draft.task));
+  const kindNow = useRef<OfferJobType | null>(kind);
+  const [kindByHand, setKindByHandShown] = useState(() => initial.draft.kindByHand === true);
+  const kindByHandNow = useRef(kindByHand);
+  const [choosingKind, setChoosingKind] = useState(false);
+  function setKind(next: OfferJobType | null, byHand = false) {
+    kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand);
+  }
+  const kindTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (kindTimer.current !== null) window.clearTimeout(kindTimer.current); }, []);
+  /** The words re-read about 400 ms after the last key, never once an answer is typed or the site picked the kind. */
+  function readKindLater(box: HTMLTextAreaElement) {
+    if (kindTimer.current !== null) window.clearTimeout(kindTimer.current);
+    kindTimer.current = window.setTimeout(() => {
+      kindTimer.current = null;
+      if (kindByHandNow.current || hasJobDetails(detailsNow.current)) return;
+      const read = jobKindFromWords(box.value);
+      if (read !== kindNow.current) { kindNow.current = read; setKindShown(read); retainDraft(); }
+    }, 400);
+  }
+  const fields = jobDetailFields(kind);
+  const hints = jobDetailHints(kind, example);
+  // The limit counts the description as sent: the box's words with each filled detail joined to them.
+  const totalLength = composedLength(taskLength, taskClosed, details, kind);
+  const taskCount = jobDescriptionCount(totalLength);
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -566,9 +609,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     setPending(other.pending);
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
-      setTaskLength(String(other.draft.task ?? "").trim().length); setTaskBlank(hasJobBlank(String(other.draft.task ?? "")));
+      setTaskLength(String(other.draft.task ?? "").trim().length, String(other.draft.task ?? "")); setDraftDetails(other.draft);
       setFootage(null); setFromLink(false); setResetVersion(value => value + 1);
     }
+  }
+  function setDraftDetails(draft: SiteCaptureDraft) {
+    setDetails(cleanJobDetails(draft.details) ?? {});
+    const key = jobExampleByKey(draft.example)?.key ?? null;
+    exampleNow.current = key; setExample(key);
+    setKind(isJobKind(draft.kind) ? draft.kind : jobKindFromWords(draft.task), draft.kindByHand === true);
   }
   /** The draft as the form holds it now (a place picked in this press given as `place`). */
   function draftFromForm(place?: ChosenPlace): SiteCaptureDraft {
@@ -577,6 +626,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     return {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
       ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
+      ...(cleanJobDetails(detailsNow.current) ? { details: cleanJobDetails(detailsNow.current)! } : {}),
+      ...(exampleNow.current ? { example: exampleNow.current } : {}),
+      ...(kindNow.current ? { kind: kindNow.current } : {}), ...(kindByHandNow.current ? { kindByHand: true } : {}),
       ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
       ...(recovery.current.draft.company !== undefined ? { company: recovery.current.draft.company } : {}),
       method, region: place ? (place.countryCode ? (place.countryCode === "US" ? "us" : "non_us") : "") : region,
@@ -626,10 +678,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       typedBeforeSavedJob.current = null;
       recovery.current = fresh;
       requestId.current = fresh.requestId; retryToken.current = fresh.retryToken;
-      const length = fresh.draft.task.trim().length;
+      const length = draftLength(fresh.draft);
       setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null);
-      setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null); setTaskLength(length);
-      setTaskBlank(hasJobBlank(fresh.draft.task));
+      setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null); setTaskLength(fresh.draft.task.trim().length, fresh.draft.task);
+      setDraftDetails(fresh.draft);
       setClaudeConsent(false); setSolAgentsConsent(false);
       setUnsentHere(false);
       setMethod("phone"); setRegion(restoredRegion(fresh.draft)); setRegionManuallySet(fresh.draft.regionManuallySet);
@@ -677,9 +729,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // The form does every check itself (`noValidate`: no browser bubble), each said under its own field, and focus
     // goes to the first field to fix, in page order: the sentence, the place, the email.
     const videoMissing = false;
-    const typedTask = String(new FormData(formRef.current!).get("startTask") ?? "").trim();
+    const typedWords = String(new FormData(formRef.current!).get("startTask") ?? "").trim();
+    // What is sent is the box's words with each filled detail joined to them (owner, 2026-12-07); the limit counts all of it.
+    const typedTask = composeJobDescription(typedWords, detailsNow.current, kindNow.current);
     // A sentence with no letter in it ("...!!!???", emoji only) says nothing: asked for like an empty one (A-13).
-    const taskMissing = !retained && !jobDescriptionHasWords(typedTask);
+    const taskMissing = !retained && !jobDescriptionHasWords(typedWords);
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
     const taskTooLong = !retained && typedTask.length > JOB_DESCRIPTION_MAX_LENGTH;
     // The place is required (CLAUDE.md: "a description, the place and an email"; owner, 2026-11-30, S-7).
@@ -741,7 +795,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       : recovery.current;
     let savedAnswers = retained ? JSON.parse(retained.body) as Record<string, unknown> : null;
     const savedFields: Record<string, string> = { startTask: "taskStatement", startLocation: "siteLocation", startEmail: "email" };
-    const read = (key: string) => String(savedAnswers ? savedAnswers[savedFields[key]] ?? "" : data.get(key) ?? "").trim();
+    const read = (key: string) => key === "startTask" && !savedAnswers ? composeJobDescription(String(data.get(key) ?? ""), detailsNow.current, kindNow.current)
+      : String(savedAnswers ? savedAnswers[savedFields[key]] ?? "" : data.get(key) ?? "").trim();
     let email = currentUser?.email || read("startEmail");
     const location = read("startLocation");
     operationInFlight.current = true;
@@ -1181,21 +1236,52 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           <div className="bare-field dj-describe">
             <label className="bare-label" htmlFor="start-task">{DESCRIBE_LABEL}</label>
             <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={DESCRIBE_ROWS} maxRows={18} required
-              aria-describedby={[taskError ? "start-task-error" : taskCount ? "start-task-count" : "", taskBlank ? "start-task-blanks" : ""].filter(Boolean).join(" ") || undefined}
+              aria-describedby={taskError ? "start-task-error" : taskCount ? "start-task-count" : undefined}
               aria-invalid={taskError ? true : undefined}
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
-                setTaskLength(length); setTaskBlank(hasJobBlank(event.currentTarget.value));
-                if (length > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(length));
+                setTaskLength(length, event.currentTarget.value);
+                const total = composedLength(length, endsSentence(event.currentTarget.value), detailsNow.current, kindNow.current);
+                readKindLater(event.currentTarget);
+                if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
                 else if (taskError) setTaskError(null);
               }}
               placeholder={DESCRIBE_PLACEHOLDER} />
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
-            {taskBlank && <p className="dj-fill-blanks" id="start-task-blanks">{FILL_BLANKS_LINE}</p>}
             {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
             {/* While the box is empty (2026-12-06 redesign): six example jobs, each filling the box to edit; no extra step. */}
-            {taskLength === 0 && <JobExampleChips textareaId="start-task" />}
+            {taskLength === 0 && <JobExampleChips textareaId="start-task" onPick={key => { exampleNow.current = key; setExample(key); setKind(EXAMPLE_KIND[key] ?? null); }} />}
+            {/* Once the box has text (typed, from an example, a link or a restored draft): the four optional details, each a
+                labelled field of its own, so no label is ever text in the site's own box (owner, 2026-12-07). Their hints are
+                placeholders only. They are joined to the description when it is sent (`composeJobDescription`). */}
+            {taskLength > 0 && <fieldset className="dj-details" aria-describedby="start-details-line">
+              <legend>{JOB_DETAILS_TITLE}</legend>
+              <p className="bare-helper" id="start-details-line">{JOB_DETAILS_LINE}</p>
+              <p className="dj-details-kind" id="start-details-kind">
+                {choosingKind ? <>
+                  <label htmlFor="start-details-kind-select">Questions for</label>
+                  <select id="start-details-kind-select" className="bare-select" value={kind ?? "other"} autoFocus
+                    onChange={event => { setKind(event.target.value as OfferJobType, true); setChoosingKind(false); retainDraft(); }}
+                    onBlur={() => setChoosingKind(false)}>
+                    {PILOT_OFFER_JOB_TYPES.map(item => <option key={item} value={item}>{jobKindLabel(item)}</option>)}
+                  </select></>
+                  : <><span>Questions for: <strong>{jobKindLabel(kind ?? "other")}</strong></span>
+                    <button type="button" onClick={() => setChoosingKind(true)}>Change</button></>}
+              </p>
+              {fields.map((field, index) => <div className="bare-field dj-detail" key={field.key}>
+                <label className="bare-label" htmlFor={`start-detail-${field.key}`}>{field.label}</label>
+                <BareGrowingTextarea id={`start-detail-${field.key}`} rows={1} maxRows={5} maxLength={JOB_DETAIL_MAX_LENGTH}
+                  value={details[field.key] ?? ""} placeholder={hints[index]}
+                  onChange={event => {
+                    const next = { ...detailsNow.current, [field.key]: event.currentTarget.value };
+                    setDetails(next);
+                    const total = composedLength(taskLength, taskClosedNow.current, next, kindNow.current);
+                    if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
+                    else if (taskError) setTaskError(null);
+                  }} />
+              </div>)}
+            </fieldset>}
             {/* One quiet line under the box (owner, 2026-11-30; S2-8): "What helps ›" opens the helper line, the four helps
                 and the worked example in place, never required; beside it "Add details ›", the optional success rule, which
                 adds to this description, and the kind of robot (owner, 2026-12-01). A closed disclosure still sends its fields,

@@ -4,12 +4,11 @@
  * (`jobLink.ts`), and on the posting form itself while the box is empty. The words are only put in the box; the site
  * edits them and presses "Post my job" itself.
  *
- * The starters are fill-in templates (owner, 2026-12-07): one sentence for the kind of job, then one line for each part
- * of a good description (what the robot handles, where, how often, anything unusual; the four `DESCRIBE_HELPS`), each
- * with `[ ]` blanks the site fills in. A site that only changes the first sentence leaves out most of what a company
- * needs to judge a visit, so each starter names every part and the site adds to it to fit its exact job. The form
- * selects the first blank when a starter fills the box and says, while any blank is left, to fill them in. That is a
- * nudge only: posting is never blocked by a blank left in the text.
+ * A starter is the job's one sentence and nothing else (owner, 2026-12-07): the box holds only the site's own words, so a
+ * label such as "What the robot handles" is never text in it. The four parts of a good description (the four
+ * `DESCRIBE_HELPS`) are their own labelled, optional fields under the box (`JOB_DETAIL_FIELDS`, `jobDetails.ts`), shown
+ * once the box has text. A kind's starter also sets that kind's hints, grey placeholders written as examples ("e.g. ..."),
+ * so the site sees what an answer looks like for its job. A hint is a placeholder only: never a value, never posted.
  *
  * Each kind is one that companies in `docs/reference/ai-robot-deployment-companies.md` (checked 2026-12-06) name as
  * paid or trial work at a customer's site: packing (Ultra, Dyna, Avatar), folding towels and linens (Weave, Dyna),
@@ -20,75 +19,56 @@ import { POST_PATH } from "./publicCopy";
 
 export type JobExampleIcon = "package" | "shirt" | "layers" | "utensils" | "boxes" | "split";
 
-export type JobExample = { key: string; title: string; starter: string; icon: JobExampleIcon };
+/** The four optional fields under the box, one for each help, in the order they are joined to the description. */
+export const JOB_DETAIL_KEYS = ["handles", "where", "often", "unusual"] as const;
+export type JobDetailKey = (typeof JOB_DETAIL_KEYS)[number];
+/** Placeholder hints for the four fields, in `JOB_DETAIL_KEYS` order. */
+export type JobDetailHints = readonly [string, string, string, string];
 
-export const JOB_EXAMPLES_TITLE = "Start from an example, then fill in the blanks";
-export const JOB_EXAMPLES_LEAD = "Kinds of job that companies deploying AI robots take today. Pick one, fill in the blanks and add anything else about your site.";
+export type JobExample = { key: string; title: string; starter: string; icon: JobExampleIcon; hints: JobDetailHints };
+
+export const JOB_EXAMPLES_TITLE = "Start from an example";
+export const JOB_EXAMPLES_LEAD = "Kinds of job that companies deploying AI robots take today. Pick one and add the details of your site.";
+
+/** The hints when no example was picked. */
+export const GENERIC_DETAIL_HINTS: JobDetailHints = [
+  "e.g. cartons, up to 25 lb, on a conveyor",
+  "e.g. from the conveyor to a pallet by the dock door",
+  "e.g. about 300 an hour, two 8-hour shifts",
+  "e.g. fragile items, labels facing out",
+];
 
 export const JOB_EXAMPLES: readonly JobExample[] = [
   { key: "pack", title: "Pack orders", icon: "package",
-    starter: [
-      "Pick the items for each order from bins and pack them into a box or mailer bag.",
-      "What the robot handles: [the items, their size and weight, and how they come]",
-      "Where: from [where the items wait] to [where packed orders go]",
-      "How often: about [number] orders an hour, [hours or shifts] a day",
-      "Anything unusual: [fragile items, a slip in each box, anything else]",
-    ].join("\n") },
+    starter: "Pick the items for each order from bins and pack them into a box or mailer bag.",
+    hints: ["e.g. bottles and jars, up to 2 lb, loose in bins", "e.g. from bins on shelves to the outbound conveyor",
+      "e.g. about 200 orders an hour, two shifts", "e.g. fragile items, a slip in each box"] },
   { key: "fold", title: "Fold towels and linens", icon: "shirt",
-    starter: [
-      "Fold clean towels and linens from a laundry cart and stack them by size.",
-      "What the robot handles: [which pieces, their sizes, and whether they come tangled or damp]",
-      "Where: from [the cart or bin] to [the table, shelf or cart for folded stacks]",
-      "How often: about [number] pieces an hour, [hours or shifts] a day",
-      "Anything unusual: [the fold you use, stained pieces to set aside, anything else]",
-    ].join("\n") },
+    starter: "Fold clean towels and linens from a laundry cart and stack them by size.",
+    hints: ["e.g. bath towels and hand towels, dry", "e.g. from the laundry cart to the folding table",
+      "e.g. about 300 pieces an hour, 8 hours a day", "e.g. a three-way fold, stained pieces set aside"] },
   { key: "palletize", title: "Stack cases on a pallet", icon: "layers",
-    starter: [
-      "Take cases off the end of the line and stack them on a pallet.",
-      "What the robot handles: [the cases, their size and weight, and how many kinds]",
-      "Where: from [the conveyor or table] to [the pallet, and where it stands]",
-      "How often: about [number] cases an hour, [hours or shifts] a day",
-      "Anything unusual: [the stacking pattern, labels facing out, anything else]",
-    ].join("\n") },
+    starter: "Take cases off the end of the line and stack them on a pallet.",
+    hints: ["e.g. sealed cartons, up to 30 lb, two sizes", "e.g. from the end of the line to a pallet by the dock door",
+      "e.g. about 12 cases a minute, two shifts", "e.g. five layers high, labels facing out"] },
   { key: "portion", title: "Portion food into trays", icon: "utensils",
-    starter: [
-      "Place a measured portion of each ingredient into trays moving on a conveyor.",
-      "What the robot handles: [the ingredients, how much goes in each tray, and the tray size]",
-      "Where: from [the pans or hoppers] to [the trays on the line]",
-      "How often: about [number] trays a minute, [hours or shifts] a day",
-      "Anything unusual: [sticky or delicate food, changeovers, a cold room, anything else]",
-    ].join("\n") },
+    starter: "Place a measured portion of each ingredient into trays moving on a conveyor.",
+    hints: ["e.g. diced vegetables and rice, one scoop per tray", "e.g. from the pans beside the line to the trays on the conveyor",
+      "e.g. about 20 trays a minute, one shift", "e.g. sticky food, a cold room, a changeover each hour"] },
   { key: "totes", title: "Move totes", icon: "boxes",
-    starter: [
-      "Take totes off a cart or conveyor and put them on the right shelf or conveyor.",
-      "What the robot handles: [the totes, their size, and how heavy they are when full]",
-      "Where: from [where totes arrive] to [where each one goes]",
-      "How often: about [number] totes an hour, [hours or shifts] a day",
-      "Anything unusual: [doors, narrow aisles, ramps, anything else]",
-    ].join("\n") },
+    starter: "Take totes off a cart or conveyor and put them on the right shelf or conveyor.",
+    hints: ["e.g. grey totes, 24 x 16 in, up to 40 lb when full", "e.g. from the cart at the dock to the shelves in aisle 4",
+      "e.g. about 150 totes an hour, two shifts", "e.g. a narrow aisle, a ramp, a door to prop open"] },
   { key: "sort", title: "Sort items into bins", icon: "split",
-    starter: [
-      "Sort mixed items into the right bin or tote.",
-      "What the robot handles: [the items, their size and weight, and how they arrive]",
-      "Where: from [where the mixed items are] to [the bins, and how they are marked]",
-      "How often: about [number] items an hour, [hours or shifts] a day",
-      "Anything unusual: [damaged items, items that look alike, anything else]",
-    ].join("\n") },
+    starter: "Sort mixed items into the right bin or tote.",
+    hints: ["e.g. small parcels and bags, up to 5 lb, mixed in a bin", "e.g. from the mixed bin to bins marked by destination",
+      "e.g. about 600 items an hour, two shifts", "e.g. damaged items, items that look alike"] },
 ] as const;
 
-/** A blank the site fills in: `[` to `]` on one line (the starters' own; a typed one counts the same). */
-export const JOB_BLANK = /\[[^\]\n]*\]/;
+/** The example with this key, or null. */
+export const jobExampleByKey = (key: unknown): JobExample | null => JOB_EXAMPLES.find(example => example.key === key) ?? null;
 
-/** Whether the words still hold a blank. */
-export const hasJobBlank = (words: string): boolean => JOB_BLANK.test(words);
-
-/** The first blank's place in the words, brackets included; null when there is none. */
-export function firstJobBlank(words: string): { start: number; end: number } | null {
-  const found = JOB_BLANK.exec(words);
-  return found ? { start: found.index, end: found.index + found[0].length } : null;
-}
-
-/** The posting form's address with the example's words in its `?job=` (read by `jobFromLink`). */
-export function jobExampleHref(example: Pick<JobExample, "starter">): string {
-  return `${POST_PATH}?${new URLSearchParams({ job: example.starter })}`;
+/** The posting form's address with the example's words in its `?job=` (read by `jobFromLink`) and its key in `example`. */
+export function jobExampleHref(example: Pick<JobExample, "starter" | "key">): string {
+  return `${POST_PATH}?${new URLSearchParams({ job: example.starter, example: example.key })}`;
 }

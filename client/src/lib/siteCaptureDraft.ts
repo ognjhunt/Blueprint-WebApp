@@ -1,4 +1,6 @@
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
+import type { OfferJobType } from "./pilotOffers";
+import { cleanJobDetails, composeJobDescription, type JobDetails } from "./jobDetails";
 import { validSiteLocationParts, type SiteLocationParts } from "./placeParts";
 import { parseRobotPreference } from "./robotPreference";
 import type { RobotKind } from "./robotKinds";
@@ -22,6 +24,12 @@ export type SiteCaptureDraft = {
   task: string; location: string; email: string;
   /** Optional success criteria typed with the task. */
   successDefinition?: string;
+  /** The four optional details under the box (owner, 2026-12-07), kept apart from the description's own words. */
+  details?: JobDetails;
+  /** The kind of job whose four questions the form shows (an `OfferJobType`, `jobDetailKinds.ts`), and whether the site picked it. */
+  kind?: string; kindByHand?: boolean;
+  /** The example whose starter filled the box (`jobExamples.ts`), so its hints come back with a restored draft. */
+  example?: string;
   /** The kinds of robot the site picked under "Add details" (owner, 2026-12-01); absent is any kind. */
   robotKinds?: RobotKind[];
   /** Retained from older browser drafts; new intake no longer asks for it. */
@@ -75,6 +83,10 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
       || (draft.company !== undefined && (typeof draft.company !== "string" || draft.company.length > 200))
       || (draft.jobFrequency !== undefined && (typeof draft.jobFrequency !== "string" || draft.jobFrequency.length > 120))
       || (draft.successDefinition !== undefined && (typeof draft.successDefinition !== "string" || draft.successDefinition.length > 1000))
+      || (draft.details !== undefined && (typeof draft.details !== "object" || draft.details === null || Array.isArray(draft.details)))
+      || (draft.kind !== undefined && (typeof draft.kind !== "string" || draft.kind.length > 40))
+      || (draft.kindByHand !== undefined && typeof draft.kindByHand !== "boolean")
+      || (draft.example !== undefined && (typeof draft.example !== "string" || draft.example.length > 40))
       || (draft.robotKinds !== undefined && parseRobotPreference(draft.robotKinds) === null)
       || (draft.regionFromPlace !== undefined && (typeof draft.regionFromPlace !== "string" || draft.regionFromPlace.length > 300))
       || (draft.placeParts !== undefined && !validSiteLocationParts(draft.placeParts))
@@ -90,13 +102,13 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
       const pending = value.pending;
       // A submission waiting to be sent again is never over the limit, counted as the form and the routes count it, trimmed
       // (`JOB_DESCRIPTION_MAX_LENGTH`; stress test 2026-11-29: 2,000 characters with a line break after them).
-      if (draft.task.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return null;
+      if (composeJobDescription(draft.task, cleanJobDetails(draft.details), draft.kind as OfferJobType | undefined).length > JOB_DESCRIPTION_MAX_LENGTH) return null;
       if (!pending || typeof pending.body !== "string" || pending.body.length > SITE_CAPTURE_PENDING_BODY_MAX_CHARS
         || typeof pending.acknowledged !== "boolean"
         || !["/api/inbound-request", "/api/workspace/capture-start"].includes(pending.endpoint)) return null;
       const body = JSON.parse(pending.body);
       if (body.requestId !== value.requestId || body.retryToken !== value.retryToken
-        || body.buyerType !== "site_operator" || body.taskStatement !== draft.task.trim()
+        || body.buyerType !== "site_operator" || body.taskStatement !== composeJobDescription(draft.task, cleanJobDetails(draft.details), draft.kind as OfferJobType | undefined)
         || body.siteLocation !== draft.location.trim() || body.captureRegion !== draft.region) return null;
       if ((body.siteTaskSpec?.jobFrequency ?? "") !== (draft.jobFrequency?.trim() ?? "")
         || (body.siteTaskSpec?.purchaseReadiness ?? "") !== (draft.purchaseReadiness ?? "")) return null;
@@ -137,7 +149,7 @@ export function writeSiteCaptureRecovery(key: string | null, value: SiteCaptureR
  * on a future caller's spread object.
  */
 function serializedSiteCaptureRecovery(value: SiteCaptureRecovery): string {
-  const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition, robotKinds } = value.draft;
+  const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition, robotKinds, details, example, kind, kindByHand } = value.draft;
   const keepsPlace = Boolean(regionFromPlace && region && !regionManuallySet);
   const parts = keepsPlace ? validSiteLocationParts(placeParts) : null;
   const robots = parseRobotPreference(robotKinds);
@@ -146,7 +158,8 @@ function serializedSiteCaptureRecovery(value: SiteCaptureRecovery): string {
     draft: { task, location, email, ...(company !== undefined ? { company } : {}), method, region, regionManuallySet,
       ...(keepsPlace ? { regionFromPlace } : {}), ...(parts ? { placeParts: parts } : {}), ...(privateHandling === true ? { privateHandling } : {}),
       ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(successDefinition ? { successDefinition } : {}),
-      ...(robots?.length ? { robotKinds: robots } : {}) },
+      ...(robots?.length ? { robotKinds: robots } : {}), ...(cleanJobDetails(details) ? { details: cleanJobDetails(details)! } : {}),
+      ...(example ? { example } : {}), ...(kind ? { kind } : {}), ...(kindByHand ? { kindByHand } : {}) },
     pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null,
   });
 }

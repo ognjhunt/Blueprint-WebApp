@@ -4,9 +4,16 @@
  * are only put in the box: nothing is posted until the person presses the button themselves.
  */
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
+import { JOB_EXAMPLES } from "./jobExamples";
 
 /** The words a link's query carries in `job`, trimmed; null when it carries none, or more than a description may hold. */
 export function jobFromLink(search: string): string | null {
   const words = (new URLSearchParams(search).get("job") ?? "").trim();
   return words && words.length <= JOB_DESCRIPTION_MAX_LENGTH ? words : null;
+}
+
+/** The example a link names in `example` (its hints go under the box); null for none or a key we do not know. */
+export function exampleFromLink(search: string): string | null {
+  const key = new URLSearchParams(search).get("example");
+  return JOB_EXAMPLES.some(example => example.key === key) ? key : null;
 }

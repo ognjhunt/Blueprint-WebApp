@@ -5,7 +5,7 @@ import Home from "@/pages/Home";
 import { SITE_RESPONSE_LABELS } from "@/lib/companyResponses";
 import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
-import { jobFromLink } from "@/lib/jobLink";
+import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 
 const SITES = ["Warehouse", "Café", "Lab"];
@@ -41,9 +41,10 @@ describe("Site-led homepage", () => {
       const href = new URL(tile.getAttribute("href")!, "https://tryblueprint.io");
       expect(href.pathname).toBe("/post");
       expect(jobFromLink(href.search)).toBe(JOB_EXAMPLES[index].starter);
-      // The five lines go through the link whole, newlines and brackets included.
       expect(new URLSearchParams(href.search).get("job")).toBe(JOB_EXAMPLES[index].starter);
-      expect(JOB_EXAMPLES[index].starter.split("\n")).toHaveLength(5);
+      // The starter is the job's one sentence, with no label and no bracket; the example's key rides along for its hints.
+      expect(JOB_EXAMPLES[index].starter).not.toMatch(/[\[\]\n:]/);
+      expect(exampleFromLink(href.search)).toBe(JOB_EXAMPLES[index].key);
       expect(JOB_EXAMPLES[index].starter.length).toBeLessThan(JOB_DESCRIPTION_MAX_LENGTH);
     });
   });

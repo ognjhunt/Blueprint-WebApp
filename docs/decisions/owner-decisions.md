@@ -266,12 +266,28 @@ limit; nothing a site or a company reads asks for one sentence
 (`client/tests/jobDescriptionWords.guard.test.ts`). The worked example stands out
 as an example (owner, 2026-12-07): an "Example" caption over the words, quoted
 with a left rule on a light tint, a sentence a line, under "What helps ›". The
-six "Start from an example" starters are fill-in templates (owner, 2026-12-07):
-a sentence for the kind of job, then a line for each of the four helps, with
-`[ ]` blanks the site fills in, so it adds to them and makes them fit its exact
-job. A starter pressed in the box selects its first blank, and while any blank is
-left one line under the box says to fill each in (`FILL_BLANKS_LINE`); that is a
-nudge only, and posting is never blocked by a blank left in the text. A company reads the
+description box holds only the site's own words (owner, 2026-12-07: the labels
+are the form's, not the site's words): a "Start from an example" press, or a
+home tile's `?job=` link, puts just the job's one sentence in it, with no
+labelled lines and no brackets. Once the box has text, four optional labelled
+fields appear under it, "What the robot handles", "Where it picks up and puts
+down", "How often, and for how long" and "Anything unusual", under "Tell
+companies more", each with a grey hint written as an example (a placeholder
+only, never a value). The four questions change with the kind of job (owner,
+2026-12-07: "what if it's mostly a navigation task?"), in plain code on the form
+with no model call before posting: the example pressed (or the tile's
+`&example=<key>`), else the kind the words say (`jobKindFromWords`, re-read as
+the site types), else the generic four. The kinds are the offer kinds
+(`OfferJobType`); moving things between places asks what it carries, where it
+starts and goes, what is on the way (doors, elevators, ramps, people) and how
+often. A quiet line, "Questions for: <kind> · Change", names the kind and lets
+the site pick another; once an answer is typed or the site picks, the kind no
+longer changes by itself, and answers keep their places when it does. Posting joins them to the description:
+the box's words, then for each filled field a blank line and "Label: answer",
+in that order, empty ones left out, each part ending in a full stop (so the
+rule-based name check keeps the labels), using the kind's labels; the server still gets one description, the
+5,000-character limit counts the combined text, and the draft keeps the details
+apart from the box (`jobDetails.ts`). Posting is never blocked by empty details. A company reads the
 description whole on the job's page under "The job, in the site's words",
 folded after about six lines with "Show the whole description", never cut
 silently (`FoldedDescription`); the site's "What companies read" folds it the
