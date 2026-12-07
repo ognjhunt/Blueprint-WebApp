@@ -687,6 +687,47 @@ to about four minutes after a restart).
 - **Owner decision.** No. **Recommendation:** fix this before the next
   stress test.
 
+## Since the review (2026-12-07)
+
+The findings above are as written on 2026-12-07 against `6ad263b`. This section
+maps what was built afterwards to the gaps. Entry in
+`docs/decisions/owner-decisions.md`: "2026-12-07: eight changes from LinkedIn
+and Indeed's workflows".
+
+- **G1, no outside company can see a job.** Three changes. Approved means in:
+  one screen from the approval email, no password and no tick box, and "Email me
+  a new link" for a lapsed link (`client/src/pages/RobotTeamSignUpFlow.tsx`,
+  `server/utils/accountInvitations.ts`). More approved on arrival: a company at
+  a reference-list domain is approved at once
+  (`server/utils/referenceCompanyDomains.ts`,
+  `server/data/aiRobotDeploymentDomains.json`, `server/utils/companyCheck.ts`).
+  Open now on /jobs: counts a visiting company can see before it applies
+  (`server/utils/openNowDemand.ts`, `client/src/components/site/OpenNow.tsx`).
+  The environment settings and outreach in "Smallest fix" 2 and 4 above are
+  not part of this work and were not re-read.
+- **G3, the commercial half after Apply.** The four business questions are asked
+  right after posting and read from the description (commit e7b9870; see
+  `docs/decisions/owner-decisions.md`).
+- **G7, one press too many after the code.** The press is carried out once the
+  code is typed (`client/src/components/site/ProofCode.tsx`, used by
+  `client/src/components/site/PilotOffers.tsx` and
+  `client/src/components/site/SiteAnswer.tsx`).
+- **Not from the review's list, built in the same pass.** The site saw your
+  application (`server/utils/siteSawApplication.ts`); the answer-speed label
+  (`server/utils/companyAnswerSpeed.ts`); the booking-link nudge
+  (`client/src/lib/pilotOffers.ts`); a second job keeps the email
+  (`client/src/lib/rememberedJobEmail.ts`).
+- **No change for these gaps:** G2 (no job a company could read, with 41 jobs
+  under an older statement), G4 (a video takes a round trip), G5 (the goal
+  cannot be read in one place), G6 (frictions at volume), G8 (lines that say
+  more or less than is true), G9 (the success rule), G10 (the audit walks), and
+  the hard stops in the table above. These are not reported as built here; their
+  state was not re-read.
+- **Production has not been re-measured since.** None of the counts in sections
+  3c and 7 (companies that may see jobs, jobs listed, applications approved)
+  was re-read after these changes, so the verdict in section 6 stands as of the
+  review: not met today, partly met as built.
+
 ## 8. Sources
 
 Read 2026-12-07. Public pages only; nothing was submitted and nobody was

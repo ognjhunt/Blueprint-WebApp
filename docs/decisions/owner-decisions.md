@@ -9,6 +9,92 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-07: eight changes from LinkedIn and Indeed's workflows (owner)
+
+The friction review (`docs/strategy/friction-review-2026-12/README.md`) found
+that no outside company could see a job (G1) and one press too many after the
+code (G7). The owner then had LinkedIn's and Indeed's workflows analysed and
+asked for the proven parts: "lets tackle and build each of these from first
+principles - best practices - we dont need to reinvent the ui/ux wheel here
+either - these are proven systems/workflows". Two choices were the owner's, each
+marked below.
+
+- **Approved means in.** The approval email's link opens one screen
+  (`client/src/pages/RobotTeamSignUpFlow.tsx`): the company, the approved email,
+  name and company prefilled and editable, and one button, "Accept and see
+  jobs", which creates the passwordless account, records the Terms, signs in and
+  opens Find jobs. "Continue with Google" stays. **Terms, owner's choice B:** the
+  sign-in-wrap LinkedIn uses. The sentence beside the button reads "By pressing
+  Accept and see jobs or Continue with Google, you agree to the Terms and
+  Privacy Policy and confirm you are authorized to create this company's
+  account." There is no tick box; the same `TERMS_VERSION` and `PRIVACY_VERSION`
+  are recorded. The wording is pinned as "terms and privacy acceptance v3"
+  (`client/tests/recordedStatements.guard.test.ts`). A lapsed or used link offers
+  "Email me a new link" (`POST /api/account-invitations/renew`,
+  `requestAccountInvitationAgain` in `server/utils/accountInvitations.ts`): it
+  goes only to the invitation's own address and only while that address is still
+  approved, as a fresh invitation or, when the account exists, a sign-in link;
+  at most one per address in 5 minutes; no owner press. The decisions file holds no
+  earlier Terms tick-box entry to supersede (searched for tick, check box and
+  Terms).
+- **Approve more on arrival.** An application whose work email and website are
+  both at the registrable domain of a group A, B or C company in
+  `docs/reference/ai-robot-deployment-companies.md` is approved at once, tie
+  `reference_list` (`server/utils/referenceCompanyDomains.ts`,
+  `server/data/aiRobotDeploymentDomains.json`, 27 domains, `assessCompany` in
+  `server/utils/companyCheck.ts`). No page is read and no model is asked;
+  personal email providers never qualify. Left out: Eden Robotics (no company
+  site) and Hexagon Robotics (hexagon.com is too broad). Why: the page-reading
+  rule had approved none of the first 4 applications (a production read of
+  status codes only): three were never checked and one was a model "no"
+  (`not_a_robot_company`). This adds to, and does not replace, 2026-11-23's
+  "approval in minutes" rule and 2026-12-02's "faster not looser" tie rule; both
+  still apply to every application the list does not settle, and the owner still
+  decides the rest.
+- **The site saw your application.** When the site's own job page is visible and
+  reads its status after a company applied, and before any introduction with
+  that company, Blueprint records it once (`siteSeenAtIso`,
+  `server/utils/siteSawApplication.ts`), like LinkedIn's "Application viewed".
+  The company's job page says "The site saw your application on <date>."; its
+  /app overview marks the row "Seen"; one email (outbox kind
+  `company_application_seen`) goes to the company's own address unless
+  suppressed. Not for Not a fit or Need more details, and nothing identifies the
+  site.
+- **Answer speed.** The site's offer card and applicant card show one label:
+  "Usually answers within a day", "within 3 days" or "within a week"
+  (`server/utils/companyAnswerSpeed.ts`, `ANSWER_SPEED_LINES` in
+  `client/src/lib/pilotOffers.ts`), like Indeed's Responsive Employer badge and
+  LinkedIn's "Review time". It is the 90-day median of answered "Ask to meet"
+  requests. No label unless at least 3 are answered and at least half of settled
+  requests are answered; none slower than a week, none for a company that agrees
+  to meet at once, none for the internal test company. A label only: never
+  counts or views.
+- **No second press after the code (G7).** After a site types its proof code, the
+  press it had made (Ask to meet, introduce) is carried out
+  (`ProofRefusal`'s `retry` in `client/src/components/site/ProofCode.tsx`, used
+  by `PilotOffers.tsx` and `SiteAnswer.tsx`). This ends the second press that
+  2026-11-30's proof rule left.
+- **Booking-link nudge.** The site's introduction email and job page say "Book a
+  call with <Company>" (`bookCallLabel` in `client/src/lib/pilotOffers.ts`),
+  replacing the earlier "Book a time" label (2026-11-28; a CSS comment in
+  `client/src/components/site/marketplace-jobs.css` still names it, and this file
+  has no entry with that label). A company with a published offer and no booking
+  link sees one nudge on /app and on its offer form, linking to the field
+  (`BOOKING_NUDGE`); the /app checklist row drops its own link while it shows.
+- **A second job keeps the email.** After a successful post, the site's email is
+  kept in this browser (`client/src/lib/rememberedJobEmail.ts`, key
+  `bp-last-job-email`); the start form prefills it when the field is empty
+  (`SiteCaptureStart.tsx`).
+- **Open now on /jobs.** A public section of counts only
+  (`GET /api/public/open-now`, `server/utils/openNowDemand.ts`,
+  `client/src/components/site/OpenNow.tsx`): each kind of job with its count, US
+  jobs only. **States named, owner's choice:** a state is named under a kind only
+  where that kind has at least 3 listed jobs; the rest show as "Elsewhere in the
+  US". No words of a site, city, date or id; no section when there are none; a
+  withdrawn job leaves at the next read (`private, no-cache`). It sits beside the
+  public "Live jobs" list (`server/routes/public-live-jobs.ts`, owner
+  2026-11-23: kind, country, day shared, simulation ready), which is unchanged.
+
 ## 2026-12-07: the business questions after posting, and read from the description (owner)
 
 Companies answer a job without knowing whether the site is approved to go
