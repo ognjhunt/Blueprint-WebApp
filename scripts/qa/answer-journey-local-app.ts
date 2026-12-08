@@ -434,6 +434,10 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/public/live-jobs', publicLiveJobs);
   // The counts of open jobs beside them on /jobs (owner, 2026-12-07).
   app.use('/api/public/open-now', publicOpenNow);
+  // The public job pages, /jobs.json and the sitemap (owner, 2026-12-08), server-rendered as production serves them; the app's own
+  // document comes from the shell provider the plain harness sets once its Vite server is up.
+  const { publicJobPagesRouter } = await import('../../server/routes/public-job-pages');
+  app.use(publicJobPagesRouter());
   app.use('/api/your-jobs', yourJobs);
   app.use('/api/public/companies', publicCompanies);
   app.use('/api/site-claim', siteClaim);
@@ -465,6 +469,13 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     res.json(harness.mailFails);
   });
   // The scripted pass over free text fails the next `calls` passes, as a provider that does not answer.
+  // The pages that share one read for a few minutes (`sharedRead.ts`: the public job index among them) read again at once, so a spec
+  // sees a job whose words were screened a moment ago without waiting out the cache.
+  app.post('/api/reliability/forget-shared-reads', loopbackOnly, async (_req, res) => {
+    const { forgetSharedReads } = await import('../../server/utils/sharedRead');
+    forgetSharedReads();
+    res.json({ forgotten: true });
+  });
   app.post('/api/reliability/redactor-fails', loopbackOnly, (req, res) => {
     const calls = Number(req.query.calls);
     if (!Number.isSafeInteger(calls) || calls < 0 || calls > 50) return res.status(400).json({ error: 'calls 0..50 required' });

@@ -1,7 +1,7 @@
 /**
  * Lane A, stress test 2026-11-29: the posting matrix, part 1 (sentences by kind). Each case is one job posted as a guest
  * through the real start form (a typed US city, the country chosen), its quick taps, and what is saved: the sentence as
- * typed, statement 2026-11-29.v7, the kind the sentence is read as and the questions it is asked, the answers as chosen,
+ * typed, statement 2026-12-08.v10, the kind the sentence is read as and the questions it is asked, the answers as chosen,
  * what the site is told, and the emails queued (dumped to `<evidence>/outbox/`). No company is approved in this run.
  *
  * Kinds: every keyword job type `anonymizedOpportunityDraft` can produce (client/src/types/taskBrowse.ts), "Other"
@@ -79,7 +79,7 @@ for (const [index, group] of groups.entries()) {
       await context.close();
       expect.soft(result.posted, `${job.id}: posted`).toBe(true);
       expect.soft(result.sentenceStoredAsTyped, `${job.id}: sentence stored as typed`).toBe(true);
-      expect.soft(result.stored?.statementVersion, `${job.id}: statement`).toBe("2026-11-29.v7");
+      expect.soft(result.stored?.statementVersion, `${job.id}: statement`).toBe("2026-12-08.v10");
       expect.soft(result.stored?.region, `${job.id}: region`).toBe("us");
       expect.soft(result.stored?.listingRecord, `${job.id}: listing record`).toBe(true);
       expect.soft(result.family, `${job.id}: kind of "${job.task}"`).toBe(job.expectFamily);

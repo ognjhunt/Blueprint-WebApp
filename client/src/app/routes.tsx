@@ -1,5 +1,7 @@
 import { minimalMarketingRedirects, queryDroppingRedirects } from "../data/minimalPublicSite";
 import { lazy } from "react";
+import { useParams } from "wouter";
+import { PUBLIC_JOB_SLUG } from "../lib/publicJobs";
 import type { ComponentType, LazyExoticComponent } from "react";
 import { MarketingRedirect } from "../pages/MarketingRedirect";
 import type { AccessRole } from "../lib/adminAccess";
@@ -43,6 +45,12 @@ function lazyRoute<P = any>(
 const Partners = lazyRoute(() => import("../pages/Partners"));
 const JobOutcomeThanks = lazyRoute(() => import("../pages/JobOutcomeThanks"));
 const CompanyJob = lazyRoute(() => import("../pages/CompanyJob"));
+const PublicJob = lazyRoute(() => import("../pages/PublicJob"));
+// `/jobs/:jobId`: a job's public page when the address is a public reference (owner, 2026-12-08), else the company's page.
+const JobRoute = () => {
+  const { jobId = "" } = useParams();
+  return PUBLIC_JOB_SLUG.test(jobId) ? <PublicJob /> : <CompanyJob />;
+};
 const YourJobs = lazyRoute(() => import("../pages/YourJobs"));
 const CompanyApplicationStatus = lazyRoute(() => import("../pages/CompanyApplicationStatus"));
 const Beta = lazyRoute(() => import("../pages/Beta"));
@@ -279,7 +287,7 @@ export const appRoutes: AppRoute[] = [
   { path: "/contact", layout: "public", component: ContactRedirect },
   { path: "/contact/robot-team", layout: "public", component: Contact },
   // The company's page for one job (package E, E3): signed-in, approved companies only; the server decides.
-  { path: "/jobs/:jobId", layout: "public", shell: "bare", component: CompanyJob },
+  { path: "/jobs/:jobId", layout: "public", shell: "bare", component: JobRoute },
   { path: "/contact/site-operator", layout: "public", component: Contact },
   { path: "/help", layout: "public", component: HelpRedirect },
   { path: "/help/contact", layout: "public", component: HelpRedirect },

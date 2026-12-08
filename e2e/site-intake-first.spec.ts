@@ -48,8 +48,8 @@ for (const width of [1440, 390]) {
     expect(mutations).toEqual(["/api/inbound-request"]);
     expect(intakeBodies).toEqual([expect.objectContaining({ siteName: "Austin, TX", siteLocation: "Austin, TX", captureRegion: "us", accountSignup: false,
       // Pressing "Post my job" confirms the job, under the line it was pressed under (owner, 2026-12-01).
-      taskStatement: "Pack cartons", taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" },
-      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } })]);
+      taskStatement: "Pack cartons", taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" },
+      descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" } })]);
     await page.goto("/claim/fixture.claim");
     await expect(page.getByRole("heading", { name: "Keep track of Synthetic QA site.", exact: true })).toBeVisible();
     await expect(page.getByRole("textbox", { name: /^Email/ })).toHaveValue("qa@example.invalid");

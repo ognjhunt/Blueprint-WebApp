@@ -123,7 +123,7 @@ async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwr
   const held = row.expect === "held-words";
   if (held) finding(row.id, "1-held-words-never-listed", !access.listed && access.reason === "described_words_held", access);
   else finding(row.id, "1-listed-when-posted", access.listed, access);
-  finding(row.id, "1-listed-only-with-agreement", !access.listed || out.statement === "2026-11-29.v7", out.statement);
+  finding(row.id, "1-listed-only-with-agreement", !access.listed || out.statement === "2026-12-08.v10", out.statement);
   // The name check's result is stored before anyone reads the words.
   const screened = await firestoreDoc(request, `siteTaskBriefs/${requestId}`) as Record<string, any> | null;
   out.nameCheckStored = Boolean(screened && JSON.stringify(screened).includes("redact"));

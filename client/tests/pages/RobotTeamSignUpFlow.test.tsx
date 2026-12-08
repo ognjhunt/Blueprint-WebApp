@@ -123,6 +123,34 @@ describe("invitation-only account creation", () => {
     expect(screen.getByRole("button", { name: "Email me a new link" })).toBeVisible();
     expect(mocks.custom).not.toHaveBeenCalled(); expect(mocks.assign).not.toHaveBeenCalled();
   });
+  it("shows a used invitation as an account that is ready: one press for a sign-in link, or Google, and no create form", async () => {
+    mocks.invitation.mockImplementation(async (path: string) => path === "inspect" ? { ...invitation, accountExists: true }
+      : { ok: true, message: "If the address on this invitation is still approved, check its inbox for a new link." });
+    window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation");
+    render(<BusinessSignUpFlow />);
+    expect(await screen.findByRole("heading", { name: "Your account is ready" })).toBeVisible();
+    expect(screen.queryByLabelText("Your name")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept and see jobs" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("check its inbox");
+    expect(mocks.invitation).toHaveBeenCalledWith("renew", "signed-invitation");
+    expect(mocks.invitation.mock.calls.some(call => call[0] === "redeem")).toBe(false);
+  });
+  it("signs a used invitation in with Google, only as the invited address", async () => {
+    mocks.invitation.mockImplementation(async (path: string) => path === "inspect" ? { ...invitation, accountExists: true } : {});
+    window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation");
+    render(<BusinessSignUpFlow />);
+    await screen.findByRole("heading", { name: "Your account is ready" });
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("/contact/robot-team"));
+    mocks.assign.mockClear();
+    mocks.google.mockResolvedValue({ ...user, email: "other@example.com" });
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("email address on your Blueprint invitation");
+    expect(mocks.assign).not.toHaveBeenCalled();
+  });
   it("retains the created account across a workspace retry without replacing credentials", async () => {
     mocks.workspace.mockRejectedValueOnce(new Error("Try again"));
     await openInvitation();

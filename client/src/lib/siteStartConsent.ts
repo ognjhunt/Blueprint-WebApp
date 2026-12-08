@@ -58,6 +58,15 @@ export const SITE_START_CONSENT_DESCRIBED_V7 =
   "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. "
   + "We share your job, your answers and the city and state it is in with robot deployment companies we've approved.";
 /**
+ * The same line with one sentence more (owner, 2026-12-08: public pages per job, with identity removed): the line under
+ * "Post my job" from now on for a site in the United States, recorded as description authority `2026-12-08.v10`. The added
+ * sentence is what lets Blueprint list the job on its public jobs page (`publicJobPages.ts`); only a job posted or agreed
+ * under this version gets a public page. v7 stays valid as the record of what earlier sites agreed to: such a job is shared
+ * with approved companies as before and has no public page.
+ */
+export const SITE_START_CONSENT_DESCRIBED_V10 =
+  `${SITE_START_CONSENT_DESCRIBED_V7} We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.`;
+/**
  * A site outside the United States saves its job (owner, 2026-11-30; stress-test finding A-15): the line under "Save my
  * job" from now on, recorded as description authority `2026-11-30.v9`. It is the v3 line (`SITE_START_CONSENT_NO_VIDEO`)
  * saying "By saving" for the press it records, and means what v3 means: such a job is saved and never listed. v3 stays

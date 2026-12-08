@@ -30,6 +30,7 @@ import {
   getPublicAssetDir,
   getPublicAssetPath,
 } from "./utils/public-artifacts";
+import { publicJobPagesRouter } from "./routes/public-job-pages";
 import { buildContentSecurityPolicy } from "./utils/contentSecurityPolicy";
 import { permissionsPolicyForPath } from "./utils/permissionsPolicy";
 import { describeSiteVideoEvidenceConfig } from "./utils/siteVideoEvidenceConfig";
@@ -207,6 +208,13 @@ const authLimiter = createRateLimiter({
   windowMs: Number(process.env.RATE_LIMIT_AUTH_WINDOW_MS ?? 15 * 60 * 1000),
   limit: Number(process.env.RATE_LIMIT_AUTH_MAX ?? 20),
   prefix: "rl:auth:",
+});
+
+// The public job pages and their sitemap are unauthenticated and read one cached index; the limit is per address.
+const publicJobPagesLimiter = createRateLimiter({
+  windowMs: Number(process.env.RATE_LIMIT_PUBLIC_JOBS_WINDOW_MS ?? 15 * 60 * 1000),
+  limit: Number(process.env.RATE_LIMIT_PUBLIC_JOBS_MAX ?? 300),
+  prefix: "rl:public-jobs:",
 });
 
 // Configure middleware
@@ -417,6 +425,9 @@ app.use((req, res, next) => {
 
     return res.status(500).type("text/plain").send("robots.txt is missing.");
   });
+
+  // The public job pages, /jobs.json and the sitemap with every open job (owner, 2026-12-08), each limited per address.
+  app.use(publicJobPagesRouter({ limiter: publicJobPagesLimiter }));
 
   app.get("/sitemap.xml", (_req, res) => {
     if (fs.existsSync(sitemapPath)) {

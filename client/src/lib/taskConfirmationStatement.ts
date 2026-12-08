@@ -1,5 +1,5 @@
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION } from "./siteSubmissionAuthority";
-import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9 } from "./siteStartConsent";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION } from "./siteSubmissionAuthority";
+import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9 } from "./siteStartConsent";
 
 /**
  * The one box a site ticks when it submits its job (owner decision 2026-11-07,
@@ -24,15 +24,16 @@ export const TASK_CONFIRMATION_STATEMENTS = {
   "2026-11-21.v2": "This is the job I want deployment companies to look at.",
   [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION]: SITE_START_CONSENT_DESCRIBED_V7,
   [DESCRIPTION_AUTHORITY_SAVED_V9_VERSION]: SITE_START_CONSENT_SAVED_V9,
+  [DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION]: SITE_START_CONSENT_DESCRIBED_V10,
 } as const;
 export type TaskConfirmationVersion = keyof typeof TASK_CONFIRMATION_STATEMENTS;
 /** Every version a confirmation may still carry: a page loaded before a release still sends the version it showed. */
 export const TASK_CONFIRMATION_VERSIONS = Object.keys(TASK_CONFIRMATION_STATEMENTS) as [TaskConfirmationVersion, ...TaskConfirmationVersion[]];
 /** The versions recorded by the press under the start form's line: each is that line's own version. */
 export const TASK_CONFIRMATION_LINE_VERSIONS: readonly TaskConfirmationVersion[] = [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION,
-  DESCRIPTION_AUTHORITY_SAVED_V9_VERSION];
-/** What a post from the start form records for a site in the United States now: the line under "Post my job", v7. */
-export const TASK_CONFIRMATION_VERSION: TaskConfirmationVersion = DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION;
+  DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION];
+/** What a post from the start form records for a site in the United States now: the line under "Post my job", v10 (v7 plus the public-page sentence, owner 2026-12-08). */
+export const TASK_CONFIRMATION_VERSION: TaskConfirmationVersion = DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION;
 /**
  * The last confirmation with a line of its own ("Typing it confirms: …", until 2026-12-01). A form loaded before then
  * still sends it, and Blueprint's internal test jobs, which no site posts and which carry no line, record it.

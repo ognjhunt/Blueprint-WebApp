@@ -18,7 +18,7 @@ import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { applicants, deliverOutbox, jobOf, jobRecord, localOnly, openEmailedLink, autoSend } from "./helpers/journey";
 import { approvedCompany, companyAnswer, companyPilotPress, qaCompany, saveOffer } from "./qa-stress/qa-e-helpers";
-import { SITE_START_CONSENT_DESCRIBED_V7 } from "../client/src/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10 } from "../client/src/lib/siteStartConsent";
 import { pickSitePlace } from "./helpers/sitePlace";
 
 const PHONE = { width: 390, height: 844 };
@@ -62,7 +62,7 @@ test("the empty start form shows Post my job above the fold at 390 x 844, with w
   await expect(page.locator(".dj-describe-example blockquote")).toContainText("Pick up each sealed carton");
   await page.screenshot({ path: test.info().outputPath("start-what-helps-open-390.png"), fullPage: true });
   // The recorded agreement sentence under the button, word for word.
-  await expect(page.locator("[data-consent-line]")).toHaveText(SITE_START_CONSENT_DESCRIBED_V7);
+  await expect(page.locator("[data-consent-line]")).toHaveText(SITE_START_CONSENT_DESCRIBED_V10);
   expect(missing).toEqual([]);
 });
 

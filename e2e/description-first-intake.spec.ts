@@ -47,9 +47,9 @@ for (const device of ["desktop", "mobile"] as const) {
       expect(bodies[1]).toBe(bodies[0]);
       expect(JSON.parse(bodies[0])).toMatchObject({
         // Pressing "Post my job" under the one line confirms the job, recorded under that line's version (owner, 2026-12-01).
-        taskStatement: "Move cartons from a conveyor onto a pallet.", taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" },
+        taskStatement: "Move cartons from a conveyor onto a pallet.", taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" },
         siteLocation: "Austin", captureRegion: "us", descriptionOnly: true,
-        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null, hasExistingFootage: false,
+        descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null, hasExistingFootage: false,
       });
     });
 
@@ -253,9 +253,9 @@ for (const device of ["desktop", "mobile"] as const) {
       await page.goto("/contact/site-operator");
       await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
       await expect(page.locator("#start-task")).toBeAttached();
-      // No video on the start form (owner, 2026-11-29): the v7 sentence sits under "Post my job".
+      // No video on the start form (owner, 2026-11-29): the v10 sentence sits under "Post my job".
       await expect(page.locator("#start-footage")).toHaveCount(0);
-      await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved.", { exact: true })).toBeVisible();
+      await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.", { exact: true })).toBeVisible();
       await shot("intake");
       // Nothing is sent without the description, the place and the email.
       await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
@@ -275,7 +275,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page).toHaveURL(`/capture-upload/${token}?step=taps`);
       expect(mutations).toHaveLength(1);
       expect(mutations[0].body).toMatchObject({ taskStatement: "Move sealed cartons from a conveyor onto a pallet.",
-        taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" }, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null, hasExistingFootage: false });
+        taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" }, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null, hasExistingFootage: false });
       expect(mutations[0].body.matchFee).toBeUndefined();
       // The picked place's own parts only (here its country alone): nothing is taken from free text.
       expect(mutations[0].body.siteLocationMetadata).toEqual({ source: "google_places", country: "US" });

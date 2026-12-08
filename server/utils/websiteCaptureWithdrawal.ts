@@ -125,6 +125,8 @@ export async function recordWebsiteCaptureWithdrawal(params: {
   // round 2, 2026-11-24: it stayed up to six minutes).
   resetPublicLiveJobsCache();
   resetOpenNowDemandCache();
+  // Its public page answers 410 at once (`publicJobPages.ts`); loaded here so this module does not import the page index.
+  await import("./publicJobPages").then(({ forgetPublicJobIndex }) => forgetPublicJobIndex()).catch(() => undefined);
   // The Pipeline takes its company copies back within a minute rather than at its next read. Best effort, not awaited.
   if (recorded.created) {
     try {

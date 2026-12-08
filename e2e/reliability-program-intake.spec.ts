@@ -128,7 +128,7 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
     await expect(page).toHaveURL(url => url.pathname === fixtureLink && url.searchParams.get("step") === "taps");
     expect(JSON.parse(bodies[0])).toMatchObject({ descriptionOnly: true, consentAttestation: null,
-      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
+      descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" } });
     await page.goto(`${siteOrigin}/contact/site-operator`);
     await expect(page.getByText("Your job is saved. Return to it to see where it stands.", {exact: true})).toBeVisible();
     await page.getByRole("button", {name: "Return to saved job", exact: true}).click();

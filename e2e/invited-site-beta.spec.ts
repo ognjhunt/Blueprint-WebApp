@@ -55,7 +55,7 @@ for (const width of [390, 1440]) {
         expect(body).toMatchObject({ descriptionOnly: true, consentAttestation: null, accountSignup: false,
           taskDescription: "Cartons reach the pallet without damage", taskStatement: "Cartons reach the pallet without damage",
           // Pressing "Post my job" confirms the job, under the line it was pressed under (owner, 2026-12-01).
-          taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } });
+          taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" } });
         return route.fulfill({ json: { ok: true, captureUrl: "/capture-upload/synthetic-owner" } });
       }
       // The owner page reads whether recording permission was withdrawn.

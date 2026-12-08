@@ -10,6 +10,7 @@
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
 import { ROBOT_PREFERENCE_FIELD } from "../../client/src/lib/robotPreference";
+import { retryOnContention } from "./contentionRetry";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import {
   CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
@@ -114,7 +115,7 @@ async function writeJobFact(requestId: string, key: JobFactKey, code: string | n
   if (!db) throw new JobFactsRefused("store_unavailable");
   const store = db;
   const ref = store.collection("inboundRequests").doc(requestId);
-  return store.runTransaction(async tx => {
+  return retryOnContention(() => store.runTransaction(async tx => {
     const snapshot = await tx.get(ref);
     if (!snapshot.exists) throw new JobFactsRefused("job_missing");
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
@@ -125,7 +126,7 @@ async function writeJobFact(requestId: string, key: JobFactKey, code: string | n
     // answer or a marker taken off is gone; every other field on the job is untouched.
     tx.set(ref, { [JOB_FACTS_FIELD]: stored }, { mergeFields: [JOB_FACTS_FIELD] });
     return stored;
-  });
+  }));
 }
 
 /**
@@ -139,14 +140,14 @@ export async function saveRobotPreference(requestId: string, kinds: readonly Rob
   const store = db;
   const ref = store.collection("inboundRequests").doc(requestId);
   const stored = robotKindsOf(kinds);
-  return store.runTransaction(async tx => {
+  return retryOnContention(() => store.runTransaction(async tx => {
     const snapshot = await tx.get(ref);
     if (!snapshot.exists) throw new JobFactsRefused("job_missing");
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
     tx.update(ref, { [ROBOT_PREFERENCE_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
     return stored;
-  });
+  }));
 }
 
 /** Whether the site's answer to a brief question (a choice's index) is one of the choices that ask its follow-up. */
@@ -169,7 +170,7 @@ export async function saveCustomJobFactTap(requestId: string, tap: CustomJobFact
   const [{ siteJobBriefOf }, { siteJobBriefPayload }] = await Promise.all([import("./jobBrief"), import("../../client/src/lib/jobBrief")]);
   const ref = store.collection("inboundRequests").doc(requestId);
   const briefRef = store.collection("siteTaskBriefs").doc(requestId);
-  return store.runTransaction(async tx => {
+  return retryOnContention(() => store.runTransaction(async tx => {
     const [snapshot, briefSnapshot] = [await tx.get(ref), await tx.get(briefRef)];
     if (!snapshot.exists) throw new JobFactsRefused("job_missing");
     const record = (snapshot.data() ?? {}) as Record<string, any>;
@@ -193,5 +194,5 @@ export async function saveCustomJobFactTap(requestId: string, tap: CustomJobFact
       updatedAtIso: now.toISOString() } as JobFacts;
     tx.update(ref, { [JOB_FACTS_FIELD]: stored });
     return stored;
-  });
+  }));
 }

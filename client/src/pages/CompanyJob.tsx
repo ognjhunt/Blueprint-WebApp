@@ -2,6 +2,7 @@ import { FinalTermsCompanySection } from "@/components/site/FinalTermsCompany";
 import { siteAgreedCount } from "@/lib/finalTerms";
 import { typedEstimate } from "@/lib/typedEstimate";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sendRetryingOnce503 } from "@/lib/retryOnce503";
 import { useParams } from "wouter";
 import { ArrowLeft, ArrowDown, ArrowRight, Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
 import type { User } from "firebase/auth";
@@ -896,11 +897,12 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       const sent: CompanyReplyDetails = { ...(question ? { question } : {}), ...(details.startWindow ? { startWindow: details.startWindow } : {}),
         ...(application && details.chargeModel ? { chargeModel: details.chargeModel } : {}), ...(estimate ? { estimate } : {}),
         ...(application && details.similarJobs ? { similarJobs: details.similarJobs } : {}), ...(visit ? { visitMustConfirm: visit } : {}) };
-      const response = await fetch(`/api/site-worlds/tasks/${encodeURIComponent(jobId)}/interest`, { method: "POST", credentials: "include",
+      // A 503 ("could not be saved just now": store contention) is sent once more after about a second before any message.
+      const response = await sendRetryingOnce503(async () => fetch(`/api/site-worlds/tasks/${encodeURIComponent(jobId)}/interest`, { method: "POST", credentials: "include",
         headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })),
         body: JSON.stringify({ state: answer, inputs, statementVersion: page.responseStatement.version,
           ...(answer !== "declined" && Object.keys(sent).length ? { details: sent } : {}),
-        }) });
+        }) }));
       const body = await response.json();
       if (!response.ok) refuse(typeof body.field === "string" ? SERVER_FIELDS[body.field] ?? null : null, body.error || "Your answer was not saved.");
       else setMessage(body.nextAction);

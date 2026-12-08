@@ -126,8 +126,8 @@ it("RETURN-002b: a saved submission recorded under other statements is not resen
   // shipped default since 2026-11-11), so that body is not what the person would agree to now.
   // The confirmation is recorded under the line's own version too since 2026-12-01; the long form sent its own line's (v2).
   const swap = (body: string) => body
-    .replace('"taskConfirmation":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"taskConfirmation":{"granted":true,"statementVersion":"2026-11-21.v2"}')
-    .replace('"descriptionAuthority":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"descriptionAuthority":{"granted":true,"statementVersion":"2026-10-06.v1"}');
+    .replace('"taskConfirmation":{"granted":true,"statementVersion":"2026-12-08.v10"}', '"taskConfirmation":{"granted":true,"statementVersion":"2026-11-21.v2"}')
+    .replace('"descriptionAuthority":{"granted":true,"statementVersion":"2026-12-08.v10"}', '"descriptionAuthority":{"granted":true,"statementVersion":"2026-10-06.v1"}');
   for (const [key, row] of durability.rows) if (row.value?.pending) durability.rows.set(key, { ...row, value: { ...row.value,
     pending: { ...row.value.pending, body: swap(row.value.pending.body) } } });
   for (const key of Object.keys(localStorage)) {
@@ -152,11 +152,11 @@ it("RETURN-002c: knows which statements a saved submission must carry, in both s
   const outside = (version: string) => JSON.stringify({ ...JSON.parse(body(version, null)), captureRegion: "non_us" });
   expect(pendingStatementsCurrent(outside("2026-11-30.v9"), true)).toBe(true);
   expect(pendingStatementsCurrent(outside("2026-11-11.v3"), true)).toBe(false);
-  expect(pendingStatementsCurrent(outside("2026-11-29.v7"), true)).toBe(false);
+  expect(pendingStatementsCurrent(outside("2026-12-08.v10"), true)).toBe(false);
   // A job whose country no provider could give (owner, 2026-12-01) is pressed under "Post my job" and its line, v7.
-  expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-11-29.v7", null)), captureRegion: "" }), true)).toBe(true);
+  expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-12-08.v10", null)), captureRegion: "" }), true)).toBe(true);
   expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-11-30.v9", null)), captureRegion: "" }), true)).toBe(false);
-  expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-11-29.v7", null)), captureRegion: "us" }), true)).toBe(true);
+  expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-12-08.v10", null)), captureRegion: "us" }), true)).toBe(true);
   expect(pendingStatementsCurrent(body("2026-11-23.v6", "2026-11-23.v6"), true)).toBe(true);
   // A video sent under v4, saved before v6 named the city and state, must be pressed again under the new wording.
   expect(pendingStatementsCurrent(body("2026-11-12.v4", "2026-11-12.v4"), true)).toBe(false);
@@ -200,8 +200,8 @@ it("RETURN-004b: an acknowledged job saved under statements the form no longer s
   // Accepted while the long form was shown (2026-10-06.v1): the server already has this job.
   // The confirmation is recorded under the line's own version too since 2026-12-01; the long form sent its own line's (v2).
   const swap = (body: string) => body
-    .replace('"taskConfirmation":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"taskConfirmation":{"granted":true,"statementVersion":"2026-11-21.v2"}')
-    .replace('"descriptionAuthority":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"descriptionAuthority":{"granted":true,"statementVersion":"2026-10-06.v1"}');
+    .replace('"taskConfirmation":{"granted":true,"statementVersion":"2026-12-08.v10"}', '"taskConfirmation":{"granted":true,"statementVersion":"2026-11-21.v2"}')
+    .replace('"descriptionAuthority":{"granted":true,"statementVersion":"2026-12-08.v10"}', '"descriptionAuthority":{"granted":true,"statementVersion":"2026-10-06.v1"}');
   let swapped = 0;
   for (const [key, row] of durability.rows) if (row.value?.pending?.acknowledged) { swapped++; durability.rows.set(key, { ...row, value: { ...row.value,
     pending: { ...row.value.pending, body: swap(row.value.pending.body) } } }); }
