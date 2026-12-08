@@ -27,6 +27,17 @@ export async function resolveAccountInvitation(token: string) {
     returnTo: companyJobReturnPath(record.returnToJob) ?? "/contact/robot-team" };
 }
 
+/**
+ * Whether an account already uses the address of a valid invitation (the invitation was used). Said only to the holder of
+ * the signed link, whose address it is, so the page can offer sign-in instead of the create form; never for an address with
+ * no valid invitation (`resolveAccountInvitation` refuses those first). False when accounts cannot be read.
+ */
+export async function invitationAccountExists(email: string): Promise<boolean> {
+  if (!authAdmin) return false;
+  try { return Boolean(await authAdmin.getUserByEmail(email)); }
+  catch (error: any) { if (error.code === "auth/user-not-found") return false; throw error; }
+}
+
 /** Independent of client-writable profiles and library-open switches. */
 export async function accountHasAdmission(email: string, workspaceType: AccountInvitationPayload["workspaceType"]) {
   if (workspaceType === "site_operator") return true;

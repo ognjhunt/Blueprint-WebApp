@@ -29,6 +29,7 @@ import {
   Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
+import { singleFlightSaves } from "@/lib/singleFlightSaves";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import {
   JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_WHY, KG_PER_LB, NOT_SURE_LABEL, isJobFactCode, jobFactQuestion, sanitizeJobFacts,
@@ -42,8 +43,9 @@ import {
 } from "@/lib/adaptiveTaps";
 import { descriptionReadsOf } from "@/lib/descriptionFacts";
 import { WeRead } from "@/components/site/WeRead";
-import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } from "@/lib/siteSubmissionAuthority";
+import { YOUR_PUBLIC_PAGE_HEADING, YOUR_PUBLIC_PAGE_LINE } from "@/lib/publicJobs";
+import { SITE_START_CONSENT_DESCRIBED_V10 } from "@/lib/siteStartConsent";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION } from "@/lib/siteSubmissionAuthority";
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
 import { SITE_CARD_AGREE_LINE, SITE_CARD_LINE, SITE_CARD_STATUS } from "@/lib/olderJobCard";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
@@ -166,6 +168,8 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const [read, setRead] = useState<ReadonlySet<string>>(() => new Set(readFactsOf(latest.current)));
   const [saving, setSaving] = useState<string | null>(null);
+  const line = useRef(singleFlightSaves());
+  const queued = useRef(new Set<string>());
   // "Next" on the business screen: it moves on whether or not every row is answered.
   const [businessDone, setBusinessDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -251,10 +255,21 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   const count = tapsStep(place, total);
 
   async function choose(code: string, forKey: TapSlot | undefined = current as TapSlot | undefined) {
-    // One save at a time per question; the business screen's rows save on their own, so a second row can be tapped meanwhile.
-    if (!forKey || (saving && (current !== "business" || saving.startsWith(`${forKey}|`)))) return;
-    const key = forKey;
-    setSaving(`${key}|${code}`); setError(null);
+    if (!forKey) return;
+    // The same answer already being saved, with none behind it: nothing to do.
+    if (saving === `${forKey}|${code}` && !queued.current.has(forKey)) return;
+    // One save per job at a time, the latest answer winning: a newer tap on a question replaces its waiting save, and the
+    // business screen's rows no longer queue against each other on the job (`singleFlightSaves`).
+    queued.current.add(forKey);
+    setSaving(`${forKey}|${code}`); setError(null);
+    await line.current.push(forKey, async () => {
+      queued.current.delete(forKey);
+      await saveTap(forKey, code);
+      if (queued.current.size === 0) setSaving(null);
+    });
+  }
+  async function saveTap(key: TapSlot, code: string) {
+    setSaving(`${key}|${code}`);
     try {
       // The same body the job page sends (`tapSaveBody`), with the version of the brief for one of its own questions.
       const response = await fetch(`/api/job-facts/${encodeURIComponent(token)}`, {
@@ -272,7 +287,6 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
       if (next) take(next, { tapped: { key, code } });
       else setAnswers(was => ({ ...was, [key]: code }));
     } catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : TAPS_SAVE_FAILED); }
-    finally { setSaving(null); }
   }
   function submitNumber(event: FormEvent<HTMLFormElement>, key: JobFactKey) {
     event.preventDefault();
@@ -353,6 +367,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
 
 /* ------------------------------------------------------------------------------------------------ states */
 
+const PUBLIC_JOB_PATH = /^\/jobs\/j-[a-f0-9]{32}$/;
 export type DescribedView = { posted: boolean; listed: boolean; waiting?: "words"; agreementAvailable?: true; askers: number;
   videoReceived?: boolean;
   /** With `agreementAvailable`: the job is listed as its card only meanwhile (owner, 2026-12-02; `olderJobCard.ts`). */
@@ -365,7 +380,9 @@ export type DescribedView = { posted: boolean; listed: boolean; waiting?: "words
    * While its poster is unproven, on the page the job was posted from: the job's address, in full (the site typed it in
    * this browser), with "Wrong address? Change it" (S-1).
    */
-  sentTo?: string };
+  sentTo?: string;
+  /** Once the job has a public page (owner, 2026-12-08): its address on this site, `/jobs/<reference>`. */
+  publicPage?: string };
 
 export function sanitizeDescribedView(value: unknown): DescribedView | null {
   const raw = value as Record<string, unknown> | null;
@@ -378,6 +395,7 @@ export function sanitizeDescribedView(value: unknown): DescribedView | null {
     ...(raw.unproven === true ? { unproven: true as const } : {}),
     ...(raw.unproven === true && typeof raw.sentTo === "string" && raw.sentTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.sentTo)
       ? { sentTo: raw.sentTo } : {}),
+    ...(raw.listed === true && typeof raw.publicPage === "string" && PUBLIC_JOB_PATH.test(raw.publicPage) ? { publicPage: raw.publicPage } : {}),
     askers: Number.isInteger(raw.askers) && (raw.askers as number) > 0 ? raw.askers as number : 0,
     videoReceived: raw.videoReceived === true };
 }
@@ -502,6 +520,9 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {/* Not beside the job's address, whose own line already says what is emailed to it (`jobEmailsTo`). */}
     {listedLine && !address && <p className="dj-status-line">{STATUS_EMAIL_LINE}</p>}
     {address}
+    {view.publicPage && <p className="dj-status-line" data-testid="public-page-link"><strong>{YOUR_PUBLIC_PAGE_HEADING}</strong>{" "}
+      <a href={view.publicPage}>{`tryblueprint.io${view.publicPage}`}</a></p>}
+    {view.publicPage && <p className="bare-helper">{YOUR_PUBLIC_PAGE_LINE}</p>}
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
@@ -573,7 +594,7 @@ export function DescribedAgreement({ token, onChanged, card = false }: { token: 
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/description-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION }),
+        body: JSON.stringify({ statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION }),
       });
       const result = await response.json().catch(() => null);
       // A 409: the job cannot be posted this way now (posted already, from another tab, or no longer offered this). The
@@ -588,7 +609,7 @@ export function DescribedAgreement({ token, onChanged, card = false }: { token: 
     <span className="dj-chip-status dj-chip-wait"><PenLine size={15} aria-hidden="true" />{card ? SITE_CARD_STATUS : STATUS_NOT_POSTED}</span>
     <p className="dj-status-line">{card ? `${SITE_CARD_LINE} ${SITE_CARD_AGREE_LINE}` : AGREE_LINE}</p>
     <button type="button" className="bare-button dj-wide" disabled={busy} onClick={() => void agree()}>{busy ? "Posting…" : AGREE_BUTTON}</button>
-    <p className="bare-helper" data-consent-line>{SITE_START_CONSENT_DESCRIBED_V7}</p>
+    <p className="bare-helper" data-consent-line>{SITE_START_CONSENT_DESCRIBED_V10}</p>
     {error && <p className="dj-error" role="alert">{error}</p>}
   </div>;
 }

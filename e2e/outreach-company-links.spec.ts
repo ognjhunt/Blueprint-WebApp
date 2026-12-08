@@ -150,9 +150,10 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Acc
   // The same invitation opened again, after the account exists.
   const again = await freshPage(browser, C.ip);
   await again.page.goto(invitation);
-  await expect(again.page.getByRole("heading", { name: /Create your account|Access by invitation/ })).toBeVisible({ timeout: 30_000 });
-  await again.page.getByRole("button", { name: /^Accept and see jobs/ }).click().catch(() => undefined);
-  await again.page.waitForTimeout(3_000);
+  // A used invitation says the account is ready and offers sign-in, not the create form (stress test, 2026-12-08).
+  await expect(again.page.getByRole("heading", { name: "Your account is ready" })).toBeVisible({ timeout: 30_000 });
+  await expect(again.page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+  await expect(again.page.getByRole("button", { name: /^Accept and see jobs/ })).toHaveCount(0);
   observed.invitationSecondOpen = await mainText(again.page);
   await again.context.close();
 

@@ -89,13 +89,37 @@ const AT_LEAST_BEFORE = /\b(?:at least|min(?:imum)?(?: of)?|from)\s*$/i;
 const MORE_THAN_BEFORE = /\b(?:over|above|more than|heavier than|longer than|bigger than|larger than|in excess of|upwards of)\s*$/i;
 const LESS_THAN_BEFORE = /\b(?:under|below|less than|fewer than|lighter than|shorter than|smaller than)\s*$/i;
 
+/**
+ * Words that make a fact a maybe, not a statement ("if approved", "might start this year", "we hope", "in principle"), words
+ * that put it in the past ("used to", "last year", "were", "was", "laid off"), a negation the plain `NEGATED` list misses
+ * ("impossible", "too late", "cannot"), and a question ("approved?"). Every reader judges these; `readDescriptionFacts` judges
+ * them on the whole clause around the quote, not only on the quote (stress test, 2026-12-08: "40 pounds, not 50 pounds",
+ * "we used to run three shifts", "maybe 100 an hour, we are not sure"). When one is there the fact is not read: the site is asked.
+ */
+const HEDGED = /\b(?:if|unless|whether|maybe|perhaps|might|could|depends?|depending|hopefully|hope|hopes|hoping|ideally|in principle|probably|possibly|someday|eventually|not sure|unsure|uncertain)\b/i;
+const PAST = /\b(?:used to|last (?:year|month|week|quarter|season|summer|winter)|previously|formerly|were|was|ago|had been|no longer|laid off|quit|resigned|fired)\b/i;
+const ALSO_NEGATED = /\b(?:impossible|too late|cannot|can'?t|won'?t|unable)\b/i;
+/** A figure said as not the one ("not 50 pounds", "no more than 2 ft"): a contrast, which is no answer and says nothing of the others. */
+const NOT_A_FIGURE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:not|no)\s+(?:(?:more than|less than|about|around|just|only)\s+)?${NUMBER}(?:\s*(?:-|–|to)\s*${NUMBER})?(?:\s*[\p{L}"'’″′/]+){0,2}`, "giu");
+/** The figure said as a total ("total 400 lb", "400 lb in total"), which is not the heaviest item. */
+const TOTAL_FIGURE = new RegExp(String.raw`\b(?:total|combined|altogether|overall|in all)\b[^,;.]{0,20}?${NUMBER}\s*(?:lbs?|pounds?|kgs?|kilos?|kilograms?)(?![\p{L}\p{N}])|${NUMBER}\s*(?:lbs?|pounds?|kgs?|kilos?|kilograms?)\s*(?:in total|total|combined|altogether|in all)\b`, "giu");
+
+/** Whether words say the fact as a maybe, a past, a question or a negation. `figures`: a contrast "not 50 pounds" is set aside first. */
+function unsure(words: string, options: { figures?: boolean; extraHedge?: RegExp } = {}): boolean {
+  const text = options.figures ? words.replace(NOT_A_FIGURE, " ") : words;
+  return HEDGED.test(text) || PAST.test(text) || ALSO_NEGATED.test(text) || /\?\s*$/.test(words) || Boolean(options.extraHedge?.test(text));
+}
+const negatedIn = (words: string, figures = false) => NEGATED.test(figures ? words.replace(NOT_A_FIGURE, " ") : words);
+
 /* --------------------------------------------------------------------------------------------------------- weight */
 
 const WEIGHT = new RegExp(String.raw`(${NUMBER})(?:\s*(?:-|–|to|or|and)\s*(${NUMBER}))?\s*-?\s*(lbs?|pounds?|kgs?|kilos?|kilograms?)(?![\p{L}\p{N}])`, "giu");
 
 /** The heaviest item, as the site would type it: the larger figure of the words, in their own unit; null when not plain. */
-export function weightFromWords(words: string): string | null {
-  if (NOT_PLAIN.test(words) || /\d\s*\+/.test(words)) return null;
+export function weightFromWords(allWords: string): string | null {
+  if (NOT_PLAIN.test(allWords) || /\d\s*\+/.test(allWords) || unsure(allWords, { figures: true }) || negatedIn(allWords, true)) return null;
+  // A contrast ("not 50 pounds") and a total ("total 400 lb") are no item's weight: set aside, same length so places hold.
+  const words = allWords.replace(NOT_A_FIGURE, m => " ".repeat(m.length)).replace(TOTAL_FIGURE, m => " ".repeat(m.length));
   let heaviest: { kg: number; code: string } | null = null;
   for (const match of words.matchAll(WEIGHT)) {
     const before = words.slice(0, match.index);
@@ -142,8 +166,9 @@ function tokensOf(words: string): Token[] {
 const SIZE_BANDS = (cm: number) => cm < 30 ? "under_30cm" : cm <= 60 ? "30_60cm" : "over_60cm";
 
 /** The biggest item's band on its longest side, from lengths with their units; null when the words do not settle it. */
-export function sizeFromWords(words: string): string | null {
-  if (NOT_PLAIN.test(words)) return null;
+export function sizeFromWords(allWords: string): string | null {
+  if (NOT_PLAIN.test(allWords) || unsure(allWords, { figures: true }) || negatedIn(allWords, true)) return null;
+  const words = allWords.replace(NOT_A_FIGURE, m => " ".repeat(m.length));
   const tokens = tokensOf(words);
   /** `partOf`: the larger part of one length said in two parts ("6" of "2 ft 6 in"), added to it in centimetres. */
   type Piece = { value: number; unit: string | null; partOf?: Piece; extraCm?: number };
@@ -218,6 +243,7 @@ const RATE_BAND = (low: number, high: number) => high < 60 ? "under_60" : low >=
 
 /** The times-an-hour band the words settle, whatever the length of a shift or a day; null when they do not. */
 export function rateFromWords(words: string): string | null {
+  if (unsure(words, { figures: true }) || negatedIn(words, true)) return null;
   const bands: Array<string | null> = [];
   for (const match of words.matchAll(RATE)) {
     if (NOT_A_COUNT.test(match[3] ?? "")) continue;
@@ -251,7 +277,7 @@ const HOURS: ReadonlyArray<[RegExp, string]> = [
 
 /** One shift, two shifts or around the clock, said plainly; null for anything else or more than one of them. */
 export function hoursFromWords(words: string): string | null {
-  if (NEGATED.test(words)) return null;
+  if (NEGATED.test(words) || unsure(words)) return null;
   const found = HOURS.filter(([pattern]) => pattern.test(words)).map(([, code]) => code);
   return found.length === 1 ? found[0] : null;
 }
@@ -263,7 +289,7 @@ const PREPOSITIONS = new Set(["from", "off", "onto", "into", "to", "on", "at", "
 
 /** Where the load is taken from: a conveyor, or a cart or mobile robot, after "from" or "off"; null otherwise. */
 export function pickupFromWords(words: string): string | null {
-  if (NEGATED.test(words)) return null;
+  if (NEGATED.test(words) || unsure(words)) return null;
   const tokens = tokensOf(words).filter(token => token.kind === "word").map(token => token.text);
   const found = new Set<string>();
   tokens.forEach((token, index) => {
@@ -282,9 +308,6 @@ export function pickupFromWords(words: string): string | null {
 
 /* ------------------------------------------------------------------------------------- the four business questions */
 
-/** Words that make a fact a maybe, not a statement ("if approved", "might start this year"). */
-const HEDGED = /\b(?:if|unless|whether|maybe|perhaps|might|could|depends?|depending|hopefully|ideally)\b/i;
-
 /** The one code every matching phrase gives; null when none matches or two phrases give different codes. */
 function onlyCode(words: string, phrases: ReadonlyArray<[RegExp, string]>): string | null {
   const found = new Set(phrases.filter(([pattern]) => pattern.test(words)).map(([, code]) => code));
@@ -302,7 +325,7 @@ const TIMING: ReadonlyArray<[RegExp, string]> = [
 
 /** When the site wants the job, from a few plain phrases; null for anything else, a negation, a maybe or two answers. */
 export function timingFromWords(words: string): string | null {
-  if (NEGATED.test(words) || HEDGED.test(words)) return null;
+  if (NEGATED.test(words) || unsure(words)) return null;
   return onlyCode(words, TIMING);
 }
 
@@ -315,9 +338,12 @@ const FUNDING: ReadonlyArray<[RegExp, string]> = [
 /** A condition or a part: "once approved", "partly funded" say nothing plain. */
 const FUNDING_BLOCKED = /\b(?:once|when|until|after|before|pending|awaiting|waiting|needs?|needed|subject|partly|partially|half|almost|nearly)\b/i;
 
+/** A funding that is over: "cancelled", "ended", "expired", "withdrawn". */
+const FUNDING_ENDED = /\b(?:ended|cancell?ed|expired|withdrawn|lost|rejected|denied)\b/i;
+
 /** Whether the job is approved to go ahead: approved, planned, or not yet; null when the words do not say it plainly. */
 export function fundingFromWords(words: string): string | null {
-  if (HEDGED.test(words) || FUNDING_BLOCKED.test(words)) return null;
+  if (unsure(words, { extraHedge: FUNDING_ENDED }) || FUNDING_BLOCKED.test(words)) return null;
   const negated = NOT_YET.test(words);
   NOT_YET.lastIndex = 0;
   // What is left once the "not yet" phrases are taken out: any negation still there blocks, so "not planned" is never read.
@@ -335,7 +361,7 @@ const DECIDER: ReadonlyArray<[RegExp, string]> = [
 
 /** The site's part in the decision: decide, recommend or gathering options; null for anything else or a maybe. */
 export function deciderFromWords(words: string): string | null {
-  if (NEGATED.test(words) || HEDGED.test(words)) return null;
+  if (NEGATED.test(words) || unsure(words)) return null;
   return onlyCode(words, DECIDER);
 }
 
@@ -349,11 +375,13 @@ const PEOPLE = new RegExp(String.raw`(?<![\p{L}\p{N}.,/-])(?:(?:a|an)\s+(?:singl
   + String.raw`(?![\p{L}\p{N}])(?=(?<tail>[^.;]*))`, "giu");
 /** After the count: people near the work, passing by, or counted per time are not the people doing the job. */
 const NOT_ON_THE_JOB = /\b(?:near|nearby|around|pass(?:es|ing)?|walk(?:s|ing)?|visit\w*|customers?|visitors?|shoppers?|guests?|per (?:hour|minute)|an? (?:hour|minute)|each (?:hour|minute))\b/i;
+/** People counted per shift ("1 worker on each of 3 shifts") or beside a different need ("4 workers but need 0"). */
+const PEOPLE_ASIDE = /\b(?:(?:on |for |in )?each of \d+ shifts?|(?:but|though|only)\s+(?:we\s+)?(?:need|want|require))\b/i;
 const PEOPLE_BAND = (count: number) => count === 1 ? "1" : count <= 3 ? "2_3" : count <= 10 ? "4_10" : "over_10";
 
 /** How many people do the job, in the people bands; null when the words do not count the people who do it plainly. */
 export function peopleFromWords(words: string): string | null {
-  if (NEGATED.test(words) || HEDGED.test(words) || /\d\s*\+/.test(words)) return null;
+  if (NEGATED.test(words) || unsure(words) || /\d\s*\+/.test(words) || PEOPLE_ASIDE.test(words)) return null;
   const bands: Array<string | null> = [];
   for (const match of words.matchAll(PEOPLE)) {
     const before = words.slice(0, match.index);
@@ -383,6 +411,48 @@ const READERS: Readonly<Record<DescriptionFact, (words: string) => string | null
 
 /* -------------------------------------------------------------------------------------------- the brief's answer */
 
+/** A clause ends at a sentence end, a semicolon or a line break, or at ", but" and the like. */
+const CLAUSE_BOUNDARY = /[.!?]+(?=\s|$)|;|,\s*(?:but|however|though|yet)\b/giu;
+
+/**
+ * Whether the clause of the description around the quote says the fact as a maybe, a past, a question or a negation (the
+ * readers judge the quote alone; "Cartons might be up to 60 lb" has the quote "up to 60 lb"). Every place the quote is in the
+ * description is judged: one guarded clause is enough, because the words do not settle the fact.
+ */
+export function clauseGuards(fact: DescriptionFact, quote: string, description: string): boolean {
+  const text = description.replace(/\r?\n/g, ";").replace(/\s+/g, " ").toLowerCase();
+  const needle = oneLine(quote).toLowerCase();
+  const boundaries = [...text.matchAll(CLAUSE_BOUNDARY)].map(match => ({ start: match.index!, end: match.index! + match[0].length, text: match[0] }));
+  let found = false;
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
+    const end = at + needle.length;
+    if (cutsAWord(text[at - 1], text[at - 2], needle[0]) || cutsAWord(text[end], text[end + 1], needle[needle.length - 1])) continue;
+    found = true;
+    const from = boundaries.filter(item => item.end <= at).pop()?.end ?? 0;
+    const stop = boundaries.find(item => item.start >= end);
+    const clause = text.slice(from, stop ? stop.end : text.length).trim();
+    const quoteAt = Math.max(0, at - from - (text.slice(from, stop ? stop.end : text.length).length - text.slice(from, stop ? stop.end : text.length).trimStart().length));
+    const figures = fact === "weight" || fact === "size" || fact === "rate";
+    let rest = clause;
+    if (figures) {
+      // A contrast that is the quote itself ("not 50 pounds") is no answer; one beside it ("40 pounds, not 50 pounds") is set aside.
+      for (const match of clause.matchAll(NOT_A_FIGURE)) {
+        const [lo, hi] = [match.index!, match.index! + match[0].length];
+        if (lo < quoteAt + needle.length && hi > quoteAt) return true;
+      }
+      rest = clause.replace(NOT_A_FIGURE, m => " ".repeat(m.length));
+    }
+    if (NEGATED.test(rest) || unsure(rest, { extraHedge: fact === "funding" ? FUNDING_ENDED : undefined })) return true;
+    if (fact === "weight") {
+      // A total is not the heaviest item: the quote is, or sits next to, the words "total", "combined" or "in all".
+      const before = clause.slice(0, quoteAt), after = clause.slice(quoteAt + needle.length);
+      if (/\b(?:total|combined|altogether|overall|in all)\b[^,;.]{0,20}$/.test(before) || /^\s*(?:in total|total|combined|altogether|in all)\b/.test(after)) return true;
+    }
+    if (fact === "people" && (PEOPLE_ASIDE.test(clause))) return true;
+  }
+  return !found;
+}
+
 /**
  * The facts kept from the brief's answer (`job_facts_read`: `{ fact, quote }` items): the first item for each fact only,
  * its words one line of at most 200 characters, in the description word for word, and a value read from those words by
@@ -402,7 +472,7 @@ export function readDescriptionFacts(raw: unknown, description: string): Descrip
     if (words.length < 2 || words.length > DESCRIPTION_QUOTE_MAX || !quoteInDescription(words, description)) continue;
     const key = DESCRIPTION_FACT_KEY[fact as DescriptionFact];
     const code = READERS[fact as DescriptionFact](words);
-    if (code && isJobFactCode(key, code)) reads.push({ key, code, quote: words });
+    if (code && isJobFactCode(key, code) && !clauseGuards(fact as DescriptionFact, words, description)) reads.push({ key, code, quote: words });
   }
   return reads;
 }

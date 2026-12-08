@@ -29,6 +29,7 @@
  * small tier at low effort with an 800-token output ceiling, and a job has at most `SCREENING_PASSES_PER_JOB` passes
  * ever. With no provider the policy permits configured, no pass starts and nothing is held or counted.
  */
+import { removeSecretSpans } from "./secretSpans";
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, letterOContactRuns, removeIdentifyingDetails, removeNamesNotHeld,
@@ -784,7 +785,10 @@ export function siteWordsDeterministic(text: string, known: KnownSiteIdentity): 
   // form; the words kept read as the site wrote them (`asWritten`). A name the record does not hold is the model pass's
   // to judge, in every language (owner, 2026-11-27): the name-shape pass (`removeNamesNotHeld`) took out every
   // capitalised word inside a sentence, which left a German sentence, whose nouns are all capitalised, as "[removed]".
-  return asWritten(text, removeIdentifyingDetails(text, known));
+  // Then each secret's span (a card or bank number, an access code or password), never the whole job (`removeSecretSpans`).
+  // The spans go first too, so a secret's digits are never half taken out as a phone number.
+  const spans = removeSecretSpans(text);
+  return removeSecretSpans(asWritten(spans, removeIdentifyingDetails(spans, known)));
 }
 
 /** Words as the other side may read them: shown, not ready yet (`checkFailed`, F-10), or held at a limit (`ScreeningLimit`). */

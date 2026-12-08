@@ -9,6 +9,66 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-08: AI agents can search open jobs (owner)
+
+The owner: Blueprint is pro-AI-agent, the opposite of LinkedIn and Indeed (like
+Shopify, not Amazon). Teams will use AI agents to find opportunities, and agents
+should be able to search, find and apply for them. For v1 he chose the bare minimum.
+
+- **v1 offers search only.** `/jobs.json` (the public open-jobs feed) can be
+  filtered by `robot`, `state` and `kind` (the kind of job); the options are listed in
+  its `filters`. It answers browser-based agents (`Access-Control-Allow-Origin: *`,
+  GET only, this route only). `llms.txt` and `llms-full.txt` have a "For AI agents"
+  section. Each job's `url` is its public page; a person at the deployment company
+  applies there.
+- **Options for later, not built:** applying by agent, posting by agent, agent
+  keys, an MCP connector.
+- The training-crawler lines in `robots.txt` (GPTBot, ClaudeBot, Google-Extended)
+  are a separate decision and are unchanged.
+
+## 2026-12-08: public pages per job, with identity removed (owner)
+
+The owner: "Public pages per job, with identity removed: showing only the screened
+summary, kind of robot and state, plus 'Apply to see the full job'. Each page goes
+in the sitemap. Best practices and best UX — no need to reinvent the wheel on how
+this works." The aim: open jobs can be found from Google and AI search, as LinkedIn
+and Indeed jobs are.
+
+- **New wording at posting.** The statement under "Post my job" gains one sentence:
+  "We also list your job on Blueprint's public jobs page, without your business's
+  name, address or contact details." It is description authority `2026-12-08.v10`
+  (`SITE_START_CONSENT_DESCRIBED_V10`), pinned in
+  `client/tests/recordedStatements.guard.test.ts`. v7 and the older statements stay
+  valid and their jobs are shared with approved companies as before. **Only a job
+  posted (or agreed on its page) under v10 gets a public page.**
+- **What a page shows.** The title as companies read it, the kind of robot the site
+  wants, the state, the screened summary, a few fact values (heaviest item, how
+  often, hours, size, pickup; values, never quotes), "Posted N days ago", and the
+  button "Apply to see the full job", which goes to the company application with
+  the job's return path (`/jobs?next=/jobs/<reference>#partner-application`); an
+  approved, signed-in company goes straight to its company page for the job. A few
+  "More open jobs" links. Never the site's name, a person's name, a street, a
+  city, contact details, a link, the video, or an internal id.
+- **Screening is the gate.** A page exists only when the job is listed to
+  companies by the one rule they and "Open now" use, is in the United States, is
+  under v10, and its words read "shown" (`siteWordsStateForCompany`). Pending, held
+  at a limit or failed: no page yet, never a raw fallback. The model name check must
+  be on.
+- **Address.** `/jobs/j-<32 hex>`, an HMAC of the job id under the server's signing
+  secret. Not the job id.
+- **Closed jobs.** A job that is withdrawn, closed or unlisted answers 410 with a
+  friendly page and noindex; an unknown reference answers 404.
+- **Structured data.** schema.org `Demand` with `itemOffered` a `Service`,
+  `areaServed` the state, and a `BreadcrumbList`. Not `JobPosting`: that markup is
+  for hiring people, and these are requests for a robot deployment.
+- **Cost and abuse.** One cached index of every such job (ten minutes, shared in
+  flight), read by the pages, `/jobs.json`, the sitemap and the site's own "Your
+  job's public page" link; per-address limits on the routes. A withdrawal forgets it
+  at once.
+- **Open question for the owner:** whether a site that posted under v7 may later
+  agree to v10 on its job page to get a page (not built; the page's agreement is
+  offered only to jobs with no described statement yet).
+
 ## 2026-12-07: eight changes from LinkedIn and Indeed's workflows (owner)
 
 The friction review (`docs/strategy/friction-review-2026-12/README.md`) found

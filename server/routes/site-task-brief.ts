@@ -4,7 +4,7 @@ import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
-import { DESCRIBED_JOB_AUTHORITY_VERSIONS } from "../../client/src/lib/siteSubmissionAuthority";
+import { DESCRIBED_JOB_AUTHORITY_VERSIONS, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
 import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
@@ -1665,7 +1665,11 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
     // describe box's probes, 2026-11-30); the same words the page already shows the site, never sent to a company.
     const summary = (params.brief as { summary?: unknown } | null)?.summary;
     const heldAt = waiting === "words" ? describedJobHeldExcerpts(typeof summary === "string" ? summary : null) : [];
-    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(heldAt.length ? { heldAt } : {}),
+    // Once the job has a public page (owner, 2026-12-08), its address, for the site's own page. Only a job posted under the
+    // statement that says so is looked up, so no other job's status read waits on the public index.
+    const publicPage = listed && publicPageStatementVersion(record.request?.description_authority?.statement_version)
+      ? await import("../utils/publicJobPages").then(({ publicJobPathFor }) => publicJobPathFor(params.requestId)).catch(() => null) : null;
+    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(heldAt.length ? { heldAt } : {}), ...(publicPage ? { publicPage } : {}),
       ...(posterProven(record) ? {} : { unproven: true as const }), askers,
       videoReceived: params.videoReceived };
   }

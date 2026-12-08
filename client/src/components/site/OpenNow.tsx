@@ -6,7 +6,7 @@ import { liveJobDrawingKind } from "./LiveJobs";
 /** "Open now" on Find jobs (owner-approved, 2026-12-07): the work listed to companies, as counts only. */
 export const OPEN_NOW_LABEL = "Open now";
 export const OPEN_NOW_TITLE = "Work listed to deployment companies right now.";
-export const OPEN_NOW_LEAD = "Counts only. No single job is shown here.";
+export const OPEN_NOW_LEAD = "Every job listed to companies, counted by kind. Jobs with a public page are listed below.";
 export const OPEN_NOW_ELSEWHERE = "Elsewhere in the US";
 export const OPEN_NOW_NOTE = "A state is named when a kind of job has at least 3 jobs in it. The rest are counted under elsewhere in the US.";
 export const openNowJobs = (count: number) => `${count} ${count === 1 ? "job" : "jobs"}`;

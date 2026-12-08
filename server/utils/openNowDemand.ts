@@ -50,14 +50,19 @@ export function openNowDemand(rows: readonly OpenNowRow[]): OpenNowDemand {
   return { total: rows.length, kinds };
 }
 
-let cached: { atMs: number; value: unknown } | null = null;
+let cached: { atMs: number; value: Promise<unknown> } | null = null;
 
-/** The cached counts while they are under ten minutes old, else a fresh read (kept for the next ten minutes). */
-export async function cachedOpenNowDemand<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
-  if (cached && nowMs - cached.atMs <= OPEN_NOW_FRESH_MS) return cached.value as T;
-  const value = await load();
-  cached = { atMs: nowMs, value };
-  return value;
+/**
+ * The cached counts while they are under ten minutes old, else a fresh read (kept for the next ten minutes). Callers that
+ * arrive while a read is running wait on that one read (stress test, 2026-12-08: 20 cold callers ran 20 loads); a read that
+ * fails is not kept.
+ */
+export function cachedOpenNowDemand<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
+  if (cached && nowMs - cached.atMs <= OPEN_NOW_FRESH_MS) return cached.value as Promise<T>;
+  const entry = { atMs: nowMs, value: Promise.resolve().then(load) as Promise<unknown> };
+  cached = entry;
+  entry.value.catch(() => { if (cached === entry) cached = null; });
+  return entry.value as Promise<T>;
 }
 
 export function resetOpenNowDemandCache() {

@@ -122,7 +122,7 @@ test("a job with no video: what the site is asked and told", async ({ page }) =>
   await button.click();
   const body = (await posted).postDataJSON();
   expect(body.descriptionOnly).toBe(true);
-  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-11-29.v7" });
+  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-12-08.v10" });
   expect(body.consentAttestation ?? null).toBeNull();
   // The job page opens on the quick taps; leaving them, the job is posted (owner, 2026-12-02: no trip to the inbox first),
   // and the page offers a video.

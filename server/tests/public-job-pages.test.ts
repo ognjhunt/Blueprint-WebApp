@@ -1,0 +1,403 @@
+// @vitest-environment node
+/**
+ * Public pages per job, with identity removed (owner, 2026-12-08). OFFLINE: the real routes and modules against the fake
+ * Firestore; the name check is scripted (the same seam the other screening tests use); no model is called.
+ *
+ * A page shows the screened summary, the kind of robot, the state, a few fact values and the posting day. The tests feed
+ * descriptions with a person's name, a business, a phone number, an email, a street, a spelled-out address and a door code,
+ * and assert that none of them reaches the page HTML, the structured data, the sitemap, `/jobs.json` or the page's JSON, and
+ * that a job whose words are not "shown" has no page (never a raw fallback).
+ */
+import express from "express";
+import rateLimit from "express-rate-limit";
+import { createHash } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
+});
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/field-encryption", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  return { ...actual, decryptFieldValue: vi.fn(async (value: unknown) => typeof value === "string" || value == null
+    ? String(value ?? "").replace(/^encrypted:/, "") : actual.decryptFieldValue(value as never)) };
+});
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from this test"); }) }));
+vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
+  savedWalkthrough: vi.fn(async () => ({ received: false, uploadState: "none", upload: { captureReceived: false, uploadState: "none" } })) }));
+
+const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker } = await import("../utils/jobSummaryLine");
+const { resetJobBriefForTests, useJobBriefWriter } = await import("../utils/jobBrief");
+const { forgetSharedReads } = await import("../utils/sharedRead");
+const { publicJobPagesRouter } = await import("../routes/public-job-pages");
+const { setShellProvider } = await import("../utils/publicShell");
+const { publicJobIndex, publicJobSlug, jobIdForPublicSlug, publicJobPathFor, PUBLIC_JOB_SLUG, queryPublicJobs } = await import("../utils/publicJobPages");
+const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+const { posterEmailKey } = await import("../utils/sitePoster");
+const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+
+const ID = "req-public-page-one";
+const AT = "2026-12-08T10:00:00.000Z";
+const V7 = "2026-11-29.v7";
+const V10 = "2026-12-08.v10";
+const SITE = { name: "ZEBRAPLANT Foods", address: "77 QUOKKA Lane, Austin", email: "owner@site-plant.example", first: "Wilhelmina", last: "Zebraplant" };
+/** Planted words the scripted name check takes out: a business in lower case, a first name, a door code. */
+const PLANTED = ["harbor fresh", "Dana", "door code 4821"];
+/** What the scripted name check also finds in one test: a spelled-out address no pattern can know. */
+const alsoPlanted: string[] = [];
+const SHELL = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>Blueprint | Post a job for robots.</title>
+<meta name="description" content="Describe one repetitive job." /><meta property="og:title" content="old" /><meta name="robots" content="index, follow" /></head>
+<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`;
+
+function postedJob(extra: Record<string, unknown> = {}, version = V10) {
+  return {
+    requestId: ID,
+    contact: { email: `encrypted:${SITE.email}`, firstName: `encrypted:${SITE.first}`, lastName: `encrypted:${SITE.last}`, company: `encrypted:${SITE.name}` },
+    contactEmail: SITE.email,
+    request: { buyerType: "site_operator", capture_mode: "self_capture", capture_region: "us", siteName: `encrypted:${SITE.address}`,
+      siteLocation: `encrypted:${SITE.address}`, siteLocationMetadata: { formattedAddress: `encrypted:${SITE.address}`, country: "encrypted:US",
+        state: "encrypted:Texas", city: "encrypted:Austin" },
+      description_authority: { granted: true, statement_version: version, recorded_at_iso: AT }, consent_attestation: null },
+    public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, descriptionStatementVersion: version }),
+    poster_email_key: posterEmailKey(SITE.email),
+    poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: AT },
+    job_facts: { weight: "5_15kg", hours: "two_shifts", perHour: "60_300", updatedAtIso: AT, custom: { q1: 1 } },
+    robot_kinds_wanted: ["humanoid", "arm"],
+    ...extra,
+  };
+}
+const SENTENCE = "Stack sealed cartons from harbor fresh off the packing line onto the pallet. Dana runs the line. Press the keypad with door code 4821 at the dock.";
+const setSentence = (summary: string, id = ID) => state.docs.set(`siteTaskBriefs/${id}`, { requestId: id, summary, confirmedAtIso: AT });
+const putJob = (job: Record<string, unknown>, id = ID) => state.docs.set(`inboundRequests/${id}`, job);
+const jobDoc = () => state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+
+let server: Server;
+let base = "";
+const realFetch = globalThis.fetch;
+const redactor = vi.hoisted(() => ({ answering: true, calls: 0 }));
+const get = (path: string) => realFetch(`${base}${path}`);
+const slug = () => publicJobSlug(ID)!;
+
+async function mount(limiter?: express.RequestHandler) {
+  const app = express();
+  app.use(publicJobPagesRouter({ limiter }));
+  server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address();
+  base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+}
+async function settled() {
+  await new Promise(resolve => setTimeout(resolve, 30));
+  await summaryLinePassesSettledForTests();
+}
+/** Screening runs in the background after a first read; wait for it, then read again from a fresh index. */
+async function screened() {
+  await publicJobIndex();
+  // The pass runs in the background: wait until its result is stored (or a moment has passed), then read from a fresh index.
+  for (let wait = 0; wait < 80; wait += 1) {
+    if ([...state.docs.entries()].some(([key, value]) => key.includes("/freeTextScreenings/") && (value as Record<string, unknown>).status === "done")) break;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  await settled();
+  forgetSharedReads();
+}
+
+beforeEach(async () => {
+  resetFreeTextScreeningForTests();
+  resetSummaryLineForTests();
+  resetJobBriefForTests();
+  redactor.answering = true; redactor.calls = 0; alsoPlanted.length = 0;
+  useFreeTextRedactor(async ({ text }) => { redactor.calls += 1; return redactor.answering ? [...PLANTED, ...alsoPlanted].filter(piece => text.toLowerCase().includes(piece.toLowerCase())) : null; });
+  useSummaryLinePicker(async () => ({ fields: { action: "Stack", item: "sealed cartons", from: "packing line", to: "pallet" }, costUsd: 0.0004 }));
+  useJobBriefWriter(async () => null);
+  forgetSharedReads();
+  state.docs.clear();
+  vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", "fixture-ticket-secret");
+  vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+  vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+  vi.stubEnv("BLUEPRINT_JOB_BRIEF_AT_POSTING", "");
+  delete process.env.BLUEPRINT_DESCRIBED_JOB_NAME_CHECK;
+  delete process.env.BLUEPRINT_JOB_SUMMARY_LINE;
+  (await import("../utils/durableDailyCaps")).__resetDurableDailyCapsForTests();
+  setSentence(SENTENCE);
+  putJob(postedJob());
+  setShellProvider(async () => SHELL);
+  await mount();
+});
+afterEach(async () => {
+  await settled();
+  vi.unstubAllEnvs();
+  setShellProvider(null);
+  resetSummaryLineForTests();
+  resetJobBriefForTests();
+  await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
+});
+
+/** Everything the public can read of the job: the page, its JSON, the list, the sitemap and the structured data. */
+async function everythingPublic(): Promise<string> {
+  const paths = [`/jobs/${slug()}`, `/api/public/job-pages/${slug()}`, "/jobs.json", "/sitemap.xml"];
+  return (await Promise.all(paths.map(async path => `${path}\n${await (await get(path)).text()}`))).join("\n----\n");
+}
+
+describe("a page exists only once the words read shown", () => {
+  it("has no page while the name check has not run, then a page with the planted words taken out", async () => {
+    // First read: the words are not screened yet, so no page and no raw fallback; the pass starts.
+    expect((await get(`/jobs/${slug()}`)).status).toBe(404);
+    expect(await (await get("/sitemap.xml")).text()).not.toContain(slug());
+    await screened();
+    const response = await get(`/jobs/${slug()}`);
+    expect(response.status).toBe(200);
+    // Every cache asks again before reusing it, so a withdrawal is seen at the next request.
+    expect(response.headers.get("cache-control")).toBe("public, no-cache");
+    const html = await response.text();
+    expect(html).toContain("<h1>");
+    expect(html).toContain("Stack sealed cartons from [removed] off the packing line onto the pallet.");
+    const everything = await everythingPublic();
+    for (const planted of [...PLANTED, "4821", SITE.name, SITE.address, SITE.email, SITE.first, SITE.last, "Quokka", "Zebraplant", "Austin", ID])
+      expect(everything.toLowerCase(), planted).not.toContain(planted.toLowerCase());
+  });
+
+  it("has no page when the name check fails: pending, never a raw fallback", async () => {
+    redactor.answering = false;
+    for (let attempt = 0; attempt < 5; attempt += 1) { await publicJobIndex(); await settled(); forgetSharedReads(); }
+    expect((await get(`/jobs/${slug()}`)).status).toBe(404);
+    const everything = await everythingPublic();
+    expect(everything).not.toContain("Stack sealed cartons");
+    expect(everything).not.toContain("harbor fresh");
+    expect(JSON.parse(await (await get("/jobs.json")).text()).jobs).toEqual([]);
+  });
+
+  it("has no page with the name check off (the deterministic pass alone is not enough for a public page)", async () => {
+    await screened();
+    expect((await get(`/jobs/${slug()}`)).status).toBe(200);
+    vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
+    forgetSharedReads();
+    expect((await get(`/jobs/${slug()}`)).status).toBe(404);
+  });
+
+  it.each([
+    ["an email address", "Stack the cartons. Write to buyer@harbor-foods.example when done."],
+    ["a phone number", "Stack the cartons. Call 512-555-0147 when done."],
+    ["a street address", "Stack the cartons at 4100 Maple Avenue, Austin TX 78701."],
+    ["a spelled-out address", "Stack the cartons at four thousand one hundred Maple Avenue in Austin."],
+    ["a link", "Stack the cartons, see https://harbor-foods.example/line for the layout."],
+  ])("holds back a description with %s: no page, and none of it anywhere public", async (name, sentence) => {
+    // A spelled-out address is the model pass's to take out (no pattern can know it); the scripted pass finds it here.
+    if (name === "a spelled-out address") alsoPlanted.push("four thousand one hundred Maple Avenue");
+    setSentence(sentence);
+    if (name === "a spelled-out address") await screened(); else { await publicJobIndex(); await settled(); forgetSharedReads(); }
+    const everything = await everythingPublic();
+    for (const piece of ["buyer@", "512-555", "Maple", "harbor-foods", "four thousand"]) expect(everything, piece).not.toContain(piece);
+    // A description a pattern holds has no page (404 or, once listed and held, 410); the spelled-out address has a page with it taken out.
+    const html = await get(`/jobs/${slug()}`);
+    if (name === "a spelled-out address") { expect(html.status).toBe(200); expect(await html.text()).toContain("[removed]"); }
+    else expect([404, 410]).toContain(html.status);
+  });
+});
+
+describe("what a page shows", () => {
+  beforeEach(async () => { await screened(); });
+
+  it("shows the title, kind of robot, state, summary, fact values, the posting day and the apply button, with structured data", async () => {
+    const html = await (await get(`/jobs/${slug()}`)).text();
+    expect(html).toContain("<title>");
+    expect(html).toContain("Fixed robot arm, Humanoid");
+    expect(html).toContain("Texas");
+    expect(html).toContain("Posted ");
+    expect(html).toContain("Apply to see the full job");
+    expect(html).toContain(`href="/jobs?next=${encodeURIComponent(`/jobs/${slug()}`)}#partner-application"`);
+    // Fact values only: the answers' fixed labels, never a quote; a custom answer is not shown.
+    expect(html).toContain("<dt>Heaviest item</dt><dd>5 to 15 kg (11 to 33 lb)</dd>");
+    expect(html).toContain("<dt>Hours</dt><dd>Two shifts</dd>");
+    expect(html).toContain("<dt>How often</dt><dd>60 to 300</dd>");
+    expect(html).toContain(`<link rel="canonical" href="https://tryblueprint.io/jobs/${slug()}" />`);
+    expect(html).toContain('name="robots" content="index, follow');
+    expect(html).not.toContain("old");
+    // The app's own document: the root holds the page, and the script that boots the app stays.
+    expect(html).toMatch(/<div id="root"><main data-public-job-page=/);
+    expect(html).toContain('<script type="module" src="/src/main.tsx">');
+    const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]));
+    expect(ld.map(item => item["@type"])).toEqual(["Demand", "BreadcrumbList"]);
+    expect(JSON.stringify(ld)).not.toContain("JobPosting");
+    expect(ld[0]).toMatchObject({ itemOffered: { "@type": "Service" }, areaServed: { "@type": "State", name: "Texas" }, availabilityStarts: "2026-12-08" });
+  });
+
+  it("uses an address that is not the job's id, stable across reads, and names no one in the page's JSON", async () => {
+    expect(slug()).toMatch(PUBLIC_JOB_SLUG);
+    expect(slug()).not.toContain(ID);
+    expect(publicJobSlug(ID)).toBe(slug());
+    expect(publicJobSlug("another-job")).not.toBe(slug());
+    const index = await publicJobIndex();
+    expect(JSON.stringify(index)).not.toContain(ID);
+    expect(await jobIdForPublicSlug(slug())).toBe(ID);
+    expect(await publicJobPathFor(ID)).toBe(`/jobs/${slug()}`);
+    expect(await publicJobPathFor("another-job")).toBeNull();
+    const json = await (await get(`/api/public/job-pages/${slug()}`)).json() as { job: Record<string, unknown> };
+    expect(Object.keys(json.job).sort()).toEqual(["facts", "postedAgo", "postedOn", "robot", "robotKinds", "slug", "state", "stateCode", "summary", "title"]);
+  });
+
+  it("escapes every word of a job in the page", async () => {
+    setSentence('Stack cartons <script>alert("x")</script> & "quoted" onto the pallet.');
+    await screened();
+    const html = await (await get(`/jobs/${slug()}`)).text();
+    expect(html).not.toContain("<script>alert");
+    expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &quot;quoted&quot;");
+    expect(html).not.toContain("</script>alert");
+  });
+
+  it("filters /jobs.json by the kind of job, lists the kinds in filters, and answers cross-origin readers on this route only", async () => {
+    const all = await (await get("/jobs.json")).json() as { filters: { kinds: Array<{ value: string; count: number }> }; jobs: Array<{ slug: string }> };
+    expect(all.filters.kinds).toHaveLength(1);
+    const kind = all.filters.kinds[0].value;
+    expect(all.filters.kinds[0].count).toBe(1);
+    const match = await (await get(`/jobs.json?kind=${encodeURIComponent(kind.toUpperCase())}`)).json() as { total: number };
+    expect(match.total).toBe(1);
+    const none = await get("/jobs.json?kind=not-a-kind");
+    expect(none.status).toBe(200);
+    expect(await none.json()).toMatchObject({ total: 0, jobs: [] });
+    expect((await get("/jobs.json")).headers.get("access-control-allow-origin")).toBe("*");
+    expect((await get(`/jobs/${slug()}`)).headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("lists the job in /jobs.json filtered by robot kind and state, and in the sitemap with its lastmod", async () => {
+    const all = await (await get("/jobs.json")).json() as { total: number; jobs: Array<Record<string, unknown>>; filters: { robots: unknown[]; states: unknown[] } };
+    expect(all.total).toBe(1);
+    expect(all.jobs[0]).toMatchObject({ url: `https://tryblueprint.io/jobs/${slug()}`, state: "Texas", stateCode: "TX", postedOn: "2026-12-08" });
+    expect(JSON.stringify(all)).not.toMatch(/ZEBRA|Quokka|owner@|harbor/i);
+    expect((await (await get("/jobs.json?robot=humanoid")).json() as { total: number }).total).toBe(1);
+    expect((await (await get("/jobs.json?robot=cleaning")).json() as { total: number }).total).toBe(0);
+    expect((await (await get("/jobs.json?state=TX")).json() as { total: number }).total).toBe(1);
+    expect((await (await get("/jobs.json?state=CA")).json() as { total: number }).total).toBe(0);
+    const sitemap = await (await get("/sitemap.xml")).text();
+    expect(sitemap).toContain(`<loc>https://tryblueprint.io/jobs/${slug()}</loc>\n    <lastmod>2026-12-08</lastmod>`);
+    expect(sitemap).toContain("<loc>https://tryblueprint.io/jobs</loc>");
+    expect(sitemap).toContain("<loc>https://tryblueprint.io/post</loc>");
+  });
+
+  it("adds the open jobs after the Find jobs page's own markup on /jobs, and leaves its title alone", async () => {
+    const html = await (await get("/jobs?robot=humanoid")).text();
+    expect(html).toContain("<title>Blueprint | Post a job for robots.</title>");
+    expect(html).toContain('id="open-jobs-static"');
+    expect(html).toContain(`href="/jobs/${slug()}"`);
+    expect(html.indexOf('id="open-jobs-static"')).toBeGreaterThan(html.indexOf('<div id="root"></div>'));
+    expect(html).toContain('<div id="root"></div>');
+  });
+
+  it("shows no page under an older statement, for an internal test job, or outside the United States", async () => {
+    putJob(postedJob({}, V7));
+    forgetSharedReads();
+    expect((await get(`/jobs/${slug()}`)).status).toBe(404);
+    expect(JSON.parse(await (await get("/jobs.json")).text()).total).toBe(0);
+    putJob(postedJob({ internal_test: true }));
+    forgetSharedReads();
+    expect((await get(`/jobs/${slug()}`)).status).toBe(404);
+    putJob({ ...postedJob(), request: { ...postedJob().request, capture_region: "non_us" } });
+    forgetSharedReads();
+    expect((await get(`/jobs/${slug()}`)).status).toBe(404);
+  });
+});
+
+describe("closed, withdrawn and unknown", () => {
+  beforeEach(async () => { await screened(); });
+
+  it("answers 410 with a friendly noindex page once the job is withdrawn, closed by the site or unlisted", async () => {
+    expect((await get(`/jobs/${slug()}`)).status).toBe(200);
+    for (const closing of [{ capture_withdrawal: { withdrawn_at_iso: AT } }, { website_run_closures: { run1: { closedAtIso: AT } } },
+      { operator_listing_hold: { held: true, atIso: AT } }]) {
+      putJob(postedJob(closing));
+      forgetSharedReads();
+      const response = await get(`/jobs/${slug()}`);
+      expect(response.status, JSON.stringify(closing)).toBe(410);
+      expect(response.headers.get("x-robots-tag")).toContain("noindex");
+      const html = await response.text();
+      expect(html).toContain("This job is no longer open");
+      expect(html).toContain('href="/jobs"');
+      expect(html).toContain('content="noindex, nofollow"');
+      expect(html).not.toContain("Stack sealed cartons");
+      expect(await (await get("/sitemap.xml")).text()).not.toContain(slug());
+      expect((await get(`/api/public/job-pages/${slug()}`)).status).toBe(410);
+    }
+  });
+
+  it("answers 404 for a reference that names no job, a malformed one, and leaves every other /jobs/<id> to the app", async () => {
+    expect((await get(`/jobs/j-${"0".repeat(32)}`)).status).toBe(404);
+    expect((await get("/jobs/j-short")).status).toBe(404);
+    const missing = await get(`/jobs/j-${"0".repeat(32)}`);
+    expect(await missing.text()).toContain("We could not find that job");
+    // The company's page address is not answered here: it falls through (no app is mounted in this test, so Express says 404 itself).
+    const other = await get(`/jobs/${ID}`);
+    expect(other.status).toBe(404);
+    expect(await other.text()).toContain("Cannot GET");
+  });
+});
+
+describe("one cached index", () => {
+  const inboundReads = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(call => call[0] === "inboundRequests").length;
+
+  it("shares one load among 20 concurrent cold requests, and none for the warm ones", async () => {
+    await screened();
+    // Count the index's one query (every job posted under the public-page statement); each build runs it once.
+    const original = sharedFakeFirestore.collection.bind(sharedFakeFirestore);
+    let queries = 0;
+    const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation(((name: string) => {
+      const collection = original(name) as any;
+      if (name === "inboundRequests") {
+        const where = collection.where.bind(collection);
+        collection.where = (field: string, ...rest: unknown[]) => { if (field === "request.description_authority.statement_version") queries += 1; return (where as any)(field, ...rest); };
+      }
+      return collection;
+    }) as never);
+    forgetSharedReads();
+    const paths = [`/jobs/${slug()}`, "/jobs.json", "/sitemap.xml", `/api/public/job-pages/${slug()}`, "/jobs"];
+    const responses = await Promise.all(Array.from({ length: 20 }, (_, at) => get(paths[at % paths.length])));
+    expect(responses.map(response => response.status)).toEqual(Array(20).fill(200));
+    expect(queries).toBe(1);
+    await Promise.all(Array.from({ length: 20 }, (_, at) => get(paths[at % paths.length])));
+    expect(queries).toBe(1);
+    spy.mockRestore();
+  });
+
+  it("is read again after its ten minutes, and the open-jobs query filters and pages newest first", async () => {
+    const first = await publicJobIndex(1_000);
+    expect(first.open).toEqual([]);
+    const spy = vi.spyOn(sharedFakeFirestore, "collection");
+    spy.mockClear();
+    await publicJobIndex(1_000 + 9 * 60_000);
+    expect(inboundReads(spy)).toBe(0);
+    await publicJobIndex(1_000 + 11 * 60_000);
+    expect(inboundReads(spy)).toBeGreaterThan(0);
+    spy.mockRestore();
+    const index = { open: Array.from({ length: 45 }, (_, at) => ({ slug: `j-${String(at).padStart(32, "0")}`, title: `Job ${at}`, jobKind: "x", robotKinds: at % 2 ? ["arm" as const] : [],
+      robotLabel: "x", stateCode: at % 3 ? "TX" : "CA", stateName: at % 3 ? "Texas" : "California", summary: "s", facts: [], postedOn: "2026-12-08", postedAtIso: AT })),
+      bySlug: new Map(), gone: new Set<string>(), builtAtIso: AT };
+    const page = queryPublicJobs(index, { page: 2 });
+    expect(page).toMatchObject({ total: 45, page: 2, pages: 3 });
+    expect(page.jobs).toHaveLength(20);
+    expect(queryPublicJobs(index, { robot: "arm", state: "TX" }).jobs.every(job => job.robotKinds.includes("arm") && job.stateCode === "TX")).toBe(true);
+    expect(queryPublicJobs(index, { page: 99 }).page).toBe(3);
+    expect(queryPublicJobs(index, { robot: "not-a-kind", state: "ZZ" }).total).toBe(45);
+  });
+});
+
+describe("limits", () => {
+  it("limits each route per address", async () => {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await mount(rateLimit({ windowMs: 60_000, limit: 3, standardHeaders: false, legacyHeaders: false, keyGenerator: () => "one-address" }));
+    const statuses: number[] = [];
+    for (let at = 0; at < 5; at += 1) statuses.push((await get("/jobs.json")).status);
+    expect(statuses.slice(0, 3)).toEqual([200, 200, 200]);
+    expect(statuses.slice(3)).toEqual([429, 429]);
+  });
+});
+
+describe("the posting wording", () => {
+  it("records the job only under the statement that says it is listed publicly", () => {
+    expect(createHash("sha256").update(V10).digest("hex")).toHaveLength(64);
+    expect(jobDoc().request.description_authority.statement_version).toBe(V10);
+  });
+});
