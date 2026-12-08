@@ -21,6 +21,7 @@ import { Router } from "express";
 import { csrfProtection } from "../middleware/csrf";
 import { logger } from "../logger";
 import { verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { errorForLog } from "../utils/contentionRetry";
 import { JobFactsRefused, parseCustomJobFactTap, parseJobFactRemoval, parseJobFactTap, removeJobFactAnswer, saveCustomJobFactTap, saveJobFactTap,
   saveRobotPreference } from "../utils/jobFacts";
 import { ROBOT_PREFERENCE_NOT_SAVED, parseRobotPreference } from "../../client/src/lib/robotPreference";
@@ -65,7 +66,7 @@ router.post("/:token", csrfProtection, async (req, res) => {
         error: "Recording consent was withdrawn. Your job can no longer be changed." });
       if (error.code === "job_missing") return res.status(404).json({ ok: false, code: "job_facts_job_missing", error: NOT_SAVED });
     }
-    logger.warn({ error, requestId: payload.requestId }, "Could not save a job fact");
+    logger.warn({ ...errorForLog(error), requestId: payload.requestId }, "Could not save a job fact");
     return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: NOT_SAVED });
   }
 });

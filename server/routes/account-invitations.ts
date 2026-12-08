@@ -1,7 +1,7 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import { AccountInvitationError, redeemAccountInvitation, requestAccountInvitationAgain, resolveAccountInvitation } from "../utils/accountInvitations";
+import { AccountInvitationError, invitationAccountExists, redeemAccountInvitation, requestAccountInvitationAgain, resolveAccountInvitation } from "../utils/accountInvitations";
 import { createRateLimitRedisStore } from "../utils/rate-limit-redis";
 
 const router = Router();
@@ -18,7 +18,8 @@ router.post("/inspect", async (req, res) => {
   try {
     const { email, name, organization, workspaceType, returnTo } =
       await resolveAccountInvitation(tokenSchema.parse(req.body?.invitation));
-    return res.json({ email, name, organization, workspaceType, returnTo });
+    // A used invitation: the page offers sign-in, not the create form (stress test, 2026-12-08).
+    return res.json({ email, name, organization, workspaceType, returnTo, accountExists: await invitationAccountExists(email) });
   }
   catch (error) { return handleError(error, res); }
 });
