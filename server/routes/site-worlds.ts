@@ -31,6 +31,7 @@ import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
   from "../../client/src/lib/pilotOffers";
 import { FINAL_TERMS_FAILED, FINAL_TERMS_INVALID } from "../../client/src/lib/finalTerms";
+import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
 import { VIDEO_ASK_FAILED } from "../../client/src/lib/videoAsk";
@@ -375,6 +376,32 @@ router.post("/jobs/:taskId/deployment-mark", csrfProtection, verifyFirebaseToken
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
 
+/**
+ * The site visit after the site and the company met (owner, 2026-12-08; `siteVisit.ts`). The same account checks as final
+ * terms (`finalTermsCompany`); the company can only act on its own introduction.
+ */
+const VISIT_ACTIONS = ["propose", "pick", "record", "cancel", "happened"] as const;
+router.post("/jobs/:taskId/site-visit/:action", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  const action = String(req.params.action);
+  if (!(VISIT_ACTIONS as readonly string[]).includes(action)) return res.status(404).json({ error: "Not found." });
+  const body = z.object({ proposal: z.unknown().optional(), start: z.string().max(40).optional(), agreed: z.unknown().optional(),
+    answer: z.enum(["yes", "no"]).optional() }).strict().safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ error: SITE_VISIT_INVALID });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const visit = await import("../utils/siteVisit");
+    const base = { requestId: actor.taskId, companyId: actor.companyId };
+    const result = action === "propose" ? await visit.proposeVisit({ ...base, proposal: body.data.proposal })
+      : action === "pick" ? await visit.pickSuggestedTime({ ...base, startIso: body.data.start ?? "" })
+      : action === "record" ? await visit.recordAgreedVisit({ ...base, side: "company", agreed: body.data.agreed })
+      : action === "cancel" ? await visit.cancelVisit({ ...base, side: "company" })
+      : await visit.answerVisitHappened({ ...base, side: "company", answer: body.data.answer ?? "yes" });
+    if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason, error: SITE_VISIT_REFUSALS[result.reason] ?? SITE_VISIT_FAILED });
+    return res.json({ ok: true });
+  } catch { return res.status(503).json({ error: SITE_VISIT_FAILED }); }
+});
+
 /** After an answer, one sentence saying what happens next. */
 function answerNextStep(state: CompanyResponseState): string {
   // Who acts next, roughly when, and how the company is told (C2-10, owner-approved 2026-11-30): the site's one reminder
@@ -410,6 +437,9 @@ async function companyJobPageForRequest(req: Request, res: Response): Promise<{ 
   // Final terms and the site's count of agreed deployments, once this company has met the site on the job.
   if (!viewer.staff) Object.assign(page, await import("../utils/finalTerms").then(({ companyFinalTermsFor }) =>
     companyFinalTermsFor(page.id, viewer.companyId)).catch(() => ({})));
+  // The site visit, on the same condition (`siteVisit.ts`): the site's rules show once it met the site, visit or none.
+  if (!viewer.staff) Object.assign(page, await import("../utils/siteVisit").then(({ companySiteVisitFor }) =>
+    companySiteVisitFor(page.id, viewer.companyId)).catch(() => ({})));
   return { page, viewer, access };
 }
 

@@ -4,6 +4,8 @@ import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { jobDatesOf } from "../utils/jobDates";
+import { visitRulesOf } from "../utils/siteVisit";
+import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
 import { DESCRIBED_JOB_AUTHORITY_VERSIONS, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
@@ -543,6 +545,40 @@ router.post("/:token/final-terms/mark", csrfProtection, async (req, res) => {
   } catch (error) {
     logger.error({ error, requestId: verified.requestId }, "Could not record a deployment mark");
     return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
+  }
+});
+
+/**
+ * The site's side of the site visit (owner, 2026-12-08; `siteVisit.ts`): pick one of the company's times, say none work and
+ * suggest others, record a time agreed outside Blueprint, cancel, or answer "Did the visit happen?". The signed owner link is
+ * required, exactly as for the marks after a meeting: no other gate.
+ */
+router.post("/:token/site-visit/:action", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
+  if (verified.scope !== "owner") return res.status(403).json({ code: "site_visit_owner_required", error: "Open the owner's job link to plan a visit." });
+  const action = String(req.params.action);
+  if (!["pick", "suggest", "record", "cancel", "happened"].includes(action)) return res.status(404).json({ error: "Not found." });
+  const body = z.object({ alias: z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/), start: z.string().max(40).optional(),
+    times: z.unknown().optional(), agreed: z.unknown().optional(), answer: z.enum(["yes", "no"]).optional() }).strict().safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ code: "site_visit_invalid", error: SITE_VISIT_INVALID });
+  try {
+    const visit = await import("../utils/siteVisit");
+    const companyId = await visit.companyIdForAlias(verified.requestId, body.data.alias.replace(/^Company /, ""));
+    if (!companyId) return res.status(409).json({ ok: false, code: "site_visit_refused", reason: "not_met", error: SITE_VISIT_REFUSALS.not_met });
+    const base = { requestId: verified.requestId, companyId };
+    const result = action === "pick" ? await visit.pickVisitTime({ ...base, startIso: body.data.start ?? "" })
+      : action === "suggest" ? await visit.suggestVisitTimes({ ...base, times: body.data.times })
+      : action === "record" ? await visit.recordAgreedVisit({ ...base, side: "site", agreed: body.data.agreed })
+      : action === "cancel" ? await visit.cancelVisit({ ...base, side: "site" })
+      : await visit.answerVisitHappened({ ...base, side: "site", answer: body.data.answer ?? "yes" });
+    if (result.ok) return res.json({ ok: true });
+    return res.status(result.reason === "invalid" ? 400 : 409).json({ ok: false, code: "site_visit_refused", reason: result.reason,
+      error: SITE_VISIT_REFUSALS[result.reason] ?? SITE_VISIT_FAILED });
+  } catch (error) {
+    logger.error({ error, requestId: verified.requestId }, "Could not record a site visit step");
+    return res.status(503).json({ ok: false, code: "site_visit_unavailable", error: SITE_VISIT_FAILED });
   }
 });
 
@@ -2178,6 +2214,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       robotKinds: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? robotPreferenceOf(request.answerSource) : null,
       // The job's dates (owner, 2026-12-08; `jobDates.ts`), for its Job settings; none when it has none.
       jobDates: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobDatesOf(request.answerSource) : null,
+      // The rules for visitors (owner, 2026-12-08; `siteVisit.ts`), for the owner's Job settings only.
+      visitRules: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? visitRulesOf(request.answerSource) : null,
       // What the video reading says the job is and handles: the quick questions choose themselves by its kind and name
       // its object ("How heavy is the cake batter?").
       jobReading: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobReadingOf(request.answerSource) : null,

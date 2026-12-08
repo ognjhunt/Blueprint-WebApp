@@ -9,6 +9,40 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-08: a site visit between meeting and final terms (owner)
+
+The owner: "ok build this version", on the site visit as proposed to them, and: "im sure a lot of visit times will be discussed and agreed to on
+a call/meeting (that happens OFF Blueprint) - if so, then isnt there some
+friction to 'accept/confirm' the visit time/place back on Blueprint?".
+
+- **Three ways, none required.** The company proposes up to three start times
+  (shown in the site's time zone), a length (1 hour, 2 hours, half a day),
+  people, what it will check (prefilled from its answer) and what it will
+  bring, and the site picks one or says none work and suggests up to three; or
+  either side records a time already agreed on a call. Nothing gates final
+  terms on a visit.
+- **"We already agreed a time" needs no confirmation press.** The time was
+  agreed between the two people off Blueprint, so one entry by one side is the
+  record: it is confirmed at once and nothing is asked of the other side. The
+  other side is emailed it with a "Wrong? Change it" link, which is the check.
+  A second press would be the friction the owner named.
+- **Only between sides that met** on the job (a meeting on record, not
+  cancelled, the job not withdrawn).
+- **Rules for visitors**: one card per job, edited by the site any time; shown
+  only to a company it met on the job, whether or not a visit is planned (visits
+  can be arranged off Blueprint); never public,
+  never in `/jobs.json`, never to the Pipeline. The site's address is only in
+  the calendar invite.
+- **Invite, reminder, question.** A calendar invite (`.ics`, request, stable
+  UID, sequence raised on a change, cancel on cancel) is attached to the
+  confirmation email; one reminder the day before; one "Did the visit
+  happen?" the day after with signed one-press answers, and the same buttons
+  on both pages. "Yes" records the existing outcome state `site_visit` and the
+  company's page then leads with "Send final terms". No new outcome states.
+  Blueprint keeps no calendar of anyone's availability and syncs none.
+- Code: `siteVisit.ts` (client lib and server), `siteVisitCalendar.ts`,
+  `siteVisitToken.ts`, `routes/site-visit.ts`.
+
 ## 2026-12-08: dates and a rough budget on the job (owner)
 
 The owner: "i dont want to charge at all yet ... money doesnt need to go through
