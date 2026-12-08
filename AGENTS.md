@@ -52,6 +52,16 @@ and on what evidence.
   it is posted and its words pass the screening (`describedJob.ts`,
   `teamJobAccess.ts`). Companies read whether the poster's email is verified
   ("Poster's email verified" / "Poster's email not verified yet").
+- **Public pages (owner, 2026-12-08).** A job posted under description statement
+  `2026-12-08.v10` (v7's line plus "We also list your job on Blueprint's public jobs
+  page, without your business's name, address or contact details.") has a public page
+  at `/jobs/j-<reference>`, server-rendered, in the sitemap and in `/jobs.json`
+  (`publicJobPages.ts`): the screened summary, kind of robot, state, a few fact
+  values and the posting day, plus "Apply to see the full job". Never the site's
+  name, a person's name, a street, a city, contact details, a link, the video or an
+  id, and only once the words read "shown" under the free-text screening. A job
+  under an older statement has no page. A closed or withdrawn job's page answers
+  410, noindex.
 - **Proof.** Only a browser that opened a link we emailed to the job's address,
   or typed the 6-digit code from such an email, may press what shares contact
   details or records an introduction: Accept, "Ask to meet", "Accept this

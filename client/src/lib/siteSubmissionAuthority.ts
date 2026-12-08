@@ -1,4 +1,4 @@
-import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "./siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "./siteStartConsent";
 
 /** Sharing a job description grants no recording, listing or fee authority. */
 export const DESCRIPTION_AUTHORITY_VERSION = "2026-10-06.v1";
@@ -34,11 +34,19 @@ export const DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION = "2026-11-29.v7";
  */
 export const DESCRIPTION_AUTHORITY_SAVED_V9_VERSION = "2026-11-30.v9";
 
+/**
+ * The described-job statement with its public-page sentence (owner, 2026-12-08): the line under "Post my job" for a site in
+ * the United States from now on (`SITE_START_CONSENT_DESCRIBED_V10`). It shares and commits exactly what v7 does, and also
+ * lists the job on the public jobs page with the site's identity removed. The only version under which a job gets a public
+ * page (`publicJobPageVersion`). v7 stays valid and is shared as before, with no public page.
+ */
+export const DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION = "2026-12-08.v10";
+
 /** Every version a stored or submitted description authority may name, and no other. */
 export const DESCRIPTION_AUTHORITY_VERSIONS = [
   DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION,
   DESCRIPTION_AUTHORITY_WITH_VIDEO_V4_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION,
-  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION,
+  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION,
 ] as const;
 export type DescriptionAuthorityVersion = (typeof DESCRIPTION_AUTHORITY_VERSIONS)[number];
 
@@ -52,6 +60,7 @@ export const DESCRIPTION_AUTHORITY_STATEMENTS: Readonly<Record<DescriptionAuthor
   [DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION]: SITE_START_CONSENT_WITH_VIDEO_V6,
   [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION]: SITE_START_CONSENT_DESCRIBED_V7,
   [DESCRIPTION_AUTHORITY_SAVED_V9_VERSION]: SITE_START_CONSENT_SAVED_V9,
+  [DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION]: SITE_START_CONSENT_DESCRIBED_V10,
 };
 
 export function isDescriptionAuthorityVersion(value: unknown): value is DescriptionAuthorityVersion {
@@ -63,7 +72,7 @@ export function isDescriptionAuthorityVersion(value: unknown): value is Descript
  * sent: v5 ("We share your job with robot deployment companies we've approved."). Such a job is listed with no video yet.
  */
 export const SHARING_DESCRIPTION_AUTHORITY_VERSIONS: readonly DescriptionAuthorityVersion[] = [DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION,
-  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION];
+  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION];
 
 export function isSharingDescriptionAuthorityVersion(value: unknown): boolean {
   return typeof value === "string" && (SHARING_DESCRIPTION_AUTHORITY_VERSIONS as readonly string[]).includes(value);
@@ -76,7 +85,15 @@ export function isSharingDescriptionAuthorityVersion(value: unknown): boolean {
  * of words that shares and commits the same adds its version here, so a page opened under v7 still posts, and is
  * recorded under v7.
  */
-export const DESCRIBED_JOB_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION] as const;
+export const DESCRIBED_JOB_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION] as const;
+
+/** The description authority that also lists the job on the public jobs page (owner, 2026-12-08): v10 alone. */
+export const PUBLIC_PAGE_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION] as const;
+
+/** Whether the statement a job was posted under says it is listed on the public jobs page. */
+export function publicPageStatementVersion(value: unknown): boolean {
+  return typeof value === "string" && (PUBLIC_PAGE_AUTHORITY_VERSIONS as readonly string[]).includes(value);
+}
 
 /** A description authority that lists a job with no video (`DESCRIBED_JOB_AUTHORITY_VERSIONS`). */
 export function isDescribedJobAuthorityVersion(value: unknown): boolean {

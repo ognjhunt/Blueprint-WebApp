@@ -106,7 +106,7 @@ export async function postDescribed(page: Page, site: { email: string; place: st
   // The page leaves for the job page at once, so the body may be gone: read only on a refusal.
   if (response.status() >= 300) expect(response.status(), await response.text().catch(() => "")).toBeLessThan(300);
   const body = response.request().postDataJSON();
-  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-11-29.v7" });
+  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-12-08.v10" });
   expect(body.consentAttestation ?? null).toBeNull();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const jobUrl = page.url().split("?")[0];

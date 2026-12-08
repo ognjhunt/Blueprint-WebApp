@@ -27,7 +27,7 @@ import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTR
   PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION,
   PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS, pilotOfferStatementLists, pilotOfferStatementNamesIcon } from "@/lib/pilotOffers";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
-import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const sourceText = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\s+/g, " ");
@@ -47,6 +47,7 @@ const CONSTANT_STATEMENTS = [
   // confirmed under them.
   { name: "task confirmation", version: "2026-11-29.v7", actual: TASK_CONFIRMATION_STATEMENTS["2026-11-29.v7"], text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
   { name: "task confirmation", version: "2026-11-30.v9", actual: TASK_CONFIRMATION_STATEMENTS["2026-11-30.v9"], text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
+  { name: "task confirmation", version: "2026-12-08.v10", actual: TASK_CONFIRMATION_STATEMENTS["2026-12-08.v10"], text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details." },
   { name: "description authority", version: "2026-10-06.v1", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-10-06.v1"], text: "I am authorized to share this job description with Blueprint on behalf of the site." },
   { name: "description authority", version: "2026-11-11.v2", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-11.v2"], text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site." },
   { name: "description authority", version: "2026-11-11.v3", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-11.v3"], text: "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
@@ -76,6 +77,11 @@ const CONSTANT_STATEMENTS = [
   // stays above for the jobs saved under it.
   { name: "start form, outside the United States, saves the job", version: "2026-11-30.v9", actual: SITE_START_CONSENT_SAVED_V9, text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
   { name: "description authority", version: "2026-11-30.v9", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-30.v9"], text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
+  // Public pages per job (owner, 2026-12-08): the v7 line with one sentence more, the line under "Post my job" from now on. It
+  // shares what v7 shares and also lists the job on the public jobs page with the site's identity removed; only a job posted
+  // under it gets a public page. v7 stays above for the jobs posted under it.
+  { name: "start form, described job, also lists the job on the public jobs page", version: "2026-12-08.v10", actual: SITE_START_CONSENT_DESCRIBED_V10, text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details." },
+  { name: "description authority", version: "2026-12-08.v10", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-12-08.v10"], text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details." },
   // A deployment company's answer (PACKAGE_E E5), recorded on every answer.
   { name: "company response", version: "company-response-2026-11-12", actual: COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION === "company-response-2026-11-12" ? COMPANY_RESPONSE_STATEMENT_2026_11_12 : "", text: "The site is told your answer. If you answer Interested or Tested it: can do and the site asks for an introduction, we give the site your company's name and your contact details, and give you theirs." },
   // Owner, 2026-11-23: a company applies, and the site sees its name and website with the answer and accepts.
@@ -261,7 +267,7 @@ describe("recorded statements keep their exact text under their version", () => 
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     // The closed sets themselves: a new version must be added here, and to the rows above, on purpose.
     expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8"]);
-    expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9"]);
+    expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9", "2026-12-08.v10"]);
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2", "deployment-offer-2026-12-01.3",
@@ -325,13 +331,13 @@ describe("recorded statements keep their exact text under their version", () => 
     // outside it the saved-job line v9 under "Save my job" (owner, 2026-11-30; v3 before), and records the same version.
     // The job page shows and records the add-video statement with a video.
     const start = sourceText("client/src/components/site/SiteCaptureStart.tsx");
-    expect(start).toMatch(/region === "non_us" \? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V7\b/);
-    expect(start).toMatch(/region === "us" \? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION\s*: DESCRIPTION_AUTHORITY_SAVED_V9_VERSION\b/);
+    expect(start).toMatch(/region === "non_us" \? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V10\b/);
+    expect(start).toMatch(/region === "us" \? DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION\s*: DESCRIPTION_AUTHORITY_SAVED_V9_VERSION\b/);
     expect(start).toMatch(/const submitLabel = region === "non_us" \? "Save my job" : "Post my job";/);
     // The page's v7 agreement for an older no-video job: the sentence beside the button, and its version sent.
     const described = sourceText("client/src/components/site/DescribedJob.tsx");
-    expect(described).toMatch(/\{SITE_START_CONSENT_DESCRIBED_V7\}/);
-    expect(described).toMatch(/statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION/);
+    expect(described).toMatch(/\{SITE_START_CONSENT_DESCRIBED_V10\}/);
+    expect(described).toMatch(/statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION/);
     // The older job's agreement on its page ("Agree and send my job") shows the same statement as "Add a video", from the
     // same switch (owner, 2026-11-30: v6, or v8 once on), and records the version of that same sentence.
     const answer = sourceText("client/src/components/site/SiteAnswer.tsx");
@@ -382,14 +388,15 @@ describe("recorded statements keep their exact text under their version", () => 
   it("covers every task confirmation version the intake accepts", () => {
     for (const version of TASK_CONFIRMATION_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.name === "task confirmation" && row.version === version), version).toBe(true);
-    expect([...TASK_CONFIRMATION_VERSIONS]).toEqual(["2026-11-07.v1", "2026-11-21.v2", "2026-11-29.v7", "2026-11-30.v9"]);
+    expect([...TASK_CONFIRMATION_VERSIONS]).toEqual(["2026-11-07.v1", "2026-11-21.v2", "2026-11-29.v7", "2026-11-30.v9", "2026-12-08.v10"]);
     // From 2026-12-01 (owner): the press under the start form's one line confirms. Each such version is that line's own,
     // with its own words: what is recorded is the line the site read where it pressed.
-    expect([...TASK_CONFIRMATION_LINE_VERSIONS]).toEqual(["2026-11-29.v7", "2026-11-30.v9"]);
+    expect([...TASK_CONFIRMATION_LINE_VERSIONS]).toEqual(["2026-11-29.v7", "2026-11-30.v9", "2026-12-08.v10"]);
     for (const version of TASK_CONFIRMATION_LINE_VERSIONS)
       expect(TASK_CONFIRMATION_STATEMENTS[version], version).toBe(DESCRIPTION_AUTHORITY_STATEMENTS[version]);
     expect(TASK_CONFIRMATION_STATEMENTS["2026-11-29.v7"]).toBe(SITE_START_CONSENT_DESCRIBED_V7);
     expect(TASK_CONFIRMATION_STATEMENTS["2026-11-30.v9"]).toBe(SITE_START_CONSENT_SAVED_V9);
+    expect(TASK_CONFIRMATION_STATEMENTS["2026-12-08.v10"]).toBe(SITE_START_CONSENT_DESCRIBED_V10);
     // The start form shows no confirmation line of its own and sends the version of the line under its button, the same
     // as its description authority; the intake records a line's version only beside that same line.
     const start = sourceText("client/src/components/site/SiteCaptureStart.tsx");

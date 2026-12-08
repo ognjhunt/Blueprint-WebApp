@@ -10,6 +10,7 @@ import viteConfig from "../vite.config";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { ROUTE_PATTERNS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
 import { logger } from "./logger";
+import { setShellProvider } from "./utils/publicShell";
 
 export async function setupVite(app: Express, server: Server) {
   const vite = await createViteServer({
@@ -30,6 +31,11 @@ export async function setupVite(app: Express, server: Server) {
   });
 
   app.use(vite.middlewares);
+  // The pages the server renders itself (`routes/public-job-pages.ts`) start from the same document the app boots in.
+  setShellProvider(async (pathname, url) => {
+    const template = await fs.promises.readFile(path.resolve(__dirname, "..", "client", "index.html"), "utf-8");
+    return stampCanvasSurface(await vite.transformIndexHtml(url, template), pathname);
+  });
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
 
@@ -151,6 +157,13 @@ export function serveStatic(
       },
     }),
   );
+
+  setShellProvider(async (pathname) => {
+    const cleaned = pathname.replace(/\/+$/, "") || "/";
+    const candidate = path.resolve(distPath, cleaned === "/" ? "index.html" : path.join(cleaned.slice(1), "index.html"));
+    const within = !path.relative(distPath, candidate).startsWith("..");
+    return (within ? readCachedHtml(candidate) : null) ?? stampCanvasSurface(shellHtml, pathname);
+  });
 
   const routePatterns = options.routePatterns !== undefined ? options.routePatterns : loadRoutePatterns(distPath);
   // Case-insensitive so a path the router might still render is never

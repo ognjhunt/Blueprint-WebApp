@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AddVideoCard, DescribedAgreement, DescribedJobStatus, HELD_AT_LABEL, PostedState, QuickTaps,
   StartProgress, TAPS_MAX, sanitizeDescribedView } from "@/components/site/DescribedJob";
-import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10 } from "@/lib/siteStartConsent";
 import { BUSINESS_JOB_FACT_KEYS } from "@/lib/jobFacts";
 import { postingTapKeys } from "@/lib/adaptiveTaps";
 import { JobFacts } from "@/components/site/JobFacts";
@@ -326,10 +326,10 @@ describe("a described job's own pieces", () => {
     }));
     const onChanged = vi.fn();
     render(<DescribedAgreement token="tok" onChanged={onChanged} />);
-    expect(screen.getByText(SITE_START_CONSENT_DESCRIBED_V7)).toBeVisible();
+    expect(screen.getByText(SITE_START_CONSENT_DESCRIBED_V10)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Post my job" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(posts).toEqual([{ url: "/api/site-task-brief/tok/description-consent", body: { statementVersion: "2026-11-29.v7" } }]);
+    expect(posts).toEqual([{ url: "/api/site-task-brief/tok/description-consent", body: { statementVersion: "2026-12-08.v10" } }]);
   });
 
   // Finding B-08 (owner, 2026-11-29): a 409 means the job cannot be posted this way now (posted already, from another tab,
@@ -343,7 +343,7 @@ describe("a described job's own pieces", () => {
     fireEvent.click(screen.getByRole("button", { name: "Post my job" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText(SITE_START_CONSENT_DESCRIBED_V7)).toBeVisible();
+    expect(screen.getByText(SITE_START_CONSENT_DESCRIBED_V10)).toBeVisible();
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
     fireEvent.click(screen.getByRole("button", { name: "Post my job" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Your job could not be posted just now. Try again.");
@@ -359,7 +359,7 @@ describe("a described job's own pieces", () => {
     expect(agreement).toHaveTextContent("Posted as a job card");
     expect(agreement).toHaveTextContent("Approved companies see your description, the kind of job and the country. Nothing else.");
     expect(agreement).not.toHaveTextContent("Not posted yet");
-    expect(within(agreement).getByText(SITE_START_CONSENT_DESCRIBED_V7)).toBeVisible();
+    expect(within(agreement).getByText(SITE_START_CONSENT_DESCRIBED_V10)).toBeVisible();
     expect(within(agreement).getByRole("button", { name: "Post my job" })).toBeVisible();
     // `card` is read only beside the agreement.
     expect(sanitizeDescribedView({ posted: true, listed: true, card: true, askers: 0 })).not.toHaveProperty("card");

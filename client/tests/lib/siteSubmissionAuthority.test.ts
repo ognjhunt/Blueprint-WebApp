@@ -14,8 +14,9 @@ import {
   DESCRIPTION_AUTHORITY_VERSIONS,
   DESCRIPTION_AUTHORITY_WITH_VIDEO_VERSION,
   isDescriptionAuthorityVersion,
+  publicPageStatementVersion,
 } from "@/lib/siteSubmissionAuthority";
-import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
 /**
  * A stored description authority names the exact sentence the site saw where it pressed. The start form's one line
@@ -36,6 +37,7 @@ describe("description authority statement", () => {
       "2026-11-23.v6": SITE_START_CONSENT_WITH_VIDEO_V6,
       "2026-11-29.v7": SITE_START_CONSENT_DESCRIBED_V7,
       "2026-11-30.v9": SITE_START_CONSENT_SAVED_V9,
+      "2026-12-08.v10": SITE_START_CONSENT_DESCRIBED_V10,
     });
     // The place a company sees (2026-11-23): with a video, the start form records v6, the same sentence as recording v6.
     expect(DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION).toBe("2026-11-23.v6");
@@ -63,11 +65,24 @@ describe("description authority statement", () => {
     }
   });
 
-  it("accepts exactly the eight versions", () => {
-    expect(DESCRIPTION_AUTHORITY_VERSIONS).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9"]);
+  it("accepts exactly the nine versions", () => {
+    expect(DESCRIPTION_AUTHORITY_VERSIONS).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9", "2026-12-08.v10"]);
     for (const version of DESCRIPTION_AUTHORITY_VERSIONS) expect(isDescriptionAuthorityVersion(version)).toBe(true);
     for (const other of ["2026-10-06.v2", "2026-11-11.v4", "2026-11-12.v3", "2026-11-02.v2", " 2026-10-06.v1", "", null, undefined, 1]) {
       expect(isDescriptionAuthorityVersion(other)).toBe(false);
     }
+  });
+
+  // Public pages per job (owner, 2026-12-08): v10 is v7's line plus one sentence. It shares and commits what v7 does and is
+  // the only statement under which a job gets a public page; v7 keeps its jobs, shared as before, with no page.
+  it("pins v10, v7 plus the public-page sentence, as the only statement that gives a job a public page", () => {
+    expect(SITE_START_CONSENT_DESCRIBED_V10).toBe(`${SITE_START_CONSENT_DESCRIBED_V7} We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.`);
+    for (const version of ["2026-11-29.v7", "2026-12-08.v10"]) {
+      expect(isDescribedJobAuthorityVersion(version), version).toBe(true);
+      expect(isSharingDescriptionAuthorityVersion(version), version).toBe(true);
+    }
+    expect(publicPageStatementVersion("2026-12-08.v10")).toBe(true);
+    for (const other of [...DESCRIPTION_AUTHORITY_VERSIONS.filter(version => version !== "2026-12-08.v10"), "", null, undefined, 10])
+      expect(publicPageStatementVersion(other), String(other)).toBe(false);
   });
 });

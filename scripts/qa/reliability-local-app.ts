@@ -3,7 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 const project = process.env.GOOGLE_CLOUD_PROJECT;
 if (!/^demo-blueprint-reliability(?:-a|-b)?$/.test(project ?? '') || !/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? '')
     || !/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? '')) throw new Error('Disposable demo project and local emulators are required');
@@ -59,7 +59,12 @@ const server = http.createServer(app);
 // server, to time pages as a site loads them (a few bundles, not some 170 source modules). Unset, Vite serves the source.
 const builtClient = process.env.QA_CLIENT_DIST ? path.resolve(process.env.QA_CLIENT_DIST) : null;
 const vite = builtClient ? null : await createVite({ configFile: false, root: path.resolve('client'), envDir: path.join(output, 'no-env'), cacheDir: path.join(output, `vite-cache-${port}`), plugins: [react()], resolve: { alias: { '@': path.resolve('client/src') } }, server: { middlewareMode: true, hmr: { server }, watch: null, fs: { allow: [path.resolve('.'), path.resolve('node_modules')] } }, appType: 'spa' });
-if (vite) app.use(vite.middlewares);
+if (vite) {
+  // The pages the server renders itself (`server/routes/public-job-pages.ts`) start from the document Vite serves.
+  const { setShellProvider } = await import('../../server/utils/publicShell');
+  setShellProvider(async (_pathname, url) => vite.transformIndexHtml(url, await readFile(path.resolve('client/index.html'), 'utf8')));
+  app.use(vite.middlewares);
+}
 else (await import('../../server/vite')).serveStatic(app, builtClient!);
 server.listen(port, '127.0.0.1', () => console.log(`Disposable reliability UI listening on http://127.0.0.1:${port}${builtClient ? ' (built client)' : ''}`));
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { server.closeAllConnections(); await vite?.close(); server.close(() => process.exit(0)); });

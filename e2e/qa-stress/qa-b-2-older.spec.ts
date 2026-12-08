@@ -10,7 +10,7 @@ import { test, expect } from "@playwright/test";
 import { ORIGIN, jobRecord, csrf, outbox, autoSend, firestoreDoc } from "../helpers/journey";
 import { approvedCompany, companyView, dumpOutbox, emailedLink, laneIp, note, openOwnerLinkApi, postDescribed, shot, siteBrowser,
   siteEmail, siteStatus, tokenOfUrl, waitAccess, V3, V5, V7, type LaneCompany } from "./qa-b-helpers";
-import { SITE_START_CONSENT_DESCRIBED_V7 } from "../../client/src/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10 } from "../../client/src/lib/siteStartConsent";
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
 let companies: LaneCompany[] = [];
@@ -45,7 +45,7 @@ test("a v5 job: listed as its card at once, then in full after the one press, se
   await page.goto(link);
   const agreement = page.getByTestId("described-agreement");
   await expect(agreement).toBeVisible({ timeout: 30_000 });
-  await expect(agreement).toContainText(SITE_START_CONSENT_DESCRIBED_V7);
+  await expect(agreement).toContainText(SITE_START_CONSENT_DESCRIBED_V10);
   await shot(page, "2-older-v5-agreement");
   const pressed = page.waitForResponse(response => response.url().endsWith("/description-consent"));
   await agreement.getByRole("button", { name: "Post my job", exact: true }).click();

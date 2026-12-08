@@ -29,7 +29,7 @@ test("the agreement step: shown before any upload, declining leaves a listed des
   const before = await firestoreDoc(request, `inboundRequests/${requestId}`);
   const requestBefore = before!.request as Record<string, any>;
   expect(requestBefore.consent_attestation ?? null).toBeNull();
-  expect(requestBefore.description_authority).toMatchObject({ granted: true, statement_version: "2026-11-29.v7" });
+  expect(requestBefore.description_authority).toMatchObject({ granted: true, statement_version: "2026-12-08.v10" });
 
   // The described page, from the emailed link: "Add a video" opens the filming step on the agreement.
   await page.goto(`/capture-upload/${ownerToken}`);
