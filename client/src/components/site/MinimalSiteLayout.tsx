@@ -16,7 +16,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
       <a className="ms-skip" href="#main-content">Skip to content</a>
       <LegalUpdateBanner />
       <header className="bare-site-head">
-        <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" />Blueprint</a>
+        <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" /><img className="ms-wordmark" src="/brand/wordmark.svg" alt="" /></a>
         <nav className="bare-site-nav" aria-label="Main navigation">
           <a className="bare-site-head-link" href={howItWorks.href}>{howItWorks.label}</a>
           <a className="bare-site-head-link" href={findJobs.href} aria-current={signedIn && browseCurrent ? "page" : undefined}>{findJobs.label}</a>

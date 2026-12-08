@@ -1253,7 +1253,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // carries the theme only -- no header or footer -- so the bare shell is intact.
     <div className="minimal-site">
       <header className="ms-container ms-capture-header" style={{ maxWidth: "680px" }}>
-        <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" />Blueprint</a>
+        <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" /><img className="ms-wordmark" src="/brand/wordmark.svg" alt="" /></a>
         <a className="ms-back" href="/">Back to Blueprint</a>
       </header>
       {/* The page's main landmark (the bare shell has none of its own): the header above stays outside it. */}

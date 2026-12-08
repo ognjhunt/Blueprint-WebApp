@@ -21,7 +21,8 @@
 .minimal-site :focus-visible { outline: 2px solid var(--ms-green); outline-offset: 5px; }
 .ms-container { width: min(100% - 116px, 1420px); margin-inline: auto; }
 .ms-header { position: relative; z-index: 10; height: 87px; display: flex; align-items: center; justify-content: space-between; }
-.ms-brand { display: inline-flex; align-items: center; gap: 18px; font-size: 30px; font-weight: 500; letter-spacing: -1.6px; }
+.ms-brand { display: inline-flex; align-items: center; gap: 18px; }
+.ms-wordmark { display: block; height: 20px; width: auto; aspect-ratio: 425.4 / 50.09; flex-shrink: 0; }
 .ms-brand-mark { display: block; flex-shrink: 0; width: 35px; height: 35px; background: url("/brand/mark.svg") center / contain no-repeat; }
 .ms-desktop-nav { display: flex; align-items: center; gap: 36px; font-size: 14px; }
 .ms-desktop-nav > a:not(.ms-button), .ms-footer a, .ms-back { transition: color 160ms ease; }
@@ -132,8 +133,9 @@
 .ms-footer { border-top: 1px solid #dcdfd4; padding-block: 19px; display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 11px; line-height: 1.5; color: var(--ms-muted); }
 .ms-footer nav { display: flex; align-items: center; gap: 25px; }
 .ms-footer-brand { max-width: 440px; display: grid; gap: 12px; }
-.ms-footer .ms-brand { font-size: 22px; gap: 12px; color: var(--ms-ink); }
+.ms-footer .ms-brand { gap: 12px; }
 .ms-footer .ms-brand-mark { width: 25px; height: 25px; }
+.ms-footer .ms-wordmark { height: 14px; }
 .ms-footer-description { font-size: 14px; line-height: 1.6; }
 .ms-footer a { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; }
 .ms-footer .ms-footer-link { background: none; border: 0; padding: 0; min-height: 32px; font: inherit; color: inherit; cursor: pointer; }
@@ -273,8 +275,9 @@
 @media (max-width: 700px) {
   .ms-container { width: calc(100% - 40px); }
   .ms-header { height: 81px; }
-  .ms-brand { font-size: 26px; gap: 13px; }
+  .ms-brand { gap: 13px; }
   .ms-brand-mark { width: 28px; height: 28px; }
+  .ms-wordmark { height: 16px; }
   .ms-desktop-nav { display: none; }
   .ms-menu-toggle { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
   .ms-mobile-nav { position: absolute; top: 72px; left: -20px; right: -20px; padding: 22px 20px 26px; background: var(--ms-paper); border-bottom: 1px solid var(--ms-rule); display: flex; flex-direction: column; gap: 8px; }

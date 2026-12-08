@@ -77,7 +77,9 @@ describe("the branded email layout", () => {
   it("keeps sender identity and message readable independently of the logo", () => {
     const message = brandedEmail({ subject: "We received your walkthrough", text: "Your walkthrough arrived safely." });
     const withoutImages = message.html.replace(/<img\b[^>]*>/g, "");
-    expect(withoutImages).toMatch(/class="email-wordmark"[^>]*>Blueprint<\/td>/);
+    // The wordmark is a PNG (Gmail shows no SVG) drawn at 2x; blocked images fall back to its alt text, and the text part names Blueprint.
+    expect(message.html).toMatch(/class="email-wordmark"[^>]*><img src="https:\/\/tryblueprint\.io\/brand\/email-wordmark\.png" alt="Blueprint" width="184" height="35"/);
+    expect(message.text).toContain("Blueprint Robotics, Inc.");
     expect(withoutImages).toContain("Your walkthrough arrived safely.");
     expect(withoutImages).toContain("6801 Burnet Rd, Austin, TX 78757");
     expect(message.html).toContain('src="https://tryblueprint.io/brand/email-mark.png" alt="" width="35" height="35"');
