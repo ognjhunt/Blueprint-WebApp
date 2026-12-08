@@ -28,6 +28,14 @@ const HELD_SENTENCE = "Maria will show you the line. Pick up the sealed carton f
   + "at our plant at 12 N 5th St. Questions: call 1-800-FLOWERS or see harborfresh.farm.";
 const REPLY = "Joe at harbor fresh foods counts about 12 a minute; call 1-800-FLOWERS.";
 const SECRETS = ["Maria", "Joe", "12 N 5th", "5th St", "1-800-FLOWERS", "FLOWERS", "harborfresh.farm", "harbor fresh"];
+/**
+ * A signed token in a link (`<base64url payload>.<HMAC-SHA256 base64url>`, as `request-review-auth.ts` and the other
+ * token modules sign them) is random letters: about one job link in 800 holds "joe" in some case by chance (main CI,
+ * 2026-12-08, `emails: Joe` with no reply text in any email). A token is taken out before the search; the words around it,
+ * web addresses included, are searched as before, and a name inside a token's base64 could not be read there anyway.
+ */
+const SIGNED_TOKEN = /[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g;
+const withoutSignedTokens = (text: string) => text.replace(SIGNED_TOKEN, "<token>");
 
 test("nothing a company sees before Accept names the site, a person, an address, a phone or a web address", async ({ page, request, browser }) => {
   test.setTimeout(420_000);
@@ -112,7 +120,7 @@ test("nothing a company sees before Accept names the site, a person, an address,
   const secrets = [...SECRETS, site.email, site.address, "Quillfeather"];
   const leaks: string[] = [];
   for (const [where, text] of Object.entries(surfaces)) for (const secret of secrets)
-    if (text.toLowerCase().includes(secret.toLowerCase())) leaks.push(`${where}: ${secret}`);
+    if (withoutSignedTokens(text).toLowerCase().includes(secret.toLowerCase())) leaks.push(`${where}: ${secret}`);
   // What the site reads of its own words leaks nothing either.
   for (const secret of SECRETS) if (`${siteReads}\n${companyReply}`.toLowerCase().includes(secret.toLowerCase())) leaks.push(`site's view: ${secret}`);
   await anon.close();
