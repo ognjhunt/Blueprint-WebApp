@@ -29,6 +29,7 @@ import {
   Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
+import { singleFlightSaves } from "@/lib/singleFlightSaves";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import {
   JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_WHY, KG_PER_LB, NOT_SURE_LABEL, isJobFactCode, jobFactQuestion, sanitizeJobFacts,
@@ -166,6 +167,8 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const [read, setRead] = useState<ReadonlySet<string>>(() => new Set(readFactsOf(latest.current)));
   const [saving, setSaving] = useState<string | null>(null);
+  const line = useRef(singleFlightSaves());
+  const queued = useRef(new Set<string>());
   // "Next" on the business screen: it moves on whether or not every row is answered.
   const [businessDone, setBusinessDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -251,10 +254,21 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   const count = tapsStep(place, total);
 
   async function choose(code: string, forKey: TapSlot | undefined = current as TapSlot | undefined) {
-    // One save at a time per question; the business screen's rows save on their own, so a second row can be tapped meanwhile.
-    if (!forKey || (saving && (current !== "business" || saving.startsWith(`${forKey}|`)))) return;
-    const key = forKey;
-    setSaving(`${key}|${code}`); setError(null);
+    if (!forKey) return;
+    // The same answer already being saved, with none behind it: nothing to do.
+    if (saving === `${forKey}|${code}` && !queued.current.has(forKey)) return;
+    // One save per job at a time, the latest answer winning: a newer tap on a question replaces its waiting save, and the
+    // business screen's rows no longer queue against each other on the job (`singleFlightSaves`).
+    queued.current.add(forKey);
+    setSaving(`${forKey}|${code}`); setError(null);
+    await line.current.push(forKey, async () => {
+      queued.current.delete(forKey);
+      await saveTap(forKey, code);
+      if (queued.current.size === 0) setSaving(null);
+    });
+  }
+  async function saveTap(key: TapSlot, code: string) {
+    setSaving(`${key}|${code}`);
     try {
       // The same body the job page sends (`tapSaveBody`), with the version of the brief for one of its own questions.
       const response = await fetch(`/api/job-facts/${encodeURIComponent(token)}`, {
@@ -272,7 +286,6 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
       if (next) take(next, { tapped: { key, code } });
       else setAnswers(was => ({ ...was, [key]: code }));
     } catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : TAPS_SAVE_FAILED); }
-    finally { setSaving(null); }
   }
   function submitNumber(event: FormEvent<HTMLFormElement>, key: JobFactKey) {
     event.preventDefault();
