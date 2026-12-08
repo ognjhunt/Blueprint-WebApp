@@ -76,7 +76,7 @@ const PAPER = "#f6f5ef";
 const CARD = "#fcfcf8";
 const RULE = "#dcdfd4";
 const FONT = "'DM Sans','Helvetica Neue',Helvetica,Arial,sans-serif";
-// PNG export of client/public/brand/mark.svg. Mail clients that block images
+// PNG export of client/public/brand/mark.svg (Benchmark, on the card colour so it reads in dark mode too; 140px for the 35px slot). Mail clients that block images
 // still show the adjacent live-text wordmark and the complete message.
 const LOGO_URL = `${COMPANY.website}/brand/email-mark.png`;
 
