@@ -141,7 +141,7 @@ describe("the job brief's lessons", () => {
     table("jobBriefLessons").set("pick_and_place", { schemaVersion: "job_brief_lessons.v1", kind: "pick_and_place", updatedAtIso: at,
       questions: [{ topic: "how_often_moved", question: "How often is the item moved?", count: 2, firstSeenAtIso: at, lastSeenAtIso: at },
         // Refused again on the way out, as any stored value is untrusted.
-        { topic: "budget", question: "What is the budget for the job?", count: 7, firstSeenAtIso: at, lastSeenAtIso: at }],
+        { topic: "price_for_job", question: "What is the price for the job?", count: 7, firstSeenAtIso: at, lastSeenAtIso: at }],
       reasons: [{ reason: "people_nearby", count: 1, firstSeenAtIso: at, lastSeenAtIso: at }] });
     expect((await fetch(`${baseUrl}/brief-lessons`)).status).toBe(401);
     expect((await fetch(`${baseUrl}/brief-lessons`, { headers: { Authorization: "Bearer user" } })).status).toBe(403);

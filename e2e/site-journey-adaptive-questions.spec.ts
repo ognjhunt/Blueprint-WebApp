@@ -3,7 +3,7 @@
  * 2026-11-30). Right after "Post my job": at most three taps, only the facts deployment-offer matching reads that are
  * still unknown, in the order weight, rate, hours, size; what the description already states is read by the job's brief
  * in its one call, checked by plain code and shown as "We read" with "Change", never asked. After them ONE screen with the
- * four business questions still unanswered (owner, 2026-12-07: when, approved, the site's part in the decision, people on
+ * five business questions still unanswered (owner, 2026-12-07: when, approved, the site's part in the decision, people on
  * a job; each tap saved at once, one "Next", one step in the count), then up to two of the brief's own questions when the
  * brief is ready: at once, or appended when it lands while the site is in the step. Nothing waits for the brief. Its
  * follow-ups and any business row left unanswered are on the job page, optional, whether or not a company has applied.
@@ -29,7 +29,8 @@ const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1280, height: 900 };
 const WHEN = "When would you want this?";
 const DECISION = ["Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?"];
-/** The one screen of the four business questions in the taps (owner, 2026-12-07). */
+const BUDGET = "Rough budget to get started";
+/** The one screen of the five business questions in the taps (owner, 2026-12-07). */
 const BUSINESS_SCREEN = "A few more questions";
 /** The questions offer matching reads, as the taps may ask them. */
 const FIT_QUESTIONS = ["How heavy is the heaviest loaded item?", "How heavy is the heaviest thing the robot handles?",
@@ -92,14 +93,14 @@ async function walk(page: Page, job: string) {
     }
     await page.setViewportSize(PHONE);
     if (question === BUSINESS_SCREEN) {
-      // Four rows, each a labelled group in order; two are answered (each saved at once), then "Next" leaves the other two.
+      // Five rows, each a labelled group in order; two are answered (each saved at once), then "Next" leaves the other three.
       const rows = page.locator(".dj-taps-business-row");
-      await expect(rows).toHaveCount(4);
+      await expect(rows).toHaveCount(5);
       await page.getByRole("group", { name: WHEN }).getByRole("button", { name: "This year", exact: true }).click();
       await expect(page.getByRole("group", { name: WHEN }).getByRole("button", { name: "This year", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("group", { name: DECISION[2] }).getByRole("button", { name: "2 to 3", exact: true }).click();
       await expect(page.getByRole("group", { name: DECISION[2] }).getByRole("button", { name: "2 to 3", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await expect(rows).toHaveCount(4);
+      await expect(rows).toHaveCount(5);
       await page.getByRole("button", { name: "Next", exact: true }).click();
       await expect(heading(page)).not.toHaveText(question, { timeout: 15_000 });
       continue;
@@ -165,8 +166,8 @@ test("at most three fit taps, then the business screen, then the brief's own; wh
   // The tables job's brief may land before or during its walk, so its own questions may or may not follow its two fact taps.
   expect(questions("tables").slice(0, 2)).toEqual(["How many times an hour is the job done?", "How many hours a day does this job run?"]);
 
-  // The job page: "We read" with Change, then what the taps left, one at a time, optional: the two business rows the site did
-  // not answer (approved, its part in the decision), then the follow-up of the brief's question the taps asked (since
+  // The job page: "We read" with Change, then what the taps left, one at a time, optional: the three business rows the site did
+  // not answer (approved, its part in the decision, the rough budget), then the follow-up of the brief's question the taps asked (since
   // "Yes, labels out" was tapped there). Nothing is asked twice: when and people on a job were answered in the taps.
   const page = jobs.pallet.page;
   await page.getByRole("button", { name: "See my job", exact: true }).click();
@@ -181,6 +182,8 @@ test("at most three fit taps, then the business screen, then the brief's own; wh
   await facts.getByRole("button", { name: "Yes, approved", exact: true }).click();
   await expect(facts.getByText(DECISION[1])).toBeVisible({ timeout: 15_000 });
   await facts.getByRole("button", { name: "I decide", exact: true }).click();
+  await expect(facts.getByText(BUDGET)).toBeVisible({ timeout: 15_000 });
+  await facts.getByRole("button", { name: "Not sure yet", exact: true }).click();
   await expect(facts.getByText("How many sides carry a label?")).toBeVisible({ timeout: 15_000 });
   await facts.getByRole("button", { name: "Two sides", exact: true }).click();
   await expect(facts.getByText(/Thanks\. Your answers help companies decide\./)).toBeVisible({ timeout: 15_000 });

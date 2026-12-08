@@ -278,7 +278,7 @@ describe("screening a lesson", () => {
     const at = "2026-11-25T12:00:00.000Z";
     const store = sanitizeJobBriefLessonStore({ schemaVersion: "job_brief_lessons.v1", kind: "pick_and_place", updatedAtIso: at,
       questions: [{ ...HOW_OFTEN, count: 2, firstSeenAtIso: at, lastSeenAtIso: at },
-        { topic: "budget", question: "What is the budget for the job?", count: 9, firstSeenAtIso: at, lastSeenAtIso: at },
+        { topic: "price_for_job", question: "What is the price for the job?", count: 9, firstSeenAtIso: at, lastSeenAtIso: at },
         { topic: "rate", question: "How fast is it?", count: 0, firstSeenAtIso: at, lastSeenAtIso: at }],
       reasons: [{ reason: "timing", count: 1, firstSeenAtIso: at, lastSeenAtIso: at },
         { reason: "price", count: 5, firstSeenAtIso: at, lastSeenAtIso: at }] }, "pick_and_place");

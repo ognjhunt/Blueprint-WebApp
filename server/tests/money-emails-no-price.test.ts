@@ -26,6 +26,7 @@ const { brandedEmail } = await import("../utils/emailLayout");
 const { buildSiteActionNotification } = await import("../utils/siteActionNeeded");
 const { appendCommercialEmailFooter } = await import("../utils/email-suppression");
 const { COMPANY_RESPONSE_LABELS } = await import("../../client/src/lib/companyResponses");
+const { JOB_FACT_CHOICES, SITE_BUDGET_LABEL } = await import("../../client/src/lib/jobFacts");
 
 type Email = { label: string; to: "site" | "company"; subject: string; body: string };
 
@@ -98,6 +99,17 @@ describe("no price in any email to a site or a deployment company", () => {
 
   it.each(everyEmail().map(email => [email.label, email] as const))("%s states no price", (_label, email) => {
     expect(priceFindings(`${email.subject}\n${email.body}`)).toEqual([]);
+  });
+
+  it("carries no budget: the site's rough budget (owner, 2026-12-08) is read on the job's page and its card, never in an email", () => {
+    const bands = JOB_FACT_CHOICES.budget.map(choice => choice.label);
+    expect(bands).toContain("Under $10,000");
+    for (const email of emails) {
+      const text = `${email.subject}\n${email.body}`;
+      for (const band of bands) expect(text, `${email.label}: ${band}`).not.toContain(band);
+      expect(text, email.label).not.toContain(SITE_BUDGET_LABEL);
+      expect(text, email.label).not.toMatch(/\bbudget\b/i);
+    }
   });
 
   it("does not read a link's opaque token as words, and still reads everything around it", () => {

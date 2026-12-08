@@ -9,7 +9,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import {
-  JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_SHORT_LABELS, KG_PER_LB, NOT_SURE_LABEL, isJobFactCode, jobFactLabel, jobFactQuestion,
+  JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_SHORT_LABELS, KG_PER_LB, isJobFactCode, jobFactLabel, jobFactQuestion,
   sanitizeJobFacts, typedJobFactNumber, type DescriptionReadKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
 import { descriptionReadsOf } from "@/lib/descriptionFacts";
@@ -86,7 +86,7 @@ export function WeRead({ token, facts, reading = null, onStored }: { token: stri
             </form>}
             <div className="dj-we-read-choices">
               {(JOB_FACT_CHOICES[read.key] as ReadonlyArray<{ code: string; label: string }>).map(choice =>
-                <button key={choice.code} type="button" className={`dj-chip${choice.label === NOT_SURE_LABEL ? " dj-chip-quiet" : ""}`}
+                <button key={choice.code} type="button" className={`dj-chip${choice.code === "unsure" ? " dj-chip-quiet" : ""}`}
                   aria-pressed={choice.code === read.code} aria-disabled={busy || undefined}
                   onClick={() => void send({ key: read.key, code: choice.code })}>{choice.label}</button>)}
             </div>

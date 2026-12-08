@@ -96,7 +96,7 @@ describe("a described job's own pieces", () => {
       { kind: "catalog" as const, key: "route" as const }, { kind: "catalog" as const, key: "routeObstacles" as const },
     ] };
     const known = { perHour: "60_300", hours: "one_shift", weight: "unsure", timing: "asap", funding: "approved", deciderRole: "decide",
-      peopleOnJob: "1", updatedAtIso: "2026-12-07T10:00:00.000Z" };
+      peopleOnJob: "1", budget: "unsure", updatedAtIso: "2026-12-07T10:00:00.000Z" };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true,
       jobFacts: { ...known, custom: { lifts_doors: 1 }, updatedAtIso: "2026-12-07T10:00:05.000Z" } }), { status: 200 })));
     const taps = render(<QuickTaps token="tok" taskFamily="Transport" facts={known} brief={brief} onDone={() => undefined} />);

@@ -10,6 +10,7 @@
  */
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
 import { robotsWantedFact } from "./robotPreference";
+import { jobDatesInWords, type JobDates } from "./jobDates";
 import type { JobSummaryFields } from "./jobSummaryLine";
 import { BUSINESS_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, PERMISSION_JOB_FACT_KEYS, isBusinessJobFactKey, isSiteJobFactKey,
   jobFactKeysFor, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, withBusinessJobFactKeys, type JobFactKey, type JobReading,
@@ -112,9 +113,9 @@ export function publicJobKind(input: { taskFamily: string; categoryTitle: string
 export interface FitSummaryRow {
   /**
    * The catalog question, the object, a row of the job's brief by its id (`brief:<id>`, `client/src/lib/jobBrief.ts`), or
-   * the kinds of robot the site wants (`robots`, `robotsWantedRow`).
+   * the kinds of robot the site wants (`robots`, `robotsWantedRow`), or the site's own dates (`dates`, `jobDatesRow`).
    */
-  key: JobFactKey | "object" | "robots" | `brief:${string}`;
+  key: JobFactKey | "object" | "robots" | "dates" | `brief:${string}`;
   label: string;
   /** The site's answer in words; for the object row, the video reading's name. Null when not stated. */
   value: string | null;
@@ -159,11 +160,20 @@ export function robotsWantedRow(kinds: unknown): FitSummaryRow | null {
 }
 
 /**
+ * The job's dates as an At a glance row (owner, 2026-12-08; `jobDates.ts`): "Dates: 5 Jan 2027 to 2 Feb 2027", or "Start: 5 Jan
+ * 2027" when there is no end. The site's own words like the rows above it. Null when the site gave none: no row.
+ */
+export function jobDatesRow(dates: JobDates | null | undefined): FitSummaryRow | null {
+  const words = jobDatesInWords(dates);
+  return words ? { key: "dates", label: words.label, value: words.value, state: "stated", source: "site" } : null;
+}
+
+/**
  * One of a job's key facts on its Find jobs card: a short label above its value, as its page's At a glance row says them.
  * `robots`: the kinds of robot the site wants, said on the card whenever the site chose (owner, 2026-12-01). `business`: one
  * of the four business answers (when, approved, the site's part in the decision, people on a job; owner, 2026-12-07).
  */
-export interface CardKeyFact { label: string; value: string; kind?: "robots" | "business" }
+export interface CardKeyFact { label: string; value: string; kind?: "robots" | "business" | "dates" }
 export const CARD_KEY_FACTS_MAX = 3;
 /** A value longer than this does not fit a card's fact; the job's page shows it. */
 export const CARD_KEY_FACT_VALUE_MAX = 48;
@@ -177,7 +187,7 @@ const CARD_FACT_SLOTS: ReadonlyArray<{ keys: readonly JobFactKey[]; label: RegEx
  * Not among a card's three: the object (the title names it), the four business answers (a card says each answered one after
  * the three, `cardKeyFacts`) and the robots wanted, which a card says after them whenever the site chose.
  */
-const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", ...BUSINESS_JOB_FACT_KEYS, "robots",
+const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", ...BUSINESS_JOB_FACT_KEYS, "robots", "dates",
   // The site's recording and training answers are read only beside the line that they are not a permission (the job's
   // page), and who is near and what a mistake costs with them; the kind of place may be one of a card's facts.
   "recording", "training", "peopleNear", "mistakeCost"]);
@@ -192,7 +202,7 @@ const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", ...BUSINESS_JOB_F
  *
  * After the three, each of the four business answers the site gave (`BUSINESS_JOB_FACT_KEYS`, owner 2026-12-07: "in the job
  * page/card anyone should be able to see this info"), in their order, never taking a fit fact's place and never "Not sure"
- * or "Not stated" (the page names those). Then the robots wanted.
+ * or "Not stated" (the page names those). Then the job's dates when the site gave them (owner, 2026-12-08), then the robots wanted.
  */
 export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
   const answered = rows.filter(row => row.state === "stated" && row.value && row.source !== "video_estimate" && !NOT_CARD_FACTS.has(row.key)
@@ -211,6 +221,8 @@ export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
   const business = BUSINESS_JOB_FACT_KEYS.flatMap(key => rows.filter(row => row.key === key && row.state === "stated" && row.value
     && row.value.length <= CARD_KEY_FACT_VALUE_MAX).slice(0, 1));
   for (const row of business) facts.push({ label: row.label, value: row.value!, kind: "business" });
+  const dates = rows.find(row => row.key === "dates" && row.state === "stated" && row.value && row.value.length <= CARD_KEY_FACT_VALUE_MAX);
+  if (dates) facts.push({ label: dates.label, value: dates.value!, kind: "dates" });
   const robots = rows.find(row => row.key === "robots" && row.state === "stated" && row.value);
   if (robots) facts.push({ label: robots.label, value: robots.value!, kind: "robots" });
   return facts;

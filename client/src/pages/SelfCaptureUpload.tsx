@@ -16,6 +16,8 @@ import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
 import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
+import { JobDatesEditor } from "@/components/site/JobDatesFields";
+import { JOB_DATES_SETTINGS_LABEL, hasJobDates, parseJobDates, type JobDates } from "@/lib/jobDates";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
@@ -94,6 +96,8 @@ type TaskStatus = {
   jobFacts?: unknown;
   /** The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for the owner only; empty is any kind. */
   robotKinds?: RobotKind[] | null;
+  /** The job's optional start and end date (owner, 2026-12-08; `jobDates.ts`), for the owner only; none is null. */
+  jobDates?: JobDates | null;
   /** What the video reading says the job is and what it handles: the quick questions choose and word themselves by it. */
   jobReading?: JobReading | null;
   /** The job brief's questions, asked in place of the catalog's while the brief is used (`client/src/lib/jobBrief.ts`). */
@@ -209,6 +213,12 @@ type UploadState =
   | VideoUploadResult
   | { status: "idle" }
   | { status: "uploading"; percent: number };
+
+/** The dates the status holds, well-formed and non-empty, else null. */
+function storedJobDates(value: unknown): JobDates | null {
+  const parsed = parseJobDates(value);
+  return parsed.ok && hasJobDates(parsed.dates) ? parsed.dates : null;
+}
 
 export default function SelfCaptureUpload() {
   const [, params] = useRoute("/capture-upload/:token");
@@ -705,6 +715,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             outlook: keptOutlook ? currentStatus.current?.outlook ?? null : outlookLate ? null : data.outlook ?? null,
             jobFacts: data.scope === "owner" ? data.jobFacts ?? null : null,
             robotKinds: data.scope === "owner" ? parseRobotPreference(data.robotKinds) : null,
+            jobDates: data.scope === "owner" ? storedJobDates(data.jobDates) : null,
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
             jobBrief: data.scope === "owner" ? sanitizeSiteJobBrief(data.jobBrief) : null,
             jobBriefPending: data.scope === "owner" && data.jobBriefPending === true,
@@ -1076,7 +1087,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // Keyed by what chooses the questions: a new reading, a new kind or a new brief starts the walk from its own first question.
     ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}`}
       token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
-      brief={status?.jobBrief ?? null} /> : null;
+      brief={status?.jobBrief ?? null} startDate={Boolean(status?.jobDates?.start)} /> : null;
   // The five an AI-robot deployment company judges a job by (owner, 2026-12-06; `SiteFacts`), under the quick questions,
   // only once the job is in front of companies: never before it was posted.
   const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn
@@ -1108,6 +1119,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     <summary>{ROBOT_PREFERENCE_SETTINGS_LABEL}</summary>
     <RobotPreferenceEditor token={token} initial={status.robotKinds} onSaved={() => setStatusRefresh(value => value + 1)} />
   </details> : null;
+  // The job's dates (owner, 2026-12-08; `jobDates.ts`): its own row in Job settings, two optional date fields and one Save.
+  // Shown wherever the robot row is, and also for a job with none yet (`status.robotKinds` is read with the job, as is this).
+  const datesSetting = scope === "owner" && !withdrawn && token && status?.robotKinds ? <details id="job-dates">
+    <summary>{JOB_DATES_SETTINGS_LABEL}</summary>
+    <JobDatesEditor token={token} initial={status.jobDates ?? null} onSaved={() => setStatusRefresh(value => value + 1)} />
+  </details> : null;
   // Job settings: every optional control, one per row. "Stop using my video" is among them until there is an answer;
   // under an answer it sits on the job page itself, two taps from stopping (ledger AL43).
   const settingsScreen = <>
@@ -1117,6 +1134,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       ...(scope === "owner" && link.status === "valid" && !withdrawn && saved ? [{ key: "video", label: startingVideoUpdate ? "Opening…" : NEW_VIDEO_LABEL,
         onClick: () => void updateVideo() }] : []),
       ...(editJob ? [{ key: "job", label: EDIT_JOB_LABEL, body: editJob }] : []),
+      ...(datesSetting ? [{ key: "dates", label: JOB_DATES_SETTINGS_LABEL, body: datesSetting }] : []),
       ...(robotsSetting ? [{ key: "robots", label: ROBOT_PREFERENCE_SETTINGS_LABEL, body: robotsSetting }] : []),
       ...(status?.claimUrl && !accountHold && !withdrawn ? [{ key: "account", label: "Save to my account", href: status.claimUrl }] : []),
       ...(sceneViewUrl ? [{ key: "scene", label: VIEW_SIMULATION_LABEL, href: sceneViewUrl }] : []),
@@ -1146,7 +1164,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
   const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh,
     to: status?.proofCodeTo ?? null, held: status?.proofCodeHeld === true };
-  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief) : false;
+  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief, null, Boolean(status?.jobDates?.start)) : false;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
@@ -1175,7 +1193,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   useLandOnSection(SITE_SECTIONS, currentStatusKnown && view === "main");
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts} brief={status?.jobBrief ?? null}
-      briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null}
+      briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null} startDate={Boolean(status?.jobDates?.start)}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
       onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
@@ -1197,7 +1215,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           questions, the brief's own once it lands, and what was read from the description, to change. */}
       {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token}
         facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
-        onSaved={refresh} />}
+        startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
       {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
       {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} />}
       {/* The first look on paper, as a job with a video has it (walk F4, 2026-12-02): the server's answer from the site's own

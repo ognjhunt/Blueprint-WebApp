@@ -3,6 +3,7 @@ import { appOrigin } from "../utils/appOrigin";
 import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
+import { jobDatesOf } from "../utils/jobDates";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
 import { DESCRIBED_JOB_AUTHORITY_VERSIONS } from "../../client/src/lib/siteSubmissionAuthority";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
@@ -1736,7 +1737,10 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     // words under "What companies read", only while companies can see the job, as they read it on its page.
     // Not on a card: companies read none of its answers (`olderJobCard.ts`).
     const robotsWanted = access.listed && !("card" in access && access.card) ? robotPreferenceOf(params.request as Record<string, any>) : [];
-    const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
+    // The job's dates (owner, 2026-12-08; `jobDates.ts`) the same way: the site's own words, as companies read them.
+    const jobDates = access.listed && !("card" in access && access.card) ? jobDatesOf(params.request as Record<string, any>) : null;
+    const read = robotsWanted.length || jobDates ? { ...(companiesRead ?? {}), ...(robotsWanted.length ? { robotsWanted } : {}),
+      ...(jobDates ? { dates: jobDates } : {}) } : companiesRead;
     // A described job's kind as its offers are matched by it (`pilotJobTypeOfRecord`), for the site's own page only: it
     // shows "This kind of job today" by it (`JobKindToday.tsx`). No company page reads this status.
     const jobKind = described ? await import("../utils/pilotOffers").then(({ pilotJobTypeOfRecord }) =>
@@ -2105,6 +2109,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       jobFacts: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? readJobFacts(request.answerSource) : null,
       // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for its Job settings; none is any kind.
       robotKinds: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? robotPreferenceOf(request.answerSource) : null,
+      // The job's dates (owner, 2026-12-08; `jobDates.ts`), for its Job settings; none when it has none.
+      jobDates: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobDatesOf(request.answerSource) : null,
       // What the video reading says the job is and handles: the quick questions choose themselves by its kind and name
       // its object ("How heavy is the cake batter?").
       jobReading: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobReadingOf(request.answerSource) : null,

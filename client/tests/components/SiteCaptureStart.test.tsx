@@ -840,6 +840,66 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   expect(upload.send).not.toHaveBeenCalled();
 });
 
+// Owner, 2026-12-08: the job carries actual dates, optional, under "Add details" beside the success field.
+it("asks an optional start date and end date under Add details, and sends them as ISO dates", async () => {
+  signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
+  await renderReady(<SiteCaptureStart />);
+  await screen.findByText(/This job will be saved to your account\./);
+  const start = document.querySelector<HTMLInputElement>("#start-dates-start")!;
+  const end = document.querySelector<HTMLInputElement>("#start-dates-end")!;
+  expect(start.closest("details")).toBe(document.querySelector("#start-success")!.closest("details"));
+  expect(start).toHaveAttribute("type", "date");
+  expect(end).toHaveAttribute("type", "date");
+  expect(start).not.toBeRequired();
+  expect(end).not.toBeRequired();
+  expect(screen.getByLabelText("Start date")).toBe(start);
+  expect(screen.getByLabelText("End date")).toBe(end);
+  openDetails();
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+  await pickPlace("us");
+  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
+  fireEvent.change(start, { target: { value: "2027-01-05" } });
+  fireEvent.change(end, { target: { value: "2027-02-02" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body)).toMatchObject({ jobDates: { start: "2027-01-05", end: "2027-02-02" } });
+});
+
+it("sends no dates when none are given, and only a start when only a start is", async () => {
+  signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
+  await renderReady(<SiteCaptureStart />);
+  await screen.findByText(/This job will be saved to your account\./);
+  openDetails();
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+  await pickPlace("us");
+  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
+  fireEvent.change(document.querySelector("#start-dates-start")!, { target: { value: "2027-01-05" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body).jobDates).toEqual({ start: "2027-01-05" });
+});
+
+it("does not send a job whose end date is before its start date, and says so under the end date", async () => {
+  signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
+  await renderReady(<SiteCaptureStart />);
+  await screen.findByText(/This job will be saved to your account\./);
+  openDetails();
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+  await pickPlace("us");
+  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
+  fireEvent.change(document.querySelector("#start-dates-start")!, { target: { value: "2027-02-02" } });
+  fireEvent.change(document.querySelector("#start-dates-end")!, { target: { value: "2027-01-05" } });
+  fireEvent.submit(screen.getByRole("form"));
+  expect(await screen.findByText("Check the dates: the end date cannot be before the start date.")).toBeVisible();
+  expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
+  // Fixing the end date sends the job.
+  fireEvent.change(document.querySelector("#start-dates-end")!, { target: { value: "2027-03-01" } });
+  expect(screen.queryByText("Check the dates: the end date cannot be before the start date.")).toBeNull();
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body).jobDates).toEqual({ start: "2027-02-02", end: "2027-03-01" });
+});
+
 // Owner, 2026-11-30: "we need to stop just asking for 1 sentence - the site should be able to be as descriptive as
 // possible". The field invites detail: its label, a box that grows with the text, one helper line, what helps (never
 // required), a realistic example, a counter only near the limit, and no word anywhere about one sentence. Since

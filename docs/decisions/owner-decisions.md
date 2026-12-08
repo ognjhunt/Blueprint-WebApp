@@ -9,6 +9,27 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-08: dates and a rough budget on the job (owner)
+
+The owner: "i dont want to charge at all yet ... money doesnt need to go through
+us". So the job carries what a company needs to judge a start, and no money
+moves through Blueprint.
+
+- **Dates.** Optional start and end date under "Add details" on the posting
+  form, editable later in Job settings, stored as ISO YYYY-MM-DD through the
+  intake and the signed-in route. Only the format and end-not-before-start are
+  checked. With a start date the "when" question is not asked; its bucket is
+  worked out by plain code at read time. Companies read "Dates: 5 Jan 2027 to
+  2 Feb 2027" or "Start: 5 Jan 2027" on the job page and the Find jobs card. The
+  dates are the site's own words: not in the brief, the Pipeline, the first look
+  or the fit rule.
+- **Rough budget.** A fifth business question, "Rough budget to get started",
+  with fixed choices (Under $10,000, $10,000 to $50,000, $50,000 to $250,000,
+  Over $250,000, Not sure yet). Shown to companies as "Site's rough budget". It
+  is the site's own figure, not read from the description, not in the fit rule
+  or the brief, and no email carries it. The money guard names the four bands
+  as the site's budget choices; Blueprint states no price.
+
 ## 2026-12-07: eight changes from LinkedIn and Indeed's workflows (owner)
 
 The friction review (`docs/strategy/friction-review-2026-12/README.md`) found

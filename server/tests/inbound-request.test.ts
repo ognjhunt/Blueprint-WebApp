@@ -1753,3 +1753,55 @@ describe("the kinds of robot a site wants", () => {
     } finally { await stopServer(server); }
   });
 });
+
+// The dates a site gives for its job (owner, 2026-12-08; `client/src/lib/jobDates.ts`): optional start and end, stored as
+// ISO YYYY-MM-DD; a bad format or an end before the start is refused, nothing stored.
+describe("the dates a site gives for its job", () => {
+  const sitePayload = (requestId: string, jobDates?: unknown) => ({ ...buildPayload(requestId, `${requestId}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...(jobDates !== undefined ? { jobDates } : {}) });
+  const logged = (requestId: string) => fs.existsSync(devLogPath) ? fs.readFileSync(devLogPath, "utf8").trim().split("\n")
+    .map(line => JSON.parse(line)).find(row => row.requestId === requestId) : undefined;
+  const post = async (baseUrl: string, body: unknown) => fetch(`${baseUrl}/`, { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  it.each([
+    [{ start: "2027-01-05", end: "2027-02-02" }, "2027-01-05", "2027-02-02"],
+    [{ start: "2027-01-05" }, "2027-01-05", undefined],
+    [{ start: "2027-01-05", end: "2027-01-05" }, "2027-01-05", "2027-01-05"],
+    [{}, undefined, undefined],
+    [null, undefined, undefined],
+    [undefined, undefined, undefined],
+  ])("stores %j", async (sent, start, end) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `dates-${crypto.randomUUID()}`;
+      const response = await post(baseUrl, sitePayload(requestId, sent));
+      expect(response.status).toBe(201);
+      expect(logged(requestId)?.job_start_date).toEqual(start);
+      expect(logged(requestId)?.job_end_date).toEqual(end);
+    } finally { await stopServer(server); }
+  });
+
+  it.each([
+    ["a date in words", { start: "next week" }],
+    ["a slash date", { start: "05/01/2027" }],
+    ["a date that is not a day", { start: "2027-02-30" }],
+    ["an end before the start", { start: "2027-02-02", end: "2027-01-05" }],
+    ["a word, not an object", "2027-01-05"],
+    ["an extra key", { start: "2027-01-05", note: "x" }],
+  ])("refuses %s, naming the field, and records nothing", async (_case, sent) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `dates-refused-${crypto.randomUUID()}`;
+      const response = await post(baseUrl, sitePayload(requestId, sent));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, code: "job_dates_invalid", field: "jobDates" });
+      expect(logged(requestId)).toBeUndefined();
+    } finally { await stopServer(server); }
+  });
+});

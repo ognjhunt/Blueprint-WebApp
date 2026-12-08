@@ -204,7 +204,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         const facts = [...(item.keyFacts ?? []).map(fact => [fact.label, fact.value] as const), ...taskFactEntries(item, true)];
         // How often and how long, in the line under the title, only where the facts do not say it already (the robots the
         // site wants and the business answers say neither).
-        const meta = item.keyFacts?.some(fact => fact.kind !== "robots" && fact.kind !== "business") ? [] : item.headlineFacts ?? [];
+        const meta = item.keyFacts?.some(fact => fact.kind !== "robots" && fact.kind !== "business" && fact.kind !== "dates") ? [] : item.headlineFacts ?? [];
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
           {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
           <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource}

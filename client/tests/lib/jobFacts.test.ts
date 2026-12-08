@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   JOB_FACT_CHOICES, JOB_FACT_KEYS, NOT_SURE_LABEL, isJobFactCode, jobFactKeysForType, jobFactLabel, jobFactNumber, jobFactQuestion, jobFactQuestionHint,
   jobFactsInWords, jobFactKeysFor, looksPlural, sanitizeJobFacts, sanitizeJobReading, typedJobFactNumber, weightLowerBoundKg, weightUpperBoundKg,
-  DECISION_JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, KIND_JOB_FACT_KEYS, siteAskOrder, withBusinessJobFactKeys,
+  BUSINESS_JOB_FACT_KEYS, DESCRIPTION_READ_KEYS, JOB_FACT_WHY, SITE_BUDGET_LABEL, DECISION_JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, KIND_JOB_FACT_KEYS, siteAskOrder, withBusinessJobFactKeys,
   type JobFactKey,
 } from "@/lib/jobFacts";
 import { jobBriefWordsRefused } from "@/lib/jobBrief";
@@ -21,7 +21,9 @@ describe("job facts code lists (PACKAGE_E E1)", () => {
       hours: ["one_shift", "two_shifts", "around_the_clock", "unsure"],
       timing: ["asap", "3_months", "this_year", "just_looking", "unsure"],
     });
-    for (const key of JOB_FACT_KEYS) expect(JOB_FACT_CHOICES[key].at(-1)?.label).toBe(NOT_SURE_LABEL);
+    // Every question ends with its "Not sure" choice, coded "unsure"; the rough budget words it "Not sure yet" (owner, 2026-12-08).
+    for (const key of JOB_FACT_KEYS) expect(JOB_FACT_CHOICES[key].at(-1)?.code).toBe("unsure");
+    for (const key of JOB_FACT_KEYS) expect(JOB_FACT_CHOICES[key].at(-1)?.label).toBe(key === "budget" ? "Not sure yet" : NOT_SURE_LABEL);
   });
 
   it("asks distinct questions by job type and shares only relevant answers plus existing general facts", () => {
@@ -277,20 +279,21 @@ describe("the three questions a company's first call asks", () => {
     expect(isJobFactCode("funding", "Dana decides")).toBe(false);
     // Kept out of what the brief is written from (its digest reads that list), and out of the kinds' own lists.
     // The five about the site (`SITE_JOB_FACT_KEYS`, owner brief 2026-12-06) are kept out the same way.
-    expect(KIND_JOB_FACT_KEYS).toEqual(JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)
+    // The site's rough budget (2026-12-08) is kept out the same way.
+    expect(KIND_JOB_FACT_KEYS).toEqual(JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key) && key !== "budget"
       && !["recording", "training", "peopleNear", "mistakeCost", "siteKind"].includes(key)));
     for (const kind of [undefined, "Palletizing", "Cleaning"]) for (const key of DECISION_JOB_FACT_KEYS) expect(jobFactKeysForType(kind)).not.toContain(key);
   });
 
   it("are asked after each kind's opening question and the early three, before the rest", () => {
     const order = (keys: readonly JobFactKey[]) => siteAskOrder(withBusinessJobFactKeys(keys), key => key);
-    expect(order(jobFactKeysFor(undefined, null))).toEqual(["weight", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "size", "hours"]);
+    expect(order(jobFactKeysFor(undefined, null))).toEqual(["weight", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "budget", "size", "hours"]);
     expect(order(jobFactKeysFor("Machine tending", null))).toEqual(["machineAccess", "weight", "machineCycleSeconds", "timing",
-      "funding", "deciderRole", "peopleOnJob", "hours"]);
+      "funding", "deciderRole", "peopleOnJob", "budget", "hours"]);
     expect(order(jobFactKeysFor("Quality inspection", null))).toEqual(["inspectionTarget", "peakPerMinute", "timing",
-      "funding", "deciderRole", "peopleOnJob", "hours"]);
+      "funding", "deciderRole", "peopleOnJob", "budget", "hours"]);
     expect(order(jobFactKeysFor(undefined, { kind: "transport", object: null }))).toEqual(["route", "perHour", "timing",
-      "funding", "deciderRole", "peopleOnJob", "routeObstacles", "hours"]);
+      "funding", "deciderRole", "peopleOnJob", "budget", "routeObstacles", "hours"]);
   });
 
   it("are said to a company in the same words, for any kind of job", () => {
@@ -512,6 +515,42 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
     expect(jobFactsInWords({ weight: "under_5kg", variation: "same", updatedAtIso: "" }, "Other"))
       .toEqual(["How much it varies: Same every time", "Weight: Under 5 kg (11 lb)"]);
     expect(siteAskOrder(withBusinessJobFactKeys(jobFactKeysFor("Other", null)), key => key))
-      .toEqual(["variation", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "areaChange", "hours"]);
+      .toEqual(["variation", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "budget", "areaChange", "hours"]);
+  });
+});
+
+// Owner, 2026-12-08: "i dont want to charge at all yet ... money doesnt need to go through us". The site's rough budget to
+// get started is its own figure for companies to read: fixed bands, never free text, in the business questions only.
+describe("the site's rough budget (owner, 2026-12-08)", () => {
+  it("is the fifth business question, with four fixed bands and Not sure yet", () => {
+    expect(BUSINESS_JOB_FACT_KEYS).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
+    expect(JOB_FACT_CHOICES.budget.map(choice => [choice.code, choice.label])).toEqual([
+      ["under_10k", "Under $10,000"], ["10k_50k", "$10,000 to $50,000"], ["50k_250k", "$50,000 to $250,000"],
+      ["over_250k", "Over $250,000"], ["unsure", "Not sure yet"],
+    ]);
+    expect(jobFactQuestion("budget", null)).toBe("Rough budget to get started");
+    expect(JOB_FACT_SHORT_LABELS.budget).toBe("Site's rough budget");
+    expect(SITE_BUDGET_LABEL).toBe("Site's rough budget");
+  });
+
+  it("takes a choice only: a typed figure or a band that is not offered is no answer", () => {
+    expect(isJobFactCode("budget", "10k_50k")).toBe(true);
+    expect(isJobFactCode("budget", "25000")).toBe(false);
+    expect(isJobFactCode("budget", "$30,000")).toBe(false);
+    expect(sanitizeJobFacts({ budget: "50k_250k", updatedAtIso: "2026-12-08T10:00:00.000Z" })?.budget).toBe("50k_250k");
+    expect(sanitizeJobFacts({ budget: "a lot", updatedAtIso: "2026-12-08T10:00:00.000Z" })).toBeNull();
+  });
+
+  it("is never read from the description, never in a kind's own questions or what the brief is written from", () => {
+    expect(DESCRIPTION_READ_KEYS).not.toContain("budget");
+    expect(KIND_JOB_FACT_KEYS).not.toContain("budget");
+    for (const kind of [undefined, "Palletizing", "Cleaning", "Transport", "Other"]) expect(jobFactKeysForType(kind)).not.toContain("budget");
+  });
+
+  it("is said to a company as the site's own rough figure, for any kind of job, and says no price of Blueprint's", () => {
+    for (const family of [undefined, "Palletizing", "Cleaning"])
+      expect(jobFactsInWords({ budget: "10k_50k", updatedAtIso: "" }, family)).toEqual(["Site's rough budget: $10,000 to $50,000"]);
+    expect(JOB_FACT_WHY.budget).toMatch(/charges nothing/);
+    expect(JOB_FACT_WHY.budget).not.toMatch(/pilot|\$/i);
   });
 });
