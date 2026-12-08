@@ -27,7 +27,7 @@ describe("source-bound preparation closeout", () => {
     const preparationOutcome = projectAtlasPreparationOutcome(current(atlas(state, "spending_cap_reached")));
     const projected = projectTaskStatus({ ...base, preparationOutcome, scenePreviewReady: state === "ready", visualReconstructionReady: state === "ready" });
     expect(projected.outcome).toMatchObject({
-      // A money word other than "Free for sites." never reaches a site: the cap stays internal (launch copy, 2026-11-20).
+      // A money word other than "Free for everyone." never reaches a site: the cap stays internal (launch copy, 2026-11-20).
       reason: "We stopped building the simulation of your site before it was finished.",
       nextStep: "Nothing is needed from you.", actionOwner: "none",
     });

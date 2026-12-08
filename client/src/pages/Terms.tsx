@@ -82,7 +82,7 @@ export const termsSections: readonly Section[] = [
       COMPANY_USE_SENTENCE,
       WITHDRAWAL_SENTENCE,
       OLDER_JOB_SENTENCE,
-      "Free for sites.",
+      "Free for sites and for deployment companies.",
       "Blueprint charges no fee for and takes no percentage of any pilot or deployment. If the site goes ahead, the site and the deployment company agree the physical pilot's dates, scope and any price directly, and the deployment company or its integrator contracts for the physical work.",
       REPLACEMENT_SENTENCE,
     ],

@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { JOB_CARD_ONLY_LINE } from "@/lib/olderJobCard";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION } from "@/lib/legalAcceptance";
+import { FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION } from "@/lib/legalAcceptance";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, estimateInWords } from "@/lib/companyResponses";
@@ -666,7 +666,7 @@ describe("the company's page for one job", () => {
     expect(screen.getByText("Two shifts", { selector: ".opportunity-meta span" })).toBeInTheDocument();
     const [path, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(path).toBe("/api/robot-team-access/accept-terms");
-    expect(JSON.parse(String(init.body))).toEqual({ acceptedTerms: true, termsVersion: NO_CHARGE_TERMS_VERSION, privacyVersion: MEET_WORDS_VERSION });
+    expect(JSON.parse(String(init.body))).toEqual({ acceptedTerms: true, termsVersion: FREE_FOR_ALL_TERMS_VERSION, privacyVersion: MEET_WORDS_VERSION });
   });
 
   // Stress test 2026-11-29 (H-20; owner-approved words): the Terms prompt and the load error had no heading at all.

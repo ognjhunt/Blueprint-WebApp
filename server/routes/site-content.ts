@@ -37,7 +37,7 @@ const pages = [
     path: "/questions",
     title: "Questions",
     description:
-      `${QUESTIONS_SEO_DESCRIPTION} Free for sites. Nothing is charged today.`,
+      `${QUESTIONS_SEO_DESCRIPTION} Free for everyone. Nothing is charged today.`,
   },
   { path: "/post", title: "Post a job", description: START_SEO_DESCRIPTION },
   { path: "/contact/robot-team", title: "Apply to see jobs", description: ROBOT_TEAM_SEO_DESCRIPTION },

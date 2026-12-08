@@ -44,7 +44,7 @@ export const siteAssessment = {
     "With your permission, a summary of your job shared with deployment companies we approve; any work is agreed between you and the company.",
   ],
   allIn:
-    "Free for sites. Nothing is charged today.",
+    "Free for everyone. Nothing is charged today.",
   bounded: "A bounded estimate for your job, with its evidence limits; it never certifies physical performance or safety. You choose and approve any pilot terms.",
   /**
    * Precise about what a robot team actually receives, because the loose

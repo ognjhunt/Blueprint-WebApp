@@ -157,7 +157,7 @@ describe("what the detector counts as a price", () => {
   });
 
   it.each([
-    "Free for sites. Nothing is charged today.",
+    "Free for everyone. Nothing is charged today.",
     "There is no Blueprint fee, invoice or payment step for the site.",
     "The beta has no paid private evaluations, balances, top-ups or checkout.",
     "Blueprint charges no fee for and takes no percentage of any pilot or deployment.",

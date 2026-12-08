@@ -4,6 +4,7 @@ import { COMPANY } from "@/data/company";
 import {
   BYGONE_PRIVACY_VERSION,
   BYGONE_TERMS_VERSION,
+  DEFUNCT_TERMS_VERSION,
   EARLIER_PRIVACY_VERSION,
   EARLIER_TERMS_VERSION,
   EXPIRED_PRIVACY_VERSION,
@@ -69,24 +70,26 @@ const documents = {
  */
 const pastVersions: Record<LegalDocument, ReadonlyArray<{ version: string; url?: string; replacedSameDay?: true }>> = {
   terms: [
+    // 2026-12-01.2 took effect on December 1 and was replaced on December 8.
+    { version: PREVIOUS_TERMS_VERSION, url: PREVIOUS_TERMS_URL },
     // 2026-12-01.1 was replaced by 2026-12-01.2 on the day it took effect.
-    { version: PREVIOUS_TERMS_VERSION, url: PREVIOUS_TERMS_URL, replacedSameDay: true },
+    { version: OLDER_TERMS_VERSION, replacedSameDay: true },
     // 2026-11-29.1 took effect on November 29 and was replaced on December 1.
-    { version: OLDER_TERMS_VERSION },
-    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: FORMER_TERMS_VERSION },
-    // 2026-11-23.4 took effect on November 23 and was replaced on November 25.
+    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: PRIOR_TERMS_VERSION },
+    // 2026-11-23.4 took effect on November 23 and was replaced on November 25.
+    { version: PAST_TERMS_VERSION },
     // 2026-11-23.3 was replaced by 2026-11-23.4 on the day it took effect.
-    { version: PAST_TERMS_VERSION, replacedSameDay: true },
-    // 2026-11-23.2 was replaced by 2026-11-23.3 on the day it took effect.
     { version: BYGONE_TERMS_VERSION, replacedSameDay: true },
-    { version: LAPSED_TERMS_VERSION },
+    // 2026-11-23.2 was replaced by 2026-11-23.3 on the day it took effect.
+    { version: LAPSED_TERMS_VERSION, replacedSameDay: true },
     { version: EXPIRED_TERMS_VERSION },
     { version: RETIRED_TERMS_VERSION },
     { version: OUTDATED_TERMS_VERSION },
+    { version: OBSOLETE_TERMS_VERSION },
     // 2026-11-12.1 was replaced by 2026-11-12.2 on the day it took effect.
-    { version: OBSOLETE_TERMS_VERSION, replacedSameDay: true },
+    { version: DEFUNCT_TERMS_VERSION, replacedSameDay: true },
     { version: EARLIER_TERMS_VERSION },
   ],
   privacy: [
