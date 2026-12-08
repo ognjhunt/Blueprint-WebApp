@@ -363,6 +363,8 @@ export type SiteCompanyEntry =
       finalTerms?: import("./finalTerms").SiteFinalTerms;
       /** Both sides' marks of a running deployment, once the terms are agreed. */
       deploymentMarks?: import("./finalTerms").DeploymentMark[];
+      /** The site visit with this company (owner, 2026-12-08; `siteVisit.ts`), once they met. */
+      siteVisit?: import("./siteVisit").SiteVisitView;
       /** How many deployments this company has agreed on Blueprint, and where its public page is (absent for none). */
       deployments?: import("./finalTerms").DeploymentsAgreed };
 

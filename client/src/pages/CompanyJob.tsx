@@ -1,3 +1,4 @@
+import { SiteVisitCompanySection } from "@/components/site/SiteVisitCompany";
 import { FinalTermsCompanySection } from "@/components/site/FinalTermsCompany";
 import { siteAgreedCount } from "@/lib/finalTerms";
 import { typedEstimate } from "@/lib/typedEstimate";
@@ -438,6 +439,10 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     </section>}
 
     {user && (page.pilotRequest || page.pilotOfferFit) && <PilotRequestBanner user={user} page={page} onChanged={refreshTickets} />}
+
+    {/* The site visit, once the site and this company agreed to meet (owner, 2026-12-08). */}
+    {user && page.siteVisit && <SiteVisitCompanySection user={user} jobId={page.id} check={page.myAnswer?.details?.visitMustConfirm ?? ""}
+      data={page.siteVisit} onChanged={refreshTickets} />}
 
     {/* Final terms, once the site and this company agreed to meet (owner, 2026-12-08). */}
     {user && page.finalTerms && <FinalTermsCompanySection user={user} jobId={page.id} title={title} successRule={page.successRule ?? ""}

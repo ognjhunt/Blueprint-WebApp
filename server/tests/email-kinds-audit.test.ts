@@ -107,6 +107,23 @@ async function everyEmail(): Promise<Email[]> {
   for (const answer of ["agreed", "change", "declined"] as const)
     toCompany("final_terms_company", finalTermsCompanyEmail({ answer, jobUrl, note: answer === "change" ? "Start a week later" : null,
       reason: answer === "declined" ? "timing" as never : null }), true);
+  // The site visit (owner, 2026-12-08): every event to the side it goes to, the reminder and the question to both.
+  const { siteVisitEmail, siteVisitReminderEmail, siteVisitFollowUpEmail } = await import("../utils/siteVisit");
+  const visit = { zone: "America/Chicago" as const, length: 120 as const, start: "2027-01-06T16:00:00.000Z",
+    times: ["2027-01-06T16:00:00.000Z", "2027-01-07T16:00:00.000Z"], details: { lengthMinutes: 120 as const, people: 2, names: ["Ana Ruiz"],
+      check: "Floor flatness at dock 4", bring: ["tools" as const] } };
+  for (const event of ["proposed", "confirmed", "changed", "cancelled"] as const)
+    site("site_visit_site", siteVisitEmail({ to: "site", event, otherName: COMPANY.company, jobUrl: ownerUrl, ...visit }), true);
+  site("site_visit_site", siteVisitEmail({ to: "site", event: "confirmed", otherName: COMPANY.company, jobUrl: ownerUrl, recordedByOther: true, ...visit }), true);
+  for (const event of ["suggested", "confirmed", "changed", "cancelled"] as const)
+    toCompany("site_visit_company", siteVisitEmail({ to: "company", event, otherName: "the site", jobUrl, ...visit }), true);
+  toCompany("site_visit_company", siteVisitEmail({ to: "company", event: "confirmed", otherName: "the site", jobUrl, recordedByOther: true, ...visit }), true);
+  const rules = { choices: ["safety_shoes" as const, "photo_id" as const], arrive: "Dock 4, ask for the shift lead" };
+  site("site_visit_reminder", siteVisitReminderEmail({ when: "Wed 6 Jan, 10:00–12:00 Central Time", rules, details: visit.details, jobUrl: ownerUrl }), true);
+  toCompany("site_visit_reminder", siteVisitReminderEmail({ when: "Wed 6 Jan, 10:00–12:00 Central Time", rules: null, details: visit.details, jobUrl }), true);
+  const answerUrl = (answer: string) => `${ORIGIN}/api/site-visit/${answer}-token.sig`;
+  site("site_visit_followup", siteVisitFollowUpEmail({ otherName: COMPANY.company, yesUrl: answerUrl("yes"), noUrl: answerUrl("no"), jobUrl: ownerUrl }), true);
+  toCompany("site_visit_followup", siteVisitFollowUpEmail({ otherName: "the site", yesUrl: answerUrl("yes"), noUrl: answerUrl("no"), jobUrl }), true);
   return emails;
 }
 
@@ -123,7 +140,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
 
   it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
     const emails = await everyEmail();
-    expect(new Set(emails.map(email => email.kind)).size).toBe(26);
+    expect(new Set(emails.map(email => email.kind)).size).toBe(30);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
       expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
@@ -174,6 +191,9 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
         new RegExp(`^${ORIGIN}/sign-in\\?next=%2Fcontact%2Frobot-team&link=[^\\s&]+$`))]);
     expect(linkOf("robot_team_sign_in_link")[0]).toMatch(/\/sign-in\?link=/);
     for (const url of linkOf("job_outcome_question")) expect(url).toMatch(/\/api\/job-outcomes\/[^/?]+$/);
+    // The visit's emails open the visit on the reader's page; the day-after answers are signed one-press links.
+    expect(emails.find(email => email.kind === "site_visit_site")!.body.match(URLS)!.find(url => url.includes("/capture-upload/"))).toMatch(/\/capture-upload\/[^/?\s]+$/);
+    expect(linkOf("site_visit_followup").filter(url => url.includes("/api/")).every(url => /\/api\/site-visit\/[^/?]+$/.test(url))).toBe(true);
   });
 
   // C2-8 (owner-approved, 2026-11-30): every request read "A site asked for your deployment offer" and its reminder "A site

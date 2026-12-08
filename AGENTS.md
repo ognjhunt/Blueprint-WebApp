@@ -257,7 +257,9 @@ and on what evidence.
   contact details. A
   company may give a booking link with its offer; the site gets it only
   through an introduction, as "Book a call with <Company>" in the introduction
-  email and on the job page (`bookCallLabel`). Blueprint hosts no meeting and holds no calendar.
+  email and on the job page (`bookCallLabel`). Blueprint hosts no meeting and keeps no calendar of anyone's availability; it records a
+  site visit's agreed time, sends both sides a calendar invite, one reminder the day
+  before and one question the day after (owner, 2026-12-08).
 - At send time the job must still be listed and not withdrawn, the company
   still approved and its answer still Apply. A Terms version lapsing in between
   does not cancel it.

@@ -143,6 +143,14 @@ export type OutboxKind =
   | "final_terms_site"
   /** Company: the site agreed to its final terms, asked for a change or is not going ahead (owner, 2026-12-08; `finalTerms.ts`). */
   | "final_terms_company"
+  /** Site: a company proposed a site visit, or the visit was confirmed, changed or cancelled (owner, 2026-12-08; `siteVisit.ts`). */
+  | "site_visit_site"
+  /** Company: the site picked or suggested times, or the visit was confirmed, changed or cancelled (`siteVisit.ts`). */
+  | "site_visit_company"
+  /** Both sides, the day before a confirmed visit: its time, arrival line and rules; once per side and visit change. */
+  | "site_visit_reminder"
+  /** Both sides, the day after a confirmed visit: "Did the visit happen?" with signed one-press answers. */
+  | "site_visit_followup"
   /** Blueprint's ops address only: a deployment company applied, or its application still waits on a working day (at most
    * ten reminders); once per application and notice, link-only, with one-press links (`ownerApplicationNotice.ts`). */
   | "ops_access_application";
@@ -153,6 +161,8 @@ export type OutboxKind =
  */
 export type OutboxStatus = "pending" | "claimed" | "dispatching" | "unknown" | "sent" | "failed" | "cancelled" | "review_required" | "held"
   | "combined";
+
+export interface OutboxAttachment { filename: string; contentBase64: string; contentType: string }
 
 export interface OutboxEntry {
   idempotencyKey: string;
@@ -165,6 +175,8 @@ export interface OutboxEntry {
   jobAlert?: JobAlertContext;
   accountNotice?: AccountNoticeContext;
   robotTeamAccessNotice?: RobotTeamAccessNoticeContext;
+  /** Files the email carries (a site visit's calendar invite, `.ics`), as base64; cleared once the row is sent or cancelled. */
+  attachments?: OutboxAttachment[] | null;
   status: OutboxStatus;
   attempts: number;
   createdAtIso: string;
@@ -259,7 +271,7 @@ export function outboxMessageDigest(subject: string, body: string): string {
 function clearedIntroductionDetails(entry: Pick<OutboxEntry, "to"> & Partial<Pick<OutboxEntry, "subject" | "body">>): Row {
   return { to: "", toDigest: outboxRecipientDigest(String(entry.to ?? "")),
     messageDigest: outboxMessageDigest(String(entry.subject ?? ""), String(entry.body ?? "")), subject: "", body: "",
-    replyTo: null, detailsClearedAtIso: nowIso() };
+    replyTo: null, attachments: null, detailsClearedAtIso: nowIso() };
 }
 
 // Render previews inherit the application's bindings, but must never consume
@@ -288,6 +300,7 @@ function messageDigest(entry: OutboxEntry): string {
   if (entry.jobAlert !== undefined) fields.push(JSON.stringify(entry.jobAlert));
   if (entry.accountNotice !== undefined) fields.push(accountNoticeDigest(entry.accountNotice));
   if (entry.robotTeamAccessNotice !== undefined) fields.push(JSON.stringify(entry.robotTeamAccessNotice));
+  if (entry.attachments) fields.push(JSON.stringify(entry.attachments));
   return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
@@ -356,7 +369,7 @@ function nowIso() {
  * asking. Delivery retries use the same durable intent.
  */
 export type OutboxInput = Pick<OutboxEntry,
-  "idempotencyKey" | "requestId" | "kind" | "to" | "subject" | "body" | "replyTo" | "jobAlert" | "accountNotice" | "robotTeamAccessNotice">;
+  "idempotencyKey" | "requestId" | "kind" | "to" | "subject" | "body" | "replyTo" | "jobAlert" | "accountNotice" | "robotTeamAccessNotice" | "attachments">;
 
 /** Build a durable intent for an owning business transaction. This function
  * performs no I/O; callers create the row atomically with their state change. */
@@ -614,7 +627,8 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentSimulationNotice = await simulationReadyNoticeIsCurrent(entry, tx);
       const currentPilotRequest = await pilotRequestEmailIsCurrent(entry, tx);
       const currentOfferNotice = await siteOfferNoticeIsCurrent(entry, tx);
-      const currentApplicationSeen = await siteSawApplicationIsCurrent(entry, tx);
+      const currentApplicationSeen = await siteSawApplicationIsCurrent(entry, tx)
+        && await import("./siteVisit").then(({ siteVisitEmailIsCurrent }) => siteVisitEmailIsCurrent(entry, tx));
       const currentVideoAskNotice = !siteVideoAlreadySaved
         && await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
@@ -685,7 +699,9 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
   let result: Awaited<ReturnType<typeof sendEmail>>;
   try {
     result = await sendEmail({ to: entry.to, subject: entry.subject,
-      text: message.text, html: message.html, ...outboxSendIdentity(entry), idempotencyKey });
+      text: message.text, html: message.html, ...outboxSendIdentity(entry), idempotencyKey,
+      ...(entry.attachments?.length ? { attachments: entry.attachments.map(file => ({ filename: file.filename, content: file.contentBase64,
+        contentType: file.contentType })) } : {}) });
     // Provider adapters cross an untrusted response boundary. A truthy
     // acceptance without a usable provider receipt is not a completed send.
     // Keep that possible effect unknown rather than allowing malformed/null

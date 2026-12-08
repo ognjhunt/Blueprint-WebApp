@@ -25,6 +25,7 @@ import { errorForLog } from "../utils/contentionRetry";
 import { JobFactsRefused, parseCustomJobFactTap, parseJobFactRemoval, parseJobFactTap, removeJobFactAnswer, saveCustomJobFactTap, saveJobFactTap,
   saveJobDates, saveRobotPreference } from "../utils/jobFacts";
 import { JOB_DATES_INVALID, JOB_DATES_NOT_SAVED, parseJobDates } from "../../client/src/lib/jobDates";
+import { VISIT_RULES_NOT_SAVED, sanitizeVisitRules } from "../../client/src/lib/siteVisit";
 import { ROBOT_PREFERENCE_NOT_SAVED, parseRobotPreference } from "../../client/src/lib/robotPreference";
 
 const router = Router();
@@ -120,6 +121,34 @@ router.post("/:token/dates", csrfProtection, async (req, res) => {
     }
     logger.warn({ error, requestId: payload.requestId }, "Could not save the site's job dates");
     return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: JOB_DATES_NOT_SAVED });
+  }
+});
+
+/**
+ * `POST /api/job-facts/:token/visit-rules`: the site's rules for visitors (owner, 2026-12-08; `siteVisit.ts`). Exactly
+ * `{ choices, arrive }`: any of the closed list of rules, and one arrival line of at most 200 characters; anything else is
+ * refused and nothing is written. The owner link only. Companies read it only once they met the site, and only with a
+ * confirmed visit.
+ */
+router.post("/:token/visit-rules", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload || payload.scope !== "owner")
+    return res.status(403).json({ ok: false, code: "job_facts_owner_link_required", error: "This link cannot change the job." });
+  const rules = sanitizeVisitRules(req.body);
+  if (!rules) return res.status(400).json({ ok: false, code: "visit_rules_invalid", error: VISIT_RULES_NOT_SAVED });
+  try {
+    const { saveVisitRules, SiteVisitRefused } = await import("../utils/siteVisit");
+    try { return res.json({ ok: true, visitRules: await saveVisitRules(payload.requestId, rules) }); }
+    catch (error) {
+      if (error instanceof SiteVisitRefused && error.code === "consent_withdrawn") return res.status(409).json({ ok: false, code: "capture_processing_not_authorized",
+        error: "Recording consent was withdrawn. Your job can no longer be changed." });
+      if (error instanceof SiteVisitRefused && error.code === "job_missing") return res.status(404).json({ ok: false, code: "job_facts_job_missing", error: VISIT_RULES_NOT_SAVED });
+      throw error;
+    }
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not save the site's rules for visitors");
+    return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: VISIT_RULES_NOT_SAVED });
   }
 });
 

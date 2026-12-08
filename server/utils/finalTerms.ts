@@ -75,20 +75,20 @@ export function finalTermsCompanyEmail(input: { answer: SiteTermsAnswer; jobUrl:
 }
 
 /** Whether an address may be emailed: usable and not suppressed (as `siteOfferNotice.ts` reads it). Read inside `tx`. */
-async function mayEmail(tx: Tx, to: string): Promise<boolean> {
+export async function mayEmail(tx: Tx, to: string): Promise<boolean> {
   if (!EMAIL.test(to)) return false;
   const blocked = (await tx.get(requireDb().collection("email_suppressions").doc(to))).data();
   return !(blocked?.global_suppressed === true || (Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all")));
 }
 
-const previewOnly = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true";
+export const previewOnly = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true";
 
-async function siteEmailAddress(record: Data): Promise<string> {
+export async function siteEmailAddress(record: Data): Promise<string> {
   const { decryptFieldValue } = await import("./field-encryption");
   return String(await decryptFieldValue(record.contact?.email ?? "").catch(() => "") ?? "").trim().toLowerCase();
 }
 
-async function companyJobLink(requestId: string, companyId: string, company: Data, email: string): Promise<string> {
+export async function companyJobLink(requestId: string, companyId: string, company: Data, email: string): Promise<string> {
   const [{ jobEmailUrl }, { companyJobUrl }] = await Promise.all([import("./jobAutoSend"), import("./jobCompanies")]);
   return jobEmailUrl(companyJobUrl(requestId), requestId, { id: companyId, email,
     revision: typeof company.decidedAtIso === "string" ? company.decidedAtIso : null });
@@ -96,7 +96,7 @@ async function companyJobLink(requestId: string, companyId: string, company: Dat
 
 /* ------------------------------------------------------------------------------------------------- reads */
 
-const withdrawn = async (record: Data): Promise<boolean> => {
+export const withdrawn = async (record: Data): Promise<boolean> => {
   const { projectWebsiteCaptureRights } = await import("./websiteCaptureRights");
   return projectWebsiteCaptureRights(record).consent_revoked || Boolean(record.capture_withdrawal);
 };

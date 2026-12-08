@@ -530,6 +530,8 @@ export interface CompanyJobPage {
   pilotOfferFit?: { terms: import("../lib/pilotOffers").PilotOfferTerms };
   /** After the two met (owner, 2026-12-08): the final terms on record, the company's own fleet, and the marks made so far. */
   finalTerms?: import("../lib/finalTerms").CompanyFinalTerms;
+  /** After the two met (owner, 2026-12-08): the site visit, if any, with the site's rules once it is confirmed. */
+  siteVisit?: import("../lib/siteVisit").CompanySiteVisitData;
   /** How many deployments the same proven poster has agreed through Blueprint, never with whom; absent for none. */
   siteAgreed?: number;
   /** The site's other listed jobs, as counts and small cards (`server/utils/sitePoster.ts`); absent when it has none. */

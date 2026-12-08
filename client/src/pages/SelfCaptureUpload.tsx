@@ -17,6 +17,8 @@ import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/rob
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
 import { JobDatesEditor } from "@/components/site/JobDatesFields";
+import { VisitRulesSetting } from "@/components/site/SiteVisit";
+import { VISIT_RULES_SETTINGS_LABEL, sanitizeVisitRules, type SiteVisitRules } from "@/lib/siteVisit";
 import { JOB_DATES_SETTINGS_LABEL, hasJobDates, parseJobDates, type JobDates } from "@/lib/jobDates";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
@@ -98,6 +100,8 @@ type TaskStatus = {
   robotKinds?: RobotKind[] | null;
   /** The job's optional start and end date (owner, 2026-12-08; `jobDates.ts`), for the owner only; none is null. */
   jobDates?: JobDates | null;
+  /** The rules for visitors (owner, 2026-12-08; `siteVisit.ts`), for the owner only; none is null. */
+  visitRules?: SiteVisitRules | null;
   /** What the video reading says the job is and what it handles: the quick questions choose and word themselves by it. */
   jobReading?: JobReading | null;
   /** The job brief's questions, asked in place of the catalog's while the brief is used (`client/src/lib/jobBrief.ts`). */
@@ -716,6 +720,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             jobFacts: data.scope === "owner" ? data.jobFacts ?? null : null,
             robotKinds: data.scope === "owner" ? parseRobotPreference(data.robotKinds) : null,
             jobDates: data.scope === "owner" ? storedJobDates(data.jobDates) : null,
+            visitRules: data.scope === "owner" ? sanitizeVisitRules(data.visitRules) : null,
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
             jobBrief: data.scope === "owner" ? sanitizeSiteJobBrief(data.jobBrief) : null,
             jobBriefPending: data.scope === "owner" && data.jobBriefPending === true,
@@ -1125,6 +1130,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     <summary>{JOB_DATES_SETTINGS_LABEL}</summary>
     <JobDatesEditor token={token} initial={status.jobDates ?? null} onSaved={() => setStatusRefresh(value => value + 1)} />
   </details> : null;
+  // The rules visitors read once a site visit is planned (owner, 2026-12-08): one card per job, edited any time here.
+  const visitRulesSetting = scope === "owner" && !withdrawn && token && status?.robotKinds ? <details id="job-visit-rules">
+    <summary>{VISIT_RULES_SETTINGS_LABEL}</summary>
+    <VisitRulesSetting token={token} rules={status.visitRules ?? null} onSaved={() => setStatusRefresh(value => value + 1)} />
+  </details> : null;
   // Job settings: every optional control, one per row. "Stop using my video" is among them until there is an answer;
   // under an answer it sits on the job page itself, two taps from stopping (ledger AL43).
   const settingsScreen = <>
@@ -1135,6 +1145,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         onClick: () => void updateVideo() }] : []),
       ...(editJob ? [{ key: "job", label: EDIT_JOB_LABEL, body: editJob }] : []),
       ...(datesSetting ? [{ key: "dates", label: JOB_DATES_SETTINGS_LABEL, body: datesSetting }] : []),
+      ...(visitRulesSetting ? [{ key: "visit-rules", label: VISIT_RULES_SETTINGS_LABEL, body: visitRulesSetting }] : []),
       ...(robotsSetting ? [{ key: "robots", label: ROBOT_PREFERENCE_SETTINGS_LABEL, body: robotsSetting }] : []),
       ...(status?.claimUrl && !accountHold && !withdrawn ? [{ key: "account", label: "Save to my account", href: status.claimUrl }] : []),
       ...(sceneViewUrl ? [{ key: "scene", label: VIEW_SIMULATION_LABEL, href: sceneViewUrl }] : []),

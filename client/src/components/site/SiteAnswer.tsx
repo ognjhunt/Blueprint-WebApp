@@ -7,6 +7,7 @@ import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
 import { ApplicantOffer } from "@/components/site/PilotOffers";
 import { DeploymentsAgreedLine, SiteFinalTermsCard } from "@/components/site/FinalTerms";
+import { SiteVisitCard } from "@/components/site/SiteVisit";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
@@ -700,6 +701,9 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
         alias={entry.alias} name={shownName(entry)} question={entry.question} onChanged={onIntroduced} />}
       {entry.company && typeof entry.company.name === "string" && typeof entry.company.email === "string"
         && <><IntroducedDetails entry={entry} /><IntroductionProgress token={token} entry={entry} onChanged={onIntroduced} /></>}
+      {/* The site visit between meeting and final terms (owner, 2026-12-08). */}
+      {entry.siteVisit && entry.company && <SiteVisitCard token={token} alias={entry.alias.replace(/^Company /, "")}
+        company={shownName(entry)} view={entry.siteVisit} onChanged={onIntroduced} />}
       {/* The company's final terms and the site's three presses on them (owner, 2026-12-08). */}
       {entry.finalTerms && entry.company && <SiteFinalTermsCard token={token} alias={entry.alias.replace(/^Company /, "")}
         company={shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced} />}
