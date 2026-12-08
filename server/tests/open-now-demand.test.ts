@@ -58,6 +58,20 @@ describe("the open-now cache", () => {
     await cachedOpenNowDemand(load, 1_000 + OPEN_NOW_FRESH_MS + 2);
     expect(load).toHaveBeenCalledTimes(3);
   });
+
+  it("shares one load between 20 concurrent cold calls, and does not keep a failed load", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const load = vi.fn(async () => { await gate; return { total: 7 }; });
+    const calls = Array.from({ length: 20 }, () => cachedOpenNowDemand(load, 5_000));
+    release();
+    expect(await Promise.all(calls)).toEqual(Array(20).fill({ total: 7 }));
+    expect(load).toHaveBeenCalledTimes(1);
+    resetOpenNowDemandCache();
+    const failing = vi.fn(async () => { throw new Error("down"); });
+    await expect(cachedOpenNowDemand(failing, 9_000)).rejects.toThrow("down");
+    await expect(cachedOpenNowDemand(async () => ({ total: 1 }), 9_001)).resolves.toEqual({ total: 1 });
+  });
 });
 
 describe("GET /api/public/open-now", () => {
