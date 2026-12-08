@@ -108,6 +108,8 @@ async function walkTaps(page: Page, label: string, answer: boolean) {
     if (!(await h.count())) break;
     const q = await h.innerText().catch(() => "?");
     if (q.startsWith("Choosing questions")) { shown.push(`[${Date.now() - started}ms] ${q}`); await page.waitForTimeout(600); continue; }
+    // The four business questions on one screen (owner, 2026-12-07): the walk leaves them unanswered and presses Next.
+    if (q.startsWith("A few more questions")) { shown.push(`[${Date.now() - started}ms] ${q}`); await page.getByRole("button", { name: "Next", exact: true }).click(); presses++; await page.waitForTimeout(600); continue; }
     const count = await page.locator(".dj-taps-count").innerText().catch(() => "?");
     const chips = await page.locator(".dj-chips button").allInnerTexts().catch(() => []);
     const numeric = await page.locator(".dj-taps-number").count();
@@ -117,6 +119,10 @@ async function walkTaps(page: Page, label: string, answer: boolean) {
     else await page.locator(".dj-chips button:not(.dj-chip-quiet)").first().click();
     presses++;
     await page.waitForTimeout(600);
+  }
+  const business = page.locator("#dj-taps-question");
+  if (await business.count() && (await business.innerText().catch(() => "")).startsWith("A few more questions")) {
+    shown.push(`[${Date.now() - started}ms] A few more questions`); await page.getByRole("button", { name: "Next", exact: true }).click(); presses++; await page.waitForTimeout(600);
   }
   log(`${label} taps`, { screens: shown.length, presses, ms: Date.now() - started, shown });
   await page.waitForTimeout(500);
