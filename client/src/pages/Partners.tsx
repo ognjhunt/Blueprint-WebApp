@@ -7,9 +7,9 @@ import { SampleJob } from "@/components/site/SampleJob";
 import { LIVE_JOBS_EMPTY, LiveJobs, useLiveJobs } from "@/components/site/LiveJobs";
 import { OpenNow } from "@/components/site/OpenNow";
 import { PublicJobsList } from "@/components/site/PublicJobsList";
-import { PublicButton, PublicCards, PublicSection, PublicSteps } from "@/components/site/PublicParts";
+import { PublicButton, PublicSteps } from "@/components/site/PublicParts";
 import {
-  FIND_JOBS_BENEFITS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB,
+  FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB,
   SEE_SAMPLE_JOB, VISIT_WORTH_IT_LINE,
 } from "@/lib/publicCopy";
 
@@ -19,9 +19,9 @@ const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: s
 /**
  * Find jobs (/jobs; /partners lands here): the company's side of the board (2026-12-06 redesign). The hero with
  * "Apply to see jobs" and "See a sample job", and "Already approved? Sign in" (friction audit C-4); the live jobs beside
- * it when there are any; three cards on what a company gets; one section, "How it works", with the three steps beside the
- * one application (owner, 2026-12-08: the form above the samples, the page shorter); then the sample job, with one quiet
- * line when no job is live. The header's "Find jobs" link lands here (owner, 2026-11-20).
+ * it when there are any; one section, "How it works", with the three steps beside the one application (owner, 2026-12-08:
+ * the form above the samples, the page shorter, and no "What you get" cards, which said the steps again); then the sample
+ * job, with one quiet line when no job is live. The header's "Find jobs" link lands here (owner, 2026-11-20).
  */
 export default function Partners() {
   const signedIn = Boolean(useOptionalAuth()?.currentUser);
@@ -58,10 +58,6 @@ export default function Partners() {
 
       {/* The open jobs, one public page each (owner, 2026-12-08); read after the page loads. */}
       <PublicJobsList />
-
-      <PublicSection id="what-you-get" label="What you get">
-        <PublicCards cards={FIND_JOBS_BENEFITS} label="What you get" />
-      </PublicSection>
 
       {/* How it works and Apply in one section: the steps beside the form, so step 1 is only its number and title. */}
       <section className="pp-section find-jobs-apply" id="how-it-works" aria-labelledby="how-it-works-heading">

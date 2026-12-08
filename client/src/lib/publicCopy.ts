@@ -57,15 +57,6 @@ export const FIND_JOBS = "Find jobs";
 export const VISIT_WORTH_IT_LINE = "Know from the job packet whether a site visit is worth it; the visit confirms.";
 export const FIND_JOBS_PATH = "/jobs";
 export const PARTNERS_TITLE = "Find jobs for the robots you deploy.";
-/** Find jobs' three cards (2026-12-06 redesign), each what a company gets, as the code has it. */
-export const FIND_JOBS_BENEFITS = [
-  { key: "real", icon: "words", title: "Real jobs, described by the site",
-    line: "Each job is in the site's own words, with its answers and its city and state. Some have a video." },
-  { key: "visit", icon: "visit", title: "Know before you visit",
-    line: "Read the job packet before you decide to make a site visit. The visit confirms what it says." },
-  { key: "meet", icon: "free", title: "Meet when both agree",
-    line: "Apply to a job. When the site agrees to meet, we email you each other's details." },
-] as const;
 export const SEE_SAMPLE_JOB = "See sample jobs";
 /** The Find jobs page's tab and search title: its heading, so the short nav label is explained where it lands. */
 export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
