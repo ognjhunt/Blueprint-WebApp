@@ -311,7 +311,8 @@ describe("a company under .2", () => {
     const page = await publicPage(slugOf(NORTH));
     expect(page.status, page.raw).toBe(200);
     expect(page.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: true,
-      kinds: OFFER.kinds, states: ["TX"], robots: ROBOTS, pastWork: WORK, onBlueprint: { introductions: 0, visits: 0, deployments: 0 } });
+      kinds: OFFER.kinds, states: ["TX"], robots: ROBOTS, pastWork: WORK, onBlueprint: { introductions: 0, visits: 0, deployments: 0 },
+      deployments: { count: 0, items: [] } });
     for (const raw of [listed.raw, page.raw]) {
       expectNoContact(raw.replace(/https:\/\/north\.example[^"]*/g, ""), NORTH);
       expect(raw).not.toMatch(TERM_KEYS);

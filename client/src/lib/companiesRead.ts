@@ -17,7 +17,9 @@ export type CompaniesReadText = { text: string } | { pending: true; checkFailed?
 export type CompaniesReadSummary = JobSummaryFields & { key: string };
 export interface CompaniesReadSiteWords { sentence?: CompaniesReadText; successRule?: CompaniesReadText; summary?: CompaniesReadSummary;
   /** The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), one of its answers; absent for any kind. */
-  robotsWanted?: import("./robotKinds").RobotKind[] }
+  robotsWanted?: import("./robotKinds").RobotKind[];
+  /** The job's start and end date (owner, 2026-12-08; `jobDates.ts`), one of its answers; absent when none. */
+  dates?: import("./jobDates").JobDates }
 
 export function isCompaniesReadSummary(value: unknown): value is CompaniesReadSummary {
   const key = value && typeof value === "object" ? (value as { key?: unknown }).key : undefined;

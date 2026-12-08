@@ -9,6 +9,77 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-08: dates and a rough budget on the job (owner)
+
+The owner: "i dont want to charge at all yet ... money doesnt need to go through
+us". So the job carries what a company needs to judge a start, and no money
+moves through Blueprint.
+
+- **Dates.** Optional start and end date under "Add details" on the posting
+  form, editable later in Job settings, stored as ISO YYYY-MM-DD through the
+  intake and the signed-in route. Only the format and end-not-before-start are
+  checked. With a start date the "when" question is not asked; its bucket is
+  worked out by plain code at read time. Companies read "Dates: 5 Jan 2027 to
+  2 Feb 2027" or "Start: 5 Jan 2027" on the job page and the Find jobs card. The
+  dates are the site's own words: not in the brief, the Pipeline, the first look
+  or the fit rule.
+- **Rough budget.** A fifth business question, "Rough budget to get started",
+  with fixed choices (Under $10,000, $10,000 to $50,000, $50,000 to $250,000,
+  Over $250,000, Not sure yet). Shown to companies as "Site's rough budget". It
+  is the site's own figure, not read from the description, not in the fit rule
+  or the brief, and no email carries it. The money guard names the four bands
+  as the site's budget choices; Blueprint states no price.
+
+## 2026-12-08: final terms and deployment history on Blueprint; money stays outside (owner)
+
+The owner: "i dont want to charge at all yet - but i want the process of
+piloting/deploying to be made much more streamlined and reduce friction
+through our platform - so money doesnt need to go through us - but we should
+have the option of basically everything else" and "maybe even so you can see a
+site's/robot team's previous deployments/pilots in their profile on
+Blueprint".
+
+- **Final terms.** After an introduction the company sends final terms: start
+  and end date or weeks, robots (count and which), the work and success rule
+  (prefilled from the job), what the site provides, the company's own figure
+  (labelled as paid directly to the company, not through Blueprint), what
+  follows, an optional contract link and note. No gate on a visit. A new
+  version replaces the open one; an agreed version stays on record and a new
+  one needs agreeing again; the company can withdraw open terms.
+  Code: `finalTerms.ts` (client lib and server), routes in `site-worlds.ts`
+  and `site-task-brief.ts`.
+- **The site answers on its job page**, on that company's card: "Agree to
+  these terms", "Ask for a change" (a note) or "Not going ahead" (a reason from
+  the existing list). The same owner-link authorization as the introduction
+  progress marks; no new gate. Agreeing records the statement version and date,
+  the progress mark "Deployment agreed" and the site's outcome answer.
+- **Marks once running.** Either side marks "Robots on site", "Doing the job"
+  or "Stopped" with a date, recorded as its outcome answer in the existing
+  states. No new states.
+- **Statements, both approved by the owner on 2026-12-08, exactly as given.**
+  The company's, beside "Send final terms" (`final-terms-company-2026-12-08.1`),
+  and the site's, beside "Agree to these terms" with the company's name filled
+  in (`final-terms-site-2026-12-08.1`). Pinned in
+  `client/tests/finalTerms.pinned.test.ts`; each press records the version it
+  was shown.
+- **Emails.** The site is emailed when terms are sent or changed; the company
+  when the site agrees, asks for a change (with the note) or is not going
+  ahead. No amount in any email.
+- **Deployment history.** Only deployments agreed under both v1 statements.
+  The company's public page lists "Deployments agreed on Blueprint" (count;
+  per deployment the kind of job, length, robots, month and year, the latest
+  mark and whose it is; never anything of the site). A site's card for a
+  company shows "<n> deployments agreed on Blueprint" with a link to its page;
+  a company sees "This site has agreed <n> deployments through Blueprint"
+  counted by the same proven poster, never naming other companies.
+- **Money.** None goes through Blueprint, no payment record exists and no
+  Blueprint price is stated. Amounts are typed numbers in the existing
+  labelled components; the money guard tests pass unchanged.
+- **Open for the owner.** `Terms.tsx` says the site and the deployment
+  company "agree the physical pilot's dates, scope and any price directly".
+  The Terms and Privacy pages were not changed. The owner decides whether the
+  Terms need a sentence about terms recorded on Blueprint.
+
 ## 2026-12-08: AI agents can search open jobs (owner)
 
 The owner: Blueprint is pro-AI-agent, the opposite of LinkedIn and Indeed (like

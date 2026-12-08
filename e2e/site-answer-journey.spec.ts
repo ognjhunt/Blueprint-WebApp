@@ -214,7 +214,7 @@ test.describe("desktop", () => {
     await expect(companies(page)).toContainText("No responses yet.");
     await expect(companies(page)).not.toContainText(/Viewed by|0 responses/);
     // The facts offer matching reads come first (owner, 2026-12-02: weight, rate, hours), then the kind's others; each is
-    // optional. The four business questions follow (owner, 2026-12-07).
+    // optional. The five business questions follow (owner, 2026-12-07).
     const facts = page.getByRole("region", { name: "A few quick questions help companies answer" });
     await expect(facts.getByText("How heavy is the heaviest loaded item?")).toBeVisible();
     await facts.getByRole("spinbutton", { name: "Weight" }).fill("20");
@@ -223,8 +223,8 @@ test.describe("desktop", () => {
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(facts.getByText("How many hours a day does this job run?")).toBeVisible();
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
-    // The four business questions come next on the job page, one at a time (owner, 2026-12-07); skip them here.
-    for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?"]) {
+    // The five business questions come next on the job page, one at a time (owner, 2026-12-07); skip them here.
+    for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?", "Rough budget to get started"]) {
       await expect(facts.getByText(question)).toBeVisible();
       await facts.getByRole("button", { name: "Skip", exact: true }).click();
     }

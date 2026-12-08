@@ -528,6 +528,10 @@ export interface CompanyJobPage {
   pilotSheet?: import("../lib/pilotOffers").PilotSheet;
   /** This company's own published offer fits this job on paper, and nothing has passed between them on it yet: its terms. */
   pilotOfferFit?: { terms: import("../lib/pilotOffers").PilotOfferTerms };
+  /** After the two met (owner, 2026-12-08): the final terms on record, the company's own fleet, and the marks made so far. */
+  finalTerms?: import("../lib/finalTerms").CompanyFinalTerms;
+  /** How many deployments the same proven poster has agreed through Blueprint, never with whom; absent for none. */
+  siteAgreed?: number;
   /** The site's other listed jobs, as counts and small cards (`server/utils/sitePoster.ts`); absent when it has none. */
   moreFromSite?: MoreFromSite;
   /** The "Validated" line's facts, as on the job's Find jobs card (`client/src/lib/jobValidated.ts`). */

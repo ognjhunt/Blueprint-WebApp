@@ -42,6 +42,9 @@ and on what evidence.
   After a successful post the site's email is kept in this browser
   (`rememberedJobEmail.ts`, key `bp-last-job-email`) and the start form
   prefills it when the field is empty, so a second job asks for no email.
+  Under "Add details" the site may give a start and an end date (ISO
+  YYYY-MM-DD, end not before start; `client/src/lib/jobDates.ts`), editable in
+  Job settings; companies read them as "Dates: 5 Jan 2027 to 2 Feb 2027".
 - **Place.** Jobs are shown to companies only from sites in the United States
   for now; the home page and the start form say so before the site types, and
   a site elsewhere can still save its job. The address is picked from the
@@ -84,7 +87,11 @@ and on what evidence.
   first at most three fit facts offer matching reads that are still unknown
   (weight, rate, hours, size; `postingTapKeys` in `adaptiveTaps.ts`); then ONE
   screen of the business questions still unanswered (when, approved to go
-  ahead, the site's part in the decision, people on a shift;
+  ahead, the site's part in the decision, people on a shift, a rough budget to
+  get started; "when" is not asked once a start date is given and its answer is
+  worked out from that date by plain code; the budget is the site's own figure
+  in fixed bands, shown as "Site's rough budget", and states no Blueprint
+  price;
   `BUSINESS_JOB_FACT_KEYS`), each choice saved at once and one "Next"; then,
   when the brief is ready and never waited for, up to two of its own questions
   (`postingBriefTapQuestions`; a brief that lands later is asked on the job
@@ -236,7 +243,10 @@ and on what evidence.
 - **Company pages.** A company that publishes under an offer statement after
   `.1` is listed for anyone at `/companies` (`companyProfiles.ts`), its claims
   labelled as its own. No contact detail of a company appears before an
-  introduction.
+  introduction. Its page also lists "Deployments agreed on Blueprint": only
+  those both sides pressed under the final-terms statements, with the kind of
+  job, length, robots, month and latest mark, never anything of the site
+  (`finalTerms.ts`).
 
 ## Introductions
 
@@ -256,6 +266,13 @@ and on what evidence.
   (`pilotRequestWaits.ts`).
 - After an introduction both sides are asked at 14, 45 and 90 days what
   happened, and the answer is recorded on the job (`jobOutcomes.ts`).
+- After an introduction the company may send final terms (dates or weeks,
+  robots, work, success rule, what the site provides, its own figure, what
+  follows), with no gate on a visit; the site agrees, asks for a change or says
+  it is not going ahead on its job page, and either side then marks robots on
+  site, doing the job, stopped (`finalTerms.ts`). Blueprint records it and
+  emails it; money goes directly between the two sides, never through
+  Blueprint, and no price is stated.
 - Pages and emails say "meet" ("Ask to meet", "Agreed to meet"), never
   "introduction"; code and records keep "introduction".
 

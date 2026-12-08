@@ -101,6 +101,12 @@ async function everyEmail(): Promise<Email[]> {
     { companyId: "b".repeat(64), name: "Second Robotics" }] }), true);
   toCompany("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "company",
     otherSideName: `the site at ${SITE.place}` }), true);
+  // Final terms after a meeting (owner, 2026-12-08): to the site when terms are sent or changed, to the company when answered.
+  const { finalTermsSiteEmail, finalTermsCompanyEmail } = await import("../utils/finalTerms");
+  for (const changed of [false, true]) site("final_terms_site", finalTermsSiteEmail({ company: COMPANY.company, jobUrl: ownerUrl, changed }), true);
+  for (const answer of ["agreed", "change", "declined"] as const)
+    toCompany("final_terms_company", finalTermsCompanyEmail({ answer, jobUrl, note: answer === "change" ? "Start a week later" : null,
+      reason: answer === "declined" ? "timing" as never : null }), true);
   return emails;
 }
 
@@ -117,7 +123,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
 
   it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
     const emails = await everyEmail();
-    expect(new Set(emails.map(email => email.kind)).size).toBe(24);
+    expect(new Set(emails.map(email => email.kind)).size).toBe(26);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
       expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);

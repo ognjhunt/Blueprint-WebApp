@@ -1008,6 +1008,9 @@ export interface InboundRequest {
   requestId: string;
   /** The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), each once; absent: any kind. */
   robot_kinds_wanted?: string[];
+  /** The job's optional start and end date (owner, 2026-12-08; `jobDates.ts`), YYYY-MM-DD each. */
+  job_start_date?: string;
+  job_end_date?: string;
   /**
    * The site account that owns the job, once saved to one: the claim route, or
    * a job started from a signed-in site workspace. This controls account
@@ -1315,6 +1318,11 @@ export interface InboundRequestPayload {
    * kinds, each once; absent or empty is any kind. Anything else is refused.
    */
   robotKinds?: unknown;
+  /**
+   * The job's optional dates (owner, 2026-12-08; `client/src/lib/jobDates.ts`): `{ start, end }`, each YYYY-MM-DD or left
+   * out, the end not before the start. Anything else is refused.
+   */
+  jobDates?: unknown;
   publicTaskListing?: { consent: boolean; statementVersion: string; details: import("../../client/src/types/taskBrowse").TaskListingDetails } | null;
   /** Only sent by the scoped Claude development-test website form. */
   claudeAuthoringConsent?: ConsentAttestationInput | null;
@@ -1400,7 +1408,7 @@ export interface SubmitInboundRequestResponse {
   code?: string;
   /** The form field a refusal is about, when the site can fix it there (`email`, or a text field sent as anything but text,
    * `field_invalid`); `code` then names the reason. */
-  field?: "email" | "robotKinds" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
+  field?: "email" | "robotKinds" | "jobDates" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
   /**
    * The site's own link to this submission, issued whatever the screen said.
    *

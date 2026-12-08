@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VISIT_MUST_CONFIRM, answerSpeedInWords, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
+import { VISIT_MUST_CONFIRM, answerSpeedInWords, cardKeyFacts, fitRowsHoldSiteAnswers, jobDatesRow, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
   postedOnInWords, publicJobKind, rateInWords, sharedOnInWords, simulationDownloadLabel, summaryLineTitle, visitMustConfirm, type FitSummaryRow } from "@/lib/companyJobPage";
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 
@@ -64,20 +64,21 @@ describe("the fit summary", () => {
       ["Size, longest side", null, "not_stated", false],
       ["Times an hour", null, "not_stated", true],
       ["Hours a day", null, "unsure", false],
-      // The four business questions (owner, 2026-12-07) are rows like the others: named as not stated when skipped.
+      // The five business questions (owner, 2026-12-07 and 2026-12-08) are rows like the others: named as not stated when skipped.
       ["When", null, "not_stated", false],
       ["Approval", null, "not_stated", false],
       ["Who you're talking to", null, "not_stated", false],
       ["People on the job", null, "not_stated", false],
+      ["Site's rough budget", null, "not_stated", false],
     ]);
   });
 
   it("asks the same questions the site's page asked, and adds any other answer the site gave", () => {
     const rows = fitSummary({ route: "floors", weight: "under_5kg", updatedAtIso: "" }, "Other", { kind: "transport", object: null, others: [] });
-    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob", "weight"]);
+    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob", "budget", "weight"]);
     const answered = fitSummary({ route: "floors", timing: "asap", funding: "unsure", updatedAtIso: "" }, "Other", { kind: "transport", object: null, others: [] });
-    expect(answered.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob"]);
-    expect(answered.map(row => row.state).slice(4)).toEqual(["stated", "unsure", "not_stated", "not_stated"]);
+    expect(answered.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
+    expect(answered.map(row => row.state).slice(4)).toEqual(["stated", "unsure", "not_stated", "not_stated", "not_stated"]);
   });
 
   // Owner, 2026-12-02: a heaviest item read from the description (typed weight) answers the kind's "Weight", and a rate
@@ -121,28 +122,65 @@ describe("At a glance as the page and the job summary show it", () => {
 
   // Owner, 2026-11-28: the three a company's first call asks sit with the site's other answers; owner, 2026-12-07: with when,
   // each is shown when answered and named on the "Not stated yet" line when skipped, like the other questions.
-  it("shows the four business answers with the other answers once given, and names one skipped as not stated", () => {
+  it("shows the business answers with the other answers once given, and names the skipped ones as not stated", () => {
     const facts = { weight: "under_5kg", funding: "approved", deciderRole: "unsure", updatedAtIso: "" };
     const { shown, skipped } = fitRowsShown(fitSummary(facts, "", null));
     expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Weight: Under 5 kg (11 lb)", "Approval: Yes, approved",
       "Who you're talking to: Not sure"]);
-    expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day", "When", "People on the job"]);
+    expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day", "When", "People on the job",
+      "Site's rough budget"]);
     // A-10 (owner-approved): a job the reading cannot place ("Other") was asked how the work varies, not a weight; a weight
     // the site gave anyway is still shown, after the job's own rows.
     const other = fitRowsShown(fitSummary(facts, "Other", null));
     expect(other.shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Approval: Yes, approved",
       "Who you're talking to: Not sure", "Weight: Under 5 kg (11 lb)"]);
     expect(other.skipped.map(row => row.label)).toEqual(["How much it varies", "Work area can change", "Times an hour", "Hours a day", "When",
-      "People on the job"]);
+      "People on the job", "Site's rough budget"]);
   });
 
-  it("shows every business answer, as the site gave or read it, and none as not stated once all four are answered", () => {
-    const facts = { timing: "3_months", funding: "planned", deciderRole: "recommend", peopleOnJob: "2_3", updatedAtIso: "",
+  it("shows every business answer, as the site gave or read it, and none as not stated once all five are answered", () => {
+    const facts = { timing: "3_months", funding: "planned", deciderRole: "recommend", peopleOnJob: "2_3", budget: "10k_50k", updatedAtIso: "",
       fromDescription: { timing: "within three months", peopleOnJob: "two people" } };
     const { shown, skipped } = fitRowsShown(fitSummary(facts, "", null));
     expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["When: Within three months", "Approval: Planned, not approved yet",
-      "Who you're talking to: I recommend", "People on the job: 2 to 3"]);
+      "Who you're talking to: I recommend", "People on the job: 2 to 3", "Site's rough budget: $10,000 to $50,000"]);
     expect(skipped.map(row => row.label)).toEqual(["Weight", "Size, longest side", "Times an hour", "Hours a day"]);
+  });
+
+  // Owner, 2026-12-08: the budget is the site's own rough figure, said so in its label; "Not sure yet" reads as not sure.
+  it("names the budget as the site's own rough figure, once given or on the not stated line, and Not sure yet as not sure", () => {
+    const asked = (facts: object) => fitRowsShown(fitSummary({ ...facts, updatedAtIso: "" }, "", null));
+    expect(asked({ budget: "over_250k" }).shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Site's rough budget: Over $250,000"]);
+    expect(asked({ budget: "unsure" }).shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Site's rough budget: Not sure"]);
+    expect(asked({ weight: "under_5kg" }).skipped.map(row => row.label)).toContain("Site's rough budget");
+  });
+});
+
+// Owner, 2026-12-08: the job's actual dates, the site's own words, read on the job's page and its Find jobs card.
+describe("the job's dates as a company reads them", () => {
+  it("says both dates, a start alone, or an end alone, in plain words", () => {
+    expect(jobDatesRow({ start: "2027-01-05", end: "2027-02-02" })).toMatchObject({ key: "dates", label: "Dates", value: "5 Jan 2027 to 2 Feb 2027", state: "stated" });
+    expect(jobDatesRow({ start: "2027-01-05", end: null })).toMatchObject({ label: "Start", value: "5 Jan 2027" });
+    expect(jobDatesRow({ start: null, end: "2027-02-02" })).toMatchObject({ label: "End", value: "2 Feb 2027" });
+    expect(jobDatesRow(null)).toBeNull();
+    expect(jobDatesRow({ start: null, end: null })).toBeNull();
+  });
+
+  it("is a row of the page, and a fact of the card after the business answers and before the robots, never one of its first three", () => {
+    const rows: FitSummaryRow[] = [
+      { key: "weight", label: "Weight", value: "Under 5 kg (11 lb)", state: "stated" },
+      { key: "budget", label: "Site's rough budget", value: "Under $10,000", state: "stated", source: "site" },
+      jobDatesRow({ start: "2027-01-05", end: "2027-02-02" })!,
+      { key: "robots", label: "Robot wanted", value: "Humanoid", state: "stated" },
+    ];
+    expect(cardKeyFacts(rows)).toEqual([
+      { label: "Weight", value: "Under 5 kg (11 lb)" },
+      { label: "Site's rough budget", value: "Under $10,000", kind: "business" },
+      { label: "Dates", value: "5 Jan 2027 to 2 Feb 2027", kind: "dates" },
+      { label: "Robot wanted", value: "Humanoid", kind: "robots" },
+    ]);
+    expect(fitRowsHoldSiteAnswers([rows[2]])).toBe(true);
+    expect(fitRowsShown(rows).shown).toContain(rows[2]);
   });
 });
 

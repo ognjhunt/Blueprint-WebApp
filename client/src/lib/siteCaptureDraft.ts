@@ -3,6 +3,7 @@ import type { OfferJobType } from "./pilotOffers";
 import { cleanJobDetails, composeJobDescription, type JobDetails } from "./jobDetails";
 import { validSiteLocationParts, type SiteLocationParts } from "./placeParts";
 import { parseRobotPreference } from "./robotPreference";
+import { isIsoDate } from "./jobDates";
 import type { RobotKind } from "./robotKinds";
 import { readDurableSiteCaptureRecovery, writeDurableSiteCaptureRecovery, retireDurableSiteCaptureRecovery, durableSiteCaptureRecoveryKeys } from "./siteCaptureDurability";
 /** Local recovery only; server authorization and saved submission remain authoritative. */
@@ -24,6 +25,8 @@ export type SiteCaptureDraft = {
   task: string; location: string; email: string;
   /** Optional success criteria typed with the task. */
   successDefinition?: string;
+  /** The job's optional start and end date under "Add details" (owner, 2026-12-08), YYYY-MM-DD each. */
+  startDate?: string; endDate?: string;
   /** The four optional details under the box (owner, 2026-12-07), kept apart from the description's own words. */
   details?: JobDetails;
   /** The kind of job whose four questions the form shows (an `OfferJobType`, `jobDetailKinds.ts`), and whether the site picked it. */
@@ -83,6 +86,8 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
       || (draft.company !== undefined && (typeof draft.company !== "string" || draft.company.length > 200))
       || (draft.jobFrequency !== undefined && (typeof draft.jobFrequency !== "string" || draft.jobFrequency.length > 120))
       || (draft.successDefinition !== undefined && (typeof draft.successDefinition !== "string" || draft.successDefinition.length > 1000))
+      || (draft.startDate !== undefined && !isIsoDate(draft.startDate))
+      || (draft.endDate !== undefined && !isIsoDate(draft.endDate))
       || (draft.details !== undefined && (typeof draft.details !== "object" || draft.details === null || Array.isArray(draft.details)))
       || (draft.kind !== undefined && (typeof draft.kind !== "string" || draft.kind.length > 40))
       || (draft.kindByHand !== undefined && typeof draft.kindByHand !== "boolean")
@@ -149,7 +154,7 @@ export function writeSiteCaptureRecovery(key: string | null, value: SiteCaptureR
  * on a future caller's spread object.
  */
 function serializedSiteCaptureRecovery(value: SiteCaptureRecovery): string {
-  const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition, robotKinds, details, example, kind, kindByHand } = value.draft;
+  const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition, startDate, endDate, robotKinds, details, example, kind, kindByHand } = value.draft;
   const keepsPlace = Boolean(regionFromPlace && region && !regionManuallySet);
   const parts = keepsPlace ? validSiteLocationParts(placeParts) : null;
   const robots = parseRobotPreference(robotKinds);
@@ -158,6 +163,7 @@ function serializedSiteCaptureRecovery(value: SiteCaptureRecovery): string {
     draft: { task, location, email, ...(company !== undefined ? { company } : {}), method, region, regionManuallySet,
       ...(keepsPlace ? { regionFromPlace } : {}), ...(parts ? { placeParts: parts } : {}), ...(privateHandling === true ? { privateHandling } : {}),
       ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(successDefinition ? { successDefinition } : {}),
+      ...(isIsoDate(startDate) ? { startDate } : {}), ...(isIsoDate(endDate) ? { endDate } : {}),
       ...(robots?.length ? { robotKinds: robots } : {}), ...(cleanJobDetails(details) ? { details: cleanJobDetails(details)! } : {}),
       ...(example ? { example } : {}), ...(kind ? { kind } : {}), ...(kindByHand ? { kindByHand } : {}) },
     pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null,

@@ -6,6 +6,7 @@ import { bookCallLabel, type SitePilotOffers } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
 import { ApplicantOffer } from "@/components/site/PilotOffers";
+import { DeploymentsAgreedLine, SiteFinalTermsCard } from "@/components/site/FinalTerms";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
@@ -42,6 +43,7 @@ import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, 
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
 import { robotsWantedFact } from "@/lib/robotPreference";
+import { jobDatesInWords } from "@/lib/jobDates";
 import { JobSection } from "@/components/site/JobPage";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
 
@@ -61,7 +63,9 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
   const sentenceText = view.sentence && "text" in view.sentence ? view.sentence.text : null;
   // The kinds of robot the site wants (owner, 2026-12-01), with its words, as companies read it on the job's page.
   const robots = robotsWantedFact(view.robotsWanted);
-  if (!rows.length && !robots) return null;
+  // The job's dates (owner, 2026-12-08; `jobDates.ts`), in the words a company reads them in.
+  const dates = jobDatesInWords(view.dates);
+  if (!rows.length && !robots && !dates) return null;
   // The job's summary line, as companies see it beside these words (owner, 2026-11-29), only beside words they read.
   const summary = view.sentence && "text" in view.sentence && isCompaniesReadSummary(view.summary) ? view.summary : null;
   const removedNote = !summary && sentenceText !== null && removedFor === sentenceText;
@@ -74,6 +78,7 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
           <dd>{"text" in item ? label === COMPANIES_READ_SENTENCE_LABEL ? <FoldedDescription as="p" text={`“${item.text}”`} /> : `“${item.text}”`
             : "limit" in item ? COMPANIES_READ_LIMIT
             : item.checkFailed ? COMPANIES_READ_NOT_CHECKED : COMPANIES_READ_PENDING}</dd></div>)}
+        {dates && <div key="dates"><dt>{dates.label}</dt><dd>{dates.value}</dd></div>}
         {robots && <div key="robots"><dt>{robots.label}</dt><dd>{robots.value}</dd></div>}
       </dl>
       {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged}
@@ -695,6 +700,9 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
         alias={entry.alias} name={shownName(entry)} question={entry.question} onChanged={onIntroduced} />}
       {entry.company && typeof entry.company.name === "string" && typeof entry.company.email === "string"
         && <><IntroducedDetails entry={entry} /><IntroductionProgress token={token} entry={entry} onChanged={onIntroduced} /></>}
+      {/* The company's final terms and the site's three presses on them (owner, 2026-12-08). */}
+      {entry.finalTerms && entry.company && <SiteFinalTermsCard token={token} alias={entry.alias.replace(/^Company /, "")}
+        company={shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced} />}
       {/* Asked, not made yet: the company's email has not been sent, so the site is told it is in progress (H2). */}
       {!entry.company && entry.introductionPending === true
         && <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>}
@@ -716,6 +724,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
           {siteResponseTag(entry, offer?.request?.origin === "company")}
         </span>
       </div>
+      {!offer && <DeploymentsAgreedLine deployments={entry.deployments} />}
       {entry.applicant?.website && !entry.company && <p className="site-company-website">
         <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
       {/* The company's offer in its own card: its terms and its one press, "Accept this offer" (F3); else the card's Accept. */}

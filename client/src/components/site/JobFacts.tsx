@@ -68,9 +68,11 @@ const answersOf = (facts: unknown): Answers => slotAnswersOf(facts) as Answers;
  * question with one short line saying why companies ask it. Every one is optional. Above them, what the job's brief read
  * from the site's description ("We read", `WeRead`), to change or remove.
  */
-export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: {
+export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, startDate = false }: {
   token: string; facts?: Partial<JobFactsValue> | null; onSaved?: (facts: JobFactsValue) => void; taskFamily?: string;
   reading?: JobReading | null; brief?: SiteJobBrief | null;
+  /** The job has a start date (owner, 2026-12-08; `jobDates.ts`): it answers "when", so that question is not asked. */
+  startDate?: boolean;
 }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
   // The answers as stored, with what was read from the description (for "We read").
@@ -90,7 +92,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
 
   // A job with no video reading names its object as its brief read it from the description.
   const named = reading ?? brief?.reading ?? null;
-  const questions = jobPageQuestions({ taskFamily, reading: named, brief, answers });
+  const questions = jobPageQuestions({ taskFamily, reading: named, brief, answers, startDate });
   const total = questions.length;
   const currentQuestion: Question | null = changing !== null ? questions[changing] ?? null
     : questions.find(question => !answers[question.slot] && !skipped.has(question.slot)) ?? null;

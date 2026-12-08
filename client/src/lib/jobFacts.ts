@@ -22,7 +22,7 @@ export const JOB_FACTS_NUDGE = "A few quick answers on your job page may be all 
 const GENERAL_JOB_FACT_KEYS = ["weight", "size", "perHour", "hours", "timing"] as const;
 export const JOB_FACT_KEYS = [...GENERAL_JOB_FACT_KEYS, "peakPerMinute", "maxLoadedWeightKg", "palletPattern",
   "incomingLoads", "pickupHandoff", "packPresentation", "itemsPerCase", "machineAccess", "machineCycleSeconds", "inspectionTarget",
-  "route", "routeObstacles", "variation", "areaChange", "funding", "deciderRole", "peopleOnJob",
+  "route", "routeObstacles", "variation", "areaChange", "funding", "deciderRole", "peopleOnJob", "budget",
   "recording", "training", "peopleNear", "mistakeCost", "siteKind"] as const;
 export type JobFactKey = (typeof JOB_FACT_KEYS)[number];
 
@@ -56,7 +56,16 @@ export const DECISION_JOB_FACT_KEYS = ["funding", "deciderRole", "peopleOnJob"] 
  * once the site gave it (`fitSummary` in `companyJobPage.ts`, `jobBriefFitSummary` in `jobBrief.ts`); the brief never asks
  * them as rows of its own, and they are never in the fit rule.
  */
-export const BUSINESS_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
+export const BUSINESS_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS, "budget"] as const satisfies readonly JobFactKey[];
+/**
+ * The site's rough budget to get started (owner, 2026-12-08: "i dont want to charge at all yet ... money doesnt need to go
+ * through us"): the fifth business question, fixed bands, never free text. It is the site's own figure for companies to
+ * read, labelled as such (`SITE_BUDGET_LABEL`); Blueprint charges nothing and states no price. Never read from the
+ * description, and never in the job's brief, the fit rule, the first look, the Pipeline or any email.
+ */
+export const BUDGET_JOB_FACT_KEY = "budget" as const satisfies JobFactKey;
+/** How a company reads the budget answer: the site's own rough figure. */
+export const SITE_BUDGET_LABEL = "Site's rough budget";
 export const isBusinessJobFactKey = (key: JobFactKey) => (BUSINESS_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
 
 /**
@@ -66,7 +75,7 @@ export const isBusinessJobFactKey = (key: JobFactKey) => (BUSINESS_JOB_FACT_KEYS
  * (`BUSINESS_JOB_FACT_KEYS`). Stored as the site's answer with the words it was read from
  * (`fromDescription`); the site sees it as "We read" and can change or remove it.
  */
-export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff", ...BUSINESS_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
+export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff", ...BUSINESS_JOB_FACT_KEYS.filter(key => key !== BUDGET_JOB_FACT_KEY)] as const satisfies readonly JobFactKey[];
 export type DescriptionReadKey = (typeof DESCRIPTION_READ_KEYS)[number];
 /** The longest words an answer is read from (the brief's quote limit). */
 export const DESCRIPTION_QUOTE_MAX = 200;
@@ -86,7 +95,7 @@ export const sameFactKeys = (key: JobFactKey): JobFactKey[] => SAME_FACT[key] ? 
  * unchanged.
  */
 export const KIND_JOB_FACT_KEYS: readonly JobFactKey[] = JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)
-  && !isSiteJobFactKey(key));
+  && key !== BUDGET_JOB_FACT_KEY && !isSiteJobFactKey(key));
 /** A kind's questions with the four business questions after them (any the list already has stays where it is). */
 export function withBusinessJobFactKeys(keys: readonly JobFactKey[]): JobFactKey[] {
   return [...keys, ...BUSINESS_JOB_FACT_KEYS.filter(key => !keys.includes(key))];
@@ -221,6 +230,13 @@ export const JOB_FACT_CHOICES = {
     { code: "4_10", label: "4 to 10" },
     { code: "over_10", label: "More than 10" },
     ...unsure,
+  ],
+  budget: [
+    { code: "under_10k", label: "Under $10,000" },
+    { code: "10k_50k", label: "$10,000 to $50,000" },
+    { code: "50k_250k", label: "$50,000 to $250,000" },
+    { code: "over_250k", label: "Over $250,000" },
+    { code: "unsure", label: "Not sure yet" },
   ],
   recording: [
     { code: "yes", label: "Yes" },
@@ -394,7 +410,9 @@ export function jobFactKeysFor(taskFamily: string | undefined, reading?: Pick<Jo
 const SITE_ASKS_EARLY: ReadonlyArray<readonly JobFactKey[]> = [["maxLoadedWeightKg", "weight"],
   ["perHour", "peakPerMinute", "machineCycleSeconds"], ["timing"],
   // Then the three a company's first call asks (owner, 2026-11-28), before the rest.
-  ...DECISION_JOB_FACT_KEYS.map(key => [key])];
+  ...DECISION_JOB_FACT_KEYS.map(key => [key]),
+  // Then the site's rough budget (owner, 2026-12-08).
+  [BUDGET_JOB_FACT_KEY]];
 export function siteAskOrder<T>(items: readonly T[], keyOf: (item: T) => JobFactKey | null): T[] {
   const early: T[] = [];
   for (const group of SITE_ASKS_EARLY) {
@@ -434,6 +452,7 @@ export const JOB_FACT_QUESTIONS: Readonly<Record<JobFactKey, string>> = {
   funding: "Is this job approved to go ahead?",
   deciderRole: "What is your part in the decision?",
   peopleOnJob: "How many people do this job on a shift?",
+  budget: "Rough budget to get started",
   recording: "Could a deployment company record video at the work area while its robot works?",
   training: "Could the company use those recordings to improve its robot?",
   peopleNear: "Who is near the work area while the job runs?",
@@ -524,6 +543,7 @@ export const JOB_FACT_WHY: Readonly<Record<JobFactKey, string>> = {
   funding: "Companies answer approved jobs first.",
   deciderRole: "It tells companies how the decision is made.",
   peopleOnJob: "It shows companies the size of the job today.",
+  budget: "Your own rough figure, so companies can tell if a start fits. Blueprint charges nothing.",
   // The five about the site: their block says that companies see the answers with the job (`SITE_FACTS_LEAD`).
   recording: "Your answer is not a permission. Any recording is agreed between you and the company.",
   training: "Your answer is not a permission. Any use is agreed between you and the company.",
@@ -556,6 +576,7 @@ export const JOB_FACT_SHORT_LABELS: Readonly<Record<JobFactKey, string>> = {
   funding: "Approval",
   deciderRole: "Who you're talking to",
   peopleOnJob: "People on the job",
+  budget: SITE_BUDGET_LABEL,
   recording: "Recording at the work area",
   training: "Using recordings to improve its robot",
   peopleNear: "People near the work",
@@ -701,7 +722,7 @@ export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: P
   // An answer read from the site's own description is said whatever the job's questions are: it is the site's own words.
   const read = Object.keys(clean.fromDescription ?? {}) as JobFactKey[];
   const visible = taskFamily || reading?.kind
-    ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS, ...SITE_JOB_FACT_KEYS, ...read])
+    ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS, BUDGET_JOB_FACT_KEY, ...SITE_JOB_FACT_KEYS, ...read])
     : JOB_FACT_KEYS;
   for (const key of visible) {
     const code = clean[key];

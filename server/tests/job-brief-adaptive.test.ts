@@ -369,7 +369,7 @@ describe("a follow-up", () => {
     // The four business questions close the rows, named as not stated (owner, 2026-12-07); the rest is the brief's own.
     expect(fit({ facing_one_way: 1 }).slice(0, 4)).toEqual([["Heaviest carton", null], ["Which way cartons face", "No, any way"],
       ["From the packing line", "from the packing line"], ["Hours a day", null]]);
-    expect(fit({ facing_one_way: 1 }).slice(4).map(row => row[0])).toEqual(["When", "Approval", "Who you're talking to", "People on the job"]);
+    expect(fit({ facing_one_way: 1 }).slice(4).map(row => row[0])).toEqual(["When", "Approval", "Who you're talking to", "People on the job", "Site's rough budget"]);
     expect(fit({ facing_one_way: 0, label_sides: 1 }).slice(1, 3)).toEqual([["Which way cartons face", "Yes, labels out"],
       ["Sides with a label", "Two sides"]]);
     // The title, once the screening keeps it whole; never one naming the site; not until the model pass has read it.

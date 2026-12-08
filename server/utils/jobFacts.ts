@@ -11,6 +11,7 @@ import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
 import { ROBOT_PREFERENCE_FIELD } from "../../client/src/lib/robotPreference";
 import { retryOnContention } from "./contentionRetry";
+import { JOB_END_DATE_FIELD, JOB_START_DATE_FIELD, type JobDates } from "../../client/src/lib/jobDates";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import {
   CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
@@ -147,6 +148,26 @@ export async function saveRobotPreference(requestId: string, kinds: readonly Rob
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
     tx.update(ref, { [ROBOT_PREFERENCE_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
     return stored;
+  }));
+}
+
+/**
+ * Write the job's dates (owner, 2026-12-08; `client/src/lib/jobDates.ts`), already checked (`parseJobDates`), in one
+ * transaction that re-reads the job: a job whose site withdrew is refused and nothing is written. A date left out is removed
+ * from the job, so it reads as one whose site never gave it. Every other field on the job is untouched. Returns the dates stored.
+ */
+export async function saveJobDates(requestId: string, dates: JobDates): Promise<JobDates> {
+  if (!db) throw new JobFactsRefused("store_unavailable");
+  const store = db;
+  const ref = store.collection("inboundRequests").doc(requestId);
+  return retryOnContention(() => store.runTransaction(async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) throw new JobFactsRefused("job_missing");
+    const record = (snapshot.data() ?? {}) as Record<string, unknown>;
+    if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
+    const remove = admin.firestore.FieldValue.delete();
+    tx.update(ref, { [JOB_START_DATE_FIELD]: dates.start ?? remove, [JOB_END_DATE_FIELD]: dates.end ?? remove });
+    return { start: dates.start, end: dates.end };
   }));
 }
 

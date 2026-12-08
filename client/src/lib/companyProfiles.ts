@@ -155,6 +155,7 @@ export function sanitizePastWork(value: unknown, now: Date = new Date()): PastWo
 /* ------------------------------------------------------------------ what a page shows */
 
 /** What sites marked on Blueprint for one company, across every job: numbers only, never a job, a place or a date. */
+import { sanitizeDeploymentHistory } from "./finalTerms";
 export interface OnBlueprintCounts { introductions: number; visits: number; deployments: number }
 
 /**
@@ -175,6 +176,8 @@ export interface CompanyProfileView {
   robots?: OfferRobots;
   pastWork?: PastWorkEntry[];
   onBlueprint?: OnBlueprintCounts;
+  /** Deployments agreed on Blueprint under both statements (owner, 2026-12-08): never anything of the site. */
+  deployments?: import("./finalTerms").DeploymentHistory;
 }
 
 /** One card in the list: exactly what the card shows, and the page's address. */
@@ -217,7 +220,8 @@ export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | nul
     robots: sanitizeOfferRobots(raw.robots), pastWork: sanitizePastWork(raw.pastWork),
     onBlueprint: counts && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
       ? { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments }
-      : { introductions: 0, visits: 0, deployments: 0 } };
+      : { introductions: 0, visits: 0, deployments: 0 },
+    ...(sanitizeDeploymentHistory(raw.deployments) ? { deployments: sanitizeDeploymentHistory(raw.deployments)! } : {}) };
 }
 
 /** A cheap shape check for one page of the list. */
