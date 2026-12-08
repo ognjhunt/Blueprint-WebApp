@@ -1,6 +1,7 @@
 import companyMediaRouter from "./routes/company-media";
 import jobFactsRouter from "./routes/job-facts";
 import jobOutcomesRouter from "./routes/job-outcomes";
+import siteVisitRouter from "./routes/site-visit";
 import robotTeamAccessRouter from "./routes/robot-team-access";
 import companyApplicationRouter from "./routes/company-application";
 import accountInvitationsRouter from "./routes/account-invitations";
@@ -95,6 +96,7 @@ export function registerRoutes(app: Express) {
   // The site's quick answers (CSRF inside the router) and the outcome questions' signed links (the token is the credential).
   app.use("/api/job-facts", jobFactsRouter);
   app.use("/api/job-outcomes", jobOutcomesRouter);
+  app.use("/api/site-visit", siteVisitRouter);
   // Robot-team early access: the public application, and the review queue.
   app.use("/api/robot-team-access", csrfProtection, robotTeamAccessRouter);
   // The owner's one-press decision from email and the applicant's status page (owner, 2026-12-02): the signed link is the

@@ -35,6 +35,7 @@
  * something to say writes to the site).
  */
 import { siteFinalTermsOf, deploymentMarksOf } from "./finalTermsRecord";
+import { jobVisitZone, siteVisitForSite, visitRulesOf } from "./siteVisit";
 import { FINAL_TERMS_SITE_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -594,7 +595,9 @@ export function projectSiteCompanyActivity(input: {
   /** The site's own identity, for the last deterministic pass over its reply, as the company's page does. */
   siteIdentity?: KnownSiteIdentity | null;
   /** The sentence beside Accept true for this job (`introductionStatementVersionFor`). */
-  introductionStatementVersion?: string } & Partial<SiteCompanyIntroductionFacts>): SiteCompanyActivity {
+  introductionStatementVersion?: string;
+  /** The job's rules for visitors, its place's time zone and the time of the read, for each met company's site visit. */
+  siteVisitContext?: { rules: import("../../client/src/lib/siteVisit").SiteVisitRules | null; zone: import("../../client/src/lib/siteVisit").VisitZone | null; nowMs: number } } & Partial<SiteCompanyIntroductionFacts>): SiteCompanyActivity {
   const screenings = input.screenings ?? NOTHING_SCREENED();
   const entries: SiteCompanyEntry[] = [];
   const sentTo = new Set<string>();
@@ -678,6 +681,7 @@ export function projectSiteCompanyActivity(input: {
       ...(intro && progressOf(intro) ? { progress: progressOf(intro)! } : {}),
       ...(intro && finalTermsShown(intro, input.finalTermsStatementVersion) ? { finalTerms: finalTermsShown(intro, input.finalTermsStatementVersion)! } : {}),
       ...(intro && deploymentMarksOf(intro).length ? { deploymentMarks: deploymentMarksOf(intro) } : {}),
+      ...(introducedAtIso && input.siteVisitContext ? { siteVisit: siteVisitForSite(intro!, input.siteVisitContext) } : {}),
       ...(intro && !introducedAtIso ? { introductionPending: true } : {}),
       // Cancelled before the company's email went (H2), so the site's details were never given to it.
       ...(cancelled.has(response.id) ? { introductionCancelled: true } : {}) });
@@ -745,7 +749,8 @@ export async function loadSiteCompanyActivity(requestId: string,
   // internal test company alone.
   const approvedDeploymentCompanies = new Set(internalTest ? (internalTestCompany ? [internalTestCompany.id] : [])
     : [...companies].filter(([, company]) => companyMaySeeJobs(company)).map(([id]) => id));
-  const project = (results: Screenings) => projectSiteCompanyActivity({ aliases: storedAliases(record), sends: sends.map(row => row.data),
+  const siteVisitContext = { rules: visitRulesOf(record), zone: await jobVisitZone(record), nowMs: Date.now() };
+  const project = (results: Screenings) => projectSiteCompanyActivity({ siteVisitContext, aliases: storedAliases(record), sends: sends.map(row => row.data),
     responses, introductions: opened, listed: access.listed, companies, approvedDeploymentCompanies,
     startedAtIso: jobStartTime(record.createdAt), views, screenings: results, siteIdentity,
     introductionStatementVersion });

@@ -21,6 +21,7 @@ const { introductionMadeSiteEmail } = await import("../utils/introductionSiteEma
 const { buildIntroductionMadeSiteNotification, buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
 const { buildOutcomeQuestionEmail } = await import("../utils/jobOutcomes");
 const { finalTermsSiteEmail, finalTermsCompanyEmail } = await import("../utils/finalTerms");
+const { siteVisitEmail, siteVisitReminderEmail, siteVisitFollowUpEmail } = await import("../utils/siteVisit");
 const { WITHDRAWAL_COMPANY_SUBJECT, withdrawalCompanyBody } = await import("../utils/withdrawalCompanyNotice");
 const { passwordResetEmail } = await import("../utils/passwordResetEmail");
 const { brandedEmail } = await import("../utils/emailLayout");
@@ -79,6 +80,17 @@ function everyEmail(): Email[] {
   for (const answer of ["agreed", "change", "declined"] as const)
     add(`final terms answered, company (${answer})`, "company", finalTermsCompanyEmail({ answer, jobUrl: "https://tryblueprint.io/jobs/req-1",
       note: answer === "change" ? "Start a week later" : null }));
+  // The site visit (owner, 2026-12-08): logistics only, no amount in any of them.
+  const visit = { zone: "America/Chicago" as const, length: 120 as const, start: "2027-01-06T16:00:00.000Z", times: ["2027-01-06T16:00:00.000Z"],
+    details: { lengthMinutes: 120 as const, people: 2, check: "Floor flatness", bring: ["tools" as const, "demo" as const] } };
+  for (const event of ["proposed", "confirmed", "changed", "cancelled"] as const)
+    add(`site visit ${event}, site`, "site", siteVisitEmail({ to: "site", event, otherName: COMPANY.name, jobUrl: JOB_URL, ...visit }));
+  for (const event of ["suggested", "confirmed", "changed", "cancelled"] as const)
+    add(`site visit ${event}, company`, "company", siteVisitEmail({ to: "company", event, otherName: "the site", jobUrl: "https://tryblueprint.io/jobs/req-1", ...visit }));
+  add("site visit reminder", "site", siteVisitReminderEmail({ when: "Wed 6 Jan, 10:00–12:00 Central Time", rules: { choices: ["hi_vis"], arrive: "Dock 4" },
+    details: visit.details, jobUrl: JOB_URL }));
+  add("site visit question", "company", siteVisitFollowUpEmail({ otherName: "the site", yesUrl: "https://tryblueprint.io/api/site-visit/a.b",
+    noUrl: "https://tryblueprint.io/api/site-visit/c.d", jobUrl: "https://tryblueprint.io/jobs/req-1" }));
   add("access approved", "company", accessApprovedEmail(COMPANY_RECORD));
   add("access approved by invitation", "company", accessApprovedEmail({ ...(COMPANY_RECORD as object), source: "invite" } as never));
   add("new job", "company", newJobEmail({ to: COMPANY.email, jobUrl: "https://tryblueprint.io/jobs/req-1" }));

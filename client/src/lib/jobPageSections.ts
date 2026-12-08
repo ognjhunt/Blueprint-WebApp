@@ -13,7 +13,9 @@ import type { SitePilotOffer, SitePilotOffers } from "./pilotOffers";
 export const SITE_RESPONSES_SECTION = "responses";
 export const SITE_OFFERS_SECTION = "offers";
 export const COMPANY_RESPONSE_SECTION = "your-response";
-export type JobPageSection = typeof SITE_RESPONSES_SECTION | typeof SITE_OFFERS_SECTION | typeof COMPANY_RESPONSE_SECTION;
+export const SITE_VISIT_PAGE_SECTION = "site-visit";
+export type JobPageSection = typeof SITE_RESPONSES_SECTION | typeof SITE_OFFERS_SECTION | typeof COMPANY_RESPONSE_SECTION
+  | typeof SITE_VISIT_PAGE_SECTION;
 
 /** The link with the section's fragment, in place of any fragment it had. */
 export function toSection(url: string, section: JobPageSection): string {
@@ -28,8 +30,8 @@ export function toSection(url: string, section: JobPageSection): string {
  * the companies already met (owner, 2026-11-30; friction audit S2-6).
  */
 export function entryWaitsOnSite(entry: SiteCompanyActivity["entries"][number]): boolean {
-  // Final terms a company sent that wait on the site's answer lead the page too (owner, 2026-12-08).
-  return entry.kind === "answered" && (Boolean(openFinalTerms(entry.finalTerms?.versions)) || (!entry.company && (
+  // Final terms a company sent, and times it proposed for a site visit, that wait on the site's answer lead the page too (owner, 2026-12-08).
+  return entry.kind === "answered" && (Boolean(openFinalTerms(entry.finalTerms?.versions)) || entry.siteVisit?.state === "proposed" || (!entry.company && (
     (entry.canIntroduce === true && entry.introductionPending !== true)
     || Boolean(entry.question && !entry.question.answer && entry.question.answerPending !== true && entry.question.answerLimit !== true))));
 }
