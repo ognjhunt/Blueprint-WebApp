@@ -373,6 +373,9 @@ new primary service without the owner's OK.
 - `scripts/`: checks, smoke tests, launch tooling
 - `e2e/`: Playwright coverage
 - `docs/decisions/owner-decisions.md`: why the rules above are what they are
+- `docs/strategy/later-if-robots-get-easy-to-deploy.md`: the owner's ideas
+  for later, if AI robots become quick to deploy; not for now, and nothing in
+  it changes the rules above
 
 ## Commands
 

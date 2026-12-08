@@ -148,7 +148,8 @@ describe("a described job's own pieces", () => {
     chip.focus();
     fireEvent.click(chip);
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe(first));
-    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    // Focus moves in an effect that runs just after the new question renders, so wait for it as for the text.
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
   });
 
   it("puts focus on the posted state's heading when it replaces the taps (stress test, 2026-11-29)", () => {
