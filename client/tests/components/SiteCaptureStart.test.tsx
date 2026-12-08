@@ -4,7 +4,7 @@
  * the address picked, and no country select is ever shown; typed text is read only when no provider can answer for it,
  * as a US address ending with a state or a ZIP code (owner, 2026-12-02).
  */
-import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10 } from "@/lib/siteStartConsent";
 import { act, fireEvent, render as renderView, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -375,7 +375,7 @@ describe("the country comes only from the address picked", () => {
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     expect(sentBody()).toMatchObject({ siteLocation: "Testfield Depot, Austin, Texas", captureRegion: "us",
       siteLocationMetadata: { source: "photon", city: "Austin", state: "Texas", country: "US" },
-      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
+      descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" } });
   });
 
   it("asks again once a picked address is edited by hand", async () => {
@@ -407,7 +407,7 @@ describe("the country comes only from the address picked", () => {
       await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
       expect(screen.queryByText(PLACE_NOT_FOUND)).toBeNull();
       expect(sentBody()).toMatchObject({ siteLocation: "12 Testfield Road, Austin, TX 78701", captureRegion: "us",
-        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
+        descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" } });
       // Never the street or the ZIP code: the city of a full address, the state and the country only.
       expect(sentBody().siteLocationMetadata).toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
       noCountrySelect();
@@ -782,11 +782,11 @@ it("prepares the phone capture with explicit description authority and no record
   expect(document.querySelector("#start-description-authority")).toBeNull();
   // The line under the button is the one the site agrees to; the full statement is one tap away.
   // A job posted by describing it (owner, 2026-11-29): the line under the button is the described-job statement v7.
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V10);
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
   const payload = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
-  expect(payload).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
+  expect(payload).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null });
   expect(payload.matchFee).toBeUndefined();
   expect(upload.send).not.toHaveBeenCalled();
   // The job page opens on its quick taps; this link is what shows if it does not open by itself.
@@ -830,8 +830,8 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   const sent = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
   expect(sent).toMatchObject({
     taskStatement: "Pack cartons into the shipping box", taskDescription: "Pack cartons into the shipping box",
-    taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" },
-    descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" },
+    taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" },
+    descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" },
     successCriteria: { successDefinition: "Every carton is sealed and upright" },
     captureMode: "self_capture", hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
   });
@@ -864,7 +864,7 @@ it("says above the description box, before anything is typed, that jobs are show
   expect(line).toBe(document.querySelector("#start-region-line"));
   expect(line.compareDocumentPosition(document.querySelector("#start-task")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(line.closest(".dj-card")).toBe(document.querySelector("#start-task")!.closest(".dj-card"));
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V10);
   expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
 });
 
@@ -967,11 +967,11 @@ it("starts the film-on-a-phone path with only a description, the place, a countr
   await screen.findByRole("heading", { name: "Your job is saved." });
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
   expect(sent).toMatchObject({ taskStatement: "Move sealed cartons to the dock", captureMode: "self_capture", captureRegion: "us",
-    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
-    acceptedTerms: true, taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } });
+    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null,
+    acceptedTerms: true, taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" } });
   // The confirmation is recorded under the line the site pressed under, the one shown under the button (owner, 2026-12-01).
-  expect(TASK_CONFIRMATION_VERSION).toBe("2026-11-29.v7");
-  expect(TASK_CONFIRMATION_STATEMENTS[TASK_CONFIRMATION_VERSION]).toBe(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(TASK_CONFIRMATION_VERSION).toBe("2026-12-08.v10");
+  expect(TASK_CONFIRMATION_STATEMENTS[TASK_CONFIRMATION_VERSION]).toBe(SITE_START_CONSENT_DESCRIBED_V10);
   expect(sent).not.toHaveProperty("publicTaskListing");
 });
 
@@ -1209,14 +1209,14 @@ it("asks for the job, the place and the email, and sets the consent in one line 
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
   const start = screen.getByRole("button", { name: "Post my job" });
   const line = document.querySelector("[data-consent-line]")!;
-  expect(line).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(line).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V10);
   expect(start.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(start).toHaveAttribute("aria-describedby", line.parentElement!.id);
   const agreeing = document.querySelector<HTMLDetailsElement>("details[data-agreeing]")!;
   expect(line.parentElement).toContainElement(agreeing);
   fireEvent.click(within(agreeing).getByText("What you're agreeing to", { selector: "summary" }));
   expect(agreeing).toHaveAttribute("open");
-  expect(agreeing).not.toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(agreeing).not.toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V10);
   expect(within(agreeing).queryByText(FOOTAGE_UPLOAD_NOTICE)).toBeNull();
   expect(within(agreeing).getByText(/We share your name, address and contact details only with a company you agree to meet\./)).toBeVisible();
   expect(document.querySelector("#start-password")).toBeNull();
@@ -1360,7 +1360,7 @@ describe("SiteCaptureStart and a video that already exists", () => {
     await screen.findByRole("heading", { name: "Your job is saved." });
     const sent = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
     expect(sent).toMatchObject({ hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
-      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
+      descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" } });
     expect(upload.send).not.toHaveBeenCalled();
     expect(screen.queryByText(/Upload the video|We have your video/)).toBeNull();
   });
@@ -1858,11 +1858,11 @@ it("submits under v7 in the United States and v9 outside it, with no share box a
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   openDetails();
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V10);
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
   const posted = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
-  expect(posted).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
+  expect(posted).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null });
   expect(posted).not.toHaveProperty("publicTaskListing");
   first.unmount();
   localStorage.clear(); durability.rows.clear();
@@ -1970,7 +1970,7 @@ it("keeps the form to the fields it needs, and the reply time off it", async () 
   await renderReady(<SiteCaptureStart />);
   expect(screen.queryByText(/reply within/i)).toBeNull();
   const start = screen.getByRole("button", { name: "Post my job" });
-  expect(start.nextElementSibling).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(start.nextElementSibling).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V10);
 });
 
 // The off position (set START_FORM_SHORT_CONSENT to false to return to the long form): the recorded statements are

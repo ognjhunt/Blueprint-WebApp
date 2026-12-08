@@ -7,13 +7,13 @@ import { describe, expect, it } from "vitest";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legalAcceptance";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
-import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9 } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_SAVED_V9 } from "@/lib/siteStartConsent";
 
 const linksOf = (element: HTMLElement) => [...element.querySelectorAll("a")].map(link =>
   [link.textContent, link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]);
 
 describe("ConsentWithLinks", () => {
-  it.each([RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9])(
+  it.each([RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8, SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_SAVED_V9])(
     "keeps the recorded sentence word for word and links Terms and Privacy Policy: %s", line => {
       const { container } = render(<p data-consent-line><ConsentWithLinks line={line} /></p>);
       const paragraph = container.querySelector<HTMLElement>("[data-consent-line]")!;

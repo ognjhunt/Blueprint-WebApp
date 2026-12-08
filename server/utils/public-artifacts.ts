@@ -45,14 +45,21 @@ export function getSitemapBuildDate() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function buildSitemapXml(buildDate = getSitemapBuildDate()) {
-  const xml = sitemapRoutes
-    .map(({ path: routePath, changefreq, priority }) => {
+/** A page the sitemap lists beyond the static routes: an open job's public page (owner, 2026-12-08), with its own lastmod. */
+export type SitemapExtraUrl = { path: string; lastmod: string; changefreq?: SitemapRoute["changefreq"]; priority?: number };
+
+export function buildSitemapXml(buildDate = getSitemapBuildDate(), extra: readonly SitemapExtraUrl[] = []) {
+  const entries: Array<SitemapRoute & { lastmod: string }> = [
+    ...sitemapRoutes.map(route => ({ ...route, lastmod: buildDate })),
+    ...extra.map(item => ({ path: item.path, lastmod: item.lastmod, changefreq: item.changefreq ?? "weekly", priority: item.priority ?? 0.5 })),
+  ];
+  const xml = entries
+    .map(({ path: routePath, changefreq, priority, lastmod }) => {
       const loc = routePath === "/" ? `${sitemapBaseUrl}/` : `${sitemapBaseUrl}${routePath}`;
       return [
         "  <url>",
         `    <loc>${loc}</loc>`,
-        `    <lastmod>${buildDate}</lastmod>`,
+        `    <lastmod>${lastmod}</lastmod>`,
         `    <changefreq>${changefreq}</changefreq>`,
         `    <priority>${priority.toFixed(1)}</priority>`,
         "  </url>",

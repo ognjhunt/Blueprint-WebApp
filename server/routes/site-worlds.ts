@@ -330,7 +330,10 @@ async function companyJobPageForRequest(req: Request, res: Response): Promise<{ 
   // A public live job's reference (`publicLiveJobRef`) opens its job for an approved company, and only for one.
   const asked = String(req.params.taskId);
   const { PUBLIC_LIVE_JOB_REF, resolvePublicLiveJobRef } = await import("../utils/taskBrowse");
-  const taskId = PUBLIC_LIVE_JOB_REF.test(asked) ? await resolvePublicLiveJobRef(asked) : asked;
+  // A job's public page address (`publicJobPages.ts`, owner 2026-12-08) opens the same job for an approved company, from the cached index.
+  const { PUBLIC_JOB_SLUG, jobIdForPublicSlug } = await import("../utils/publicJobPages");
+  const taskId = PUBLIC_LIVE_JOB_REF.test(asked) ? await resolvePublicLiveJobRef(asked)
+    : PUBLIC_JOB_SLUG.test(asked) ? await jobIdForPublicSlug(asked) : asked;
   const page = taskId ? await loadCompanyJobPage(taskId, { companyId: viewer.companyId }) : null;
   if (!page) { res.status(404).json({ error: "This job is not available.", access }); return null; }
   return { page, viewer, access };

@@ -23,10 +23,10 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
 import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_VERSION } from "@/lib/recordingRightsStatement";
 import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
-import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
+import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/StartProgress";
 import { RobotPreferenceTiles } from "@/components/site/RobotPreferenceTiles";
 import { robotKindsOf, type RobotKind } from "@/lib/robotKinds";
@@ -168,12 +168,12 @@ export const STATEMENTS_CHANGED = "The wording on this form has changed since yo
 
 /**
  * The description authority this form records for a site's region (owner, 2026-11-29): a site in the United States posts
- * its job by describing it, under v7 (`SITE_START_CONSENT_DESCRIBED_V7`); a site outside it saves its job under v9
+ * its job by describing it, under v10 (`SITE_START_CONSENT_DESCRIBED_V10`, v7 plus the public-page sentence, owner 2026-12-08); a site outside it saves its job under v9
  * (`SITE_START_CONSENT_SAVED_V9`, owner 2026-11-30: "By saving" under "Save my job"; v3 before, which keeps its jobs).
  * `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
  */
 export function startDescriptionVersion(region: unknown, shortConsent: boolean = START_FORM_SHORT_CONSENT): string {
-  return !shortConsent ? DESCRIPTION_AUTHORITY_VERSION : region === "us" ? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION
+  return !shortConsent ? DESCRIPTION_AUTHORITY_VERSION : region === "us" ? DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION
     : DESCRIPTION_AUTHORITY_SAVED_V9_VERSION;
 }
 
@@ -1197,7 +1197,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
   // A video is added on the job page (owner, 2026-11-29). A site in the United States posts its job here, under v7; a
   // site outside it saves its job, under v9, whose line names its press, "Save my job" (owner, 2026-11-30).
-  const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V7;
+  const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V10;
   const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
   const busyLabel = "Posting…";
 
