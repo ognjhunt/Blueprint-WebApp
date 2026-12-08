@@ -5,7 +5,7 @@
  *
  * Three jobs, three routes to the meeting:
  *   A  typical: arrival -> Post a job -> start form -> taps (all answered) -> See my job -> Ask to meet (refused: code asked)
- *      -> code typed -> Ask to meet again -> the company confirms -> meeting email
+ *      -> code typed (carries the press out) -> the company confirms -> meeting email
  *   B  minimum: post, skip taps, open the emailed link (proof), Ask to meet on an offer whose company agreed in advance
  *   C  accept: a company applies; the site (proved by link) presses Accept
  */
@@ -168,16 +168,12 @@ test("A typical: home -> post -> taps -> job page -> Ask to meet -> code -> comp
   await a.page.waitForTimeout(2500);
   log("A after Use code", { ms: Date.now() - t2, text: await text(a.page, 2600), requestState: (await jobRecord(request, a.requestId)).access });
   await shot(a.page, "A-06-after-code");
-  const again = cardOf(a.page, "Elm").getByRole("button", { name: "Ask to meet" });
-  log("A Ask to meet buttons on elm card after code", { count: await again.count(), introductionsSoFar: (await jobRecord(request, a.requestId)).introductions.length });
-  if (await again.count()) {
-    await again.first().click();
-    await a.page.waitForTimeout(2000);
-  }
-  log("A after Ask to meet #2", { text: await text(a.page, 2600) });
+  // One press: the code carries the refused press out (owner, 2026-12-07); there is no second Ask to meet.
+  log("A Ask to meet buttons left on elm card after code", { count: await cardOf(a.page, "Elm").getByRole("button", { name: "Ask to meet" }).count(), introductionsSoFar: (await jobRecord(request, a.requestId)).introductions.length });
+  log("A after the code (the one press)", { text: await text(a.page, 2600) });
   await shot(a.page, "A-07-requested");
   const rows = await emailsOf(request, a.email);
-  log("A emails to the site now (after Ask to meet #2, before the company confirms)", { rows, coRows: await emailsOf(request, companies.elm.email), text: await text(a.page, 1800) });
+  log("A emails to the site now (after the code, before the company confirms)", { rows, coRows: await emailsOf(request, companies.elm.email), text: await text(a.page, 1800) });
   // From before the Confirm request, as B and C time from before their press.
   const t3 = Date.now();
   const conf = await companyPilotPress(request, companies.elm, a.requestId, "confirm");
