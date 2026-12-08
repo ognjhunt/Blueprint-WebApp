@@ -83,7 +83,7 @@ export const STATUS_NO_COMPANY_LINE = "Your job goes to companies as soon as one
  */
 export const STATUS_EMAIL_LINE = "We email you when a company answers.";
 export const STATUS_REWORD = "Reword your job";
-export const REWORD_LINE = "Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.";
+export const REWORD_LINE = "Take out phone numbers, emails, links, street addresses, map coordinates, door or gate codes, passwords and card or bank numbers. Then companies can see it.";
 export const REWORD_SAVE = "Save and post";
 export const REWORD_FAILED = "Your job could not be saved. Try again.";
 export const STATUS_NOT_POSTED = "Not posted yet";

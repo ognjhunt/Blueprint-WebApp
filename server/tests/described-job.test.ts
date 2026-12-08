@@ -867,7 +867,7 @@ describe("the job link email of a described job", () => {
     for (const proven of [true, false]) {
       const held = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
         companiesCanSee: true, described: { proven, held: true } });
-      expect(held.body).toContain("Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.");
+      expect(held.body).toContain("Take out phone numbers, emails, links, street addresses, map coordinates, door or gate codes, passwords and card or bank numbers. Then companies can see it.");
       // The held job is saved, not posted (this branch's held-job email, lane B): never "posted" or "one step left".
       expect(held.body).not.toMatch(/Your job is posted|put it in front of approved deployment companies/);
     }
