@@ -368,7 +368,10 @@ test.describe("desktop", () => {
     await expect(companyReply.getByText("How many cartons arrive per minute?", { exact: true })).toBeVisible();
     await companyReply.getByText("Reply", { exact: true }).click();
     await companyReply.getByLabel("Your reply").fill("12 cartons per minute.");
+    // Wait for the save itself: the typed words alone match the text box, so the company's page could be read before the reply is stored.
+    const replySaved = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/clarifications"));
     await companyReply.getByRole("button", { name: "Send reply" }).click();
+    expect((await replySaved).status()).toBe(200);
     await expect(companyReply.getByText("12 cartons per minute.", { exact: true })).toBeVisible();
     await companyPage.reload();
     await expect(companyPage.getByRole("region", { name: "Answer from the site" })).toContainText("12 cartons per minute.");

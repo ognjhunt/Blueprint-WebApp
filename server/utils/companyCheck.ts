@@ -24,6 +24,11 @@
  *   against the domain's share, and shown to the owner, but never approves: a redirect, like a link, is set by the
  *   email domain's owner alone, so anyone could point a domain they own at a real company's website and apply as it.
  *
+ * The reference list (owner, 2026-12-07: approve more on arrival): an application whose work email's registrable domain
+ * and whose website's registrable domain are both the domain of a company in `docs/reference/ai-robot-deployment-companies.md`
+ * (`server/data/aiRobotDeploymentDomains.json`) is approved at once with the tie "reference_list". That reads no page
+ * and asks no model, so it takes no check from the day's caps. A personal email provider never reaches it.
+ *
  * An approved company still signs in through a link sent to that email address, so an application made with someone
  * else's address approves nobody the inbox owner did not ask for.
  */
@@ -36,6 +41,7 @@ import {
 } from "../../client/src/lib/companyCheck";
 import { logger } from "../logger";
 import { fetchPinnedPublicText } from "./publicFetchGuard";
+import { onReferenceList } from "./referenceCompanyDomains";
 import {
   accessRecordId, decideAccessApplication, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord,
 } from "./robotTeamEarlyAccess";
@@ -293,6 +299,10 @@ export async function assessCompany(record: Pick<RobotTeamAccessRecord, "email" 
   const emailOrg = registrableDomain(domain);
   if (!emailOrg) { note("domain", false, "domain_mismatch"); return needsOwner(["domain_mismatch"]); }
   const same = emailOrg === siteOrg;
+  if (same && onReferenceList(emailOrg)) {
+    note("domain", true, `${domain} and the website are at a reference-list company's domain`);
+    return { ...base, outcome: "approved", reasons: [], domainTie: "reference_list" };
+  }
   note("domain", same, same ? `${domain} is the website's domain`
     : `${domain} is not the website's domain: the website's home page is read for a tie to it`);
   // The same domain: the page the applicant gave, as before. Another domain: the website's home page only, never a deeper

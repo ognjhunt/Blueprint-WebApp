@@ -9,7 +9,7 @@ import { companyApplicationHref, companyJobReturnPath, companyJobSignInHref } fr
 import { CHARGE_MODELS, CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATE_LIMITS, ESTIMATE_UNITS, INTRODUCIBLE_RESPONSE_STATES, SIMILAR_JOBS, SIMILAR_JOBS_LABELS,
   VISIT_NOTE_LIMIT, estimateInWords, isApplicationEstimate, type ApplicationEstimate, type ChargeModel, type SimilarJobs } from "@/lib/companyResponses";
 import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, JOB_CARD_TAG_LABELS, NO_SITE_ANSWER_YET,
-  WHAT_YOU_SENT_LABEL, introductionSubjectLine, jobCardTagOf, noSiteAnswerYet, offerActivityOf } from "@/lib/companyJobActivity";
+  WHAT_YOU_SENT_LABEL, introductionSubjectLine, jobCardTagOf, noSiteAnswerYet, offerActivityOf, siteSawApplicationLine } from "@/lib/companyJobActivity";
 import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, FIT_RESPONSE_STATES,
   COMPANY_ESTIMATE_STATEMENT_VERSIONS, companyQuestionOverdue, companyQuestionWaiting, companyResponseNeedsNote, type CompanyReplyDetails, type CompanyResponseState,
   type CompanyStartWindow } from "@/lib/companyResponses";
@@ -913,7 +913,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       const body = await response.json();
       if (!response.ok) refuse(typeof body.field === "string" ? SERVER_FIELDS[body.field] ?? null : null, body.error || "Your answer was not saved.");
       else setMessage(body.nextAction);
-      if (response.ok) { setMine({ state: answer, inputs, details: sent, updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version });
+      if (response.ok) { setMine({ state: answer, inputs, details: sent, updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version,
+        ...(mine?.siteSeenAtIso ? { siteSeenAtIso: mine.siteSeenAtIso } : {}) });
         writeNoteDraft(jobId, ""); }
     } catch { setMessage("We could not reach Blueprint. Check your connection and try again."); }
     finally { setSaving(false); }
@@ -942,6 +943,9 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       {` on ${dateInWords(introduced.emailedAtIso)}. `}{INTRODUCED_EMAILED_LINE}</p>
     : own && <p className="company-response-status"><strong className={`company-response-tag company-response-tag-${own.tag}`}>{JOB_CARD_TAG_LABELS[own.tag]}</strong>
       {ownDate ? ` on ${ownDate}.` : "."}</p>}
+    {/* The site opened its job page and saw the application, before any introduction (owner, 2026-12-07). */}
+    {!introduced && !introduction && mine?.siteSeenAtIso && INTRODUCIBLE_RESPONSE_STATES.includes(mine.state)
+      && <p className="ms-field-hint" role="status">{siteSawApplicationLine(mine.siteSeenAtIso)}</p>}
     {/* An application the site has not decided on for fourteen days: said plainly, with no promise (C2-10). */}
     {!introduction && noSiteAnswerYet(own) && <p className="ms-field-hint">{NO_SITE_ANSWER_YET}</p>}
     {introduction && !introduced && <p className="company-response-introduced" role="status">{INTRODUCTION_PENDING_LINE} {INTRODUCED_EMAILING_LINE}</p>}

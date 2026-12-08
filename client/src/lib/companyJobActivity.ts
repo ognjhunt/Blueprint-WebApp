@@ -96,3 +96,11 @@ export const INTRODUCED_EMAILING_LINE = "We are emailing you the site's contact 
 export const introductionSubjectLine = (path: IntroductionPath) => `Look for the email “${INTRODUCTION_COMPANY_SUBJECTS[path]}”.`;
 /** Where the Apply form was, once introduced: what the company sent, read-only. */
 export const WHAT_YOU_SENT_LABEL = "What you sent";
+
+/** Under a company's response: the site opened its job page and saw its application (owner, 2026-12-07). */
+export const siteSawApplicationLine = (atIso: string) => {
+  const date = new Date(atIso);
+  return Number.isNaN(date.getTime()) ? null : `The site saw your application on ${date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}.`;
+};
+/** The company's overview marks an application the site saw. */
+export const SITE_SAW_APPLICATION_TAG = "Seen";

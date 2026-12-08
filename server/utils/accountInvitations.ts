@@ -1,6 +1,7 @@
 import { authAdmin } from "../../client/src/lib/firebaseAdmin";
-import { accessRecordId, getAccessRecordForEmail, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
-import { createAccountInvitationToken, verifyAccountInvitationToken, type AccountInvitationPayload } from "./request-review-auth";
+import { accessRecordId, getAccessRecordForEmail, requestAccessInvitation, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { createAccountInvitationToken, readAccountInvitationForRenewal, verifyAccountInvitationToken, type AccountInvitationPayload } from "./request-review-auth";
+import { requestCompanySignInLink } from "./companySignInLink";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
 
 export class AccountInvitationError extends Error {
@@ -66,4 +67,27 @@ export async function redeemAccountInvitation(token: string, mode: "link" | "goo
     throw error;
   }
   return mode === "google" ? { ready: true } : { customToken: await authAdmin.createCustomToken(uid) };
+}
+
+/** One new link per address in each five minutes, as a sign-in link (`companySignInLink.ts`). */
+const NEW_LINK_WINDOW_MS = 5 * 60 * 1000;
+
+/**
+ * "Email me a new link" on an invitation that lapsed or was already used: no owner press, no address typed. The new link
+ * goes only to the address the old invitation was made for, and only while that address is an approved company's. An
+ * address with no account gets a fresh invitation (the approval email again); one that already has an account (the
+ * invitation was used) gets a sign-in link instead, since a second invitation could not create it again. At most one of
+ * either per address in five minutes. Says nothing of which, or of whether anything was sent; the token is never logged.
+ */
+export async function requestAccountInvitationAgain(token: string, nowMs = Date.now()): Promise<void> {
+  const payload = readAccountInvitationForRenewal(token);
+  if (!payload || payload.workspaceType !== "robot_team") return;
+  const email = payload.email.trim().toLowerCase();
+  if (accessRecordId(email) !== payload.sourceId) return;
+  if (!authAdmin) throw new AccountInvitationError(503, "Account creation is temporarily unavailable.");
+  let existing;
+  try { existing = await authAdmin.getUserByEmail(email); }
+  catch (error: any) { if (error.code !== "auth/user-not-found") throw error; }
+  if (existing) { await requestCompanySignInLink(email, nowMs); return; }
+  await requestAccessInvitation(email, { resendKey: `again-${Math.floor(nowMs / NEW_LINK_WINDOW_MS)}` });
 }

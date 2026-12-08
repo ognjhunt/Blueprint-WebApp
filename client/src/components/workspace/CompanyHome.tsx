@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { ArrowRight, BellRing, Building2, Check, CircleHelp, CircleX, ExternalLink, Handshake, History, Layers, MapPin, Pencil, Plus,
+import { ArrowRight, BellRing, CalendarDays, Building2, Check, CircleHelp, CircleX, ExternalLink, Eye, Handshake, History, Layers, MapPin, Pencil, Plus,
   Send, Sparkles, Video, type LucideIcon } from "lucide-react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
-import { PILOT_CONFIRM_LABEL, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
+import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_CONFIRM_LABEL, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
   type PilotOfferLine, type PilotOfferView } from "@/lib/pilotOffers";
+import { SITE_SAW_APPLICATION_TAG } from "@/lib/companyJobActivity";
 import { RESPONDED_TAGS, STANDING_FILTER_PARAM, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
 import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, robotKindsShown, type RobotKind } from "@/lib/companyProfiles";
 import { websiteHost } from "@/lib/companyMark";
@@ -199,7 +200,8 @@ export function statCounts(home: Extract<CompanyHomeState, { state: "ready" }>):
 }
 
 /** One entry of the timeline: the company's own step, when it happened, and where it opens. */
-export interface ActivityEntry { key: string; atIso: string; text: string; detail: string; href: string; icon: LucideIcon }
+/** `seen`: the site opened its job page and saw the application (owner, 2026-12-07). */
+export interface ActivityEntry { key: string; atIso: string; text: string; detail: string; href: string; icon: LucideIcon; seen?: true }
 const ACTIVITY_WORDS: Readonly<Partial<Record<NonNullable<TaskBrowseCard["tag"]>, { text: string; icon: LucideIcon }>>> = {
   applied: { text: "You applied", icon: Send }, sent: { text: "You sent your offer", icon: Send },
   asked_question: { text: "You asked the site a question", icon: CircleHelp }, not_a_fit: { text: "You said not a fit", icon: CircleX },
@@ -217,7 +219,8 @@ export function recentActivity(items: readonly TaskBrowseCard[], lines: readonly
     const words = item.tag ? ACTIVITY_WORDS[item.tag] : undefined;
     if (!words || !item.tagAtIso || !Number.isFinite(Date.parse(item.tagAtIso))) continue;
     entries.push({ key: `job-${item.id}`, atIso: item.tagAtIso, text: words.text, detail: cardTitle(item),
-      href: item.tag === "asked" ? jobResponsePath(item.id) : jobPath(item), icon: words.icon });
+      href: item.tag === "asked" ? jobResponsePath(item.id) : jobPath(item), icon: words.icon,
+      ...(item.siteSeen && (item.tag === "applied" || item.tag === "sent") ? { seen: true as const } : {}) });
   }
   for (const line of lines) {
     const detail = `Offer ${line.index} · ${kindsInWords(line.kinds)}`;
@@ -371,7 +374,8 @@ function RecentActivity({ home, offers }: { home: CompanyHomeState; offers: Comp
           <span className="ch-timeline-icon" aria-hidden="true"><Icon size={14} /></span>
           <div>
             <p className="ch-timeline-text">{entry.text}<time dateTime={entry.atIso}> · {whenWords(entry.atIso)}</time></p>
-            <p className="ch-timeline-detail"><Link href={entry.href}>{entry.detail}</Link></p>
+            <p className="ch-timeline-detail"><Link href={entry.href}>{entry.detail}</Link>
+              {entry.seen && <span className="ch-seen"><Eye size={13} aria-hidden="true" />{SITE_SAW_APPLICATION_TAG}</span>}</p>
           </div>
         </li>;
       })}
@@ -399,8 +403,14 @@ export function companyPageChecklist(offers: Extract<CompanyOffersState, { state
       ...(pastWork ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#past-work`, press: "Add past work" }) },
     { key: "booking", done: Boolean(offer?.bookingUrl), title: "Booking link",
       line: offer?.bookingUrl ? "Sites get it once you both agree to meet." : "Your calendar page. Sites get it once you both agree to meet.",
-      ...(offer?.bookingUrl ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#booking-link`, press: "Add a booking link" }) },
+      // The callout above already carries this press while it shows; the row keeps its line only.
+      ...(offer?.bookingUrl || bookingNudgeShown(offers) ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#booking-link`, press: "Add a booking link" }) },
   ];
+}
+
+/** A published offer and no booking link: the one nudge on the home and the offer form (`BOOKING_NUDGE`). */
+export function bookingNudgeShown(offers: CompanyOffersState): boolean {
+  return offers.state === "ready" && offers.lines.some(line => line.published) && !offers.offer?.bookingUrl;
 }
 
 /** The company's public page, when anyone can see it: its address, or null. */
@@ -481,6 +491,12 @@ export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: 
       <NewJobs home={home} />
     </>}
     <YourOffers offers={offers} publishFirst={publishFirst} />
+    {bookingNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-booking-nudge">
+      <span className="ch-callout-icon" aria-hidden="true"><CalendarDays size={20} /></span>
+      <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>
+      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}
+        <ArrowRight size={17} aria-hidden="true" /></Link>
+    </section>}
     <div className="ch-columns">
       <RecentActivity home={home} offers={offers} />
       <CompanyPage offers={offers} />

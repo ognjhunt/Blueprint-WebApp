@@ -30,7 +30,7 @@ vi.mock("wouter", () => ({ Link: ({ href, children, ...rest }: { href: string; c
   <a href={href} {...rest}>{children as never}</a> }));
 
 const { default: Overview } = await import("@/pages/workspace/Overview");
-const { recentActivity, whenWords } = await import("@/components/workspace/CompanyHome");
+const { recentActivity, whenWords, companyPageChecklist, bookingNudgeShown } = await import("@/components/workspace/CompanyHome");
 const { standingMatches } = await import("@/lib/companyHome");
 
 const APPROVED = { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false };
@@ -253,8 +253,30 @@ describe("your company page", () => {
     expect(within(page).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
     expect(within(page).getByRole("link", { name: "Add robots" })).toHaveAttribute("href", "/settings/deployment-offer#offer-robots");
     expect(within(page).getByRole("link", { name: "Add past work" })).toHaveAttribute("href", "/settings/deployment-offer#past-work");
-    expect(within(page).getByRole("link", { name: "Add a booking link" })).toHaveAttribute("href", "/settings/deployment-offer#booking-link");
+    // The callout carries the booking press while it shows, so the row keeps its line and drops the link.
+    expect(within(page).queryByRole("link", { name: "Add a booking link" })).toBeNull();
+    expect(page).toHaveTextContent("Booking link: missing");
+    expect(page).toHaveTextContent("Your calendar page. Sites get it once you both agree to meet.");
     expect(page).toHaveTextContent("Website icon: missing");
+  });
+
+  it("shows the booking link press once, in the callout, never in the checklist row as well", async () => {
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
+    render(<Overview />);
+    await section("Your company page");
+    expect(screen.getAllByRole("link", { name: "Add a booking link" })).toHaveLength(1);
+  });
+
+  it("keeps the row's press while the callout is not shown (no published offer)", () => {
+    const base = { state: "ready" as const, company: null, markSrc: null, hasMark: false };
+    const unpublished = { ...base, offer: OFFER_1 as any, lines: [{ ...line(1), published: false }] as any };
+    expect(bookingNudgeShown(unpublished)).toBe(false);
+    expect(companyPageChecklist(unpublished).find(item => item.key === "booking")).toMatchObject({ href: "/settings/deployment-offer#booking-link", press: "Add a booking link" });
+    const published = { ...unpublished, lines: [line(1)] as any };
+    expect(bookingNudgeShown(published)).toBe(true);
+    const row = companyPageChecklist(published).find(item => item.key === "booking")!;
+    expect(row.line).toBe("Your calendar page. Sites get it once you both agree to meet.");
+    expect(row.href).toBeUndefined(); expect(row.press).toBeUndefined();
   });
 
   it("ticks what is there: the icon, the robots of every offer, past work and the booking link", async () => {
@@ -274,6 +296,33 @@ describe("your company page", () => {
     serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
     render(<Overview />);
     expect(await section("Your company page")).toHaveTextContent("Not listed yet. Publish an offer and anyone can see your company page.");
+  });
+});
+
+describe("the booking link nudge", () => {
+  const NUDGE = "Add a booking link so a site you meet can book a call in one click.";
+  it("shows one line with a published offer and no booking link, linking to the field", async () => {
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
+    const { container } = render(<Overview />);
+    await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
+    const nudge = container.querySelector<HTMLElement>(".ch-booking-nudge")!;
+    expect(nudge).toHaveTextContent(NUDGE);
+    expect(within(nudge).getByRole("link", { name: "Add a booking link" })).toHaveAttribute("href", "/settings/deployment-offer#booking-link");
+  });
+
+  it("is not shown once the offer has a booking link", async () => {
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({
+      offer: { ...OFFER_1, bookingUrl: "https://elm-robotics.example.test/book" } }));
+    const { container } = render(<Overview />);
+    await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
+    expect(container.querySelector(".ch-booking-nudge")).toBeNull();
+  });
+
+  it("is not shown with no published offer, where Publish your offer is the one ask", async () => {
+    serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
+    const { container } = render(<Overview />);
+    await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
+    expect(container.querySelector(".ch-booking-nudge")).toBeNull();
   });
 });
 

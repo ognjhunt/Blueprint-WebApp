@@ -596,6 +596,11 @@ export interface SitePilotRequest {
   sheet?: PilotSheet;
 }
 /** One offer on the site's page: the company's name and website, the offer's terms, and nothing else of the company. */
+export const ANSWER_SPEEDS = ["day", "three_days", "week"] as const;
+export type AnswerSpeed = (typeof ANSWER_SPEEDS)[number];
+export const ANSWER_SPEED_LINES: Record<AnswerSpeed, string> = { day: "Usually answers within a day",
+  three_days: "Usually answers within 3 days", week: "Usually answers within a week" };
+
 export interface SitePilotOffer {
   /** Opaque: a digest of the job and the company. Never the company's id. */
   offerRef: string;
@@ -612,6 +617,11 @@ export interface SitePilotOffer {
   weightPartly?: true;
   /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
   introducesAtOnce?: true;
+  /**
+   * How fast the company usually answers a site's "Ask to meet", from Blueprint's records of the last 90 days
+   * (`companyAnswerSpeed.ts`): a label only, never a figure. Absent when the records earn none.
+   */
+  answersWithin?: AnswerSpeed;
   /**
    * The company's answer on this job now is Not a fit (owner, 2026-11-30; friction audit S2-5), on an offer the site has
    * not asked for: no "Ask to meet", one line in its place (`pilotSaidNotAFitLine`). `reason`: the company's
@@ -718,6 +728,7 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       ...(typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision) ? { revision: row.revision } : {}), unknown,
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
       ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}),
+      ...(isOneOf(ANSWER_SPEEDS, row.answersWithin) ? { answersWithin: row.answersWithin as AnswerSpeed } : {}),
       ...(row.notAFit && typeof row.notAFit === "object" ? { notAFit: typeof row.notAFit.reason === "string" && row.notAFit.reason.trim()
         ? { reason: row.notAFit.reason } : {} } : {}),
       ...(request ? { request } : {}),
@@ -761,9 +772,11 @@ export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
 export const BOOKING_LINK_LABEL = "Booking link (optional)";
 export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after you both agree to meet.";
 export const BOOKING_LINK_REFUSED = "Use an https link on your website or a calendar service.";
-export const BOOK_A_TIME_LABEL = "Book a time";
-/** The line before the link in the site's introduction email. */
-export const BOOK_A_TIME_EMAIL_LINE = "Book a time:";
+/** The site's one-click link to the company's calendar, in the introduction email (before the link, then a colon) and on the job page. */
+export const bookCallLabel = (companyName: string) => `Book a call with ${companyName}`;
+/** The nudge to a company with a published offer and no booking link: on its home and on its offer form. */
+export const BOOKING_NUDGE = "Add a booking link so a site you meet can book a call in one click.";
+export const BOOKING_NUDGE_PRESS = "Add a booking link";
 export const BOOKING_URL_MAX = 300;
 export const BOOKING_HOSTS = ["calendly.com", "cal.com", "calendar.app.google", "calendar.google.com", "outlook.office.com",
   "outlook.office365.com", "book.ms", "meetings.hubspot.com", "savvycal.com", "tidycal.com", "zcal.co", "koalendar.com",

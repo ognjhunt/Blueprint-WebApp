@@ -7,7 +7,7 @@ import { jobCardAnswerShared, loadJobCardAnswerHeadline } from "./jobCardAnswer"
 import { listedAsCardOnly, loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceOf, type TeamJobAccess,
   type TeamJobAccessContext } from "./teamJobAccess";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyBriefTitle, companyFitSummary, companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany,
+import { companyBriefTitle, companyFitSummary, companyJobHeadline, companyPlaceOf, companyStateOf, countryOf, knownSiteIdentity, siteSentenceForCompany,
   siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { cardKeyFacts, jobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
@@ -21,6 +21,7 @@ import { storedCompanySimulation } from "./websiteCompanySimulation";
 import { loadScreenings, NOTHING_SCREENED, screenAndWait, screenInBackground, type Screenings } from "./freeTextScreening";
 import { siteGroupsForList } from "./sitePoster";
 import { companyValidatedFacts } from "./jobValidated";
+import type { OpenNowRow } from "./openNowDemand";
 
 /**
  * The job card approved deployment companies see in the library: category title and stage (the site's sentence is added
@@ -282,6 +283,30 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
   }));
   return jobs.filter((job): job is PublicLiveJob => job !== null)
     .sort((a, b) => b.postedOn.localeCompare(a.postedOn) || a.kind.localeCompare(b.kind));
+}
+
+/**
+ * The jobs behind "Open now" on /jobs (`openNowDemand.ts`): exactly the jobs `listPublicLiveJobs` lists (`teamJobAccess`,
+ * so never an internal test job, a withdrawn job or a card), each reduced to its kind and its US state code. Used only to
+ * be counted: the rows never leave the server.
+ */
+export async function listOpenNowRows(): Promise<OpenNowRow[]> {
+  if (!db) throw new Error("Task library unavailable");
+  const snapshot = await db.collection("inboundRequests")
+    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+  const rows = await Promise.all(snapshot.docs.map(async (doc): Promise<OpenNowRow | null> => {
+    const record = doc.data() as InboundRequest;
+    const { access } = await loadCompanyJobAccess(doc.id, record);
+    const listed = projectTaskBrowseCard(doc.id, record, access);
+    if (!listed || listed.card || !/^\d{4}-\d{2}-\d{2}/.test(String(listed.publishedAtIso ?? ""))) return null;
+    const raw = record as unknown as Record<string, any>;
+    // Only jobs in the United States are counted: the state is read under the place rule companies see (`companyStateOf`).
+    if (await countryOf(raw).catch(() => null) !== "United States") return null;
+    const { kind, kindKey } = publicJobKind({ taskFamily: listed.taskFamily, categoryTitle: jobTitleForDisplay(listed.title),
+      readerKind: jobReadingOf(raw)?.kind ?? null, categoryKinds: KINDS_OF_JOB_TYPE[listed.taskFamily] });
+    return { kind, kindKey, state: await companyStateOf(raw).catch(() => null) };
+  }));
+  return rows.filter((row): row is OpenNowRow => row !== null);
 }
 
 /**

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
-import { BOOK_A_TIME_LABEL, type SitePilotOffers } from "@/lib/pilotOffers";
+import { bookCallLabel, type SitePilotOffers } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
 import { ApplicantOffer } from "@/components/site/PilotOffers";
@@ -394,7 +394,7 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
       {website && <li><a className="ms-text-link" href={website} target="_blank" rel="noreferrer noopener">{website}</a></li>}
     </ul>
     {booking && <a className="ms-button site-job-book" href={booking} target="_blank" rel="noreferrer noopener">
-      <CalendarDays size={16} aria-hidden="true" />{BOOK_A_TIME_LABEL}</a>}
+      <CalendarDays size={16} aria-hidden="true" />{bookCallLabel(company.name)}</a>}
   </div>;
 }
 
@@ -725,7 +725,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       </ApplicantOffer> : <>{answeredOn}{updatedAfter}{lines}{accept}</>}
       {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
       {/* Refused for lack of the emailed link's proof: the 6-digit code field and "Email me a code" where the page can take one (S-2). */}
-      {errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
+      {errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal retry={() => introduce(entry.alias, entry.atIso)} />
         : <p role="alert">{errorFor(entry)}</p>)}
     </li>;
   };

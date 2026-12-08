@@ -6,7 +6,7 @@ import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF
   isIntroductionStatementVersion } from "@/lib/siteIntroductions";
 import { ProofRefusal } from "@/components/site/ProofCode";
 import {
-  ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_NOT_MADE_LINE, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
+  ACCEPT_OFFER_LABEL, ANSWER_SPEED_LINES, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_NOT_MADE_LINE, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
   companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotNoAnswerLine, pilotOfferedLine, pilotOffersUnderApplicants,
   pilotRequestedLine, pilotSaidNotAFitLine, pilotUnknownLine,
@@ -140,7 +140,8 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
   /** The refusal of a press, beside its button: next to the 6-digit code field where the page can take one (S-2). */
   function errorOf(offer: SitePilotOffer): ReactNode {
     const error = errors[offer.offerRef];
-    return error ? (error === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" action={cardOf(offer).accepts ? "accept" : "meet"} />
+    return error ? (error === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" action={cardOf(offer).accepts ? "accept" : "meet"}
+      retry={() => request(offer.offerRef)} />
       : <p className="pilot-offer-error" role="alert">{error}</p>) : null;
   }
   return { waiting, busy, errors, accepted, requested, takeFocus, request, cardOf, actionOf, errorOf };
@@ -270,7 +271,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
             {/* After the introduction the sheet below holds the terms as of the request: they are not shown twice. */}
             <OfferCardFace name={offer.company.name} website={offer.company.website}
               markSrc={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null}
-              introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit}
+              introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit} answersWithin={offer.answersWithin}
               onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown} />
             {foot && <div className="jp-offer-foot">
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
@@ -328,6 +329,7 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
   // button for the same meeting while the page reads the job again after the offer's press.
   const fallbackShown = !press && !pressed && !requested[offer.offerRef];
   return <>
+    {offer.answersWithin && <p className="pilot-offer-speed"><Clock size={13} aria-hidden="true" />{ANSWER_SPEED_LINES[offer.answersWithin]}</p>}
     {line && StateIcon ? <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
       <StateIcon size={15} aria-hidden="true" />{line}</p> : answered}
     {terms && <div className="site-applicant-offer">
@@ -350,8 +352,9 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
  * for the owner, 2026-12-06, after RoboWork's preview step: "just copy the ui/ux of how robowork does it"), so the
  * preview is the card itself. With no `onOpen` the name is plain text.
  */
-export function OfferCardFace({ name, website, markSrc, introducesAtOnce = false, onOpen, terms, unknown = [] }: {
-  name: string; website?: string | null; markSrc?: string | null; introducesAtOnce?: boolean; onOpen?: () => void;
+export function OfferCardFace({ name, website, markSrc, introducesAtOnce = false, answersWithin, onOpen, terms, unknown = [] }: {
+  name: string; website?: string | null; markSrc?: string | null; introducesAtOnce?: boolean; answersWithin?: SitePilotOffer["answersWithin"];
+  onOpen?: () => void;
   terms: PilotOfferTerms | null; unknown?: readonly string[] }) {
   return <>
     <div className="jp-offer-head">
@@ -365,6 +368,7 @@ export function OfferCardFace({ name, website, markSrc, introducesAtOnce = false
         </div>
         {website && <a className="pilot-offer-website" href={website} target="_blank"
           rel="noreferrer noopener">{websiteHost(website)}<ExternalLink size={12} aria-hidden="true" /></a>}
+        {answersWithin && !introducesAtOnce && <p className="pilot-offer-speed"><Clock size={13} aria-hidden="true" />{ANSWER_SPEED_LINES[answersWithin]}</p>}
       </div>
     </div>
     {terms && <PilotTerms terms={terms} label={`${name}'s terms`} layout="grid" />}

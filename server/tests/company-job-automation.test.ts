@@ -640,6 +640,26 @@ describe("the company's page for one job (E3)", () => {
     expect(text).not.toMatch(/Stack 12 kg|pallet\. Call|\[removed\]/);
   });
 
+  // Owner-approved, 2026-12-07: "Open now" counts exactly the jobs the public list shows, by kind and state only.
+  it("counts a listed job for Open now by its kind and state alone, and never a job companies cannot see", async () => {
+    const { listOpenNowRows } = await import("../utils/taskBrowse");
+    const rows = await listOpenNowRows();
+    expect(rows).toEqual([{ kind: "Palletize cartons", kindKey: "palletizing", state: null }]);
+    expectNoSiteIn("the open now rows", JSON.stringify(rows));
+    expect(JSON.stringify(rows)).not.toContain(ID);
+    // A state on the record is read only as far as the statement the site accepted lets a company read it (`companyStateOf`).
+    patchJob({ request: { ...jobDoc().request, siteLocationMetadata: { country: "encrypted:US", state: "encrypted:Texas" } } });
+    expect((await listOpenNowRows()).map(row => row.state)).toEqual([null]);
+    // An internal test job and a withdrawn permission are not counted.
+    markTestJob();
+    expect(await listOpenNowRows()).toEqual([]);
+    patchJob({ internal_test: undefined });
+    expect(await listOpenNowRows()).toHaveLength(1);
+    const record = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+    state.docs.set(`inboundRequests/${ID}`, { ...record, capture_rights: { ...(record.capture_rights ?? {}), consent_revoked: true } });
+    expect(await listOpenNowRows()).toEqual([]);
+  });
+
   // Owner, 2026-11-23: a tap on a public live job opens it for an approved company, and asks anyone else to apply.
   it("opens a public live job's reference as the job for an approved company only, and never names the job's id", async () => {
     const { listPublicLiveJobs } = await import("../utils/taskBrowse");

@@ -69,6 +69,8 @@ import { posterProvenByAccount } from "./describedJob";
 import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
+import { siteSeenAtOf } from "./siteSawApplication";
+import { companyAnswerSpeed, type AnswerSpeed } from "./companyAnswerSpeed";
 import { companyIdentityOf, resetPublicCompaniesCache } from "./companyProfileCache";
 import { sharedRead } from "./sharedRead";
 import { jobReadingOf } from "./siteRobotFit";
@@ -692,6 +694,15 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   // One card per company, in id order, read together. A company with no request on this job is shown only when one of its
   // published offers fits, which is read from its offer alone: the companies whose offers do not fit are never read
   // (efficiency audit 2026-12-02, E2). The company's own record is read, fresh, for every card shown.
+  // How fast the company answers an "Ask to meet" (`companyAnswerSpeed.ts`): none for the internal test company or one that
+  // agrees to meet at once (its tag says that), and none where its records earn no label.
+  const speedOf = async (companyId: string, company: Data | undefined): Promise<{ answersWithin?: AnswerSpeed }> => {
+    if (hasInternalTestCompanyMarker(company) || isInternalTestCompanyRow(companyId, company)) return {};
+    const chosenOffer = offerChosenForJob(offers.get(companyId), fitJob)?.offer;
+    if (chosenOffer && autoIntroduceAgreement(chosenOffer.data, chosenOffer.body)) return {};
+    const speed = await companyAnswerSpeed(companyId);
+    return speed ? { answersWithin: speed } : {};
+  };
   const cardOf = async (companyId: string): Promise<SitePilotOffer | null> => {
     // A request from before the emailed-link rule is read as none: the card offers its button again.
     const request = pressedBeforeEmailedLinkRule(requested.get(companyId), record) ? undefined : requested.get(companyId);
@@ -728,7 +739,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
         unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
-          ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) } };
+          ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) }, ...await speedOf(companyId, company) };
     }
     if (!chosen || !companyMayOffer(companyId, company)) return null;
     const { offer: { body: offer, data: own }, fit } = chosen;
@@ -743,6 +754,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
       ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
       ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
+      ...(notAFit ? {} : await speedOf(companyId, company)),
       ...await markOf(companyId, company) };
   };
   const shown = (await Promise.all(ids.map(cardOf))).filter((card): card is SitePilotOffer => card !== null);
@@ -1015,7 +1027,8 @@ async function introduceApplied(input: { requestId: string; companyId: string; r
       await store.runTransaction(async tx => {
         const current = (await tx.get(requestRef)).data();
         if (!current || current.requestedAtIso !== input.requestedAtIso || current.state === "confirmed") return;
-        tx.set(requestRef, { state: "confirmed", decidedAtIso, introducedAtIso: result.introducedAtIso }, { merge: true });
+        tx.set(requestRef, { state: "confirmed", decidedAtIso, introducedAtIso: result.introducedAtIso,
+          applied: true }, { merge: true });
       });
       return { ok: true, requestedAtIso: input.requestedAtIso, introduced: true, introducedAtIso: result.introducedAtIso };
     }
@@ -1391,7 +1404,7 @@ export async function companyListOffers(companyId: string): Promise<OfferForFit[
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly OfferForFit[]):
   Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; tagAtIso?: string;
-    standing?: CompanyJobStanding; noSiteAnswer?: true }> {
+    standing?: CompanyJobStanding; noSiteAnswer?: true; siteSeen?: true }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1432,5 +1445,7 @@ export async function companyListMarks(jobId: string, companyId: string, record:
   // its "Ask for a video", its sent offer, the site's request it waits on (its job page says the day), the introduction.
   const tagAtIso = tagged?.tag === "introduced" ? made ?? undefined : tagged?.atIso ?? undefined;
   return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
-    ...(tagAtIso ? { tagAtIso } : {}), ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}) };
+    ...(tagAtIso ? { tagAtIso } : {}), ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}),
+    // The site opened its page after the application and has not met the company yet (`siteSawApplication.ts`).
+    ...(outcome.kind !== "stands" && siteSeenAtOf(answer) ? { siteSeen: true as const } : {}) };
 }

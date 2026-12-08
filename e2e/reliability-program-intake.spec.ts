@@ -282,8 +282,12 @@ test("UI-NEW-JOB-001 Start a new job commits both stores before the fresh form s
   await expect.poll(()=>mirrorsAgree(page)).toBe(true);
   const fresh=await recoveryMirrors(page);
   expect(fresh.local.requestId).not.toBe(original.local.requestId);expect(fresh.local.pending).toBeNull();
-  for(const field of ["task","location","email"])expect(fresh.local.draft[field]).toBe("");
+  // The email stays (owner, 2026-12-07): the browser keeps the last job's email and prefills it; the task and place start empty.
+  for(const field of ["task","location"])expect(fresh.local.draft[field]).toBe("");
+  expect(original.local.draft.email).toBe("operator@example.test");expect(fresh.local.draft.email).toBe(original.local.draft.email);
+  await expect(page.locator("#start-email")).toHaveValue(original.local.draft.email);
   await page.reload();await expect(page.locator("#start-task")).toHaveValue("");
+  await expect(page.locator("#start-email")).toHaveValue(original.local.draft.email);
   await expect(page.getByRole("button",{name:"Return to saved job"})).toHaveCount(0);
   await expect.poll(()=>mirrorsAgree(page)).toBe(true);
   expect((await recoveryMirrors(page)).local.requestId).toBe(fresh.local.requestId);

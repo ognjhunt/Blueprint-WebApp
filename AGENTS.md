@@ -39,6 +39,9 @@ and on what evidence.
   with its version. Sharing is the service: no share button, no share setting,
   no pause. The intake keeps per-network, per-address and 15-minute limits and
   no platform-wide daily cap; `BLUEPRINT_INTAKE_DAILY_LIMIT=0` closes intake.
+  After a successful post the site's email is kept in this browser
+  (`rememberedJobEmail.ts`, key `bp-last-job-email`) and the start form
+  prefills it when the field is empty, so a second job asks for no email.
 - **Place.** Jobs are shown to companies only from sites in the United States
   for now; the home page and the start form say so before the site types, and
   a site elsewhere can still save its job. The address is picked from the
@@ -56,7 +59,9 @@ and on what evidence.
   per job an hour, `posterEmailCode.ts`). A job saved to a verified account
   needs no such browser. The code is asked for beside a refused press, with
   "Email me a code", which any browser without proof may press, within the
-  per-address and per-job limits (`siteLinkEmail.ts`). While the poster is
+  per-address and per-job limits (`siteLinkEmail.ts`). After the code is typed,
+  the press the site had made is carried out; there is no second press
+  (`ProofRefusal` `retry` in `ProofCode.tsx`). While the poster is
   unproven, "Wrong address? Change it" stays on the page the job was posted
   from; once proven the address cannot change.
 - **First email.** A receipt: the code and link first, and that the site is
@@ -99,6 +104,12 @@ and on what evidence.
   stepper, the comparison and the companies met. Until responses exist it shows
   the first look (one sentence, the rest behind "Why"), the offers that fit and
   where the job stands. Nothing promises a response that has not been given.
+  When the site opens its own job page after a deployment company's application
+  and before any introduction with that company, Blueprint records it once
+  (`siteSeenAtIso`, `siteSawApplication.ts`) and tells the company once: its
+  job page says "The site saw your application on <date>.", its overview marks
+  the job "Seen", and one email goes to its own address unless suppressed. Not
+  for Not a fit or Need more details, and nothing that identifies the site.
   A described job whose kind is known also shows "This kind of job today":
   what companies that deploy AI robots say about that kind of job, from the
   sourced list (`client/src/data/jobKindToday.ts`), for the site only.
@@ -144,12 +155,29 @@ and on what evidence.
   website (the same registrable domain, or the website's own home page names
   the email's domain or sends visitors to it) and the website shows it deploys
   robots (a model reads the page; plain code checks the tie, the quote and the
-  daily caps). An email domain that only redirects to the website is shown to
+  daily caps), or when its work email and its website are both at the domain of
+  a company in the reference list of AI-robot deployment companies (groups A, B
+  and C of `docs/reference/ai-robot-deployment-companies.md`, kept in
+  `server/data/aiRobotDeploymentDomains.json`, 27 domains; no page is read and
+  no model is asked; tie `reference_list`; personal email providers never
+  qualify; `referenceCompanyDomains.ts`). An email domain that only redirects to the website is shown to
   the owner, never approved by the rule; nor is a technology partner. The owner
   decides every other application with one press, on the approvals page or
   from the Approve/Decline links in the owner's email
   (`company-application.ts`), reminded each working day it waits, at most ten
   times. Momentary failures are checked again after an hour.
+- **Approved means in.** The approval email's link opens one screen
+  (`RobotTeamSignUpFlow.tsx`): the company, the approved email, name and company
+  prefilled and editable, and one button, "Accept and see jobs". It creates the
+  passwordless account, records the Terms, signs in and opens Find jobs.
+  "Continue with Google" stays. The sentence beside the button reads "By pressing
+  Accept and see jobs or Continue with Google, you agree to the Terms and
+  Privacy Policy and confirm you are authorized to create this company's
+  account."; there is no tick box (the same `TERMS_VERSION` and
+  `PRIVACY_VERSION` are recorded). A lapsed or used link offers "Email me a new
+  link" (`requestAccountInvitationAgain`, `accountInvitations.ts`): it goes only
+  to the invitation's own address, only while that address is still approved,
+  at most one per address in 5 minutes, with no owner press.
 - **Applicants** get a receipt with a private status link
   (`applicationReceipt.ts`, `/partners/application/:token`); the form answers
   the same for every address. A declined company may apply again. A company
@@ -161,7 +189,16 @@ and on what evidence.
   and what the company says it takes (`pilotOfferFit.ts`): an answer the site
   has not given never rules an offer out, and an offer that lists no robots is
   unknown on robots ("Robots not listed"). An offer whose company answered "Not
-  a fit" cannot be requested.
+  a fit" cannot be requested. A site's offer card and applicant card show one
+  label of how fast that company answers an "Ask to meet": "Usually answers
+  within a day", "within 3 days" or "within a week", from Blueprint's records of
+  the last 90 days (median of answered requests; at least 3 answered; at least
+  half of settled requests answered; slower than a week, the internal test
+  company and a company that agrees to meet at once get none;
+  `companyAnswerSpeed.ts`). A label only, never a count of companies, views or
+  responses.
+  A company with a published offer and no booking link sees one nudge on /app
+  and on its offer form, linking to the field (`BOOKING_NUDGE`).
 - **"Agree to meet as soon as a site asks"** sits right under "Jobs you take":
   the company's Apply given in advance, so the site's press is the
   introduction (`autoIntroduceAgreement`). Saving a changed offer asks "Keep
@@ -175,6 +212,13 @@ and on what evidence.
 - **Job emails.** Every approved company is emailed each new job unless it
   turned them off, with the job's first lines from the screened text; it may
   choose only jobs that fit its offer and one email a day (`jobDigest.ts`).
+- **/jobs, open now.** Beside the public "Live jobs" list
+  (`public-live-jobs.ts`), a section of counts only (`GET /api/public/open-now`,
+  `openNowDemand.ts`, `OpenNow.tsx`): each kind of job with its count, US jobs
+  only. A state is named under a kind only where that kind has at least 3
+  listed jobs; the rest show as "Elsewhere in the US". No words of a site, city,
+  date or id; no section when there are none; a withdrawn job leaves at the next
+  read (`private, no-cache`).
 - **Company pages.** A company that publishes under an offer statement after
   `.1` is listed for anyone at `/companies` (`companyProfiles.ts`), its claims
   labelled as its own. No contact detail of a company appears before an
@@ -188,7 +232,8 @@ and on what evidence.
   introduction on record, and each side is emailed the other's name and
   contact details. A
   company may give a booking link with its offer; the site gets it only
-  through an introduction. Blueprint hosts no meeting and holds no calendar.
+  through an introduction, as "Book a call with <Company>" in the introduction
+  email and on the job page (`bookCallLabel`). Blueprint hosts no meeting and holds no calendar.
 - At send time the job must still be listed and not withdrawn, the company
   still approved and its answer still Apply. A Terms version lapsing in between
   does not cancel it.

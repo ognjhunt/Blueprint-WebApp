@@ -17,6 +17,7 @@ import {
   isApprovedCaptureRegion,
   type CaptureRegion,
 } from "@/data/captureResidency";
+import { readRememberedJobEmail, rememberJobEmail } from "@/lib/rememberedJobEmail";
 import { checkEmail, EMAIL_HINT_SENTENCES, EMAIL_REFUSAL_SENTENCES, isEmailRefusal } from "@/lib/emailAddress";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withAppCheckHeader } from "@/lib/appCheck";
@@ -387,6 +388,16 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   }, [resetVersion]);
   const [interactive, setInteractive] = useState(false);
   useEffect(() => setInteractive(true), []);
+  // A second job from a browser that posted before keeps its email (owner, 2026-12-07). Read after the first draw, so the
+  // prerendered page and that draw match; the field stays editable and is only filled while it is empty and not in use.
+  const rememberedEmail = useRef("");
+  useEffect(() => {
+    rememberedEmail.current = readRememberedJobEmail();
+    const field = document.getElementById("start-email");
+    if (rememberedEmail.current && field instanceof HTMLInputElement && field.value === "" && document.activeElement !== field) {
+      field.value = rememberedEmail.current;
+    }
+  }, [resetVersion]);
   // A scoped development entry link exposes the optional Claude disclosure, in a development build only: the
   // development consent boxes never render in production (owner rule; `DEVELOPMENT_AUTHORING_ENTRY`), whatever the URL.
   // Ordinary site captures keep the existing simple form and OpenAI route.
@@ -992,6 +1003,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         return;
       }
       setPending(recovery.current.pending);
+      // This browser keeps the address for the next job it posts (owner, 2026-12-07).
+      rememberJobEmail(email);
       // The screening form lower on the page shares this storage: nobody
       // types their identity twice on one page.
       try {
@@ -1365,7 +1378,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><Mail size={20} /></span>
           <BareField label="Your email" htmlFor="start-email" helper={emailHint ?? "We send your private job link here."} error={emailError}>
-            <BareInput id="start-email" name="startEmail" type="email" defaultValue={recovery.current.draft.email} required autoComplete="email" maxLength={320}
+            <BareInput id="start-email" name="startEmail" type="email" defaultValue={recovery.current.draft.email || rememberedEmail.current} required autoComplete="email" maxLength={320}
               aria-describedby={describedBy("start-email", { helper: true, error: emailError })} aria-invalid={emailError ? true : undefined}
               onChange={() => { if (emailError) setEmailError(null); if (emailHint) setEmailHint(null); }}
               onBlur={(event) => setEmailHint(hintFor(event.currentTarget.value))} />

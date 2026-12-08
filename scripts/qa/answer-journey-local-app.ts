@@ -366,6 +366,7 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     import('../../server/routes/public-live-jobs'),
   ]);
   const { default: accountInvitations } = await import('../../server/routes/account-invitations');
+  const { default: publicOpenNow } = await import('../../server/routes/public-open-now');
   // The routes the emails and the public pages link to (2026-11-29 stress test): a site's "Your jobs" list, the public
   // companies list and pages, the claim link's read and the email preferences link, mounted as server/routes.ts mounts them.
   const [{ default: yourJobs }, { default: publicCompanies }, { default: siteClaim }, { default: emailPreferences }] = await Promise.all([
@@ -431,6 +432,8 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/site-worlds', siteWorlds);
   // The live jobs anyone may see on /jobs, read by the companies' page (owner, 2026-11-23).
   app.use('/api/public/live-jobs', publicLiveJobs);
+  // The counts of open jobs beside them on /jobs (owner, 2026-12-07).
+  app.use('/api/public/open-now', publicOpenNow);
   app.use('/api/your-jobs', yourJobs);
   app.use('/api/public/companies', publicCompanies);
   app.use('/api/site-claim', siteClaim);

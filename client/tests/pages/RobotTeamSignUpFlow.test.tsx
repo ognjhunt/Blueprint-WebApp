@@ -9,7 +9,6 @@ vi.mock("@/lib/firebase", () => ({ auth: {}, signInWithGoogle: mocks.google }));
 vi.mock("@/lib/workspace", () => ({ workspaceRequest: mocks.workspace, WorkspaceRequestError: class extends Error {} }));
 const user = { uid: "new-user", email: "team@example.com", displayName: "Team", emailVerified: false };
 const invitation = { email: user.email, name: "Team", organization: "Robot Co", workspaceType: "robot_team", returnTo: "/contact/robot-team" };
-function consent() { fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ })); }
 async function openInvitation() { window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation"); render(<BusinessSignUpFlow />); await screen.findByRole("heading", { name: "Create your account" }); }
 beforeEach(() => {
   cleanup(); vi.clearAllMocks(); window.history.replaceState({}, "", "/signup/business");
@@ -22,27 +21,35 @@ describe("invitation-only account creation", () => {
   it("brings an unverified account back to the original job using its prefilled details", async () => {
     mocks.invitation.mockImplementation(async (path: string) => path === "inspect" ? { ...invitation, returnTo: "/jobs/carton-job" } : { customToken: "server-created-session" });
     await openInvitation();
-    consent();
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("/jobs/carton-job"));
     expect(mocks.verify).toHaveBeenCalledWith(user, { url: `${window.location.origin}/jobs/carton-job` });
     expect(mocks.workspace).toHaveBeenCalledWith(user, "/setup", "POST", { name: "Team", organization: "Robot Co",
       workspaceType: "robot_team", acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
   });
-  it("asks no account details the application already gave, and asks for a name or company only when missing", async () => {
+  it("shows the company and the email, with name and company filled in and editable, one button and no box", async () => {
     await openInvitation();
-    expect(screen.queryByText("Review account details")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Your name")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Company")).not.toBeInTheDocument();
-    // No password and no "Blueprint updates" box (owner, 2026-11-23): the one box is the Terms agreement.
+    expect(screen.getByText("Robot Co")).toBeVisible();
+    expect(screen.getByLabelText("Work email")).toHaveValue(user.email);
+    expect(screen.getByLabelText("Your name")).toHaveValue("Team");
+    expect(screen.getByLabelText("Company")).toHaveValue("Robot Co");
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    const statement = screen.getByText(/By pressing/);
+    expect(statement).toHaveTextContent("By pressing Accept and see jobs or Continue with Google, you agree to the Terms and Privacy Policy and confirm you are authorized to create this company’s account.");
+    expect(statement.querySelector('a[href="/terms"]')).not.toBeNull(); expect(statement.querySelector('a[href="/privacy"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Accept and see jobs" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
     expect(screen.queryByText(/Blueprint updates/)).not.toBeInTheDocument();
-    cleanup();
-    mocks.invitation.mockImplementation(async (path: string) => path === "inspect" ? { ...invitation, organization: "" } : { customToken: "x" });
+  });
+  it("sends the edited name and company with the same recorded Terms versions", async () => {
     await openInvitation();
-    expect(screen.queryByLabelText("Your name")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Company")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ada Lee" } });
+    fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Robot Company Inc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("/contact/robot-team"));
+    expect(mocks.workspace).toHaveBeenCalledWith(user, "/setup", "POST", { name: "Ada Lee", organization: "Robot Company Inc",
+      workspaceType: "robot_team", acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
   });
   it("offers public intake without credentials or Google signup", () => {
     render(<BusinessSignUpFlow />);
@@ -54,11 +61,19 @@ describe("invitation-only account creation", () => {
     expect(screen.queryByRole("button", { name: "Continue with Google" })).not.toBeInTheDocument();
     expect(mocks.invitation).not.toHaveBeenCalled();
   });
-  it("keeps malformed/expired invitations out of the credential form", async () => {
-    mocks.invitation.mockRejectedValue(new Error("This invitation link no longer works. Use the link on this page to get a new one."));
+  it("keeps malformed/expired invitations out of the credential form, and offers one press for a new link", async () => {
+    mocks.invitation.mockImplementation(async (path: string) => {
+      if (path === "renew") return { ok: true, message: "If the address on this invitation is still approved, check its inbox for a new link." };
+      throw new Error("This invitation link no longer works. Use the link on this page to get a new one.");
+    });
     window.history.replaceState({}, "", "/signup/business?invitation=invalid"); render(<BusinessSignUpFlow />);
     expect(await screen.findByRole("alert")).toHaveTextContent("This invitation link no longer works. Use the link on this page to get a new one.");
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument(); expect(mocks.custom).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Email me a new link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("check its inbox for a new link");
+    expect(mocks.invitation).toHaveBeenCalledWith("renew", "invalid");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Email me a new link" })).not.toBeInTheDocument();
   });
   it("locks identity and team type to the server invitation despite query overrides", async () => {
     window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation&buyerType=site_operator&email=attacker@example.com");
@@ -66,9 +81,10 @@ describe("invitation-only account creation", () => {
     expect(screen.getByLabelText("Work email")).toHaveValue(user.email); expect(screen.getByLabelText("Work email")).toHaveAttribute("readonly");
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
-  it("requires consent before either authentication method", async () => {
-    await openInvitation(); fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("agree to the Terms");
+  it("needs a name and a company before either authentication method", async () => {
+    await openInvitation(); fireEvent.change(screen.getByLabelText("Company"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter your name and company.");
     fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
     expect(mocks.invitation).toHaveBeenCalledTimes(1); expect(mocks.google).not.toHaveBeenCalled();
   });
@@ -76,8 +92,8 @@ describe("invitation-only account creation", () => {
     // The server creates the invited account verified: the invitation was delivered to that address.
     const invited = { ...user, emailVerified: true };
     mocks.custom.mockResolvedValue({ user: invited });
-    await openInvitation(); consent();
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await openInvitation();
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("/contact/robot-team"));
     expect(mocks.invitation).toHaveBeenCalledWith("redeem", "signed-invitation", { mode: "link", acceptedTerms: true });
     expect(mocks.custom).toHaveBeenCalledWith({}, "server-created-session");
@@ -91,7 +107,7 @@ describe("invitation-only account creation", () => {
   });
   it("prepares only the invited Google identity and rejects a different Google email", async () => {
     mocks.google.mockResolvedValue({ ...user, email: "other@example.com", emailVerified: true });
-    await openInvitation(); consent(); fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+    await openInvitation(); fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("email address on your Blueprint invitation");
     expect(mocks.invitation).toHaveBeenCalledWith("redeem", "signed-invitation", { mode: "google", acceptedTerms: true });
     expect(mocks.workspace).not.toHaveBeenCalled();
@@ -99,17 +115,19 @@ describe("invitation-only account creation", () => {
   it("sends an address that already has an account to sign in, and replaces nothing", async () => {
     mocks.invitation.mockImplementation(async path => { if (path === "inspect") return invitation;
       throw Object.assign(new Error("An account already uses this email. Sign in to continue."), { code: "account_already_exists" }); });
-    await openInvitation(); consent();
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await openInvitation();
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("An account already uses this email. Sign in to continue.");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
+    // A used link is no dead end: a new link goes to the same address (a sign-in link, since the account exists).
+    expect(screen.getByRole("button", { name: "Email me a new link" })).toBeVisible();
     expect(mocks.custom).not.toHaveBeenCalled(); expect(mocks.assign).not.toHaveBeenCalled();
   });
   it("retains the created account across a workspace retry without replacing credentials", async () => {
     mocks.workspace.mockRejectedValueOnce(new Error("Try again"));
-    await openInvitation(); consent();
-    fireEvent.click(screen.getByRole("button", { name: "Create account" })); await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
+    await openInvitation();
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" })); await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
     expect(mocks.custom).toHaveBeenCalledTimes(1); expect(mocks.invitation.mock.calls.filter(call => call[0] === "redeem")).toHaveLength(1);
   });

@@ -130,6 +130,9 @@
 .jp-offer .pilot-offer-website svg { flex: none; }
 .jp-offer .pilot-offer-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #eaf1e6;
   color: #2f6b47; font-size: 12px; font-weight: 600; line-height: 1.45; }
+/* How fast the company usually answers (Blueprint's records): one quiet line, on the offer card and the applicant card. */
+.pilot-offer-speed { display: inline-flex; align-items: center; gap: 5px; margin: 0; color: #46705a; font-size: 13.5px; font-weight: 500; line-height: 1.35; }
+.pilot-offer-speed svg { flex: none; }
 /* The terms: the facts grid, then what the site provides under a small label, no lines between them. */
 .pilot-terms-grid { display: grid; gap: var(--jp-4); }
 .pilot-terms-grid .pilot-term-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--jp-4); margin: 0; padding: 14px 16px;

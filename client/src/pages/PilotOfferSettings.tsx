@@ -12,7 +12,7 @@ import { typedEstimate } from "@/pages/CompanyJob";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { websiteHost } from "@/lib/companyMark";
 import {
-  AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
+  AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_NUDGE, BOOKING_NUDGE_PRESS, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
   PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_MARK_LINE, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
   PILOT_RATE_LIMITS, PILOT_RATE_LIMIT_LABELS, PAYS_ONCE_AT_RATE_COMPANY, type PilotRateLimit,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
@@ -457,6 +457,13 @@ export default function PilotOfferSettings() {
         {offers.length < MAX_OFFERS && offers.some(line => line.index === index) && offers.length >= 1 && <li>
           <a className="ws-offer-add" href={offerPath(offers.length + 1)}><Plus size={14} aria-hidden="true" />{ADD_ANOTHER_OFFER}</a></li>}
       </ul></nav>}
+      {/* A published offer with no booking link: one line, and the way to the field (it is on offer 1, in the fold). */}
+      {offer?.published && !offer.bookingUrl && <p className="of-nudge" id="booking-nudge">{BOOKING_NUDGE}{" "}
+        <a href={index === 1 ? "#booking-link" : `${offerPath(1)}#booking-link`} onClick={index === 1 ? event => {
+          event.preventDefault(); openMore();
+          const field = document.getElementById("booking-link");
+          field?.scrollIntoView?.({ block: "center" }); field?.querySelector("input")?.focus();
+        } : undefined}>{BOOKING_NUDGE_PRESS}</a></p>}
       {index > 1 && <p className="ws-note of-note">{OFFER_COMPANY_FIELDS_LINE}</p>}
       {/* The one required field first, then the robots, then Publish; the rest folded, each with its default (owner,
           2026-11-30; C-11; robots by picture, owner 2026-12-01). A field the browser itself refuses (the weeks) opens the

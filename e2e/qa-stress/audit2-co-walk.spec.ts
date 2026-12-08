@@ -157,13 +157,9 @@ test("a deployment company's journey, round 2, measured", async ({ browser, requ
     await cpage.goto(local(urlIn(body, /\/signup\/business\?invitation=/)!));
     await cpage.getByRole("heading", { name: "Create your account" }).waitFor({ timeout: 30_000 });
     await shoot(cpage, "c01-create-account");
-    await cpage.getByRole("button", { name: /^Create account/ }).click();
-    await cpage.waitForTimeout(500);
-    log("account", { case: "no tick", alert: await cpage.getByRole("alert").innerText().catch(() => null) });
-    await shoot(cpage, "c02-create-account-no-tick");
-    await cpage.getByRole("checkbox").check();
+    await cpage.getByText(/^By pressing Accept and see jobs or Continue with Google, you agree to the Terms/).waitFor();
     const started = Date.now();
-    await cpage.getByRole("button", { name: /^Create account/ }).click();
+    await cpage.getByRole("button", { name: /^Accept and see jobs/ }).click();
     await cpage.waitForURL(/\/contact\/robot-team|\/app|\/jobs/, { timeout: 30_000 });
     await cpage.waitForTimeout(2_500);
     log("account", { case: "created", ms: Date.now() - started, landed: cpage.url().replace(ORIGIN, ""), text: (await mainText(cpage)).slice(0, 1_500) });

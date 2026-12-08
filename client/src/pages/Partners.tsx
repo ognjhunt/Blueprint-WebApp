@@ -5,6 +5,7 @@ import { SEO } from "@/components/SEO";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { SampleJob } from "@/components/site/SampleJob";
 import { LIVE_JOBS_EMPTY, LiveJobs, useLiveJobs } from "@/components/site/LiveJobs";
+import { OpenNow } from "@/components/site/OpenNow";
 import { PublicButton, PublicCards, PublicSection, PublicSteps } from "@/components/site/PublicParts";
 import {
   FIND_JOBS_BENEFITS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB,
@@ -47,6 +48,8 @@ export default function Partners() {
           {hasJobs && <LiveJobs jobs={jobs} />}
         </div>
       </section>
+
+      <OpenNow />
 
       <PublicSection id="what-you-get" label="What you get">
         <PublicCards cards={FIND_JOBS_BENEFITS} label="What you get" />

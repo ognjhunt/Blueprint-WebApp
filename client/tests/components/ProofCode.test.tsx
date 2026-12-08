@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EmailMeACode, ProofCodeForm, ProofRefusal, SiteProofCodeContext } from "@/components/site/ProofCode";
 import { DescribedJobStatus } from "@/components/site/DescribedJob";
-import { EMAIL_ME_A_CODE, PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_DONE, PROOF_CODE_FIELD, PROOF_CODE_PRESS_AGAIN, PROOF_CODE_PROMPT,
+import { EMAIL_ME_A_CODE, PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_DONE, PROOF_CODE_FIELD, PROOF_CODE_PROMPT,
   PROOF_CODE_TOO_MANY, codeAsked, proofCodeAsk } from "@/lib/jobLinkEmail";
 import { SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 
@@ -59,8 +59,9 @@ describe("the 6-digit code", () => {
       return new Response(JSON.stringify({ ok: true }), { status: url.endsWith("/link-email") ? 202 : 200 });
     }));
     const onProven = vi.fn();
+    const retry = vi.fn();
     const { unmount } = render(<SiteProofCodeContext.Provider value={{ token: "tok", offered: true, onProven, to: "site@example.test" }}>
-      <ProofRefusal />
+      <ProofRefusal retry={retry} />
     </SiteProofCodeContext.Provider>);
     expect(screen.getByRole("alert")).toHaveTextContent("To accept, enter the 6-digit code we emailed to site@example.test.");
     fireEvent.click(screen.getByRole("button", { name: EMAIL_ME_A_CODE }));
@@ -69,22 +70,48 @@ describe("the 6-digit code", () => {
     const field = screen.getByLabelText(PROOF_CODE_FIELD);
     fireEvent.change(field, { target: { value: "482913" } });
     fireEvent.click(screen.getByRole("button", { name: PROOF_CODE_BUTTON }));
-    await waitFor(() => expect(screen.getByText(PROOF_CODE_PRESS_AGAIN)).toBeVisible());
+    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
     expect(onProven).toHaveBeenCalled();
+    expect(screen.queryByText(/press the button again/i)).toBeNull();
     unmount();
-    render(<ProofRefusal />);
+    render(<ProofRefusal retry={() => undefined} />);
     expect(screen.getByRole("alert")).toHaveTextContent(SITE_PROOF_REQUIRED);
     expect(within(document.body).queryByLabelText(PROOF_CODE_FIELD)).toBeNull();
   });
 
+  it("carries out the refused press once after a correct code, and not after a wrong one", async () => {
+    let ok = false;
+    vi.stubGlobal("fetch", vi.fn(async () => ok ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+      : new Response(JSON.stringify({ ok: false, error: "That code is not right." }), { status: 403 })));
+    const retry = vi.fn();
+    render(<SiteProofCodeContext.Provider value={{ token: "tok", offered: true, onProven: () => undefined }}>
+      <ProofRefusal retry={retry} />
+    </SiteProofCodeContext.Provider>);
+    fireEvent.change(screen.getByLabelText(PROOF_CODE_FIELD), { target: { value: "111111" } });
+    fireEvent.click(screen.getByRole("button", { name: PROOF_CODE_BUTTON }));
+    await waitFor(() => expect(screen.getAllByRole("alert").some(node => /not right/.test(node.textContent ?? ""))).toBe(true));
+    expect(retry).not.toHaveBeenCalled();
+    ok = true;
+    fireEvent.click(screen.getByRole("button", { name: PROOF_CODE_BUTTON }));
+    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  });
+
+  it("a code typed with no refused press keeps its own line", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
+    render(<ProofCodeForm token="tok" onProven={() => undefined} />);
+    fireEvent.change(screen.getByLabelText(PROOF_CODE_PROMPT), { target: { value: "482913" } });
+    fireEvent.click(screen.getByRole("button", { name: PROOF_CODE_BUTTON }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(PROOF_CODE_DONE));
+  });
+
   it("says Ask to meet for that press, no address where the page may not show it, and that no code went while one was held", () => {
     const { unmount } = render(<SiteProofCodeContext.Provider value={{ token: "tok", offered: true, onProven: () => undefined }}>
-      <ProofRefusal action="meet" />
+      <ProofRefusal action="meet" retry={() => undefined} />
     </SiteProofCodeContext.Provider>);
     expect(screen.getByRole("alert")).toHaveTextContent("To ask to meet, enter the 6-digit code we emailed you.");
     unmount();
     render(<SiteProofCodeContext.Provider value={{ token: "tok", offered: true, onProven: () => undefined, to: "site@example.test", held: true }}>
-      <ProofRefusal />
+      <ProofRefusal retry={() => undefined} />
     </SiteProofCodeContext.Provider>);
     expect(screen.getByRole("alert")).toHaveTextContent(`To accept, press "${EMAIL_ME_A_CODE}" and enter the 6-digit code we email to site@example.test.`);
     expect(screen.getByRole("button", { name: EMAIL_ME_A_CODE })).toBeVisible();

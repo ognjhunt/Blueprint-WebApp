@@ -37,7 +37,7 @@ import { CAPTURE_OUTBOX_COLLECTION, enqueueOutbox, type OutboxKind } from "./cap
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { pressForOffers } from "./siteAcceptPress";
-import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
+import { bookCallLabel } from "../../client/src/lib/pilotOffers";
 import { proofCodeFirstLine } from "../../client/src/lib/jobLinkEmail";
 import { withApplicantFirst } from "../../client/src/lib/jobPageSections";
 import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
@@ -445,7 +445,7 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
     ...(detailLine(company.contactName) ? [`Contact: ${detailLine(company.contactName)}`] : []),
     `Email: ${detailLine(company.email)}`,
     ...(detailLine(company.website) ? [`Website: ${detailLine(company.website)}`] : []),
-    ...(detailLine(company.bookingUrl, 300) ? [`${BOOK_A_TIME_EMAIL_LINE} ${detailLine(company.bookingUrl, 300)}`] : []),
+    ...(detailLine(company.bookingUrl, 300) ? [`${bookCallLabel(name)}: ${detailLine(company.bookingUrl, 300)}`] : []),
     "",
     // A reply to this email goes to the company (`outboxSendIdentity`, `captureOutbox.ts`); the email also names its address.
     "We've given them your details. Write to them at the email above.",

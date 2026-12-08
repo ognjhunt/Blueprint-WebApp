@@ -30,13 +30,13 @@ async function everyEmail(): Promise<Email[]> {
     { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, simulationNotBuiltEmail, introductionCompanyEmail },
     { signInLinkEmail }, { buildOutcomeQuestionEmail, buildSiteOutcomeRoundEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl },
     { applicationReminderCopy }, { pilotRequestReminderEmail, pilotRequestEndedSiteEmail }, { jobEmailUrl, findJobsEmailUrl },
-    { SITE_OFFERS_SECTION, toSection }] = await Promise.all([
+    { SITE_OFFERS_SECTION, toSection }, { siteSawApplicationEmail }] = await Promise.all([
     import("../utils/taskLifecycleNotifications"), import("../utils/videoAsks"), import("../utils/siteOfferNotice"),
     import("../utils/siteReplyReminders"), import("../utils/jobClarifications"), import("../utils/withdrawalCompanyNotice"),
     import("../utils/pilotOffers"), import("../utils/robotTeamAccessEmails"), import("../utils/companySignInLink"),
     import("../utils/jobOutcomes"), import("../utils/siteActionNeeded"), import("../utils/captureUploadToken"), import("../utils/jobCompanies"),
     import("../utils/siteApplicationReminders"), import("../utils/pilotRequestWaits"), import("../utils/jobAutoSend"),
-    import("../../client/src/lib/jobPageSections")]);
+    import("../../client/src/lib/jobPageSections"), import("../utils/siteSawApplication")]);
   const ownerUrl = captureUploadUrlFor(JOB, "owner", { via: "email" });
   const jobUrl = companyJobUrl(JOB);
   // The company's one-use sign-in link, as the server mints it for its job emails (G-6, X-9).
@@ -83,6 +83,8 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("pilot_requested_company", pilotRequestEmail({ jobUrl, title: JOB_TITLE, kinds: ["palletizing", "pick_and_place"] }));
   toCompany("pilot_request_reminder", pilotRequestReminderEmail({ jobUrl, requestedAtIso: "2026-11-27T10:00:00.000Z", title: JOB_TITLE,
     kinds: ["palletizing", "pick_and_place"] }));
+  // Owner, 2026-12-07: the company is told once that the site opened its page and saw the application; a date, no site detail.
+  toCompany("company_application_seen", siteSawApplicationEmail({ jobUrl: jobEmailUrl(jobUrl, JOB, signInFor), title: JOB_TITLE }));
   toCompany("robot_team_access_approved", accessApprovedEmail(company));
   toCompany("robot_team_access_declined", accessDeclinedEmail(company));
   toCompany("robot_team_new_task", newJobEmail({ to: COMPANY.email, jobUrl, kind: "Move materials", country: "United States", title: "Move materials" }));
@@ -115,7 +117,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
 
   it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
     const emails = await everyEmail();
-    expect(new Set(emails.map(email => email.kind)).size).toBe(23);
+    expect(new Set(emails.map(email => email.kind)).size).toBe(24);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
       expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
@@ -153,7 +155,8 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     expect(emails.filter(item => item.kind === "task_received" && item.body.includes("555 123"))).toHaveLength(2);
     // The site's email that its request ended opens the offers that fit on its job page (X2-8).
     expect(linkOf("pilot_request_ended_site")[0]).toMatch(/\/capture-upload\/[^/?#\s]+#offers$/);
-    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_simulation_ready",
+    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_application_seen",
+      "company_simulation_ready",
       "company_simulation_not_built"])
       expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
     // X-9 (owner-approved, 2026-11-30): the introduction email carries the company's one-use sign-in link for the job, as

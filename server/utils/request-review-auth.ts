@@ -57,6 +57,21 @@ export function createAccountInvitationToken(
 }
 
 export function verifyAccountInvitationToken(token: string): AccountInvitationPayload | null {
+  return readAccountInvitationToken(token, 0);
+}
+
+/** How long after it lapses an invitation can still be used to ask for a new one (never to sign up). */
+export const ACCOUNT_INVITATION_RENEWAL_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * An invitation we made, lapsed up to `ACCOUNT_INVITATION_RENEWAL_SECONDS` ago: only for asking a new link for the
+ * address it was made for, never for signing up (`verifyAccountInvitationToken` is that).
+ */
+export function readAccountInvitationForRenewal(token: string): AccountInvitationPayload | null {
+  return readAccountInvitationToken(token, ACCOUNT_INVITATION_RENEWAL_SECONDS);
+}
+
+function readAccountInvitationToken(token: string, graceSeconds: number): AccountInvitationPayload | null {
   try {
     const parts = String(token || "").split(".");
     if (parts.length !== 2) return null;
@@ -64,7 +79,7 @@ export function verifyAccountInvitationToken(token: string): AccountInvitationPa
     const actual = Buffer.from(parts[1]), expected = Buffer.from(signPayload(serialized));
     if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
     const payload = JSON.parse(serialized) as AccountInvitationPayload;
-    if (payload.kind !== "account_invitation" || !Number.isFinite(payload.exp) || payload.exp * 1000 <= Date.now()
+    if (payload.kind !== "account_invitation" || !Number.isFinite(payload.exp) || (payload.exp + graceSeconds) * 1000 <= Date.now()
       || !["site_operator", "robot_team"].includes(payload.workspaceType)
       || typeof payload.email !== "string" || !payload.email.includes("@")
       || typeof payload.sourceId !== "string" || !payload.sourceId || payload.sourceId.includes("/")
