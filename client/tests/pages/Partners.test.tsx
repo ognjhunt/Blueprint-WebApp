@@ -162,14 +162,15 @@ describe("the page for deployment companies", () => {
     }
   });
 
-  it("shows the sample job before the application, and /jobs#sample-job opens on the sample", () => {
+  it("shows the application beside the steps, above the sample job, and /jobs#sample-job opens on the sample", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     window.history.replaceState(null, "", "/jobs#sample-job");
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
     const application = screen.getByRole("form", { name: "Deployment company application" });
-    expect(sample.compareDocumentPosition(application) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sample.compareDocumentPosition(application) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(document.getElementById("how-it-works")!.contains(application)).toBe(true);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(sample);
   });

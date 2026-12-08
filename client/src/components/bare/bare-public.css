@@ -357,8 +357,14 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp .sample-job { width: 100%; max-width: none; margin: 0; padding: 0; }
 .pp .find-jobs-sample > .pp-wrap { border-top: 1px solid var(--pp-rule); padding-top: 28px; }
 .pp .find-jobs-apply .bare-company-application { width: 100%; max-width: 680px; margin: 0; scroll-margin-top: 24px; }
-.find-jobs-apply-grid { display: grid; gap: 8px; }
+.find-jobs-apply-grid { display: grid; gap: 24px; }
 @media (min-width: 960px) { .find-jobs-apply-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(40px, 6vw, 96px); align-items: start; } }
+/* One section for the steps and the form: the steps stacked and compact beside the form. */
+.pp .pp-steps-stacked { max-width: none; }
+.pp-steps-stacked .pp-step { grid-template-columns: 44px 1fr; gap: 12px; padding-block: 16px; align-items: baseline; }
+.pp-steps-stacked .pp-step-number { font-size: 24px; }
+.pp .pp-steps-stacked .pp-step-title { font-size: 18px; }
+.pp-steps-stacked .pp-step-fact, .pp-steps-stacked .pp-step-line { font-size: 15px; }
 .find-jobs .pp-hero h1 { max-width: 14ch; }
 .pp .pp-section > .pp-wrap > .pp-steps { max-width: 760px; }
 /* Find jobs: the company's three steps side by side on a wide screen, each under its numeral; stacked on a phone. */
