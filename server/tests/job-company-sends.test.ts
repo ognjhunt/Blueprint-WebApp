@@ -399,10 +399,8 @@ describe("what the site receives", () => {
       .toMatchObject({ entries: [], interested: false });
     // The one thing a read may store is the model pass's result over the site's own words (`freeTextScreening.ts`):
     // a derived copy with names taken out, and that pass's hold on the job's spending cap; never an alias or a record.
-    // The job's one legacy-scan flag (`application_seen_scanned`, `siteSawApplication.ts`) is also left out.
     const records = () => JSON.stringify([...state.docs.entries()].filter(([key]) => !key.startsWith("captureOutbox/")
-      && !key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`) && !key.startsWith(`inboundRequests/${ID}/modelLaneReservations/`)),
-      (key, value) => key === "application_seen_scanned" ? undefined : value);
+      && !key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`) && !key.startsWith(`inboundRequests/${ID}/modelLaneReservations/`)));
     const before = records();
     const { body } = await siteStatus();
     expect(body.answer.companies).toMatchObject({ entries: [], interested: false, sent: null });

@@ -186,34 +186,6 @@ describe("the site saw your application", () => {
     expect((await library(SOUTH)).items[0]).not.toHaveProperty("siteSeen");
   });
 
-  it("scans a job with neither field once: a pre-existing application is marked seen and emailed once, then a second read does nothing", async () => {
-    await answer(NORTH, "interested");
-    // As if recorded before the marker existed: no marker, no scanned flag.
-    const { application_unseen: _marker, ...legacy } = jobDoc();
-    state.docs.set(`inboundRequests/${ID}`, legacy);
-    expect(jobDoc()).not.toHaveProperty("application_unseen");
-    expect(jobDoc()).not.toHaveProperty("application_seen_scanned");
-    await siteOpensItsPage();
-    expect(responseOf(NORTH)).toHaveProperty("siteSeenAtIso");
-    expect(seenRows()).toHaveLength(1);
-    expect(Date.parse(jobDoc().application_seen_scanned)).not.toBeNaN();
-    const scanned = jobDoc().application_seen_scanned;
-    // A second read does nothing, even for an application recorded without a marker since.
-    state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`, { state: "interested", updatedAtIso: "2026-12-07T10:00:00.000Z" });
-    await siteOpensItsPage();
-    expect(responseOf(SOUTH)).not.toHaveProperty("siteSeenAtIso");
-    expect(seenRows()).toHaveLength(1);
-    expect(jobDoc().application_seen_scanned).toBe(scanned);
-  });
-
-  it("a job with neither field and no applications gets the scanned flag and sends nothing", async () => {
-    expect(jobDoc()).not.toHaveProperty("application_seen_scanned");
-    await siteOpensItsPage();
-    expect(Date.parse(jobDoc().application_seen_scanned)).not.toBeNaN();
-    expect(jobDoc()).not.toHaveProperty("application_unseen");
-    expect(seenRows()).toEqual([]);
-  });
-
   it("a page read before the application records nothing, and the next read after it does", async () => {
     await siteOpensItsPage();
     expect(jobDoc()).not.toHaveProperty("application_unseen");

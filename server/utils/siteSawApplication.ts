@@ -8,8 +8,6 @@
  *   becomes an application that was not seen yet. The site's own page read (`GET /api/site-task-brief/:token/status`, owner
  *   link, as `recordSiteOfferNoticeSeen`) finds the marker on the job it already loaded, so a read with nothing to record
  *   costs nothing more.
- * - Applications on record before the marker existed: each job gets one scan (`application_seen_scanned`, an ISO time, set
- *   by the same transaction), so a job without a marker is scanned at most once.
  * - Recorded (`recordSiteSawApplications`), one transaction: for each application with no `siteSeenAtIso` and no standing
  *   introduction, `siteSeenAtIso` is written once on that company's response (kept when the answer changes, `companyAnswer.ts`),
  *   its one email is queued (`company_application_seen:{jobId}:{companyId}`, so it can exist once) and the marker is cleared.
@@ -29,8 +27,6 @@ export const siteSawApplicationKey = (jobId: string, companyId: string) => `${SI
 export const SITE_SEEN_FIELD = "siteSeenAtIso";
 /** On the job: an application was recorded that the site has not seen yet. */
 export const APPLICATION_UNSEEN_FIELD = "application_unseen";
-/** On the job: when its one legacy scan ran, for applications recorded before the marker existed. */
-export const APPLICATION_SEEN_SCANNED_FIELD = "application_seen_scanned";
 const JOBS = "inboundRequests";
 const RESPONSES = "robotTeamInterest";
 const COMPANY_ID = /^[a-f0-9]{64}$/;
@@ -41,8 +37,6 @@ type Data = Record<string, any>;
 
 const isPullRequestPreview = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true";
 const instant = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
-/** The read has something to do: a marker, or a job never scanned (applications recorded before the marker existed). */
-const mayHaveUnseen = (job: Data | null | undefined) => Boolean(job?.[APPLICATION_UNSEEN_FIELD]) || !instant(job?.[APPLICATION_SEEN_SCANNED_FIELD]);
 
 /** The email's words: the job's one title for companies when there is one, no word of the site, and the company's link. */
 export function siteSawApplicationEmail(params: { jobUrl: string; title?: string | null }): { subject: string; body: string } {
@@ -69,7 +63,7 @@ export function applicationUnseenWrite(prior: Data | undefined, state: string, a
  */
 export async function recordSiteSawApplications(jobId: string, record: Data | null | undefined, now: () => Date = () => new Date()):
   Promise<number> {
-  if (!db || isPullRequestPreview() || !record || !mayHaveUnseen(record)) return 0;
+  if (!db || isPullRequestPreview() || !record?.[APPLICATION_UNSEEN_FIELD]) return 0;
   const store = db;
   try {
     const [{ isInternalTestJob }, { projectWebsiteCaptureRights }, { loadCompanyJobAccess }, { companyMayActOnJob },
@@ -85,7 +79,7 @@ export async function recordSiteSawApplications(jobId: string, record: Data | nu
     const jobRef = store.collection(JOBS).doc(jobId);
     return await store.runTransaction(async tx => {
       const job = (await tx.get(jobRef)).data();
-      if (!mayHaveUnseen(job)) return 0;
+      if (!job?.[APPLICATION_UNSEEN_FIELD]) return 0;
       const { access } = await loadCompanyJobAccess(jobId, job, tx);
       const answers = access.listed ? (await tx.get(jobRef.collection(RESPONSES).limit(READ_LIMIT))).docs : [];
       const plans: Array<{ companyId: string; email: { to: string; company: Data } | null }> = [];
@@ -109,7 +103,7 @@ export async function recordSiteSawApplications(jobId: string, record: Data | nu
           buildOutboxEntry({ idempotencyKey: siteSawApplicationKey(jobId, plan.companyId), requestId: jobId, kind: SITE_SAW_APPLICATION_KIND,
             to: plan.email.to, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));
       }
-      tx.update(jobRef, { [APPLICATION_UNSEEN_FIELD]: admin.firestore.FieldValue.delete(), [APPLICATION_SEEN_SCANNED_FIELD]: atIso });
+      tx.update(jobRef, { [APPLICATION_UNSEEN_FIELD]: admin.firestore.FieldValue.delete() });
       return plans.filter(plan => plan.email).length;
     });
   } catch (error) {
