@@ -224,16 +224,22 @@ export async function publicJobPathFor(jobId: string): Promise<string | null> {
 
 /** What `/jobs` lists: jobs filtered by robot kind and state, newest first, a page at a time. */
 export const PUBLIC_JOBS_PAGE_SIZE = 20;
-export interface PublicJobsQuery { robot?: string | null; state?: string | null; page?: number; pageSize?: number }
+export interface PublicJobsQuery { robot?: string | null; state?: string | null; kind?: string | null; page?: number; pageSize?: number }
 export interface PublicJobsPage { jobs: PublicJob[]; total: number; page: number; pages: number;
-  robot: RobotKind | null; state: string | null;
+  robot: RobotKind | null; state: string | null; kind: string | null;
   /** What the filters offer: only kinds and states with an open job. */
+  kindOptions: Array<{ value: string; count: number }>;
   robotOptions: Array<{ value: RobotKind; label: string; count: number }>; stateOptions: Array<{ code: string; name: string; count: number }> }
 
 export function queryPublicJobs(index: PublicJobIndex, query: PublicJobsQuery = {}): PublicJobsPage {
   const robot = ROBOT_KIND_LABELS[query.robot as RobotKind] ? query.robot as RobotKind : null;
   const state = query.state && US_STATE_NAMES[String(query.state).toUpperCase()] ? String(query.state).toUpperCase() : null;
-  const matches = index.open.filter(job => (!robot || job.robotKinds.includes(robot)) && (!state || job.stateCode === state));
+  // The kind of job is matched by its words, any case; a kind no open job has matches nothing (an empty list, not an error).
+  const wanted = typeof query.kind === "string" && query.kind.trim() ? query.kind.trim().toLowerCase() : null;
+  const kindCounts = new Map<string, number>();
+  for (const job of index.open) kindCounts.set(job.jobKind, (kindCounts.get(job.jobKind) ?? 0) + 1);
+  const kind = wanted ? [...kindCounts.keys()].find(value => value.toLowerCase() === wanted) ?? "" : null;
+  const matches = index.open.filter(job => (!robot || job.robotKinds.includes(robot)) && (!state || job.stateCode === state) && (kind === null || job.jobKind === kind));
   const size = Math.min(100, Math.max(1, Math.floor(Number(query.pageSize) || PUBLIC_JOBS_PAGE_SIZE)));
   const pages = Math.max(1, Math.ceil(matches.length / size));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(query.page) || 1)));
@@ -242,7 +248,8 @@ export function queryPublicJobs(index: PublicJobIndex, query: PublicJobsQuery = 
     for (const kind of job.robotKinds) robotCounts.set(kind, (robotCounts.get(kind) ?? 0) + 1);
     if (job.stateCode) stateCounts.set(job.stateCode, (stateCounts.get(job.stateCode) ?? 0) + 1);
   }
-  return { jobs: matches.slice((page - 1) * size, page * size), total: matches.length, page, pages, robot, state,
+  return { jobs: matches.slice((page - 1) * size, page * size), total: matches.length, page, pages, robot, state, kind,
+    kindOptions: [...kindCounts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
     robotOptions: [...robotCounts].map(([value, count]) => ({ value, label: ROBOT_KIND_LABELS[value], count }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
     stateOptions: [...stateCounts].map(([code, count]) => ({ code, name: US_STATE_NAMES[code], count }))

@@ -20,3 +20,15 @@ Blueprint sends each job automatically to the deployment companies it has approv
 - [Terms](https://tryblueprint.io/terms)
 
 Deployment companies apply at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs. Contact: hello@tryblueprint.io.
+
+## For AI agents
+
+AI agents are welcome to search and read open jobs for a team. This is read-only; applying by agent is not offered yet.
+
+- Endpoint: GET https://tryblueprint.io/jobs.json (any origin may read it).
+- Query parameters, all optional: `robot` (kind of robot), `state` (two-letter US state code), `kind` (kind of job), `page`, `limit` (1 to 100, default 50). The allowed `robot`, `state` and `kind` values are listed in the answer's `filters`. A `kind` no open job has returns an empty list.
+- Each job has: url, slug, title, robot, robotKinds, state, stateCode, summary, facts, postedOn, postedAgo.
+- A job holds no site name, address or contact details.
+- Each job's `url` is its public page. A person at the deployment company applies there ("Apply to see the full job").
+- Limit: 300 requests per address every 15 minutes.
+- Open jobs are also in https://tryblueprint.io/sitemap.xml.

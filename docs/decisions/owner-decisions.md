@@ -9,6 +9,23 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-08: AI agents can search open jobs (owner)
+
+The owner: Blueprint is pro-AI-agent, the opposite of LinkedIn and Indeed (like
+Shopify, not Amazon). Teams will use AI agents to find opportunities, and agents
+should be able to search, find and apply for them. For v1 he chose the bare minimum.
+
+- **v1 offers search only.** `/jobs.json` (the public open-jobs feed) can be
+  filtered by `robot`, `state` and `kind` (the kind of job); the options are listed in
+  its `filters`. It answers browser-based agents (`Access-Control-Allow-Origin: *`,
+  GET only, this route only). `llms.txt` and `llms-full.txt` have a "For AI agents"
+  section. Each job's `url` is its public page; a person at the deployment company
+  applies there.
+- **Options for later, not built:** applying by agent, posting by agent, agent
+  keys, an MCP connector.
+- The training-crawler lines in `robots.txt` (GPTBot, ClaudeBot, Google-Extended)
+  are a separate decision and are unchanged.
+
 ## 2026-12-08: public pages per job, with identity removed (owner)
 
 The owner: "Public pages per job, with identity removed: showing only the screened

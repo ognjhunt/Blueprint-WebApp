@@ -52,6 +52,10 @@ and on what evidence.
   it is posted and its words pass the screening (`describedJob.ts`,
   `teamJobAccess.ts`). Companies read whether the poster's email is verified
   ("Poster's email verified" / "Poster's email not verified yet").
+- **AI agents (owner, 2026-12-08).** Blueprint is pro-AI-agent. v1 offers search:
+  `/jobs.json` filters by `robot`, `state` and `kind`, is readable from any origin,
+  and `llms.txt` says how. Applying or posting by agent, agent keys and an MCP
+  connector are options for later (`docs/decisions/owner-decisions.md`).
 - **Public pages (owner, 2026-12-08).** A job posted under description statement
   `2026-12-08.v10` (v7's line plus "We also list your job on Blueprint's public jobs
   page, without your business's name, address or contact details.") has a public page

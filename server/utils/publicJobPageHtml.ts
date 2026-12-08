@@ -186,7 +186,7 @@ export function jobPageJson(job: PublicJob, index: PublicJobIndex, nowMs = Date.
 export function jobsJson(page: PublicJobsPage, nowMs = Date.now()) {
   return { generatedAt: new Date(nowMs).toISOString(), note: "Open jobs listed publicly by their sites. No site name, address or contact details are included.",
     total: page.total, page: page.page, pages: page.pages,
-    filters: { robots: page.robotOptions, states: page.stateOptions },
+    filters: { kinds: page.kindOptions, robots: page.robotOptions, states: page.stateOptions },
     jobs: page.jobs.map(job => ({ url: `${PUBLIC_BASE_URL}${jobPath(job)}`, slug: job.slug, title: job.title, robot: job.robotLabel, robotKinds: job.robotKinds,
       state: job.stateName, stateCode: job.stateCode, summary: job.summary, facts: job.facts, postedOn: job.postedOn, postedAgo: postedAgo(job.postedAtIso, nowMs) })) };
 }

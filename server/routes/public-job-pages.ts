@@ -5,7 +5,7 @@
  *   names no job. Only a reference of the form `j-<32 hex>` is answered here; every other `/jobs/<id>` is the company's page,
  *   served by the app as before.
  * - `GET /jobs`: the app's Find jobs page with the open jobs listed after it, filtered by `robot` and `state`, `page` by page.
- * - `GET /jobs.json`: the same public projection as JSON.
+ * - `GET /jobs.json`: the same public projection as JSON, filtered by `robot`, `state` and `kind` (the kind of job), readable cross-origin.
  * - `GET /sitemap.xml`: the static entries and every open job's page with its lastmod.
  *
  * Every read is the one cached index (`publicJobIndex`, ten minutes, shared in flight); nothing here reads per request. Each
@@ -42,9 +42,10 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
   router.get("/jobs.json", limited, async (req, res) => {
     try {
       const index = await publicJobIndex();
-      const wanted = queryPublicJobs(index, { robot: one(req.query.robot), state: one(req.query.state), page: Number(one(req.query.page)) || 1,
+      const wanted = queryPublicJobs(index, { robot: one(req.query.robot), state: one(req.query.state), kind: one(req.query.kind), page: Number(one(req.query.page)) || 1,
         pageSize: Number(one(req.query.limit)) || 50 });
-      res.set("Cache-Control", PAGE_CACHE).json(jobsJson(wanted));
+      // Public, read-only data, so a browser-based agent may read it from any page. GET only; nothing else here sends this.
+      res.set("Access-Control-Allow-Origin", "*").set("Cache-Control", PAGE_CACHE).json(jobsJson(wanted));
     } catch (error) {
       logger.warn({ err: error }, "Could not read the public jobs");
       res.set("Cache-Control", "no-store").status(503).json({ error: "Jobs are not available right now." });

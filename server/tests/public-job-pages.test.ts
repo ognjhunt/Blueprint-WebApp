@@ -250,6 +250,20 @@ describe("what a page shows", () => {
     expect(html).not.toContain("</script>alert");
   });
 
+  it("filters /jobs.json by the kind of job, lists the kinds in filters, and answers cross-origin readers on this route only", async () => {
+    const all = await (await get("/jobs.json")).json() as { filters: { kinds: Array<{ value: string; count: number }> }; jobs: Array<{ slug: string }> };
+    expect(all.filters.kinds).toHaveLength(1);
+    const kind = all.filters.kinds[0].value;
+    expect(all.filters.kinds[0].count).toBe(1);
+    const match = await (await get(`/jobs.json?kind=${encodeURIComponent(kind.toUpperCase())}`)).json() as { total: number };
+    expect(match.total).toBe(1);
+    const none = await get("/jobs.json?kind=not-a-kind");
+    expect(none.status).toBe(200);
+    expect(await none.json()).toMatchObject({ total: 0, jobs: [] });
+    expect((await get("/jobs.json")).headers.get("access-control-allow-origin")).toBe("*");
+    expect((await get(`/jobs/${slug()}`)).headers.get("access-control-allow-origin")).toBeNull();
+  });
+
   it("lists the job in /jobs.json filtered by robot kind and state, and in the sitemap with its lastmod", async () => {
     const all = await (await get("/jobs.json")).json() as { total: number; jobs: Array<Record<string, unknown>>; filters: { robots: unknown[]; states: unknown[] } };
     expect(all.total).toBe(1);
