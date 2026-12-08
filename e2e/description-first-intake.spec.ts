@@ -292,7 +292,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.getByRole("button", { name: /Open the camera|Choose or record|Upload a video file/ })).toHaveCount(0);
       await shot("capture-before-permission");
       // Recording statement v8, word for word, above the one button that agrees to it.
-      await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.", { exact: true })).toBeVisible();
+      await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Agree and continue" }).click();
       await expect(page.getByRole("button", { name: /Choose or record a video|Upload a video file/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Add footage when you are ready (optional)" })).toHaveCount(0);

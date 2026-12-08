@@ -276,7 +276,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   await addVideo.getByRole("button", { name: "Add a video", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Add a video", exact: true })).toBeVisible();
   // Recording statement v8, word for word, beside the one button that agrees to it.
-  await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.", { exact: true })).toBeVisible();
+  await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Agree and continue", exact: true }).click();
   // Then the recording, as before: the camera on a phone, the handoff code on a computer.
   if (mobile) {
