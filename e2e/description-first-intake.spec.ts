@@ -47,9 +47,9 @@ for (const device of ["desktop", "mobile"] as const) {
       expect(bodies[1]).toBe(bodies[0]);
       expect(JSON.parse(bodies[0])).toMatchObject({
         // Pressing "Post my job" under the one line confirms the job, recorded under that line's version (owner, 2026-12-01).
-        taskStatement: "Move cartons from a conveyor onto a pallet.", taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" },
+        taskStatement: "Move cartons from a conveyor onto a pallet.", taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" },
         siteLocation: "Austin", captureRegion: "us", descriptionOnly: true,
-        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null, hasExistingFootage: false,
+        descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null, hasExistingFootage: false,
       });
     });
 
@@ -275,7 +275,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page).toHaveURL(`/capture-upload/${token}?step=taps`);
       expect(mutations).toHaveLength(1);
       expect(mutations[0].body).toMatchObject({ taskStatement: "Move sealed cartons from a conveyor onto a pallet.",
-        taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" }, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null, hasExistingFootage: false });
+        taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" }, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null, hasExistingFootage: false });
       expect(mutations[0].body.matchFee).toBeUndefined();
       // The picked place's own parts only (here its country alone): nothing is taken from free text.
       expect(mutations[0].body.siteLocationMetadata).toEqual({ source: "google_places", country: "US" });

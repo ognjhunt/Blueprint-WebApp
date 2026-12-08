@@ -200,8 +200,8 @@ test("posting shows the v7 sharing line, the rest one tap away, no share box, an
   await start.click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ captureRegion: "us", hasExistingFootage: false, descriptionOnly: true,
-    descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
-    taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } });
+    descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null,
+    taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" } });
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 

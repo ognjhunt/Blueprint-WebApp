@@ -22,7 +22,7 @@ export async function postThenAddVideo(page: Page, input: { email: string; addre
   const body = (await posted).postDataJSON();
   expect((await answered).status()).toBeLessThan(300);
   // A described job: v7, no recording grant at posting.
-  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-11-29.v7" });
+  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-12-08.v10" });
   expect(body.consentAttestation).toBeNull();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const jobUrl = page.url().split("?")[0];

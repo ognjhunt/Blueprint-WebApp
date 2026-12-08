@@ -96,7 +96,7 @@ test("posters before any company is approved: a verified account is proven at po
       const { result, context } = await postJob(browser, request, item, RUN, missing);
       await context.close();
       expect.soft(result.posted, `${item.id}: posted`).toBe(true);
-      expect.soft(result.body?.descriptionAuthority, `${item.id}: v7`).toEqual({ granted: true, statementVersion: "2026-11-29.v7" });
+      expect.soft(result.body?.descriptionAuthority, `${item.id}: v7`).toEqual({ granted: true, statementVersion: "2026-12-08.v10" });
       expect.soft(result.stored?.accountOwner, `${item.id}: saved to the account`).toBe(true);
       expect.soft(result.family, `${item.id}: kind`).toBe(item.expectFamily);
       expect.soft(result.copyProblems, `${item.id}: what the site is told`).toEqual([]);
@@ -147,7 +147,7 @@ test("places: picked, typed, non-US, my location and none; a non-US job is saved
     expect.soft(result.sentenceStoredAsTyped, `${item.id}: sentence stored as typed`).toBe(true);
     expect.soft(result.stored?.region, `${item.id}: region`).toBe(nonUs ? "non_us" : "us");
     // Outside the United States the line under "Save my job" is v9, "By saving" (owner, 2026-11-30; finding A-15).
-    expect.soft(result.stored?.statementVersion, `${item.id}: statement`).toBe(nonUs ? "2026-11-30.v9" : "2026-11-29.v7");
+    expect.soft(result.stored?.statementVersion, `${item.id}: statement`).toBe(nonUs ? "2026-11-30.v9" : "2026-12-08.v10");
     expect.soft(result.stored?.listingRecord, `${item.id}: listing record`).toBe(!nonUs);
     expect.soft(result.copyProblems, `${item.id}: what the site is told`).toEqual([]);
     if (item.place.kind === "picked" || item.place.kind === "geo") expect.soft(result.body?.siteLocationMetadata, `${item.id}: picked parts sent`).toBeTruthy();

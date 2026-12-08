@@ -91,7 +91,7 @@ for (const [index, boundary] of ["acknowledged-upload", "browser-kill-after-stor
             await expect(page.locator("#start-footage")).toHaveCount(0);
             await page.getByRole("button", { name: "Post my job", exact: true }).click();
             await page.waitForURL(/\/capture-upload\/[^/?#]+\?step=taps$/, { timeout: 30_000 });
-            expect(submittedBody).toMatchObject({ descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
+            expect(submittedBody).toMatchObject({ descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null });
             const target = savedUrl as string | null;
             expect(pathOf(page.url())).toBe(pathOf(target));
             const token = target!.split("?")[0].split("/").pop()!;
