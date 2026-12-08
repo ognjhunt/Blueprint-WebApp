@@ -20,6 +20,7 @@ const { accessApprovedEmail, introductionCompanyEmail, newJobEmail } =
 const { introductionMadeSiteEmail } = await import("../utils/introductionSiteEmail");
 const { buildIntroductionMadeSiteNotification, buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
 const { buildOutcomeQuestionEmail } = await import("../utils/jobOutcomes");
+const { finalTermsSiteEmail, finalTermsCompanyEmail } = await import("../utils/finalTerms");
 const { WITHDRAWAL_COMPANY_SUBJECT, withdrawalCompanyBody } = await import("../utils/withdrawalCompanyNotice");
 const { passwordResetEmail } = await import("../utils/passwordResetEmail");
 const { brandedEmail } = await import("../utils/emailLayout");
@@ -72,6 +73,11 @@ function everyEmail(): Email[] {
   }
   for (const side of ["site", "company"] as const) add(`outcome question to the ${side}`, side,
     buildOutcomeQuestionEmail({ requestId: "req-1", companyId: "north", side, otherSideName: side === "site" ? COMPANY.name : SITE.name }));
+  // Final terms (owner, 2026-12-08): the terms' figures stay on the page, in no email.
+  for (const changed of [false, true]) add(`final terms sent, site (changed ${changed})`, "site", finalTermsSiteEmail({ company: COMPANY.name, jobUrl: JOB_URL, changed }));
+  for (const answer of ["agreed", "change", "declined"] as const)
+    add(`final terms answered, company (${answer})`, "company", finalTermsCompanyEmail({ answer, jobUrl: "https://tryblueprint.io/jobs/req-1",
+      note: answer === "change" ? "Start a week later" : null }));
   add("access approved", "company", accessApprovedEmail(COMPANY_RECORD));
   add("access approved by invitation", "company", accessApprovedEmail({ ...(COMPANY_RECORD as object), source: "invite" } as never));
   add("new job", "company", newJobEmail({ to: COMPANY.email, jobUrl: "https://tryblueprint.io/jobs/req-1" }));

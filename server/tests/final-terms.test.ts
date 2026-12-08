@@ -1,0 +1,239 @@
+// @vitest-environment node
+/**
+ * Final terms after a meeting (owner, 2026-12-08): send, send again, withdraw, the site's three presses, the marks, the
+ * emails (no figure in any), the deployments history (only what both sides pressed under the listing statements, nothing of
+ * the site) and the site count. The real transactions against the fake Firestore.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+    dbAdmin: sharedFakeFirestore };
+});
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from tests"); }) }));
+vi.mock("../utils/teamJobAccess", () => {
+  const teamJobAccess = (record: Record<string, unknown> | null) => ({ listed: Boolean(record) });
+  return { teamJobAccess,
+    loadCompanyJobAccess: async (_id: string, record: Record<string, unknown> | null) => ({ record, access: teamJobAccess(record) }) };
+});
+
+const ft = await import("../utils/finalTerms");
+const rec = await import("../utils/finalTermsRecord");
+const lib = await import("../../client/src/lib/finalTerms");
+const outcomes = await import("../utils/jobOutcomes");
+const { latestOutcome } = outcomes;
+
+const state = sharedFakeFirestoreState;
+const CO = "co-1", REQ = "req-1";
+const SITE_EMAIL = "site-secret@siteside.example", CO_EMAIL = "company@robo.example";
+const NOW = new Date("2026-12-10T10:00:00.000Z");
+const GOOD = { startDate: "2026-12-14", endDate: "2027-01-10", robots: { count: 2, which: "Arm One" }, work: "Fold laundry",
+  successRule: "Ten items a minute", siteProvides: ["power"], sitePays: { kind: "monthly", low: 1000, high: 1500, setUp: 200 }, afterPilot: "undecided" };
+const COMPANY_V = lib.FINAL_TERMS_COMPANY_STATEMENT_VERSION, SITE_V = lib.FINAL_TERMS_SITE_STATEMENT_VERSION;
+const JOB_KEY = `inboundRequests/${REQ}`, INTRO_KEY = `inboundRequests/${REQ}/introductions/${CO}`, AGREEMENT_KEY = `deploymentAgreements/${REQ}_${CO}`;
+
+function seed() {
+  state.docs.set(JOB_KEY, { requestId: REQ, contact: { email: SITE_EMAIL }, account_owner_uid: "uid-1",
+    company_aliases: { [CO]: "A" }, site: { name: "Secret Plant", address: "1 Secret Street" } });
+  state.docs.set(INTRO_KEY, { schemaVersion: 1, alias: "Company A", outcomes: [] });
+  state.docs.set(`robotTeamAccess/${CO}`, { company: "Robo Co", email: CO_EMAIL });
+}
+const intro = () => state.docs.get(INTRO_KEY) as Record<string, any>;
+const outbox = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/")).map(([key, row]) => ({ id: key, ...(row as any) }));
+const send = (terms: unknown = GOOD) => ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms, statementVersion: COMPANY_V }, () => NOW);
+const answer = (n: number, body: any) => ft.answerFinalTerms({ requestId: REQ, alias: "Company A", n, answer: body }, () => NOW);
+const agree = (n = 1) => answer(n, { kind: "agree", statementVersion: SITE_V });
+
+beforeEach(() => {
+  state.docs.clear();
+  vi.stubEnv("APP_URL", "https://app.example");
+  vi.stubEnv("VITE_PUBLIC_APP_URL", "");
+  vi.stubEnv("IS_PULL_REQUEST", "");
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("sending final terms", () => {
+  it("records version 1 as open under the company statement and emails the site with no figure", async () => {
+    seed();
+    expect(await send()).toEqual({ ok: true, n: 1 });
+    expect(rec.storedVersionsOf(intro())).toMatchObject([{ n: 1, status: "open", companyStatementVersion: COMPANY_V }]);
+    const mail = outbox();
+    expect(mail).toHaveLength(1);
+    expect(mail[0]).toMatchObject({ kind: "final_terms_site", to: SITE_EMAIL });
+    expect(mail[0].subject).toContain("Robo Co sent final terms");
+    expect(JSON.stringify(mail[0])).not.toMatch(/1000|1500|\$|price|pilot/i);
+  });
+
+  it("needs no visit: only a meeting that was not cancelled", async () => {
+    seed();
+    expect((await send()).ok).toBe(true);
+    state.docs.set(INTRO_KEY, { ...intro(), cancelledAtIso: NOW.toISOString() });
+    expect(await send()).toEqual({ ok: false, reason: "not_met" });
+    state.docs.delete(INTRO_KEY);
+    expect(await send()).toEqual({ ok: false, reason: "not_met" });
+  });
+
+  it("refuses invalid terms and an unknown statement version", async () => {
+    seed();
+    expect(await send({ ...GOOD, endDate: "2026-12-01" })).toEqual({ ok: false, reason: "invalid" });
+    expect(await ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: GOOD, statementVersion: "made-up" })).toEqual({ ok: false, reason: "statement" });
+    expect(outbox()).toHaveLength(0);
+  });
+
+  it("sending again replaces the open version; an agreed one stays and a new one needs agreeing again", async () => {
+    seed();
+    await send();
+    expect(await send({ ...GOOD, robots: { count: 3, which: "Arm One" } })).toEqual({ ok: true, n: 2 });
+    expect(rec.storedVersionsOf(intro()).map(v => v.n)).toEqual([2]);
+    expect(outbox()).toHaveLength(2);
+    expect((await agree(2)).ok).toBe(true);
+    expect(await send()).toEqual({ ok: true, n: 3 });
+    expect(rec.storedVersionsOf(intro()).map(v => [v.n, v.status])).toEqual([[2, "agreed"], [3, "open"]]);
+  });
+
+  it("sends no email to a suppressed address, and none in a preview", async () => {
+    seed();
+    state.docs.set(`email_suppressions/${SITE_EMAIL}`, { global_suppressed: true });
+    expect((await send()).ok).toBe(true);
+    expect(outbox()).toHaveLength(0);
+    state.docs.delete(`email_suppressions/${SITE_EMAIL}`);
+    vi.stubEnv("IS_PULL_REQUEST", "true");
+    await send();
+    expect(outbox()).toHaveLength(0);
+  });
+
+  it("the company can withdraw open terms, once", async () => {
+    seed();
+    expect(await ft.withdrawFinalTerms({ requestId: REQ, companyId: CO })).toEqual({ ok: false, reason: "none_open" });
+    await send();
+    expect(await ft.withdrawFinalTerms({ requestId: REQ, companyId: CO })).toEqual({ ok: true });
+    expect(rec.storedVersionsOf(intro())[0].status).toBe("withdrawn");
+    expect(await answer(1, { kind: "decline" })).toEqual({ ok: false, reason: "not_open" });
+  });
+});
+
+describe("the site's three presses", () => {
+  it("agree records the statement version, the introduction progress and the site's outcome answer, once", async () => {
+    seed(); await send();
+    expect(await agree()).toEqual({ ok: true, answer: "agreed" });
+    expect(await agree()).toEqual({ ok: true, answer: "agreed", already: true });
+    const [version] = rec.storedVersionsOf(intro());
+    expect(version).toMatchObject({ status: "agreed", siteStatementVersion: SITE_V, agreedAtIso: NOW.toISOString() });
+    expect(intro().progress.pilotAtIso).toBeTruthy();
+    expect(latestOutcome(intro()).site?.state).toBe("pilot_agreed");
+    expect(intro().outcomes.filter((o: any) => o.state === "pilot_agreed")).toHaveLength(1);
+    const mail = outbox().filter(row => row.kind === "final_terms_company");
+    expect(mail).toHaveLength(1);
+    expect(mail[0].to).toBe(CO_EMAIL);
+    expect(JSON.stringify(mail[0])).not.toMatch(/1000|1500|\$|price|Secret/i);
+    expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyId: CO, weeks: 4, robots: 2, test: false,
+      posterKeys: ["a:uid-1"], companyStatementVersion: COMPANY_V, siteStatementVersion: SITE_V });
+  });
+
+  it("agree needs a statement version in force", async () => {
+    seed(); await send();
+    expect(await answer(1, { kind: "agree", statementVersion: "x" })).toEqual({ ok: false, reason: "statement" });
+    expect(rec.storedVersionsOf(intro())[0].status).toBe("open");
+  });
+
+  it("ask for a change keeps the terms open, with the note, and emails the company the note", async () => {
+    seed(); await send();
+    expect(await answer(1, { kind: "change", note: "Start a week later" })).toEqual({ ok: true, answer: "change" });
+    expect(rec.storedVersionsOf(intro())[0]).toMatchObject({ status: "open", changeAsk: { note: "Start a week later" } });
+    expect(outbox().find(row => row.kind === "final_terms_company")!.body).toContain("Start a week later");
+    expect(await answer(1, { kind: "change", note: "  " })).toEqual({ ok: false, reason: "invalid" });
+    expect(await answer(1, { kind: "change", note: "x".repeat(1001) })).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("not going ahead records the site's outcome answer and writes no agreement", async () => {
+    seed(); await send();
+    expect(await answer(1, { kind: "decline" })).toMatchObject({ ok: true, answer: "declined" });
+    expect(rec.storedVersionsOf(intro())[0].status).toBe("declined");
+    expect(latestOutcome(intro()).site?.state).toBe("not_going_ahead");
+    expect(state.docs.get(AGREEMENT_KEY)).toBeUndefined();
+    expect(outbox().filter(row => row.kind === "final_terms_company")).toHaveLength(1);
+  });
+
+  it("refuses an alias that is not on the job and a version that does not exist", async () => {
+    seed(); await send();
+    expect(await ft.answerFinalTerms({ requestId: REQ, alias: "Company Z", n: 1, answer: { kind: "decline" } })).toEqual({ ok: false, reason: "not_met" });
+    expect(await answer(9, { kind: "decline" })).toEqual({ ok: false, reason: "not_open" });
+  });
+});
+
+describe("marks once running", () => {
+  it("are refused before agreement, then recorded as each side's outcome answer in the existing states", async () => {
+    seed(); await send();
+    expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", state: "robot_on_site" })).toEqual({ ok: false, reason: "not_agreed" });
+    await agree();
+    expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", state: "robot_on_site", date: "2026-12-09" }, () => NOW))
+      .toEqual({ ok: true, atIso: "2026-12-09T12:00:00.000Z" });
+    expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "site", state: "robot_working" }, () => NOW))
+      .toEqual({ ok: true, atIso: NOW.toISOString() });
+    expect(latestOutcome(intro()).company?.state).toBe("robot_on_site");
+    expect(latestOutcome(intro()).site?.state).toBe("robot_working");
+    expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "site", state: "robot_stopped", date: "2099-01-01" }, () => NOW)).toEqual({ ok: false, reason: "invalid" });
+    expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "site", state: "quote_given" as any })).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("are closed to a side that said it is not going ahead", async () => {
+    seed(); await send(); await agree();
+    const list = [...intro().outcomes, { by: "company", state: "not_going_ahead", atIso: NOW.toISOString(), source: "page" }];
+    state.docs.set(INTRO_KEY, { ...intro(), outcomes: list, [outcomes.LATEST_OUTCOME_FIELD]: outcomes.latestBySide(list) });
+    expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", state: "robot_stopped" })).toEqual({ ok: false, reason: "closed" });
+  });
+});
+
+describe("deployment history and the site's count", () => {
+  it("lists an agreed deployment with length, robots, month and the latest mark, and nothing of the site", async () => {
+    seed(); await send(); await agree();
+    await ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", state: "robot_on_site" }, () => NOW);
+    const history = await ft.deploymentHistoryOf(CO);
+    expect(history.count).toBe(1);
+    expect(history.items[0]).toMatchObject({ weeks: 4, robots: 2, agreedMonth: "2026-12" });
+    expect(history.items[0].latestMark).toBeTruthy();
+    expect(JSON.stringify(history)).not.toMatch(/Secret|siteside|uid-1|req-1/);
+    expect((await ft.deploymentHistoryOf("co-other")).count).toBe(0);
+  });
+
+  it("leaves out an agreement under a statement version that is not a listing version, a test one and a cancelled meeting", async () => {
+    seed(); await send(); await agree();
+    const stored = state.docs.get(AGREEMENT_KEY) as Record<string, unknown>;
+    state.docs.set(AGREEMENT_KEY, { ...stored, test: true });
+    expect((await ft.deploymentHistoryOf(CO)).count).toBe(0);
+    state.docs.set(AGREEMENT_KEY, stored);
+    expect((await ft.deploymentHistoryOf(CO)).count).toBe(1);
+    state.docs.set(INTRO_KEY, { ...intro(), cancelledAtIso: NOW.toISOString() });
+    expect((await ft.deploymentHistoryOf(CO)).count).toBe(0);
+  });
+
+  it("counts the same proven poster's deployments without naming the company", async () => {
+    seed(); await send(); await agree();
+    expect(await ft.siteAgreedCount(state.docs.get(JOB_KEY) as any)).toBe(1);
+    expect(await ft.siteAgreedCount({ account_owner_uid: "someone-else" })).toBe(0);
+    expect(await ft.siteAgreedCount({})).toBe(0);
+  });
+});
+
+describe("the record helpers", () => {
+  it("read no versions from nothing and mark only the deployment states, in order", () => {
+    expect(rec.storedVersionsOf(null)).toEqual([]);
+    expect(rec.storedVersionsOf({})).toEqual([]);
+    expect(rec.deploymentMarksOf({ outcomes: [
+      { by: "site", state: "quote_given", atIso: "2026-12-01T00:00:00.000Z" },
+      { by: "company", state: "robot_on_site", atIso: "2026-12-02T00:00:00.000Z" },
+      { by: "site", state: "robot_stopped", atIso: "2026-12-03T00:00:00.000Z" }] }).map(m => m.state)).toEqual(["robot_on_site", "robot_stopped"]);
+    expect(rec.agreementListable({ test: true })).toBe(false);
+  });
+
+  it("markTime never accepts a later day", () => {
+    expect(ft.markTime(undefined, NOW)).toBe(NOW.toISOString());
+    expect(ft.markTime("2026-12-10", NOW)).toBe(NOW.toISOString());
+    expect(ft.markTime("2026-12-11", NOW)).toBe(NOW.toISOString());
+    expect(ft.markTime("2026-12-12", NOW)).toBeNull();
+    expect(ft.markTime("junk", NOW)).toBeNull();
+  });
+});

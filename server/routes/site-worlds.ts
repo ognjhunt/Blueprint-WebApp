@@ -28,6 +28,7 @@ import { jobSummaryFileName } from "../../client/src/lib/companyJobPage";
 import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
   from "../../client/src/lib/pilotOffers";
+import { FINAL_TERMS_FAILED, FINAL_TERMS_INVALID } from "../../client/src/lib/finalTerms";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
 import { VIDEO_ASK_FAILED } from "../../client/src/lib/videoAsk";
@@ -304,6 +305,66 @@ router.post("/jobs/:taskId/pilot-request", csrfProtection, verifyFirebaseToken, 
   } catch { return res.status(409).json({ error: "The job changed or your confirmation could not be saved. Reopen the job before trying again." }); }
 });
 
+/**
+ * Final terms after the site and the company met (owner, 2026-12-08; `finalTerms.ts`). The same account checks as the
+ * deployment-offer press above: a verified, approved deployment company under the current Terms; never Blueprint's internal
+ * test company. The company can only act on its own introduction.
+ */
+async function finalTermsCompany(req: Request, res: Response): Promise<{ companyId: string; taskId: string } | null> {
+  res.set("Cache-Control", "private, no-store");
+  const user = res.locals.firebaseUser;
+  if (!user?.email || user.email_verified !== true) { res.status(403).json({ error: "Use your approved company's verified account." }); return null; }
+  if (!db) { res.status(503).json({ error: FINAL_TERMS_FAILED }); return null; }
+  const access = await getAccessRecordForEmail(user.email);
+  const companyId = accessRecordId(user.email);
+  if (access?.status !== "approved" || access.partnerRole === "technology" || hasInternalTestCompanyMarker(access)
+    || isInternalTestCompanyRow(companyId, access)) { res.status(403).json({ error: "Only an approved deployment company can answer." }); return null; }
+  if (!companyMaySeeJobs(access as never)) { res.status(403).json({ error: TERMS_PROMPT, code: TERMS_ACCEPTANCE_REQUIRED }); return null; }
+  return { companyId, taskId: String(req.params.taskId) };
+}
+const FINAL_TERMS_REFUSALS: Readonly<Record<string, string>> = {
+  invalid: FINAL_TERMS_INVALID, statement: "The wording on this page has changed. Reload the page, read it, then press again.",
+  not_met: "You can send final terms once the site has agreed to meet you on this job.", withdrawn: "The site withdrew this job.",
+  too_many: "This job has reached its limit of versions. Reload the page.", none_open: "There are no open terms to withdraw.",
+  not_agreed: "You can mark this once the site has agreed the terms.", closed: "You said you are not going ahead.",
+};
+router.post("/jobs/:taskId/final-terms", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  const body = z.object({ terms: z.unknown(), statementVersion: z.string().trim().max(100) }).strict().safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: FINAL_TERMS_INVALID });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const { sendFinalTerms } = await import("../utils/finalTerms");
+    const result = await sendFinalTerms({ requestId: actor.taskId, companyId: actor.companyId, terms: body.data.terms, statementVersion: body.data.statementVersion });
+    if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason, error: FINAL_TERMS_REFUSALS[result.reason] ?? FINAL_TERMS_FAILED });
+    return res.json({ ok: true, n: result.n });
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+router.post("/jobs/:taskId/final-terms/withdraw", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  if (!z.object({}).strict().safeParse(req.body ?? {}).success) return res.status(400).json({ error: FINAL_TERMS_INVALID });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const { withdrawFinalTerms } = await import("../utils/finalTerms");
+    const result = await withdrawFinalTerms({ requestId: actor.taskId, companyId: actor.companyId });
+    if (!result.ok) return res.status(409).json({ reason: result.reason, error: FINAL_TERMS_REFUSALS[result.reason] ?? FINAL_TERMS_FAILED });
+    return res.json({ ok: true });
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+router.post("/jobs/:taskId/deployment-mark", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  const body = z.object({ state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional() }).strict().safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Pick a mark and a date." });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const { markDeployment } = await import("../utils/finalTerms");
+    const result = await markDeployment({ requestId: actor.taskId, companyId: actor.companyId, side: "company", state: body.data.state, date: body.data.date });
+    if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason,
+      error: result.reason === "invalid" ? "Pick a date that is not in the future." : FINAL_TERMS_REFUSALS[result.reason] ?? FINAL_TERMS_FAILED });
+    return res.json({ ok: true, atIso: result.atIso });
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+
 /** After an answer, one sentence saying what happens next. */
 function answerNextStep(state: CompanyResponseState): string {
   // Who acts next, roughly when, and how the company is told (C2-10, owner-approved 2026-11-30): the site's one reminder
@@ -333,6 +394,9 @@ async function companyJobPageForRequest(req: Request, res: Response): Promise<{ 
   const taskId = PUBLIC_LIVE_JOB_REF.test(asked) ? await resolvePublicLiveJobRef(asked) : asked;
   const page = taskId ? await loadCompanyJobPage(taskId, { companyId: viewer.companyId }) : null;
   if (!page) { res.status(404).json({ error: "This job is not available.", access }); return null; }
+  // Final terms and the site's count of agreed deployments, once this company has met the site on the job.
+  if (!viewer.staff) Object.assign(page, await import("../utils/finalTerms").then(({ companyFinalTermsFor }) =>
+    companyFinalTermsFor(page.id, viewer.companyId)).catch(() => ({})));
   return { page, viewer, access };
 }
 

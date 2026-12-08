@@ -16,6 +16,7 @@ import {
   usdInWords, usdRangeInWords, type ChargeModel, type CompanyStartWindow,
 } from "./companyResponses";
 import { JOB_FACT_CHOICES } from "./jobFacts";
+import { sanitizeDeploymentsAgreed } from "./finalTerms";
 import { ROBOT_KIND_LABELS, isRobotKind, type RobotKind } from "./robotKinds";
 
 /**
@@ -629,6 +630,8 @@ export interface SitePilotOffer {
    */
   notAFit?: { reason?: string };
   request?: SitePilotRequest;
+  /** How many deployments this company has agreed on Blueprint (owner, 2026-12-08), and where its public page is. */
+  deployments?: import("./finalTerms").DeploymentsAgreed;
   /**
    * Blueprint holds a clean copy of the company's own website icon and serves it for this offer on this job
    * (`companyMarkUrl`): only its digest, so a changed icon is not served from the browser's cache.
@@ -732,6 +735,7 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       ...(row.notAFit && typeof row.notAFit === "object" ? { notAFit: typeof row.notAFit.reason === "string" && row.notAFit.reason.trim()
         ? { reason: row.notAFit.reason } : {} } : {}),
       ...(request ? { request } : {}),
+      ...(sanitizeDeploymentsAgreed(row.deployments) ? { deployments: sanitizeDeploymentsAgreed(row.deployments)! } : {}),
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"

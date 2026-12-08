@@ -1,0 +1,404 @@
+/**
+ * Final terms after two sides meet (owner, 2026-12-08; words and shapes in `client/src/lib/finalTerms.ts`).
+ *
+ * - The company sends (`sendFinalTerms`), sends again (a new version replaces the open one; an agreed version stays on
+ *   record and a new one needs agreeing again) or withdraws open terms (`withdrawFinalTerms`). Needs only an introduction
+ *   on the job that was not cancelled: no gate on a visit.
+ * - The site answers on its job page (`answerFinalTerms`), under the same owner-link authorization as the marks it already
+ *   presses after a meeting (`markIntroductionProgress`): "Agree to these terms" (records the site statement version and
+ *   the date, the introduction's "Deployment agreed" mark and the site's outcome answer, through `siteProgressMark`),
+ *   "Ask for a change" (a note) or "Not going ahead" (the site's outcome answer, with a reason from the existing list).
+ * - Once agreed, either side marks "Robots on site", "Doing the job" or "Stopped" with a date (`markDeployment`), recorded as
+ *   that side's outcome answer in the existing states.
+ * - An agreement is also kept as `deploymentAgreements/{job}_{company}` (server only): the kind of job, length, robots,
+ *   the month, both statement versions and the proven poster's keys, so a company's public page and a site's count can be
+ *   read with one query each, never anything of the site's words (`deploymentHistoryOf`, `siteAgreedCount`).
+ *
+ * No money moves through Blueprint: no payment record is written, no figure is emailed, no price is Blueprint's.
+ */
+import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { logger } from "../logger";
+import {
+  FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
+  isFinalTermsCompanyStatementVersion, isFinalTermsSiteStatementVersion, isoDateMs, sanitizeFinalTerms, type CompanyFinalTerms,
+  type DeploymentHistory, type DeploymentHistoryItem, type DeploymentsAgreed, type DeploymentMarkState, type FinalTerms,
+} from "../../client/src/lib/finalTerms";
+import { NOT_GOING_AHEAD_REASON_LABELS, isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
+import type { FleetRobot, OfferJobType } from "../../client/src/lib/pilotOffers";
+import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION } from "./jobOutcomeGate";
+import { aliasLetterOf, siteProgressMark } from "./jobIntroductions";
+import { agreementListable, deploymentMarksOf, storedVersionsOf, viewOfVersion, type StoredFinalTermsVersion } from "./finalTermsRecord";
+import { latestOutcome } from "./jobOutcomes";
+import { publishedOffersOf } from "./companyOffers";
+
+type Data = Record<string, any>;
+type Tx = FirebaseFirestore.Transaction;
+
+export const DEPLOYMENT_AGREEMENTS_COLLECTION = "deploymentAgreements";
+export const FINAL_TERMS_SITE_EMAIL_KIND = "final_terms_site" as const;
+export const FINAL_TERMS_COMPANY_EMAIL_KIND = "final_terms_company" as const;
+export const agreementId = (requestId: string, companyId: string) => `${requestId}_${companyId}`;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HISTORY_READ_LIMIT = 200;
+/** The deployments one company's page lists, newest first; the count is of all. */
+export const HISTORY_ITEMS_SHOWN = 50;
+const NOTE_MAX = 1000;
+
+function requireDb() {
+  if (!db) throw new Error("final_terms_store_unavailable");
+  return db;
+}
+
+/* ------------------------------------------------------------------------------------------------ emails */
+
+/** To the site: the company sent its final terms (or changed them). Names the company, holds no figure. */
+export function finalTermsSiteEmail(input: { company: string; jobUrl: string; changed: boolean }): { subject: string; body: string } {
+  const name = input.company.trim() || "A deployment company";
+  return { subject: `${name} ${input.changed ? "changed its final terms" : "sent final terms"}`,
+    body: `${name} ${input.changed ? "sent changed final terms" : "sent final terms"} for your job. Read them on its card on your job page, `
+      + "then agree, ask for a change or say you are not going ahead."
+      + `\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen the terms:\n${input.jobUrl}` };
+}
+
+export type SiteTermsAnswer = "agreed" | "change" | "declined";
+/** To the company: what the site did with its terms. Never a figure. */
+export function finalTermsCompanyEmail(input: { answer: SiteTermsAnswer; jobUrl: string; note?: string | null;
+  reason?: NotGoingAheadReason | null }): { subject: string; body: string } {
+  const [subject, line] = input.answer === "agreed"
+    ? ["The site agreed to your final terms", "The site agreed to your final terms. Blueprint recorded it."]
+    : input.answer === "change"
+      ? ["The site asked for a change to your final terms", "The site asked for a change to your final terms."
+        + (input.note ? `\n\nIts note:\n${input.note}` : "")]
+      : ["The site is not going ahead", "The site said it is not going ahead with your final terms."
+        + (input.reason ? ` Reason: ${NOT_GOING_AHEAD_REASON_LABELS[input.reason]}.` : "")];
+  return { subject, body: `${line}\n\nOpen the job:\n${input.jobUrl}` };
+}
+
+/** Whether an address may be emailed: usable and not suppressed (as `siteOfferNotice.ts` reads it). Read inside `tx`. */
+async function mayEmail(tx: Tx, to: string): Promise<boolean> {
+  if (!EMAIL.test(to)) return false;
+  const blocked = (await tx.get(requireDb().collection("email_suppressions").doc(to))).data();
+  return !(blocked?.global_suppressed === true || (Array.isArray(blocked?.suppressed_scopes) && blocked.suppressed_scopes.includes("all")));
+}
+
+const previewOnly = () => process.env.IS_PULL_REQUEST?.trim().toLowerCase() === "true";
+
+async function siteEmailAddress(record: Data): Promise<string> {
+  const { decryptFieldValue } = await import("./field-encryption");
+  return String(await decryptFieldValue(record.contact?.email ?? "").catch(() => "") ?? "").trim().toLowerCase();
+}
+
+async function companyJobLink(requestId: string, companyId: string, company: Data, email: string): Promise<string> {
+  const [{ jobEmailUrl }, { companyJobUrl }] = await Promise.all([import("./jobAutoSend"), import("./jobCompanies")]);
+  return jobEmailUrl(companyJobUrl(requestId), requestId, { id: companyId, email,
+    revision: typeof company.decidedAtIso === "string" ? company.decidedAtIso : null });
+}
+
+/* ------------------------------------------------------------------------------------------------- reads */
+
+const withdrawn = async (record: Data): Promise<boolean> => {
+  const { projectWebsiteCaptureRights } = await import("./websiteCaptureRights");
+  return projectWebsiteCaptureRights(record).consent_revoked || Boolean(record.capture_withdrawal);
+};
+
+/** The company id behind an alias letter on this job. */
+async function companyIdOfAlias(record: Data, alias: string): Promise<string | undefined> {
+  const { storedAliases } = await import("./jobCompanies");
+  const letter = aliasLetterOf(alias);
+  return letter ? Object.entries(storedAliases(record)).find(([, value]) => value === letter)?.[0] : undefined;
+}
+
+/** The company behind an alias letter on a job, read from the job's record; undefined for none. */
+export async function companyIdForAlias(requestId: string, alias: string): Promise<string | undefined> {
+  const record = (await requireDb().collection("inboundRequests").doc(requestId).get()).data();
+  return record ? companyIdOfAlias(record, alias) : undefined;
+}
+
+/** The job's kind as offers name it, or null; never fails the press. */
+async function jobKindOf(requestId: string, record: Data): Promise<OfferJobType | null> {
+  try {
+    const [{ loadCompanyJobAccess }, { pilotJobTypeOfRecord }] = await Promise.all([import("./teamJobAccess"), import("./pilotOffers")]);
+    const { access } = await loadCompanyJobAccess(requestId, record);
+    const family = (access as { details?: { taskFamily?: string } }).details?.taskFamily ?? "";
+    return await pilotJobTypeOfRecord(record, family);
+  } catch (error) {
+    logger.warn({ error, requestId }, "The kind of a deployment's job could not be read; its record has none");
+    return null;
+  }
+}
+
+/* -------------------------------------------------------------------------------------- company: send, withdraw */
+
+export type SendFinalTermsResult = { ok: true; n: number } | { ok: false; reason: "invalid" | "statement" | "not_met" | "withdrawn" | "too_many" | "unavailable" };
+
+export async function sendFinalTerms(input: { requestId: string; companyId: string; terms: unknown; statementVersion: string },
+  now: () => Date = () => new Date()): Promise<SendFinalTermsResult> {
+  const store = requireDb();
+  const terms = sanitizeFinalTerms(input.terms);
+  if (!terms) return { ok: false, reason: "invalid" };
+  if (!isFinalTermsCompanyStatementVersion(input.statementVersion)) return { ok: false, reason: "statement" };
+  const jobRef = store.collection("inboundRequests").doc(input.requestId);
+  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(input.companyId);
+  const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  const { captureUploadUrlFor } = await import("./captureUploadToken");
+  const { SITE_RESPONSES_SECTION, toSection, withApplicantFirst } = await import("../../client/src/lib/jobPageSections");
+  const { storedAliases } = await import("./jobCompanies");
+  const { ROBOT_TEAM_ACCESS_COLLECTION } = await import("./robotTeamEarlyAccess");
+  return store.runTransaction(async (tx): Promise<SendFinalTermsResult> => {
+    const [job, intro, companySnap] = [await tx.get(jobRef), await tx.get(introRef),
+      await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId))];
+    const record = job.data();
+    if (!record || !intro.exists || typeof intro.data()?.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
+    if (await withdrawn(record)) return { ok: false, reason: "withdrawn" };
+    const versions = storedVersionsOf(intro.data());
+    if (versions.length >= FINAL_TERMS_MAX_VERSIONS) return { ok: false, reason: "too_many" };
+    const n = (versions[versions.length - 1]?.n ?? 0) + 1;
+    const replaced = versions.some(version => version.status === "open");
+    const to = await siteEmailAddress(record);
+    const emailOk = !previewOnly() && await mayEmail(tx, to);
+    const sentAtIso = now().toISOString();
+    // A new version replaces the open one; every other version stays on record.
+    const kept = versions.filter(version => version.status !== "open");
+    const next: StoredFinalTermsVersion = { n, terms, sentAtIso, status: "open", companyStatementVersion: input.statementVersion };
+    tx.update(introRef, { finalTerms: { versions: [...kept, next] } });
+    if (emailOk) {
+      const company = (companySnap.data() ?? {}) as Data;
+      const letter = storedAliases(record)[input.companyId] ?? null;
+      const message = finalTermsSiteEmail({ company: String(company.company ?? ""), changed: replaced || kept.length > 0,
+        jobUrl: withApplicantFirst(toSection(captureUploadUrlFor(input.requestId, "owner", { via: "email" }), SITE_RESPONSES_SECTION), letter) });
+      const key = `${FINAL_TERMS_SITE_EMAIL_KIND}:${input.requestId}:${input.companyId}:${n}`;
+      tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key), buildOutboxEntry({ idempotencyKey: key, requestId: input.requestId,
+        kind: FINAL_TERMS_SITE_EMAIL_KIND, to, subject: message.subject, body: message.body }));
+    }
+    return { ok: true, n };
+  });
+}
+
+export type WithdrawFinalTermsResult = { ok: true } | { ok: false; reason: "none_open" | "not_met" };
+
+export async function withdrawFinalTerms(input: { requestId: string; companyId: string }): Promise<WithdrawFinalTermsResult> {
+  const store = requireDb();
+  const introRef = store.collection("inboundRequests").doc(input.requestId).collection(INTRODUCTIONS_COLLECTION).doc(input.companyId);
+  return store.runTransaction(async (tx): Promise<WithdrawFinalTermsResult> => {
+    const intro = (await tx.get(introRef)).data();
+    if (!intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
+    const versions = storedVersionsOf(intro);
+    if (!versions.some(version => version.status === "open")) return { ok: false, reason: "none_open" };
+    tx.update(introRef, { finalTerms: { versions: versions.map(version => version.status === "open" ? { ...version, status: "withdrawn" } : version) } });
+    return { ok: true };
+  });
+}
+
+/* ------------------------------------------------------------------------------------------ site: answer */
+
+export type FinalTermsAnswer = { kind: "agree"; statementVersion: string }
+  | { kind: "change"; note: string }
+  | { kind: "decline"; reason?: NotGoingAheadReason | null };
+export type AnswerFinalTermsResult = { ok: true; answer: SiteTermsAnswer; already?: true }
+  | { ok: false; reason: "statement" | "invalid" | "not_met" | "withdrawn" | "not_open" };
+
+export async function answerFinalTerms(input: { requestId: string; alias: string; n: number; answer: FinalTermsAnswer },
+  now: () => Date = () => new Date()): Promise<AnswerFinalTermsResult> {
+  const store = requireDb();
+  const { answer } = input;
+  if (answer.kind === "agree" && !isFinalTermsSiteStatementVersion(answer.statementVersion)) return { ok: false, reason: "statement" };
+  if (answer.kind === "change" && (!answer.note.trim() || answer.note.trim().length > NOTE_MAX)) return { ok: false, reason: "invalid" };
+  if (answer.kind === "decline" && answer.reason != null && !isNotGoingAheadReason(answer.reason)) return { ok: false, reason: "invalid" };
+  const jobRef = store.collection("inboundRequests").doc(input.requestId);
+  const before = (await jobRef.get()).data();
+  const companyId = before ? await companyIdOfAlias(before, input.alias) : undefined;
+  if (!before || !companyId) return { ok: false, reason: "not_met" };
+  const { isInternalTestJob } = await import("./internalTestJob");
+  // The kind of job is read before the transaction; the record below is the one the press is checked against.
+  const kind = answer.kind === "agree" && !isInternalTestJob(before) ? await jobKindOf(input.requestId, before) : null;
+  const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  const { ROBOT_TEAM_ACCESS_COLLECTION } = await import("./robotTeamEarlyAccess");
+  const { provenPosterKeys } = await import("./sitePoster");
+  const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
+  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId);
+  const agreementRef = store.collection(DEPLOYMENT_AGREEMENTS_COLLECTION).doc(agreementId(input.requestId, companyId));
+  return store.runTransaction(async (tx): Promise<AnswerFinalTermsResult> => {
+    const [job, introSnap, companySnap] = [await tx.get(jobRef), await tx.get(introRef),
+      await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))];
+    const record = job.data(), intro = introSnap.data();
+    if (!record || !intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
+    if (await withdrawn(record)) return { ok: false, reason: "withdrawn" };
+    const versions = storedVersionsOf(intro);
+    const at = versions.find(version => version.n === input.n);
+    if (!at) return { ok: false, reason: "not_open" };
+    const wanted: SiteTermsAnswer = answer.kind === "agree" ? "agreed" : answer.kind === "change" ? "change" : "declined";
+    // The same press twice records once.
+    if ((wanted === "agreed" && at.status === "agreed") || (wanted === "declined" && at.status === "declined"))
+      return { ok: true, answer: wanted, already: true };
+    if (at.status !== "open") return { ok: false, reason: "not_open" };
+    const company = (companySnap.data() ?? {}) as Data;
+    const to = String(company.email ?? "").trim().toLowerCase();
+    const emailOk = !previewOnly() && await mayEmail(tx, to);
+    const atIso = now().toISOString();
+    const patch = (next: StoredFinalTermsVersion) => ({ finalTerms: { versions: versions.map(version => version.n === next.n ? next : version) } });
+    let update: Data;
+    if (answer.kind === "agree") {
+      const { progress, outcomes } = await siteProgressMark(intro, "pilot", true, now, { atIso, alwaysAnswer: true });
+      update = { ...patch({ ...at, status: "agreed", agreedAtIso: atIso, siteStatementVersion: answer.statementVersion }),
+        progress: { ...progress, updatedAtIso: atIso, markedBy: "site" }, outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes!) };
+      if (!isInternalTestJob(record)) tx.set(agreementRef, { schemaVersion: 1, requestId: input.requestId, companyId, kind,
+        weeks: finalTermsWeeks(at.terms), robots: at.terms.robots.count, agreedAtIso: atIso, termsVersion: at.n,
+        companyStatementVersion: at.companyStatementVersion, siteStatementVersion: answer.statementVersion,
+        posterKeys: provenPosterKeys(record), test: false });
+    } else if (answer.kind === "change") {
+      update = patch({ ...at, changeAsk: { note: answer.note.trim(), atIso } });
+    } else {
+      const reason = answer.reason ?? null;
+      const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
+        { by: "site", state: "not_going_ahead", atIso, ...(reason ? { reason } : {}), source: "page" }];
+      update = { ...patch({ ...at, status: "declined", declinedAtIso: atIso, ...(reason ? { declinedReason: reason } : {}) }),
+        outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) };
+    }
+    tx.update(introRef, update);
+    if (emailOk) {
+      const message = finalTermsCompanyEmail({ answer: wanted, jobUrl: await companyJobLink(input.requestId, companyId, company, to),
+        note: answer.kind === "change" ? answer.note.trim() : null, reason: answer.kind === "decline" ? answer.reason ?? null : null });
+      // A second change asked on the same version is its own email, by the time it was asked.
+      const key = `${FINAL_TERMS_COMPANY_EMAIL_KIND}:${input.requestId}:${companyId}:${at.n}:${wanted}:${wanted === "change" ? Date.parse(atIso) : 0}`;
+      tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key), buildOutboxEntry({ idempotencyKey: key, requestId: input.requestId,
+        kind: FINAL_TERMS_COMPANY_EMAIL_KIND, to, subject: message.subject, body: message.body }));
+    }
+    return { ok: true, answer: wanted };
+  });
+}
+
+/* ------------------------------------------------------------------------------------------------ marks */
+
+export type MarkDeploymentResult = { ok: true; atIso: string } | { ok: false; reason: "invalid" | "not_agreed" | "not_met" | "withdrawn" | "closed" };
+
+/** A date as the mark's time: today's moment, or midday UTC of an earlier day; never a later day. */
+export function markTime(date: string | undefined, now: Date): string | null {
+  if (!date) return now.toISOString();
+  const ms = isoDateMs(date);
+  if (ms === null) return null;
+  const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  if (ms > today + 86_400_000) return null;
+  return ms >= today ? now.toISOString() : `${date}T12:00:00.000Z`;
+}
+
+export async function markDeployment(input: { requestId: string; companyId: string; side: "site" | "company"; state: DeploymentMarkState;
+  date?: string }, now: () => Date = () => new Date()): Promise<MarkDeploymentResult> {
+  const store = requireDb();
+  if (!isDeploymentMarkState(input.state)) return { ok: false, reason: "invalid" };
+  const atIso = markTime(input.date, now());
+  if (!atIso) return { ok: false, reason: "invalid" };
+  const jobRef = store.collection("inboundRequests").doc(input.requestId);
+  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(input.companyId);
+  const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
+  return store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
+    const [job, intro] = [(await tx.get(jobRef)).data(), (await tx.get(introRef)).data()];
+    if (!job || !intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
+    // As the outcome answers are: the site's own answer is refused after it withdrew its job, the company's is not.
+    if (input.side === "site" && await withdrawn(job)) return { ok: false, reason: "withdrawn" };
+    if (!storedVersionsOf(intro).some(version => version.status === "agreed")) return { ok: false, reason: "not_agreed" };
+    if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
+    const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, source: "page" }];
+    tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) });
+    return { ok: true, atIso };
+  });
+}
+
+/* ------------------------------------------------------------------------------------- the company's page */
+
+/** The company's own published fleet (the first offer that lists robots), to pick robots from on the form. */
+export function ownFleetOf(stored: Data | undefined): FleetRobot[] {
+  for (const offer of publishedOffersOf(stored)) if (offer.body.terms.fleet?.length) return offer.body.terms.fleet;
+  return [];
+}
+
+/** What the company's job page adds when this company met the site on the job; undefined before. */
+export async function companyFinalTermsFor(requestId: string, companyId: string): Promise<{ finalTerms?: CompanyFinalTerms; siteAgreed?: number }> {
+  const store = requireDb();
+  const jobRef = store.collection("inboundRequests").doc(requestId);
+  const [intro, job, offers] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()),
+    jobRef.get().then(s => s.data()), store.collection("pilotOffers").doc(companyId).get().then(s => s.data())]);
+  if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
+  const versions = storedVersionsOf(intro).map(viewOfVersion);
+  const siteAgreed = await siteAgreedCount(job).catch(() => 0);
+  return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION,
+    marks: deploymentMarksOf(intro) }, ...(siteAgreed > 0 ? { siteAgreed } : {}) };
+}
+
+/* ----------------------------------------------------------------------------------- deployment history */
+
+async function listableAgreements(query: FirebaseFirestore.Query): Promise<Array<{ id: string; data: Data }>> {
+  const snap = await query.limit(HISTORY_READ_LIMIT).get();
+  return snap.docs.map(doc => ({ id: doc.id, data: doc.data() as Data })).filter(row => agreementListable(row.data));
+}
+
+/**
+ * A company's deployments agreed on Blueprint for its public page: only those agreed under both listing statements. Per
+ * deployment: the kind of job, length, robots, the month agreed and the latest mark with whose it is. Never the site.
+ */
+export async function deploymentHistoryOf(companyId: string): Promise<DeploymentHistory> {
+  const store = requireDb();
+  const rows = await listableAgreements(store.collection(DEPLOYMENT_AGREEMENTS_COLLECTION).where("companyId", "==", companyId));
+  const live = (await Promise.all(rows.map(async row => {
+    const intro = (await store.collection("inboundRequests").doc(String(row.data.requestId)).collection(INTRODUCTIONS_COLLECTION).doc(companyId).get()).data();
+    return !intro || typeof intro.cancelledAtIso === "string" ? null : { row, intro };
+  }))).filter((entry): entry is { row: { id: string; data: Data }; intro: Data } => entry !== null)
+    .sort((a, b) => String(b.row.data.agreedAtIso).localeCompare(String(a.row.data.agreedAtIso)));
+  const items: DeploymentHistoryItem[] = live.slice(0, HISTORY_ITEMS_SHOWN).map(({ row, intro }) => {
+    const marks = deploymentMarksOf(intro);
+    const latest = marks[marks.length - 1];
+    return { kind: (typeof row.data.kind === "string" ? row.data.kind : null) as OfferJobType | null, weeks: Number(row.data.weeks) || 1,
+      robots: Number(row.data.robots) || 1, agreedMonth: String(row.data.agreedAtIso).slice(0, 7), ...(latest ? { latestMark: latest } : {}) };
+  });
+  return { count: live.length, items };
+}
+
+/** How many deployments agreed on Blueprint a company has (for a site's card). */
+export async function deploymentCountOf(companyId: string): Promise<number> {
+  return (await listableAgreements(requireDb().collection(DEPLOYMENT_AGREEMENTS_COLLECTION).where("companyId", "==", companyId))).length;
+}
+
+/** How many deployments the same proven poster has agreed (for a company's page); never with whom. */
+export async function siteAgreedCount(record: Data): Promise<number> {
+  const { provenPosterKeys } = await import("./sitePoster");
+  const keys = provenPosterKeys(record);
+  if (!keys.length) return 0;
+  const store = requireDb();
+  const ids = new Set<string>();
+  for (const key of keys)
+    for (const row of await listableAgreements(store.collection(DEPLOYMENT_AGREEMENTS_COLLECTION).where("posterKeys", "array-contains", key)))
+      ids.add(row.id);
+  return ids.size;
+}
+
+/** What a site's card says of a company: its count, and its public page's path when it is listed; null for none. */
+export async function deploymentsAgreedFor(companyId: string): Promise<DeploymentsAgreed | null> {
+  const count = await deploymentCountOf(companyId);
+  if (count < 1) return null;
+  const store = requireDb();
+  const { ROBOT_TEAM_ACCESS_COLLECTION } = await import("./robotTeamEarlyAccess");
+  const [company, offer, { isListable }] = await Promise.all([store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(s => s.data()),
+    store.collection("pilotOffers").doc(companyId).get().then(s => s.data()), import("./companyProfiles")]);
+  return { count, companyPath: isListable(companyId, company, offer) ? `/companies/${String(offer!.publicSlug)}` : null };
+}
+
+/**
+ * The site's applicant rows with "<n> deployments agreed on Blueprint" on each row whose company's name the page shows
+ * (`applicant` or `company`), so a link to its public page names nobody the page does not already name. Offer cards are
+ * annotated where they are built (`siteOffersFor`). Never throws: a count that cannot be read is left off.
+ */
+export async function annotateDeployments<A extends { entries: Array<Data> } | null | undefined>(record: Data, activity: A): Promise<{ activity: A }> {
+  if (!activity) return { activity };
+  try {
+    const { storedAliases } = await import("./jobCompanies");
+    const idByAlias = new Map(Object.entries(storedAliases(record)).map(([id, letter]) => [`Company ${letter}`, id]));
+    const entries = await Promise.all(activity.entries.map(async entry => {
+      const id = entry.kind === "answered" && (entry.applicant || entry.company) ? idByAlias.get(String(entry.alias)) : undefined;
+      const deployments = id ? await deploymentsAgreedFor(id).catch(() => null) : null;
+      return deployments ? { ...entry, deployments } : entry;
+    }));
+    return { activity: { ...activity, entries } as A };
+  } catch (error) {
+    logger.warn({ error }, "Deployments agreed could not be counted for the job page; the cards say nothing of them");
+    return { activity };
+  }
+}

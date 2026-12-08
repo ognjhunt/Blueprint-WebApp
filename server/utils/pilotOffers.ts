@@ -684,6 +684,9 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   // The company's own website icon, only when Blueprint serves it for this offer now (`siteMarkFor`); never fails the read.
   const markOf = (companyId: string, company: Data | undefined) => siteMarkFor(companyId, company, offers.get(companyId), fitJob)
     .then(mark => mark ? { mark } : {}).catch(() => ({}));
+  // "<n> deployments agreed on Blueprint" (owner, 2026-12-08), read only for a card that is shown; never fails the read.
+  const deploymentsOf = (companyId: string) => import("./finalTerms").then(({ deploymentsAgreedFor }) => deploymentsAgreedFor(companyId))
+    .then(deployments => deployments ? { deployments } : {}).catch(() => ({}));
   const requested = new Map(requests.docs.map(doc => [doc.id, doc.data() as Data]));
   const outcomes = new Map(introductions.docs.map(doc => [doc.id, introductionOutcomeOf(doc.data() as Data)]));
   const introduced = new Set([...outcomes].filter(([, outcome]) => outcome.kind === "stands").map(([id]) => id));
@@ -736,7 +739,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       const sheet = introducedAtIso ? pilotSheetOf(request, words) : null;
       return { offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
         // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
-        unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company),
+        unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company), ...await deploymentsOf(companyId),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
           ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) }, ...await speedOf(companyId, company) };
@@ -755,7 +758,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
       ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
       ...(notAFit ? {} : await speedOf(companyId, company)),
-      ...await markOf(companyId, company) };
+      ...await markOf(companyId, company), ...await deploymentsOf(companyId) };
   };
   const shown = (await Promise.all(ids.map(cardOf))).filter((card): card is SitePilotOffer => card !== null);
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),

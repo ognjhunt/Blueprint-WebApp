@@ -1,3 +1,4 @@
+import { DeploymentsAgreedLine } from "@/components/site/FinalTerms";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -273,6 +274,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
               markSrc={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null}
               introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit} answersWithin={offer.answersWithin}
               onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown} />
+            <DeploymentsAgreedLine deployments={offer.deployments} />
             {foot && <div className="jp-offer-foot">
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
                 <StateIcon size={15} aria-hidden="true" />{line}</p>}
@@ -332,6 +334,7 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
     {offer.answersWithin && <p className="pilot-offer-speed"><Clock size={13} aria-hidden="true" />{ANSWER_SPEED_LINES[offer.answersWithin]}</p>}
     {line && StateIcon ? <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
       <StateIcon size={15} aria-hidden="true" />{line}</p> : answered}
+    <DeploymentsAgreedLine deployments={offer.deployments} />
     {terms && <div className="site-applicant-offer">
       <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} layout="grid" />
       {unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
