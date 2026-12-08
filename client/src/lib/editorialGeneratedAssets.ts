@@ -89,6 +89,4 @@ export const editorialGeneratedAssets = {
     "/generated/2026-05-13-brand-system/blueprint-hero-proof-room-gpt-image-2.png",
   proofBoardGovernance: humanoidReadinessAssets.proofBoard,
   careersStudio: humanoidReadinessAssets.manufacturing,
-  ogHostedReview:
-    "/generated/2026-05-13-brand-system/blueprint-og-hosted-review-gpt-image-2.png",
 } as const;

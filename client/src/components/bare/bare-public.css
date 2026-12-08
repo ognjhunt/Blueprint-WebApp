@@ -21,8 +21,9 @@
 @media (max-width: 640px) {
   /* A phone: the logo and "Post a job" on the first row, the three links under them. */
   .bare-site-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand post" "nav account"; gap: 0 12px; }
-  .bare-site-head .ms-brand { grid-area: brand; min-height: 52px; font-size: 24px; gap: 12px; }
+  .bare-site-head .ms-brand { grid-area: brand; min-height: 52px; gap: 12px; }
   .bare-site-head .ms-brand-mark { width: 26px; height: 26px; }
+  .bare-site-head .ms-wordmark { height: 15px; }
   .bare-site-nav { grid-area: nav; gap: 18px; }
   .bare-site-account { display: contents; }
   .bare-site-account > .bare-site-head-link { grid-area: account; justify-self: end; }

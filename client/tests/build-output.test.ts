@@ -81,7 +81,7 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-default.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");

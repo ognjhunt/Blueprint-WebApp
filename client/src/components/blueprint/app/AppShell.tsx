@@ -118,7 +118,7 @@ export function AppShell({
       aria-label="Blueprint home"
     >
       <span aria-hidden="true" />
-      Blueprint
+      <img src="/brand/wordmark.svg" alt="" />
     </Link>
   );
   return (

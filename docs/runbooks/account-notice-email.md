@@ -4,7 +4,8 @@ Account/service notices, including Terms and policy updates, use the production
 `CUSTOMER_JOB_EMAIL_IDENTITY`, `brandedEmail`, `captureOutbox`, and Resend
 transport. From is `Blueprint <hello@tryblueprint.io>`; Reply-To is
 `hello@tryblueprint.io`, whose existing Google mailbox route stays in place.
-The body uses the current styled wrapper, live-text Blueprint wordmark,
+The body uses the current styled wrapper, the drawn Blueprint wordmark as an image
+(`https://tryblueprint.io/brand/email-wordmark.png`, alt "Blueprint"),
 `https://tryblueprint.io/brand/email-mark.png`, and company footer.
 Personal founder outreach retains its existing `nijel@tryblueprint.io` path.
 

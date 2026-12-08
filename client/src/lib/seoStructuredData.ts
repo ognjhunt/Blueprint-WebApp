@@ -31,7 +31,7 @@ export function organizationJsonLd(): JsonLdValue {
     "@id": ORGANIZATION_ID,
     name: "Blueprint",
     url: `${BASE_URL}/`,
-    logo: `${BASE_URL}/gradientBPLogo.png`,
+    logo: `${BASE_URL}/brand/logo-512.png`,
     sameAs: ["https://www.linkedin.com/company/blueprintsim/"],
     description: captureGroundedPublicCopy.seoDescription,
   };

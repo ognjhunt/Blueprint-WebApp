@@ -76,9 +76,12 @@ const PAPER = "#f6f5ef";
 const CARD = "#fcfcf8";
 const RULE = "#dcdfd4";
 const FONT = "'DM Sans','Helvetica Neue',Helvetica,Arial,sans-serif";
-// PNG export of client/public/brand/mark.svg. Mail clients that block images
-// still show the adjacent live-text wordmark and the complete message.
+// PNG export of client/public/brand/mark.svg (Benchmark, on the card colour so it reads in dark mode too; 140px for the 35px slot).
 const LOGO_URL = `${COMPANY.website}/brand/email-mark.png`;
+// PNG of the drawn BLUEPRINT lettering (client/public/brand/wordmark.svg) in ink on the card colour, with the 14px gap to the mark
+// painted in, so the two images read as one lockup in dark mode too. 368x70 pixels for the 184x35 slot (2x). Gmail shows no SVG.
+// Mail clients that block images show its alt text, set in the old text style, and the complete message.
+const WORDMARK_URL = `${COMPANY.website}/brand/email-wordmark.png`;
 
 function escapeHtml(value: string): string {
   return value
@@ -221,8 +224,8 @@ export function renderBrandedEmailHtml(params: {
                   <tr>
                     <td class="email-brand" style="padding:32px 32px 0;">
                       <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-                        <td width="35" valign="middle"><img src="${LOGO_URL}" alt="" width="35" height="35" style="display:block;width:35px;height:35px;border:0;border-radius:2px;" /></td>
-                        <td class="email-wordmark" valign="middle" style="padding-left:14px;font-family:${FONT};font-size:27px;line-height:35px;font-weight:500;letter-spacing:-1px;color:${INK};">${escapeHtml(COMPANY.shortName)}</td>
+                        <td width="35" valign="middle"><img src="${LOGO_URL}" alt="" width="35" height="35" style="display:block;width:35px;height:35px;border:0;border-radius:2px 0 0 2px;" /></td>
+                        <td class="email-wordmark" valign="middle" style="font-family:${FONT};font-size:27px;line-height:35px;font-weight:500;letter-spacing:-1px;color:${INK};"><img src="${WORDMARK_URL}" alt="${escapeHtml(COMPANY.shortName)}" width="184" height="35" style="display:block;width:184px;height:35px;border:0;border-radius:0 2px 2px 0;" /></td>
                       </tr></table>
                     </td>
                   </tr>

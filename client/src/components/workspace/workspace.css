@@ -46,11 +46,20 @@
   display: inline-flex;
   align-items: center;
   gap: 13px;
-  font-size: 26px;
-  letter-spacing: -1.5px;
   line-height: 1;
   text-decoration: none;
   color: var(--ws-ink);
+}
+.ws-brand img {
+  display: block;
+  height: 17px;
+  width: auto;
+  aspect-ratio: 425.4 / 50.09;
+  flex-shrink: 0;
+}
+/* The sidebar's content is 176px wide: 30px mark, 13px gap, and the lettering. */
+.ws-sidebar .ws-brand img {
+  height: 15.5px;
 }
 .ws-brand span {
   display: block;
@@ -841,8 +850,14 @@
     padding: 35px 30px;
   }
   .ws-brand {
-    font-size: 23px;
     gap: 10px;
+  }
+  .ws-sidebar .ws-brand span {
+    width: 24px;
+    height: 24px;
+  }
+  .ws-sidebar .ws-brand img {
+    height: 13.5px;
   }
   .ws-task-row img {
     width: 105px;
