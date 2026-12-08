@@ -16,10 +16,11 @@ test("historical pricing leads to the free beta page with one action", async ({ 
 
 // Terms 2026-11-19.1 (owner: the early trial dropped on 2026-11-14): the Terms no longer say Blueprint runs one. Terms
 // 2026-11-21.1 (owner approval of 2026-11-21): the site's cost line is "Free for sites."; the balance, refund and earlier
-// filming-visit clauses are gone; a company may test its own robot in the downloaded simulation.
+// filming-visit clauses are gone; a company may test its own robot in the downloaded simulation. Terms 2026-12-08.1
+// (owner, 2026-12-08: "yes update the terms too"): the cost line says "Free for sites and for deployment companies.".
 test("terms make the beta free, with no early trial and no Blueprint fee", async ({ page }) => {
   await page.goto("/terms");
-  await expect(page.locator("article").getByText("Free for sites.", { exact: true })).toBeVisible();
+  await expect(page.locator("article").getByText("Free for sites and for deployment companies.", { exact: true })).toBeVisible();
   await expect(page.locator("article")).not.toContainText(/early trial|openly available robot software/i);
   await expect(page.getByText(/Blueprint does not test any robot in the simulation\. Once the simulation can be downloaded, a deployment company may test its own robot in it, using its own tools\./)).toBeVisible();
   await expect(page.getByText(/Blueprint recommends one robot team whose evaluation on your job passed/)).toHaveCount(0);
