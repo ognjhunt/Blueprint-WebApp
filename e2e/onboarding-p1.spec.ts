@@ -226,7 +226,7 @@ test("phone owner opens the recorder and keeps progress visible", async ({ brows
 });
 
 // Owner direction 2026-11-11: a typed sentence confirms the brief when submitted. Since 2026-11-29 (owner: the video is
-// optional) the start form posts the job from its description under v7, the job page opens on its quick taps, and the
+// optional) the start form posts the job from its description under v10, the job page opens on its quick taps, and the
 // recording is reached from the job page's "Add a video", under its own agreement (recording v6, "Agree and continue").
 for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intake takes the typed task, posts the job, then records from the job page's Add a video`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, ...(mobile ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", isMobile: true, hasTouch: true } : {}) });
@@ -264,8 +264,8 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
     taskStatement: "Pick up each packed carton and place it at the end of the table",
     taskDescription: "Pick up each packed carton and place it at the end of the table",
     // Pressing "Post my job" confirms the job, under the line it was pressed under (owner, 2026-12-01).
-    taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" }, captureMode: "self_capture", hasExistingFootage: false,
-    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
+    taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" }, captureMode: "self_capture", hasExistingFootage: false,
+    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null,
   });
   // The quick taps, left with "Skip for now"; then the job page and its "Add a video" card.
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
@@ -276,7 +276,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   await addVideo.getByRole("button", { name: "Add a video", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Add a video", exact: true })).toBeVisible();
   // Recording statement v8, word for word, beside the one button that agrees to it.
-  await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.", { exact: true })).toBeVisible();
+  await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Agree and continue", exact: true }).click();
   // Then the recording, as before: the camera on a phone, the handoff code on a computer.
   if (mobile) {

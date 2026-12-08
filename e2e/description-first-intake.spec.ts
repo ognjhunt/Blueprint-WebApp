@@ -253,9 +253,9 @@ for (const device of ["desktop", "mobile"] as const) {
       await page.goto("/contact/site-operator");
       await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
       await expect(page.locator("#start-task")).toBeAttached();
-      // No video on the start form (owner, 2026-11-29): the v7 sentence sits under "Post my job".
+      // No video on the start form (owner, 2026-11-29): the v10 sentence sits under "Post my job".
       await expect(page.locator("#start-footage")).toHaveCount(0);
-      await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved.", { exact: true })).toBeVisible();
+      await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.", { exact: true })).toBeVisible();
       await shot("intake");
       // Nothing is sent without the description, the place and the email.
       await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
@@ -292,7 +292,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.getByRole("button", { name: /Open the camera|Choose or record|Upload a video file/ })).toHaveCount(0);
       await shot("capture-before-permission");
       // Recording statement v8, word for word, above the one button that agrees to it.
-      await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.", { exact: true })).toBeVisible();
+      await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Agree and continue" }).click();
       await expect(page.getByRole("button", { name: /Choose or record a video|Upload a video file/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Add footage when you are ready (optional)" })).toHaveCount(0);
