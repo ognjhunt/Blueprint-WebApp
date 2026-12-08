@@ -9,14 +9,14 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-// Refunds left the product copy (launch copy, 2026-11-20): the cost row says only "Free for sites.". The page itself left
+// Refunds left the product copy (launch copy, 2026-11-20): the cost row says only "Free for everyone.". The page itself left
 // with Terms 2026-11-21.1 (owner, 2026-11-21: no outside customer ever bought a pre-beta balance); its address lands on
 // the Terms, which hold no refund clause.
 test("the cost row links no refunds, and the old refunds address lands on the Terms on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/beta");
   const cost = page.locator("#scope");
-  await expect(cost).toContainText("Free for sites.");
+  await expect(cost).toContainText("Free for everyone.");
   await expect(cost.getByRole("link", { name: /Refunds/ })).toHaveCount(0);
   await page.goto("/refunds");
   await expect(page).toHaveURL(/\/terms$/);

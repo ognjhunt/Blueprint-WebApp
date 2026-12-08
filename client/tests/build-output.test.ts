@@ -300,7 +300,7 @@ describe("build output", () => {
     // The home page's words (owner, 2026-11-12 ~19:15Z: the outcome, not "job packet"). No early trial is described (dropped 2026-11-14).
     expect(llms).toContain("Post a job for robots.");
     expect(llms).not.toMatch(/early trial|openly available robot software/i);
-    expect(llms).toContain("Free for sites.");
+    expect(llms).toContain("Free for everyone.");
     expect(llms).not.toMatch(/top AI robots|which did best|Which robot could do your job/);
     expect(llms).not.toMatch(/compare delivery proposals|full scoring|join by invitation|invited evaluation/);
     expect(llms).not.toMatch(/\$99\b|top-ups remain|\bmatch(?:ed|es|ing)?\b/);

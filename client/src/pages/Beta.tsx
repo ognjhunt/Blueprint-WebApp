@@ -1,7 +1,7 @@
 import { BareBack, BareButton, BareGroup, BareRows, BareScreen } from "@/components/bare/Bare";
 import { SEO } from "@/components/SEO";
 import { COMPANY } from "@/data/company";
-import { EVERYDAY_ANSWERS, FREE_FOR_SITES, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, POST_JOB, POST_PATH, QUESTIONS_PATH, QUESTIONS_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { EVERYDAY_ANSWERS, FREE_FOR_EVERYONE, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, POST_JOB, POST_PATH, QUESTIONS_PATH, QUESTIONS_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { breadcrumbJsonLd, webPageJsonLd } from "@/lib/seoStructuredData";
 import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
 
@@ -21,7 +21,7 @@ export default function Beta() {
           <BareBack href="/#how-it-works" />
           <h1>Questions</h1>
           <BareRows id="scope" title="For sites" rows={[
-            { key: "cost", label: "Cost", value: FREE_FOR_SITES },
+            { key: "cost", label: "Cost", value: FREE_FOR_EVERYONE },
             { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },
             { key: "where", label: "Where", value: "We post jobs from sites in the United States." },
           ]} />

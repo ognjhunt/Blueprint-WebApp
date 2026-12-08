@@ -55,7 +55,7 @@ describe("site-content route", () => {
       expect(JSON.stringify(payload)).not.toMatch(/Pipeline|abstention|claim ceiling|Site-Task Testbed|Ground truth|Google|Waymo|\bpilot\b|\bbrief\b|\bpartner\b/i);
       // The frame of 2026-11-12: free for sites, no price stated, a job packet whose summary deployment companies
       // see only with the site's permission, the video private; Blueprint's own early trial is no longer described (2026-11-14).
-      expect(JSON.stringify(payload)).toContain("Free for sites. Nothing is charged today.");
+      expect(JSON.stringify(payload)).toContain("Free for everyone. Nothing is charged today.");
       // A job is posted from its description; a video is optional (owner, 2026-11-29).
       expect(payload.summary).toContain("Blueprint turns a site's description of one recurring job into a job packet.");
       expect(payload.summary).toContain("a video is optional");

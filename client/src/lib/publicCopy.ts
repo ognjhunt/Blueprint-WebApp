@@ -44,7 +44,7 @@ export const POST_PATH = "/post";
 /** The Questions page's address; `/beta` renders the same page. */
 export const QUESTIONS_PATH = "/questions";
 export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could fit when we have enough detail.";
-export const FREE_FOR_SITES = "Free for sites.";
+export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
 export const FREE_FOR_BOTH = "Free for sites and for deployment companies. No account needed to post.";
 export const FOR_DEPLOYMENT_COMPANIES = "For deployment companies";
@@ -241,15 +241,15 @@ export const HOW_VIDEO_ASIDE = "Add a video any time.";
 export const JOBS_THAT_FIT = "Any job someone does over and over, like moving boxes, loading a cart or sorting items.";
 
 export const HOME_SEO_TITLE = `Blueprint | ${HOME_TITLE}`;
-export const HOME_SEO_DESCRIPTION = `${HOME_SUB_LINE} See responses and choose who to meet. ${FREE_FOR_SITES}`;
+export const HOME_SEO_DESCRIPTION = `${HOME_SUB_LINE} See responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
 
 /**
  * The home page's moving example card: what a site sees on its job page once companies answer. Everything on it is
  * invented and marked "Example"; the answer labels and aliases come from `companyResponses.ts`, as the site sees them.
  */
 export const EXAMPLE_TAG = "Example job";
-export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_SITES}`;
+export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
 export const QUESTIONS_SEO_DESCRIPTION = "What Blueprint costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
-export const START_SEO_DESCRIPTION = "Describe what repeats in your own words, answer a few taps, and post it. A video is optional. Free for sites.";
+export const START_SEO_DESCRIPTION = "Describe what repeats in your own words, answer a few taps, and post it. A video is optional. Free for everyone.";
 export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: apply to see real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";

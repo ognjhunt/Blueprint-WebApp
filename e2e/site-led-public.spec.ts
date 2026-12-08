@@ -103,7 +103,7 @@ test("old pricing reaches the free beta page with one CTA", async ({ page }) => 
   await page.goto("/pricing?source=legacy-review#scope");
   await expect(page).toHaveURL(/\/questions\?source=legacy-review#scope$/);
   await expect(page.locator("h1")).toHaveText("Questions");
-  await expect(page.locator("main")).toContainText("Free for sites.");
+  await expect(page.locator("main")).toContainText("Free for everyone.");
   await expect(page.getByText("You agree any work and its terms with the company directly.")).toBeVisible();
   await expect(page.locator("main .bare-button")).toHaveCount(1);
   await expect(page.locator("main").getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post?source=beta");

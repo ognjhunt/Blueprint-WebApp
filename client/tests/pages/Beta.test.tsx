@@ -10,7 +10,7 @@ describe("the questions page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Questions");
     const sites = screen.getByRole("region", { name: "For sites" });
     expect(sites).toHaveAttribute("id", "scope");
-    expect(sites).toHaveTextContent(/Cost\s*Free for sites\./);
+    expect(sites).toHaveTextContent(/Cost\s*Free for everyone\./);
     expect(sites).toHaveTextContent(/Jobs\s*Any job someone does over and over, like moving boxes, loading a cart or sorting items\./);
     expect(sites).toHaveTextContent(/Where\s*We post jobs from sites in the United States\./);
     // Launch copy (2026-11-20): no promised reply time, and no refunds link beside the only money sentence.
