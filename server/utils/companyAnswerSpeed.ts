@@ -12,18 +12,18 @@
  *
  * A label only with at least `ANSWER_SPEED_MIN_ANSWERED` answered requests in the window, at least half of the settled
  * requests (answered or ended) answered, and a median within a week. The label is the first of a day, three days, a week
- * that the median fits. The waits are read by company (`pilotRequestWaits`, one equality query), kept in this process for
+ * that the median fits. The waits are read by company (`pilotRequestWaits`, equality query, paged by document id), kept in this process for
  * `ANSWER_SPEED_KEPT_MS`; a read that fails shows no label.
  */
-import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { sharedRead, type SharedRead } from "./sharedRead";
 
 export const ANSWER_SPEED_WINDOW_DAYS = 90;
 export const ANSWER_SPEED_MIN_ANSWERED = 3;
 export const ANSWER_SPEED_MIN_SHARE = 0.5;
 export const ANSWER_SPEED_KEPT_MS = 30 * 60 * 1000;
-/** Far above the requests one company gets in 90 days; one bounded read. */
-const WAIT_READ_LIMIT = 1000;
+/** One page of the company's waits; every page is read. */
+const WAIT_PAGE_SIZE = 500;
 const HOUR_MS = 60 * 60 * 1000;
 export type AnswerSpeed = "day" | "three_days" | "week";
 /** The labels in the order of the thresholds: the median must be within the hours. */
@@ -65,8 +65,19 @@ async function readSpeed(companyId: string, nowMs: number): Promise<AnswerSpeed 
   const [{ PILOT_REQUESTS_COLLECTION }, { COMPANY_RESPONSES_COLLECTION }, { PILOT_REQUEST_WAITS }] = await Promise.all([
     import("./pilotOffers"), import("./jobCompanies"), import("./pilotRequestWaits")]);
   const since = nowMs - ANSWER_SPEED_WINDOW_DAYS * 24 * HOUR_MS;
-  const waits = (await store.collection(PILOT_REQUEST_WAITS).where("companyId", "==", companyId).limit(WAIT_READ_LIMIT).get()).docs
-    .map(doc => doc.data()).filter(wait => atMs(wait.requestedAtIso) >= since && typeof wait.jobId === "string" && wait.jobId);
+  // Every wait of the company, in document-id order (equality plus id order needs no composite index), then the window.
+  const all: Data[] = [];
+  let last: string | null = null;
+  for (;;) {
+    let query = store.collection(PILOT_REQUEST_WAITS).where("companyId", "==", companyId)
+      .orderBy(admin.firestore.FieldPath.documentId()).limit(WAIT_PAGE_SIZE);
+    if (last !== null) query = query.startAfter(last);
+    const page = (await query.get()).docs;
+    for (const doc of page) all.push(doc.data());
+    if (page.length < WAIT_PAGE_SIZE) break;
+    last = page[page.length - 1].id;
+  }
+  const waits = all.filter(wait => atMs(wait.requestedAtIso) >= since && typeof wait.jobId === "string" && wait.jobId);
   if (waits.length === 0) return null;
   const jobs = store.collection("inboundRequests");
   const refs = waits.flatMap(wait => [jobs.doc(wait.jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId),

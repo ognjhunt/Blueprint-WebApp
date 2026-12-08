@@ -25,7 +25,8 @@ import { PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers"
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
-  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE },
+    FieldPath: { documentId: () => "__name__" } } },
     dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
 });
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -343,6 +344,17 @@ describe("how fast a company answers", () => {
     expect(await speed()).toBe("day");
     request(9, { ageDays: 40, ended: true });
     expect(await speed()).toBeNull();
+  });
+
+  it("pages through every wait: recent qualifying requests on a later page still earn the label", async () => {
+    // 500 per page: 520 old waits sort first by id, the three recent answered ones come after them.
+    for (let n = 0; n < 520; n += 1) {
+      const jobId = `req-a-old-${String(n).padStart(4, "0")}`;
+      state.docs.set(`pilotRequestWaits/${jobId}__${NORTH_ID}`, { schemaVersion: 1, jobId, companyId: NORTH_ID,
+        requestedAtIso: new Date(Date.now() - 200 * DAY).toISOString(), state: "closed" });
+    }
+    for (const n of [1, 2, 3]) request(n, { ageDays: 5 + n, as: "confirmed", answeredAfterHours: 2 });
+    expect(await speed()).toBe("day");
   });
 
   it("is slower than a week or only waiting: nothing", async () => {
