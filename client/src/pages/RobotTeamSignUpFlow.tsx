@@ -88,13 +88,27 @@ export default function RobotTeamSignUpFlow() {
         : friendlyAuthError(failure, "We could not finish account setup. Please try again."));
     } finally { pending.current = false; setBusy(false); }
   }
+  // A used invitation: the account exists, so no create form and no error; one press emails a sign-in link to the invitation's own
+  // address, or Google signs in (an emailed sign-in link and Google are the sign-in page's own ways, `companySignInLink.ts`).
+  async function signInWithGoogleOnly() {
+    if (pending.current || !invitation) return;
+    setError(""); pending.current = true; setBusy(true);
+    try {
+      const firebase = await import("@/lib/firebase");
+      const user = await firebase.signInWithGoogle();
+      if (user.email?.trim().toLowerCase() !== invitation.email) throw new Error("Sign in with the email address on your Blueprint invitation.");
+      window.location.assign(authReturnPath(invitation.returnTo) ?? "/contact/robot-team");
+    } catch (failure: any) {
+      setError(friendlyAuthError(failure, "We could not sign you in. Please try again."));
+    } finally { pending.current = false; setBusy(false); }
+  }
   const newLinkButton = needsNewLink && token && !checking && !newLinkStatus
     && <button className="auth-primary" type="button" disabled={busy} onClick={() => void newLink()}>Email me a new link<ArrowRight size={18} aria-hidden="true" /></button>;
   return <>
     <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
-    <SEO noIndex title={`${invitation ? "Create your account" : "Access by invitation"} | Blueprint`} description="Accounts for deployment companies Blueprint has approved." canonical="/signup/business" />
+    <SEO noIndex title={`${invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"} | Blueprint`} description="Accounts for deployment companies Blueprint has approved." canonical="/signup/business" />
     <AuthLayout>
-      <h1>{checking ? "Checking your invitation" : invitation ? "Create your account" : "Access by invitation"}</h1>
+      <h1>{checking ? "Checking your invitation" : invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"}</h1>
       {!invitation ? <>
         {!checking && !token && <p className="auth-description">Deployment companies apply first.</p>}
         {!checking && !token && <div className="auth-form">
@@ -103,6 +117,13 @@ export default function RobotTeamSignUpFlow() {
         </div>}
         {!checking && token && <div className="auth-form">{newLinkButton}</div>}
         {!checking && <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>}
+      </> : invitation.accountExists ? <>
+        <p className="auth-description">{invitation.organization ? <><strong>{invitation.organization}</strong> is approved</> : "Your company is approved"} and its account is set up. Sign in to see jobs.</p>
+        {!newLinkStatus && <div className="auth-form">
+          <button className="auth-primary" type="button" disabled={busy} aria-busy={busy} onClick={() => void newLink()}>Email me a sign-in link<ArrowRight size={18} aria-hidden="true" /></button>
+        </div>}
+        <div className="auth-divider"><span>or</span></div>
+        <button className="auth-google" type="button" disabled={busy} onClick={() => void signInWithGoogleOnly()}>Continue with Google</button>
       </> : <>
         <p className="auth-description">{invitation.organization ? <><strong>{invitation.organization}</strong> is approved.</> : "Your company is approved."} Use the email address on your invitation.</p>
         <form className="auth-form auth-simple-signup" onSubmit={event => { event.preventDefault(); void submit(false); }} aria-busy={busy}>

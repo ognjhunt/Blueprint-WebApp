@@ -160,7 +160,16 @@ describe("public invitation endpoints", () => {
   it("returns only the invited setup details, without the approval revision or a session", async () => {
     const response = await post("inspect", { invitation: robotTeamAccountInvitation(approved) });
     expect(response.status).toBe(200); expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ email, name: "Team", organization: "Robot Co", workspaceType: "robot_team", returnTo: "/contact/robot-team" });
+    expect(await response.json()).toEqual({ email, name: "Team", organization: "Robot Co", workspaceType: "robot_team", returnTo: "/contact/robot-team", accountExists: false });
     expect(auth.createUser).not.toHaveBeenCalled();
+  });
+  it("says a used invitation's account exists, to the holder of a valid link only", async () => {
+    auth.getUserByEmail.mockResolvedValue({ uid: "existing-user" });
+    const used = await post("inspect", { invitation: robotTeamAccountInvitation(approved) });
+    expect((await used.json()).accountExists).toBe(true);
+    // A link that does not verify learns nothing of the address.
+    const invalid = await post("inspect", { invitation: `${robotTeamAccountInvitation(approved)}x` });
+    expect(invalid.status).toBe(403);
+    expect(JSON.stringify(await invalid.json())).not.toContain("accountExists");
   });
 });
