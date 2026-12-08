@@ -309,6 +309,29 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = ["visit", "pilot"
 export type IntroductionProgressResult = { ok: true; progress: { visitAtIso?: string; pilotAtIso?: string } }
   | { ok: false; reason: "not_introduced" | "withdrawn" };
 
+/**
+ * The site's page mark on an introduction record, as `markIntroductionProgress` and the site's agreement to final terms
+ * (`finalTerms.ts`) both record it: the new `progress` marks, and, when the mark is new and the site has not given its final
+ * answer, the introduction's outcomes with the site's answer appended ("Site visit booked or done", "Deployment agreed").
+ * One record (owner-approved 2026-11-30, X-3). Pure but for the dynamic imports.
+ */
+export async function siteProgressMark(intro: Record<string, any>, step: IntroductionStep, done: boolean, now: () => Date,
+  options: { atIso?: string; alwaysAnswer?: boolean } = {}):
+  Promise<{ progress: Record<string, string>; outcomes: unknown[] | null; field: string }> {
+  const prior = intro.progress && typeof intro.progress === "object" ? intro.progress as Record<string, unknown> : {};
+  const field = `${step}AtIso`;
+  const keep = Object.fromEntries(INTRODUCTION_STEPS.map(each => `${each}AtIso`)
+    .filter(key => key !== field && typeof prior[key] === "string").map(key => [key, prior[key] as string]));
+  const progress = { ...keep, ...(done ? { [field]: typeof prior[field] === "string" ? prior[field] as string : options.atIso ?? now().toISOString() } : {}) };
+  const { OUTCOME_OF_PAGE_MARK } = await import("./jobOutcomes");
+  const { outcomeQuestionsEnded } = await import("./jobOutcomeGate");
+  const fresh = done && (typeof prior[field] !== "string" || options.alwaysAnswer === true);
+  const answered = fresh && (options.alwaysAnswer === true || !outcomeQuestionsEnded({ outcomes: intro.outcomes }, "site"));
+  const outcomes = answered ? [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
+    { by: "site", state: OUTCOME_OF_PAGE_MARK[step], atIso: String(progress[field]), source: "page" }] : null;
+  return { progress, outcomes, field };
+}
+
 export async function markIntroductionProgress(input: { requestId: string; alias: string; step: IntroductionStep; done: boolean },
   now: () => Date = () => new Date()): Promise<IntroductionProgressResult> {
   if (!db) throw new Error("introduction_store_unavailable");
@@ -325,18 +348,8 @@ export async function markIntroductionProgress(input: { requestId: string; alias
     const ref = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId);
     const intro = (await tx.get(ref)).data();
     if (!intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_introduced" };
-    const prior = intro.progress && typeof intro.progress === "object" ? intro.progress as Record<string, unknown> : {};
-    const field = `${input.step}AtIso`;
-    const keep = Object.fromEntries(INTRODUCTION_STEPS.map(step => `${step}AtIso`)
-      .filter(key => key !== field && typeof prior[key] === "string").map(key => [key, prior[key] as string]));
-    const progress = { ...keep, ...(input.done ? { [field]: typeof prior[field] === "string" ? prior[field] : now().toISOString() } : {}) };
-    // One record (owner-approved 2026-11-30, X-3): a new mark is also the site's answer to "How did it go?", as if pressed
-    // in its email ("Site visit booked or done", "Deployment agreed"), unless the site already gave its final answer.
-    const { OUTCOME_OF_PAGE_MARK, latestBySide, LATEST_OUTCOME_FIELD } = await import("./jobOutcomes");
-    const { outcomeQuestionsEnded } = await import("./jobOutcomeGate");
-    const answered = input.done && typeof prior[field] !== "string" && !outcomeQuestionsEnded({ outcomes: intro.outcomes }, "site");
-    const outcomes = answered ? [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
-      { by: "site", state: OUTCOME_OF_PAGE_MARK[input.step], atIso: String(progress[field]), source: "page" }] : null;
+    const { progress, outcomes } = await siteProgressMark(intro, input.step, input.done, now);
+    const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
     tx.update(ref, { progress: { ...progress, updatedAtIso: now().toISOString(), markedBy: "site" },
       ...(outcomes ? { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) } : {}) });
     return { ok: true, progress: Object.fromEntries(Object.entries(progress).filter(([key]) => key === "visitAtIso" || key === "pilotAtIso")) };

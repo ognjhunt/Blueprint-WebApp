@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CalendarDays, ExternalLink, Footprints, Handshake, MapPin, ShieldCheck, Users } from "lucide-react";
+import { DEPLOYMENTS_AGREED_HEADING, DEPLOYMENTS_NONE, DEPLOYMENTS_RECORD_NOTE, agreedMonthInWords, deploymentsAgreedCount, markWords, type DeploymentHistory } from "@/lib/finalTerms";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { RobotDrawing } from "@/components/site/RobotDrawing";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
@@ -26,6 +27,27 @@ function OnBlueprint({ counts, Sub }: { counts: NonNullable<CompanyProfileView["
     {lines.length ? <ul>{lines.map(({ key, Icon, text }) => <li key={key}><Icon size={16} aria-hidden="true" />{text}</li>)}</ul>
       : <p className="cp-quiet">{ON_BLUEPRINT_NONE}</p>}
     <p className="cp-note">{ON_BLUEPRINT_NOTE}</p>
+  </section>;
+}
+
+/**
+ * "Deployments agreed on Blueprint" (owner, 2026-12-08): the count, and per deployment the kind of job, length, number of
+ * robots, month and year agreed and the latest mark with whose it is. Never the site's name, place, contact or words.
+ * Labelled as Blueprint's record of what both sides pressed.
+ */
+function DeploymentsAgreedSection({ history, company, Sub }: { history: DeploymentHistory; company: string; Sub: "h2" | "h3" }) {
+  return <section className="cp-section cp-deployments" aria-labelledby="cp-deployments">
+    <Sub id="cp-deployments">{DEPLOYMENTS_AGREED_HEADING}</Sub>
+    <p className="cp-claim">{history.count > 0 ? deploymentsAgreedCount(history.count) : DEPLOYMENTS_NONE}</p>
+    {history.items.length > 0 && <ul className="cp-work">{history.items.map((item, index) => <li key={`${item.agreedMonth}-${index}`}>
+      <div className="cp-work-body">
+        <p className="cp-work-meta"><strong>{item.kind ? jobKindLabel(item.kind) : "A job"}</strong>
+          <span><CalendarDays size={13} aria-hidden="true" />{agreedMonthInWords(item.agreedMonth)}</span></p>
+        <p className="cp-work-line">{item.weeks} {item.weeks === 1 ? "week" : "weeks"} · {item.robots} {item.robots === 1 ? "robot" : "robots"}</p>
+        {item.latestMark && <p className="cp-work-robot">{markWords(item.latestMark, company, "public")}</p>}
+      </div>
+    </li>)}</ul>}
+    <p className="cp-note">{DEPLOYMENTS_RECORD_NOTE}</p>
   </section>;
 }
 
@@ -78,6 +100,7 @@ export function CompanyProfile({ profile, terms, action, headingLevel = 1 }: { p
         {robots && robots.models.length > 0 && <p className="cp-models"><span>{ROBOT_MODELS_LABEL}</span>{robots.models.join(" · ")}</p>}
       </section>}
       {profile.listed && profile.onBlueprint && <OnBlueprint counts={profile.onBlueprint} Sub={Sub} />}
+      {profile.listed && profile.deployments && <DeploymentsAgreedSection history={profile.deployments} company={profile.name} Sub={Sub} />}
       {profile.listed && <section className="cp-section" aria-labelledby="cp-work">
         <Sub id="cp-work">{THEIR_WORK_HEADING}</Sub>
         <p className="cp-claim">{THEIR_WORK_CLAIM}</p>

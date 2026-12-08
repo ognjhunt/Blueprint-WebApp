@@ -135,6 +135,10 @@ export type OutboxKind =
   | "site_video_asked"
   /** Company: the site added a video to a job it asked about; once per company and job (`videoAsks.ts`). */
   | "company_video_added"
+  /** Site: a company sent or changed its final terms after they met; once per version (owner, 2026-12-08; `finalTerms.ts`). */
+  | "final_terms_site"
+  /** Company: the site agreed to its final terms, asked for a change or is not going ahead (owner, 2026-12-08; `finalTerms.ts`). */
+  | "final_terms_company"
   /** Blueprint's ops address only: a deployment company applied, or its application still waits on a working day (at most
    * ten reminders); once per application and notice, link-only, with one-press links (`ownerApplicationNotice.ts`). */
   | "ops_access_application";

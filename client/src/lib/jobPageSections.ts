@@ -1,3 +1,4 @@
+import { openFinalTerms } from "./finalTerms";
 import { INTRODUCIBLE_RESPONSE_STATES, type SiteCompanyActivity } from "./companyResponses";
 import type { SitePilotOffer, SitePilotOffers } from "./pilotOffers";
 
@@ -27,9 +28,10 @@ export function toSection(url: string, section: JobPageSection): string {
  * the companies already met (owner, 2026-11-30; friction audit S2-6).
  */
 export function entryWaitsOnSite(entry: SiteCompanyActivity["entries"][number]): boolean {
-  return entry.kind === "answered" && !entry.company && (
+  // Final terms a company sent that wait on the site's answer lead the page too (owner, 2026-12-08).
+  return entry.kind === "answered" && (Boolean(openFinalTerms(entry.finalTerms?.versions)) || (!entry.company && (
     (entry.canIntroduce === true && entry.introductionPending !== true)
-    || Boolean(entry.question && !entry.question.answer && entry.question.answerPending !== true && entry.question.answerLimit !== true));
+    || Boolean(entry.question && !entry.question.answer && entry.question.answerPending !== true && entry.question.answerLimit !== true))));
 }
 
 /** Something under Applicants waits on the site (`entryWaitsOnSite`). */

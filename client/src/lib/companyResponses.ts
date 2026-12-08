@@ -358,7 +358,13 @@ export type SiteCompanyEntry =
        */
       acceptedEstimate?: AcceptedEstimate | null;
       /** After the introduction, what the site said happened: the dates it marked a visit and a pilot. */
-      progress?: { visitAtIso?: string; pilotAtIso?: string } };
+      progress?: { visitAtIso?: string; pilotAtIso?: string };
+      /** The company's final terms on record (owner, 2026-12-08; `finalTerms.ts`), once they met. */
+      finalTerms?: import("./finalTerms").SiteFinalTerms;
+      /** Both sides' marks of a running deployment, once the terms are agreed. */
+      deploymentMarks?: import("./finalTerms").DeploymentMark[];
+      /** How many deployments this company has agreed on Blueprint, and where its public page is (absent for none). */
+      deployments?: import("./finalTerms").DeploymentsAgreed };
 
 /** What the site's job page receives about companies. */
 export interface SiteCompanyActivity {

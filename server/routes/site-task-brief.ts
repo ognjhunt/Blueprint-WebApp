@@ -485,6 +485,66 @@ router.post("/:token/introductions/progress", csrfProtection, async (req, res) =
 });
 
 /** The job page's link to its scene preview in the vendored viewer, held to the same rule as a world link. */
+/**
+ * The site's answer to a company's final terms (owner, 2026-12-08): agree, ask for a change or not going ahead. The signed
+ * owner link is required, exactly as for the marks after a meeting (`/introductions/progress`): no other gate.
+ */
+router.post("/:token/final-terms/answer", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
+  if (verified.scope !== "owner") return res.status(403).json({ code: "final_terms_owner_required", error: "Open the owner's job link to answer this." });
+  const alias = z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/);
+  const body = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("agree"), alias, n: z.number().int().positive(), statementVersion: z.string().trim().max(100) }).strict(),
+    z.object({ kind: z.literal("change"), alias, n: z.number().int().positive(), note: z.string().trim().min(1).max(1000) }).strict(),
+    z.object({ kind: z.literal("decline"), alias, n: z.number().int().positive(), reason: z.string().trim().max(40).optional() }).strict(),
+  ]).safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ code: "final_terms_invalid", error: "Press a button on the company's final terms on your job page." });
+  try {
+    const { answerFinalTerms } = await import("../utils/finalTerms");
+    const data = body.data;
+    const answer = data.kind === "agree" ? { kind: "agree" as const, statementVersion: data.statementVersion }
+      : data.kind === "change" ? { kind: "change" as const, note: data.note }
+      : { kind: "decline" as const, reason: (data.reason || null) as never };
+    const result = await answerFinalTerms({ requestId: verified.requestId, alias: data.alias.replace(/^Company /, ""), n: data.n, answer });
+    if (result.ok) return res.json({ ok: true, answer: result.answer });
+    const error = result.reason === "withdrawn" ? "This job was withdrawn."
+      : result.reason === "statement" ? "The wording on this page has changed. Reload the page, read it, then press again."
+      : result.reason === "not_open" ? "These terms changed. Reload the page to read the company's latest."
+      : result.reason === "invalid" ? "Check what you typed and try again." : "You can answer once you and this company have agreed to meet.";
+    return res.status(409).json({ ok: false, code: "final_terms_refused", reason: result.reason, error });
+  } catch (error) {
+    logger.error({ error, requestId: verified.requestId }, "Could not record the site's answer to final terms");
+    return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
+  }
+});
+
+/** Once agreed, the site marks "Robots on site", "Doing the job" or "Stopped" with a date; same owner-link rule. */
+router.post("/:token/final-terms/mark", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
+  if (verified.scope !== "owner") return res.status(403).json({ code: "final_terms_owner_required", error: "Open the owner's job link to mark this." });
+  const body = z.object({ alias: z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/),
+    state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional() }).strict().safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ code: "final_terms_invalid", error: "Pick a mark and a date." });
+  try {
+    const { companyIdForAlias, markDeployment } = await import("../utils/finalTerms");
+    const companyId = await companyIdForAlias(verified.requestId, body.data.alias.replace(/^Company /, ""));
+    if (!companyId) return res.status(409).json({ ok: false, code: "final_terms_refused", reason: "not_met", error: "You can mark this once you and this company have agreed to meet." });
+    const result = await markDeployment({ requestId: verified.requestId, companyId, side: "site", state: body.data.state, date: body.data.date });
+    if (result.ok) return res.json({ ok: true, atIso: result.atIso });
+    return res.status(409).json({ ok: false, code: "final_terms_refused", reason: result.reason,
+      error: result.reason === "not_agreed" ? "You can mark this once you have agreed the terms."
+        : result.reason === "invalid" ? "Pick a date that is not in the future." : result.reason === "withdrawn" ? "This job was withdrawn."
+        : "You have said you are not going ahead." });
+  } catch (error) {
+    logger.error({ error, requestId: verified.requestId }, "Could not record a deployment mark");
+    return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
+  }
+});
+
 function scenePreviewViewUrl(requestId: string, captureId: string): string | null {
   const viewer = websiteScenePreviewViewerUrl(requestId, captureId);
   if (!viewer) return null;
@@ -1732,6 +1792,9 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     const linked = companies && pilotOffers ? await import("../utils/pilotOffers")
       .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
       .catch(() => companies) : companies;
+    // "<n> deployments agreed on Blueprint" on each card whose company's name the page shows (owner, 2026-12-08).
+    const annotated = await import("../utils/finalTerms").then(({ annotateDeployments }) =>
+      annotateDeployments(params.request as Record<string, any>, linked));
     // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
     // words under "What companies read", only while companies can see the job, as they read it on its page.
     // Not on a card: companies read none of its answers (`olderJobCard.ts`).
@@ -1741,7 +1804,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     // shows "This kind of job today" by it (`JobKindToday.tsx`). No company page reads this status.
     const jobKind = described ? await import("../utils/pilotOffers").then(({ pilotJobTypeOfRecord }) =>
       pilotJobTypeOfRecord(params.request as Record<string, any>, offerTaskFamily ?? "")).catch(() => null) : null;
-    return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
+    return { sharing, companies: annotated.activity, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}),
       ...(jobKind ? { jobKind } : {}) };
   } catch (error) {

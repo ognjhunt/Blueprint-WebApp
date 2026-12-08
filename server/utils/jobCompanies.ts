@@ -34,6 +34,8 @@
  * the company's name, email or website, and no note of Blueprint's (a note could name the company; an operator with
  * something to say writes to the site).
  */
+import { siteFinalTermsOf, deploymentMarksOf } from "./finalTermsRecord";
+import { FINAL_TERMS_SITE_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
@@ -572,7 +574,13 @@ function progressOf(intro: Data): { visitAtIso?: string; pilotAtIso?: string } |
   return Object.keys(progress).length ? progress : null;
 }
 
-export function projectSiteCompanyActivity(input: { aliases: Record<string, string>;
+/** The final terms the site's entry carries: only on an introduction that stands, with the statement the press records. */
+const finalTermsShown = (intro: Data, statementVersion: string | undefined) =>
+  siteFinalTermsOf(intro, statementVersion ?? FINAL_TERMS_SITE_STATEMENT_VERSION);
+
+export function projectSiteCompanyActivity(input: {
+  /** The site statement version for a press on final terms (default: the current one). */
+  finalTermsStatementVersion?: string; aliases: Record<string, string>;
   sends: ReadonlyArray<Data>; responses: ReadonlyArray<{ id: string; data: Data }>;
   startedAtIso?: string | null;
   views?: number | null;
@@ -668,6 +676,8 @@ export function projectSiteCompanyActivity(input: { aliases: Record<string, stri
       ...(intro && acceptedEstimateOf(intro, response.data) !== undefined ? { acceptedEstimate: acceptedEstimateOf(intro, response.data) } : {}),
       // What the site said happened after the introduction (`markIntroductionProgress`): a visit, a pilot.
       ...(intro && progressOf(intro) ? { progress: progressOf(intro)! } : {}),
+      ...(intro && finalTermsShown(intro, input.finalTermsStatementVersion) ? { finalTerms: finalTermsShown(intro, input.finalTermsStatementVersion)! } : {}),
+      ...(intro && deploymentMarksOf(intro).length ? { deploymentMarks: deploymentMarksOf(intro) } : {}),
       ...(intro && !introducedAtIso ? { introductionPending: true } : {}),
       // Cancelled before the company's email went (H2), so the site's details were never given to it.
       ...(cancelled.has(response.id) ? { introductionCancelled: true } : {}) });

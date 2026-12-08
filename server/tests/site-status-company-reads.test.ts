@@ -73,7 +73,8 @@ const SITE_EMAIL = "owner@site-reads.example";
  * published offer: 244 reads with 50 approved companies, 2,044 with 500. A change that adds a read here says so by
  * changing this number; one that grows with the companies fails the 50-against-500 check whatever this says.
  */
-const STATUS_READS_BESIDE_SENDS = 41;
+// 46 from 2026-12-08: one query of the deployments agreed on Blueprint for each of the five cards the page shows (two applicants, three offers), however many companies are approved.
+const STATUS_READS_BESIDE_SENDS = 46;
 const sha = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 
 function company(tag: string) {

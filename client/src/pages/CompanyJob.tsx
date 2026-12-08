@@ -1,3 +1,6 @@
+import { FinalTermsCompanySection } from "@/components/site/FinalTermsCompany";
+import { siteAgreedCount } from "@/lib/finalTerms";
+import { typedEstimate } from "@/lib/typedEstimate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "wouter";
 import { ArrowLeft, ArrowDown, ArrowRight, Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
@@ -406,8 +409,9 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     </div>
     {/* The job in one standard shape, Blueprint's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
     {isJobSummaryFields(page.summaryLine) && page.sentence && <SummaryLine fields={page.summaryLine} label={SUMMARY_LINE_LABEL} />}
-    {page.aboutSite.length > 0 && <ul className="company-job-about" aria-label="About the site">
-      {page.aboutSite.map(line => <li key={line}>{line}</li>)}</ul>}
+    {(page.aboutSite.length > 0 || (page.siteAgreed ?? 0) > 0) && <ul className="company-job-about" aria-label="About the site">
+      {page.aboutSite.map(line => <li key={line}>{line}</li>)}
+      {(page.siteAgreed ?? 0) > 0 && <li>{siteAgreedCount(page.siteAgreed!)}</li>}</ul>}
     <div className="company-job-actions">
       {/* Once introduced there is nothing to apply for (C-2): the button leads to what the response section says. */}
       {user && <a className="ms-button" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}<ArrowDown size={16} aria-hidden="true" /></a>}
@@ -433,6 +437,10 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     </section>}
 
     {user && (page.pilotRequest || page.pilotOfferFit) && <PilotRequestBanner user={user} page={page} onChanged={refreshTickets} />}
+
+    {/* Final terms, once the site and this company agreed to meet (owner, 2026-12-08). */}
+    {user && page.finalTerms && <FinalTermsCompanySection user={user} jobId={page.id} title={title} successRule={page.successRule ?? ""}
+      data={page.finalTerms} onChanged={refreshTickets} />}
 
     <div className="company-job-grid">
       <div className="company-job-overview">
@@ -731,24 +739,7 @@ function JobSummaryDownload({ user, jobId, onRefused }: { user: User; jobId: str
 export const ESTIMATE_INVALID = "Enter the estimate in US dollars, such as 1,200 or 0.35, with at most two decimals and the lower "
   + `amount first, or leave both empty. ${ESTIMATE_LIMITS}`;
 
-/**
- * An amount as typed: a dollar sign, spaces and thousands commas are allowed ("$1,200", "$45.00"), and cents up to two
- * decimals ("0.35", ".35"). A comma that does not group thousands ("0,35", "1,2") is refused, never read as something else.
- */
-const TYPED_AMOUNT = /^(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{0,2})?|\.\d{1,2})$/;
-
-/** The typed estimate in dollars and cents, null when left empty, or "invalid". Needs a way of charging that has a unit. */
-export function typedEstimate(model: ChargeModel | undefined, low: string, high: string): ApplicationEstimate | null | "invalid" {
-  // Full-width digits and signs (typed on some keyboards) read as their plain forms.
-  const read = (value: string) => value.normalize("NFKC").replace(/[$\s]/g, "");
-  const [a, b] = [read(low), read(high)];
-  if (!a && !b) return null;
-  if (!model || !ESTIMATE_UNITS[model]) return "invalid";
-  if (![a || b, b || a].every(value => TYPED_AMOUNT.test(value))) return "invalid";
-  const amount = (value: string) => Number(value.replace(/,/g, ""));
-  const estimate = { lowUsd: amount(a || b), highUsd: amount(b || a) };
-  return isApplicationEstimate(estimate, model) ? estimate : "invalid";
-}
+export { typedEstimate };
 
 /** Which end of a refused estimate to point at: "To" when only it fails on its own, else "From". */
 export function estimateEndToFix(model: ChargeModel | undefined, low: string, high: string): "low" | "high" {
