@@ -42,6 +42,12 @@ const ALLOWED: readonly Allowance[] = [
   { file: /^(?:client\/src\/data\/(?:siteTaskQualification|robotTeamQualification)|client\/src\/types\/inbound-request|client\/src\/lib\/structuredIntake|server\/routes\/inbound-request)\.ts$/,
     rule: "an amount of money", sentence: /^(?:Under |Over |[<>])?\$\d+[KM]?(?:\s?[-–]\s?\$\d+[KM])?$/,
     reason: "a budget band the site or the company is asked for: its own budget, not a Blueprint price" },
+  // Owner, 2026-12-08 ("i dont want to charge at all yet ... money doesnt need to go through us"): the site's rough budget
+  // to get started is one of its quick business questions, four fixed bands. They are the site's own figure for companies
+  // to read ("Site's rough budget"), never a Blueprint price: Blueprint charges nothing and no money goes through it.
+  { file: /^client\/src\/lib\/jobFacts\.ts$/, rule: "an amount of money",
+    sentence: /^(?:Under \$10,000|\$10,000 to \$50,000|\$50,000 to \$250,000|Over \$250,000)$/,
+    reason: "the four budget bands of the site's own rough-budget question (`JOB_FACT_CHOICES.budget`): the site's figure, not a Blueprint price" },
   { file: /^client\/src\/components\/site\/TaskFacts\.tsx$/, rule: "a fee or a price",
     sentence: /^Ongoing price target$/,
     reason: "the label for the ongoing figure the site itself typed on an older job, shown to companies; not a Blueprint price (its first-stage price row was dropped, owner-approved K-2)" },

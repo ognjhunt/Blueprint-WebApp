@@ -30,6 +30,8 @@ import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSEN
 import { StartProgress } from "@/components/site/StartProgress";
 import { RobotPreferenceTiles } from "@/components/site/RobotPreferenceTiles";
 import { robotKindsOf, type RobotKind } from "@/lib/robotKinds";
+import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
+import { JobDatesFields } from "@/components/site/JobDatesFields";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
@@ -272,7 +274,7 @@ function typedInForm(form: HTMLFormElement | null, robotKinds: readonly RobotKin
   if (!form) return false;
   const data = new FormData(form);
   return robotKinds.length > 0 || hasJobDetails(details)
-    || ["startTask", "startLocation", "startEmail", "startSuccess"].some(name => String(data.get(name) ?? "").trim() !== "");
+    || ["startTask", "startLocation", "startEmail", "startSuccess", "startDate", "endDate"].some(name => String(data.get(name) ?? "").trim() !== "");
 }
 
 /** The draft's description as the limit counts it: its words with its filled details joined to them. */
@@ -280,7 +282,7 @@ const draftLength = (draft: SiteCaptureDraft) => composedLength(draft.task.trim(
 
 /** Whether a saved draft holds anything to put back in the form. */
 function draftHasContent(draft: SiteCaptureDraft): boolean {
-  return [draft.task, draft.location, draft.email, draft.successDefinition ?? ""].some(value => value.trim() !== "")
+  return [draft.task, draft.location, draft.email, draft.successDefinition ?? "", draft.startDate ?? "", draft.endDate ?? ""].some(value => value.trim() !== "")
     || robotKindsOf(draft.robotKinds).length > 0 || hasJobDetails(draft.details) || Boolean(restoredRegion(draft));
 }
 
@@ -542,6 +544,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [emailError, setEmailError] = useState<string | null>(null);
   // A description, the place and an email (owner, 2026-11-30; S-7): the place is asked for under its field.
   const [placeError, setPlaceError] = useState<string | null>(null);
+  // The job's optional dates under "Add details" (owner, 2026-12-08): an end before the start is said under the end date.
+  const [datesError, setDatesError] = useState<string | null>(null);
   // What the job needs, said under its field when the button is pressed without it.
   // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
   const [taskError, setTaskError] = useState<string | null>(() => {
@@ -668,6 +672,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     return {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
       ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
+      ...(field("startDate") ? { startDate: field("startDate") } : {}), ...(field("endDate") ? { endDate: field("endDate") } : {}),
       ...(cleanJobDetails(detailsNow.current) ? { details: cleanJobDetails(detailsNow.current)! } : {}),
       ...(exampleNow.current ? { example: exampleNow.current } : {}),
       ...(kindNow.current ? { kind: kindNow.current } : {}), ...(kindByHandNow.current ? { kindByHand: true } : {}),
@@ -782,6 +787,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // The place is required (CLAUDE.md: "a description, the place and an email"; owner, 2026-11-30, S-7).
     const typedPlace = String(new FormData(formRef.current!).get("startLocation") ?? "").trim();
     const placeMissing = !retained && !typedPlace;
+    // The job's dates, optional: only an end before the start is refused (`parseJobDates`), said under the end date.
+    const typedDates = new FormData(formRef.current!);
+    const datesBad = !retained && !parseJobDates({ start: String(typedDates.get("startDate") ?? ""), end: String(typedDates.get("endDate") ?? "") }).ok;
     // Its country comes from a place the person picked, a suggestion or "Use my location" (owner, 2026-12-01), or from an
     // older form's country select while the address is unedited. Typed text not picked is asked about once more: with
     // suggestions for it, the person chooses one. Only when no provider could answer for it (owner, 2026-12-02, overriding
@@ -802,13 +810,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const placeToChoose = settled?.kind === "choose";
     const typedUs = settled?.kind === "unanswered" ? typedUsAddress(typedPlace) : null;
     const placeNotFound = settled?.kind === "unanswered" && !typedUs;
-    if (!retained && (emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound)) {
+    if (!retained && (emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound || datesBad)) {
       setEmailError(emailRefusal ? EMAIL_REFUSAL_SENTENCES[emailRefusal] : null);
       setTaskError(taskMissing ? TASK_MISSING : taskTooLong ? jobDescriptionTooLong(typedTask.length) : null);
       setPlaceError(placeMissing ? SITE_PLACE_REQUIRED : placeToChoose ? PLACE_CHOOSE_FROM_LIST : placeNotFound ? PLACE_NOT_FOUND : null);
+      setDatesError(datesBad ? JOB_DATES_INVALID : null);
       if (state.status === "failed") setState({ status: "idle" });
       window.setTimeout(() => {
-        if (taskMissing || taskTooLong) document.querySelector<HTMLElement>("#start-task")?.focus();
+        if (datesBad && !(emailRefusal || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound)) {
+          document.querySelector<HTMLDetailsElement>(".dj-more")?.setAttribute("open", "");
+          document.querySelector<HTMLElement>("#start-dates-end")?.focus();
+        } else if (taskMissing || taskTooLong) document.querySelector<HTMLElement>("#start-task")?.focus();
         else if (placeMissing || placeNotFound) document.querySelector<HTMLElement>("#start-location")?.focus();
         else if (placeToChoose) locationField.current?.showSuggestions();
         else document.querySelector<HTMLElement>("#start-email")?.focus();
@@ -826,6 +838,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     setEmailError(null);
     setTaskError(null);
     setPlaceError(null);
+    setDatesError(null);
     // A job saved before the sentence was asked here (a retained submission) is sent as it was: the server still
     // accepts a job with no sentence and its page asks for one.
     if (!retained && footageWanted && !footage) return;
@@ -885,6 +898,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // confirmation: the brief is drafted and the site confirms it later.
           ...(read("startTask") && confirmedUnder ? { taskConfirmation: { granted: true, statementVersion: confirmedUnder } } : {}),
           ...(read("startSuccess") ? { successCriteria: { successDefinition: read("startSuccess") } } : {}),
+          // The job's optional dates (owner, 2026-12-08): YYYY-MM-DD each, the end not before the start, checked above.
+          ...(String(data.get("startDate") ?? "") || String(data.get("endDate") ?? "") ? { jobDates: {
+            ...(String(data.get("startDate") ?? "") ? { start: String(data.get("startDate")) } : {}),
+            ...(String(data.get("endDate") ?? "") ? { end: String(data.get("endDate")) } : {}) } } : {}),
           // The kinds of robot the site wants, when it picked any (owner, 2026-12-01); none is any kind, and nothing is sent.
           ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
           // Sharing is the service (2026-11-12): no share box. The job is shared with approved deployment companies
@@ -1356,6 +1373,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                     defaultValue={recovery.current.draft.successDefinition ?? ""}
                     placeholder="For example, the carton reaches the end of the table upright" />
                 </BareField>
+                {/* The job's start and end date, optional (owner, 2026-12-08): companies read them with the job. */}
+                <JobDatesFields idPrefix="start-dates" startName="startDate" endName="endDate"
+                  defaultStart={recovery.current.draft.startDate} defaultEnd={recovery.current.draft.endDate}
+                  error={datesError} onInput={() => { if (datesError) setDatesError(null); }} disabled={!interactive} />
                 {/* The kind of robot, optional (owner, 2026-12-01): "Any kind of robot" unless the site picks one or more. */}
                 <RobotPreferenceTiles id="start-robots" value={robotKinds} onChange={setRobotKinds} disabled={!interactive} />
               </details>

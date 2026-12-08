@@ -158,3 +158,21 @@ it("keeps the kinds of robot picked under Add details, and reads no copy holding
         expect(readSiteCaptureRecovery(key)).toBeNull();
     }
 });
+
+// The job's optional dates (owner, 2026-12-08): the draft keeps a start and an end date, and a copy holding anything that is
+// not a real YYYY-MM-DD date is not read back.
+it("keeps the start and end date typed under Add details, and reads no copy holding anything else", () => {
+    const key = siteCaptureDraftKey(null, "none");
+    const row = make();
+    row.draft.startDate = "2027-01-05"; row.draft.endDate = "2027-02-02";
+    expect(writeSiteCaptureRecovery(key, row)).toBe(true);
+    expect(readSiteCaptureRecovery(key)!.draft).toMatchObject({ startDate: "2027-01-05", endDate: "2027-02-02" });
+    // None typed writes nothing for them.
+    expect(writeSiteCaptureRecovery(key, { ...row, savedAt: now + 1, draft: { ...row.draft, startDate: undefined, endDate: undefined } })).toBe(true);
+    expect(readSiteCaptureRecovery(key)!.draft).not.toHaveProperty("startDate");
+    expect(readSiteCaptureRecovery(key)!.draft).not.toHaveProperty("endDate");
+    for (const bad of [{ startDate: "5 Jan 2027" }, { endDate: "2027-02-30" }, { startDate: 20270105 }]) {
+        localStorage.setItem(key, JSON.stringify({ ...row, draft: { ...row.draft, ...bad } }));
+        expect(readSiteCaptureRecovery(key)).toBeNull();
+    }
+});

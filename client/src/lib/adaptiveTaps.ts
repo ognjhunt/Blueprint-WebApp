@@ -86,7 +86,12 @@ export const catalogTapQuestion = (key: JobFactKey): TapQuestion => ({ slot: key
 const catalog = catalogTapQuestion;
 
 type QuestionsInput = { taskFamily?: string; reading?: Pick<JobReading, "kind" | "object"> | null; brief?: SiteJobBrief | null;
-  answers: TapAnswers };
+  answers: TapAnswers;
+  /** The job has a start date (owner, 2026-12-08; `jobDates.ts`): it answers "when", so that question is not asked. */
+  startDate?: boolean };
+
+/** The business questions the site is asked: all of them, less "when" when the job has a start date (it answers it). */
+const businessKeysAsked = (startDate: boolean | undefined) => BUSINESS_JOB_FACT_KEYS.filter(key => !(startDate && key === "timing"));
 
 /** Whether the site has answered the fact a question asks, in either of its ways ("Not sure" is an answer). */
 export function factKnown(key: JobFactKey, answers: TapAnswers): boolean {
@@ -118,12 +123,14 @@ export function postingTapKeys(input: QuestionsInput): JobFactKey[] {
 }
 
 /**
- * The business questions the taps after posting ask (owner, 2026-12-07): each of the four still unanswered, in their order.
+ * The business questions the taps after posting ask (owner, 2026-12-07 and 2026-12-08): each of the five still unanswered, in
+ * their order (when, approved, the site's part in the decision, people on a job, the site's rough budget); "when" is not
+ * asked once the job has a start date.
  * An answer read from the description is an answer, so a fact it states is never asked. They follow the fact taps and come
  * before the brief's own questions.
  */
-export function postingBusinessTapKeys(answers: TapAnswers): JobFactKey[] {
-  return BUSINESS_JOB_FACT_KEYS.filter(key => answers[key] === undefined);
+export function postingBusinessTapKeys(answers: TapAnswers, startDate?: boolean): JobFactKey[] {
+  return businessKeysAsked(startDate).filter(key => answers[key] === undefined);
 }
 
 /**
@@ -137,7 +144,7 @@ export function jobPageQuestions(input: QuestionsInput): TapQuestion[] {
   const has = (slot: string) => out.some(question => question.slot === slot);
   const covered = (key: JobFactKey) => has(key) || (fitFactOf(key) !== null
     && out.some(question => question.kind === "catalog" && fitFactOf(question.key) === fitFactOf(key)));
-  for (const key of BUSINESS_JOB_FACT_KEYS) if (!has(key)) out.push(catalog(key));
+  for (const key of businessKeysAsked(input.startDate)) if (!has(key)) out.push(catalog(key));
   const asked = input.brief?.questions.slice(0, JOB_BRIEF_QUESTIONS_MAX) ?? [];
   if (!asked.length) {
     for (const key of jobFactKeysFor(input.taskFamily, input.reading ?? input.brief?.reading ?? null))

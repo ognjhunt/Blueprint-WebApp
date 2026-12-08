@@ -53,3 +53,7 @@
   .rp-tile-picture { justify-self: start; }
   .rp-tile-label { font-size: 13.5px; }
 }
+
+/* The job's optional dates (`JobDatesFields.tsx`): the two date fields side by side, stacked on a narrow screen. */
+.jd-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.jd-row > .bare-field { flex: 1 1 160px; }

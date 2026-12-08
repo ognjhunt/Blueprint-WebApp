@@ -41,6 +41,7 @@ import { resolveAccessContext } from "../utils/access-control";
 import { projectWebsiteCaptureWithdrawal, recordWebsiteCaptureWithdrawal } from "../utils/websiteCaptureWithdrawal";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { ROBOT_KINDS } from "../../client/src/lib/companyProfiles";
+import { parseJobDates } from "../../client/src/lib/jobDates";
 
 const router = Router();
 const id = z
@@ -624,6 +625,10 @@ router.post(
       // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), checked as an offer's robot kinds are:
       // a closed list, each kind once; anything else is refused. The intake below checks it again and stores it.
       robotKinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(kinds => new Set(kinds).size === kinds.length).optional(),
+      // The job's optional dates (owner, 2026-12-08; `jobDates.ts`): YYYY-MM-DD each, the end not before the start. The intake
+      // below checks them again and stores them.
+      jobDates: z.object({ start: z.string().optional(), end: z.string().optional() }).strict()
+        .refine(dates => parseJobDates(dates).ok).optional(),
       claudeAuthoringConsent: z.object({ granted: z.literal(true),
         statementVersion: z.literal("2026-09-24.v1") }).optional(),
       solAgentsApiConsent: z.object({ granted: z.literal(true),

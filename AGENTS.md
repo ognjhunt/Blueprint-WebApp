@@ -42,6 +42,9 @@ and on what evidence.
   After a successful post the site's email is kept in this browser
   (`rememberedJobEmail.ts`, key `bp-last-job-email`) and the start form
   prefills it when the field is empty, so a second job asks for no email.
+  Under "Add details" the site may give a start and an end date (ISO
+  YYYY-MM-DD, end not before start; `client/src/lib/jobDates.ts`), editable in
+  Job settings; companies read them as "Dates: 5 Jan 2027 to 2 Feb 2027".
 - **Place.** Jobs are shown to companies only from sites in the United States
   for now; the home page and the start form say so before the site types, and
   a site elsewhere can still save its job. The address is picked from the
@@ -84,7 +87,11 @@ and on what evidence.
   first at most three fit facts offer matching reads that are still unknown
   (weight, rate, hours, size; `postingTapKeys` in `adaptiveTaps.ts`); then ONE
   screen of the business questions still unanswered (when, approved to go
-  ahead, the site's part in the decision, people on a shift;
+  ahead, the site's part in the decision, people on a shift, a rough budget to
+  get started; "when" is not asked once a start date is given and its answer is
+  worked out from that date by plain code; the budget is the site's own figure
+  in fixed bands, shown as "Site's rough budget", and states no Blueprint
+  price;
   `BUSINESS_JOB_FACT_KEYS`), each choice saved at once and one "Next"; then,
   when the brief is ready and never waited for, up to two of its own questions
   (`postingBriefTapQuestions`; a brief that lands later is asked on the job

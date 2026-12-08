@@ -23,7 +23,8 @@ import { logger } from "../logger";
 import { verifyCaptureUploadToken } from "../utils/captureUploadToken";
 import { errorForLog } from "../utils/contentionRetry";
 import { JobFactsRefused, parseCustomJobFactTap, parseJobFactRemoval, parseJobFactTap, removeJobFactAnswer, saveCustomJobFactTap, saveJobFactTap,
-  saveRobotPreference } from "../utils/jobFacts";
+  saveJobDates, saveRobotPreference } from "../utils/jobFacts";
+import { JOB_DATES_INVALID, JOB_DATES_NOT_SAVED, parseJobDates } from "../../client/src/lib/jobDates";
 import { ROBOT_PREFERENCE_NOT_SAVED, parseRobotPreference } from "../../client/src/lib/robotPreference";
 
 const router = Router();
@@ -94,6 +95,31 @@ router.post("/:token/robot-kinds", csrfProtection, async (req, res) => {
     }
     logger.warn({ error, requestId: payload.requestId }, "Could not save the site's robot preference");
     return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: ROBOT_PREFERENCE_NOT_SAVED });
+  }
+});
+
+/**
+ * `POST /api/job-facts/:token/dates`: the job's optional start and end date (owner, 2026-12-08; `jobDates.ts`), from Job
+ * settings. Exactly `{ start, end }`, each YYYY-MM-DD or empty (empty takes a date off), the end not before the start; anything
+ * else is refused and nothing is written. The owner link only.
+ */
+router.post("/:token/dates", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload || payload.scope !== "owner")
+    return res.status(403).json({ ok: false, code: "job_facts_owner_link_required", error: "This link cannot change the job." });
+  const parsed = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? parseJobDates(req.body) : null;
+  if (!parsed?.ok) return res.status(400).json({ ok: false, code: "job_dates_invalid", error: JOB_DATES_INVALID });
+  try {
+    return res.json({ ok: true, dates: await saveJobDates(payload.requestId, parsed.dates) });
+  } catch (error) {
+    if (error instanceof JobFactsRefused) {
+      if (error.code === "consent_withdrawn") return res.status(409).json({ ok: false, code: "capture_processing_not_authorized",
+        error: "Recording consent was withdrawn. Your job can no longer be changed." });
+      if (error.code === "job_missing") return res.status(404).json({ ok: false, code: "job_facts_job_missing", error: JOB_DATES_NOT_SAVED });
+    }
+    logger.warn({ error, requestId: payload.requestId }, "Could not save the site's job dates");
+    return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: JOB_DATES_NOT_SAVED });
   }
 });
 

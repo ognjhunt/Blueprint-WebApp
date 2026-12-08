@@ -259,6 +259,7 @@ import { typedPlaceMetadata, withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 import { ROBOT_PREFERENCE_FIELD, parseRobotPreference } from "../../client/src/lib/robotPreference";
+import { jobDatesFields, parseJobDates } from "../utils/jobDates";
 import { JOB_WINDOW_SWEEP_DUE_FIELD, listingSweepDueFields } from "../utils/dueSweep";
 
 const router = Router();
@@ -1367,6 +1368,16 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const robotPreferenceFields = buyerType === "site_operator" && robotKindsWanted.length
       ? { [ROBOT_PREFERENCE_FIELD]: robotKindsWanted } : {};
 
+    // The job's dates (owner, 2026-12-08; `jobDates.ts`): an optional start and end, YYYY-MM-DD. Only the format and that the
+    // end is not before the start are checked; anything else is refused, the field named, before anything is recorded.
+    // Only a site's job keeps them.
+    const jobDatesWanted = parseJobDates(payload.jobDates);
+    if (!jobDatesWanted.ok) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "job_dates_invalid",
+        field: "jobDates", message: "Check the dates: the end date cannot be before the start date." } satisfies SubmitInboundRequestResponse);
+    }
+    const jobDateFields = buyerType === "site_operator" ? jobDatesFields(jobDatesWanted.dates) : {};
+
     if (payload.proofPathPreference && !proofPathPreference) {
       return res.status(400).json({
         ok: false,
@@ -1662,6 +1673,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
         requestId: payload.requestId,
         createdAt: new Date().toISOString(),
         ...robotPreferenceFields,
+        ...jobDateFields,
         queue_key: routing.queueKey,
         growth_wedge: routing.growthWedge,
         queue_tags: queueTags,
@@ -1856,6 +1868,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
       intake_retry_token_hash: intakeRetryTokenHash(payload.retryToken),
       site_submission_id: payload.requestId,
       ...robotPreferenceFields,
+      ...jobDateFields,
       queue_key: routing.queueKey,
       growth_wedge: routing.growthWedge,
       queue_tags: queueTags,

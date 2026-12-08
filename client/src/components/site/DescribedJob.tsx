@@ -26,7 +26,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   BadgeCheck, Box, Calendar, Camera, CircleCheck, Clock, DoorOpen, Gauge, Layers, MapPin, Move, PenLine,
-  Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
+  Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, Wallet, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { singleFlightSaves } from "@/lib/singleFlightSaves";
@@ -103,7 +103,7 @@ const QUESTION_ICONS: Partial<Record<JobFactKey, LucideIcon>> = {
   weight: Scale, maxLoadedWeightKg: Scale, size: Ruler, perHour: Gauge, peakPerMinute: Gauge, hours: Clock, timing: Calendar,
   palletPattern: Layers, incomingLoads: Layers, pickupHandoff: Move, packPresentation: Package, itemsPerCase: Box,
   machineAccess: DoorOpen, machineCycleSeconds: Timer, inspectionTarget: Search, route: MapPin, routeObstacles: DoorOpen,
-  variation: Shuffle, areaChange: Repeat, funding: BadgeCheck, deciderRole: UserCheck, peopleOnJob: Users,
+  variation: Shuffle, areaChange: Repeat, funding: BadgeCheck, deciderRole: UserCheck, peopleOnJob: Users, budget: Wallet,
 };
 
 /* ------------------------------------------------------------------------------------------------ progress */
@@ -116,10 +116,10 @@ const QUESTION_ICONS: Partial<Record<JobFactKey, LucideIcon>> = {
  * description that it can change ("We read").
  */
 export function questionsLeft(taskFamily: string | undefined, facts: unknown, brief?: SiteJobBrief | null,
-  reading: JobReading | null = null): boolean {
+  reading: JobReading | null = null, startDate = false): boolean {
   const answers = slotAnswersOf(facts);
   return descriptionReadsOf(facts).length > 0
-    || jobPageQuestions({ taskFamily, brief, answers, reading: reading ?? brief?.reading ?? null }).some(question => !answers[question.slot]);
+    || jobPageQuestions({ taskFamily, brief, answers, reading: reading ?? brief?.reading ?? null, startDate }).some(question => !answers[question.slot]);
 }
 
 /** While the brief may land, the questions are read this often, at most this many times (about twenty seconds). */
@@ -141,9 +141,11 @@ const readFactsOf = (facts: JobFactsValue | null): string[] =>
  * While it may land the step reads the job's questions quickly (`GET /api/job-facts/:token/questions`) for what it read
  * from the description: those answers show as "We read" and their questions leave the step.
  */
-export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief = null, briefPending = false, reading = null }: {
+export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief = null, briefPending = false, reading = null, startDate = false }: {
   token: string; taskFamily: string | undefined; facts: unknown; onDone: (answered: JobFactsValue | null) => void;
-  brief?: SiteJobBrief | null; briefPending?: boolean; reading?: JobReading | null }) {
+  brief?: SiteJobBrief | null; briefPending?: boolean; reading?: JobReading | null;
+  /** The job has a start date (owner, 2026-12-08): it answers "when", so that row is not on the business screen. */
+  startDate?: boolean }) {
   const [brief, setBrief] = useState<SiteJobBrief | null>(givenBrief);
   const [polling, setPolling] = useState(briefPending);
   // The stored answers, newest first: a read older than the last answer saved never replaces it.
@@ -156,7 +158,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     const before = slotAnswersOf(facts);
     const keys = fitQuestionKeys({ taskFamily, reading: reading ?? givenBrief?.reading ?? null, brief: givenBrief, answers: before })
       .filter(key => !factKnown(key, before));
-    return { keys, business: postingBusinessTapKeys(before), briefTaps: givenBrief ? postingBriefTapQuestions(givenBrief, before, keys) : [] };
+    return { keys, business: postingBusinessTapKeys(before, startDate), briefTaps: givenBrief ? postingBriefTapQuestions(givenBrief, before, keys) : [] };
   });
   const open = initial.keys;
   // The business questions still unanswered when the step opened, in their order, after the fact taps.
@@ -320,7 +322,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
         <p className="dj-taps-why" id={`dj-biz-why-${rowKey}`}>{rowWhy}</p>
         <div className="dj-chips">
           {JOB_FACT_CHOICES[rowKey].map(choice => <button key={choice.code} type="button"
-            className={`dj-chip${choice.label === NOT_SURE_LABEL ? " dj-chip-quiet" : ""}${answers[rowKey] === choice.code ? " dj-chip-solid" : ""}`}
+            className={`dj-chip${choice.code === "unsure" ? " dj-chip-quiet" : ""}${answers[rowKey] === choice.code ? " dj-chip-solid" : ""}`}
             aria-pressed={answers[rowKey] === choice.code} aria-busy={saving === `${rowKey}|${choice.code}` || undefined}
             onClick={() => void choose(choice.code, rowKey)}>{choice.label}</button>)}
         </div>
@@ -358,7 +360,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
       <button type="submit" className="dj-chip dj-chip-solid" disabled={saving !== null}>Save</button>
     </form>}
     <div className="dj-chips" role="group" aria-labelledby="dj-taps-question" aria-describedby={why ? "dj-taps-why" : undefined}>
-      {choices.map(choice => <button key={choice.code} type="button" className={`dj-chip${choice.label === NOT_SURE_LABEL ? " dj-chip-quiet" : ""}`}
+      {choices.map(choice => <button key={choice.code} type="button" className={`dj-chip${choice.code === "unsure" ? " dj-chip-quiet" : ""}`}
         aria-busy={saving === `${current}|${choice.code}` || undefined} onClick={() => void choose(choice.code)}>{choice.label}</button>)}
     </div>
     {error && <p className="dj-error" role="alert">{error}</p>}

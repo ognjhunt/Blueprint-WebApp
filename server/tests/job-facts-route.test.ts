@@ -325,3 +325,56 @@ describe("POST /api/job-facts/:token/robot-kinds", () => {
     expect(job().robot_kinds_wanted).toBeUndefined();
   });
 });
+
+// The job's dates, from Job settings (owner, 2026-12-08; `client/src/lib/jobDates.ts`).
+describe("POST /api/job-facts/:token/dates", () => {
+  async function save(body: unknown, token = owner(), csrf = true) {
+    const response = await fetch(`${baseUrl}/api/job-facts/${token}/dates`, { method: "POST", body: JSON.stringify(body),
+      headers: { "content-type": "application/json", ...(csrf ? { cookie: "csrf_token=jf", "x-csrf-token": "jf" } : {}) } });
+    return { status: response.status, body: await response.json() };
+  }
+
+  it("stores a start and an end date as ISO dates, leaving the job's other fields alone", async () => {
+    const saved = await save({ start: "2027-01-05", end: "2027-02-02" });
+    expect(saved).toEqual({ status: 200, body: { ok: true, dates: { start: "2027-01-05", end: "2027-02-02" } } });
+    expect(job().job_start_date).toBe("2027-01-05");
+    expect(job().job_end_date).toBe("2027-02-02");
+    expect(job().site).toEqual({ name: "Keep Me Site" });
+  });
+
+  it("takes a date off with an empty value, and both off with none", async () => {
+    await save({ start: "2027-01-05", end: "2027-02-02" });
+    expect(await save({ start: "2027-01-05", end: "" })).toEqual({ status: 200, body: { ok: true, dates: { start: "2027-01-05", end: null } } });
+    expect(job().job_start_date).toBe("2027-01-05");
+    expect("job_end_date" in job()).toBe(false);
+    expect(await save({})).toEqual({ status: 200, body: { ok: true, dates: { start: null, end: null } } });
+    expect("job_start_date" in job()).toBe(false);
+  });
+
+  it.each([
+    ["a date that is not ISO", { start: "5 Jan 2027" }],
+    ["a date that does not exist", { start: "2027-02-30" }],
+    ["an end before the start", { start: "2027-02-02", end: "2027-01-05" }],
+    ["an extra field", { start: "2027-01-05", budget: "10k" }],
+    ["a number", { start: 20270105 }],
+    ["an array body", [["2027-01-05"]]],
+  ])("refuses %s and writes nothing", async (_case, body) => {
+    await save({ start: "2027-03-01", end: "2027-04-01" });
+    const refused = await save(body);
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ ok: false, code: "job_dates_invalid" });
+    expect(job().job_start_date).toBe("2027-03-01");
+    expect(job().job_end_date).toBe("2027-04-01");
+  });
+
+  it("takes only the owner link and a CSRF token, and refuses a withdrawn job", async () => {
+    expect((await save({ start: "2027-01-05" }, film())).status).toBe(403);
+    expect((await save({ start: "2027-01-05" }, owner(), false)).status).toBe(403);
+    expect((await save({ start: "2027-01-05" }, owner("req-missing"))).status).toBe(404);
+    expect(job().job_start_date).toBeUndefined();
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...job(),
+      request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: "2026-11-12T09:00:00.000Z" } } });
+    expect((await save({ start: "2027-01-05" })).status).toBe(409);
+    expect(job().job_start_date).toBeUndefined();
+  });
+});
