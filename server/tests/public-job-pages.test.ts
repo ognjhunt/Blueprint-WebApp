@@ -152,6 +152,8 @@ describe("a page exists only once the words read shown", () => {
     await screened();
     const response = await get(`/jobs/${slug()}`);
     expect(response.status).toBe(200);
+    // Every cache asks again before reusing it, so a withdrawal is seen at the next request.
+    expect(response.headers.get("cache-control")).toBe("public, no-cache");
     const html = await response.text();
     expect(html).toContain("<h1>");
     expect(html).toContain("Stack sealed cartons from [removed] off the packing line onto the pallet.");

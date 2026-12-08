@@ -19,7 +19,9 @@ import { gonePage, injectPublicPage, jobPage, jobPageJson, jobsJson, jobsListPag
 import { buildSitemapXml } from "../utils/public-artifacts";
 import { shellFor } from "../utils/publicShell";
 
-const PAGE_CACHE = "public, max-age=300";
+// Every cache asks again before reusing a page (Codex review, PR 1515): a withdrawn job answers 410 at the next request,
+// not after a shared cache's copy runs out. The server's own index keeps the reads cheap.
+const PAGE_CACHE = "public, no-cache";
 const REFUSAL_CACHE = "public, max-age=60";
 
 const one = (value: unknown): string | null => typeof value === "string" && value.length <= 80 ? value : null;
