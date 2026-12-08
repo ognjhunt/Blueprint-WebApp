@@ -40,6 +40,33 @@ them is a trigger.
 - Tesla lets privately owned cars earn in its ride network. That would be a
   live test of the model where the owner earns and the network does the work.
 
+## Blueprint in three stages
+
+If robotics is solved within 24 months, Blueprint goes from a job board to a
+LinkedIn for robot deployment companies to an Uber for common robot jobs. The
+idea behind all three is the owner's: once robotics is solved, anyone can buy
+robot arms, and later humanoids, and earn from them like a Cybercab owner, as
+long as the hardware goes to the right job. If that holds, thousands of small
+deployment companies and individuals appear, and what is scarce is the right
+job and the trust to get it.
+
+| When (if solved in 24 months) | Blueprint is like | What it does | Hypothesis behind it |
+| --- | --- | --- | --- |
+| Now to 2027 | A job board for robot work | A site posts a job and gets a job packet. Deployment companies decide from the packet whether to visit. That's today's product. | Robots still need a site visit and weeks of setup, and few companies deploy them. What is scarce is a job worth the trip, described well enough to judge from a desk. |
+| 2027–2028 | LinkedIn | Company profiles show what each company actually delivered: robots on site, doing the job, still working at 90 days. Sites pick on results, not claims. | Cheaper robots and quicker setup let many small teams and individuals buy robots and offer them for work. A site then faces hundreds of unknown companies and asks who will actually deliver; a record of results answers that, and claims don't. |
+| 2029 onward | Uber | For common jobs, a site books a robot and it shows up. The introduction is the first week of work. | Once a robot can do a common job at any site without mapping or tuning, robots become interchangeable for that job, like cars for a ride. Owners earn only while their robots work, so idle hours become their problem, and whoever keeps robots busy makes the Cybercab-style income possible. |
+
+Even in the Uber stage the income isn't passive: owners still handle repairs,
+insurance and moving robots between sites. Blueprint stays out of fleet
+management, which deployment companies and robot makers already do, though
+their fleet data could fill in the track record automatically. Becoming Uber
+also means setting prices and taking payment, which is the owner's
+business-model decision, not a software one.
+
+The job board covers v1 and v2 below, LinkedIn v3, and Uber v4 and v5; v6 to
+v8 refine the Uber stage. The versions give the same path in finer steps, with
+the optimists' and skeptics' years and the forecasts behind them.
+
 ## Blueprint version by version
 
 Blueprint could pass through eight versions as AI robots mature, each starting
