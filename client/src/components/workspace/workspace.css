@@ -52,10 +52,14 @@
 }
 .ws-brand img {
   display: block;
-  height: 15.5px;
+  height: 17px;
   width: auto;
   aspect-ratio: 425.4 / 50.09;
   flex-shrink: 0;
+}
+/* The sidebar's content is 176px wide: 30px mark, 13px gap, and the lettering. */
+.ws-sidebar .ws-brand img {
+  height: 15.5px;
 }
 .ws-brand span {
   display: block;
@@ -848,11 +852,11 @@
   .ws-brand {
     gap: 10px;
   }
-  .ws-brand span {
+  .ws-sidebar .ws-brand span {
     width: 24px;
     height: 24px;
   }
-  .ws-brand img {
+  .ws-sidebar .ws-brand img {
     height: 13.5px;
   }
   .ws-task-row img {

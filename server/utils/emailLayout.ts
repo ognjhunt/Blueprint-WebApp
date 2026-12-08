@@ -224,8 +224,8 @@ export function renderBrandedEmailHtml(params: {
                   <tr>
                     <td class="email-brand" style="padding:32px 32px 0;">
                       <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-                        <td width="35" valign="middle"><img src="${LOGO_URL}" alt="" width="35" height="35" style="display:block;width:35px;height:35px;border:0;border-radius:2px;" /></td>
-                        <td class="email-wordmark" valign="middle" style="font-family:${FONT};font-size:27px;line-height:35px;font-weight:500;letter-spacing:-1px;color:${INK};"><img src="${WORDMARK_URL}" alt="${escapeHtml(COMPANY.shortName)}" width="184" height="35" style="display:block;width:184px;height:35px;border:0;" /></td>
+                        <td width="35" valign="middle"><img src="${LOGO_URL}" alt="" width="35" height="35" style="display:block;width:35px;height:35px;border:0;border-radius:2px 0 0 2px;" /></td>
+                        <td class="email-wordmark" valign="middle" style="font-family:${FONT};font-size:27px;line-height:35px;font-weight:500;letter-spacing:-1px;color:${INK};"><img src="${WORDMARK_URL}" alt="${escapeHtml(COMPANY.shortName)}" width="184" height="35" style="display:block;width:184px;height:35px;border:0;border-radius:0 2px 2px 0;" /></td>
                       </tr></table>
                     </td>
                   </tr>
