@@ -127,8 +127,8 @@ router.post("/:token/dates", csrfProtection, async (req, res) => {
 /**
  * `POST /api/job-facts/:token/visit-rules`: the site's rules for visitors (owner, 2026-12-08; `siteVisit.ts`). Exactly
  * `{ choices, arrive }`: any of the closed list of rules, and one arrival line of at most 200 characters; anything else is
- * refused and nothing is written. The owner link only. Companies read it only once they met the site, and only with a
- * confirmed visit.
+ * refused and nothing is written. The owner link only. Companies read it only once they met the site, whether or not a
+ * visit is planned.
  */
 router.post("/:token/visit-rules", csrfProtection, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");

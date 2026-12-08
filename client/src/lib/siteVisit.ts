@@ -251,7 +251,7 @@ export interface SiteVisitView {
 export const emptySiteVisit = (zone: VisitZone | null): SiteVisitView => ({ state: "none", zone, rev: 0 });
 
 /** The company's page, once it met the site: the visit, and what its form prefills from. */
-export interface CompanySiteVisitData { visit: SiteVisitView }
+export interface CompanySiteVisitData { visit: SiteVisitView; /** The site's rules for visitors, whenever it set them (null for none). */ rules?: SiteVisitRules | null }
 
 /* ----------------------------------------------------------------------------------------- sanitizers */
 

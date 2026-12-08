@@ -1,7 +1,7 @@
 import type { User } from "firebase/auth";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
-import { SEND_FINAL_TERMS_NUDGE, SITE_VISIT_FAILED, type CompanySiteVisitData } from "@/lib/siteVisit";
+import { SEND_FINAL_TERMS_NUDGE, SITE_VISIT_FAILED, visitRuleLines, type CompanySiteVisitData } from "@/lib/siteVisit";
 import { VisitPanel, visitRefusal, type VisitPress } from "@/components/site/SiteVisit";
 
 /**
@@ -18,6 +18,10 @@ export function SiteVisitCompanySection({ user, jobId, check, data, onChanged }:
   };
   return <>
     {data.visit.happened && <p className="site-visit-nudge pilot-status pilot-status-confirmed" role="status"><a className="ms-text-link" href="#final-terms">{SEND_FINAL_TERMS_NUDGE}</a></p>}
+    {data.visit.state !== "confirmed" && visitRuleLines(data.rules).length > 0 && <section className="site-visit-rules-shown" aria-label="Site's rules for visitors">
+      <h3>Site's rules for visitors</h3>
+      <ul className="site-visit-lines">{visitRuleLines(data.rules).map(line => <li key={line}>{line}</li>)}</ul>
+    </section>}
     <VisitPanel reader="company" view={data.visit} company="the site" press={press} check={check} onChanged={onChanged} />
   </>;
 }

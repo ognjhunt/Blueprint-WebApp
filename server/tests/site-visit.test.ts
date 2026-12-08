@@ -283,16 +283,17 @@ describe("emails: suppression, preview, no amount", () => {
 });
 
 describe("the site's rules for visitors", () => {
-  it("are saved by the site, empty removes them, and show to the company only with a confirmed visit", async () => {
+  it("are saved by the site, empty removes them, and show to a company that met the site, visit or none", async () => {
     seed();
     expect(sv.visitRulesOf(state.docs.get(JOB_KEY) as any)).toEqual({ choices: ["safety_shoes", "photo_id"], arrive: "Dock 4, ask for the shift lead" });
     expect(await sv.saveVisitRules(REQ, { choices: ["hi_vis", "nda_first"], arrive: "Gate B" })).toEqual({ choices: ["hi_vis", "nda_first"], arrive: "Gate B" });
     expect((state.docs.get(JOB_KEY) as any).site_visit_rules).toEqual({ choices: ["hi_vis", "nda_first"], arrive: "Gate B" });
     const before = await sv.companySiteVisitFor(REQ, CO, NOW.getTime());
     expect(before.siteVisit?.visit.state).toBe("none");
-    expect(JSON.stringify(before)).not.toMatch(/Gate B|hi_vis/);
+    expect(before.siteVisit?.rules).toEqual({ choices: ["hi_vis", "nda_first"], arrive: "Gate B" });
+    expect(before.siteVisit?.visit.rules).toBeUndefined();
     await propose();
-    expect(JSON.stringify(await sv.companySiteVisitFor(REQ, CO, NOW.getTime()))).not.toMatch(/Gate B|hi_vis/);
+    expect((await sv.companySiteVisitFor(REQ, CO, NOW.getTime())).siteVisit?.rules).toEqual({ choices: ["hi_vis", "nda_first"], arrive: "Gate B" });
     await pick();
     expect((await sv.companySiteVisitFor(REQ, CO, NOW.getTime())).siteVisit!.visit.rules).toEqual({ choices: ["hi_vis", "nda_first"], arrive: "Gate B" });
     await sv.saveVisitRules(REQ, { choices: [], arrive: "" });
@@ -303,6 +304,7 @@ describe("the site's rules for visitors", () => {
     seed();
     state.docs.delete(INTRO_KEY);
     expect(await sv.companySiteVisitFor(REQ, CO, NOW.getTime())).toEqual({});
+    expect(JSON.stringify(await sv.companySiteVisitFor(REQ, CO, NOW.getTime()))).not.toMatch(/Dock 4|safety_shoes/);
     seed();
     state.docs.set(JOB_KEY, { ...(state.docs.get(JOB_KEY) as object), capture_withdrawal: { at: "x" } });
     await expect(sv.saveVisitRules(REQ, { choices: ["hi_vis"], arrive: "" })).rejects.toThrow("consent_withdrawn");

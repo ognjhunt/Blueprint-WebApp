@@ -15,8 +15,8 @@
  * answer in the existing outcome state "Site visit booked or done" (no new state). The reminder the day before and the
  * question the day after run from `siteVisitWaits/{job}__{company}` by the ops monitor's sweep (`sweepSiteVisitWaits`, as the
  * application reminders do); the outbox checks again at dispatch (`siteVisitEmailIsCurrent`). The site's rules for visitors
- * are one field on the job (`site_visit_rules`), read only here, shown to a company only once it met the site and only
- * with a confirmed visit. No email states an amount; none says "pilot".
+ * are one field on the job (`site_visit_rules`), read only here, shown to a company only once it met the site (whether or not a visit
+ * is planned, since visits can be arranged off Blueprint). No email states an amount; none says "pilot".
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import admin from "../../client/src/lib/firebaseAdmin";
@@ -497,7 +497,9 @@ export async function companySiteVisitFor(requestId: string, companyId: string, 
   const jobRef = store.collection("inboundRequests").doc(requestId);
   const [intro, job] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()), jobRef.get().then(s => s.data())]);
   if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
-  return { siteVisit: { visit: siteVisitViewOf(storedVisitOf(intro), "company", { zone: await jobVisitZone(job), rules: visitRulesOf(job), nowMs }) } };
+  // The rules come beside the visit for any company that met the site, visit or none: visits can be arranged off Blueprint.
+  const rules = visitRulesOf(job);
+  return { siteVisit: { visit: siteVisitViewOf(storedVisitOf(intro), "company", { zone: await jobVisitZone(job), rules, nowMs }), rules } };
 }
 
 /* -------------------------------------------------------------------------------------- the timed emails */

@@ -29,7 +29,8 @@ friction to 'accept/confirm' the visit time/place back on Blueprint?".
 - **Only between sides that met** on the job (a meeting on record, not
   cancelled, the job not withdrawn).
 - **Rules for visitors**: one card per job, edited by the site any time; shown
-  only to a company it met on the job, with a confirmed visit; never public,
+  only to a company it met on the job, whether or not a visit is planned (visits
+  can be arranged off Blueprint); never public,
   never in `/jobs.json`, never to the Pipeline. The site's address is only in
   the calendar invite.
 - **Invite, reminder, question.** A calendar invite (`.ics`, request, stable

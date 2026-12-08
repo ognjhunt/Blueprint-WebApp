@@ -125,3 +125,25 @@ describe("the rules for visitors", () => {
     expect(JSON.parse(String(init.body))).toEqual({ choices: ["photo_id"], arrive: "Dock 4" });
   });
 });
+
+describe("the company's page and the site's rules", () => {
+  it("shows the rules to a company that met the site while no visit is confirmed, and once only when it is", async () => {
+    const { SiteVisitCompanySection } = await import("@/components/site/SiteVisitCompany");
+    const rules = { choices: ["photo_id" as const], arrive: "Dock 4" };
+    const none: SiteVisitView = { state: "none", zone: "America/Chicago", rev: 0 };
+    const user = {} as never;
+    const { unmount } = render(<SiteVisitCompanySection user={user} jobId="j" check="" data={{ visit: none, rules }} onChanged={() => undefined} />);
+    expect(screen.getByText("Site's rules for visitors", { selector: "h3" })).toBeTruthy();
+    expect(screen.getByText("Where to arrive: Dock 4")).toBeTruthy();
+    unmount();
+    render(<SiteVisitCompanySection user={user} jobId="j" check="" onChanged={() => undefined}
+      data={{ visit: { ...proposed, state: "confirmed", start: proposed.options![0], rules }, rules }} />);
+    expect(screen.getAllByText("Where to arrive: Dock 4")).toHaveLength(1);
+    expect(screen.queryByText("Site's rules for visitors", { selector: "h3" })).toBeNull();
+  });
+  it("shows no block when the site set no rules", async () => {
+    const { SiteVisitCompanySection } = await import("@/components/site/SiteVisitCompany");
+    render(<SiteVisitCompanySection user={{} as never} jobId="j" check="" data={{ visit: { state: "none", zone: null, rev: 0 }, rules: null }} onChanged={() => undefined} />);
+    expect(screen.queryByText("Site's rules for visitors", { selector: "h3" })).toBeNull();
+  });
+});

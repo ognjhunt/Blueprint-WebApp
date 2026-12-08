@@ -437,7 +437,7 @@ async function companyJobPageForRequest(req: Request, res: Response): Promise<{ 
   // Final terms and the site's count of agreed deployments, once this company has met the site on the job.
   if (!viewer.staff) Object.assign(page, await import("../utils/finalTerms").then(({ companyFinalTermsFor }) =>
     companyFinalTermsFor(page.id, viewer.companyId)).catch(() => ({})));
-  // The site visit, on the same condition (`siteVisit.ts`): the site's rules show only with a confirmed visit.
+  // The site visit, on the same condition (`siteVisit.ts`): the site's rules show once it met the site, visit or none.
   if (!viewer.staff) Object.assign(page, await import("../utils/siteVisit").then(({ companySiteVisitFor }) =>
     companySiteVisitFor(page.id, viewer.companyId)).catch(() => ({})));
   return { page, viewer, access };
