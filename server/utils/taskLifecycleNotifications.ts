@@ -110,7 +110,7 @@ const describedPosted = ({ outsideApprovedRegion, videoIn: hasVideo, described }
  * press of the site's until it is reworded (stress test 2026-11-29, lane B: its email said "posted" or "one step left"):
  * the email says so, in the job page's own words (`REWORD_LINE`, `client/src/components/site/DescribedJob.tsx`).
  */
-export const DESCRIBED_REWORD_LINE = "Take out phone numbers, emails, links, street addresses, map coordinates, door or gate codes, passwords and card or bank numbers. Then companies can see it.";
+export const DESCRIBED_REWORD_LINE = "Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.";
 const DESCRIBED_HELD = (proven: boolean) => `Your job is saved, not posted yet. ${proven ? "Reword it on your job page."
   : "Open it from this link and reword it."} ${DESCRIBED_REWORD_LINE}`;
 /** What a described job's link email says of it: its poster proven (signed in), and its sentence held. */

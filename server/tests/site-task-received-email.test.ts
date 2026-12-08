@@ -198,7 +198,7 @@ describe("the first event email", () => {
       const row = sharedFakeFirestoreState.docs.get("captureOutbox/held-described:task_received") as Record<string, string>;
       expect(row.body).not.toContain("put it in front of approved deployment companies");
       expect(row.body).not.toContain("Your job is posted.");
-      expect(row.body).toContain("Take out phone numbers, emails, links, street addresses, map coordinates, door or gate codes, passwords and card or bank numbers. Then companies can see it.");
+      expect(row.body).toContain("Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.");
       // The held job is saved, not posted (this branch's held-job email, lane B): never "posted" or "one step left".
       expect(row.body).toContain("/capture-upload/");
     } finally {

@@ -185,60 +185,6 @@ const NOT_A_STREET_NAME = new Set(["the", "a", "an", "to", "from", "on", "in", "
  * so "1200 x 800" and a model "X400" are not one); a length after it ("extension 12 m") is not one. */
 const EXTENSION = /(?<![\p{L}])(?:ext|extn|extension)\.?\s*(?:no\.?\s*)?#?\s*\d{2,6}(?![\p{N}])(?!\s*(?:mm|cm|m|km|ft|in|inch|inches|feet|metres|meters|kg|lbs?|%)(?![\p{L}]))|(?<![\p{L}\p{N}.])(?<!\d\s{0,2})x\d{3,6}(?![\p{L}\p{N}])/giu;
 
-/** A label for a code that opens something, or a password: "door code 4512", "gate code:", "alarm code is 9921", "wifi
- * password Pelican-88", "password: x", "passcode". "code" alone is left out (barcode, QR code, SKU code, error code). A code
- * label needs a value after it (a ":" or "is", or a token with a digit); a password label needs any word after it. */
-const CODE_LABEL = /(?<![\p{L}\p{N}])(?:door|gate|alarm|entry|access|lock|garage|keypad|security|building|safe|gate\s*pad)\s*(?:code|pin|passcode|combination)(?![\p{L}])\s*(?:(?:[:=]|\bis\b|\bare\b|-)\s*)?#?\s*([\p{L}\p{N}*#-]*)/giu;
-const PASSWORD_LABEL = /(?<![\p{L}\p{N}])pass(?:word|code|phrase)s?(?![\p{L}])\s*(?:(?:[:=]|\bis\b|\bare\b|-)\s*)?([\p{L}\p{N}*#!@$%^&_-]+)/giu;
-const NOT_A_SECRET_WORD = new Set(["the", "a", "an", "to", "and", "or", "so", "at", "in", "on", "for", "will", "must", "can", "may", "is", "are", "was", "has", "have", "of", "that", "which", "who", "when", "if", "it", "we", "you", "they", "changes", "change", "needed", "required", "reader", "panel", "keypad", "system"]);
-
-/** Digits that pass the Luhn check, 13 to 19 of them with single spaces or dashes between: a payment card number. */
-function containsCardNumber(text: string): boolean {
-  for (const match of text.matchAll(/(?<![\p{N}])\d(?:[ -]?\d){12,18}(?![\p{N}])/gu)) {
-    const digits = match[0].replace(/\D/g, "");
-    if (digits.length < 13 || digits.length > 19) continue;
-    let sum = 0;
-    for (let k = 0; k < digits.length; k += 1) {
-      let digit = Number(digits[digits.length - 1 - k]);
-      if (k % 2 === 1) { digit *= 2; if (digit > 9) digit -= 9; }
-      sum += digit;
-    }
-    if (sum % 10 === 0) return true;
-  }
-  return false;
-}
-
-/** An IBAN: two letters, two check digits and up to 30 more, whose mod-97 check passes. */
-function containsIban(text: string): boolean {
-  for (const match of text.matchAll(/(?<![\p{L}\p{N}])[A-Za-z]{2}\d{2}(?:[ -]?[A-Za-z0-9]){11,30}(?![\p{L}\p{N}])/gu)) {
-    const compact = match[0].replace(/[ -]/g, "").toUpperCase();
-    if (compact.length < 15 || compact.length > 34) continue;
-    const rearranged = compact.slice(4) + compact.slice(0, 4);
-    let remainder = 0;
-    for (const ch of rearranged) remainder = Number(String(remainder) + (/\d/.test(ch) ? ch : String(ch.charCodeAt(0) - 55))) % 97;
-    if (remainder === 1) return true;
-  }
-  return false;
-}
-
-/** A labelled secret: an access code, a password or a passcode with its value after it. */
-function containsLabelledSecret(text: string): boolean {
-  for (const match of text.matchAll(CODE_LABEL)) {
-    const between = match[0].slice(match[0].search(/(?:code|pin|passcode|combination)/i));
-    const value = match[1] ?? "";
-    if (/[:=]\s*$/.test(between.trimEnd() + " ") && !value) return true;
-    if (/\d/.test(value)) return true;
-    if (value && /(?:[:=]|\bis\b|\bare\b)/i.test(between) && !NOT_A_SECRET_WORD.has(value.toLowerCase())) return true;
-  }
-  for (const match of text.matchAll(PASSWORD_LABEL)) {
-    const value = match[1];
-    if (NOT_A_SECRET_WORD.has(value.toLowerCase())) continue;
-    // "password: x" or "password is x" holds on any word; "wifi password Pelican88" only on a word with a digit or a symbol.
-    if (/(?:[:=]|\bis\b|\bare\b)\s*$/i.test(match[0].slice(0, match[0].length - value.length)) || /[\d*#!@$%^&_-]/.test(value)) return true;
-  }
-  return false;
-}
-
 /** Whether the sentence holds one of the hold-only forms above (owner decision 3). */
 function holdOnlyDetail(sentence: string): boolean {
   const text = foldDigits(sentence.replace(/[º˚]/g, "°").normalize("NFKC")).replace(/[\u2212\u2012\u2013]/g, "-");
@@ -249,8 +195,7 @@ function holdOnlyDetail(sentence: string): boolean {
     if (!match[1].trim().toLowerCase().split(/\s+/).some(word => NOT_A_STREET_NAME.has(word))) return true;
   // The bare "x" form is read in lower case only ("X400" is a model); the worded forms in any case.
   for (const match of text.matchAll(EXTENSION)) if (!/^X/.test(match[0])) return true;
-  // A payment card, an IBAN or a labelled secret (door code, wifi password) holds it too (stress test, 2026-12-08).
-  return containsCardNumber(text) || containsIban(text) || containsLabelledSecret(text);
+  return false;
 }
 
 /**
