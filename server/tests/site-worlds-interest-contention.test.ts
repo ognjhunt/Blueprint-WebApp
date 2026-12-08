@@ -49,7 +49,7 @@ describe("POST /api/site-worlds/tasks/:taskId/interest under contention", () => 
     seams.record.mockRejectedValue(aborted());
     const response = await apply();
     expect(response.status).toBe(503);
-    expect((await response.json()).error).toBe("Your answer could not be saved just now. Try again.");
+    expect((await response.json()).error).toBe("Your response could not be saved just now. Try again.");
     expect(seams.record).toHaveBeenCalledTimes(3);
     expect(seams.warn).toHaveBeenCalled();
     expect(JSON.stringify(seams.warn.mock.calls)).not.toContain("Too much contention");
