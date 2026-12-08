@@ -385,6 +385,17 @@ describe("the reminder the day before and the question the day after", () => {
     expect(mail("site_visit_followup").map(row => row.to)).toEqual([CO_EMAIL]);
   });
 
+  it("does not stall behind waits whose reminder already went: a pass reaches the visit still owed one", async () => {
+    await confirmed();
+    const rev = (state.docs.get(WAIT_KEY) as any).rev;
+    // Twenty-one earlier waits, each reminded and not yet at its question: more than one pass takes.
+    for (let i = 0; i < 21; i += 1) state.docs.set(`siteVisitWaits/a-${String(i).padStart(2, "0")}`, {
+      state: "open", jobId: REQ, companyId: CO, rev, remindAtIso: new Date(REMIND - DAY).toISOString(),
+      remindedAtIso: new Date(REMIND - DAY).toISOString(), followUpAtIso: new Date(FOLLOW).toISOString() });
+    expect(await sv.sweepSiteVisitWaits(REMIND + 1000)).toBe(2);
+    expect(mail("site_visit_reminder")).toHaveLength(2);
+  });
+
   it("sends nothing for a withdrawn job, a suppressed address or a preview", async () => {
     await confirmed();
     state.docs.set(`email_suppressions/${CO_EMAIL}`, { global_suppressed: true });

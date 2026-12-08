@@ -526,7 +526,9 @@ export async function sweepSiteVisitWaits(nowMs = Date.now()): Promise<number> {
     const { docs } = await query.get();
     for (const doc of docs) {
       const wait = doc.data();
-      const times = [wait.remindAtIso, wait.followUpAtIso].filter((value): value is string => typeof value === "string" && Date.parse(value) <= nowMs);
+      // A reminder or question already sent is not due again, so a full pass never stalls on waits with nothing left to send.
+      const times = [wait.remindedAtIso === undefined ? wait.remindAtIso : undefined, wait.followedAtIso === undefined ? wait.followUpAtIso : undefined]
+        .filter((value): value is string => typeof value === "string" && Date.parse(value) <= nowMs);
       if (times.length) due.push({ id: doc.id, at: times.sort()[0] });
     }
     if (docs.length < WAIT_PAGE) break;
