@@ -32,14 +32,16 @@ export function PublicButton({ href, children, quiet = false, describedBy }: { h
 }
 
 /** Numbered steps (01, 02, 03), each with its title, a short fact and one line. */
-export function PublicSteps({ steps, label, titleAs: Title = "h3" }: { steps: readonly HowStep[]; label: string; titleAs?: "h3" | "h4" }) {
-  return <ol className="pp-steps" aria-label={label}>
+export function PublicSteps({ steps, label, titleAs: Title = "h3", stacked }: {
+  steps: readonly (Omit<HowStep, "fact" | "line"> & Partial<Pick<HowStep, "fact" | "line">>)[]; label: string; titleAs?: "h3" | "h4"; stacked?: boolean;
+}) {
+  return <ol className={stacked ? "pp-steps pp-steps-stacked" : "pp-steps"} aria-label={label}>
     {steps.map((step, index) => <li key={step.key} className="pp-step">
       <span className="pp-step-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
       <div className="pp-step-body">
         <Title className="pp-step-title">{step.title}</Title>
-        <p className="pp-step-fact">{step.fact}</p>
-        <p className="pp-step-line">{step.line}</p>
+        {step.fact && <p className="pp-step-fact">{step.fact}</p>}
+        {step.line && <p className="pp-step-line">{step.line}</p>}
       </div>
     </li>)}
   </ol>;
