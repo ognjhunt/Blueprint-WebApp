@@ -5,7 +5,7 @@
  * as a US address ending with a state or a ZIP code (owner, 2026-12-02).
  */
 import { SITE_START_CONSENT_DESCRIBED_V10 } from "@/lib/siteStartConsent";
-import { act, fireEvent, render as renderView, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, cleanup, render as renderView, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
@@ -13,7 +13,7 @@ import { resetClientEnvCacheForTests } from "@/lib/client-env";
 import { DESCRIBE_EXAMPLE, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, jobDetailFields } from "@/lib/jobDetails";
-import { jobDetailHints } from "@/lib/jobDetailKinds";
+import { EXAMPLE_KIND, jobDetailHints, jobKindLabel } from "@/lib/jobDetailKinds";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
@@ -1662,6 +1662,71 @@ describe("a link that carries the job", () => {
     expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
   });
 
+  // The first example taken is saved as this browser's draft, like typed words; it must not block the next example link.
+  describe("an example link over a saved draft", () => {
+    const pack = JOB_EXAMPLES.find(example => example.key === "pack")!;
+    const portion = JOB_EXAMPLES.find(example => example.key === "portion")!;
+    const portionLink = () => openLink(`?${new URLSearchParams({ job: portion.starter, example: portion.key })}`);
+    const savedDraft = () => JSON.parse(window.localStorage.getItem(siteCaptureDraftKey(null, "default"))!).draft;
+
+    it("replaces a draft that holds an example's untouched starter, keeping place and email", async () => {
+      seedDraft(null, { task: pack.starter, location: "Austin, TX", email: "keep@example.test", example: "pack", kind: "pick_place" });
+      portionLink();
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(portion.starter));
+      expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
+      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
+      expect(screen.queryByRole("button", { name: "Use this example" })).toBeNull();
+      await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", kind: EXAMPLE_KIND.portion, location: "Austin, TX", email: "keep@example.test" }));
+      expect(document.querySelector("#start-details-kind")).toHaveTextContent(jobKindLabel(EXAMPLE_KIND.portion));
+    });
+
+    it("fills an empty draft", async () => {
+      portionLink();
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(portion.starter));
+      await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", kind: EXAMPLE_KIND.portion }));
+    });
+
+    it("keeps the person's own words, offers the example above the box, and takes it on a press", async () => {
+      seedDraft(null, { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test", example: "pack", kind: "pick_place" });
+      portionLink();
+      await renderReady(<SiteCaptureStart />);
+      await screen.findByText(`You have a job you started. Use the example "${portion.title}" instead?`);
+      expect(document.querySelector("#start-task")).toHaveValue("Load boxes onto our own cart");
+      fireEvent.click(screen.getByRole("button", { name: "Use this example" }));
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(portion.starter));
+      expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
+      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
+      expect(screen.queryByRole("button", { name: "Use this example" })).toBeNull();
+      await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", kind: EXAMPLE_KIND.portion, location: "Austin, TX", email: "keep@example.test" }));
+    });
+
+    it("keeps a starter that has details typed under it", async () => {
+      seedDraft(null, { task: pack.starter, example: "pack", kind: "pick_place", details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" } });
+      portionLink();
+      await renderReady(<SiteCaptureStart />);
+      await screen.findByRole("button", { name: "Use this example" });
+      expect(document.querySelector("#start-task")).toHaveValue(pack.starter);
+    });
+
+    it("treats a link with words and no example key the same way", async () => {
+      seedDraft(null, { task: pack.starter, location: "Austin, TX", example: "pack", kind: "pick_place" });
+      openLink("?job=Wrap+pallets+in+film");
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Wrap pallets in film"));
+      expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
+      cleanup();
+      seedDraft(null, { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test" });
+      await renderReady(<SiteCaptureStart />);
+      await screen.findByText("You have a job you started. Use the words from your link instead?");
+      expect(document.querySelector("#start-task")).toHaveValue("Load boxes onto our own cart");
+      fireEvent.click(screen.getByRole("button", { name: "Use these words" }));
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Wrap pallets in film"));
+      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
+    });
+  });
+
   it("opens an empty box, with no line, when the link carries no words", async () => {
     openLink("?job=%20%20");
     await renderReady(<SiteCaptureStart />);
@@ -2565,6 +2630,23 @@ describe("example jobs on the posting form", () => {
     describeTask("");
     await waitFor(() => expect(screen.queryByRole("group", { name: JOB_DETAILS_TITLE })).toBeNull());
     expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument();
+  });
+
+  it("switches cleanly from one chip's example to another's: the second one's words, kind and hints", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const chip = (name: string) => within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getByRole("button", { name }) ;
+    fireEvent.click(chip("Pack orders"));
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[0].starter));
+    describeTask("");
+    await waitFor(() => expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument());
+    fireEvent.click(chip("Portion food into trays"));
+    const portion = JOB_EXAMPLES.find(example => example.key === "portion")!;
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(portion.starter));
+    expect(document.querySelector("#start-details-kind")).toHaveTextContent(jobKindLabel(EXAMPLE_KIND.portion));
+    const group = screen.getByRole("group", { name: JOB_DETAILS_TITLE });
+    jobDetailFields(EXAMPLE_KIND.portion).forEach((field, index) => {
+      expect(within(group).getByLabelText(field.label)).toHaveAttribute("placeholder", portion.hints[index]);
+    });
   });
 
   it("shows the generic hints when the words were typed", async () => {

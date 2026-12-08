@@ -38,7 +38,7 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
-import { jobExampleByKey } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "@/lib/pilotOffers";
 import { JOB_DETAILS_LINE, JOB_DETAILS_TITLE, JOB_DETAIL_MAX_LENGTH, jobDetailFields, cleanJobDetails, composeJobDescription, composedLength, endsSentence, hasJobDetails, type JobDetails } from "@/lib/jobDetails";
@@ -223,6 +223,18 @@ export const JOB_NOT_SAVED = "Your job was not saved.";
 /** Said under the description box when its words came from the link the person opened (`jobFromLink`; owner, 2026-12-05). */
 export const JOB_FROM_LINK_LINE = "Filled in from your link. Change anything that isn't right.";
 
+/** Said above the box when a link brings an example (or words) and the person's own draft is kept: one press takes it. */
+export const jobFromLinkOffer = (title: string | null) => title
+  ? `You have a job you started. Use the example "${title}" instead?` : "You have a job you started. Use the words from your link instead?";
+export const JOB_FROM_LINK_OFFER_BUTTON = "Use this example";
+export const JOB_FROM_LINK_WORDS_BUTTON = "Use these words";
+
+/** A draft a link may replace: no description or only an example's untouched starter words, and no details under it. */
+function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
+  const words = draft.task.trim();
+  return !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
+}
+
 export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
   const { currentUser, loading } = useAuth();
   const authoring = typeof window === "undefined" ? "default"
@@ -289,6 +301,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [unsentHere, setUnsentHere] = useState(false);
   // The description box holds the words of the link the person opened (`fillFromLink`): said under the box.
   const [fromLink, setFromLink] = useState(false);
+  // A link's example (or words) over a draft the person typed: offered above the box, never put in without a press.
+  const [linkOffer, setLinkOffer] = useState<{ words: string; example: string | null } | null>(null);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   async function retain(next: SiteCaptureRecovery, releasePendingBody?: string) {
@@ -343,7 +357,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
       const length = draftLength(saved.draft);
       setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null);
-      if (restore || !fillFromLink(saved)) void retain(saved);
+      if (saved.pending || !fillFromLink(saved)) void retain(saved);
       return;
     }
     if (saved) {
@@ -360,26 +374,39 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     void retain(siteCaptureRecoveryFits(next) ? next : recovery.current);
   }
   /**
-   * A link that carries a description (`jobFromLink`) fills the box of a draft that holds nothing, and the form is
-   * redrawn with it: never over a saved draft, a saved job or what was typed (`takeUpSavedCopy` asks only then). The
-   * words are kept as this browser's draft, like typed ones; the person still presses the button. True when it filled.
+   * A link that carries a description (`jobFromLink`, or an example's key) replaces a draft that holds nothing or only an
+   * example's untouched starter words (the first example taken is saved as this browser's draft and must not block the next
+   * link), keeping its place and email; the form is redrawn with it. A draft with the person's own words is kept and the
+   * link's example is offered above the box (`takeLinkWords`). Never over a saved job. The person still presses the button.
+   * True when it filled.
    */
   function fillFromLink(base: SiteCaptureRecovery): boolean {
     const words = jobFromLink(window.location.search);
-    if (!words) return false;
+    if (!words || base.pending) return false;
     const linked = exampleFromLink(window.location.search);
-    const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...base.draft, task: words, ...(linked ? { example: linked } : {}),
-      ...((linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words)) ? { kind: (linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words))! } : {}) } };
+    if (base.draft.task.trim() === words) return false;
+    if (!draftReplaceableByLink(base.draft)) { setLinkOffer({ words, example: linked }); return false; }
+    return putLinkWords(base, words, linked);
+  }
+  function putLinkWords(base: SiteCaptureRecovery, words: string, linked: string | null): boolean {
+    const kind = linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words);
+    const { example: _example, kind: _kind, kindByHand: _byHand, ...kept } = base.draft;
+    const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...kept, task: words, ...(linked ? { example: linked } : {}), ...(kind ? { kind } : {}) } };
     if (!siteCaptureRecoveryFits(next)) return false;
     setTaskLength(words.length, words);
     // The link may name an example whose hints go under the box (owner, 2026-12-07); the words stay in the box alone.
-    const example = exampleFromLink(window.location.search);
-    if (example) { exampleNow.current = example; setExample(example); }
-    setKind(example ? EXAMPLE_KIND[example] : jobKindFromWords(words));
+    exampleNow.current = linked; setExample(linked);
+    setKind(kind ?? null);
     setFromLink(true);
+    setLinkOffer(null);
     setResetVersion(value => value + 1);
     void retain(next);
     return true;
+  }
+  /** The offer's press: the link's words, example and kind replace the description; place, email and the rest stay as typed. */
+  function takeLinkWords() {
+    if (!linkOffer || recovery.current.pending) return;
+    putLinkWords({ ...recovery.current, draft: draftFromForm() }, linkOffer.words, linkOffer.example);
   }
   useEffect(() => {
     if (!refocus.current) return;
@@ -625,7 +652,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
       setTaskLength(String(other.draft.task ?? "").trim().length, String(other.draft.task ?? "")); setDraftDetails(other.draft);
-      setFootage(null); setFromLink(false); setResetVersion(value => value + 1);
+      setFootage(null); setFromLink(false); setLinkOffer(null); setResetVersion(value => value + 1);
     }
   }
   function setDraftDetails(draft: SiteCaptureDraft) {
@@ -1252,6 +1279,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><FileText size={20} /></span>
           <div className="bare-field dj-describe">
+            {linkOffer && !pending && <p className="bare-helper" id="start-task-link-offer">
+              {jobFromLinkOffer(linkOffer.example ? jobExampleByKey(linkOffer.example)?.title ?? null : null)}{" "}
+              <button type="button" className="bare-inline-link" onClick={takeLinkWords}>{linkOffer.example ? JOB_FROM_LINK_OFFER_BUTTON : JOB_FROM_LINK_WORDS_BUTTON}</button>
+            </p>}
             <label className="bare-label" htmlFor="start-task">{DESCRIBE_LABEL}</label>
             <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={DESCRIBE_ROWS} maxRows={18} required
               aria-describedby={taskError ? "start-task-error" : taskCount ? "start-task-count" : undefined}
