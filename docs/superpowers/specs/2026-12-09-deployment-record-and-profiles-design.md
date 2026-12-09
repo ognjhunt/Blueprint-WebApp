@@ -1185,3 +1185,17 @@ the flows once they are live.
   finding on plan task 9).
 - Keeping `server/utils/ownSitePages.ts` as its own module although the
   parked brief (H) was its second user.
+
+### Two merges (owner, 2026-12-09)
+
+The owner: "can we merge all the work we've done? why is this taking
+forever?", and, offered three ways: "yes lets do A". A is two merges. The
+first holds what is on the branch: the deployment record and its screens on
+both job pages, the four site facts, a company's statements and record, the
+typed US address, and Terms and Privacy Policy 2026-12-09.1. Two pieces were
+built, reviewed, found not clean and taken out of it by revert commits that
+keep them in history: the offer draft (C; `47a44f5`) and the reading of three
+site facts from the description (A; `0ab4add`). The second, smaller merge
+brings those two back once clean, with the evaluation sets (plan task 18),
+why an offer fits and what to check on the visit (D; task 19) and the folded
+questions (J; task 28).
