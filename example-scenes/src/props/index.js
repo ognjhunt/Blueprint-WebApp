@@ -19,6 +19,9 @@ export * from './conveyors.js';
 export * from './equipment.js';
 export * from './wear.js';
 export * from './palletizing.js';
+// palletizing.js, transfer.js and food-plant.js each export a photoEye or a clipboard; the index names the
+// palletize scene's (the only scene that takes them from the index); move-totes and food-plant import their own.
+export { photoEye, clipboard } from './palletizing.js';
 export * from './transfer.js';
 export * from './pharmacy.js';
 export * from './grocery.js';
