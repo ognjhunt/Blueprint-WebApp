@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload, { LAST_STATUS_HOLD_MS, SCENE_LINK_KEEP_MS, STATUS_POLL_TIMEOUT_MS, STATUS_READ_FAILED, STATUS_READ_RETRY, applicantsAsOf } from "@/pages/SelfCaptureUpload";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
-import { PRIVACY_URL, TERMS_URL } from "@/lib/legalAcceptance";
+import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";
 
 /**
  * The agreement line in a filming step: exactly the recorded sentence, with "Terms" and "Privacy Policy" linked as on the
@@ -548,7 +548,7 @@ describe("video first owner return", () => {
     const posts = fetcher.mock.calls.filter(call => call[1]?.method === "POST");
     expect(posts).toHaveLength(1);
     expect(posts[0][0]).toContain("/recording-consent");
-    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ granted: true, statementVersion: "2026-11-30.v8" });
+    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ granted: true, statementVersion: "2026-11-30.v8", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
     expect(videoUpload.send).not.toHaveBeenCalled();
     expect(videoUpload.retry).not.toHaveBeenCalled();
   });
@@ -1989,7 +1989,7 @@ describe("a described job's page", () => {
     expect(permission).not.toHaveTextContent(/By continuing/);
     fireEvent.click(within(permission).getByRole("button", { name: "Agree and continue" }));
     await waitFor(() => expect(posts.filter(post => post.url.endsWith("/recording-consent"))).toHaveLength(1));
-    expect(posts.find(post => post.url.endsWith("/recording-consent"))!.body).toEqual({ granted: true, statementVersion: "2026-11-23.v6" });
+    expect(posts.find(post => post.url.endsWith("/recording-consent"))!.body).toEqual({ granted: true, statementVersion: "2026-11-23.v6", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
   });
 
   // Stress test 2026-11-29 (A-20): the page replaced the sentence's last punctuation with a full stop ("…?" read "….").

@@ -184,8 +184,12 @@ test("the Terms and Privacy Policy share no first look and offer no tested answe
   await expect(article).not.toContainText(/first look at which robots fit|can also answer|Tested it: cannot yet/);
   await expect(article).toContainText("If a company you agreed to meet drops out, you can accept another company that applied.");
   await page.goto("/privacy");
-  await expect(article).toContainText("We also record when a site first looks at a company's application.");
-  await expect(article).not.toContainText(/first look(?!s at a company's application)/i);
+  // As exact as the unit guard: the one allowed sentence once, and no "first look" once it is taken out.
+  const FIRST_LOOKS = "We also record when a site first looks at a company's application.";
+  await expect(article).toContainText(FIRST_LOOKS);
+  const privacyText = await article.innerText();
+  expect(privacyText.split(FIRST_LOOKS)).toHaveLength(2);
+  expect(privacyText.split(FIRST_LOOKS).join("")).not.toMatch(/first look/i);
   await page.goto("/privacy/previous");
   await expect(article).not.toContainText(/first look/i);
 });

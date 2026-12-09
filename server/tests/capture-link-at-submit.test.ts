@@ -20,7 +20,7 @@
  * so the refusal is tested on the server, not on the page.
  */
 import express from "express";
-import { SITE_RECORD_VERSION } from "../../client/src/lib/legalAcceptance";
+import { DEPLOYMENT_RECORD_VERSION, SITE_RECORD_VERSION, legalEffectiveAtMs, termsCoverSiteRecord } from "../../client/src/lib/legalAcceptance";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -391,13 +391,14 @@ describe("description-only owner can explicitly authorize future footage", () =>
       expect(record.public_task_listing).toMatchObject(LISTING);
       expect(record.public_task_listing.approvedAtIso).toBe(record.request.consent_attestation.recorded_at_iso);
       expect(record.summary_shared_notice).toEqual({ owed: true });
-      expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: SITE_RECORD_VERSION, privacy_version: SITE_RECORD_VERSION });
+      // A page that sends no versions was loaded before the press sent them: it showed 2026-12-09.1 at the latest.
+      expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
     });
   });
   // Finding D-7 (owner, 2026-11-30): "Add a video" on a described job, agreed under v8 ("By continuing, you agree to our
   // Terms and Privacy Policy"), records the current Terms and Privacy acceptance and keeps the one from posting; the
   // listing record and the description agreement are not touched. Under v6 the same press records what it always has.
-  async function describedJobAgrees(requestId: string, statementVersion: string) {
+  async function describedJobAgrees(requestId: string, statementVersion: string, versions: Record<string, unknown> = {}) {
     const { buildJobSharedListing } = await import("../utils/jobSharedListing");
     const record = seedDescription(requestId);
     record.request.description_authority = { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: "2026-11-29T09:00:00.000Z" };
@@ -409,7 +410,7 @@ describe("description-only owner can explicitly authorize future footage", () =>
     const before = structuredClone(record);
     let after: Record<string, any> = {};
     await withRoutes(async baseUrl => {
-      const response = await consent(baseUrl, requestId, { granted: true, statementVersion });
+      const response = await consent(baseUrl, requestId, { granted: true, statementVersion, ...versions });
       expect(await response.json()).toEqual({ ok: true, outcome: "granted" });
       after = doc(requestId);
     });
@@ -420,7 +421,8 @@ describe("description-only owner can explicitly authorize future footage", () =>
     return { before, after, posted };
   }
   it("a described job agreeing to v8 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
-    const { after, posted } = await describedJobAgrees("req-v8-described", "2026-11-30.v8");
+    const { after, posted } = await describedJobAgrees("req-v8-described", "2026-11-30.v8",
+      { termsVersion: SITE_RECORD_VERSION, privacyVersion: SITE_RECORD_VERSION });
     expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: SITE_RECORD_VERSION, privacy_version: SITE_RECORD_VERSION,
       terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
     expect(after.terms_acceptance_earlier).toEqual([posted]);
@@ -428,10 +430,52 @@ describe("description-only owner can explicitly authorize future footage", () =>
   // Finding D-07 (owner, 2026-11-29): v6, the sentence "Add a video" shows while v8 is off, says "By sending, you agree to
   // our Terms and Privacy Policy" too, so it records the acceptance as v8 does.
   it("a described job agreeing to v6 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
-    const { after, posted } = await describedJobAgrees("req-v6-described", "2026-11-23.v6");
+    const { after, posted } = await describedJobAgrees("req-v6-described", "2026-11-23.v6",
+      { termsVersion: SITE_RECORD_VERSION, privacyVersion: SITE_RECORD_VERSION });
     expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: SITE_RECORD_VERSION, privacy_version: SITE_RECORD_VERSION,
       terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
     expect(after.terms_acceptance_earlier).toEqual([posted]);
+  });
+  // Task 30 review, Important 2: the press records the Terms and Privacy versions its page showed (as the start form does),
+  // never the current ones it was not shown; a page from before the press sent them showed 2026-12-09.1 at the latest.
+  describe("records the Terms and Privacy versions its page showed", () => {
+    const pairOf = (version: string) => ({ termsVersion: version, privacyVersion: version });
+    it("records 2026-12-10.1 when its page showed it, after it took effect", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(legalEffectiveAtMs(SITE_RECORD_VERSION) + 3_600_000);
+      try {
+        const { after, posted } = await describedJobAgrees("req-shown-current", "2026-11-30.v8", pairOf(SITE_RECORD_VERSION));
+        expect(after.terms_acceptance).toMatchObject({ terms_version: SITE_RECORD_VERSION, privacy_version: SITE_RECORD_VERSION });
+        expect(termsCoverSiteRecord(after.terms_acceptance.terms_version)).toBe(true);
+        expect(after.terms_acceptance_earlier).toEqual([posted]);
+      } finally { clock.mockRestore(); }
+    });
+    it("records 2026-12-09.1 when its page showed it while 2026-12-10.1 is only announced", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(legalEffectiveAtMs(SITE_RECORD_VERSION) - 3_600_000);
+      try {
+        const { after, posted } = await describedJobAgrees("req-shown-previous", "2026-11-30.v8", pairOf(DEPLOYMENT_RECORD_VERSION));
+        expect(after.terms_acceptance).toMatchObject({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
+        expect(after.terms_acceptance_earlier).toEqual([posted]);
+      } finally { clock.mockRestore(); }
+    });
+    it("records 2026-12-09.1 for a page that sends no versions, never 2026-12-10.1", async () => {
+      const { after, posted } = await describedJobAgrees("req-shown-none", "2026-11-30.v8");
+      expect(after.terms_acceptance).toMatchObject({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
+      expect(termsCoverSiteRecord(after.terms_acceptance.terms_version)).toBe(false);
+      expect(after.terms_acceptance_earlier).toEqual([posted]);
+    });
+    it("refuses versions that no longer count, with the start form's message, and leaves the job as it was", async () => {
+      seedDescription("req-shown-stale");
+      const before = structuredClone(doc("req-shown-stale"));
+      await withRoutes(async baseUrl => {
+        for (const versions of [pairOf("2026-11-12.1"), { termsVersion: "2026-11-12.2", privacyVersion: "2026-11-17.1" }]) {
+          const response = await consent(baseUrl, "req-shown-stale", { ...V4, ...versions });
+          expect(response.status).toBe(400);
+          expect((await response.json()).error)
+            .toBe("The Terms or Privacy Policy changed while this page was open. Reload the page to see the current versions.");
+          expect(doc("req-shown-stale")).toEqual(before);
+        }
+      });
+    });
   });
   it.each(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3"])("an older job (%s) taking v4 records v4, keeps the older grant and is shared", async older => {
     const requestId = `req-v4-older-${older.replace(/\W/g, "-")}`;

@@ -474,6 +474,61 @@ describe("the listing rule for a described job", () => {
     expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
     expect(outbox().filter(row => row.kind === "fresh_link")).toEqual([]);
   });
+
+  // Task 30 review, Important 2: the press records the Terms and Privacy versions its page showed (as the start form does),
+  // never the current ones it was not shown; a page from before the press sent them showed 2026-12-09.1 at the latest.
+  describe("records the Terms and Privacy versions its page showed", () => {
+    const EARLIER = { accepted_terms: true, terms_version: "2026-11-23.4", privacy_version: "2026-11-23.2", terms_url: "/terms",
+      privacy_url: "/privacy", accepted_at: AT, accepted_from_ip_hash: "posted-ip-hash" };
+    const olderJob = () => state.docs.set(`inboundRequests/${ID}`, { ...describedJob(proven(), { description_authority: { granted: true,
+      statement_version: "2026-11-11.v3", recorded_at_iso: AT } }), public_task_listing: undefined, terms_acceptance: EARLIER });
+    const press = (versions: Record<string, unknown>) => realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`,
+      { method: "POST", headers: csrf, body: JSON.stringify({ statementVersion: V7, ...versions }) });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("records 2026-12-10.1 when its page showed it, after it took effect, and keeps the earlier acceptance", async () => {
+      const legal = await import("../../client/src/lib/legalAcceptance");
+      vi.spyOn(Date, "now").mockReturnValue(legal.legalEffectiveAtMs(legal.SITE_RECORD_VERSION) + 3_600_000);
+      olderJob();
+      expect((await press({ termsVersion: legal.SITE_RECORD_VERSION, privacyVersion: legal.SITE_RECORD_VERSION })).status).toBe(200);
+      expect(jobDoc().terms_acceptance).toMatchObject({ terms_version: legal.SITE_RECORD_VERSION, privacy_version: legal.SITE_RECORD_VERSION });
+      expect(legal.termsCoverSiteRecord(jobDoc().terms_acceptance.terms_version)).toBe(true);
+      expect(jobDoc().terms_acceptance_earlier).toEqual([EARLIER]);
+    });
+
+    it("records 2026-12-09.1 when its page showed it while 2026-12-10.1 is only announced", async () => {
+      const legal = await import("../../client/src/lib/legalAcceptance");
+      vi.spyOn(Date, "now").mockReturnValue(legal.legalEffectiveAtMs(legal.SITE_RECORD_VERSION) - 3_600_000);
+      olderJob();
+      expect((await press({ termsVersion: legal.DEPLOYMENT_RECORD_VERSION, privacyVersion: legal.DEPLOYMENT_RECORD_VERSION })).status).toBe(200);
+      expect(jobDoc().terms_acceptance).toMatchObject({ terms_version: legal.DEPLOYMENT_RECORD_VERSION,
+        privacy_version: legal.DEPLOYMENT_RECORD_VERSION });
+      expect(jobDoc().terms_acceptance_earlier).toEqual([EARLIER]);
+    });
+
+    it("records 2026-12-09.1 for a page that sends no versions, never 2026-12-10.1", async () => {
+      const legal = await import("../../client/src/lib/legalAcceptance");
+      olderJob();
+      expect((await press({})).status).toBe(200);
+      expect(jobDoc().terms_acceptance).toMatchObject({ terms_version: legal.DEPLOYMENT_RECORD_VERSION,
+        privacy_version: legal.DEPLOYMENT_RECORD_VERSION });
+      expect(legal.termsCoverSiteRecord(jobDoc().terms_acceptance.terms_version)).toBe(false);
+      expect(jobDoc().terms_acceptance_earlier).toEqual([EARLIER]);
+    });
+
+    it("refuses versions that no longer count, with the start form's message, and leaves the job as it was", async () => {
+      olderJob();
+      const before = structuredClone(jobDoc());
+      for (const versions of [{ termsVersion: "2026-11-12.1", privacyVersion: "2026-11-12.1" },
+        { termsVersion: "2026-11-12.2", privacyVersion: "2026-11-17.1" }]) {
+        const refused = await press(versions);
+        expect(refused.status).toBe(400);
+        expect((await refused.json()).error)
+          .toBe("The Terms or Privacy Policy changed while this page was open. Reload the page to see the current versions.");
+        expect(jobDoc()).toEqual(before);
+      }
+    });
+  });
 });
 
 // Stress test B-1 (owner-approved, 2026-11-30): its page said "Open the link we emailed you" though the daily email limits

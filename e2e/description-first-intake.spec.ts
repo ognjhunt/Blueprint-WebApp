@@ -1,4 +1,5 @@
 import { test, expect, devices } from "@playwright/test";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../client/src/lib/legalAcceptance";
 import fs from "node:fs/promises";
 import { pickSitePlace } from "./helpers/sitePlace";
 
@@ -298,7 +299,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.getByRole("button", { name: "Add footage when you are ready (optional)" })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Delivery proposals", exact: true })).toHaveCount(0);
       expect(mutations.map(row => row.path)).toEqual(["/api/inbound-request", `/api/self-capture/uploads/${token}/recording-consent`]);
-      expect(mutations[1].body).toEqual({ granted: true, statementVersion: "2026-11-30.v8" });
+      expect(mutations[1].body).toEqual({ granted: true, statementVersion: "2026-11-30.v8", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
       expect(errors).toEqual([]);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       expect(overflow).toBe(false);

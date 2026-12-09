@@ -12,6 +12,7 @@ import { StandsBehindLine } from "@/components/site/RecordBlocks";
 import { SiteVisitCard } from "@/components/site/SiteVisit";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
 import { SITE_CARD_AGREE_LINE, SITE_CARD_LINE, SITE_CARD_STATUS } from "@/lib/olderJobCard";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
@@ -818,8 +819,8 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
     try {
       const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/recording-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
-        // The version of the exact sentence shown above the button.
-        body: JSON.stringify({ granted: true, statementVersion: agreement.version }),
+        // The version of the exact sentence shown above the button, and the Terms and Privacy versions this page shows.
+        body: JSON.stringify({ granted: true, statementVersion: agreement.version, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : OLDER_JOB_FAILED);
