@@ -360,15 +360,20 @@ export function ownFleetOf(stored: Data | undefined): FleetRobot[] {
 export async function companyFinalTermsFor(requestId: string, companyId: string, nowMs = Date.now()): Promise<{ finalTerms?: CompanyFinalTerms; siteAgreed?: number }> {
   const store = requireDb();
   const jobRef = store.collection("inboundRequests").doc(requestId);
-  const [intro, job, offers] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()),
-    jobRef.get().then(s => s.data()), store.collection("pilotOffers").doc(companyId).get().then(s => s.data())]);
+  const [{ ROBOT_TEAM_ACCESS_COLLECTION }, { companyStatementsOf }] = await Promise.all([import("./robotTeamEarlyAccess"), import("./companyStatements")]);
+  const [intro, job, offers, company] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()),
+    jobRef.get().then(s => s.data()), store.collection("pilotOffers").doc(companyId).get().then(s => s.data()),
+    store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(s => s.data())]);
   if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
   const versions = storedVersionsOf(intro).map(viewOfVersion);
   const siteAgreed = await siteAgreedCount(job).catch(() => 0);
   const problems = problemsShownOf(intro);
   const review = reviewShownOf(intro, "company", nowMs);
+  // The company's own "If a robot stops" statement, for its form to start from (spec 2026-12-09; `companyStatements.ts`).
+  const ifItStopsDefault = companyStatementsOf(company, nowMs).ifItStops;
   return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
-    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}), ...(review ? { review } : {}) },
+    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}), ...(review ? { review } : {}),
+    ...(ifItStopsDefault ? { ifItStopsDefault } : {}) },
     ...(siteAgreed > 0 ? { siteAgreed } : {}) };
 }
 

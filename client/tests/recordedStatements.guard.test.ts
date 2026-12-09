@@ -29,6 +29,7 @@ import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTR
 import { FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE,
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, finalTermsSiteStatementFor } from "@/lib/finalTerms";
 import { REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION, reviewSiteStatement } from "@/lib/deploymentRecord";
+import { COMPANY_STATEMENTS_STATEMENT, COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_VERSIONS_IN_FORCE } from "@/lib/standsBehind";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
 import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
@@ -134,6 +135,9 @@ const CONSTANT_STATEMENTS = [
   // (`{company}` here), and under the company's one question, recorded with each answer.
   { name: "deployment review, site", version: "deployment-review-site-2026-12-09.1", actual: REVIEW_SITE_STATEMENT_VERSION === "deployment-review-site-2026-12-09.1" ? reviewSiteStatement("{company}") : "", text: "{company} sees your answer about the success rule once it has answered too, or after 14 days, and its page counts it. We do not show {company} your answer about working with it again on its own: its page shows only a count, such as \"4 of 5\", once three sites have answered." },
   { name: "deployment review, company", version: "deployment-review-company-2026-12-09.1", actual: REVIEW_COMPANY_STATEMENT_VERSION === "deployment-review-company-2026-12-09.1" ? REVIEW_COMPANY_STATEMENT : "", text: "We do not show the site your answer on its own. Companies reading its later jobs see only a count, such as \"4 of 5\", once three companies have answered. You see the site's answer about the success rule once you have answered, or after 14 days." },
+  // A company's standing statements (spec 2026-12-09): beside Save in "Insurance, safety, repairs and cameras" on its offer
+  // page, recorded with the statements it saves.
+  { name: "company statements", version: "company-statements-2026-12-09.1", actual: COMPANY_STATEMENTS_STATEMENT_VERSION === "company-statements-2026-12-09.1" ? COMPANY_STATEMENTS_STATEMENT : "", text: "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them." },
   // The site's agreement beside "Introduce us" (planner, 2026-11-12, 18:25Z): the recorded text is the template.
   { name: "introduction request", version: "introduction-request-2026-11-12",
     actual: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT_2026_11_12 : "",
@@ -319,6 +323,16 @@ describe("recorded statements keep their exact text under their version", () => 
     expect(form).toMatch(/autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION \}/);
     expect(form).toMatch(/\{AUTO_INTRODUCE_CURRENT_LABEL\}<\/label>/);
     expect(form).toMatch(/\{draft\.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">\{COMPANY_RESPONSE_STATEMENT\}<\/p>\}/);
+  });
+
+  it("covers every company-statements version in force, and the block shows and sends the current one", () => {
+    for (const version of COMPANY_STATEMENTS_VERSIONS_IN_FORCE)
+      expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
+    expect([...COMPANY_STATEMENTS_VERSIONS_IN_FORCE]).toEqual(["company-statements-2026-12-09.1"]);
+    const block = sourceText("client/src/components/workspace/CompanyStatementsBlock.tsx");
+    expect(block).toMatch(/statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION \}/);
+    expect(block).toMatch(/id="company-statements-statement">\{COMPANY_STATEMENTS_STATEMENT\}<\/p>/);
+    expect(sourceText("server/routes/site-worlds.ts")).toMatch(/statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION \}/);
   });
 
   it("covers every final-terms version in force, and both forms show and send the current one", () => {

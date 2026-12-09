@@ -40,6 +40,7 @@ import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } fro
 import { anyOfferPublished, publishedOfferRecords, publishedReach, publishedRobotKinds } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { companyProfileLineKey } from "./freeTextScreening";
+import { companyStatementsOf } from "./companyStatements";
 
 type Data = Record<string, any>;
 const COMPANY_ID = /^[a-f0-9]{64}$/;
@@ -156,7 +157,9 @@ async function cardOf(row: Listed): Promise<CompanyCard> {
   });
   return { slug: row.slug, name: shown.name, kinds: offer.kinds, robots: shownProfileFields(row.offer, row.company).robots.kinds,
     states: offer.states, ...await publicMarkUrl(row.companyId, row.company, row.slug),
-    ...(counts && counts.introductions > 0 ? { introductions: counts.introductions } : {}) };
+    ...(counts && counts.introductions > 0 ? { introductions: counts.introductions } : {}),
+    // Its own standing statements, under a statement in force (spec 2026-12-09; `companyStatements.ts`).
+    standsBehind: companyStatementsOf(row.company, Date.now()) };
 }
 
 export interface CompanyFilters { kind?: OfferJobType; robot?: RobotKind; state?: string }
@@ -202,6 +205,7 @@ async function listedProfile(row: Listed, markUrl: { markUrl?: string }): Promis
   const fields = shownProfileFields(row.offer, row.company);
   return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(row.company), ...markUrl, listed: true,
     kinds: offer.kinds, states: offer.states, robots: fields.robots, pastWork: fields.pastWork,
+    standsBehind: companyStatementsOf(row.company, Date.now()),
     onBlueprint: await onBlueprintCounts(row.companyId),
     // Deployments agreed under both statements, never anything of the site (owner, 2026-12-08; `finalTerms.ts`).
     deployments: await import("./finalTerms").then(({ deploymentHistoryOf }) => deploymentHistoryOf(row.companyId))
@@ -240,5 +244,7 @@ export async function siteOfferProfile(jobId: string, offerRef: string, markUrl:
   if (!shown) return null;
   const mark = markUrl ? { markUrl } : {};
   if (isListable(companyId, company, offer)) return listedProfile({ companyId, company: company!, offer: offer!, slug: String(offer!.publicSlug) }, mark);
-  return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(company), ...mark, listed: false };
+  // The company's own standing statements go with its header: they say they are shown to a site with its offer.
+  return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(company), ...mark, listed: false,
+    standsBehind: companyStatementsOf(company, Date.now()) };
 }

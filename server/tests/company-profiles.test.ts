@@ -239,7 +239,8 @@ describe("a company under the shipped offer statement (.1)", () => {
     const [offer] = (await sitePilot())!.offers;
     const profile = await siteProfile(offer.offerRef);
     expect(profile.status, profile.raw).toBe(200);
-    expect(profile.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: false });
+    expect(profile.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: false,
+      standsBehind: {} });
     expectNoContact(profile.raw, NORTH);
   });
 
@@ -307,11 +308,12 @@ describe("a company under .2", () => {
   it("is listed with a public page that holds no terms, no contact detail, no person's name and no company id", async () => {
     await putOffer(NORTH, { ...PROFILE_OFFER, bookingUrl: "https://calendly.com/north-robotics/intro" });
     const listed = await list();
-    expect(listed.body.companies).toEqual([{ slug: slugOf(NORTH), name: "North Robotics", kinds: OFFER.kinds, robots: ROBOTS.kinds, states: ["TX"] }]);
+    expect(listed.body.companies).toEqual([{ slug: slugOf(NORTH), name: "North Robotics", kinds: OFFER.kinds, robots: ROBOTS.kinds, states: ["TX"],
+      standsBehind: {} }]);
     const page = await publicPage(slugOf(NORTH));
     expect(page.status, page.raw).toBe(200);
     expect(page.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: true,
-      kinds: OFFER.kinds, states: ["TX"], robots: ROBOTS, pastWork: WORK, onBlueprint: { introductions: 0, visits: 0, deployments: 0 },
+      kinds: OFFER.kinds, states: ["TX"], robots: ROBOTS, pastWork: WORK, standsBehind: {}, onBlueprint: { introductions: 0, visits: 0, deployments: 0 },
       deployments: { count: 0, items: [] } });
     for (const raw of [listed.raw, page.raw]) {
       expectNoContact(raw.replace(/https:\/\/north\.example[^"]*/g, ""), NORTH);
@@ -484,7 +486,7 @@ describe("the list", () => {
     expect((await list("?state=OH&kind=palletizing&robot=humanoid")).body.companies.map((card: any) => card.name)).toEqual(["Co00 Robotics", "Co06 Robotics", "Co12 Robotics", "Co18 Robotics", "Co24 Robotics"]);
     // Unknown filters are ignored.
     expect((await list("?kind=everything&state=ZZ")).body.total).toBe(27);
-    for (const card of first.body.companies) expect(Object.keys(card).every(key => ["slug", "name", "kinds", "robots", "states", "markUrl", "introductions"].includes(key))).toBe(true);
+    for (const card of first.body.companies) expect(Object.keys(card).every(key => ["slug", "name", "kinds", "robots", "states", "markUrl", "introductions", "standsBehind"].includes(key))).toBe(true);
   });
 });
 

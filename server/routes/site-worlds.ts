@@ -39,6 +39,9 @@ import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
 import { VIDEO_ASK_FAILED } from "../../client/src/lib/videoAsk";
 import { registerCompanyTextAlertRoutes } from "./site-text-alerts";
+import { COMPANY_STATEMENTS_FAILED, COMPANY_STATEMENTS_RELOAD, COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_UNREADABLE }
+  from "../../client/src/lib/standsBehind";
+import { companyStatementsOf, saveCompanyStatements } from "../utils/companyStatements";
 import { confirmPilotRequest, offerCompanyShownToSite, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
 const router = Router();
 // A company's optional text alerts (owner, 2026-11-28): every route 404s while the feature is off.
@@ -227,7 +230,9 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
       statement: { version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT },
       website: typeof company.access.website === "string" ? company.access.website : null,
       // The company's name and website exactly as a site sees them beside its offer, for the form's header and mark.
-      company: offerCompanyShownToSite(company.access) });
+      company: offerCompanyShownToSite(company.access),
+      // Its own standing statements as sites see them now, for the block beside its offers (`company-statements` below).
+      standsBehind: companyStatementsOf(company.access, Date.now()) });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); }
 });
 
@@ -276,6 +281,36 @@ router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
     }
     return res.json({ ok: true, offer: result.offer });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be saved just now. Try again." }); }
+});
+
+/**
+ * The company's own standing statements (spec 2026-12-09; `companyStatements.ts`): on its own record, said with its own
+ * press under its own statement, apart from its offers. The same account checks as the offer routes; a company with no
+ * offer may state them. Saving touches no offer.
+ */
+router.get("/company-statements", csrfProtection, verifyFirebaseToken, async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("Vary", "Authorization");
+  try {
+    const company = await pilotOfferCompany(res);
+    if (!company) return;
+    return res.json({ standsBehind: companyStatementsOf(company.access, Date.now()), statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION });
+  } catch { return res.status(503).json({ error: "Your statements could not be read just now. Try again." }); }
+});
+const companyStatementsSchema = z.object({ statements: z.unknown(), statementVersion: z.string().trim().max(100) }).strict();
+router.put("/company-statements", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const input = companyStatementsSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: COMPANY_STATEMENTS_UNREADABLE });
+  try {
+    const company = await pilotOfferCompany(res);
+    if (!company) return;
+    const saved = await saveCompanyStatements({ companyId: company.companyId, uid: company.uid, statements: input.data.statements,
+      statementVersion: input.data.statementVersion });
+    if (!saved.ok) return saved.reason === "statement" ? res.status(409).json({ error: COMPANY_STATEMENTS_RELOAD })
+      : res.status(400).json({ error: COMPANY_STATEMENTS_UNREADABLE });
+    return res.json({ standsBehind: saved.standsBehind });
+  } catch { return res.status(503).json({ error: COMPANY_STATEMENTS_FAILED }); }
 });
 
 /**

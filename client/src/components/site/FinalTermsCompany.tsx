@@ -74,7 +74,8 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       low: pays && "low" in pays ? String(pays.low) : "", high: pays && "high" in pays ? String(pays.high) : "",
       setUp: pays && pays.kind !== "nothing" && pays.setUp !== undefined ? String(pays.setUp) : "",
       afterPilot: base?.afterPilot ?? "undecided", contractUrl: base?.contractUrl ?? "", note: base?.note ?? "",
-      ...(base?.ifItStops ? { ifItStops: base.ifItStops } : {}) };
+      // Terms sent keep their own "If it stops"; with none sent yet, the form starts from the company's own statement.
+      ...(base ? base.ifItStops ? { ifItStops: base.ifItStops } : {} : data.ifItStopsDefault ? { ifItStops: data.ifItStopsDefault } : {}) };
   });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");

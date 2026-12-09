@@ -45,6 +45,7 @@ import {
   type AcceptedEstimate, type CompanyResponseState, type IntroducedCompany, type SiteCompanyActivity, type SiteCompanyEntry,
 } from "../../client/src/lib/companyResponses";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { companyStatementsOf } from "./companyStatements";
 import { teamJobAccess, type TeamJobAccess, type TeamJobClosedReason } from "./teamJobAccess";
 import { companyMayActOnJob, companyMaySeeJobs } from "./companyTerms";
 import { internalTestCompanyEmail, internalTestJobAccessOptions, loadInternalTestCompany } from "./internalTestCompany";
@@ -599,6 +600,7 @@ export function projectSiteCompanyActivity(input: {
   /** The job's rules for visitors, its place's time zone and the time of the read, for each met company's site visit. */
   siteVisitContext?: { rules: import("../../client/src/lib/siteVisit").SiteVisitRules | null; zone: import("../../client/src/lib/siteVisit").VisitZone | null; nowMs: number } } & Partial<SiteCompanyIntroductionFacts>): SiteCompanyActivity {
   const screenings = input.screenings ?? NOTHING_SCREENED();
+  const statementsNowMs = input.siteVisitContext?.nowMs ?? Date.now();
   const entries: SiteCompanyEntry[] = [];
   const sentTo = new Set<string>();
   let firstAtIso: string | null = null;
@@ -664,7 +666,8 @@ export function projectSiteCompanyActivity(input: {
     const applicant = applicantShownToSite(response.data, input.companies?.get(response.id));
     entries.push({ kind: "answered", alias: companyAliasName(letter), atIso, state, canIntroduce,
       ...(notApprovedNow ? { notApprovedNow: true as const } : {}),
-      ...(applicant ? { applicant } : {}),
+      // Beside the name, the company's own standing statements (spec 2026-12-09; `companyStatements.ts`).
+      ...(applicant ? { applicant, standsBehind: companyStatementsOf(companyRecord, statementsNowMs) } : {}),
       ...(reason ? { reason } : {}),
       ...(wordsLimit ? { wordsLimit: true as const } : wordsPending ? { wordsPending: true as const } : {}),
       ...(Object.keys(details).length ? { details } : {}),

@@ -22,6 +22,7 @@
 import { containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld } from "./contactRedaction";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
 import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
+import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 
 /* ------------------------------------------------------------------ what a company adds */
 
@@ -175,6 +176,8 @@ export interface CompanyProfileView {
   states?: string[] | "all_us";
   robots?: OfferRobots;
   pastWork?: PastWorkEntry[];
+  /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
+  standsBehind: StandsBehind;
   onBlueprint?: OnBlueprintCounts;
   /** Deployments agreed on Blueprint under both statements (owner, 2026-12-08): never anything of the site. */
   deployments?: import("./finalTerms").DeploymentHistory;
@@ -190,6 +193,8 @@ export interface CompanyCard {
   states: string[] | "all_us";
   /** Introductions on Blueprint that stand; absent when there are none. */
   introductions?: number;
+  /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
+  standsBehind: StandsBehind;
 }
 export interface CompanyListPage { companies: CompanyCard[]; total: number; nextPage: number | null }
 
@@ -213,7 +218,7 @@ export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | nul
   if (typeof raw.name !== "string" || !raw.name.trim()) return null;
   const base: CompanyProfileView = { name: raw.name.trim(), website: typeof raw.website === "string" && /^https?:\/\//.test(raw.website)
     ? raw.website : null, domainChecked: raw.domainChecked === true, listed: false,
-    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}) };
+    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}), standsBehind: sanitizeStandsBehind(raw.standsBehind) };
   if (raw.listed !== true) return base;
   const counts = raw.onBlueprint;
   return { ...base, listed: true, kinds: kindsOf(raw.kinds), states: statesOf(raw.states) ?? "all_us",
@@ -236,7 +241,8 @@ export function sanitizeCompanyList(value: unknown): CompanyListPage | null {
     return [{ slug: card.slug, name: card.name.trim(), kinds: kindsOf(card.kinds), states,
       robots: Array.isArray(card.robots) ? card.robots.filter((kind: unknown): kind is RobotKind => isOneOf(ROBOT_KINDS, kind)) : [],
       ...(isMarkUrl(card.markUrl) ? { markUrl: card.markUrl } : {}),
-      ...(isCount(card.introductions) && card.introductions > 0 ? { introductions: card.introductions } : {}) }];
+      ...(isCount(card.introductions) && card.introductions > 0 ? { introductions: card.introductions } : {}),
+      standsBehind: sanitizeStandsBehind(card.standsBehind) }];
   });
   return { companies, total: isCount(raw.total) ? raw.total : companies.length,
     nextPage: isCount(raw.nextPage) ? raw.nextPage : null };

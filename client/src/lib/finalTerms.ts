@@ -251,6 +251,8 @@ export interface CompanyFinalTerms {
   problems?: Problem[];
   /** The end questions as this side's page reads them, once terms are agreed; never the `again` answer (`deploymentRecord.ts`). */
   review?: ReviewView;
+  /** The company's own "If a robot stops" statement (`standsBehind.ts`): where its form starts when no terms were sent yet. */
+  ifItStopsDefault?: IfItStops;
 }
 
 /** The newest version that is not withdrawn, or null. */

@@ -31,6 +31,8 @@ import {
 import { RobotIcon } from "@/components/site/RobotDrawing";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
 import { offerJobTypeDrawing } from "@/lib/jobDrawings";
+import { CompanyStatementsBlock } from "@/components/workspace/CompanyStatementsBlock";
+import { sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
 import "@/components/workspace/offer-form.css";
 
 /** The form's own words. */
@@ -283,6 +285,8 @@ export default function PilotOfferSettings() {
   const [company, setCompany] = useState<{ name: string; website: string | null } | null>(null);
   // The company's own website icon as sites see it, loaded with the sign-in and shown from memory (never its server).
   const [markSrc, setMarkSrc] = useState<string | null>(null);
+  // The company's own standing statements, from the same read, for their own block (spec 2026-12-09).
+  const [standsBehind, setStandsBehind] = useState<StandsBehind>({});
   const [draft, setDraft] = useState<Draft>(EMPTY);
   // Which of the company's up to three offers this form edits, and each in one line (owner, 2026-11-30).
   const [index] = useState(offerIndexOfAddress);
@@ -312,6 +316,7 @@ export default function PilotOfferSettings() {
       setWebsite(typeof body?.website === "string" ? body.website : null);
       setCompany(typeof body?.company?.name === "string" && body.company.name.trim() ? { name: body.company.name,
         website: typeof body.company.website === "string" ? body.company.website : null } : null);
+      setStandsBehind(sanitizeStandsBehind(body?.standsBehind));
       setState("ready");
       const digest = typeof body?.mark?.digest === "string" && /^[a-f0-9]{64}$/.test(body.mark.digest) ? body.mark.digest : null;
       if (digest && typeof URL.createObjectURL === "function") {
@@ -637,6 +642,8 @@ export default function PilotOfferSettings() {
         {statement && <p className="ws-note of-statement" id="pilot-offer-statement">{statement.text}</p>}
         {message && <p role="status" className="of-message">{message}</p>}
       </form>
+      {/* Apart from the offers, with its own Save: the company's own statements, said once (spec 2026-12-09). */}
+      {currentUser && <CompanyStatementsBlock user={currentUser} initial={standsBehind} />}
     </>}
     </div>
   </AppShell>;
