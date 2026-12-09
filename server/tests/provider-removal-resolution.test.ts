@@ -75,8 +75,9 @@ const cases: Array<[string, Keys, string, string, string]> = [
   ["no key", {}, "openai_responses", "openai_responses", "codex_local"],
 ];
 // A deployment company's own public home page (tasks/company-website-check.ts, owner direction 2026-11-23), and the public
-// home page of the company a site's work email names (tasks/site-company-research.ts, owner 2026-12-01).
-const PUBLIC_LANES: AgentTaskKind[] = ["company_website_check", "site_company_research"];
+// home page of the company a site's work email names (tasks/site-company-research.ts, owner 2026-12-01), and a deployment
+// company's own public website at its own press, to draft its offer (tasks/company-offer-draft.ts, owner 2026-12-09).
+const PUBLIC_LANES: AgentTaskKind[] = ["company_website_check", "site_company_research", "company_offer_draft"];
 const STAFF_LANES: AgentTaskKind[] = [];
 
 function keyEnv(keys: Keys, leftOver: boolean): Record<string, string> {

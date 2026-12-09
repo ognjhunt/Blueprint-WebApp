@@ -81,6 +81,12 @@ export const LANE_DATA_CLASSES: Record<AgentTaskKind, DataClassRow> = {
   // on by default (owner, 2026-12-01: "switch on by default"; `SITE_COMPANY_RESEARCH_ENABLED`, `siteCompanyResearch.ts`).
   site_company_research: { classes: ["public_material"],
     source: "tasks/site-company-research.ts: the public home page of the company a site's work email names, and its host; never the job, the site's email, name, address or anything the site typed" },
+  // Public material, as the company website check: a deployment company's own public website, at its own press on its offer
+  // page (owner, 2026-12-09; spec part C). The Privacy Policy names it from 2026-12-09.1 (OpenAI's row: "reading a deployment
+  // company's website when it applies or asks us to draft its offer"). On unless `COMPANY_OFFER_DRAFT_ENABLED` is off
+  // (`offerDraft.ts`).
+  company_offer_draft: { classes: ["public_material"],
+    source: "tasks/company-offer-draft.ts: a deployment company's own public website, at its own press: up to three of its own pages, their host and the closed lists of kinds; never its account, email, name or anything it typed" },
 };
 
 /**

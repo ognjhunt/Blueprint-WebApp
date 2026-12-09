@@ -33,6 +33,8 @@ import { JobDrawing } from "@/components/site/TaskThumbnail";
 import { offerJobTypeDrawing } from "@/lib/jobDrawings";
 import { CompanyStatementsBlock } from "@/components/workspace/CompanyStatementsBlock";
 import { sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
+import { OFFER_DRAFTED_NOTE, OFFER_DRAFT_BUTTON, OFFER_DRAFT_FAILURES, OFFER_DRAFT_LEAD, OFFER_DRAFT_MONEY_NOTE, OFFER_DRAFT_SOURCE_LABEL,
+  isOfferDraftFailure, type OfferDraft, type OfferDraftFailure } from "@/lib/offerDraft";
 import "@/components/workspace/offer-form.css";
 
 /** The form's own words. */
@@ -134,14 +136,14 @@ export type RobotCard = { name: string; maker: string; kind: RobotKind | ""; rat
 const NO_RATES: Record<FleetRateKey, string> = { hour: "", day: "", week: "", month: "" };
 export const newRobotCard = (): RobotCard => ({ name: "", maker: "", kind: "", rates: { ...NO_RATES }, minDays: "", runs: [], custom: false });
 
-type Draft = {
+export type Draft = {
   kinds: OfferJobType[]; maxKg: string; maxSide: PilotSizeLimit | ""; minHours: PilotHoursLimit | ""; minRate: PilotRateLimit | "";
   paysOnceAtRate: boolean;
   allStates: boolean; states: string[]; weeks: string; pays: PayChoice; low: string; high: string; setUp: string;
   siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
   bookingUrl: string; robots: RobotCard[]; companyRobots: RobotKind[]; pastWork: PastWorkDraft[];
 };
-const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false, allStates: true, states: [], weeks: "4", pays: "robots",
+export const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false, allStates: true, states: [], weeks: "4", pays: "robots",
   low: "", high: "", setUp: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
   robots: [], companyRobots: [], pastWork: [] };
 
@@ -191,6 +193,30 @@ function draftOf(offer: PilotOfferView | null): Draft {
     companyRobots: robotKindsOf(offer.robots?.kinds),
     pastWork: (offer.pastWork ?? []).map(entry => ({ kind: entry.kind, robot: entry.robot, year: String(entry.year), line: entry.line,
       url: entry.url ?? "" })) };
+}
+/**
+ * A draft from the company's own website (`offerDraft.ts`) laid over the form: only the kinds of job, the robot cards (a name,
+ * and the kind and maker where the website's words say them; every rate and money field as a new card has it), the
+ * heaviest item and the states. Anything already chosen stays; nothing else of the form changes.
+ */
+export function applyOfferDraft(form: Draft, found: OfferDraft): Draft {
+  const next: Draft = { ...form };
+  const kinds = found.kinds.map(item => item.kind).filter((kind): kind is OfferJobType => (PILOT_OFFER_JOB_TYPES as readonly string[]).includes(kind));
+  if (kinds.length) next.kinds = PILOT_OFFER_JOB_TYPES.filter(kind => form.kinds.includes(kind) || kinds.includes(kind));
+  const named = new Set(form.robots.map(card => words(card.name).toLowerCase()).filter(Boolean));
+  const cards = found.robots.filter(robot => !named.has(words(robot.name).toLowerCase())).map((robot): RobotCard => {
+    const kind = robotKindsOf([robot.kind])[0] ?? "";
+    const maker = robot.maker ?? "";
+    const known = robotSuggestionNamed(robot.name, maker);
+    return { ...newRobotCard(), name: robot.name, maker, kind, custom: !known || known.maker !== maker || known.kind !== kind };
+  });
+  if (cards.length) next.robots = [...form.robots, ...cards].slice(0, Math.max(form.robots.length, FLEET_MAX));
+  if (found.maxKg) next.maxKg = String(found.maxKg.value);
+  if (found.states) {
+    next.allStates = found.states.all;
+    next.states = found.states.all ? [] : US_STATE_CODES.filter(code => found.states!.codes.includes(code));
+  }
+  return next;
 }
 const newPastWork = (kinds: OfferJobType[]): PastWorkDraft => ({ kind: kinds[0] ?? "pick_and_place", robot: "arm",
   year: String(new Date().getFullYear()), line: "", url: "" });
@@ -295,6 +321,10 @@ export default function PilotOfferSettings() {
   const [saving, setSaving] = useState(false);
   // "Keep agreeing to meet as soon as a site asks", beside Publish while it is asked (`keepAsked`): checked by default.
   const [keepAgreeing, setKeepAgreeing] = useState(true);
+  // "Draft my offer from our website" (spec 2026-12-09, part C): what was drafted, for its source lines, or why not.
+  const [drafted, setDrafted] = useState<OfferDraft | null>(null);
+  const [draftFailure, setDraftFailure] = useState<OfferDraftFailure | null>(null);
+  const [drafting, setDrafting] = useState(false);
   // Every field but "Jobs you take" sits folded under `MORE_ABOUT_OFFER`; anything said about one of them opens it.
   const more = useRef<HTMLDetailsElement>(null);
   const openMore = () => { if (more.current) more.current.open = true; };
@@ -405,6 +435,31 @@ export default function PilotOfferSettings() {
     } catch { setMessage(PILOT_FORM_FAILED); }
     finally { setSaving(false); }
   }
+  /**
+   * One press: the server reads the website on the company's own record and returns what it could check word for word
+   * (`offerDraft.ts`). It only fills the form; nothing is saved or shown to anyone until the company publishes.
+   */
+  async function draftFromWebsite() {
+    if (!currentUser || drafting) return;
+    setDrafting(true); setDraftFailure(null);
+    try {
+      const response = await fetch("/api/site-worlds/pilot-offer/draft", { method: "POST", credentials: "include",
+        headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({ "Content-Type": "application/json" })),
+        body: JSON.stringify(index === 1 ? {} : { offerIndex: index }) });
+      const body = await response.json().catch(() => null);
+      const found = response.ok ? body?.draft : null;
+      if (found && typeof found === "object" && Array.isArray(found.kinds) && Array.isArray(found.robots)) {
+        setDraft(current => applyOfferDraft(current, found as OfferDraft)); setDrafted(found as OfferDraft); setMessage("");
+        // The heaviest item and the states are in the fold: it opens, so each drafted line can be checked.
+        if (found.maxKg || found.states) openMore();
+        return;
+      }
+      setDraftFailure(response.ok && isOfferDraftFailure(body?.reason) ? body.reason : "no_model");
+    } catch { setDraftFailure("no_model"); }
+    finally { setDrafting(false); }
+  }
+  /** The website's own words for a robot card the draft filled, by its name as drafted. */
+  const robotSource = (card: RobotCard) => drafted?.robots.find(robot => words(robot.name).toLowerCase() === words(card.name).toLowerCase())?.quote;
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void save(true); };
   const set = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setMessage(""); };
   const setRobot = (at: number, change: Partial<RobotCard>) =>
@@ -473,7 +528,16 @@ export default function PilotOfferSettings() {
       {/* The one required field first, then the robots, then Publish; the rest folded, each with its default (owner,
           2026-11-30; C-11; robots by picture, owner 2026-12-01). A field the browser itself refuses (the weeks) opens the
           fold, so its message is never hidden. */}
+      {/* An offer never saved: one optional press to draft it from the company's own website (spec 2026-12-09, part C). */}
+      {!offer && !drafted && <div className="of-draft" data-offer-draft="">
+        <button type="button" className="ws-secondary" disabled={drafting} onClick={() => void draftFromWebsite()}>{OFFER_DRAFT_BUTTON}</button>
+        <p className="ws-note" role={draftFailure ? "status" : undefined}>{draftFailure ? OFFER_DRAFT_FAILURES[draftFailure] : OFFER_DRAFT_LEAD}</p>
+      </div>}
       <form className="ws-form ws-section ws-pilot-offer of-form" onSubmit={submit} onInvalidCapture={openMore} aria-label={PILOT_OFFER_FORM_HEADING}>
+        {drafted && <div className="of-drafted">
+          <p className="ws-note">{OFFER_DRAFTED_NOTE}</p>
+          <p className="ws-note">{OFFER_DRAFT_MONEY_NOTE}</p>
+        </div>}
         <div className="of-step">
           <span className="of-step-number" aria-hidden="true">1</span>
           <fieldset className="of-tiles of-job-tiles" aria-describedby="offer-kinds-hint"><legend>{JOB_KINDS_LEGEND}</legend>
@@ -485,6 +549,7 @@ export default function PilotOfferSettings() {
                 <span className="of-tile-label">{PILOT_OFFER_JOB_TYPE_LABELS[kind]}</span>
               </label>)}
             </div>
+            {drafted?.kinds.map(item => <DraftSource key={item.kind} quote={item.quote} />)}
           </fieldset>
         </div>
         {/* The switch, right under the kinds of job (owner, 2026-12-02: the biggest friction remover, never folded away). */}
@@ -502,7 +567,7 @@ export default function PilotOfferSettings() {
           {listsRobots && <fieldset className="of-robots" id="offer-robots" aria-describedby="offer-robots-hint"><legend>{ROBOTS_LEGEND}</legend>
             <p className="of-hint" id="offer-robots-hint">{ROBOTS_HINT}</p>
             {draft.robots.length > 0 && <ol className="of-robot-cards">
-              {draft.robots.map((card, at) => <RobotCardFields key={at} card={card} at={at} ratesShown={draft.pays === "robots"}
+              {draft.robots.map((card, at) => <RobotCardFields key={at} card={card} at={at} ratesShown={draft.pays === "robots"} source={robotSource(card)}
                 onChange={change => setRobot(at, change)} onRemove={() => set({ robots: draft.robots.filter((_, index) => index !== at) })} />)}
             </ol>}
             {draft.robots.length < FLEET_MAX && <button type="button" className="ws-add of-add-robot"
@@ -539,6 +604,7 @@ export default function PilotOfferSettings() {
         <h2 className="of-group-title">{MORE_GROUP_LIMITS}</h2>
         <label>Heaviest item you handle, in kg (leave empty for no limit)
           <input inputMode="decimal" value={draft.maxKg} onChange={event => set({ maxKg: event.target.value })} /></label>
+        {drafted?.maxKg && <DraftSource quote={drafted.maxKg.quote} />}
         <label>Largest item you handle<select value={draft.maxSide} onChange={event => set({ maxSide: event.target.value as PilotSizeLimit | "" })}>
           <option value="">No limit</option>
           {PILOT_SIZE_LIMITS.map(code => <option key={code} value={code}>Items {PILOT_SIZE_LIMIT_LABELS[code]}</option>)}
@@ -560,6 +626,7 @@ export default function PilotOfferSettings() {
           {!draft.allStates && <div className="ws-checkbox-grid">{US_STATE_CODES.map(code => <label key={code}>
             <input type="checkbox" checked={draft.states.includes(code)} onChange={() => set({ states: toggled(draft.states, code) })} /> {US_STATE_NAMES[code]}
           </label>)}</div>}
+          {drafted?.states && <DraftSource quote={drafted.states.quote} />}
         </fieldset>
         </div>
         <div className="of-group">
@@ -649,13 +716,18 @@ export default function PilotOfferSettings() {
   </AppShell>;
 }
 
+/** Under a field the draft filled: the website's own words it rests on, in quotation marks. */
+function DraftSource({ quote }: { quote: string }) {
+  return <p className="ws-note of-draft-source" style={{ overflowWrap: "anywhere" }}>{OFFER_DRAFT_SOURCE_LABEL} {"\u201c"}{quote}{"\u201d"}</p>;
+}
+
 /**
  * One robot's card: its drawing and name (a combobox whose suggestions come from `robotSuggestions.ts`; any name may be
  * typed), what it is (filled by a suggestion, else its maker and kind as fields), its four rates with its minimum
  * booking while the robots' rates are the price, and how it works as chips, more than one allowed.
  */
-function RobotCardFields({ card, at, ratesShown, onChange, onRemove }: { card: RobotCard; at: number; ratesShown: boolean;
-  onChange: (change: Partial<RobotCard>) => void; onRemove: () => void }) {
+function RobotCardFields({ card, at, ratesShown, source, onChange, onRemove }: { card: RobotCard; at: number; ratesShown: boolean;
+  source?: string; onChange: (change: Partial<RobotCard>) => void; onRemove: () => void }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -710,6 +782,7 @@ function RobotCardFields({ card, at, ratesShown, onChange, onRemove }: { card: R
         {ROBOT_KINDS_SHOWN.map(kind => <option key={kind} value={kind}>{ROBOT_KIND_LABELS[kind]}</option>)}
       </select></label>
     </div>}
+    {source && <DraftSource quote={source} />}
     {ratesShown ? <>
       <fieldset className="of-robot-rates"><legend>{RATES_LEGEND}</legend>
         <div className="of-rate-grid">
