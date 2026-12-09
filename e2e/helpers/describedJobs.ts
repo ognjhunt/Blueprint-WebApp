@@ -20,7 +20,7 @@ import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_CURRENT_STATEMENT_VERSION }
 import { pickSitePlace } from "./sitePlace";
 
 /** The evidence folder; a run that keeps its own evidence points QA_EVIDENCE_DIR at it. */
-export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/e";
+export const EVIDENCE = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "described-jobs");
 export { COMPANY_RESPONSE_STATEMENT_VERSION };
 
 /** One run's stamp in letters (digits in a company name read as a phone number). */

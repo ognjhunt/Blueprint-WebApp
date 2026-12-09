@@ -15,7 +15,7 @@ import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAccept
 import { pickSitePlace } from "../helpers/sitePlace";
 
 /** Lane C's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
-export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/c";
+export const EVIDENCE = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "qa-c");
 export const SCREENS = path.join(EVIDENCE, "screens");
 fs.mkdirSync(SCREENS, { recursive: true });
 fs.mkdirSync(path.join(EVIDENCE, "outbox"), { recursive: true });

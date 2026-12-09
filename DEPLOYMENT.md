@@ -489,10 +489,12 @@ attempt. Configuration repair lets the existing outbox resume.
 
 ### Qualification action-ledger index
 
-`countTodayAutoSends` in `server/agents/action-executor.ts` requires the
-`action_ledger` COLLECTION composite in `firestore.indexes.json`: `lane`
-ASCENDING, `status` ASCENDING, then `created_at` ASCENDING. The final
-`__name__` ASCENDING order is implicit. This supports the existing lane/status
+The `action_ledger` COLLECTION composite in `firestore.indexes.json` (`lane`
+ASCENDING, `status` ASCENDING, then `created_at` ASCENDING) was required by
+`countTodayAutoSends` in `server/agents/action-executor.ts`, which has since
+been removed; no current server code queries `action_ledger`. The index stays
+in the manifest, pinned by `server/tests/firestore-indexes-action-ledger.test.ts`.
+The final `__name__` ASCENDING order is implicit. This supports the existing lane/status
 filters and daily timestamp range without changing the automatic-send limit
 or any dispatch controls.
 

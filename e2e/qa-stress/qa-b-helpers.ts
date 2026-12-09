@@ -15,7 +15,7 @@ import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmation
 import { pickSitePlace } from "../helpers/sitePlace";
 
 /** Lane B's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
-export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/b";
+export const EVIDENCE = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "qa-b");
 export const V7 = "2026-11-29.v7";
 export const V5 = "2026-11-12.v5";
 export const V3 = "2026-11-11.v3";
