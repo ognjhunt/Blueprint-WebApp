@@ -8,7 +8,7 @@ import { domeCamera } from '../props/pharmacy.js';
 import { keyLight, envFromHDR, loadTexture, cached } from './common.js';
 
 /** Room extents (world): the aisle runs along x; the scene's shelving sits inside. */
-export const ROOM = { x: [-4.6, 3.4], z: [-1.0, 2.2], ceiling: 2.75 };
+export const ROOM = { x: [-4.6, 3.4], z: [-1.0, 1.15], ceiling: 2.75 };
 
 async function vinylFloor(ctx) {
   const [d, n, r] = await Promise.all(['diff', 'nor_gl', 'rough'].map((k) => loadTexture(ctx, `wood_floor_${k}_1k.jpg`)));
@@ -38,19 +38,19 @@ export async function create(ctx) {
     g.add(place(mesh(new THREE.BoxGeometry(len, 0.08, 0.012), skirting, { cast: false }), px + n.x * 0.006, 0.04, pz + n.z * 0.006, 0, ry, 0));
   }
   // a door in the far end wall
-  g.add(place(mesh(rbox(0.95, 2.1, 0.05, 0.004, 1), colorMaterial(0xc9ccc9, { roughness: 0.5, metalness: 0.2, wear: 0.4, seed: 7 })), x0 + 0.03, 1.05, 1.3, 0, Math.PI / 2, 0));
+  g.add(place(mesh(rbox(0.95, 2.1, 0.05, 0.004, 1), colorMaterial(0xc9ccc9, { roughness: 0.5, metalness: 0.2, wear: 0.4, seed: 7 })), x0 + 0.03, 1.05, 0.1, 0, Math.PI / 2, 0));
   // suspended ceiling: tiles, T-bar grid, LED panels (600 x 1200), a sprinkler head or two
   const tile = colorMaterial(0xeceae4, { roughness: 0.95 }), tbar = colorMaterial(0xf2f2f0, { roughness: 0.4, metalness: 0.3 });
   const lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff7ec, emissiveIntensity: 3.2, roughness: 0.6 }); lamp.name = 'ledPanel';
   g.add(place(mesh(new THREE.PlaneGeometry(W, D), tile, { cast: false }), cx, H, cz, Math.PI / 2, 0, 0));
   for (let x = x0 + 0.6; x < x1; x += 0.6) g.add(place(mesh(new THREE.BoxGeometry(0.024, 0.012, D), tbar, { cast: false }), x, H - 0.006, cz));
   for (let z = z0 + 0.6; z < z1; z += 0.6) g.add(place(mesh(new THREE.BoxGeometry(W, 0.012, 0.024), tbar, { cast: false }), cx, H - 0.006, z));
-  const lamps = [[-3.0, 0.0], [-1.2, 0.0], [0.6, 0.0], [2.4, 0.6], [-2.1, 1.8], [1.2, 1.8]];
+  const lamps = [[-3.0, 0.0], [-1.2, 0.0], [0.6, 0.0], [2.4, 0.3]];
   for (const [lx, lz] of lamps) {
     g.add(place(mesh(new THREE.BoxGeometry(1.18, 0.012, 0.58), colorMaterial(0xdedfdc, { roughness: 0.4, metalness: 0.4 }), { cast: false }), lx, H - 0.008, lz));
     g.add(place(mesh(new THREE.BoxGeometry(1.14, 0.004, 0.54), lamp, { cast: false }), lx, H - 0.016, lz));
   }
-  for (const [sx, sz] of [[-0.3, 0.3], [1.8, 1.2], [-2.4, 0.3]]) {
+  for (const [sx, sz] of [[-0.3, 0.3], [1.8, -0.6], [-2.4, 0.3]]) {
     g.add(place(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16), tbar, { cast: false }), sx, H - 0.004, sz));
     g.add(place(mesh(new THREE.CylinderGeometry(0.006, 0.01, 0.04, 10), colorMaterial(0xb8a46a, { roughness: 0.3, metalness: 0.9 }), { cast: false }), sx, H - 0.028, sz));
   }

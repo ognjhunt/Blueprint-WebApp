@@ -196,7 +196,8 @@ export function gondolaRun({ units = [1, 1, 1, 1], depth = 0.3, baseDepth = 0.36
       g.add(place(mesh(rbox(w - 0.006, 0.039, 0.004, 0.0015, 1), stripMat), cx, sy, sz));
       let tx = x0 + r.range(0.04, 0.1);
       while (tx < x1 - 0.06) { tags[Math.floor(r() * 4)].push(new THREE.Matrix4().compose(new THREE.Vector3(tx, sy + r.range(-0.002, 0.002), sz + 0.0026), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), r.range(-0.03, 0.03)), new THREE.Vector3(1, 1, 1))); tx += r.range(0.07, 0.2); }
-      if (fences.some((f) => f[0] === u && f[1] === li)) g.add(place(mesh(new THREE.BoxGeometry(w - 0.01, 0.025, 0.003), M.acrylic, { cast: false }), cx, y + 0.0125, z1 - 0.0045));
+      const fence = fences.find((f) => f[0] === u && f[1] === li), fh = fence?.[2] ?? 0.025;
+      if (fence) g.add(place(mesh(new THREE.BoxGeometry(w - 0.01, fh, 0.003), M.acrylic, { cast: false }), cx, y + fh / 2, z1 - 0.0045));
       shelves.push({ unit: u, level: li, x0: x0 + postW / 2 + 0.004, x1: x1 - postW / 2 - 0.004, y, z0: z0 + 0.018, z1: z1 - (fences.some((f) => f[0] === u && f[1] === li) ? 0.007 : 0.002), top: li + 1 < levels.length ? levels[li + 1] - lip - 0.006 : height + 0.15 });
     });
   }
@@ -285,8 +286,16 @@ export function paperBag({ w = 0.2, d = 0.11, h = 0.3, kraft = false, seed = 1 }
     walls.computeVertexNormals();
     const base = rbox(w - 0.004, 0.002, d - 0.004, 0.0008, 1); base.translate(0, 0.001, 0);
     const parts = [walls, base];
-    // creases: a folded bag keeps a faint ridge where the gusset was pressed flat; small raised strips
-    for (const s of [-1, 1]) { const c = new THREE.BoxGeometry(0.0012, h * 0.92, 0.0008); c.translate(s * (w / 2 - 0.004), h * 0.47, s * 0.0); }
+    // serrated top edge on the wide panels (the cut a bag roll leaves), and pressed creases where it was folded flat
+    const kx = 1 - 0.03, kz = 1 + 0.06, tooth = 0.0045, n = Math.floor((w * kx - 0.01) / tooth);
+    for (const sz of [-1, 1]) {
+      for (let i = 0; i < n; i++) {
+        const tri = new THREE.Shape([new THREE.Vector2(-tooth / 2, 0), new THREE.Vector2(tooth / 2, 0), new THREE.Vector2(0, 0.0032)]);
+        const tg = new THREE.ExtrudeGeometry(tri, { depth: t, bevelEnabled: false }); tg.translate((i - (n - 1) / 2) * tooth, h - 0.0002, sz * d / 2 * kz - t / 2 - sz * t / 2); parts.push(tg);
+      }
+      for (const fx of [-0.42, 0.42]) { const c = new THREE.BoxGeometry(0.0016, h * 0.9, 0.0007); c.translate(fx * w, h * 0.47, sz * (d / 2 * (1 + 0.03) + 0.0004)); parts.push(c); }
+      const hb = new THREE.BoxGeometry(w * 0.9, 0.0016, 0.0007); hb.translate(0, d * 0.5 + 0.01, sz * (d / 2 + 0.0004)); parts.push(hb); // bottom fold line
+    }
     const g = new THREE.Group(); g.add(mesh(mergeGeometries(parts.map(strip)), mat));
     // thumb notch: a dark half disc just inside each wide panel at the top reads as the cut-out
     return g;

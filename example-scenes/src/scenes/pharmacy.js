@@ -24,9 +24,9 @@ export const HARDWARE = 'Robot shown: a generic wheeled humanoid modelled in cod
 // ---------------------------------------------------------------- layout (world, metres)
 export const L = {
   runA: { x: -3.6, z: -0.6 },             // pick side: shelf fronts at z = -0.6, facing +z
-  runB: { x: 0.4, z: 0.6 },               // opposite side, facing -z; the aisle is 1.2 m
+  runB: { x: -0.3, z: 0.6 },               // opposite side, facing -z; the aisle is 1.2 m
   lane: { unit: 3, level: 6, x: -0.2 },   // the pick lane, top shelf (deck at 1.67 m)
-  box: { w: 0.04, h: 0.115, d: 0.032, design: 7 },
+  box: { w: 0.04, h: 0.155, d: 0.034, design: 7 },
   bench: { x: 1.05, z: 0.05, w: 1.1, d: 0.6, h: 0.9 },  // front edge at x = 0.75, facing -x
   bag: { x: 0.84, z: 0.30, w: 0.2, d: 0.11, h: 0.3 },
   lockers: { x: 0.92, z: -1.0 },
@@ -123,16 +123,16 @@ function dressing(statics, content, catalog) {
   const fb = flatBags({ count: 40 }); place(fb, 1.05, 0.229, -0.2, 0, 0.05, 0); statics.add(fb);
   const fb2 = flatBags({ count: 25, kraft: true }); place(fb2, 1.05, 0.229, 0.25, 0, -0.04, 0); statics.add(fb2);
   // pickup lockers beside the bench, in line with the pick-side shelving
-  const lk = lockerBank({ cols: 3, rows: 6, cell: 0.3, depth: 0.44, seed: 3 }); place(lk, L.lockers.x, 0, L.lockers.z + 0.44 + 0.005, 0, 0, 0); statics.add(lk);
+  const lk = lockerBank({ cols: 4, rows: 6, cell: 0.225, depth: 0.44, seed: 3 }); place(lk, L.lockers.x, 0, L.lockers.z + 0.44 + 0.005, 0, 0, 0); statics.add(lk);
   // floor: a kick stool, a restock carton opened beside shelf B, a closed one under it
   const ks = kickStool(); place(ks, -1.75, 0, 0.32); statics.add(ks);
-  const oc = openCarton({ w: 0.42, d: 0.3, h: 0.26, seed: 2 }); place(oc, -2.55, 0, 0.3, 0, 0.18, 0); statics.add(oc);
-  const cc = closedCarton({ w: 0.42, d: 0.3, h: 0.26, taped: true, label: true, tone: 1, seed: 5 }); place(cc, -2.62, 0, -0.32, 0, -0.08, 0); statics.add(cc);
+  const oc = openCarton({ w: 0.42, d: 0.3, h: 0.26, seed: 2 }); place(oc, 0.5, 0, 0.86, 0, 0.18, 0); statics.add(oc);
+  const cc = closedCarton({ w: 0.42, d: 0.3, h: 0.26, taped: true, label: true, tone: 1, seed: 5 }); place(cc, 0.98, 0, 0.88, 0, -0.08, 0); statics.add(cc);
   // cartons inside the open restock carton, standing on end and tipped
   const r = rng(77), list = [];
   for (let i = 0; i < 14; i++) {
     const p = catalog[Math.floor(r() * catalog.length)], q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r.range(-0.3, 0.3), r() * PI, r.range(-0.4, 0.4)));
-    const v = new THREE.Vector3(r.range(-0.15, 0.15), 0.06 + r() * 0.12, r.range(-0.1, 0.1)).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.18).add(new THREE.Vector3(-2.55, 0, 0.3));
+    const v = new THREE.Vector3(r.range(-0.15, 0.15), 0.06 + r() * 0.12, r.range(-0.1, 0.1)).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.18).add(new THREE.Vector3(0.5, 0, 0.86));
     list.push({ design: p.design, matrix: new THREE.Matrix4().compose(v, q, new THREE.Vector3(p.w, p.h, p.d)) });
   }
   return list;
@@ -142,7 +142,7 @@ function dressing(statics, content, catalog) {
 export async function createPharmacy({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'pharmacy', loop: LOOP,
-    camera: { pos: [2.05, 1.62, 0.62], target: [-0.45, 1.22, -0.42], fov: 40, focus: [-0.1, 1.3, -0.2], drift: 0.5 },
+    camera: { pos: [2.2, 1.8, 0.75], target: [-0.7, 1.1, -0.42], fov: 40, focus: [-0.1, 1.3, -0.2], drift: 0.5 },
     shadow: { centre: [-0.6, 0.9, -0.1], size: 2.8 },
   });
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -152,25 +152,30 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
   // ---- shelving: two runs of four gondola units facing each other across the aisle
   const lane = L.lane, LB = L.box;
   const LEVELS = [0.14, 0.4, 0.655, 0.91, 1.165, 1.415, 1.67];
-  const runA = gondolaRun({ levels: LEVELS, headers: [0x2f7d64, 0x2f7d64, 0x2f7d64, 0x3c6fa6], fences: [[3, 6], [3, 5]], ends: [true, true], seed: 21 });
+  const runA = gondolaRun({ levels: LEVELS, headers: [0x2f7d64, 0x2f7d64, 0x2f7d64, 0x3c6fa6], fences: [[3, 6, 0.016], [3, 5]], ends: [true, true], seed: 21 });
   place(runA.group, L.runA.x, 0, L.runA.z); statics.add(runA.group);
-  const runB = gondolaRun({ levels: LEVELS, headers: [0xe9e9e4, 0x3c6fa6, 0x3c6fa6, 0x2f7d64], fences: [], ends: [true, true], seed: 22 });
+  const runB = gondolaRun({ levels: LEVELS, units: [1, 1, 1], headers: [0xe9e9e4, 0x3c6fa6, 0x2f7d64], fences: [], ends: [true, true], seed: 22 });
   place(runB.group, L.runB.x, 0, L.runB.z, 0, PI, 0); statics.add(runB.group);
   const laneX = lane.x - L.runA.x; // run-local x of the pick lane
   const listA = [], listB = [], dividers = [];
   for (const sh of runA.shelves) {
     const isPick = sh.unit === lane.unit && sh.level === lane.level;
     const opts = { mess: 0.6, full: sh.level === 0 ? 0.5 : 0.75 };
-    if (isPick) Object.assign(opts, { skip: [[laneX - 0.026, laneX + 0.026]], short: [[laneX - 0.17, laneX + 0.17, 0.068]], mess: 0.3, full: 1, dividers });
+    if (isPick) Object.assign(opts, { skip: [[laneX - 0.026, laneX + 0.19]], short: [[laneX - 0.16, laneX - 0.026, 0.03]], mess: 0.3, full: 1, dividers });
     listA.push(...fillShelf(sh, catalog, 100 + sh.unit * 10 + sh.level, opts));
   }
   for (const sh of runB.shelves) listB.push(...fillShelf(sh, catalog, 300 + sh.unit * 10 + sh.level, { mess: 0.7, full: 0.7 }));
   const stockA = cartonInstances(listA); runA.group.add(stockA);
   const stockB = cartonInstances(listB); runB.group.add(stockB);
+  // end cap on run B, facing the aisle mouth
+  const cap = gondolaRun({ levels: LEVELS, units: [0.4], depth: 0.22, baseDepth: 0.26, headers: [0xd0473a], seed: 23 });
+  place(cap.group, -0.025, 0, 0.98, 0, H, 0); statics.add(cap.group);
+  const listC = []; for (const sh of cap.shelves) listC.push(...fillShelf(sh, catalog, 500 + sh.level, { mess: 0.4, full: 0.9 }));
+  cap.group.add(cartonInstances(listC));
   // clear lane dividers on the pusher shelf (the pick lane's own two, plus the shelf's others)
   const M = pharmacyMaterials(), pickShelf = runA.shelves.find((s) => s.unit === lane.unit && s.level === lane.level);
   const dz = pickShelf.z1 - pickShelf.z0, dzc = (pickShelf.z0 + pickShelf.z1) / 2;
-  for (const dx of [...dividers.filter((x) => Math.abs(x - laneX) > 0.04), laneX - LB.w / 2 - 0.0045, laneX + LB.w / 2 + 0.0045]) {
+  for (const dx of [...dividers.filter((x) => x < laneX - 0.04 || x > laneX + 0.2), laneX - LB.w / 2 - 0.0045, laneX + 0.19]) {
     runA.group.add(place(mesh(new THREE.BoxGeometry(0.002, 0.035, dz), M.acrylic, { cast: false }), dx, pickShelf.y + 0.0175, dzc));
   }
   stock.push(...dressing(statics, stage.content, catalog));
@@ -222,7 +227,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
   const basisH = new THREE.Matrix4().makeBasis(axisH, backH, axisH.clone().cross(backH));
   const gripH = J.grip_R.position.clone(); // grip point in the hand frame (hand has no rotation of its own)
 
-  const graspMid = V(lane.x, pickShelf.y + LB.h - 0.025, front.z + 0.002);
+  const graspMid = V(lane.x - 0.0068, pickShelf.y + LB.h - 0.018, front.z + 0.002); // centred between the thumb and index pads (measured)
   const qBase1 = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), L.P1.yaw);
   function handQuat(sign, e, phi) { // world orientation that puts the pinch axis on +-x and the hand back toward (phi, e)
     const Bw = V(Math.sin(phi) * Math.cos(e), Math.sin(e), Math.cos(phi) * Math.cos(e));
@@ -243,11 +248,12 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
     const pb = poseBody(t); const r = bot.reachTo('R', target, q, elbowHint(pb.yaw));
     return r.error * 20 + J.wrist_R.getWorldQuaternion(new THREE.Quaternion()).angleTo(q) + elbowPen();
   }
-  const preMid = graspMid.clone().add(V(0, 0.012, 0.06)), outMid = graspMid.clone().add(V(0, 0.034, 0.13));
-  let best = null;
-  for (const sign of [1, -1]) for (let e = -1.2; e <= 1.01; e += 0.2) for (let phi = -1.2; phi <= 1.21; phi += 0.2) {
+  const preMid = graspMid.clone().add(V(0, 0.012, 0.06)), outMid = graspMid.clone().add(V(0, 0.028, 0.13));
+  let best = null; const allScores = [];
+  for (const sign of [1, -1]) for (let e = -PI; e < PI; e += 0.1) for (let phi = -0.0; phi <= 0.01; phi += 0.2) {
     const q = handQuat(sign, e, phi);
     const score = tryReach(T.grasp, gripTarget(graspMid, q), q) + tryReach(T.pre, gripTarget(preMid, q), q) + tryReach(T.out, gripTarget(outMid, q), q);
+    allScores.push([sign, +e.toFixed(2), +score.toFixed(3)]);
     if (!best || score < best.score) best = { score, sign, e, phi, q };
   }
   const qPick = best.q, qLocal = qBase1.clone().invert().multiply(qPick); // hand orientation in the base frame
@@ -270,7 +276,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
     [T.pre, g1(preMid), true],
     [T.grasp, g1(graspMid), true],
     [T.close, g1(graspMid), true],
-    [T.lifted, g1(graspMid.clone().add(V(0, 0.03, 0))), true],
+    [T.lifted, g1(graspMid.clone().add(V(0, 0.024, 0))), true],
     [T.out, g1(outMid), false],
     [T.carry, carryL, true],
     [T.carry2, carryL, true],
@@ -348,8 +354,10 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
 
   // ---- checks (numbers for the build notes)
   const debug = {
-    graspMid: graspMid.toArray(), front: front.toArray(), mid: mid.toArray(), gripH: gripH.toArray(), best: { sign: best.sign, e: best.e, phi: best.phi, score: best.score, psiBag, bagScore: bestBag.score }, aClose, openGap: open.gap, closedGap: closed.gap,
+    graspMid: graspMid.toArray(), front: front.toArray(), mid: mid.toArray(), gripH: gripH.toArray(), scores: allScores, best: { sign: best.sign, e: best.e, phi: best.phi, score: best.score, psiBag, bagScore: bestBag.score }, aClose, openGap: open.gap, closedGap: closed.gap,
     trial(t, pos, q, hint) { poseBody(t); const r = bot.reachTo('R', V(...pos), q ? new THREE.Quaternion(...q) : undefined, hint ? V(...hint) : undefined); return { err: r.error, elbow: J.elbow_R.rotation.x, sh: J.shoulder_R.rotation.toArray().slice(0, 3), wrist: J.wrist_R.rotation.toArray().slice(0, 3), fa: J.forearm_R.rotation.y }; },
+    tipsRel(t) { poseRobot(t); const o = {}; for (const n of ['thumb_R_3', 'index_R_3', 'middle_R_3', 'ring_R_3', 'little_R_3', 'index_R_1', 'thumb_R_1']) { const q = J[n].localToWorld(V(0, -0.012, 0)).sub(front); o[n] = q.toArray().map((v) => +v.toFixed(3)); } const pal = new THREE.Vector3().setFromMatrixPosition(J.hand_R.matrixWorld).sub(front); o.hand = pal.toArray().map((v) => +v.toFixed(3)); return o; },
+    handBox(t) { poseRobot(t); const b = new THREE.Box3().setFromObject(J.hand_R, true); return [b.min.toArray(), b.max.toArray()]; },
     sample(t) { const p = poseRobot(t); return { t, target: track(t, [0, 0, 0, 0]), err: lastIK.error, sh: new THREE.Vector3().setFromMatrixPosition(J.shoulder_R.matrixWorld).toArray(), elbow: J.elbow_R.rotation.x, wrist: [J.wrist_R.rotation.x, J.wrist_R.rotation.z], grip: new THREE.Vector3().setFromMatrixPosition(J.grip_R.matrixWorld).toArray(), w: armW(t), lift: lift(t), base: p }; },
     measure(dt = 1 / 60) {
       const out = { maxMiss: 0, maxMissAt: 0, handPeak: { R: 0, L: 0 }, handPeakAt: 0, basePeak: 0, basePeakAt: 0, yawPeak: 0, fingerShelfMin: 9, baseShelfMin: 9, baseBenchMin: 9, boxInBagHidden: null };
@@ -368,7 +376,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
         }
         prev = cur;
         // fingertips against the shelf faces below the top shelf (z = -0.6 + carton fronts) outside the grasp
-        for (const o of tipsN) { const q = P(o); if (q.y < 1.74 && q.x < 0.4) out.fingerShelfMin = Math.min(out.fingerShelfMin, q.z + 0.6); }
+        for (const o of tipsN) { const q = P(o); if (q.y < 1.66 && q.x < 0.4) out.fingerShelfMin = Math.min(out.fingerShelfMin, q.z + 0.6); }
         // base footprint (squircle extents) against the base decks (|z| <= 0.54, x < 0.4) and the bench (x >= 0.75)
         for (let a = 0; a < 2 * PI; a += PI / 36) {
           const c = Math.cos(a), s = Math.sin(a), rr = Math.pow(Math.pow(Math.abs(c) / 0.31, 4.2) + Math.pow(Math.abs(s) / 0.35, 4.2), -1 / 4.2);
