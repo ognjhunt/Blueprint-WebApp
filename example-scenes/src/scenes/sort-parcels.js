@@ -66,7 +66,7 @@ function shiftedTrack(keys) { const tr = poseTrack(keys.map((k) => ({ ...k, t: k
 export async function createSortParcels({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'parcel-induction', loop: LOOP,
-    camera: { pos: [1.3, 1.62, 2.2], target: [-0.3, 0.97, 0.22], fov: 35, focus: [-0.15, 0.95, 0.3], drift: 0.6 },
+    camera: { pos: [1.4, 1.6, 2.22], target: [-0.24, 0.97, 0.2], fov: 35, focus: [-0.15, 0.95, 0.3], drift: 0.6 },
     shadow: { centre: [-0.2, 0.8, 0.1], size: 2.4 },
   });
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -255,6 +255,10 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     ['bag', -0.73, 0.5, 0, 1.75, 37, { color: 'pearl', w: 0.26, d: 0.19, t: 0.035 }],
     ['env', -0.83, 0.22, 2, 0.6, 38, { color: 'white', w: 0.24, d: 0.16 }],
     ['box', -0.97, 0.1, 1, 0.2, 39, { w: 0.16, d: 0.12, h: 0.08, tone: 1 }],
+    ['env', -0.95, 0.38, 2, 2.1, 45, { color: 'kraft', w: 0.3, d: 0.2 }],
+    ['bag', -0.82, 0.48, 1, 0.9, 46, { color: 'white', w: 0.25, d: 0.18, t: 0.03 }],
+    ['bag', -1.0, 0.12, 2, 1.1, 47, { color: 'grey', w: 0.3, d: 0.22, t: 0.04 }],
+    ['env', -0.78, 0.12, 1, -0.2, 48, { color: 'white', w: 0.22, d: 0.15 }],
   ];
   const layerH = [0, 0.045, 0.085];
   {

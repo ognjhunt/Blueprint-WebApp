@@ -16,7 +16,7 @@ let slideMat = null;
 function slideMaterial() {
   if (slideMat) return slideMat;
   const W = 1024, Hh = 256, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'), r = rng(91);
-  g.fillStyle = '#8e9296'; g.fillRect(0, 0, W, Hh);
+  g.fillStyle = '#7b7f83'; g.fillRect(0, 0, W, Hh);
   for (let i = 0; i < 1400; i++) { const y = r() * Hh, v = 120 + Math.floor(r() * 50); g.fillStyle = `rgba(${v},${v + 2},${v + 4},0.25)`; g.fillRect(r() * W, y, 20 + r() * 200, 1); }
   // parcel-worn lanes (brighter, polished) and grime at the edges
   for (const [y0, h] of [[60, 40], [140, 55]]) { const gr = g.createLinearGradient(0, y0, 0, y0 + h); gr.addColorStop(0, 'rgba(200,204,208,0)'); gr.addColorStop(0.5, 'rgba(200,204,208,0.25)'); gr.addColorStop(1, 'rgba(200,204,208,0)'); g.fillStyle = gr; g.fillRect(0, y0, W, h); }
@@ -25,7 +25,7 @@ function slideMaterial() {
   for (let i = 0; i < 6; i++) { g.fillStyle = '#5a4a3a'; const x = r() * W, y = 40 + r() * 170; g.beginPath(); g.ellipse(x, y, 30 + r() * 60, 6 + r() * 10, 0, 0, Math.PI * 2); g.fill(); } // tape residue and scuff patches
   g.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  slideMat = new THREE.MeshPhysicalMaterial({ map: t, metalness: 0.75, roughness: 0.42, roughnessMap: worn(materials().alu, 0.6, 2).roughnessMap }); slideMat.name = 'chuteSlide';
+  slideMat = new THREE.MeshPhysicalMaterial({ map: t, metalness: 0.6, roughness: 0.5, roughnessMap: worn(materials().alu, 0.6, 2).roughnessMap }); slideMat.name = 'chuteSlide';
   return slideMat;
 }
 

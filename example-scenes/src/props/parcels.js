@@ -104,9 +104,9 @@ function polyRough(seed) {
 /** Poly mailer film: 'grey', 'white' or 'charcoal'. */
 export function polyMaterial(kind = 'grey', seed = 1) {
   return memo(`polyM:${kind}:${seed}`, () => {
-    const base = { grey: 0x8a8f94, white: 0xdedfdc, charcoal: 0x3c3f43, pearl: 0xc9cbca }[kind] ?? kind;
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: polyTexture(seed, base), roughness: 1, roughnessMap: polyRough(seed), clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xffffff) });
-    m.roughness = 0.62; m.name = 'polybag:' + kind; return m;
+    const base = { grey: 0x9a9ea2, white: 0xdedfdc, charcoal: 0x45484c, pearl: 0xc9cbca }[kind] ?? kind;
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: polyTexture(seed, base), roughness: 1, roughnessMap: polyRough(seed), clearcoat: 0.12, clearcoatRoughness: 0.5, sheen: 0.3, sheenRoughness: 0.7, sheenColor: new THREE.Color(0xffffff) });
+    m.roughness = 0.78; m.name = 'polybag:' + kind; return m;
   });
 }
 function kraftPaperTexture(seed, base, { flapEnd = true } = {}) {
