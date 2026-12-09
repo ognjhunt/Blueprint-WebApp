@@ -23,6 +23,18 @@ export const NO_VIDEO_JOB_SENTENCE = "We share a job with no video only for a si
  */
 export const OTHER_JOBS_SENTENCE = "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.";
 /**
+ * A site's record on Blueprint (owner, 2026-12-09): what a deployment company reading one of the site's jobs is shown of
+ * the site, without its name or address. The same constant on both pages; `termsCoverSiteRecord` in
+ * `client/src/lib/legalAcceptance.ts` lists the Terms versions that say it.
+ */
+export const SITE_RECORD_SENTENCE = "A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address: how many jobs you have posted and the month of the first, how many companies you have agreed to meet, how many site visits and deployments followed and how those deployments went, how quickly you usually look at a company's application, and, once three companies have answered, how many said they would work with you again. The record counts the jobs you post under these Terms or later ones, and a job you withdraw stays in the counts.";
+/**
+ * A deployment company's own AI agent (owner, 2026-12-09): it may read a site's job and answer it with a key the company
+ * creates, held to the company's limits. The same constant on both pages; `termsCoverAgentReading` in
+ * `client/src/lib/legalAcceptance.ts` lists the Terms versions that say it.
+ */
+export const AGENT_READING_SENTENCE = "A deployment company may let its own AI agent read your job and answer it. The agent, and the AI service it runs on, are held to the same limits as the company, and an answer sent by an agent is marked for you as sent by the company's AI agent.";
+/**
  * What a site can do when a company it agreed to meet drops out (owner, 2026-11-21; "agreed to meet" since 2026-12-01.1).
  * Written out here, not imported, so this page's digest covers it; `pilotReplacementPolicy` in
  * `client/src/lib/evaluationPricing.ts` says the same.
@@ -53,7 +65,7 @@ export const termsSections: readonly Section[] = [
       `${SHARING_SENTENCE} An approved deployment company can answer Apply, Not a fit or Need more details. The site sees each answer. On a job with no video, a company can ask for one: the first time a company asks, we email the site once, without naming the company.`,
       "An approved deployment company can publish up to three standing deployment offers, one for each kind of job it takes: each with the kinds of job, its limits and its own terms. A site whose job fits an offer on paper, from what the site told us and what the company says it takes, sees it on its job's page and can ask for it. A company can also send its offer to a job that fits. When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means the site and the company have agreed to meet.",
       "The Service is in beta. Features may change, be limited, or be withdrawn, and we may pause or stop work on a job, for example to protect a site's privacy or the integrity of a result.",
-      "A simulation is a bounded estimate. It is not a physical test, a safety assessment, or a guarantee of how a robot will perform at a real site, and it does not certify physical performance or safety. Any physical pilot is agreed directly between the site and the deployment company. The deployment company is responsible for installation and operation, and the site and the others responsible for the work approve the safety plan. After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.",
+      "A simulation is a bounded estimate. It is not a physical test, a safety assessment, or a guarantee of how a robot will perform at a real site, and it does not certify physical performance or safety. Any physical pilot is agreed directly between the site and the deployment company. The deployment company is responsible for installation and operation, and the site and the others responsible for the work approve the safety plan. After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job. When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page, which we send to the other by email, and we ask each of them once how it went, when it stops or its agreed length ends.",
       "Other providers help us run the Service; our Privacy Policy lists them. Their own terms apply to the services they provide.",
     ],
   },
@@ -79,7 +91,9 @@ export const termsSections: readonly Section[] = [
       "A deployment offer you see is the company's own, given before a site visit. Its terms are not a quote, and Blueprint does not check or guarantee them. A company may choose to agree to meet as soon as a site asks for its offer: then your request is all it takes to meet.",
       "Beside your description, companies may see a short summary of your job that an automated step picks from the words of your description after that check. You see it on your job's page and can remove it there.",
       OTHER_JOBS_SENTENCE,
+      SITE_RECORD_SENTENCE,
       COMPANY_USE_SENTENCE,
+      AGENT_READING_SENTENCE,
       WITHDRAWAL_SENTENCE,
       OLDER_JOB_SENTENCE,
       "Free for sites and for deployment companies.",
@@ -92,8 +106,9 @@ export const termsSections: readonly Section[] = [
     items: [
       "A deployment company applies for an account, and Blueprint approves each company. An approved company signs in, sees the jobs sites have shared, and can answer each one: Apply, Not a fit or Need more details.",
       `${COMPANY_APPLICATION_SENTENCE} If you give an estimate with your answer, the site sees it as an estimate before a site visit, not a quote.`,
-      "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed. Your terms are shown only to a site whose job fits your offer. We fetch the icon from your website and keep a copy. A booking link you give with your offer reaches a site only once you both agree to meet.",
+      "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, safety, repairs, remote operation and camera footage is shown on your page and to a site with your offer or your application, as your own statement. Your terms are shown only to a site whose job fits your offer. We fetch the icon from your website and keep a copy. If you ask us to, we read your public website to draft your offer for you to check; nothing is published until you publish it. A booking link you give with your offer reaches a site only once you both agree to meet.",
       "You may use a job only to decide whether you can do it. You may not pass it on, use it to train software, or keep it after we ask you to delete it.",
+      "You may let your own AI agent read jobs and answer them for you with an agent key you create. Your agent is held to the same limits as you, anything sent with your key is sent by you, and the AI service your agent uses may process a job only to do that for you.",
       "Blueprint does not charge companies today, and no price has been set.",
     ],
   },
@@ -102,7 +117,7 @@ export const termsSections: readonly Section[] = [
     items: [
       "Do not record a site or submit data you are not authorized to share.",
       "Do not break the law, infringe others' rights, or misuse other people's personal information.",
-      "Do not attack, probe, overload or reverse engineer the Service, or access it by automated means.",
+      "Do not attack, probe, overload or reverse engineer the Service, or access it by automated means other than the public jobs feed and the agent interface described on our AI agents page, within their limits.",
       "Do not present a simulation result as a physical test result or a safety certification.",
     ],
   },
