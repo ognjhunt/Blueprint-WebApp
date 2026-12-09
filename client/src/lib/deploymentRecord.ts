@@ -60,6 +60,16 @@ export function stoppedReading(site: StoppedRecord | null, company: StoppedRecor
   return "stopped";
 }
 
+/**
+ * "The current stop": the marks after the last mark, of either side, that is not "Stopped" (oldest first). Empty while the
+ * latest mark is not "Stopped"; a stop before a resume is never in it. The same rule as `currentStopOf` on the server.
+ */
+export function currentStopOf<T extends { state: string }>(marks: readonly T[]): T[] {
+  let at = marks.length;
+  while (at > 0 && marks[at - 1].state === "robot_stopped") at -= 1;
+  return marks.slice(at);
+}
+
 /** What one side recorded, as a line under a stopped deployment; null when there is nothing to say. */
 export function recordedLine(side: "site" | "company", record: StoppedRecord | null, reading: StoppedReading): string | null {
   if (reading === "finished_as_agreed" || !record) return null;

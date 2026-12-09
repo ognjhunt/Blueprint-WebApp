@@ -7,7 +7,7 @@ import {
   MIN_ANSWERS_SHOWN, REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_REVEAL_DAYS, REVIEW_SITE_STATEMENT_VERSION,
   SUCCESS_RULE_ANSWERS, agreedEndMs, reviewRevealed, reviewRevealedAtMs, reviewSiteStatement, sanitizeDeploymentReviews,
   PROBLEM_KINDS, PROBLEM_NOTE_MAX, PROBLEM_REPORT_NOTE, PROBLEMS_MAX, sanitizeProblems,
-  STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading,
+  STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading, currentStopOf,
 } from "@/lib/deploymentRecord";
 
 describe("the lists", () => {
@@ -50,6 +50,25 @@ describe("stoppedReading", () => {
     expect(stoppedReading(null, { ending: "agreed_length" }, { endMs, nowMs: endMs + 1 })).toBe("finished_as_agreed");
     expect(stoppedReading(null, { ending: "agreed_length" }, { endMs: null, nowMs: 0 })).toBe("finished_as_agreed");
     expect(stoppedReading({ ending: "early" }, null, { endMs, nowMs: endMs - 1 })).toBe("stopped_early");
+  });
+});
+
+describe("currentStopOf", () => {
+  type M = { by: "site" | "company"; state: "robot_on_site" | "robot_working" | "robot_stopped"; atIso: string; ending?: "early" | "agreed_length" };
+  const on: M = { by: "company", state: "robot_on_site", atIso: "2026-10-09T00:00:00.000Z" };
+  const working: M = { by: "site", state: "robot_working", atIso: "2026-10-14T00:00:00.000Z" };
+  const siteEarly: M = { by: "site", state: "robot_stopped", atIso: "2026-11-01T00:00:00.000Z", ending: "early" };
+  const resumed: M = { by: "company", state: "robot_working", atIso: "2026-11-03T00:00:00.000Z" };
+  const companyAgreed: M = { by: "company", state: "robot_stopped", atIso: "2026-11-10T00:00:00.000Z", ending: "agreed_length" };
+
+  it("reads only the marks after the last mark, of either side, that is not Stopped", () => {
+    expect(currentStopOf([])).toEqual([]);
+    expect(currentStopOf([on, working])).toEqual([]);
+    expect(currentStopOf([on, working, siteEarly])).toEqual([siteEarly]);
+    expect(currentStopOf([on, working, siteEarly, resumed])).toEqual([]);
+    expect(currentStopOf([on, working, siteEarly, resumed, companyAgreed])).toEqual([companyAgreed]);
+    const siteAgreed: M = { ...companyAgreed, by: "site", atIso: "2026-11-11T00:00:00.000Z" };
+    expect(currentStopOf([on, working, siteEarly, resumed, companyAgreed, siteAgreed])).toEqual([companyAgreed, siteAgreed]);
   });
 });
 

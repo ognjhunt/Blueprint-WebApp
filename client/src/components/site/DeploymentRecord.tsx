@@ -10,7 +10,7 @@ import {
 } from "@/lib/finalTerms";
 import {
   PROBLEM_KINDS, PROBLEM_NOTE_MAX, PROBLEM_REPORT_NOTE, REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION,
-  SUCCESS_RULE_ANSWERS, agreedEndMs, problemKindLabel, recordedLine, reviewSiteStatement, stoppedReading, type AgainAnswer, type Problem, type ProblemKind,
+  SUCCESS_RULE_ANSWERS, agreedEndMs, currentStopOf, problemKindLabel, recordedLine, reviewSiteStatement, stoppedReading, type AgainAnswer, type Problem, type ProblemKind,
   type ReviewView, type SuccessRuleAnswer,
 } from "@/lib/deploymentRecord";
 
@@ -109,7 +109,9 @@ export function DeploymentRecord({ reader, other, view, pressMark, pressProblem,
   const showsReview = Boolean(review && (reviewPending || review.answered || (reader === "company" && review.siteSuccessRule)));
   const next = NEXT_MARK[current];
   const stopped = current === "robot_stopped";
-  const lastStoppedBy = (side: Side) => [...marks].reverse().find(mark => mark.state === "robot_stopped" && mark.by === side) ?? null;
+  // Each side's latest "Stopped" in the current stop only: a stop before a resume says nothing about how it ended.
+  const stop = currentStopOf(marks);
+  const lastStoppedBy = (side: Side) => [...stop].reverse().find(mark => mark.by === side) ?? null;
   // "Finished as agreed" only once the agreed end has passed (`stoppedReading`).
   const reading = stopped ? stoppedReading(lastStoppedBy("site"), lastStoppedBy("company"), { endMs: agreedEndMs(agreed.terms), nowMs: Date.now() }) : null;
   const recorded = reading ? (["site", "company"] as const).flatMap(side => {
