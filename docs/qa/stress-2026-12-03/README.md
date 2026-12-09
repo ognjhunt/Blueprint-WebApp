@@ -8,8 +8,8 @@ on `claude/jolly-albattani-e90733`
 fails before it and passes after. What was not exercised is in `not-covered.md`: it stays "not tested".
 
 The stress lanes, the matrix and the WebKit config this report names (`e2e/qa-stress/`, `playwright.qa-*.config.ts`,
-`scripts/qa/run-qa-stress-lanes.sh`) were removed on 2026-12-09 by the owner's choice; five lanes were kept to move into the core
-journey. The report stays as the record of that run.
+`scripts/qa/run-qa-stress-lanes.sh`) were removed on 2026-12-09 by the owner's choice; six lanes were kept (five to move into the core
+journey, and `qa-i-companies`). The report stays as the record of that run.
 
 | File | What it holds |
 | --- | --- |
