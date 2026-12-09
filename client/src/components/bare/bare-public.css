@@ -160,8 +160,9 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-example-panel .bare-example-by { margin: 5px 0 0; font-size: 14px; color: var(--ms-muted); }
 .bare-example-answers { list-style: none; margin: 12px 0 0; padding: 0; }
 .bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 7px; border-top: 1px solid #e0e1d8; font-size: 14px; }
-.bare-example-status { padding: 3px 8px; border-radius: 4px; background: #efefe7; color: #4b5046; }
-.bare-example-status[data-state="interested"], .bare-example-status[data-state="tested_can_do"] { background: #e5ebdf; color: var(--ms-green); }
+/* The tag as the site's job page draws it beside an applicant (`job-page.css`, `.site-company-response-title`). */
+.bare-example-status { padding: 2px 9px; border-radius: 999px; background: #eceee7; color: #4e594e; font-size: 12.5px; font-weight: 650; line-height: 1.45; }
+.bare-example-status[data-state="interested"], .bare-example-status[data-state="tested_can_do"] { background: #e4f1e4; color: #1f4d36; }
 
 .bare-forms .ms-beta-access { margin-top: 16px; }
 .ms-early-access .ms-task-empty { padding-bottom: 0; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { SITE_RESPONSE_LABELS, companyAliasName, type CompanyResponseState } from "@/lib/companyResponses";
+import { NO_RESPONSES_YET, SITE_RESPONSE_LABELS, companyAliasName, type CompanyResponseState } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
 import { LOOP, scenes, useSceneClock, type Illustration } from "@/components/site/RobotScene";
 
@@ -10,20 +10,22 @@ import { LOOP, scenes, useSceneClock, type Illustration } from "@/components/sit
  * control and reduced-motion handling are the 11 Nov card's (`9b6e3821b`); only what it says changed. Preserve that
  * artwork and motion when revising copy.
  *
- * Each example is a small version of what a site sees on its job page once deployment companies answer: the job, how
- * many companies opened it, and up to three answers, each an alias and one of the real answer labels
- * (`SITE_RESPONSE_LABELS`), as the site sees them. Every site, job, count and answer is made up and the card says
- * "Example" in words at all times. No company names, product or robot names, prices, percentages or "how sure".
+ * Each example is a small version of what a site sees on its job page once deployment companies answer: the job and up
+ * to three answers, each one of the real answer labels (`SITE_RESPONSE_LABELS`) drawn as the job page draws its tag, or
+ * the page's own "No responses yet.". The real page names a company that applied under the current line by its name; the
+ * card says "Company A" in its place, as the page does for an older answer. The job page shows no count of views or
+ * responses (owner, 2026-12-01), so neither does the card (2026-12-09). Every site, job and answer is made up and the
+ * card says "Example" in words at all times. No company names, product or robot names, prices, percentages or "how sure".
  * Three examples, each leading with an answer a company can give today; no company can give a "Tested it" answer
  * (owner, 2026-11-25), so the card shows none of them (ledger AL02, EL03, 2026-11-23).
  */
-type Example = Illustration & { job: string; views: number; answers: CompanyResponseState[] };
+type Example = Illustration & { job: string; answers: CompanyResponseState[] };
 
-const job: Record<string, { job: string; views: number; answers: CompanyResponseState[] }> = {
-  Warehouse: { job: "Picking small parcels off a shelf into a tote", views: 6, answers: ["interested", "needs_something", "declined"] },
-  "Café": { job: "Moving clean cups from the dish rack onto a tray", views: 4, answers: ["interested", "declined"] },
+const job: Record<string, { job: string; answers: CompanyResponseState[] }> = {
+  Warehouse: { job: "Picking small parcels off a shelf into a tote", answers: ["interested", "needs_something", "declined"] },
+  "Café": { job: "Moving clean cups from the dish rack onto a tray", answers: ["interested", "declined"] },
   // The state before any company answers.
-  Lab: { job: "Placing sample tubes into a rack", views: 5, answers: [] },
+  Lab: { job: "Placing sample tubes into a rack", answers: [] },
 };
 
 const examples: Example[] = scenes.filter(scene => scene.site in job).map(scene => ({ ...scene, ...job[scene.site] }));
@@ -97,7 +99,6 @@ export function PilotPreview() {
             <div key={item.site} id={`pilot-example-${i}`} role="tabpanel" aria-labelledby={`pilot-tab-${i}`} className="bare-example-panel"
               hidden={i !== active} tabIndex={0}>
               <h2 className="bare-example-name">{item.job}</h2>
-              <p className="bare-example-by">{item.views} views · {item.answers.length} {item.answers.length === 1 ? "response" : "responses"}</p>
               {item.answers.length > 0
                 ? <ul className="bare-example-answers" aria-label="Example responses">
                   {item.answers.map((state, n) => (
@@ -107,7 +108,7 @@ export function PilotPreview() {
                     </li>
                   ))}
                 </ul>
-                : <p className="bare-example-by">No responses yet.</p>}
+                : <p className="bare-example-by">{NO_RESPONSES_YET}</p>}
             </div>
           ))}
         </div>

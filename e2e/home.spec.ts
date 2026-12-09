@@ -29,6 +29,8 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");
   await expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
   await expect(main.getByRole("region", { name: "Example job" })).toBeVisible();
-  await expect(main.getByRole("tabpanel")).toContainText("6 views");
+  // A small job page: the real answer labels, and no count of views or responses, which the job page does not show.
+  await expect(main.getByRole("tabpanel")).toContainText("Applied");
+  await expect(main.getByRole("tabpanel")).not.toContainText("views");
   await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|vendor|integrator/);
 });
