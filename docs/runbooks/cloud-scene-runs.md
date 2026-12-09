@@ -8,8 +8,6 @@ pulled inputs, and deploys of merged commits. What it cannot do is SSH: all clou
 HTTPS proxy, so everything on the control-plane host goes through the
 **operator door** (BlueprintCapturePipeline `docs/OPERATOR_DOOR.md`).
 
-Design: `docs/superpowers/specs/2026-09-23-cloud-scene-run-parity-design.md`.
-
 ## One-time setup
 
 ### 1. The operator door on the host
