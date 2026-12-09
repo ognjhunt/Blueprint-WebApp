@@ -26,3 +26,4 @@ export * from './hospital.js';
 export * from './laundry.js';
 export * from './food-plant.js';
 export * from './parcels.js'; export * from './induction.js';  // parcel induction (sort-parcels)
+export * from './cafe.js';

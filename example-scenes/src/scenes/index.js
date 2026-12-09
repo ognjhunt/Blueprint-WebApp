@@ -22,6 +22,7 @@ import { createPharmacy, HARDWARE as pharmacyHardware } from './pharmacy.js';
 import { createHospitalCarts, HARDWARE as hospitalCartsHardware } from './hospital-carts.js';
 import { createFoldTowels, HARDWARE as foldHardware } from './fold-towels.js';
 import { createSortParcels, HARDWARE as sortHardware } from './sort-parcels.js';
+import { createCafeCups, HARDWARE as cafeCupsHardware } from './cafe-cups.js';
 
 export const SCENES = [
   {
@@ -36,6 +37,7 @@ export const SCENES = [
   { id: 'fold-towels', title: 'Fold towels and linens', place: 'Hotel laundry room', robot: 'Two fixed arms with parallel grippers on a column stand', factory: createFoldTowels, clip: 'clips/fold-towels.mp4', still: 1.3, hardware: foldHardware },
   { id: 'portion-food', title: 'Portion food into meal trays', place: 'Food plant assembly room', robot: 'Fixed arm with a portioning scoop', factory: async (o) => (await import('./portion-food.js')).createPortionFood(o), clip: 'clips/portion-food.mp4', still: 3.3, hardware: 'Real hardware shown: Universal Robots UR5e arms (maker’s public ROS 2 meshes, BSD-3-Clause, simplified, marks removed). Covers, portioning scoop, frames, belt, trays, pans, food and room modelled in code; light from Poly Haven (CC0). Full list: LICENSES.md.' },
   { id: 'sort-parcels', title: 'Feed parcels onto a sorting belt, label up', place: 'Parcel sorter induction', robot: 'Humanoid on two legs', factory: createSortParcels, clip: 'clips/sort-parcels.mp4', still: 1.9, hardware: sortHardware },
+  { id: 'cafe-cups', title: 'Fill cups from a tap dispenser', place: 'Café counter', robot: 'Wheeled humanoid with two hands', factory: createCafeCups, clip: 'clips/cafe-cups.mp4', still: 6.2, hardware: cafeCupsHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 

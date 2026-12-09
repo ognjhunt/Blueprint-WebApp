@@ -47,6 +47,9 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 | `assets/storeroom_1k.hdr` | Storeroom (HDRI, 1k): light for the "Fold towels and linens" scene | Greg Zaal | https://polyhaven.com/a/storeroom | CC0 1.0 |
 | `assets/concrete_floor_painted_diff_1k.jpg`, `assets/concrete_floor_painted_nor_gl_1k.jpg`, `assets/concrete_floor_painted_rough_1k.jpg` | Concrete Floor Painted (1k): laundry room floor, colour shifted to grey in code | Rob Tuytel | https://polyhaven.com/a/concrete_floor_painted | CC0 1.0 |
 | `assets/curly_teddy_natural_nor_gl_1k.jpg` | Curly Teddy Natural (1k normal map only): tiled small as the terry loop surface of the towels | Rico Cilliers | https://polyhaven.com/a/curly_teddy_natural | CC0 1.0 |
+| `assets/comfy_cafe_1k.hdr` | Comfy Café (HDRI, 1k): environment light for the café counter place (scene `cafe-cups`) | Sergej Majboroda | https://polyhaven.com/a/comfy_cafe | CC0 1.0 |
+| `assets/wood_floor_worn_diff_1k.jpg`, `assets/wood_floor_worn_nor_gl_1k.jpg`, `assets/wood_floor_worn_rough_1k.jpg` | Wood Floor Worn (1k): café floor | Dimitrios Savva | https://polyhaven.com/a/wood_floor_worn | CC0 1.0 |
+| `assets/wood_table_worn_diff_1k.jpg`, `assets/wood_table_worn_nor_gl_1k.jpg`, `assets/wood_table_worn_rough_1k.jpg` | Wood Table Worn (1k): café worktops | Dimitrios Savva (photography), Rico Cilliers (processing) | https://polyhaven.com/a/wood_table_worn | CC0 1.0 |
 
 ## Code
 
@@ -69,6 +72,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 - `clips/fold-towels.mp4`: a frame-by-frame recording of the "Fold towels and linens" scene. Its towels, canvas cart,
   dryers, wire rack, detergent drum, drain, clock, light battens, column stand and table are modelled in code
   (`src/props/towel.js`, `src/props/laundry.js`, `src/environments/laundry-room.js`, `src/scenes/fold-towels.js`).
+- `clips/cafe-cups.mp4`: a frame-by-frame preview recording of the "Fill cups from a tap dispenser" scene (the wheeled humanoid and the café are modelled in code; tap tower, paper cups, lids, dispenser, espresso machine, grinder, shelves, jars, tins, syrups, pastry case, menu board of plain colour blocks, lamps and furniture carry no marks or words).
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
