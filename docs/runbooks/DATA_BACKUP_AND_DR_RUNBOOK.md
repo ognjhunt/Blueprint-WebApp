@@ -28,7 +28,9 @@ take precedence over internal archive defaults. Recordings collected under the
 earlier site policy retain its 180-day-after-job-close schedule, subject to
 applicable holds. Backup, versioning, and soft-delete settings do not authorize
 a seven-year retention extension. Unknown original terms require review; later
-account acceptance does not replace them.
+account acceptance does not replace them. See the
+[retention counsel packet](../launch-readiness/2026-10-16-retention-and-recording-counsel-review.md)
+for the unresolved backup/deletion questions.
 
 ## Targets
 
@@ -98,7 +100,7 @@ do not delete recordings or backups merely because an internal default expired.
 
 ### A. Firestore restore (from a managed export)
 
-1. **Declare the incident.**
+1. **Declare the incident** and follow [the beta ops incident runbook](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
    Freeze writes if corruption is spreading (put the app in maintenance / disable the writing
    routes).
 2. **Pick a verified export** to restore from, if managed exports were configured:
