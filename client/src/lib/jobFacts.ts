@@ -16,6 +16,9 @@ export const JOB_FACTS_HEADING = "A few quick questions help companies answer";
 /** The block of the five about the site (`SITE_JOB_FACT_KEYS`) on the site's job page (`SiteFacts`). */
 export const SITE_FACTS_HEADING = "About your site";
 export const SITE_FACTS_LEAD = "Optional, one tap each. Companies see your answers with your job.";
+/** The short group of the four about the space (`SPACE_JOB_FACT_KEYS`), under the five in the same block (spec 2026-12-09). */
+export const SPACE_FACTS_HEADING = "The space";
+export const SPACE_FACTS_LEAD = "4 quick taps. Companies see these with your job.";
 /** The one nudge, added to the site's email when a company answers "Need more details" (E1). */
 export const JOB_FACTS_NUDGE = "A few quick answers on your job page may be all they need.";
 
@@ -23,9 +26,18 @@ const GENERAL_JOB_FACT_KEYS = ["weight", "size", "perHour", "hours", "timing"] a
 export const JOB_FACT_KEYS = [...GENERAL_JOB_FACT_KEYS, "peakPerMinute", "maxLoadedWeightKg", "palletPattern",
   "incomingLoads", "pickupHandoff", "packPresentation", "itemsPerCase", "machineAccess", "machineCycleSeconds", "inspectionTarget",
   "route", "routeObstacles", "variation", "areaChange", "funding", "deciderRole", "peopleOnJob", "budget",
-  "recording", "training", "peopleNear", "mistakeCost", "siteKind"] as const;
+  "recording", "training", "peopleNear", "mistakeCost", "siteKind", "floorSpace", "power", "network", "conditions"] as const;
 export type JobFactKey = (typeof JOB_FACT_KEYS)[number];
 
+/**
+ * Four about the space where the work is (spec 2026-12-09, "Site facts"): clear floor by the work, power, network and
+ * conditions. Site facts like the five, asked in their own short group under them (`SiteFacts`), never during posting,
+ * none required. A company reads them in the site block of the job (`aboutTheSite` in `server/utils/companyJobPage.ts`),
+ * not in the job's rows (`siteJobFactRows`), so never twice. Floor space, power and Wi-Fi also say whether the site has
+ * what a company's offer asks it for (`siteHasForOffer`), never in the fit rule.
+ */
+export const SPACE_JOB_FACT_KEYS = ["floorSpace", "power", "network", "conditions"] as const satisfies readonly JobFactKey[];
+export const isSpaceJobFactKey = (key: JobFactKey) => (SPACE_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
 /**
  * Five questions an AI-robot deployment company judges a job by (owner, 2026-12-06: the focus is robots run by a learned
  * policy, `docs/reference/ai-robot-deployment-companies.md`): whether it may record at the work area, whether it may use
@@ -34,9 +46,9 @@ export type JobFactKey = (typeof JOB_FACT_KEYS)[number];
  * before "Post my job" and never in the taps after posting. A company reads each only once the site gave it, with the job's other
  * answers, and the recording and training answers with a line saying they are an answer, not a permission
  * (`SITE_PERMISSION_HINT` in `companyJobPage.ts`). Never in the job's brief, its digest, the first look, the fit rule,
- * anything sent to the Pipeline or a public page.
+ * anything sent to the Pipeline or a public page. The list holds the four about the space after them.
  */
-export const SITE_JOB_FACT_KEYS = ["recording", "training", "peopleNear", "mistakeCost", "siteKind"] as const satisfies readonly JobFactKey[];
+export const SITE_JOB_FACT_KEYS = ["recording", "training", "peopleNear", "mistakeCost", "siteKind", ...SPACE_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
 export const isSiteJobFactKey = (key: JobFactKey) => (SITE_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
 /** The two that are about recording: a company reads them with `SITE_PERMISSION_HINT` beside them. */
 export const PERMISSION_JOB_FACT_KEYS = ["recording", "training"] as const satisfies readonly JobFactKey[];
@@ -276,6 +288,33 @@ export const JOB_FACT_CHOICES = {
     { code: "other", label: "Other" },
     ...unsure,
   ],
+  floorSpace: [
+    { code: "under_parking_space", label: "Less than a parking space" },
+    { code: "parking_space", label: "About a parking space" },
+    { code: "two_parking_spaces", label: "About two parking spaces" },
+    { code: "more", label: "More than that" },
+    ...unsure,
+  ],
+  power: [
+    { code: "wall_outlet", label: "Ordinary wall outlets" },
+    { code: "higher_voltage", label: "Higher-voltage power too (240-volt or three-phase)" },
+    { code: "none_near", label: "None nearby" },
+    ...unsure,
+  ],
+  network: [
+    { code: "wifi_open", label: "Wi-Fi a visitor's device can join" },
+    { code: "wifi_it", label: "Wi-Fi, but IT must approve each device" },
+    { code: "wired_only", label: "Wired only" },
+    { code: "none", label: "No network there" },
+    ...unsure,
+  ],
+  conditions: [
+    { code: "ordinary", label: "An ordinary indoor room, dry" },
+    { code: "cold", label: "Chilled or frozen" },
+    { code: "wet", label: "Wet or washed down" },
+    { code: "hot_dusty_outdoor", label: "Hot, dusty or outdoors" },
+    ...unsure,
+  ],
 } as const satisfies Record<JobFactKey, ReadonlyArray<{ code: string; label: string }>>;
 
 type NumericJobFactKey = "peakPerMinute" | "maxLoadedWeightKg" | "itemsPerCase" | "machineCycleSeconds";
@@ -458,6 +497,10 @@ export const JOB_FACT_QUESTIONS: Readonly<Record<JobFactKey, string>> = {
   peopleNear: "Who is near the work area while the job runs?",
   mistakeCost: "What happens when the job is done wrong once?",
   siteKind: "What kind of place is it?",
+  floorSpace: "How much clear floor is there by the work?",
+  power: "What power is near the work?",
+  network: "Can a robot get on a network there?",
+  conditions: "What is it like where the work is?",
 };
 
 /**
@@ -550,6 +593,11 @@ export const JOB_FACT_WHY: Readonly<Record<JobFactKey, string>> = {
   peopleNear: "People nearby change how a robot has to work.",
   mistakeCost: "It shows how careful a robot has to be.",
   siteKind: "Companies see this with the city and state.",
+  // The four about the space: their group's lead says it all (`SPACE_FACTS_LEAD`), so no line is shown under them.
+  floorSpace: "",
+  power: "",
+  network: "",
+  conditions: "",
 };
 
 /** The same answer as a company reads it, one short label per line. */
@@ -582,6 +630,10 @@ export const JOB_FACT_SHORT_LABELS: Readonly<Record<JobFactKey, string>> = {
   peopleNear: "People near the work",
   mistakeCost: "A mistake means",
   siteKind: "Kind of place",
+  floorSpace: "Clear floor by the work",
+  power: "Power near the work",
+  network: "Network",
+  conditions: "Conditions at the work",
 };
 
 /**
@@ -733,13 +785,14 @@ export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: P
 }
 
 /**
- * The five about the site (`SITE_JOB_FACT_KEYS`) as rows a company reads with the job's other answers, in their order,
- * each only once the site gave it ("Not sure yet" as "unsure"): never named as not stated.
+ * The five about the site (`SITE_JOB_FACT_KEYS` but the four about the space, which a company reads in the site block,
+ * `aboutTheSite`) as rows a company reads with the job's other answers, in their order, each only once the site gave it
+ * ("Not sure yet" as "unsure"): never named as not stated.
  */
 export function siteJobFactRows(facts: unknown): Array<{ key: JobFactKey; label: string; value: string | null; state: "stated" | "unsure" }> {
   const answers = sanitizeJobFacts(facts);
   type Row = { key: JobFactKey; label: string; value: string | null; state: "stated" | "unsure" };
-  return SITE_JOB_FACT_KEYS.flatMap((key): Row[] => {
+  return SITE_JOB_FACT_KEYS.filter(key => !isSpaceJobFactKey(key)).flatMap((key): Row[] => {
     const code = answers?.[key];
     if (!code) return [];
     if (code === "unsure") return [{ key, label: JOB_FACT_SHORT_LABELS[key], value: null, state: "unsure" }];
