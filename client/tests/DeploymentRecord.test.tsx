@@ -188,6 +188,29 @@ it("a stopped-early deployment shows its chip and what each side recorded", () =
   expect(screen.getByText("The company recorded: The job or the site's needs changed.")).toBeTruthy();
 });
 
+it("reads only the current stop: a stop before a resume adds no line", () => {
+  // The site stopped early with a reason, the company marked Doing the job again, then stopped: It ran its agreed length.
+  const marks = [...MARKS,
+    { by: "site" as const, state: "robot_stopped" as const, atIso: "2026-11-01T00:00:00.000Z", ending: "early" as const, stoppedReason: "broke_down" },
+    { by: "company" as const, state: "robot_working" as const, atIso: "2026-11-03T00:00:00.000Z" },
+    { by: "company" as const, state: "robot_stopped" as const, atIso: "2026-11-10T00:00:00.000Z", ending: "agreed_length" as const }];
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    // Before the agreed end (2026-11-26): Stopped, with the company's line only.
+    vi.setSystemTime(new Date("2026-11-15T00:00:00.000Z"));
+    const { container } = setUp({ ...OLD, showsEnding: true, problems: [], marks });
+    expect([...container.querySelectorAll(".rb-recorded li")].map(line => line.textContent))
+      .toEqual(["The company recorded: It ran its agreed length."]);
+    expect(document.body.textContent).not.toContain("It broke down too often");
+    cleanup();
+    // After the agreed end: Finished as agreed.
+    vi.setSystemTime(new Date("2026-12-01T00:00:00.000Z"));
+    const after = setUp({ ...OLD, showsEnding: true, problems: [], marks });
+    expect(after.container.querySelector(".rb-reading")?.textContent).toContain("Finished as agreed");
+    expect(after.container.querySelector(".rb-recorded")).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
 it("says no pilot and no dollar sign, on either side", () => {
   for (const reader of ["site", "company"] as const) {
     setUp({ ...OLD, showsEnding: true, review: { open: true, answered: false },

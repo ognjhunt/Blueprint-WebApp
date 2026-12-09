@@ -60,6 +60,16 @@ export function stoppedReading(site: StoppedRecord | null, company: StoppedRecor
   return "stopped";
 }
 
+/**
+ * "The current stop": the marks after the last mark, of either side, that is not "Stopped" (oldest first). Empty while the
+ * latest mark is not "Stopped"; a stop before a resume is never in it. The same rule as `currentStopOf` on the server.
+ */
+export function currentStopOf<T extends { state: string }>(marks: readonly T[]): T[] {
+  let at = marks.length;
+  while (at > 0 && marks[at - 1].state === "robot_stopped") at -= 1;
+  return marks.slice(at);
+}
+
 /** What one side recorded, as a line under a stopped deployment; null when there is nothing to say. */
 export function recordedLine(side: "site" | "company", record: StoppedRecord | null, reading: StoppedReading): string | null {
   if (reading === "finished_as_agreed" || !record) return null;
@@ -180,6 +190,19 @@ export function reviewRevealed(reviews: DeploymentReviews, nowMs: number): boole
   const times = [reviews.site, reviews.company].flatMap(answer => answer ? [Date.parse(answer.atIso)] : []);
   if (!times.length) return false;
   return times.length === 2 || nowMs >= Math.min(...times) + REVIEW_REVEAL_DAYS * DAY_MS;
+}
+
+/**
+ * When one side's answer was revealed: the first moment that answer exists and `reviewRevealed` is true. That is its own
+ * time, or later: the other side's answer time, or its own time plus `REVIEW_REVEAL_DAYS`, whichever is earlier. Null
+ * when that side has not answered. A reveal time, once passed, never moves: a later answer from the other side does not
+ * change it, and an answer is never placed before it existed.
+ */
+export function reviewRevealedAtMs(reviews: DeploymentReviews, side: "site" | "company"): number | null {
+  const mine = reviews[side], theirs = reviews[side === "site" ? "company" : "site"];
+  if (!mine) return null;
+  const own = Date.parse(mine.atIso), other = theirs ? Date.parse(theirs.atIso) : Infinity;
+  return Math.max(own, Math.min(other, own + REVIEW_REVEAL_DAYS * DAY_MS));
 }
 
 /** The agreed end: the end of `endDate` (UTC), else the end of the day `weeks` x 7 days after `startDate`; null when neither can be worked out. */

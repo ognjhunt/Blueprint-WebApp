@@ -21,7 +21,7 @@ const DEPLOYMENTS = { count: 3, items: [
     recorded: ["The site recorded: The robot could not do the job well enough.", "The company recorded: The job or the site's needs changed."] },
 ] };
 const FULL_RECORD = { meetings: 14, visits: 9, deployments: 6, reachedWorking: 5, workingPast90: 3, finishedAsAgreed: 1, stoppedEarly: 1,
-  typicalDaysToWorking: 12, successRuleMet: { n: 4, m: 5 }, wouldWorkAgain: { n: 3, m: 4 } };
+  typicalDaysToWorking: 12, successRuleMet: { n: 4, m: 5 }, wouldWorkAgain: { n: 2, m: 3 } };
 const ALL_STATED = { insurance: { validTo: "2099-06" }, riskAssessment: "own_staff", ifItStops: { answer: "within_2_hours" },
   remoteOperation: "when_stuck", footage: "not_kept" };
 
@@ -38,7 +38,7 @@ describe("the company's record on its page", () => {
     const record = recordSection();
     for (const [value, label] of [["14", "Meetings agreed"], ["9", "Site visits"], ["6", "Deployments agreed"], ["5", "Reached \"Doing the job\""],
       ["3", "Working past 90 days"], ["1", "Finished as agreed"], ["1", "Stopped early"], ["4 of 5", "Success rule met"],
-      ["3 of 4", "Sites would work with them again"]]) {
+      ["2 of 3", "Sites would work with them again"]]) {
       expect(valueOf(record, label), label).toHaveTextContent(value);
     }
     expect(record).toHaveTextContent("Typically working 12 days after terms are agreed");

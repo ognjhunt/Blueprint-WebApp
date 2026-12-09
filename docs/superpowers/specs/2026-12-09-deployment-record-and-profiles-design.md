@@ -1199,3 +1199,109 @@ site facts from the description (A; `0ab4add`). The second, smaller merge
 brings those two back once clean, with the evaluation sets (plan task 18),
 why an offer fits and what to check on the visit (D; task 19) and the folded
 questions (J; task 28).
+
+## The site profile comes back (owner, 2026-12-09)
+
+After the first merge went live the owner asked whether the live website has
+the new site profile page, was told it was parked, and answered: "yes build
+the site profile page in the second merge". Plan tasks 10 and 12 are taken up
+again, with a new task 30 before them. This section overrides "A site's
+record", "Which words cover what", "Site profile" and "Scope cut" wherever
+they differ. It is a choice about this build, not a rule about later work.
+
+### What changed since it was designed
+
+Terms and Privacy Policy 2026-12-09.1 are live without the sentence about a
+site's record. The words under the company's end question
+(`deployment-review-company-2026-12-09.1`) say its answer is shown to nobody.
+The words a site agrees final terms under (`.2`) say companies see how many
+deployments the site agreed, and nothing about how they went. So no part of a
+site's record is covered by words anybody has agreed to. Each part rests on
+new words:
+
+| Shown on the site's record | Only where |
+|---|---|
+| Jobs posted, since, companies met, site visits, how quickly the site looks at an application | the job being read, and each job counted, is under Terms 2026-12-10.1 or later |
+| Deployments agreed | as today |
+| Companies would work with them again: n of m | also, the company answered under `deployment-review-company-2026-12-10.1` or later |
+
+A site's record therefore starts empty: on a job posted before the new Terms
+the company sees what it sees today, and the record panel is not shown.
+
+### Left out of this build (the agent's calls)
+
+- **"Doing the job now" and "Finished as agreed" on a site's record.** They
+  would rest on a third version of the words a site agrees final terms under,
+  and the pairing of those versions was the part of the first merge that
+  needed the most fixing. A company still sees how many deployments the site
+  has agreed. `finalTermsSiteShowsRecord` is not built.
+- **Showing a site its own record.** The Terms tell the site what companies
+  see.
+
+### Kept as designed
+
+Jobs posted, the month of the first, companies met, site visits, deployments
+agreed (as today), "Usually looks at an application within …" (the stored time
+`siteFirstSeenAtIso`, as plan task 10 describes it) and "Companies would work
+with them again". The identity band, the site's own answers with "Not
+answered" where empty, and the line for the reading company's own offer
+("For your offer:") are as in "Site profile" above.
+
+### Counting "would work with them again"
+
+The rule the first merge settled for a company's page, mirrored: one answer
+per company (its first revealed answer on a counted job), in the order the
+answers were revealed, counted only in whole groups of three companies, so a
+single new answer never moves the count. An answer given under
+`deployment-review-company-2026-12-09.1` is never counted.
+
+### Wording (drafted for the owner; nothing here is live)
+
+Versions: Terms and Privacy Policy `2026-12-10.1` (the day it ships; if the
+second merge lands on another day the id changes with it), and
+`deployment-review-company-2026-12-10.1`. Nobody is asked to agree again.
+
+**Terms, section 3**, a new item after the sentence about a site's other
+jobs; the same sentence is appended to the "Sites" paragraph of the Privacy
+Policy:
+
+> A deployment company looking at one of your jobs also sees your record on
+> Blueprint, without your name or your address: how many jobs you have posted
+> and the month of the first, how many companies you have agreed to meet, how
+> many site visits and deployments followed, how quickly you usually look at a
+> company's application, and, once three companies have answered, how many
+> said they would work with you again. The record counts the jobs you post
+> under these Terms or later ones, and a job you withdraw stays in the counts.
+
+**Privacy Policy, "What we collect"**, after "…so we know the job is yours.":
+
+> We also record when a site first looks at a company's application.
+
+**Privacy Policy, "How we use it"**, in place of "to show on a company's page
+its record on Blueprint and what it states about itself;":
+
+> to show a deployment company looking at a site's job that site's record on
+> Blueprint, without its name, and to show on a company's page its record on
+> Blueprint and what it states about itself;
+
+**Privacy Policy, "After agreeing to meet"**, its last sentence becomes:
+
+> We do not show the other side your answer to whether you would work with
+> them again on its own: a company's page shows only a count of what sites
+> answered, and a site's record shows only a count of what companies
+> answered, each once three have answered.
+
+**Words under the company's end question
+(`deployment-review-company-2026-12-10.1`):**
+
+> We do not show the site your answer on its own. Companies reading this
+> site's jobs see only a count, such as "4 of 6", once three companies have
+> answered. You see the site's answer about the success rule once you have
+> answered, or after 14 days.
+
+**On the page** (not agreed to by anybody): heading "This site on Blueprint";
+under the record, "Counted from what this site and the companies it met
+pressed on Blueprint. Blueprint has not checked what happened on site.";
+"Name, street address and contact details are shared only when you both agree
+to meet."; "Usually looks at an application within a day" (or "within 3
+days", "within a week"); "Shown once 3 companies have answered."

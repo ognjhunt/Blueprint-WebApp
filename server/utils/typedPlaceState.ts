@@ -28,6 +28,16 @@ export function typedPlaceMetadata(metadata: PlaceLocationMetadata | null, typed
     state: read.state, country: read.country, postalCode: null } : null;
 }
 
+/**
+ * The stored city as a company, a model provider or the match run may read it: none for a typed place (source "typed"),
+ * whatever is stored, since typed jobs stored before the start route dropped the city can still hold a name there. Any
+ * other source gives the stored value as it is (encrypted or not). Writes nothing.
+ */
+export function storedCityOf<T>(metadata: { source?: unknown; city?: T | null } | null | undefined): T | null {
+  if (!metadata || metadata.source === "typed") return null;
+  return metadata.city ?? null;
+}
+
 export const US_STATES: Readonly<Record<string, string>> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
   DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",

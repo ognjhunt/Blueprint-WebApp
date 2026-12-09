@@ -53,8 +53,9 @@ and on what evidence.
   (`typedUsAddress.ts`). With suggestions showing, a typed address with a US
   state beside a ZIP code that agrees is also taken when at least one
   suggestion is known to be in the US, and a typed address that names another
-  country is not (2026-12-09; the owner asked for it, the detail is the agent's call). Companies see the city and state, never
-  the street.
+  country is not (2026-12-09; the owner asked for it, the detail is the agent's call). Companies see the city and state of a picked
+  address and only the state of a typed address, never the street (2026-12-09;
+  the detail is the agent's call).
 - **Listed when posted.** A described job reaches approved companies as soon as
   it is posted and its words pass the screening (`describedJob.ts`,
   `teamJobAccess.ts`). Companies read whether the poster's email is verified

@@ -5,9 +5,9 @@
 import { describe, expect, it } from "vitest";
 import {
   MIN_ANSWERS_SHOWN, REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_REVEAL_DAYS, REVIEW_SITE_STATEMENT_VERSION,
-  SUCCESS_RULE_ANSWERS, agreedEndMs, reviewRevealed, reviewSiteStatement, sanitizeDeploymentReviews,
+  SUCCESS_RULE_ANSWERS, agreedEndMs, reviewRevealed, reviewRevealedAtMs, reviewSiteStatement, sanitizeDeploymentReviews,
   PROBLEM_KINDS, PROBLEM_NOTE_MAX, PROBLEM_REPORT_NOTE, PROBLEMS_MAX, sanitizeProblems,
-  STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading,
+  STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading, currentStopOf,
 } from "@/lib/deploymentRecord";
 
 describe("the lists", () => {
@@ -50,6 +50,25 @@ describe("stoppedReading", () => {
     expect(stoppedReading(null, { ending: "agreed_length" }, { endMs, nowMs: endMs + 1 })).toBe("finished_as_agreed");
     expect(stoppedReading(null, { ending: "agreed_length" }, { endMs: null, nowMs: 0 })).toBe("finished_as_agreed");
     expect(stoppedReading({ ending: "early" }, null, { endMs, nowMs: endMs - 1 })).toBe("stopped_early");
+  });
+});
+
+describe("currentStopOf", () => {
+  type M = { by: "site" | "company"; state: "robot_on_site" | "robot_working" | "robot_stopped"; atIso: string; ending?: "early" | "agreed_length" };
+  const on: M = { by: "company", state: "robot_on_site", atIso: "2026-10-09T00:00:00.000Z" };
+  const working: M = { by: "site", state: "robot_working", atIso: "2026-10-14T00:00:00.000Z" };
+  const siteEarly: M = { by: "site", state: "robot_stopped", atIso: "2026-11-01T00:00:00.000Z", ending: "early" };
+  const resumed: M = { by: "company", state: "robot_working", atIso: "2026-11-03T00:00:00.000Z" };
+  const companyAgreed: M = { by: "company", state: "robot_stopped", atIso: "2026-11-10T00:00:00.000Z", ending: "agreed_length" };
+
+  it("reads only the marks after the last mark, of either side, that is not Stopped", () => {
+    expect(currentStopOf([])).toEqual([]);
+    expect(currentStopOf([on, working])).toEqual([]);
+    expect(currentStopOf([on, working, siteEarly])).toEqual([siteEarly]);
+    expect(currentStopOf([on, working, siteEarly, resumed])).toEqual([]);
+    expect(currentStopOf([on, working, siteEarly, resumed, companyAgreed])).toEqual([companyAgreed]);
+    const siteAgreed: M = { ...companyAgreed, by: "site", atIso: "2026-11-11T00:00:00.000Z" };
+    expect(currentStopOf([on, working, siteEarly, resumed, companyAgreed, siteAgreed])).toEqual([companyAgreed, siteAgreed]);
   });
 });
 
@@ -154,6 +173,36 @@ describe("the end questions", () => {
 
   it("reveal at once when both sides answered", () => {
     expect(reviewRevealed({ site, company }, T + DAY)).toBe(true);
+  });
+
+  it("give a side's reveal time: the first moment its answer exists and the answers are revealed", () => {
+    const at = (days: number) => new Date(T + days * DAY).toISOString();
+    const siteAt = (days: number) => ({ ...site, atIso: at(days) }), companyAt = (days: number) => ({ ...company, atIso: at(days) });
+    for (const [side, other] of [["site", "company"], ["company", "site"]] as const) {
+      const pair = (own: number | null, theirs: number | null) => ({
+        ...(own === null ? {} : { [side]: side === "site" ? siteAt(own) : companyAt(own) }),
+        ...(theirs === null ? {} : { [other]: other === "site" ? siteAt(theirs) : companyAt(theirs) }) });
+      // A passed reveal time never moves: a late answer from the other side leaves it at day 14.
+      expect(reviewRevealedAtMs(pair(0, null), side), side).toBe(T + 14 * DAY);
+      expect(reviewRevealedAtMs(pair(0, 30), side), side).toBe(T + 14 * DAY);
+      expect(reviewRevealedAtMs(pair(0, 3), side), side).toBe(T + 3 * DAY);
+      // An answer is never revealed before it exists.
+      expect(reviewRevealedAtMs(pair(30, 0), side), side).toBe(T + 30 * DAY);
+      expect(reviewRevealedAtMs(pair(3, 0), side), side).toBe(T + 3 * DAY);
+      expect(reviewRevealedAtMs(pair(null, 0), side), side).toBeNull();
+      expect(reviewRevealedAtMs({}, side), side).toBeNull();
+      // The first moment the side's answer exists and `reviewRevealed` is true.
+      for (const [own, theirs] of [[0, null], [0, 30], [0, 3], [30, 0], [3, 0], [0, 14], [14, 0], [5, 5]] as const) {
+        const reviews = pair(own, theirs), revealedAt = reviewRevealedAtMs(reviews, side)!;
+        // The answers as they stood at a moment: only those given by then.
+        const asOf = (ms: number) => Object.fromEntries(Object.entries(reviews).filter(([, answer]) => Date.parse(answer.atIso) <= ms));
+        const label = `${side} ${own} ${theirs}`;
+        expect(asOf(revealedAt)[side], label).toBeDefined();
+        expect(reviewRevealed(asOf(revealedAt), revealedAt), label).toBe(true);
+        const before = asOf(revealedAt - 1);
+        expect(Boolean(before[side]) && reviewRevealed(before, revealedAt - 1), label).toBe(false);
+      }
+    }
   });
 
   it("work out the agreed end from the end date, else the start and the weeks", () => {

@@ -864,6 +864,66 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     expect((await read()).record.wouldWorkAgain).toEqual({ n: 3, m: 6 });
   });
 
+  it("orders the sites by when an answer was revealed, not when the site answered", async () => {
+    // Three sites, both sides answered (revealed at once): yes, yes, no.
+    seedDeployment(1, { posterKeys: ["poster-a"], reviews: answers("yes", "yes", ago(30)) });
+    seedDeployment(2, { posterKeys: ["poster-b"], reviews: answers("yes", "yes", ago(29)) });
+    seedDeployment(3, { posterKeys: ["poster-c"], reviews: answers("yes", "no", ago(28)) });
+    expect((await read()).record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+    // A fourth site answered before them, alone: revealed fourteen days later, after them. The same three are counted.
+    seedDeployment(4, { posterKeys: ["poster-d"], reviews: answers("no", "yes", ago(31), false) });
+    expect((await read()).record).toMatchObject({ successRuleMet: { n: 3, m: 4 }, wouldWorkAgain: { n: 2, m: 3 } });
+    // Six revealed: all six, in reveal order (a, b, c, d, e, f).
+    seedDeployment(5, { posterKeys: ["poster-e"], reviews: answers("yes", "no", ago(10)) });
+    seedDeployment(6, { posterKeys: ["poster-f"], reviews: answers("yes", "no", ago(9)) });
+    expect((await read()).record.wouldWorkAgain).toEqual({ n: 3, m: 6 });
+  });
+
+  it("a site's earlier deployment revealed after its later one does not change which answer of that site counts", async () => {
+    seedDeployment(1, { posterKeys: ["poster-a"], reviews: answers("yes", "yes", ago(40)) });
+    seedDeployment(2, { posterKeys: ["poster-b"], reviews: answers("yes", "no", ago(39)) });
+    // One site, two deployments: the earlier one answered by the site alone (revealed 14 days later), the later one by both.
+    seedDeployment(3, { posterKeys: ["poster-p"], reviews: answers("no", "no", ago(30), false) });
+    seedDeployment(4, { posterKeys: ["poster-p"], reviews: answers("yes", "yes", ago(25)) });
+    // Twenty days ago only the later deployment's answer was revealed: it counts for the site.
+    const then = (await companyRecordOf(sha(NORTH.email), NOW_MS - 20 * DAY)).record;
+    expect(then).toMatchObject({ successRuleMet: { n: 3, m: 3 }, wouldWorkAgain: { n: 2, m: 3 } });
+    // Now both are revealed: the site's first revealed answer still counts.
+    expect((await read()).record).toMatchObject({ successRuleMet: { n: 3, m: 3 }, wouldWorkAgain: { n: 2, m: 3 } });
+  });
+
+  it("a company's late answer does not move when a site's answer was revealed, so the counts do not change", async () => {
+    // The site of a answered alone 50 days ago: revealed 36 days ago, first. Then b, c and d, both sides at once.
+    seedDeployment(1, { posterKeys: ["poster-a"], reviews: answers("yes", "yes", ago(50), false) });
+    seedDeployment(2, { posterKeys: ["poster-b"], reviews: answers("yes", "yes", ago(30)) });
+    seedDeployment(3, { posterKeys: ["poster-c"], reviews: answers("yes", "no", ago(29)) });
+    seedDeployment(4, { posterKeys: ["poster-d"], reviews: answers("yes", "no", ago(28)) });
+    const before = (await read()).record;
+    expect(before).toMatchObject({ successRuleMet: { n: 4, m: 4 }, wouldWorkAgain: { n: 2, m: 3 } });
+    // The company answers for a five days ago: a's answer was revealed long before, and stays first.
+    const late = answers("yes", "yes", ago(50), false);
+    seedDeployment(1, { posterKeys: ["poster-a"], reviews: { ...late,
+      company: { again: "no", atIso: ago(5), statementVersion: REVIEW_COMPANY_STATEMENT_VERSION } } });
+    const after = (await read()).record;
+    expect(after.successRuleMet).toEqual(before.successRuleMet);
+    expect(after.wouldWorkAgain).toEqual(before.wouldWorkAgain);
+  });
+
+  it("a site that answers long after the company goes to the end of the order and moves no group already shown", async () => {
+    // a revealed (both sides) 40 days ago; b, c, d by the 14-day rule 24, 22 and 20 days ago. The first group: a, b, c.
+    seedDeployment(1, { posterKeys: ["poster-a"], reviews: answers("yes", "yes", ago(40)) });
+    seedDeployment(2, { posterKeys: ["poster-b"], reviews: answers("yes", "no", ago(38), false) });
+    seedDeployment(3, { posterKeys: ["poster-c"], reviews: answers("yes", "no", ago(36), false) });
+    seedDeployment(4, { posterKeys: ["poster-d"], reviews: answers("yes", "yes", ago(34), false) });
+    const shown = { successRuleMet: { n: 4, m: 4 }, wouldWorkAgain: { n: 1, m: 3 } };
+    expect((await read()).record).toMatchObject(shown);
+    // The company of f answered 40 days ago; the site of f answers today. Its answer is revealed today, behind d: the
+    // first group is still a, b, c. (Placed 14 days after the company's answer, it would have gone in after a.)
+    seedDeployment(5, { posterKeys: ["poster-f"], reviews: { site: { successRule: "yes", again: "yes", atIso: ago(0),
+      statementVersion: REVIEW_SITE_STATEMENT_VERSION }, company: { again: "no", atIso: ago(40), statementVersion: REVIEW_COMPANY_STATEMENT_VERSION } } });
+    expect((await read()).record).toMatchObject({ successRuleMet: { n: 5, m: 5 }, wouldWorkAgain: { n: 1, m: 3 } });
+  });
+
   it("an unlisted company's header carries no record, on the server and after the page's sanitizer", async () => {
     seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(100) }] });
     expect((await putOffer(NORTH)).status).toBe(200);
