@@ -22,6 +22,3 @@ export function AuthLayout({ children, wide = false }: PropsWithChildren<{ wide?
   );
 }
 
-export function AuthSteps({ currentStep, labels }: { currentStep: number; labels: readonly string[] }) {
-  return <ol className="auth-progress" aria-label="Account setup progress">{labels.map((label, index) => <li key={label} aria-current={index + 1 === currentStep ? "step" : undefined} data-complete={index + 1 < currentStep}><span>{index + 1}</span>{label}</li>)}</ol>;
-}

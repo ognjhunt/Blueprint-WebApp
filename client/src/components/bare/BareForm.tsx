@@ -6,7 +6,7 @@
  * every word is passed in by the screen.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type ChangeEvent, type InputHTMLAttributes, type ReactNode,
-  type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+  type TextareaHTMLAttributes } from "react";
 
 /** The screen's one filled button as a form submit, with its busy label and the line directly under it. */
 export function BareSubmit({ children, busy = false, busyLabel, disabled, helper, quiet = false }: {
@@ -50,10 +50,6 @@ export function describedBy(id: string, parts: { helper?: unknown; error?: unkno
 
 export function BareInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={props.className ? `bare-input ${props.className}` : "bare-input"} />;
-}
-
-export function BareSelect(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={props.className ? `bare-select ${props.className}` : "bare-select"} />;
 }
 
 export function BareTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {

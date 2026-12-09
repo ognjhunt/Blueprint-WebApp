@@ -72,19 +72,3 @@ export function auditInferredGates(
   return { inferredFieldIds, allOperatorStated: inferredFieldIds.length === 0 };
 }
 
-/**
- * Promote the answers a prospect actually corrected.
- *
- * Only the fields named become operator-stated; everything else keeps whatever
- * it had. A reply that answers one question does not ratify the other five.
- */
-export function withOperatorStatedAnswers(
-  sources: GateAnswerSources | null | undefined,
-  statedFieldIds: readonly string[],
-): GateAnswerSources {
-  const next: Record<string, GateAnswerSource> = { ...(sources || {}) };
-  for (const fieldId of statedFieldIds) {
-    next[fieldId] = "operator_stated";
-  }
-  return next;
-}

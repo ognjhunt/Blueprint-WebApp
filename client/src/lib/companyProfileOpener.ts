@@ -6,8 +6,6 @@
 type Listener = (offerRef: string) => void;
 const listeners = new Set<Listener>();
 
-/** Whether a page is listening; the caller shows no link otherwise. */
-export const companyProfileCanOpen = () => listeners.size > 0;
 export function openCompanyProfile(offerRef: string): boolean {
   listeners.forEach(listener => listener(offerRef));
   return listeners.size > 0;

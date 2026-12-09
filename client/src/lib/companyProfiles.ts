@@ -257,7 +257,6 @@ export const COMPANIES_NONE_MATCH = "No company matches these filters.";
 export const COMPANIES_CLEAR_FILTERS = "Clear filters";
 export const COMPANIES_MORE = "Show more";
 export const COMPANIES_LOAD_FAILED = "The list could not be loaded. Reload the page to try again.";
-export const COMPANIES_FOOTER_LINK = "Deployment companies";
 export const COMPANY_CARD_OPEN = "See company";
 export const FILTER_KIND_LABEL = "Kind of job";
 export const FILTER_ROBOT_LABEL = "Robot";

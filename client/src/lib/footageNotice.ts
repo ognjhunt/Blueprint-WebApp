@@ -1,11 +1,8 @@
 /**
- * What a site is told wherever footage is filmed or uploaded. One wording,
- * kept short, matching Terms section 3 and the Privacy Policy's "Sound" row:
- * people in the work area must be told, conversations are best avoided, and
- * sound is removed before anyone reviews it or a company sees it (see
- * server/agents/adapters/video-audio-strip.ts).
+ * What a site is told wherever footage is filmed or uploaded, kept short, matching Terms section 3 and the Privacy
+ * Policy's "Sound" row: people in the work area must be told, conversations are best avoided, and sound is removed
+ * before anyone reviews it or a company sees it (see server/agents/adapters/video-audio-strip.ts).
  */
-export const SOUND_REMOVAL_NOTE = "We remove the sound before anyone reviews it or a company sees it.";
 
 /** Said where the site films, kept to two lines on a desktop (the upload-spacing pin in `e2e/onboarding-p1.spec.ts`). */
 export const FILMING_NOTICE =

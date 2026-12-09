@@ -28,14 +28,6 @@ export type DeploymentPath = (typeof deploymentPathOptions)[number]["value"];
 export type SiteVisitAnswer = (typeof siteVisitOptions)[number]["value"];
 export type SitePilotIntent = { pilotConsideration: PilotConsideration; deploymentPath: DeploymentPath };
 
-export function sitePilotIntentFrom(value: unknown): SitePilotIntent | null {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  const pilotConsideration = pilotConsiderationOptions.find((option) => option.value === record.pilotConsideration)?.value;
-  const deploymentPath = deploymentPathOptions.find((option) => option.value === record.deploymentPath)?.value;
-  return pilotConsideration && deploymentPath ? { pilotConsideration, deploymentPath } : null;
-}
-
 export function optionLabel<T extends string>(options: readonly { value: T; label: string }[], value: T | null | undefined): string {
   return options.find((option) => option.value === value)?.label ?? "Not recorded";
 }
