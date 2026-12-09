@@ -16,12 +16,14 @@
  */
 import { createPackOrders, HARDWARE as packHardware } from './pack-orders.js';
 import { createRigsDemo } from './rigs-demo.js';
+import { createCafeCups, HARDWARE as cafeCupsHardware } from './cafe-cups.js';
 
 export const SCENES = [
   {
     id: 'pack-orders', aliases: ['arms'], title: 'Pack orders into cartons', place: 'Warehouse packing station',
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
+  { id: 'cafe-cups', title: 'Fill cups from a tap dispenser', place: 'Café counter', robot: 'Wheeled humanoid with two hands', factory: createCafeCups, clip: 'clips/cafe-cups.mp4', still: 6.2, hardware: cafeCupsHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
