@@ -55,7 +55,7 @@ vi.mock("../utils/teamJobAccess", () => {
 
 const { sweepOutcomeQuestions, latestOutcome, recordOutcomeAnswer, buildOutcomeQuestionEmail, introductionPath } = await import("../utils/jobOutcomes");
 const { dueOutcomeQuestionDay, nextOutcomeQuestionDueAtMs, outcomeQuestionIsCurrent, outcomeQuestionKey, outcomeQuestionsDueOnIntroduction,
-  parseOutcomeQuestionKey } = await import("../utils/jobOutcomeGate");
+  outcomesOf, parseOutcomeQuestionKey } = await import("../utils/jobOutcomeGate");
 const { createJobOutcomeToken, verifyJobOutcomeToken } = await import("../utils/jobOutcomeToken");
 const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
 const { createRequestReviewToken, createSiteClaimToken } = await import("../utils/request-review-auth");
@@ -587,6 +587,66 @@ describe("the answers offered since 2026-11-25, and their recording", () => {
   });
 });
 
+/** Final terms agreed on the introduction, under the given statement versions (`finalTermsRecord.ts`). */
+function agreedTerms(companyStatementVersion: string, siteStatementVersion: string) {
+  return { finalTerms: { versions: [{ n: 1, status: "agreed", sentAtIso: at(10).toISOString(), agreedAtIso: at(11).toISOString(),
+    companyStatementVersion, siteStatementVersion,
+    terms: { startDate: "2026-08-20", endDate: "2026-09-20", robots: { count: 1, which: "Arm One" }, work: "Fold laundry",
+      successRule: "Ten items a minute", siteProvides: [], sitePays: { kind: "nothing" }, afterPilot: "undecided" } }] } };
+}
+const TERMS_2 = () => agreedTerms("final-terms-company-2026-12-09.2", "final-terms-site-2026-12-09.2");
+const TERMS_1 = () => agreedTerms("final-terms-company-2026-12-08.1", "final-terms-site-2026-12-08.1");
+
+describe("how a stopped deployment ended, answered by email", () => {
+  const stopped = (by: "site" | "company", issuedDay = 14) =>
+    createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by, state: "robot_stopped", nowMs: at(issuedDay).getTime() });
+  const strip = ({ link: _link, ...row }: Record<string, unknown>) => row;
+
+  it("records the ending and the reason the confirm page's button names, on an introduction with .2 terms", async () => {
+    seedJob(); seedIntro("req-1", "co-1", TERMS_2());
+    expect(await recordOutcomeAnswer(stopped("site"), at(14), { ending: "early", stoppedReason: "cost" }))
+      .toMatchObject({ ok: true, state: "robot_stopped", recorded: true });
+    expect(await recordOutcomeAnswer(stopped("company"), at(15), { ending: "agreed_length", stoppedReason: "cost" }))
+      .toMatchObject({ recorded: true });
+    expect(intro().outcomes.map(strip)).toEqual([
+      { by: "site", state: "robot_stopped", atIso: at(14).toISOString(), ending: "early", stoppedReason: "cost" },
+      { by: "company", state: "robot_stopped", atIso: at(15).toISOString(), ending: "agreed_length" }]);
+    expect(intro().latestOutcomeBySide.site).toEqual({ state: "robot_stopped", atIso: at(14).toISOString(), reason: null,
+      ending: "early", stoppedReason: "cost" });
+  });
+
+  it("records the answer without an ending when the button names none, or names one not on the list", async () => {
+    seedJob(); seedIntro("req-1", "co-1", TERMS_2());
+    expect(await recordOutcomeAnswer(stopped("site"), at(14))).toMatchObject({ recorded: true });
+    expect(await recordOutcomeAnswer(stopped("company"), at(15), { ending: "sideways", stoppedReason: "cost" })).toMatchObject({ recorded: true });
+    expect(intro().outcomes.map(strip)).toEqual([
+      { by: "site", state: "robot_stopped", atIso: at(14).toISOString() },
+      { by: "company", state: "robot_stopped", atIso: at(15).toISOString() }]);
+    expect(intro().latestOutcomeBySide.site).toEqual({ state: "robot_stopped", atIso: at(14).toISOString(), reason: null });
+  });
+
+  it("records as today, with neither field, on an introduction with no agreed terms or with .1 terms", async () => {
+    for (const extra of [{}, TERMS_1()]) {
+      sharedFakeFirestoreState.docs.clear();
+      seedJob(); seedIntro("req-1", "co-1", extra);
+      expect(await recordOutcomeAnswer(stopped("site"), at(14), { ending: "early", stoppedReason: "cost" })).toMatchObject({ recorded: true });
+      expect(intro().outcomes.map(strip)).toEqual([{ by: "site", state: "robot_stopped", atIso: at(14).toISOString() }]);
+    }
+  });
+
+  it("keeps a stored Not going ahead record's reason, and an ending only on a stopped record", async () => {
+    const outcomes = [
+      { by: "site", state: "not_going_ahead", atIso: at(14).toISOString(), reason: "timing" },
+      { by: "company", state: "robot_working", atIso: at(15).toISOString(), ending: "early", stoppedReason: "cost" },
+      { by: "company", state: "robot_stopped", atIso: at(16).toISOString(), ending: "agreed_length", stoppedReason: "cost", reason: "cost" }];
+    expect(outcomesOf({ outcomes })).toEqual([
+      { by: "site", state: "not_going_ahead", atIso: at(14).toISOString(), reason: "timing" },
+      { by: "company", state: "robot_working", atIso: at(15).toISOString() },
+      { by: "company", state: "robot_stopped", atIso: at(16).toISOString(), ending: "agreed_length" }]);
+    expect(latestOutcome({ outcomes }).site).toEqual({ by: "site", state: "not_going_ahead", atIso: at(14).toISOString(), reason: "timing" });
+  });
+});
+
 describe("the internal test company's introduction on an internal test job (owner, 2026-11-25)", () => {
   const INBOX = "internal-test-inbox@example.com";
   const TEST_COMPANY = createHash("sha256").update(INBOX).digest("hex");
@@ -849,6 +909,52 @@ describe("GET and POST /api/job-outcomes/:token", () => {
     expect(bogus.headers.get("location")).toBe("/job-outcome/thanks?answer=not_going_ahead");
     expect(intro().outcomes[1]).toMatchObject({ by: "company", state: "not_going_ahead" });
     expect(intro().outcomes[1].reason).toBeUndefined();
+  });
+
+  it("asks how a stopped deployment ended on an introduction with .2 terms, then why it stopped early, and records the press", async () => {
+    seedJob(); seedIntro("req-1", "co-1", TERMS_2());
+    const token = createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "site", state: "robot_stopped" });
+    const html = await (await fetch(`${baseUrl}/api/job-outcomes/${token}`)).text();
+    expect(html).toContain("Robot stopped");
+    expect(html).toContain("<p>How did it end?</p>");
+    expect(html).toContain(`<form method="post" action="/api/job-outcomes/${token}?ending=agreed_length" style="margin:0 0 8px"><button type="submit">It ran its agreed length</button></form>`);
+    expect(html).toContain(`<form method="get" action="/api/job-outcomes/${token}" style="margin:0 0 8px"><input type="hidden" name="ending" value="early"><button type="submit">It stopped early</button></form>`);
+    expect(html).not.toContain("Record this answer");
+    expect(html).not.toContain("Why? Press one.");
+    // "It stopped early" opens the reasons; a GET records nothing.
+    const early = await (await fetch(`${baseUrl}/api/job-outcomes/${token}?ending=early`)).text();
+    expect(early).toContain("<p>Why? Press one.</p>");
+    for (const [reason, label] of [["not_good_enough", "The robot could not do the job well enough"], ["broke_down", "It broke down too often"],
+      ["site_conditions", "The site could not give the robot what it needed"], ["needs_changed", "The job or the site's needs changed"],
+      ["cost", "Cost"], ["safety", "A safety concern"], ["other", "Something else"]])
+      expect(early).toContain(`<form method="post" action="/api/job-outcomes/${token}?ending=early&amp;stoppedReason=${reason}" style="margin:0 0 8px"><button type="submit">${label}</button></form>`);
+    expect(early).toContain(`<form method="post" action="/api/job-outcomes/${token}?ending=early" style="margin:0 0 8px"><button type="submit">Rather not say</button></form>`);
+    expect(intro().outcomes).toEqual([]);
+    const post = await fetch(`${baseUrl}/api/job-outcomes/${token}?ending=early&stoppedReason=broke_down`, { method: "POST", redirect: "manual" });
+    expect(post.status).toBe(303);
+    expect(post.headers.get("location")).toBe("/job-outcome/thanks?answer=robot_stopped");
+    expect(intro().outcomes).toMatchObject([{ by: "site", state: "robot_stopped", ending: "early", stoppedReason: "broke_down" }]);
+    // "Rather not say" records the ending alone.
+    const company = createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "company", state: "robot_stopped" });
+    await fetch(`${baseUrl}/api/job-outcomes/${company}?ending=early`, { method: "POST", redirect: "manual" });
+    expect(intro().outcomes[1]).toMatchObject({ by: "company", state: "robot_stopped", ending: "early" });
+    expect(intro().outcomes[1].stoppedReason).toBeUndefined();
+  });
+
+  it("keeps the one-button page for Robot stopped without .2 terms, and records it as today", async () => {
+    for (const extra of [{}, TERMS_1()]) {
+      sharedFakeFirestoreState.docs.clear();
+      seedJob(); seedIntro("req-1", "co-1", extra);
+      const token = createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "site", state: "robot_stopped" });
+      for (const query of ["", "?ending=early"]) {
+        const html = await (await fetch(`${baseUrl}/api/job-outcomes/${token}${query}`)).text();
+        expect(html).toContain(`<form method="post" action="/api/job-outcomes/${token}"><button type="submit">Record this answer</button></form>`);
+        expect(html).not.toContain("How did it end?");
+      }
+      await fetch(`${baseUrl}/api/job-outcomes/${token}?ending=early&stoppedReason=cost`, { method: "POST", redirect: "manual" });
+      expect(intro().outcomes).toHaveLength(1);
+      expect(intro().outcomes[0]).not.toHaveProperty("ending");
+    }
   });
 
   it("builds the same email text the sweep queues", () => {

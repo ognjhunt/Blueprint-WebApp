@@ -4,14 +4,18 @@
  * emails (no figure in any), the deployments history (only what both sides pressed under the listing statements, nothing of
  * the site) and the site count. The real transactions against the fake Firestore.
  */
+import { createServer, type Server } from "node:http";
+import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
   return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
-    dbAdmin: sharedFakeFirestore };
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
 });
+// The company's mark route sits behind the Firebase check; its body is read first, so a pass-through is enough here.
+vi.mock("../middleware/verifyFirebaseToken", () => ({ default: (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from tests"); }) }));
 vi.mock("../utils/teamJobAccess", () => {
@@ -236,6 +240,103 @@ describe("marks once running", () => {
     const list = [...intro().outcomes, { by: "company", state: "not_going_ahead", atIso: NOW.toISOString(), source: "page" }];
     state.docs.set(INTRO_KEY, { ...intro(), outcomes: list, [outcomes.LATEST_OUTCOME_FIELD]: outcomes.latestBySide(list) });
     expect(await ft.markDeployment({ requestId: REQ, companyId: CO, side: "company", state: "robot_stopped" })).toEqual({ ok: false, reason: "closed" });
+  });
+});
+
+describe("how a stopped deployment ended (.2 terms)", () => {
+  const C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  async function agreeUnder(companyVersion: string, siteVersion: string) {
+    seed();
+    expect(await ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: GOOD, statementVersion: companyVersion }, () => NOW)).toEqual({ ok: true, n: 1 });
+    expect(await answer(1, { kind: "agree", statementVersion: siteVersion })).toEqual({ ok: true, answer: "agreed" });
+  }
+  const mark = (input: Record<string, unknown>) => ft.markDeployment({ requestId: REQ, companyId: CO, side: "company",
+    state: "robot_stopped", ...input } as any, () => NOW);
+  const lastOutcome = () => intro().outcomes.at(-1);
+  const companyView = async () => (await ft.companyFinalTermsFor(REQ, CO)).finalTerms!;
+
+  it("stores the ending and the reason on the outcome record, and both sides' views return them", async () => {
+    await agreeUnder(C2, S2);
+    expect(await mark({ ending: "early", stoppedReason: "broke_down" })).toEqual({ ok: true, atIso: NOW.toISOString() });
+    expect(lastOutcome()).toMatchObject({ by: "company", state: "robot_stopped", ending: "early", stoppedReason: "broke_down" });
+    expect(latestOutcome(intro()).company).toMatchObject({ state: "robot_stopped", ending: "early", stoppedReason: "broke_down" });
+    const company = await companyView();
+    expect(company.showsEnding).toBe(true);
+    expect(company.marks.at(-1)).toEqual({ by: "company", state: "robot_stopped", atIso: NOW.toISOString(), ending: "early", stoppedReason: "broke_down" });
+    expect(rec.siteFinalTermsOf(intro(), S2)!.showsEnding).toBe(true);
+    expect(rec.deploymentMarksOf(intro()).at(-1)).toEqual({ by: "company", state: "robot_stopped", atIso: NOW.toISOString(),
+      ending: "early", stoppedReason: "broke_down" });
+  });
+
+  it("drops a reason sent with It ran its agreed length, and an ending sent with another mark", async () => {
+    await agreeUnder(C2, S2);
+    expect((await mark({ ending: "agreed_length", stoppedReason: "cost" })).ok).toBe(true);
+    expect(lastOutcome()).toMatchObject({ state: "robot_stopped", ending: "agreed_length" });
+    expect(lastOutcome()).not.toHaveProperty("stoppedReason");
+    expect((await mark({ state: "robot_working", ending: "early", stoppedReason: "cost" })).ok).toBe(true);
+    expect(lastOutcome()).toMatchObject({ state: "robot_working" });
+    expect(lastOutcome()).not.toHaveProperty("ending");
+    expect(lastOutcome()).not.toHaveProperty("stoppedReason");
+    expect((await mark({ ending: "sideways" })).ok).toBe(true);
+    expect(lastOutcome()).not.toHaveProperty("ending");
+  });
+
+  it("records the same press under .1 terms without either field, and the views say no ending is asked", async () => {
+    await agreeUnder(lib.FINAL_TERMS_COMPANY_STATEMENT_VERSION, SITE_V);
+    expect((await mark({ ending: "early", stoppedReason: "broke_down" })).ok).toBe(true);
+    expect(lastOutcome()).toMatchObject({ by: "company", state: "robot_stopped" });
+    expect(lastOutcome()).not.toHaveProperty("ending");
+    expect(lastOutcome()).not.toHaveProperty("stoppedReason");
+    expect((await companyView()).showsEnding).toBe(false);
+    expect(rec.siteFinalTermsOf(intro(), SITE_V)!.showsEnding).toBe(false);
+    expect(rec.deploymentMarksOf(intro()).at(-1)).toEqual({ by: "company", state: "robot_stopped", atIso: NOW.toISOString() });
+  });
+
+  it("asks no ending where only one side pressed under .2", async () => {
+    await agreeUnder(C2, SITE_V);
+    expect((await mark({ ending: "early" })).ok).toBe(true);
+    expect(lastOutcome()).not.toHaveProperty("ending");
+    expect((await companyView()).showsEnding).toBe(false);
+  });
+
+  describe("the two mark routes", () => {
+    let server: Server;
+    let base = "";
+    beforeEach(async () => {
+      const [{ default: briefRouter }, { default: worldsRouter }] = await Promise.all([import("../routes/site-task-brief"), import("../routes/site-worlds")]);
+      const app = express();
+      app.use(express.json());
+      app.use("/api/site-task-brief", briefRouter);
+      app.use("/api/site-worlds", worldsRouter);
+      server = createServer(app);
+      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+      const address = server.address();
+      base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+    });
+    afterEach(async () => { await new Promise<void>(resolve => server.close(() => resolve())); });
+    const CSRF = { "content-type": "application/json", cookie: "csrf_token=p-test", "x-csrf-token": "p-test" };
+    const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers: CSRF, body: JSON.stringify(body) });
+
+    it("refuse an ending or a reason that is not on the lists with 400, and record nothing", async () => {
+      await agreeUnder(C2, S2);
+      const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
+      const token = createCaptureUploadToken({ requestId: REQ, captureId: `walkthrough-${REQ}`, sceneId: `site-${REQ}`, scope: "owner" });
+      const before = intro().outcomes.length;
+      for (const extra of [{ ending: "sideways" }, { ending: "early", stoppedReason: "bad_luck" }]) {
+        expect((await post(`/api/site-task-brief/${token}/final-terms/mark`, { alias: "A", state: "robot_stopped", ...extra })).status).toBe(400);
+        expect((await post(`/api/site-worlds/jobs/${REQ}/deployment-mark`, { state: "robot_stopped", ...extra })).status).toBe(400);
+      }
+      expect(intro().outcomes).toHaveLength(before);
+    });
+
+    it("carry a known ending and reason from the site's page to the record", async () => {
+      await agreeUnder(C2, S2);
+      const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
+      const token = createCaptureUploadToken({ requestId: REQ, captureId: `walkthrough-${REQ}`, sceneId: `site-${REQ}`, scope: "owner" });
+      const response = await post(`/api/site-task-brief/${token}/final-terms/mark`, { alias: "A", state: "robot_stopped", ending: "early", stoppedReason: "cost" });
+      expect(response.status).toBe(200);
+      expect(lastOutcome()).toMatchObject({ by: "site", state: "robot_stopped", ending: "early", stoppedReason: "cost" });
+    });
   });
 });
 

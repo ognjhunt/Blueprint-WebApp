@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { DEPLOYMENT_UNDER_WAY_STATES, FINAL_OUTCOME_STATES, isNotGoingAheadReason, isOutcomeState, type NotGoingAheadReason,
   type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
+import { isStoppedEarlyReason, isStoppedEnding, type StoppedEarlyReason, type StoppedEnding } from "../../client/src/lib/deploymentRecord";
 import { isApprovedDeploymentCompanyRecord } from "./companyTerms";
 import { isInternalTestPair } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
@@ -48,8 +49,13 @@ export const INTRODUCTIONS_SUBCOLLECTION = "introductions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** One recorded answer. `reason` only on "Not going ahead", and only when the side chose one (`NOT_GOING_AHEAD_REASONS`). */
-export interface OutcomeRecord { by: OutcomeSide; state: OutcomeState; atIso: string; reason?: NotGoingAheadReason }
+/**
+ * One recorded answer. `reason` only on "Not going ahead", and only when the side chose one (`NOT_GOING_AHEAD_REASONS`).
+ * `ending` only on "Robot stopped" under `.2` final terms, and `stoppedReason` only with the ending "early"
+ * (`deploymentRecord.ts`).
+ */
+export interface OutcomeRecord { by: OutcomeSide; state: OutcomeState; atIso: string; reason?: NotGoingAheadReason;
+  ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }
 
 /** The fields of an introduction (E6) this module reads. */
 export interface IntroductionLike {
@@ -69,7 +75,15 @@ export function outcomesOf(introduction: IntroductionLike | null | undefined): O
     && isOutcomeState((item as OutcomeRecord).state) && typeof (item as OutcomeRecord).atIso === "string")
     // Only these fields: the stored link digest (one record per link) is never read back out.
     .map(item => ({ by: item.by, state: item.state, atIso: item.atIso,
-      ...(item.state === "not_going_ahead" && isNotGoingAheadReason(item.reason) ? { reason: item.reason } : {}) }));
+      ...(item.state === "not_going_ahead" && isNotGoingAheadReason(item.reason) ? { reason: item.reason } : {}),
+      ...stoppedFieldsOf(item) }));
+}
+
+/** How a stopped deployment ended, as a record keeps it: only on "Robot stopped", and a reason only after "early". */
+export function stoppedFieldsOf(item: { state: OutcomeState; ending?: unknown; stoppedReason?: unknown }):
+  { ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason } {
+  if (item.state !== "robot_stopped" || !isStoppedEnding(item.ending)) return {};
+  return { ending: item.ending, ...(item.ending === "early" && isStoppedEarlyReason(item.stoppedReason) ? { stoppedReason: item.stoppedReason } : {}) };
 }
 
 /** The introduction's latest answer from either side (a later entry wins a tie on time), or null. */

@@ -25,9 +25,12 @@ import {
 } from "../../client/src/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASON_LABELS, isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
 import type { FleetRobot, OfferJobType } from "../../client/src/lib/pilotOffers";
-import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION } from "./jobOutcomeGate";
+import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION, stoppedFieldsOf } from "./jobOutcomeGate";
 import { aliasLetterOf, siteProgressMark } from "./jobIntroductions";
-import { agreementListable, deploymentMarksOf, storedVersionsOf, viewOfVersion, type StoredFinalTermsVersion } from "./finalTermsRecord";
+import {
+  agreementListable, agreementShowsEnding, deploymentMarksOf, storedVersionsOf, viewOfVersion, type StoredFinalTermsVersion,
+} from "./finalTermsRecord";
+import type { StoppedEarlyReason, StoppedEnding } from "../../client/src/lib/deploymentRecord";
 import { latestOutcome } from "./jobOutcomes";
 import { publishedOffersOf } from "./companyOffers";
 
@@ -281,8 +284,13 @@ export function markTime(date: string | undefined, now: Date): string | null {
   return ms >= today ? now.toISOString() : `${date}T12:00:00.000Z`;
 }
 
+/**
+ * One side's mark. With "Stopped", how it ended (`ending`, and after "early" a `stoppedReason`) is kept on the outcome
+ * record only where both sides agreed the terms under the `.2` statements (`agreementShowsEnding`); otherwise, and on any
+ * other mark, both are dropped and the mark is recorded as before.
+ */
 export async function markDeployment(input: { requestId: string; companyId: string; side: "site" | "company"; state: DeploymentMarkState;
-  date?: string }, now: () => Date = () => new Date()): Promise<MarkDeploymentResult> {
+  date?: string; ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }, now: () => Date = () => new Date()): Promise<MarkDeploymentResult> {
   const store = requireDb();
   if (!isDeploymentMarkState(input.state)) return { ok: false, reason: "invalid" };
   const atIso = markTime(input.date, now());
@@ -297,7 +305,8 @@ export async function markDeployment(input: { requestId: string; companyId: stri
     if (input.side === "site" && await withdrawn(job)) return { ok: false, reason: "withdrawn" };
     if (!storedVersionsOf(intro).some(version => version.status === "agreed")) return { ok: false, reason: "not_agreed" };
     if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
-    const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, source: "page" }];
+    const ended = agreementShowsEnding(intro) ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
+    const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, ...ended, source: "page" }];
     tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) });
     return { ok: true, atIso };
   });
@@ -321,7 +330,7 @@ export async function companyFinalTermsFor(requestId: string, companyId: string)
   const versions = storedVersionsOf(intro).map(viewOfVersion);
   const siteAgreed = await siteAgreedCount(job).catch(() => 0);
   return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
-    marks: deploymentMarksOf(intro) }, ...(siteAgreed > 0 ? { siteAgreed } : {}) };
+    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro) }, ...(siteAgreed > 0 ? { siteAgreed } : {}) };
 }
 
 /* ----------------------------------------------------------------------------------- deployment history */
@@ -345,7 +354,9 @@ export async function deploymentHistoryOf(companyId: string): Promise<Deployment
     .sort((a, b) => String(b.row.data.agreedAtIso).localeCompare(String(a.row.data.agreedAtIso)));
   const items: DeploymentHistoryItem[] = live.slice(0, HISTORY_ITEMS_SHOWN).map(({ row, intro }) => {
     const marks = deploymentMarksOf(intro);
-    const latest = marks[marks.length - 1];
+    // The public page lists the latest mark as before: how a deployment ended is not part of it here.
+    const last = marks[marks.length - 1];
+    const latest = last ? { by: last.by, state: last.state, atIso: last.atIso } : undefined;
     return { kind: (typeof row.data.kind === "string" ? row.data.kind : null) as OfferJobType | null, weeks: Number(row.data.weeks) || 1,
       robots: Number(row.data.robots) || 1, agreedMonth: String(row.data.agreedAtIso).slice(0, 7), ...(latest ? { latestMark: latest } : {}) };
   });

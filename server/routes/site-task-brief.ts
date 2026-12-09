@@ -50,6 +50,7 @@ import { Router, type Request, type Response } from "express";
 import { readSiteClarification, submitSiteClarification } from "../utils/siteTaskClarifications";
 import { z } from "zod";
 import { csrfProtection } from "../middleware/csrf";
+import { STOPPED_EARLY_REASON_CODES, STOPPED_ENDING_CODES } from "../../client/src/lib/deploymentRecord";
 
 import { logger } from "../logger";
 import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
@@ -530,13 +531,15 @@ router.post("/:token/final-terms/mark", csrfProtection, async (req, res) => {
   if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
   if (verified.scope !== "owner") return res.status(403).json({ code: "final_terms_owner_required", error: "Open the owner's job link to mark this." });
   const body = z.object({ alias: z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/),
-    state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional() }).strict().safeParse(req.body ?? {});
+    state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional(),
+    ending: z.enum(STOPPED_ENDING_CODES).optional(), stoppedReason: z.enum(STOPPED_EARLY_REASON_CODES).optional() }).strict().safeParse(req.body ?? {});
   if (!body.success) return res.status(400).json({ code: "final_terms_invalid", error: "Pick a mark and a date." });
   try {
     const { companyIdForAlias, markDeployment } = await import("../utils/finalTerms");
     const companyId = await companyIdForAlias(verified.requestId, body.data.alias.replace(/^Company /, ""));
     if (!companyId) return res.status(409).json({ ok: false, code: "final_terms_refused", reason: "not_met", error: "You can mark this once you and this company have agreed to meet." });
-    const result = await markDeployment({ requestId: verified.requestId, companyId, side: "site", state: body.data.state, date: body.data.date });
+    const result = await markDeployment({ requestId: verified.requestId, companyId, side: "site", state: body.data.state, date: body.data.date,
+      ending: body.data.ending, stoppedReason: body.data.stoppedReason });
     if (result.ok) return res.json({ ok: true, atIso: result.atIso });
     return res.status(409).json({ ok: false, code: "final_terms_refused", reason: result.reason,
       error: result.reason === "not_agreed" ? "You can mark this once you have agreed the terms."

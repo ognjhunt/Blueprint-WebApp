@@ -20,6 +20,7 @@ import {
   PAYS_BY_ROBOT, type FleetRobot, type OfferJobType, type PilotSitePays, type SiteProvides,
 } from "./pilotOffers";
 import type { OutcomeState } from "./jobOutcomeStates";
+import type { StoppedEarlyReason, StoppedEnding } from "./deploymentRecord";
 import { IF_IT_STOPS_LABEL, ifItStopsText, sanitizeIfItStops, type IfItStops } from "./ifItStops";
 
 /* --------------------------------------------------------------------------------------------- statements */
@@ -229,6 +230,8 @@ export interface SiteFinalTerms {
   versions: FinalTermsVersionView[];
   /** The site's statement version true now, so the press records it. */
   statementVersion: string;
+  /** Both sides agreed the terms under the `.2` statements: "Stopped" asks how it ended (`finalTermsShowsEnding`). */
+  showsEnding?: boolean;
 }
 /** What the company's job page carries. */
 export interface CompanyFinalTerms {
@@ -238,6 +241,8 @@ export interface CompanyFinalTerms {
   statementVersion: string;
   /** Marks made by either side, newest last. */
   marks: DeploymentMark[];
+  /** Both sides agreed the terms under the `.2` statements: "Stopped" asks how it ended (`finalTermsShowsEnding`). */
+  showsEnding?: boolean;
 }
 
 /** The newest version that is not withdrawn, or null. */
@@ -257,7 +262,9 @@ export const DEPLOYMENT_MARK_LABELS: Readonly<Record<DeploymentMarkState, string
   robot_on_site: "Robots on site", robot_working: "Doing the job", robot_stopped: "Stopped" };
 export const isDeploymentMarkState = (value: unknown): value is DeploymentMarkState =>
   (DEPLOYMENT_MARK_STATES as readonly string[]).includes(String(value));
-export interface DeploymentMark { by: "site" | "company"; state: DeploymentMarkState; atIso: string }
+/** `ending` and `stoppedReason` only on a "Stopped" mark under `.2` terms (`deploymentRecord.ts`). */
+export interface DeploymentMark { by: "site" | "company"; state: DeploymentMarkState; atIso: string; ending?: StoppedEnding;
+  stoppedReason?: StoppedEarlyReason }
 /** Whose mark it is, as the page says it. */
 export const markWords = (mark: { by: "site" | "company"; state: OutcomeState | DeploymentMarkState }, company: string, reader: "site" | "company" | "public") =>
   `${DEPLOYMENT_MARK_LABELS[mark.state as DeploymentMarkState] ?? mark.state}, marked by ${mark.by === "site"

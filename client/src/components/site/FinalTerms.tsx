@@ -9,6 +9,9 @@ import {
   type DeploymentMarkState, type DeploymentsAgreed, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
 } from "@/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASONS, NOT_GOING_AHEAD_REASON_LABELS, RATHER_NOT_SAY_LABEL } from "@/lib/jobOutcomeStates";
+import {
+  STOPPED_EARLY_QUESTION, STOPPED_EARLY_REASONS, STOPPED_ENDINGS, STOPPED_ENDING_QUESTION, type StoppedEarlyReason, type StoppedEnding,
+} from "@/lib/deploymentRecord";
 
 /** The terms as labelled values; a company's figure carries "<Company>'s own figure. Paid directly to <Company>, not through Blueprint." */
 export function FinalTermsFacts({ terms, company, reader }: { terms: FinalTerms; company: string; reader: "site" | "company" }) {
@@ -39,22 +42,31 @@ export function DeploymentsAgreedLine({ deployments }: { deployments: Deployment
 /** Today as the date field starts: the browser's own day. */
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** How a stopped deployment ended, sent with a "Stopped" mark under `.2` terms. */
+export type StoppedMark = { ending: StoppedEnding; stoppedReason?: StoppedEarlyReason };
+
 /**
  * Once the terms are agreed, either side marks "Robots on site", "Doing the job" or "Stopped", each with a date. `press`
- * records one (the side's own route); the marks of both sides are listed with whose they are.
+ * records one (the side's own route); the marks of both sides are listed with whose they are. Where both sides agreed under
+ * the `.2` statements (`showsEnding`), "Stopped" asks "How did it end?" and the press of an ending is the mark; "It stopped
+ * early" asks why, and a reason or "Rather not say" is the mark.
  */
-export function DeploymentMarks({ marks, company, reader, press, onChanged }: { marks: readonly DeploymentMark[]; company: string;
-  reader: "site" | "company"; press: (state: DeploymentMarkState, date: string) => Promise<string | null>; onChanged?: () => void }) {
+export function DeploymentMarks({ marks, company, reader, press, onChanged, showsEnding }: { marks: readonly DeploymentMark[]; company: string;
+  reader: "site" | "company"; press: (state: DeploymentMarkState, date: string, stopped?: StoppedMark) => Promise<string | null>;
+  onChanged?: () => void; showsEnding?: boolean }) {
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState<DeploymentMarkState | null>(null);
   const [error, setError] = useState("");
-  async function mark(state: DeploymentMarkState) {
+  const [asking, setAsking] = useState<"ending" | "early" | null>(null);
+  async function mark(state: DeploymentMarkState, stopped?: StoppedMark) {
     if (busy) return;
     setBusy(state); setError("");
-    const refused = await press(state, date);
+    const refused = await press(state, date, stopped);
     setBusy(null);
-    if (refused) setError(refused); else onChanged?.();
+    if (refused) setError(refused); else { setAsking(null); onChanged?.(); }
   }
+  const pressMark = (state: DeploymentMarkState) => showsEnding && state === "robot_stopped"
+    ? setAsking(asking ? null : "ending") : void mark(state);
   return <div className="final-terms-marks" role="group" aria-label={FINAL_TERMS_MARK_HEADING}>
     <h4>{FINAL_TERMS_MARK_HEADING}</h4>
     {marks.length > 0 && <ul>{marks.map((mark, index) => <li key={`${mark.state}-${mark.atIso}-${index}`}>
@@ -62,8 +74,21 @@ export function DeploymentMarks({ marks, company, reader, press, onChanged }: { 
     <label className="final-terms-date">Date <input type="date" value={date} max={today()} onChange={event => setDate(event.target.value)} /></label>
     <div className="final-terms-mark-buttons">
       {DEPLOYMENT_MARK_STATES.map(state => <button key={state} type="button" className="site-job-progress-mark" disabled={busy !== null}
-        onClick={() => void mark(state)}>{busy === state ? "Saving…" : DEPLOYMENT_MARK_LABELS[state]}</button>)}
+        aria-expanded={showsEnding && state === "robot_stopped" ? asking !== null : undefined}
+        onClick={() => pressMark(state)}>{busy === state ? "Saving…" : DEPLOYMENT_MARK_LABELS[state]}</button>)}
     </div>
+    {asking === "ending" && <div className="final-terms-mark-buttons" role="group" aria-label={STOPPED_ENDING_QUESTION}>
+      <p>{STOPPED_ENDING_QUESTION}</p>
+      {STOPPED_ENDINGS.map(ending => <button key={ending.code} type="button" className="site-job-progress-mark" disabled={busy !== null}
+        onClick={() => ending.code === "early" ? setAsking("early") : void mark("robot_stopped", { ending: ending.code })}>{ending.label}</button>)}
+    </div>}
+    {asking === "early" && <div className="final-terms-mark-buttons" role="group" aria-label={STOPPED_EARLY_QUESTION}>
+      <p>{STOPPED_EARLY_QUESTION}</p>
+      {STOPPED_EARLY_REASONS.map(reason => <button key={reason.code} type="button" className="site-job-progress-mark" disabled={busy !== null}
+        onClick={() => void mark("robot_stopped", { ending: "early", stoppedReason: reason.code })}>{reason.label}</button>)}
+      <button type="button" className="site-job-progress-mark" disabled={busy !== null}
+        onClick={() => void mark("robot_stopped", { ending: "early" })}>{RATHER_NOT_SAY_LABEL}</button>
+    </div>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }
@@ -147,7 +172,7 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
       </div>}
     </div>}
     {error && <p role="alert">{error}</p>}
-    {agreed && <DeploymentMarks marks={marks} company={company} reader="site" onChanged={onChanged}
-      press={(state, date) => post("mark", { alias, state, date })} />}
+    {agreed && <DeploymentMarks marks={marks} company={company} reader="site" onChanged={onChanged} showsEnding={finalTerms.showsEnding}
+      press={(state, date, stopped) => post("mark", { alias, state, date, ...stopped })} />}
   </section>;
 }

@@ -31,6 +31,7 @@ import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
   from "../../client/src/lib/pilotOffers";
 import { FINAL_TERMS_FAILED, FINAL_TERMS_INVALID } from "../../client/src/lib/finalTerms";
+import { STOPPED_EARLY_REASON_CODES, STOPPED_ENDING_CODES } from "../../client/src/lib/deploymentRecord";
 import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
@@ -363,13 +364,15 @@ router.post("/jobs/:taskId/final-terms/withdraw", csrfProtection, verifyFirebase
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
 router.post("/jobs/:taskId/deployment-mark", csrfProtection, verifyFirebaseToken, async (req, res) => {
-  const body = z.object({ state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional() }).strict().safeParse(req.body);
+  const body = z.object({ state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional(),
+    ending: z.enum(STOPPED_ENDING_CODES).optional(), stoppedReason: z.enum(STOPPED_EARLY_REASON_CODES).optional() }).strict().safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Pick a mark and a date." });
   try {
     const actor = await finalTermsCompany(req, res);
     if (!actor) return;
     const { markDeployment } = await import("../utils/finalTerms");
-    const result = await markDeployment({ requestId: actor.taskId, companyId: actor.companyId, side: "company", state: body.data.state, date: body.data.date });
+    const result = await markDeployment({ requestId: actor.taskId, companyId: actor.companyId, side: "company", state: body.data.state,
+      date: body.data.date, ending: body.data.ending, stoppedReason: body.data.stoppedReason });
     if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason,
       error: result.reason === "invalid" ? "Pick a date that is not in the future." : FINAL_TERMS_REFUSALS[result.reason] ?? FINAL_TERMS_FAILED });
     return res.json({ ok: true, atIso: result.atIso });

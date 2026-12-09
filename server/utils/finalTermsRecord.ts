@@ -5,7 +5,7 @@
  * denied to every client by `firestore.rules`' default.
  */
 import {
-  FINAL_TERMS_MAX_VERSIONS, FINAL_TERMS_STATUSES, finalTermsListable, isDeploymentMarkState, sanitizeFinalTerms,
+  FINAL_TERMS_MAX_VERSIONS, FINAL_TERMS_STATUSES, finalTermsListable, finalTermsShowsEnding, isDeploymentMarkState, sanitizeFinalTerms,
   type DeploymentMark, type FinalTermsStatus, type FinalTermsVersionView, type SiteFinalTerms,
 } from "../../client/src/lib/finalTerms";
 import { isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
@@ -48,16 +48,26 @@ export const viewOfVersion = (version: StoredFinalTermsVersion): FinalTermsVersi
   ...(version.agreedAtIso ? { agreedAtIso: version.agreedAtIso } : {}),
   ...(version.declinedAtIso ? { declinedAtIso: version.declinedAtIso } : {}) });
 
+/**
+ * "Stopped" asks how it ended: the latest version agreed was agreed by both sides under the `.2` statements. False with no
+ * agreed terms, and under `.1`.
+ */
+export function agreementShowsEnding(intro: Data | null | undefined): boolean {
+  const agreed = [...storedVersionsOf(intro)].reverse().find(version => version.status === "agreed");
+  return Boolean(agreed && finalTermsShowsEnding(agreed.companyStatementVersion, agreed.siteStatementVersion));
+}
+
 /** The versions the site's entry for this company carries, or undefined when none. */
 export function siteFinalTermsOf(intro: Data | null | undefined, statementVersion: string): SiteFinalTerms | undefined {
   const versions = storedVersionsOf(intro).filter(version => version.status !== "withdrawn").map(viewOfVersion);
-  return versions.length ? { versions, statementVersion } : undefined;
+  return versions.length ? { versions, statementVersion, showsEnding: agreementShowsEnding(intro) } : undefined;
 }
 
-/** Both sides' marks of a running deployment, oldest first, from the introduction's outcome answers. */
+/** Both sides' marks of a running deployment, oldest first, from the introduction's outcome answers, each with its ending. */
 export function deploymentMarksOf(intro: Data | null | undefined): DeploymentMark[] {
   return outcomesOf(intro as never).filter(record => isDeploymentMarkState(record.state))
-    .map(record => ({ by: record.by, state: record.state as DeploymentMark["state"], atIso: record.atIso }))
+    .map(record => ({ by: record.by, state: record.state as DeploymentMark["state"], atIso: record.atIso,
+      ...(record.ending ? { ending: record.ending } : {}), ...(record.stoppedReason ? { stoppedReason: record.stoppedReason } : {}) }))
     .sort((a, b) => Date.parse(a.atIso) - Date.parse(b.atIso));
 }
 

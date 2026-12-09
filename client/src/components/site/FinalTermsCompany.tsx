@@ -162,7 +162,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       </div>
     </form>}
     {message && <p role="alert">{message}</p>}
-    {agreed && <DeploymentMarks marks={data.marks} company="the company" reader="company" onChanged={onChanged}
-      press={async (state, date) => post("deployment-mark", { state, date })} />}
+    {agreed && <DeploymentMarks marks={data.marks} company="the company" reader="company" onChanged={onChanged} showsEnding={data.showsEnding}
+      press={async (state, date, stopped) => post("deployment-mark", { state, date, ...stopped })} />}
   </section>;
 }
