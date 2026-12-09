@@ -47,10 +47,13 @@ describe("the stored place for a typed United States place", () => {
 // Owner, 2026-12-02: a US address typed when no provider could answer for it (source "typed"). The server keeps only what
 // it reads from the typed text itself (`typedUsAddress`), never what the browser sent with it.
 describe("the stored place for a US address typed when no provider answered", () => {
-  it("is what the server reads from the typed text, whatever the browser sent", () => {
+  it("is what the server reads from the typed text, whatever the browser sent: the state and no city", () => {
     expect(typedPlaceMetadata({ source: "typed", city: "Acme Foods", state: "Ohio", country: "US" }, "12 Testfield Road, Austin, TX 78701"))
-      .toEqual({ source: "typed", placeId: null, formattedAddress: null, lat: null, lng: null, city: "Austin", state: "Texas",
+      .toEqual({ source: "typed", placeId: null, formattedAddress: null, lat: null, lng: null, city: null, state: "Texas",
         country: "US", postalCode: null });
+    // Typed text can put a name where a city stands: a typed address never gives a city.
+    expect(typedPlaceMetadata({ source: "typed" }, "Warehouse B, Acme Robotics, CA 94103")).toMatchObject({ city: null, state: "California", country: "US" });
+    expect(typedPlaceMetadata({ source: "typed" }, "12 Main St, Maria Lopez, TX 78701")).toMatchObject({ city: null, state: "Texas", country: "US" });
     expect(typedPlaceMetadata({ source: "typed", city: "Acme Foods" }, "Acme Foods, TX 78701")).toMatchObject({ city: null, state: "Texas" });
     expect(typedPlaceMetadata({ source: "typed", state: "Texas", country: "US" }, "12 Testfield Road")).toBeNull();
     expect(typedPlaceMetadata({ source: "typed", country: "US" }, "Via Roma 1, 20121 Milano MI")).toBeNull();
