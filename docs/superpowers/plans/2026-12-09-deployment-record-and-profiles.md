@@ -996,17 +996,19 @@ export function readOwnSitePages(website: unknown, opts: { maxPages: number; pat
 
 | Fact | Code | Phrases that give it (case and spacing ignored) |
 |---|---|---|
-| power | `wall_outlet` | 110 V, 115 V, 120 V; standard, regular, ordinary, normal, wall or household outlet(s) |
-| power | `higher_voltage` | 208, 220, 230, 240, 277, 400 or 480 V; three-phase, 3-phase. Also given when the words match both this list and `wall_outlet` |
-| power | `none_near` | no outlet(s), no power or no electricity, followed within the quote by near, nearby, close, at or by |
-| network | `wifi_open` | guest, open, public or visitor Wi-Fi |
+| power | `wall_outlet` | 110 V, 115 V, 120 V (also written "120 volts", "120-volt"); standard, regular, ordinary, normal, wall or household outlet(s) |
+| power | `higher_voltage` | 208, 220, 230, 240, 277, 400 or 480 V (also "240 volts", "240-volt"); three-phase, 3-phase, with or without the hyphen. Also given when the words match both this list and `wall_outlet` |
+| power | `none_near` | no outlet(s) or no power outlet(s), followed within the quote by near, nearby, close, at or by; no power or no electricity with one of those words directly after it ("no power cords at all" reads nothing) |
+| network | `wifi_open` | guest, open, public or visitor Wi-Fi; guest or visitor network |
 | network | `wifi_it` | Wi-Fi with IT-managed, IT must approve, IT approval, corporate, secured or device approval in the quote |
 | network | `wired_only` | wired only, only wired, Ethernet only, only Ethernet; or no Wi-Fi together with wired or Ethernet in the quote |
 | network | `none` | no network, no internet, no connectivity; or no Wi-Fi together with no wired or no Ethernet |
-| conditions | `cold` | freezer, cooler, cold room, cold storage, walk-in; refrigerated or chilled followed by room, area, warehouse, dock or space |
-| conditions | `wet` | wash-down, washdown, washed down, hosed, wet floor(s), wet area |
-| conditions | `hot_dusty_outdoor` | outdoor(s), open-air, in the yard, dusty |
-| conditions | `ordinary` | climate-controlled, air-conditioned, room temperature, ambient followed by temperature, warehouse, room or storage |
+| conditions | `cold` | freezer(s), unless a word for a thing follows directly (bags, packs, paper, tape, labels, boxes, meals, food); cold room(s), cold storage; walk-in cooler(s), walk-in fridge, walk-in refrigerator; refrigerated or chilled followed by room, area, warehouse, dock or space. Bare "cooler" and bare "walk-in" read nothing |
+| conditions | `wet` | wash-down, washdown, wash down, washed down, hosed, wet floor(s), wet area |
+| conditions | `hot_dusty_outdoor` | outdoors; outdoor directly before yard, dock, lot, area, space, site, storage, loading, platform, pad or deck; open-air, open air; in the yard; dusty directly before area, floor, room, warehouse, yard, shop, environment, conditions or air, or directly after is, are, gets or get ("outdoor furniture" and "dusty boxes" read nothing) |
+| conditions | `ordinary` | climate-controlled, air-conditioned, air conditioned, room temperature, ambient followed by temperature, warehouse, room or storage |
+
+Amended before review (the owner: "i wouldnt want to ever reduce accuracy"): where a phrase can mean two things it reads nothing, because a wrong reading reaches companies and the fit rule until the site corrects it, while a missed reading costs the site one tap. "No Wi-Fi or Ethernet" does not read `wired_only`. A fact said as still to come ("once", "will", "plan to") is not read.
 
   Two codes of one fact in the words give nothing, but for the power rule above. Never `unsure`. Plain "Wi-Fi", plain "no Wi-Fi", "hot" and "frozen" are in no list.
 - Produces: `OWN_NEGATIONS: Partial<Record<DescriptionFact, RegExp>>` in `descriptionFacts.ts`: the negative phrases that are themselves a value of that fact (the `none_near`, `wired_only` and `none` phrases above). `clauseGuards` removes a fact's own negations from the clause before it tests for a negation; every other guard (hedge, past tense, question) still applies. Funding gets no entry.
