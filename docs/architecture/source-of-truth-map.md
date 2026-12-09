@@ -10,7 +10,6 @@ generated artifacts, runtime state and history are not confused.
 - `VISION.md`, `WORLD_MODEL_STRATEGY_CONTEXT.md`: their shared blocks, read with the frame above.
 - `DEPLOYMENT.md`: deployment path, runtime stack and required env.
 - `package.json`: the command registry.
-- `docs/architecture/autonomous-scene-intake.md`: upload, consent and Pipeline intake boundaries.
 - `docs/company/`, `docs/onboarding/`: handbook and onboarding drafts; legal, HR and payroll terms stay drafts until counsel/PEO review.
 
 ## Wording people agreed to
@@ -45,7 +44,6 @@ Do not claim live readiness from repo tests alone when the claim depends on a li
 
 - git history (everything before 2026-11-12)
 - `output/`, `coverage/`, `.tmp/`, `dist/`
-- Hermes KB summaries under `knowledge/`
 - demo fixtures, sample listings, local-only flags
 - AI-authored summaries without matching code, artifact or runtime evidence
 

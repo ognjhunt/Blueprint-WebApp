@@ -7,8 +7,7 @@
 # 24h of expiry) and only removes documents whose TTL field holds a timestamp
 # in the past.
 #
-# Covered collections (round 1 of the backend scaling plan,
-# docs/backend-scaling-architecture-2026-07-20.md):
+# Covered collections:
 #   - creatorClientTelemetry.expires_at  (stamped by POST /v1/creator/client-telemetry,
 #     default 90 days, tunable via BLUEPRINT_CREATOR_TELEMETRY_RETENTION_DAYS)
 #   - idempotencyKeys.expiresAt          (already stamped by server/utils/idempotency.ts)
