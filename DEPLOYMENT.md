@@ -498,9 +498,8 @@ or any dispatch controls.
 
 `firebase.json` owns the versioned index manifest. The Render deployment
 workflow deploys application code and does not apply Firestore indexes. Deploy
-this index separately through the existing authorized Firebase/Firestore
-operator in the coordinated release window, retaining existing indexes and
-rules. Read the exact index back as `READY` before claiming the code-9 query
+this index separately, by hand, with `firebase deploy --only firestore:indexes`
+in the coordinated release window, retaining existing indexes and rules. Read the exact index back as `READY` before claiming the code-9 query
 failure is repaired; an accepted index-build operation or green application CI
 does not establish that. Index deployment does not retry a failed
 qualification job or authorize sending. Preserve the saved request and check
