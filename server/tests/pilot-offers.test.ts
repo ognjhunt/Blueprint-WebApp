@@ -250,7 +250,7 @@ describe("the offers a site sees", () => {
     for (const hidden of [sha(NORTH.email), NORTH.email, NORTH.name, "north.example/", "calendly", "bookingUrl"]) expect(raw).not.toContain(hidden);
     // The revision is a digest of the terms shown (finding E-6): nothing of the company beyond them.
     // The company's own standing statements, for the card's one line (spec 2026-12-09): `{}` when it stated none.
-    expect(Object.keys(offer).sort()).toEqual(["company", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
+    expect(Object.keys(offer).sort()).toEqual(["company", "fitLines", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
     expect(offer.standsBehind).toEqual({});
   });
 
@@ -304,7 +304,7 @@ describe("a draft saved without its video", () => {
       expect(pilot).toMatchObject({ waitingForListing: true, introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
       expect(pilot).not.toHaveProperty("needsVideo");
       expect(pilot.offers.map((offer: Record<string, any>) => offer.company.name)).toEqual(["North Robotics"]);
-      expect(Object.keys(pilot.offers[0]).sort()).toEqual(["company", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
+      expect(Object.keys(pilot.offers[0]).sort()).toEqual(["company", "fitLines", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
       // The listing rule is unchanged: the job is in no company's list, its page is closed to them, and a press is refused.
       expect(JSON.stringify((await call("GET", "/api/site-worlds/tasks", undefined, signIn(NORTH))).body)).not.toContain(ID);
       expect((await call("GET", `/api/site-worlds/jobs/${ID}`, undefined, signIn(NORTH))).status).not.toBe(200);
@@ -682,7 +682,7 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
     const south = offers.find(offer => offer.company.name === "South Robotics")!;
     expect(north.introducesAtOnce).toBe(true);
     expect(south).not.toHaveProperty("introducesAtOnce");
-    expect(Object.keys(north).sort()).toEqual(["company", "introducesAtOnce", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
+    expect(Object.keys(north).sort()).toEqual(["company", "fitLines", "introducesAtOnce", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
     expect(JSON.stringify(offers)).not.toMatch(/uid-|autoIntroduce|company-response/);
   });
 
@@ -2159,5 +2159,78 @@ describe("what the site pays and the offer's robots (an option for the owner, 20
       expect((await putOffer(NORTH, withPays(sitePays, {}, fleet))).status).toBe(200);
       expect((await sitePilot())!.offers.map(offer => offer.unknown), JSON.stringify(sitePays)).toEqual([[]]);
     }
+  });
+});
+
+/* ------------------------------------------------------------------ why it fits, and what to check on the visit */
+
+// Spec 2026-12-09, "AI in the middle", part D: plain code from the fit rule's own checks, no model.
+describe("why an offer fits, and what to check on the visit", () => {
+  const SITE_CHECKS = ["Floor space: they ask you to provide it.", "Power: they ask you to provide it."];
+  const COMPANY_CHECKS = ["Floor space: your offer asks the site for it, and the site has not said it has it.",
+    "Power: your offer asks the site for it, and the site has not said it has it."];
+
+  it("goes with the site's offer that fits, built from the checks that passed, with the site's answers", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.fitLines.why).toEqual(expect.arrayContaining(["They take up to 25 kg. You answered: 5 to 15 kg (11 to 33 lb).",
+      "They work in Texas, where your job is."]));
+    expect(offer.fitLines.checks).toEqual(SITE_CHECKS);
+    // Under `.1` the company's past work is not public: no past-work line.
+    expect(offer.fitLines).not.toHaveProperty("pastWork");
+  });
+
+  it("goes with the offer an applicant's card carries, a request on record included", async () => {
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "site-owner-uid", poster_account_verified: true });
+    await putOffer(NORTH);
+    expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
+    const page = (await siteStatus()).body;
+    const applicant = page.companyStatus.companies.entries.find((entry: Record<string, unknown>) => entry.kind === "answered");
+    const offer = page.companyStatus.pilotOffers.offers.find((entry: { offerRef: string }) => entry.offerRef === applicant.offerRef);
+    expect(offer).toMatchObject({ request: { origin: "company" }, fitLines: { checks: SITE_CHECKS } });
+    expect(offer.fitLines.why).toContain("They work in Texas, where your job is.");
+  });
+
+  it("goes beside the company's own offer on its job page, before and after a request, and leaves pilotOfferFit as it was", async () => {
+    await putOffer(NORTH);
+    const page = await companyPage(NORTH);
+    expect(page.pilotOfferFit).toEqual({ terms: OFFER.terms });
+    expect(page.fitLines.why).toEqual(expect.arrayContaining(["Your offer takes up to 25 kg. The site answered: 5 to 15 kg (11 to 33 lb).",
+      "Your offer covers Texas, where this job is."]));
+    expect(page.fitLines.checks).toEqual(COMPANY_CHECKS);
+    expect(JSON.stringify(page.fitLines)).not.toMatch(/You |They |claim/);
+    expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
+    const after = await companyPage(NORTH);
+    expect(after).not.toHaveProperty("pilotOfferFit");
+    expect(after.fitLines.checks).toEqual(COMPANY_CHECKS);
+    // Another company's page, whose offer does not fit: no lines.
+    await putOffer(SOUTH, { ...OFFER, limits: { ...OFFER.limits, states: ["CA"] } });
+    expect(await companyPage(SOUTH)).not.toHaveProperty("fitLines");
+  });
+
+  it("quotes the site to a company only where the screened description it is sent holds the words", async () => {
+    // The raw description names the site's business; the screening takes the name out of what the company reads.
+    state.docs.set(`siteTaskBriefs/${ID}`, { ...(state.docs.get(`siteTaskBriefs/${ID}`) as Record<string, unknown>),
+      summary: "Wombat Bakery stacks crates up to 20 kg onto the pallet" });
+    const job = jobDoc();
+    const withQuote = (words: string) => state.docs.set(`inboundRequests/${ID}`, { ...job,
+      contact: { ...job.contact, company: "encrypted:Wombat Bakery" },
+      job_facts: { ...job.job_facts, maxLoadedWeightKg: "20", fromDescription: { maxLoadedWeightKg: words } } });
+    // The model pass finds nothing more than the deterministic one, which takes the site's own name out.
+    const { modelPassFindsNothing, resetFreeTextScreeningForTests } = await import("./helpers/freeTextScreening");
+    modelPassFindsNothing();
+    try {
+      await putOffer(NORTH);
+      withQuote("Wombat Bakery stacks crates up to 20 kg");
+      const page = await companyPage(NORTH);
+      expect(page.sentence).toContain("stacks crates up to 20 kg onto the pallet");
+      expect(page.sentence).not.toContain("Wombat");
+      expect(page.fitLines.why).toContain("Your offer takes up to 25 kg. The site answered: 20 kg.");
+      expect(JSON.stringify(page.fitLines)).not.toMatch(/Wombat|“/);
+      // The site reads its own words.
+      expect((await sitePilot())!.offers[0].fitLines.why).toContain("They take up to 25 kg. You said: “Wombat Bakery stacks crates up to 20 kg”");
+      withQuote("crates up to 20 kg");
+      expect((await companyPage(NORTH)).fitLines.why).toContain("Your offer takes up to 25 kg. The site said: “crates up to 20 kg”");
+    } finally { resetFreeTextScreeningForTests(); }
   });
 });

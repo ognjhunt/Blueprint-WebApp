@@ -48,9 +48,10 @@ import {
   pilotRequestEmailSubject, sanitizePilotOfferBody, sanitizeFleet, PILOT_PAY_KINDS, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_KEYS, FLEET_RUNS, FLEET_TEXT_MAX, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
-import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { pilotJobTypeOf, pilotOfferFit, type PilotFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { fitLinesFor, type FitLines } from "../../client/src/lib/offerFitLines";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
-import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
+import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, offerRobotsForFit, publishedOfferRecords,
   publishedOffersForFit, publishedOffersOf, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { jobCardTagOf, noSiteAnswerYet, type JobCardTag } from "../../client/src/lib/companyJobActivity";
@@ -60,7 +61,7 @@ import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses"
 import {
   PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_REFUSED, PAST_WORK_TOO_MANY, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_REFUSED,
   COMPANY_SLUG, ROBOT_KINDS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, ROBOTS_REFUSED, acceptedOwnSiteUrl, pastWorkYearOk,
-  offerRobotKinds, profileTextProblem, robotKindsOf, sanitizeOfferRobots, sanitizePastWork, type ProfileRefusal,
+  offerRobotKinds, profileTextProblem, robotKindsOf, sanitizeOfferRobots, sanitizePastWork, type ProfileRefusal, type RobotKind,
 } from "../../client/src/lib/companyProfiles";
 import { companyMaySeeJobs } from "./companyTerms";
 import { hasInternalTestCompanyMarker, isInternalTestCompanyRow } from "./internalTestCompany";
@@ -741,6 +742,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       return { offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
         // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
         unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company), ...await deploymentsOf(companyId),
+        // Why it fits and what to check on the visit (spec 2026-12-09, part D), from the terms the request holds.
+        ...await siteFitLinesOf(offers.get(companyId), company, offer, fitJob, [], pilotOfferFit(offer, fitJob, [])),
         // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
         standsBehind: companyStatementsOf(company, Date.now()),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
@@ -749,6 +752,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     }
     if (!chosen || !companyMayOffer(companyId, company)) return null;
     const { offer: { body: offer, data: own }, fit } = chosen;
+    const offerRobots = offerRobotsForFit(offers.get(companyId), chosen.offer);
     // The company said Not a fit on this job (S2-5): the card stays, with no request, and its reason only as Applicants
     // shows it (cleared for the site, `companyWordsForSite`), else none.
     const notAFit = answerSaysNotAFit((await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId).get()).data());
@@ -758,6 +762,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     // Only a boolean of the company's switch for that offer, for the tag: nothing else of it.
     return { offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
+      // Why it fits and what to check on the visit (spec 2026-12-09, part D).
+      ...await siteFitLinesOf(offers.get(companyId), company, offer, fitJob, offerRobots, fit),
       ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
       ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
       ...(notAFit ? {} : await speedOf(companyId, company)),
@@ -769,6 +775,25 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
     // A video is optional (owner, 2026-11-29): what a draft waits for is its listing, never a video.
     ...(draft ? { waitingForListing: true as const } : {}) };
+}
+
+/**
+ * "Why it fits" and "What to check on the visit" for one offer on the site's page (spec 2026-12-09, part D;
+ * `offerFitLines.ts`): plain code from the fit rule's checks that passed. With the company's newest past-work line of the
+ * job's kind, as its public page shows its past work (`shownProfileFields`), only where its offer statement lists it
+ * (`pilotOfferStatementLists`). Nothing to show, or a read that fails: no key.
+ */
+async function siteFitLinesOf(stored: Data | undefined, company: Data | undefined, offer: PilotOfferBody, job: PilotFitJob,
+  offerRobots: readonly RobotKind[], fit: PilotFit): Promise<{ fitLines?: FitLines }> {
+  try {
+    const pastWorkPublic = pilotOfferStatementLists(stored?.statementVersion);
+    const pastWork = pastWorkPublic ? (await import("./companyProfiles")).shownProfileFields(stored, company).pastWork : [];
+    const fitLines = fitLinesFor({ reader: "site", offer, job, offerRobots, fit, pastWork, pastWorkPublic });
+    return fitLines ? { fitLines } : {};
+  } catch (error) {
+    logger.warn({ error }, "Could not say why an offer fits");
+    return {};
+  }
 }
 
 /**
@@ -1388,6 +1413,30 @@ export async function companyOfferFitFor(jobId: string, companyId: string, recor
   // The one offer of the company that fits this job (owner, 2026-11-30; `offerChosenForJob`).
   const chosen = offerChosenForJob(offerStored, await pilotFitJobOf(record, taskFamily));
   return chosen ? { terms: chosen.offer.body.terms } : null;
+}
+
+/**
+ * "Why it fits" and "What to check on the visit" for the company's own offer on its job page (spec 2026-12-09, part D;
+ * `offerFitLines.ts`), while that offer fits, before and after a request exists: the terms a request holds, else the
+ * company's published offer chosen for the job (`offerChosenForJob`). The site's own words only where `shownWords`, the
+ * screened description this page sends the company, holds them; never a past-work line. Null when nothing fits or there
+ * is nothing to show. Reads only.
+ */
+export async function companyFitLinesFor(jobId: string, companyId: string, record: Data, taskFamily: string, shownWords: string):
+  Promise<FitLines | null> {
+  const store = requireDb();
+  const [offerStored, company, request] = await Promise.all([
+    store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
+    store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
+    store.collection(JOBS).doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get().then(snap => snap.data())]);
+  const job = await pilotFitJobOf(record, taskFamily);
+  const snapshot = request ? sanitizePilotOfferBody(request.offerSnapshot) : null;
+  if (snapshot) return fitLinesFor({ reader: "company", offer: snapshot, job, offerRobots: [], fit: pilotOfferFit(snapshot, job, []), shownWords });
+  if (!companyMayOffer(companyId, company)) return null;
+  const chosen = offerChosenForJob(offerStored, job);
+  if (!chosen) return null;
+  return fitLinesFor({ reader: "company", offer: chosen.offer.body, job, offerRobots: offerRobotsForFit(offerStored, chosen.offer),
+    fit: chosen.fit, shownWords });
 }
 
 /**

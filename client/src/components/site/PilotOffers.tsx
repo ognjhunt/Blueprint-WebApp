@@ -1,5 +1,6 @@
 import { DeploymentsAgreedLine } from "@/components/site/FinalTerms";
 import { StandsBehindLine } from "@/components/site/RecordBlocks";
+import { FitLinesBlock } from "@/components/site/FitLines";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -23,6 +24,7 @@ import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, type 
 import { onOpenCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_OFFERS_SECTION, offersUnderApplicants } from "@/lib/jobPageSections";
 import type { SiteCompanyActivity } from "@/lib/companyResponses";
+import type { FitLines } from "@/lib/offerFitLines";
 
 /** The mark beside where a request stands. Decoration: the line says it in words. */
 const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
@@ -274,7 +276,8 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
             <OfferCardFace name={offer.company.name} website={offer.company.website}
               markSrc={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null}
               introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit} answersWithin={offer.answersWithin}
-              onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown} />
+              onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown}
+              fitLines={sheet ? undefined : offer.fitLines} />
             <DeploymentsAgreedLine deployments={offer.deployments} />
             <StandsBehindLine standsBehind={offer.standsBehind} />
             {foot && <div className="jp-offer-foot">
@@ -339,6 +342,7 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
     <DeploymentsAgreedLine deployments={offer.deployments} />
     {terms && <div className="site-applicant-offer">
       <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} layout="grid" />
+      <FitLinesBlock lines={offer.fitLines} />
       {unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
         {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
       </ul>}
@@ -357,10 +361,12 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
  * for the owner, 2026-12-06, after RoboWork's preview step: "just copy the ui/ux of how robowork does it"), so the
  * preview is the card itself. With no `onOpen` the name is plain text.
  */
-export function OfferCardFace({ name, website, markSrc, introducesAtOnce = false, answersWithin, onOpen, terms, unknown = [] }: {
+export function OfferCardFace({ name, website, markSrc, introducesAtOnce = false, answersWithin, onOpen, terms, unknown = [], fitLines }: {
   name: string; website?: string | null; markSrc?: string | null; introducesAtOnce?: boolean; answersWithin?: SitePilotOffer["answersWithin"];
   onOpen?: () => void;
-  terms: PilotOfferTerms | null; unknown?: readonly string[] }) {
+  terms: PilotOfferTerms | null; unknown?: readonly string[];
+  /** Why it fits and what to check on the visit, under the terms (spec 2026-12-09, part D). */
+  fitLines?: FitLines }) {
   return <>
     <div className="jp-offer-head">
       <CompanyMark name={name} size={40} src={markSrc ?? null} />
@@ -377,6 +383,7 @@ export function OfferCardFace({ name, website, markSrc, introducesAtOnce = false
       </div>
     </div>
     {terms && <PilotTerms terms={terms} label={`${name}'s terms`} layout="grid" />}
+    {terms && <FitLinesBlock lines={fitLines} />}
     {unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
       {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
     </ul>}

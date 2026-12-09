@@ -19,6 +19,7 @@ import { JOB_FACT_CHOICES } from "./jobFacts";
 import { sanitizeDeploymentsAgreed } from "./finalTerms";
 import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 import { ROBOT_KIND_LABELS, isRobotKind, type RobotKind } from "./robotKinds";
+import { sanitizeFitLines, type FitLines } from "./offerFitLines";
 
 /**
  * The statement a company agrees to when it publishes its offer: a recorded statement, pinned word for word in
@@ -507,7 +508,8 @@ export const PAYS_ONCE_AT_RATE_COMPANY = "The site pays only once it runs at the
 export const paysOnceAtRateLine = (reader: PilotTermsReader = "site") => reader === "site" ? PAYS_ONCE_AT_RATE_SITE : PAYS_ONCE_AT_RATE_COMPANY;
 /** The label over what the site provides, for who reads it. */
 export const pilotProvidesLabel = (reader: PilotTermsReader = "site") => reader === "site" ? "You provide" : "Site provides";
-const listInWords = (items: readonly string[]) =>
+/** "a, b and c": a list as the offer card says it. */
+export const listInWords = (items: readonly string[]) =>
   items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
 
 /**
@@ -517,8 +519,10 @@ const listInWords = (items: readonly string[]) =>
 export const PILOT_FIT_FACTS = ["job_type", "weight", "size", "hours", "region", "rate", "robot"] as const;
 export type PilotFitFact = (typeof PILOT_FIT_FACTS)[number];
 
-const kg = (value: number) => `${Number(value.toFixed(1))} kg`;
-const statesInWords = (states: string[] | "all_us") => states === "all_us" ? "every US state"
+/** A weight limit as the offer card says it: "25 kg". */
+export const kg = (value: number) => `${Number(value.toFixed(1))} kg`;
+/** Where an offer works as the offer card says it: "every US state", "Texas and Oklahoma", "5 states". */
+export const statesInWords = (states: string[] | "all_us") => states === "all_us" ? "every US state"
   : states.length > 3 ? `${states.length} states` : listInWords(states.map(code => US_STATE_NAMES[code] ?? code));
 
 /** On the site's card of an offer that lists no robots, for a job whose site wants a kind (owner, 2026-12-02). */
@@ -643,6 +647,8 @@ export interface SitePilotOffer {
    * be shown, absent from a server from before they were sent.
    */
   standsBehind?: StandsBehind;
+  /** Why it fits and what to check on the visit (spec 2026-12-09, part D); absent when there is nothing to show. */
+  fitLines?: FitLines;
 }
 
 /**
@@ -743,7 +749,8 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       ...(request ? { request } : {}),
       ...(sanitizeDeploymentsAgreed(row.deployments) ? { deployments: sanitizeDeploymentsAgreed(row.deployments)! } : {}),
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}),
-      ...(row.standsBehind && typeof row.standsBehind === "object" ? { standsBehind: sanitizeStandsBehind(row.standsBehind) } : {}) });
+      ...(row.standsBehind && typeof row.standsBehind === "object" ? { standsBehind: sanitizeStandsBehind(row.standsBehind) } : {}),
+      ...(sanitizeFitLines(row.fitLines) ? { fitLines: sanitizeFitLines(row.fitLines)! } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
     ? raw.introductionStatementVersion : "",

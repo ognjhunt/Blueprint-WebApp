@@ -1,0 +1,183 @@
+/**
+ * Why a deployment offer fits a job, and what to check on the visit (spec 2026-12-09, "AI in the middle", part D). Plain
+ * code, no model: the fit rule's own checks that passed (`pilotOfferFit`, read, never changed), each as one line with the
+ * offer's side in the words the offer card uses and the job's side in the site's own words where the job holds them (a
+ * fact's stored source words, `fromDescription`), else the label of its answer. A company reads the site's words only where
+ * they are in the screened text it is already sent (`quoteInDescription`); a site's name, street address and contact
+ * details are in no line. Then what is still open: each limit the job does not say, and each thing the offer asks the site
+ * for that the site has not said it has (`siteHasForOffer`). No score, no rank, no count of matches.
+ *
+ * The site may also read one line of the company's own past work for the same kind of job, labelled as its own claim, only
+ * where its past work is already public (`pilotOfferStatementLists`). A company is never sent a past-work line.
+ */
+import { jobFactLabel, type JobFactKey } from "./jobFacts";
+import { pilotJobTypeOf, type PilotFit, type PilotFitJob } from "./pilotOfferFit";
+import {
+  PILOT_FIT_FACTS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_RATE_LIMIT_LABELS, PILOT_SIZE_LIMIT_LABELS, kg,
+  listInWords, statesInWords, type PilotFitFact, type PilotOfferBody,
+} from "./pilotOffers";
+import { quoteInDescription } from "./descriptionFacts";
+import { siteHasForOffer } from "./siteFactsForOffer";
+import { offerMeetsRobotPreference } from "./robotPreference";
+import { ROBOT_KIND_LABELS, type RobotKind } from "./robotKinds";
+import type { PastWorkEntry } from "./companyProfiles";
+
+export type FitReader = "site" | "company";
+/** Sentences ready to show, built for one reader. */
+export interface FitLines { why: string[]; checks: string[]; pastWork?: string }
+export const WHY_IT_FITS_HEADING = "Why it fits";
+export const VISIT_CHECKS_HEADING = "What to check on the visit";
+
+/** The four limits a site answers, in the fit rule's order. */
+type LimitFact = "weight" | "size" | "hours" | "rate";
+const LIMIT_FACTS: readonly LimitFact[] = ["weight", "size", "hours", "rate"];
+const isLimitFact = (fact: PilotFitFact): fact is LimitFact => (LIMIT_FACTS as readonly string[]).includes(fact);
+/** Each limit's name in a check line. */
+const LIMIT_NAMES: Readonly<Record<LimitFact, string>> = { weight: "The weight of the heaviest item",
+  size: "The size of the largest item", hours: "How many hours a day the job runs", rate: "How often the job is done" };
+
+/** Whether the offer has this limit at all. */
+function offerHasLimit(offer: PilotOfferBody, fact: LimitFact): boolean {
+  switch (fact) {
+    case "weight": return offer.limits.maxKg !== null;
+    case "size": return offer.limits.maxSide !== null;
+    case "hours": return offer.limits.minHours !== null;
+    case "rate": return Boolean(offer.limits.minRate);
+  }
+}
+
+/** The offer's side of a limit, in the words its card uses ("up to 25 kg", "jobs that run at least one shift a day"). */
+function limitInWords(offer: PilotOfferBody, fact: LimitFact): string {
+  switch (fact) {
+    case "weight": return `up to ${kg(offer.limits.maxKg!)}`;
+    case "size": return `items ${PILOT_SIZE_LIMIT_LABELS[offer.limits.maxSide!]}`;
+    case "hours": return `jobs that run ${PILOT_HOURS_LIMIT_LABELS[offer.limits.minHours!]}`;
+    case "rate": return `jobs done ${PILOT_RATE_LIMIT_LABELS[offer.limits.minRate!]}`;
+  }
+}
+
+/** A kind of job as the card names it, lower case, without a trailing "jobs" ("Other hands-on jobs" reads "other hands-on"). */
+const kindInWords = (offer: PilotOfferBody) =>
+  listInWords(offer.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind].toLowerCase().replace(/ jobs$/, "")));
+
+/**
+ * The job's side of a limit the rule checked: the answer it read (the typed weight before the weight range, the times an
+ * hour before the busiest rate per minute) and that answer's stored source words, when it has them.
+ */
+function jobSideOf(job: PilotFitJob, fact: LimitFact): { answer: string; words: string | null } | null {
+  const facts = (job.facts ?? {}) as Record<string, unknown>;
+  const from = (job.facts?.fromDescription ?? {}) as Record<string, unknown>;
+  const read = (key: JobFactKey) => {
+    const code = facts[key];
+    const answer = typeof code === "string" && code !== "unsure" ? jobFactLabel(key, code) : null;
+    if (!answer) return null;
+    const words = typeof from[key] === "string" && (from[key] as string).trim() ? from[key] as string : null;
+    return { answer, words };
+  };
+  switch (fact) {
+    case "weight": return read("maxLoadedWeightKg") ?? read("weight");
+    case "size": return read("size");
+    case "hours": return read("hours");
+    case "rate": return read("perHour") ?? read("peakPerMinute");
+  }
+}
+
+/**
+ * The rule's checks that passed. The kind of job when the job has one and the offer takes it; weight, size, hours and rate
+ * when the offer has that limit and the fact is not in `fit.unknown`; region when the job has a state; robot when the site
+ * asked for a kind and the offer has one. Empty when `fit.fits` is false.
+ */
+export function fitPassedFacts(offer: PilotOfferBody, job: PilotFitJob, offerRobots: readonly RobotKind[], fit: PilotFit): PilotFitFact[] {
+  if (!fit.fits) return [];
+  return PILOT_FIT_FACTS.filter(fact => {
+    if (fit.unknown.includes(fact)) return false;
+    if (isLimitFact(fact)) return offerHasLimit(offer, fact);
+    switch (fact) {
+      case "job_type": {
+        const type = pilotJobTypeOf(job.kind, job.taskFamily, job.descriptionKind ?? null);
+        return type !== null && offer.kinds.includes(type);
+      }
+      case "region": return job.usState !== null;
+      case "robot": return Boolean(job.robotKinds?.length) && offerRobots.length > 0
+        && offerMeetsRobotPreference(offerRobots, job.robotKinds) === "yes";
+    }
+    return false;
+  });
+}
+
+/** One line of "Why it fits", or null when the job's side cannot be said. */
+function whyLine(fact: PilotFitFact, reader: FitReader, offer: PilotOfferBody, job: PilotFitJob, offerRobots: readonly RobotKind[],
+  shownWords: string | undefined): string | null {
+  const site = reader === "site";
+  if (isLimitFact(fact)) {
+    const side = jobSideOf(job, fact);
+    if (!side) return null;
+    const head = site ? `They take ${limitInWords(offer, fact)}.` : `Your offer takes ${limitInWords(offer, fact)}.`;
+    // The site's own words: to the site whenever the job holds them; to a company only where its screened text holds them.
+    const quote = side.words && (site || (typeof shownWords === "string" && quoteInDescription(side.words, shownWords))) ? side.words : null;
+    if (quote) return `${head} ${site ? "You said" : "The site said"}: “${quote}”`;
+    return `${head} ${site ? "You answered" : "The site answered"}: ${side.answer}.`;
+  }
+  switch (fact) {
+    case "job_type": return site ? `They take ${kindInWords(offer)} jobs. Yours is one.` : `Your offer takes ${kindInWords(offer)} jobs. This is one.`;
+    case "region": return site ? `They work in ${statesInWords(offer.limits.states)}, where your job is.`
+      : `Your offer covers ${statesInWords(offer.limits.states)}, where this job is.`;
+    case "robot": {
+      const kind = offerRobots.find(robot => job.robotKinds?.includes(robot));
+      if (!kind) return null;
+      return site ? `They use ${ROBOT_KIND_LABELS[kind]}, a kind you asked for.` : `Your offer uses ${ROBOT_KIND_LABELS[kind]}, a kind the site asked for.`;
+    }
+  }
+  return null;
+}
+
+/** The newest past-work line of the job's kind, as the site reads it; null when there is none. */
+function pastWorkLine(job: PilotFitJob, pastWork: readonly PastWorkEntry[]): string | null {
+  const type = pilotJobTypeOf(job.kind, job.taskFamily, job.descriptionKind ?? null);
+  if (!type) return null;
+  const newest = pastWork.filter(entry => entry.kind === type).reduce<PastWorkEntry | null>((best, entry) =>
+    !best || entry.year > best.year ? entry : best, null);
+  return newest ? `They say they have done this before: “${newest.line}” (${newest.year}). Their own claim; Blueprint has not checked it.` : null;
+}
+
+/**
+ * `shownWords` is the screened description a company reads; it is given only for the company. A site's own words are
+ * quoted only when the fact has stored source words and, for a company, `quoteInDescription(words, shownWords)` holds;
+ * otherwise the answer's label is used. Null when there is nothing to show.
+ */
+export function fitLinesFor(input: { reader: FitReader; offer: PilotOfferBody; job: PilotFitJob; offerRobots: readonly RobotKind[];
+  fit: PilotFit; shownWords?: string; pastWork?: readonly PastWorkEntry[]; pastWorkPublic?: boolean }): FitLines | null {
+  const { reader, offer, job, offerRobots, fit } = input;
+  if (!fit.fits) return null;
+  const site = reader === "site";
+  const why = fitPassedFacts(offer, job, offerRobots, fit)
+    .map(fact => whyLine(fact, reader, offer, job, offerRobots, input.shownWords)).filter((line): line is string => Boolean(line));
+  const checks: string[] = [];
+  for (const fact of LIMIT_FACTS) {
+    if (!fit.unknown.includes(fact) || !offerHasLimit(offer, fact)) continue;
+    checks.push(site ? `${LIMIT_NAMES[fact]}: they take ${limitInWords(offer, fact)}, and your job does not say.`
+      : `${LIMIT_NAMES[fact]}: your offer takes ${limitInWords(offer, fact)}, and the site has not said.`);
+  }
+  for (const entry of siteHasForOffer(offer.terms.siteProvides, (job.facts ?? {}) as Record<string, unknown>)) {
+    if (entry.has === "has") continue;
+    checks.push(site ? `${entry.label}: they ask you to provide it.` : `${entry.label}: your offer asks the site for it, and the site has not said it has it.`);
+  }
+  const pastWork = site && input.pastWorkPublic === true ? pastWorkLine(job, input.pastWork ?? []) : null;
+  if (!why.length && !checks.length && !pastWork) return null;
+  return { why, checks, ...(pastWork ? { pastWork } : {}) };
+}
+
+const FIT_LINES_MAX = 8;
+const FIT_LINE_MAX_CHARS = 400;
+const isLine = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= FIT_LINE_MAX_CHARS;
+const linesOf = (value: unknown): string[] => Array.isArray(value) ? value.filter(isLine).slice(0, FIT_LINES_MAX) : [];
+
+/** What a page accepts from the server: arrays of strings (each at most 400 characters, at most 8), else undefined. */
+export function sanitizeFitLines(raw: unknown): FitLines | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const value = raw as Record<string, unknown>;
+  const why = linesOf(value.why), checks = linesOf(value.checks);
+  const pastWork = isLine(value.pastWork) ? value.pastWork : undefined;
+  if (!why.length && !checks.length && !pastWork) return undefined;
+  return { why, checks, ...(pastWork ? { pastWork } : {}) };
+}

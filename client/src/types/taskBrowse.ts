@@ -528,6 +528,8 @@ export interface CompanyJobPage {
   pilotSheet?: import("../lib/pilotOffers").PilotSheet;
   /** This company's own published offer fits this job on paper, and nothing has passed between them on it yet: its terms. */
   pilotOfferFit?: { terms: import("../lib/pilotOffers").PilotOfferTerms };
+  /** Why this company's offer fits and what to check on the visit (spec 2026-12-09, part D), while it fits; absent: nothing to show. */
+  fitLines?: import("../lib/offerFitLines").FitLines;
   /** After the two met (owner, 2026-12-08): the final terms on record, the company's own fleet, and the marks made so far. */
   finalTerms?: import("../lib/finalTerms").CompanyFinalTerms;
   /** After the two met (owner, 2026-12-08): the site visit, if any, with the site's rules once it is confirmed. */
