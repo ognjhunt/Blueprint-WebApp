@@ -117,7 +117,8 @@ describe("when a question is owed", () => {
       // Stress test round 2 (2026-11-24): the other side's final answer never ends this side's questions.
       expect(dueOutcomeQuestionDay(answered, at(45).getTime(), other)).toBe(45);
     }
-    expect(dueOutcomeQuestionDay({ ...base, outcomes: [{ by: "site", state: "quote_given", atIso: at(20).toISOString() }] }, at(45).getTime(), "site")).toBe(45);
+    // An answer that is not final leaves later dates owed (day 45 is skipped by that answer since day 14; day 90 is asked).
+    expect(dueOutcomeQuestionDay({ ...base, outcomes: [{ by: "site", state: "quote_given", atIso: at(20).toISOString() }] }, at(90).getTime(), "site")).toBe(90);
     expect(dueOutcomeQuestionDay({ outcomes: [] }, at(45).getTime(), "site")).toBeNull();
     expect(dueOutcomeQuestionDay({ requestedAtIso: "not a date" }, at(45).getTime(), "site")).toBeNull();
     expect(dueOutcomeQuestionDay({ ...base, cancelledAtIso: at(1).toISOString() }, at(45).getTime(), "company")).toBeNull();
@@ -566,9 +567,10 @@ describe("the answers offered since 2026-11-25, and their recording", () => {
     expect(intro().outcomes[0].reason).toBeUndefined();
     expect(await recordOutcomeAnswer(token("site", "quote_given"), at(15))).toMatchObject({ recorded: true });
     expect(intro().latestOutcomeBySide.site).toEqual({ state: "quote_given", atIso: at(15).toISOString(), reason: null });
-    // Questions end on a side's own "Not going ahead" (or the earlier "Installed"), never on "Deployment agreed".
+    // Questions end on a side's own "Not going ahead" (or the earlier "Installed"), never on "Deployment agreed" (day 45 is
+    // skipped by that answer since day 14; day 90 is still asked).
     expect(dueOutcomeQuestionDay({ requestedAtIso: new Date(START).toISOString(),
-      outcomes: [{ by: "site", state: "pilot_agreed", atIso: at(20).toISOString() }] }, at(45).getTime(), "site")).toBe(45);
+      outcomes: [{ by: "site", state: "pilot_agreed", atIso: at(20).toISOString() }] }, at(90).getTime(), "site")).toBe(90);
   });
 
   it("touches no billable event: an answer is never one", async () => {
@@ -734,59 +736,96 @@ describe("the outbox's check before it sends", () => {
   });
 });
 
-// The later question at 180 days (2026-12-06): built and off, since the Terms and Privacy Policy say "up to three times
-// (14, 45 and 90 days later)"; on only when `BLUEPRINT_OUTCOME_QUESTION_DAY_180` is exactly `on`, and then only where the
-// latest answer says a deployment is under way, so nobody who said no is asked again.
-describe("the question at 180 days", () => {
-  const answered = (state: string, by: "site" | "company" = "company", day = 100) =>
-    ({ requestedAtIso: new Date(START).toISOString(), outcomes: [{ by, state, atIso: at(day).toISOString() }] });
+// Fewer calendar questions (design "Emails", 2026-12-09): a 14, 45 or 90-day question is not sent to a side once final
+// terms are agreed on the introduction, or when that side recorded anything since the previous question's date (for day
+// 14, since they agreed to meet). The 180-day question, built and never switched on, is removed.
+describe("fewer calendar questions", () => {
+  const startIso = new Date(START).toISOString();
+  const withOutcomes = (...outcomes: Array<{ by: "site" | "company"; state: string; day: number }>) =>
+    ({ requestedAtIso: startIso, outcomes: outcomes.map(({ by, state, day }) => ({ by, state, atIso: at(day).toISOString() })) });
 
-  it("is off unless switched on: 90 stays the last date, and no pass is planned for day 180", () => {
-    for (const value of [undefined, "", "true", "On", "off"]) {
-      if (value === undefined) vi.unstubAllEnvs(); else vi.stubEnv("BLUEPRINT_OUTCOME_QUESTION_DAY_180", value);
-      expect(dueOutcomeQuestionDay(answered("robot_on_site"), at(200).getTime(), "site")).toBe(90);
-      expect(nextOutcomeQuestionDueAtMs([answered("robot_on_site")], at(91).getTime())).toBeNull();
-    }
+  it("asks neither side on days 14, 45 and 90 once final terms are agreed, under any statement version", () => {
+    for (const terms of [TERMS_1(), TERMS_2()]) for (const day of [14, 45, 90, 400]) for (const side of ["site", "company"] as const)
+      expect(dueOutcomeQuestionDay({ requestedAtIso: startIso, outcomes: [], ...terms }, at(day).getTime(), side)).toBeNull();
+    // Terms sent and not yet agreed do not stop a question.
+    const sent = TERMS_2(); sent.finalTerms.versions[0].status = "sent";
+    expect(dueOutcomeQuestionDay({ requestedAtIso: startIso, outcomes: [], ...sent }, at(45).getTime(), "site")).toBe(45);
   });
 
-  it("when on, is owed only where the latest answer, from either side, says a deployment is under way", () => {
-    vi.stubEnv("BLUEPRINT_OUTCOME_QUESTION_DAY_180", "on");
-    for (const state of ["pilot_agreed", "robot_on_site", "robot_working", "going_ahead"]) for (const by of ["site", "company"] as const) {
-      expect(dueOutcomeQuestionDay(answered(state, by), at(180).getTime(), "site")).toBe(180);
-      expect(dueOutcomeQuestionDay(answered(state, by), at(180).getTime(), "company")).toBe(180);
-      expect(dueOutcomeQuestionDay(answered(state, by), at(180).getTime() - 1, "company")).toBe(90);
-    }
-    for (const state of ["no_contact_yet", "met", "site_visit", "robot_stopped", "still_talking"])
-      expect(dueOutcomeQuestionDay(answered(state), at(180).getTime(), "site")).toBe(90);
-    expect(dueOutcomeQuestionDay({ requestedAtIso: new Date(START).toISOString(), outcomes: [] }, at(180).getTime(), "site")).toBe(90);
-    // The latest answer decides: a deployment agreed, then the company's "Not going ahead", asks the site nothing more at 180.
-    const thenNo = { requestedAtIso: new Date(START).toISOString(), outcomes: [
-      { by: "site", state: "pilot_agreed", atIso: at(60).toISOString() }, { by: "company", state: "not_going_ahead", atIso: at(120).toISOString() }] };
-    expect(dueOutcomeQuestionDay(thenNo, at(180).getTime(), "site")).toBe(90);
-    // A side's own final answer still ends its questions.
-    expect(dueOutcomeQuestionDay(answered("installed", "site"), at(180).getTime(), "site")).toBeNull();
-    // The day is read whatever the answers say now: an answer after day 90 can still make it apply.
-    expect(nextOutcomeQuestionDueAtMs([answered("met")], at(91).getTime())).toBe(at(180).getTime());
-    expect(parseOutcomeQuestionKey("req-1", outcomeQuestionKey("req-1", "co-1", "site", 180))).toEqual({ companyId: "co-1", side: "site", day: 180 });
+  it("skips a side's question when it recorded something since the previous question's date, and asks the other side", () => {
+    // A site that pressed a mark on day 20 is not asked on day 45, and is asked on day 90 having recorded nothing since 45.
+    const marked = withOutcomes({ by: "site", state: "site_visit", day: 20 });
+    expect(dueOutcomeQuestionDay(marked, at(45).getTime(), "site")).toBeNull();
+    expect(dueOutcomeQuestionDay(marked, at(89).getTime(), "site")).toBeNull();
+    expect(dueOutcomeQuestionDay(marked, at(90).getTime(), "site")).toBe(90);
+    expect(dueOutcomeQuestionDay(marked, at(45).getTime(), "company")).toBe(45);
+    // A company that answered an emailed question on day 10 is not asked on day 14; the site, which recorded nothing, is.
+    const answered = withOutcomes({ by: "company", state: "met", day: 10 });
+    expect(dueOutcomeQuestionDay(answered, at(14).getTime(), "company")).toBeNull();
+    expect(dueOutcomeQuestionDay(answered, at(14).getTime(), "site")).toBe(14);
+    // Day 10 is before day 14, the date day 45 counts from: asked at 45.
+    expect(dueOutcomeQuestionDay(answered, at(45).getTime(), "company")).toBe(45);
+    // On the previous date counts; just before it does not.
+    expect(dueOutcomeQuestionDay(withOutcomes({ by: "site", state: "met", day: 45 }), at(90).getTime(), "site")).toBeNull();
+    expect(dueOutcomeQuestionDay({ requestedAtIso: startIso, outcomes: [{ by: "site", state: "met", atIso: new Date(at(45).getTime() - 1).toISOString() }] },
+      at(90).getTime(), "site")).toBe(90);
+    // A record at the moment they agreed to meet counts for day 14.
+    expect(dueOutcomeQuestionDay(withOutcomes({ by: "site", state: "no_contact_yet", day: 0 }), at(14).getTime(), "site")).toBeNull();
   });
 
-  it("when on, the sweep asks both sides once at 180 after a robot on site, and nobody after a no", async () => {
+  it("never asks after day 90", () => {
+    const base = { requestedAtIso: startIso, outcomes: [] };
+    for (const day of [90, 180, 400]) expect(dueOutcomeQuestionDay(base, at(day).getTime(), "site")).toBe(90);
+    expect(nextOutcomeQuestionDueAtMs([base], at(90).getTime())).toBeNull();
+    expect(nextOutcomeQuestionDueAtMs([withOutcomes({ by: "company", state: "robot_on_site", day: 100 })], at(91).getTime())).toBeNull();
+    // A switch that once turned on a later question does nothing.
     vi.stubEnv("BLUEPRINT_OUTCOME_QUESTION_DAY_180", "on");
+    expect(dueOutcomeQuestionDay(withOutcomes({ by: "company", state: "robot_on_site", day: 100 }), at(180).getTime(), "site")).toBe(90);
+    expect(nextOutcomeQuestionDueAtMs([withOutcomes({ by: "company", state: "met", day: 100 })], at(91).getTime())).toBeNull();
+  });
+
+  it("reads a stored 180-day key as nothing, without throwing", async () => {
+    expect(parseOutcomeQuestionKey("req-1", "job-outcome-question:req-1:co-1:site:d180")).toBeNull();
     seedJob(); seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "robot_on_site", atIso: at(100).toISOString() }] });
-    seedJob("req-2"); seedIntro("req-2", "co-1", { outcomes: [{ by: "company", state: "met", atIso: at(100).toISOString() }] });
-    for (const day of [14, 45, 90, 180, 181]) await sweepOutcomeQuestions({ now: at(day) });
-    const ids = outbox().map(row => row.id);
-    expect(ids.filter(id => id.endsWith(":d180")).sort()).toEqual([
-      "job-outcome-question:req-1:co-1:company:d180", "job-outcome-question:req-1:co-1:site:d180"]);
-    expect(ids.filter(id => id.startsWith("job-outcome-question:req-2:"))).toHaveLength(6);
-    // A no given after the question was queued stops it at the outbox.
-    const entry = { kind: "job_outcome_question", requestId: "req-1", idempotencyKey: outcomeQuestionKey("req-1", "co-1", "site", 180) };
-    expect(await outcomeQuestionIsCurrent(entry)).toBe(true);
-    seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "robot_on_site", atIso: at(100).toISOString() },
-      { by: "company", state: "not_going_ahead", atIso: at(181).toISOString() }] });
-    expect(await outcomeQuestionIsCurrent(entry)).toBe(false);
+    expect(await outcomeQuestionIsCurrent({ kind: "job_outcome_question", requestId: "req-1",
+      idempotencyKey: "job-outcome-question:req-1:co-1:site:d180" })).toBe(false);
   });
 
+  it("plans no pass for an introduction whose every remaining question is skipped by agreed terms", () => {
+    const agreed = { requestedAtIso: startIso, outcomes: [], ...TERMS_2() };
+    expect(nextOutcomeQuestionDueAtMs([agreed], at(1).getTime())).toBeNull();
+    expect(nextOutcomeQuestionDueAtMs([agreed, { requestedAtIso: startIso, outcomes: [] }], at(15).getTime())).toBe(at(45).getTime());
+    // A day a side's record already skips is not planned for that side; the other side's still is.
+    expect(nextOutcomeQuestionDueAtMs([withOutcomes({ by: "site", state: "met", day: 20 }, { by: "company", state: "met", day: 21 })],
+      at(21).getTime())).toBe(at(90).getTime());
+    expect(nextOutcomeQuestionDueAtMs([withOutcomes({ by: "site", state: "met", day: 20 })], at(21).getTime())).toBe(at(45).getTime());
+  });
+
+  it("the sweep skips a side that recorded something, never sends it late, and the outbox drops a question answered after it was queued", async () => {
+    seedJob(); seedIntro();
+    seedJob("req-2"); seedIntro("req-2", "co-1", TERMS_2());
+    await sweepOutcomeQuestions({ now: at(14) });
+    // The site marks its page on day 20.
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "site", state: "met", atIso: at(20).toISOString() }] });
+    for (const day of [45, 46, 90, 120]) await sweepOutcomeQuestions({ now: at(day) });
+    expect(outbox().map(row => row.id).sort()).toEqual([
+      "job-outcome-question:req-1:co-1:company:d14", "job-outcome-question:req-1:co-1:company:d45",
+      "job-outcome-question:req-1:co-1:company:d90", "job-outcome-question:req-1:co-1:site:d14",
+      "job-outcome-question:req-1:co-1:site:d90"]);
+    const site90 = { kind: "job_outcome_question", requestId: "req-1", idempotencyKey: outcomeQuestionKey("req-1", "co-1", "site", 90) };
+    expect(await outcomeQuestionIsCurrent(site90)).toBe(true);
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "site", state: "met", atIso: at(20).toISOString() },
+      { by: "site", state: "met", atIso: at(90).toISOString() }] });
+    expect(await outcomeQuestionIsCurrent(site90)).toBe(false);
+    // Terms agreed after a question was queued stop it at the outbox too.
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "site", state: "met", atIso: at(20).toISOString() }] });
+    expect(await outcomeQuestionIsCurrent(site90)).toBe(true);
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "site", state: "met", atIso: at(20).toISOString() }], ...TERMS_2() });
+    expect(await outcomeQuestionIsCurrent(site90)).toBe(false);
+  });
+});
+
+describe("the answers after a deployment is agreed", () => {
   it("records the new answers from either side, none of them final", async () => {
     seedJob(); seedIntro();
     for (const [state, day] of [["robot_on_site", 100], ["robot_working", 101], ["robot_stopped", 102], ["robot_working", 103]] as const) {

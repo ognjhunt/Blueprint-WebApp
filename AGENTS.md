@@ -267,7 +267,9 @@ and on what evidence.
   days and ends at 14; the site is then told it can ask another company
   (`pilotRequestWaits.ts`).
 - After an introduction both sides are asked at 14, 45 and 90 days what
-  happened, and the answer is recorded on the job (`jobOutcomes.ts`).
+  happened, and the answer is recorded on the job (`jobOutcomes.ts`). A date's
+  question is skipped once final terms are agreed, or for a side that recorded
+  an answer or a mark since the previous date (`jobOutcomeGate.ts`).
 - After an introduction the company may send final terms (dates or weeks,
   robots, work, success rule, what the site provides, its own figure, what
   follows), with no gate on a visit; the site agrees, asks for a change or says

@@ -1,7 +1,8 @@
 /**
  * Outcome questions after an introduction (PACKAGE_E E8). No person at Blueprint is in the loop.
  *
- * Fourteen, 45 and 90 days after a site asked for an introduction, each side gets one email: "How did
+ * Fourteen, 45 and 90 days after a site asked for an introduction, each side gets one email, unless final terms are
+ * agreed or that side recorded something since the previous date (`outcomeQuestionDayApplies`): "How did
  * it go with {the other side's name}?", one sentence, and one signed link per answer (`OUTCOME_STATES`: no contact yet, we
  * met, a site visit booked or done, a deployment agreed, a robot on site, a robot doing the job, a robot stopped, not going
  * ahead). The site gets one
