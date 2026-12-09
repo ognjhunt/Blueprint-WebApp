@@ -4,6 +4,8 @@
  * emails (no figure in any), the deployments history (only what both sides pressed under the listing statements, nothing of
  * the site) and the site count. The real transactions against the fake Firestore.
  */
+import { createServer, type Server } from "node:http";
+import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
 import { withoutLinkTokens } from "./helpers/readableText";
@@ -11,8 +13,10 @@ import { withoutLinkTokens } from "./helpers/readableText";
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
   return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
-    dbAdmin: sharedFakeFirestore };
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
 });
+// The company's mark route sits behind the Firebase check; its body is read first, so a pass-through is enough here.
+vi.mock("../middleware/verifyFirebaseToken", () => ({ default: (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from tests"); }) }));
 vi.mock("../utils/teamJobAccess", () => {
@@ -116,6 +120,103 @@ describe("sending final terms", () => {
   });
 });
 
+describe("If it stops, and the .2 statements", () => {
+  const C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  const sendUnder = (terms: unknown, statementVersion: string) => ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms, statementVersion }, () => NOW);
+  const siteView = () => rec.siteFinalTermsOf(intro(), S2)!.versions;
+  const companyView = async () => (await ft.companyFinalTermsFor(REQ, CO)).finalTerms!;
+
+  it("stores If it stops and returns it to both sides; the company is handed the current statement", async () => {
+    seed();
+    expect(await sendUnder({ ...GOOD, ifItStops: { answer: "same_working_day" } }, C2)).toEqual({ ok: true, n: 1 });
+    expect(intro().finalTerms.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    expect(intro().finalTerms.versions[0].companyStatementVersion).toBe(C2);
+    expect(siteView()[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    const company = await companyView();
+    expect(company.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    expect(company.statementVersionNow).toBe(C2);
+    expect(JSON.stringify(outbox())).not.toMatch(/answers the same working day/);
+  });
+
+  it("stores terms sent without it without the key", async () => {
+    seed();
+    await sendUnder(GOOD, C2);
+    expect(intro().finalTerms.versions[0].terms).not.toHaveProperty("ifItStops");
+    expect(siteView()[0].terms).not.toHaveProperty("ifItStops");
+  });
+
+  it("drops an unknown code rather than refusing the terms", async () => {
+    seed();
+    expect(await sendUnder({ ...GOOD, ifItStops: { answer: "same_working_day", onSite: "tomorrow" } }, C2)).toEqual({ ok: true, n: 1 });
+    expect(intro().finalTerms.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    expect(await sendUnder({ ...GOOD, ifItStops: { pay: "gold" } }, C2)).toEqual({ ok: true, n: 2 });
+    expect(intro().finalTerms.versions.at(-1).terms).not.toHaveProperty("ifItStops");
+  });
+
+  it("shows it as a row for both readers, and no row without it", () => {
+    const terms = lib.sanitizeFinalTerms({ ...GOOD, ifItStops: { answer: "same_working_day" } })!;
+    for (const reader of ["site", "company"] as const) {
+      expect(lib.finalTermsFacts(terms, "Robo Co", reader)).toContainEqual(expect.objectContaining({ label: "If it stops",
+        value: "A person answers the same working day." }));
+      expect(lib.finalTermsFacts(lib.sanitizeFinalTerms(GOOD)!, "Robo Co", reader).some(fact => fact.label === "If it stops")).toBe(false);
+    }
+  });
+
+  it("still accepts a send under .1 from a page loaded earlier, recorded as .1, and a site's agree under .1 or .2", async () => {
+    seed();
+    expect(await sendUnder(GOOD, lib.FINAL_TERMS_COMPANY_STATEMENT_VERSION)).toEqual({ ok: true, n: 1 });
+    expect(rec.storedVersionsOf(intro())[0].companyStatementVersion).toBe("final-terms-company-2026-12-08.1");
+    expect(await answer(1, { kind: "agree", statementVersion: S2 })).toEqual({ ok: true, answer: "agreed" });
+    expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyStatementVersion: "final-terms-company-2026-12-08.1", siteStatementVersion: S2 });
+    expect((await ft.deploymentHistoryOf(CO)).count).toBe(1);
+  });
+});
+
+describe("the statement each side is shown and records (a page opened before the release, and terms sent under .1)", () => {
+  const C1 = lib.FINAL_TERMS_COMPANY_STATEMENT_VERSION, C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION;
+  const S1 = lib.FINAL_TERMS_SITE_STATEMENT_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  const sendUnder = (statementVersion: string) => ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: GOOD, statementVersion }, () => NOW);
+  const sitePage = async () => {
+    const { projectSiteCompanyActivity } = await import("../utils/jobCompanies");
+    const activity = projectSiteCompanyActivity({ aliases: { [CO]: "A" }, sends: [],
+      responses: [{ id: CO, data: { state: "interested", updatedAtIso: "2026-12-01T10:00:00.000Z", recordedBy: "company", company: "Robo Co" } }],
+      introductions: [{ id: CO, data: intro() }] } as never);
+    return (activity.entries.find(entry => entry.kind === "answered") as { finalTerms?: { statementVersion: string; statementVersionNow?: string } }).finalTerms!;
+  };
+
+  for (const [companyVersion, siteVersion] of [[C1, S1], [C2, S2]] as const) {
+    it(`an open version sent under ${companyVersion} gives the site ${siteVersion} to show, and a press under it is stored as such`, async () => {
+      seed();
+      await sendUnder(companyVersion);
+      const shown = await sitePage();
+      // The field the script that is live today echoes stays at .1; the new script reads the new field.
+      expect(shown).toMatchObject({ statementVersion: S1, statementVersionNow: siteVersion });
+      expect(rec.siteFinalTermsOf(intro())).toMatchObject({ statementVersion: S1, statementVersionNow: siteVersion });
+      expect(await answer(1, { kind: "agree", statementVersion: shown.statementVersionNow })).toEqual({ ok: true, answer: "agreed" });
+      expect(rec.storedVersionsOf(intro())[0]).toMatchObject({ companyStatementVersion: companyVersion, siteStatementVersion: siteVersion });
+      expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyStatementVersion: companyVersion, siteStatementVersion: siteVersion });
+    });
+  }
+
+  it("a site press that echoes statementVersion, as a page opened before the release does, is stored under .1", async () => {
+    seed();
+    await sendUnder(C2);
+    const shown = await sitePage();
+    expect(await answer(1, { kind: "agree", statementVersion: shown.statementVersion })).toEqual({ ok: true, answer: "agreed" });
+    expect(rec.storedVersionsOf(intro())[0]).toMatchObject({ companyStatementVersion: C2, siteStatementVersion: S1 });
+  });
+
+  it("the company's payload keeps statementVersion at .1 and names the current .2 in statementVersionNow; each press is stored as sent", async () => {
+    seed();
+    const company = (await ft.companyFinalTermsFor(REQ, CO)).finalTerms!;
+    expect(company).toMatchObject({ statementVersion: C1, statementVersionNow: C2 });
+    expect(await sendUnder(company.statementVersion)).toEqual({ ok: true, n: 1 });
+    expect(rec.storedVersionsOf(intro())[0].companyStatementVersion).toBe(C1);
+    expect(await sendUnder(company.statementVersionNow!)).toEqual({ ok: true, n: 2 });
+    expect(rec.storedVersionsOf(intro()).pop()!.companyStatementVersion).toBe(C2);
+  });
+});
+
 describe("the site's three presses", () => {
   it("agree records the statement version, the introduction progress and the site's outcome answer, once", async () => {
     seed(); await send();
@@ -188,6 +289,103 @@ describe("marks once running", () => {
   });
 });
 
+describe("how a stopped deployment ended (.2 terms)", () => {
+  const C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  async function agreeUnder(companyVersion: string, siteVersion: string) {
+    seed();
+    expect(await ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: GOOD, statementVersion: companyVersion }, () => NOW)).toEqual({ ok: true, n: 1 });
+    expect(await answer(1, { kind: "agree", statementVersion: siteVersion })).toEqual({ ok: true, answer: "agreed" });
+  }
+  const mark = (input: Record<string, unknown>) => ft.markDeployment({ requestId: REQ, companyId: CO, side: "company",
+    state: "robot_stopped", ...input } as any, () => NOW);
+  const lastOutcome = () => intro().outcomes.at(-1);
+  const companyView = async () => (await ft.companyFinalTermsFor(REQ, CO)).finalTerms!;
+
+  it("stores the ending and the reason on the outcome record, and both sides' views return them", async () => {
+    await agreeUnder(C2, S2);
+    expect(await mark({ ending: "early", stoppedReason: "broke_down" })).toEqual({ ok: true, atIso: NOW.toISOString() });
+    expect(lastOutcome()).toMatchObject({ by: "company", state: "robot_stopped", ending: "early", stoppedReason: "broke_down" });
+    expect(latestOutcome(intro()).company).toMatchObject({ state: "robot_stopped", ending: "early", stoppedReason: "broke_down" });
+    const company = await companyView();
+    expect(company.showsEnding).toBe(true);
+    expect(company.marks.at(-1)).toEqual({ by: "company", state: "robot_stopped", atIso: NOW.toISOString(), ending: "early", stoppedReason: "broke_down" });
+    expect(rec.siteFinalTermsOf(intro(), S2)!.showsEnding).toBe(true);
+    expect(rec.deploymentMarksOf(intro()).at(-1)).toEqual({ by: "company", state: "robot_stopped", atIso: NOW.toISOString(),
+      ending: "early", stoppedReason: "broke_down" });
+  });
+
+  it("drops a reason sent with It ran its agreed length, and an ending sent with another mark", async () => {
+    await agreeUnder(C2, S2);
+    expect((await mark({ ending: "agreed_length", stoppedReason: "cost" })).ok).toBe(true);
+    expect(lastOutcome()).toMatchObject({ state: "robot_stopped", ending: "agreed_length" });
+    expect(lastOutcome()).not.toHaveProperty("stoppedReason");
+    expect((await mark({ state: "robot_working", ending: "early", stoppedReason: "cost" })).ok).toBe(true);
+    expect(lastOutcome()).toMatchObject({ state: "robot_working" });
+    expect(lastOutcome()).not.toHaveProperty("ending");
+    expect(lastOutcome()).not.toHaveProperty("stoppedReason");
+    expect((await mark({ ending: "sideways" })).ok).toBe(true);
+    expect(lastOutcome()).not.toHaveProperty("ending");
+  });
+
+  it("records the same press under .1 terms without either field, and the views say no ending is asked", async () => {
+    await agreeUnder(lib.FINAL_TERMS_COMPANY_STATEMENT_VERSION, SITE_V);
+    expect((await mark({ ending: "early", stoppedReason: "broke_down" })).ok).toBe(true);
+    expect(lastOutcome()).toMatchObject({ by: "company", state: "robot_stopped" });
+    expect(lastOutcome()).not.toHaveProperty("ending");
+    expect(lastOutcome()).not.toHaveProperty("stoppedReason");
+    expect((await companyView()).showsEnding).toBe(false);
+    expect(rec.siteFinalTermsOf(intro(), SITE_V)!.showsEnding).toBe(false);
+    expect(rec.deploymentMarksOf(intro()).at(-1)).toEqual({ by: "company", state: "robot_stopped", atIso: NOW.toISOString() });
+  });
+
+  it("asks no ending where only one side pressed under .2", async () => {
+    await agreeUnder(C2, SITE_V);
+    expect((await mark({ ending: "early" })).ok).toBe(true);
+    expect(lastOutcome()).not.toHaveProperty("ending");
+    expect((await companyView()).showsEnding).toBe(false);
+  });
+
+  describe("the two mark routes", () => {
+    let server: Server;
+    let base = "";
+    beforeEach(async () => {
+      const [{ default: briefRouter }, { default: worldsRouter }] = await Promise.all([import("../routes/site-task-brief"), import("../routes/site-worlds")]);
+      const app = express();
+      app.use(express.json());
+      app.use("/api/site-task-brief", briefRouter);
+      app.use("/api/site-worlds", worldsRouter);
+      server = createServer(app);
+      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+      const address = server.address();
+      base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+    });
+    afterEach(async () => { await new Promise<void>(resolve => server.close(() => resolve())); });
+    const CSRF = { "content-type": "application/json", cookie: "csrf_token=p-test", "x-csrf-token": "p-test" };
+    const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers: CSRF, body: JSON.stringify(body) });
+
+    it("refuse an ending or a reason that is not on the lists with 400, and record nothing", async () => {
+      await agreeUnder(C2, S2);
+      const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
+      const token = createCaptureUploadToken({ requestId: REQ, captureId: `walkthrough-${REQ}`, sceneId: `site-${REQ}`, scope: "owner" });
+      const before = intro().outcomes.length;
+      for (const extra of [{ ending: "sideways" }, { ending: "early", stoppedReason: "bad_luck" }]) {
+        expect((await post(`/api/site-task-brief/${token}/final-terms/mark`, { alias: "A", state: "robot_stopped", ...extra })).status).toBe(400);
+        expect((await post(`/api/site-worlds/jobs/${REQ}/deployment-mark`, { state: "robot_stopped", ...extra })).status).toBe(400);
+      }
+      expect(intro().outcomes).toHaveLength(before);
+    });
+
+    it("carry a known ending and reason from the site's page to the record", async () => {
+      await agreeUnder(C2, S2);
+      const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
+      const token = createCaptureUploadToken({ requestId: REQ, captureId: `walkthrough-${REQ}`, sceneId: `site-${REQ}`, scope: "owner" });
+      const response = await post(`/api/site-task-brief/${token}/final-terms/mark`, { alias: "A", state: "robot_stopped", ending: "early", stoppedReason: "cost" });
+      expect(response.status).toBe(200);
+      expect(lastOutcome()).toMatchObject({ by: "site", state: "robot_stopped", ending: "early", stoppedReason: "cost" });
+    });
+  });
+});
+
 describe("deployment history and the site's count", () => {
   it("lists an agreed deployment with length, robots, month and the latest mark, and nothing of the site", async () => {
     seed(); await send(); await agree();
@@ -196,6 +394,8 @@ describe("deployment history and the site's count", () => {
     expect(history.count).toBe(1);
     expect(history.items[0]).toMatchObject({ weeks: 4, robots: 2, agreedMonth: "2026-12" });
     expect(history.items[0].latestMark).toBeTruthy();
+    // Its status from the marks (spec 2026-12-09); no recorded line before it stops.
+    expect(history.items[0]).toMatchObject({ status: "robots_on_site", recorded: [] });
     expect(JSON.stringify(history)).not.toMatch(/Secret|siteside|uid-1|req-1/);
     expect((await ft.deploymentHistoryOf("co-other")).count).toBe(0);
   });
@@ -216,6 +416,45 @@ describe("deployment history and the site's count", () => {
     expect(await ft.siteAgreedCount(state.docs.get(JOB_KEY) as any)).toBe(1);
     expect(await ft.siteAgreedCount({ account_owner_uid: "someone-else" })).toBe(0);
     expect(await ft.siteAgreedCount({})).toBe(0);
+  });
+});
+
+describe("Finished as agreed only once the agreed end has passed", () => {
+  const C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  // Twelve weeks from today: the agreed end is the end of 2027-03-04 (UTC).
+  const TWELVE_WEEKS = { ...GOOD, startDate: "2026-12-10", endDate: undefined, weeks: 12 };
+  const END = Date.parse("2027-03-04T23:59:59.999Z");
+  async function agreedToday() {
+    seed();
+    expect(await ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: TWELVE_WEEKS, statementVersion: C2 }, () => NOW)).toEqual({ ok: true, n: 1 });
+    expect(await answer(1, { kind: "agree", statementVersion: S2 })).toEqual({ ok: true, answer: "agreed" });
+  }
+  const ranItsLength = (side: "site" | "company") =>
+    ft.markDeployment({ requestId: REQ, companyId: CO, side, state: "robot_stopped", ending: "agreed_length" }, () => NOW);
+  const read = async (nowMs: number) => {
+    const { history, counts } = await ft.companyDeploymentsOf(CO, nowMs);
+    return { status: history.items[0].status, recorded: history.items[0].recorded, finishedAsAgreed: counts.finishedAsAgreed };
+  };
+
+  it("one side's It ran its agreed length the day it was agreed reads Stopped with that side's line, and is not counted", async () => {
+    await agreedToday();
+    expect((await ranItsLength("company")).ok).toBe(true);
+    expect(await read(NOW.getTime())).toEqual({ status: "stopped", recorded: ["The company recorded: It ran its agreed length."], finishedAsAgreed: 0 });
+    expect(await read(END)).toMatchObject({ status: "stopped", finishedAsAgreed: 0 });
+  });
+
+  it("the same after the agreed end reads Finished as agreed", async () => {
+    await agreedToday();
+    await ranItsLength("company");
+    expect(await read(END + 1)).toEqual({ status: "finished_as_agreed", recorded: [], finishedAsAgreed: 1 });
+  });
+
+  it("both sides before the end read Stopped with both lines", async () => {
+    await agreedToday();
+    await ranItsLength("site");
+    await ranItsLength("company");
+    expect(await read(NOW.getTime())).toEqual({ status: "stopped", recorded: ["The site recorded: It ran its agreed length.",
+      "The company recorded: It ran its agreed length."], finishedAsAgreed: 0 });
   });
 });
 

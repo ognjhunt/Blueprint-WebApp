@@ -1,6 +1,6 @@
 import { ANNOUNCED_SUPERSEDED_VERSION, BYGONE_PRIVACY_VERSION, EARLIER_PRIVACY_VERSION, EXPIRED_PRIVACY_VERSION, FORMER_PRIVACY_VERSION,
-  LAPSED_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, PAST_PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION, PRIOR_PRIVACY_VERSION, PRIVACY_VERSION,
-  RETIRED_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
+  LAPSED_PRIVACY_VERSION, OLDER_PRIVACY_VERSION, OUTDATED_PRIVACY_VERSION, PAST_PRIVACY_VERSION, PREVIOUS_PRIVACY_VERSION,
+  PRIOR_PRIVACY_VERSION, PRIVACY_VERSION, RETIRED_PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import type { AgentProvider, AgentTaskKind } from "./types";
 
 /**
@@ -274,6 +274,20 @@ const AI_ROWS_2026_12_01: Record<string, PolicyRow> = {
 };
 
 /**
+ * The provider rows of version 2026-12-09.1 (owner, 2026-12-09): those of 2026-12-01.1, with OpenAI's row also naming
+ * the reading of a deployment company's website when it asks us to draft its offer. A company's public website is a kind
+ * of data OpenAI's row already names under 2026-12-01.1, so the kinds of data are those of 2026-12-01.1, unchanged: it
+ * permits exactly what 2026-11-21.1 to 2026-12-01.1 permit, and no earlier version's row changes. No other row changes.
+ */
+const AI_ROWS_2026_12_09: Record<string, PolicyRow> = {
+  ...AI_ROWS_2026_12_01,
+  OpenAI: {
+    words: "Reading what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, taking names and contact details out of what sites and deployment companies write, picking a short summary of a job from the site's words, turning a company's question into one we ask sites with similar jobs, reading a deployment company's website when it applies or asks us to draft its offer, reading the public website of the company a site's work email names, drafting replies, and sorting incoming requests",
+    classes: AI_ROWS_2026_12_01.OpenAI.classes,
+  },
+};
+
+/**
  * Rows the Privacy Policy states for a company no lane of this website's agent
  * runtime can route to: no provider id here names the row, so it permits
  * nothing (its classes are empty). Each is named with the reason the page keeps
@@ -298,33 +312,37 @@ export const PAGE_ROWS_WITHOUT_A_ROUTE: Record<string, string> = {
 export const PRIVACY_POLICY_PROVIDER_ROWS: Record<string, { page: string; rows: Record<string, PolicyRow>; same_text_as?: string }> = {
   [EARLIER_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyEarlier.tsx", rows: AI_ROWS_2026_11 },
   // 2026-11-12.1 and 2026-11-12.2 are the same words; acceptances were recorded under both.
-  "2026-11-12.1": { page: "client/src/pages/PrivacyRetired.tsx", rows: AI_ROWS_2026_11, same_text_as: RETIRED_PRIVACY_VERSION },
-  [RETIRED_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyRetired.tsx", rows: AI_ROWS_2026_11 },
+  "2026-11-12.1": { page: "client/src/pages/PrivacyOutdated.tsx", rows: AI_ROWS_2026_11, same_text_as: OUTDATED_PRIVACY_VERSION },
+  [OUTDATED_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyOutdated.tsx", rows: AI_ROWS_2026_11 },
   [ANNOUNCED_SUPERSEDED_VERSION]: { page: "client/src/pages/PrivacyAnnounced.tsx", rows: AI_ROWS_2026_11 },
-  [EXPIRED_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyExpired.tsx", rows: AI_ROWS_2026_11_13 },
+  [RETIRED_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyRetired.tsx", rows: AI_ROWS_2026_11_13 },
   // 2026-11-17.1 permits what 2026-11-13.1 does (owner, 2026-11-17: only the face blurring leaves); Anthropic's row
   // names the version it means instead of "this version".
-  [LAPSED_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyLapsed.tsx", rows: AI_ROWS_2026_11_17 },
+  [EXPIRED_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyExpired.tsx", rows: AI_ROWS_2026_11_17 },
   // 2026-11-19.1 (no early trial) changes no provider row: it permits exactly what 2026-11-17.1 does.
-  [BYGONE_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyBygone.tsx", rows: AI_ROWS_2026_11_17 },
+  [LAPSED_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyLapsed.tsx", rows: AI_ROWS_2026_11_17 },
   // 2026-11-21.1 (launch copy) rewords the rows in plain words and permits exactly what 2026-11-19.1 does.
-  [PAST_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPast.tsx", rows: AI_ROWS_2026_11_21 },
+  [BYGONE_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyBygone.tsx", rows: AI_ROWS_2026_11_21 },
   // 2026-11-23.1 (a company sees the city and state) changes no provider row: it permits exactly what 2026-11-21.1 does.
-  [PRIOR_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrior.tsx", rows: AI_ROWS_2026_11_21 },
+  [PAST_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPast.tsx", rows: AI_ROWS_2026_11_21 },
   // 2026-11-23.2 (a company applies; a site sees its name and website) changes no provider row: it permits exactly what
   // 2026-11-21.1 and 2026-11-23.1 do.
-  [FORMER_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyFormer.tsx", rows: AI_ROWS_2026_11_21 },
+  [PRIOR_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrior.tsx", rows: AI_ROWS_2026_11_21 },
   // 2026-11-25.2 (our first look stays with the site; a company answers Apply, Not a fit or Need more details) changes no
   // provider row: it permits exactly what 2026-11-21.1, 2026-11-23.1 and 2026-11-23.2 do.
-  [OLDER_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyOlder.tsx", rows: AI_ROWS_2026_11_21 },
+  [FORMER_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyFormer.tsx", rows: AI_ROWS_2026_11_21 },
   // 2026-11-29.1 (the documents say what is live) rewords OpenAI's row only, with the same kinds of data: it permits
   // exactly what 2026-11-21.1 to 2026-11-25.2 do, so the name check and the summary line run for a job under it as
   // under 2026-11-25.2, and no earlier version's row changes.
-  [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2026_11_29 },
+  [OLDER_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyOlder.tsx", rows: AI_ROWS_2026_11_29 },
   // 2026-12-01.1 ("meet", never "introduction", and reading the public website of the company a site's work email names)
   // rewords OpenAI's and Anthropic's rows only, with the same kinds of data: it permits exactly what 2026-11-21.1 to
   // 2026-11-29.1 do, and no earlier version's row changes.
-  [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2026_12_01 },
+  [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2026_12_01 },
+  // 2026-12-09.1 (a company's record and statements, a deployment followed on Blueprint, an offer drafted from a company's
+  // website) rewords OpenAI's row only, with the same kinds of data: it permits exactly what 2026-11-21.1 to 2026-12-01.1 do, and no earlier version's row
+  // changes.
+  [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2026_12_09 },
 };
 
 /**

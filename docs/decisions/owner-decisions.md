@@ -9,6 +9,259 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-09: the deployment record and a profile for each side (owner)
+
+The owner: "lets do B recorded facts - go ahead and implement it in FULL from
+first principles/questioning everything and new wording", then: "keep all
+info/datapoints that will be necessary but i think everything just looks too
+similar/blends together with teh ui elements".
+
+What was built (design: `docs/superpowers/specs/2026-12-09-deployment-record-and-profiles-design.md`):
+
+- **Final terms with "If it stops".** The company's final terms carry an
+  optional "If it stops" term (who answers, who comes on site, pay while
+  stopped), prefilled from the company's own statement, under the new
+  final-terms statements `final-terms-company-2026-12-09.2` and
+  `final-terms-site-2026-12-09.2`. The `.1` statements stay in force.
+- **Marks with an ending.** Under `.2` terms "Stopped" asks how it ended (ran
+  its agreed length, or stopped early with one reason from a fixed list), kept
+  in two new fields on the outcome record; the old `reason` field keeps its
+  type.
+- **Problems.** Either side can report a problem on an agreed deployment (six
+  kinds, an optional note); the other side is emailed once and can press
+  "We're on it"; either side can press "Mark as fixed". At most 30 per
+  deployment.
+- **The end questions.** Each side is asked once, when the deployment stops or
+  its agreed length ends: the site whether the success rule was met and
+  whether it would work with the company again; the company whether it would
+  work with the site again. An answer waits for both sides, or 14 days,
+  before the other side sees the success-rule answer or any count takes it
+  in. Under the statements `deployment-review-site-2026-12-09.1` and
+  `deployment-review-company-2026-12-09.1`.
+- **Fewer calendar emails.** The 14, 45 and 90-day question is skipped once
+  final terms are agreed, or for a side that recorded an answer or a mark
+  since the previous date. The 180-day question, built and switched off, was
+  removed.
+- **The deployment record on both job pages.** Once terms are agreed it leads
+  the company's card on the site's job page and the company's job page: where
+  it stands, what has happened, open problems, what was agreed and "How did it
+  go?".
+- **Four site facts.** "The space" on the site's job page: floor space by the
+  work, power, network, conditions where the work is. One tap each, none
+  asked at posting, none required. Companies read them in the site block of
+  the job. They are not in the fit rule.
+- **A company's own statements.** Insurance (and the month it is valid to),
+  risk assessment, "If a robot stops", remote operation and camera footage,
+  saved with their own press under `company-statements-2026-12-09.1`, shown
+  on its page and beside its offer or application as its own statement, and
+  "Not stated" where it said nothing. A company that states nothing can still
+  apply.
+- **A company's record and the rebuilt company page.** "Track record on
+  Blueprint": meetings, site visits and deployments agreed, reached "Doing the
+  job", working past 90 days, finished as agreed, stopped early, "Typically
+  working N days after terms are agreed" once three deployments have it, and,
+  once three sites have answered, how many said the success rule was met and
+  how many would work with them again. The record is present only where it
+  was counted; without it the page shows the three numbers it showed before.
+  The page is made of six block types so what Blueprint recorded and what the
+  company says about itself look different.
+- **Terms and Privacy Policy 2026-12-09.1**, trimmed to what exists before
+  anything went live; the previous versions are frozen at `TermsOutmoded.tsx`
+  and `PrivacyOutdated.tsx` and the chains moved one place.
+- **A typed US address** (the entry "less to answer, and a typed address"
+  below).
+- Every new sentence of wording (the statements, the Terms and Privacy
+  sentences, the page and email words) is the agent's draft, reported to the
+  owner, and not live until the owner accepts it.
+- **The agent's calls, not the owner's** (the spec's "After the builder
+  check"): a company's statements have their own press and statement, with no
+  offer statement `.5`; one number is called "Deployments agreed" on a
+  company's page (agreements both sides pressed on Blueprint); the minimum of
+  three answers before a count is shown stays, and the words under the
+  question say an answer is never shown on its own; Terms 2026-12-09.1 does
+  not ask companies to accept again; agreeing terms writes the sweep's due
+  time for the agreed end, and after a site withdraws nothing new is queued;
+  "Stopped" asks for an ending only under `.2` terms; the ending and its reason
+  are new fields; every end-question answer waits for the same reveal rule and
+  records the version of the words under the question. The parts of that list
+  about a site's record (which Terms version it reads, withdrawn jobs,
+  "Usually answers within", the `.2` site statement) apply to the site's
+  record, which is parked (entry "only what the core needs first").
+- Code: `client/src/lib/deploymentRecord.ts`, `client/src/lib/ifItStops.ts`,
+  `client/src/lib/standsBehind.ts`,
+  `client/src/lib/finalTerms.ts`, `client/src/lib/jobFacts.ts`,
+  `client/src/components/site/DeploymentRecord.tsx`,
+  `client/src/components/site/IfItStopsFields.tsx`,
+  `client/src/components/site/RecordBlocks.tsx`,
+  `client/src/components/site/CompanyProfile.tsx`,
+  `client/src/components/workspace/CompanyStatementsBlock.tsx`,
+  `server/utils/deploymentProblems.ts`, `server/utils/deploymentReviews.ts`,
+  `server/utils/companyStatements.ts`, `server/utils/finalTerms.ts`,
+  `server/utils/jobOutcomeGate.ts`, `server/utils/companyProfiles.ts`,
+  `client/src/lib/legalAcceptance.ts`.
+
+## 2026-12-09: AI speed-ups that never trade accuracy for speed (owner)
+
+The owner: "is there any way we can use AI/LLMs to make this overall process
+more swift/much quicker? … i wouldnt want to ever reduce accuracy, but i also
+want to make getting all this sensitive/necessary info in as streamlined a way
+possible", then, on the order C, A, B: "yes lets do and implement and then
+test these".
+
+- **C, a company's offer drafted from its own website.** Designed in the spec.
+  Built and reviewed on this branch (`4d7791b`), and taken out of the first
+  merge by the revert commit `47a44f5`: its review was not clean, because the
+  draft could keep money words in a robot's name and could reach a provider
+  the Privacy Policy does not name for it. It comes in a second merge.
+- **A, three site facts read from the description.** Designed in the spec.
+  Built and reviewed on this branch (`be49b49`, `d2233d1`, `e412f98`), and
+  taken out of the first merge by the revert commit `0ab4add`: after two
+  rounds of review it still gave wrong readings, because words alone cannot
+  tell whether a sentence describes the work area. It comes in a second
+  merge. Until then the site answers the four questions of "The space" by
+  tapping.
+- **B, likely answers for "The space".** Designed in the spec and parked, not
+  built.
+- **The evaluation sets** for C and A (plan Task 18) are designed in the spec
+  and come in a second merge, not built yet.
+- **The agent's calls, not the owner's:** floor space is not read from the
+  description; the draft reads up to three pages of the company's own site;
+  two trial groups for B, not three; funding's blocked "not approved yet"
+  reading is reported, not changed; the repo's test pages for C are invented
+  companies.
+- **The agent's call, not the owner's: three sentences about the draft stay
+  in Terms and Privacy 2026-12-09.1.** Terms: "If you ask us to, we read your
+  public website to draft your offer for you to check; nothing is published
+  until you publish it." Privacy Policy: "to read a deployment company's
+  public website, when it asks us to, to draft its offer for it to check;"
+  and, in the OpenAI row, "or asks us to draft its offer". They stay because
+  the draft is deferred to the second merge, not parked; they say more than
+  happens and never less; and the owner can have them taken out.
+- Code: none. No code for C, A or B is on the branch after the two reverts;
+  the commits stay in history for the second merge.
+
+## 2026-12-09: AI in the middle, and a door for agents (owner)
+
+The owner asked whether Blueprint uses AI "to the fullest extent of their
+capabilities as of Dec 2026 … from our goal of actually becoming the platofrm
+that we want", was shown the gaps, and said of four of them: "lets implement,
+enable and test all of these gaps".
+
+- **D, why an offer fits and what to check on the visit.** Designed in the
+  spec as plain code with no model (a model would only choose among at most
+  six of the company's own lines that code can already filter by kind of
+  job). It comes in a second merge, not built yet.
+- **E to I are designed in the spec and parked, not built:** final terms that
+  open filled in (E), facts from a site's reply offered back to the site (F),
+  reminders for the waits after the meeting (G), a brief for the owner's
+  approval press (H), and the door for other people's AI agents: keys, the
+  interface, the MCP endpoint (I). So the 2026-12-08 lines "Options for later,
+  not built: applying by agent, posting by agent, agent keys, an MCP
+  connector" still stand.
+- **The agent's calls, not the owner's,** for the parts designed here: D, E
+  and G use no model; an agent key with the widest scope may send an
+  application; agent reading follows the site's own Terms version; the agent
+  packet is text only; F uses a model to point at the reply's words; H reads
+  the applicant's own site only; the offer's pay line is not shown beside the
+  final-terms money field; stall waits of 7, 5, 3 and 2 days. None of them is
+  in the code.
+- Code: none on this branch.
+
+## 2026-12-09: less to answer, and a typed address (owner)
+
+The owner asked whether posting a job and answering one are "as simple as
+possible/as easy/streamlined as any service", was shown the counts from the
+code and the options, and said: "yes lets do 1, 2 and 3".
+
+- **J, the questions that matter open and the rest folded.** Designed in the
+  spec and comes in a second merge, not built yet. When it is built it amends
+  the 2026-12-07 line that on the job page the business questions are "always
+  asked, one at a time, after the fit questions"; until then that line stands.
+  What stands either way: the taps after posting (only their order would
+  change), and at most three fit taps.
+- **K, a typed US address.** Built. It amends the 2026-12-02 line that a typed
+  address is "taken when no provider answers". With suggestions showing, a
+  typed address is now also taken without a pick when it gives a US state and
+  a ZIP code that agree, at least one suggestion is known to be in the US
+  (unknown is not US; a Google suggestion is known to be in the US when its
+  text ends in "USA", "United States" or a US state's two-letter code, which
+  was not checked against a live Google response), and the text did not
+  change while it was being looked up; otherwise the site is asked to choose
+  from the list, and the message names the other way: "Choose your address
+  from the list, or add its state and ZIP code." With no provider answering,
+  a ZIP code in a US state is still enough. On both paths a typed address that
+  names another country is refused ("Paris, France 75001" was read as Texas
+  before), unless a US state typed beside the ZIP code agrees with it
+  ("Lebanon, PA 17042"); a country named after the ZIP code always refuses it.
+  Companies still see only the city and state.
+- **Counts, measured again from the code** (the dated section at the end of
+  `docs/strategy/friction-review-2026-12/README.md`): posting is still three
+  required fields; with a typed address carrying its state and ZIP code it is
+  one press ("Post my job") instead of two. A company's offer page gains one
+  optional block of its own statements (8 optional fields, one Save). No other
+  flow changed in presses or required fields. The folded questions are not
+  in these counts, since they are not built.
+- **The agent's calls, not the owner's:** with suggestions showing, a ZIP code
+  alone is not enough and a state must be typed beside it; the other-country
+  check is a fix to the existing rule, made here because the same reader
+  changed; a Google suggestion ending in a US state's code counts as known to
+  be in the US; names of places whose postcodes are never five digits
+  ("England", "Wales" and others) are not in the fixed list of countries; the
+  server still trusts the region the page sends, as before this branch,
+  reported to the owner. For J, when it is built: three questions open, the
+  five business questions folded with the rest, the taps only reordered.
+- Code: `client/src/lib/typedUsAddress.ts`,
+  `client/src/components/site/LocationAutocomplete.tsx`,
+  `client/src/components/site/SiteCaptureStart.tsx`.
+
+## 2026-12-09: only what the core needs first (owner)
+
+The owner, mid-build: "i dont want to overbuild/overcomplicate our
+website/service - only exactly what is needed to solve our core problem/niche
+at first". Then, on the three piles the agent put forward: "yes park those and
+finish the deployment record screens". Later the same day: "can we merge all
+the work we've done? why is this taking forever?", and, offered three ways:
+"yes lets do A".
+
+- **Parked, designed in the spec and not built:** a site's record shown to
+  companies and the site profile; likely answers for the space (B); final
+  terms that open filled in (E); facts in a site's reply (F); reminders for
+  the waits after the meeting (G); a brief for the owner's approval press
+  (H); the door for other people's AI agents (I). Nothing is built for them:
+  no stub, no switch, no model lane, no sentence in the Terms or the Privacy
+  Policy.
+- **Built and in the first merge:** the deployment record (final terms with
+  "If it stops", marks with an ending, problems, the end questions, the
+  emails), the four site facts, a company's own statements, a company's
+  record and the rebuilt company page, the deployment record on both job
+  pages, a typed US address, and Terms and Privacy Policy 2026-12-09.1
+  trimmed to what exists.
+- **The work is merged in two steps.** The first merge holds what is on the
+  branch. Taken out of it by revert commits, and kept in history: the offer
+  draft (C; `47a44f5`) and the reading of three site facts from the
+  description (A; `0ab4add`). The second, smaller merge brings those two back
+  once clean, with the evaluation sets, why an offer fits and what to check
+  on the visit (D), and the folded questions (J).
+- **Terms and Privacy Policy 2026-12-09.1** lost the parked parts' sentences
+  before anything went live (a site's record, agent reading and agent keys,
+  first looking at an application, suggested answers, facts from a site's
+  reply, reading four pages of an applying company's site, reminders). The
+  company's end question stays, with words that say its answer is shown to
+  nobody.
+- **Not decided:** after a plain "Apply", one press that opens the offer form
+  filled in from what the company typed; "Send my offer" as the one main
+  press when a company's offer fits; watching real sites and companies use
+  the flows once they are live.
+- **The agent's calls, not the owner's:** keeping the company's end question
+  while its answer is shown to nobody, and the reworded words under it
+  (`deployment-review-company-2026-12-09.1`); the reworded Privacy Policy
+  sentence on that answer; taking "and how they went" out of the site's
+  final-terms words `.2`; a company's record optional rather than
+  zero-filled; taking
+  the offer draft and the description reading out of the first merge rather
+  than looping on their fixes; and keeping the three sentences about the
+  draft in Terms and Privacy 2026-12-09.1 (entry "AI speed-ups" above).
+
 ## 2026-12-08: a site visit between meeting and final terms (owner)
 
 The owner: "ok build this version", on the site visit as proposed to them, and: "im sure a lot of visit times will be discussed and agreed to on

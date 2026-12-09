@@ -140,6 +140,59 @@ describe("POST /api/job-facts/:token", () => {
   });
 });
 
+// Spec 2026-12-09, "Site facts": four more about the space where the work is, saved through the same route.
+describe("the four about the space", () => {
+  const SPACE = { floorSpace: "two_parking_spaces", power: "wall_outlet", network: "wifi_it", conditions: "hot_dusty_outdoor" } as const;
+
+  it.each(Object.entries(SPACE))("saves %s with a listed code and with unsure", async (key, code) => {
+    expect((await tap({ key, code })).status).toBe(200);
+    expect(readJobFacts(job())).toMatchObject({ [key]: code });
+    expect((await tap({ key, code: "unsure" })).status).toBe(200);
+    expect(readJobFacts(job())).toMatchObject({ [key]: "unsure" });
+  });
+
+  it.each(Object.keys(SPACE))("refuses %s with an unlisted code, as any other, and writes nothing", async key => {
+    for (const code of ["parking lot", "yes", "wifi_open_please"]) {
+      const result = await tap({ key, code });
+      expect(result.status).toBe(400);
+      expect(result.body.code).toBe("job_facts_unknown_answer");
+    }
+    // Another of the four's code is not an answer to this one.
+    expect((await tap({ key, code: key === "power" ? "wifi_open" : "none_near" })).status).toBe(400);
+    expect(job().job_facts).toBeUndefined();
+  });
+
+  it("stay out of what the brief is written from, the public job page and the fit rule", async () => {
+    const { KIND_JOB_FACT_KEYS, DESCRIPTION_READ_KEYS } = await import("../../client/src/lib/jobFacts");
+    // The brief's catalog, input and digest are built from the kinds' catalog: unchanged by the four.
+    expect(KIND_JOB_FACT_KEYS).toEqual(["weight", "size", "perHour", "hours", "timing", "peakPerMinute", "maxLoadedWeightKg",
+      "palletPattern", "incomingLoads", "pickupHandoff", "packPresentation", "itemsPerCase", "machineAccess", "machineCycleSeconds",
+      "inspectionTarget", "route", "routeObstacles", "variation", "areaChange"]);
+    for (const key of Object.keys(SPACE)) expect(DESCRIPTION_READ_KEYS as readonly string[]).not.toContain(key);
+    const { publicFactsOf } = await import("../utils/publicJobPages");
+    expect(publicFactsOf({ job_facts: { ...SPACE, updatedAtIso: "2026-12-09T10:00:00.000Z" } })).toEqual([]);
+    expect(publicFactsOf({ job_facts: { ...SPACE, hours: "one_shift", updatedAtIso: "2026-12-09T10:00:00.000Z" } }))
+      .toEqual(publicFactsOf({ job_facts: { hours: "one_shift", updatedAtIso: "2026-12-09T10:00:00.000Z" } }));
+    const { pilotOfferFit } = await import("../../client/src/lib/pilotOfferFit");
+    const offer = { kinds: ["other"], limits: { maxKg: null, maxSide: null, minHours: "two_shifts", states: "all_us" }, terms: {} } as never;
+    const fit = (facts: Record<string, string> | null) => pilotOfferFit(offer, { kind: null, taskFamily: "Other", facts, usState: null } as never, []);
+    expect(fit({ hours: "one_shift", ...SPACE })).toEqual(fit({ hours: "one_shift" }));
+    expect(fit({ ...SPACE })).toEqual(fit(null));
+  });
+
+  it("are read by an approved company in the site block, each once given; nothing for a job card or no answers", async () => {
+    const { aboutTheSite } = await import("../utils/companyJobPage");
+    const { SITE_IDENTITY_RULE } = await import("../../client/src/lib/companyJobPage");
+    const { JOB_FACT_SHORT_LABELS } = await import("../../client/src/lib/jobFacts");
+    expect(await aboutTheSite("req-1", { floorSpace: "parking_space", network: "unsure", conditions: "cold", siteKind: "lab",
+      updatedAtIso: "2026-12-09T10:00:00.000Z" })).toEqual([SITE_IDENTITY_RULE,
+      `${JOB_FACT_SHORT_LABELS.floorSpace}: About a parking space`, `${JOB_FACT_SHORT_LABELS.network}: Not sure`,
+      `${JOB_FACT_SHORT_LABELS.conditions}: Chilled or frozen`]);
+    expect(await aboutTheSite("req-1", null)).toEqual([SITE_IDENTITY_RULE]);
+    expect(await aboutTheSite("req-1")).toEqual([SITE_IDENTITY_RULE]);
+  });
+});
+
 describe("parseJobFactTap and readJobFacts", () => {
   it("accept only the closed lists", () => {
     expect(parseJobFactTap({ key: "hours", code: "around_the_clock" })).toEqual({ ok: true, tap: { key: "hours", code: "around_the_clock" } });

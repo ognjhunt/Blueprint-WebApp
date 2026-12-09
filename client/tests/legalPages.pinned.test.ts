@@ -12,34 +12,39 @@
  * Since Terms 2026-12-08.1 every kept Terms page sits one slot further down again (Terms 2026-12-01.2 at `TermsPrevious.tsx`,
  * 2026-12-01.1 at `TermsOlder.tsx`, 2026-11-29.1 at `TermsFormer.tsx`, 2026-11-12.1 at `TermsDefunct.tsx`); the Privacy pages
  * do not move.
+ * Since 2026-12-09.1 every kept page sits one slot further down again (Terms 2026-12-08.1 and Privacy 2026-12-01.1 at
+ * `*Previous.tsx`, Terms 2026-12-01.2 at `TermsOlder.tsx`, Privacy 2026-11-29.1 at `PrivacyOlder.tsx`, Terms 2026-11-12.1 at
+ * `TermsOutmoded.tsx`, Privacy 2026-11-12.2 at `PrivacyOutdated.tsx`).
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { LIBRARY_MODEL_SENTENCE, REPLACEMENT_SENTENCE, termsSections } from "@/pages/Terms";
+import { COMPANY_USE_SENTENCE, LIBRARY_MODEL_SENTENCE, OTHER_JOBS_SENTENCE, REPLACEMENT_SENTENCE, termsSections } from "@/pages/Terms";
 import { betaRetentionSchedule, capturePrivacyAnnex, privacyPolicySections, privacySubprocessorCategories, rolePrivacyAnnex } from "@/pages/Privacy";
 import { pilotReplacementPolicy } from "@/lib/evaluationPricing";
-import { previousTermsSections as terms1202Sections } from "@/pages/TermsPrevious";
-import { previousTermsSections as terms1201Sections } from "@/pages/TermsOlder";
-import { previousTermsSections as terms291Sections } from "@/pages/TermsFormer";
-import { previousTermsSections as terms252Sections } from "@/pages/TermsPrior";
-import { previousTermsSections as terms234Sections } from "@/pages/TermsPast";
-import { previousTermsSections as terms233Sections } from "@/pages/TermsBygone";
-import { previousTermsSections as terms232Sections } from "@/pages/TermsLapsed";
-import { previousTermsSections as terms21Sections } from "@/pages/TermsExpired";
-import { previousTermsSections as terms19Sections } from "@/pages/TermsRetired";
-import { previousTermsSections as terms17Sections } from "@/pages/TermsOutdated";
-import { previousTermsSections as terms122Sections } from "@/pages/TermsObsolete";
-import { previousTermsSections as terms121Sections } from "@/pages/TermsDefunct";
+import { previousTermsSections as terms1208Sections } from "@/pages/TermsPrevious";
+import { previousTermsSections as terms1202Sections } from "@/pages/TermsOlder";
+import { previousTermsSections as terms1201Sections } from "@/pages/TermsFormer";
+import { previousTermsSections as terms291Sections } from "@/pages/TermsPrior";
+import { previousTermsSections as terms252Sections } from "@/pages/TermsPast";
+import { previousTermsSections as terms234Sections } from "@/pages/TermsBygone";
+import { previousTermsSections as terms233Sections } from "@/pages/TermsLapsed";
+import { previousTermsSections as terms232Sections } from "@/pages/TermsExpired";
+import { previousTermsSections as terms21Sections } from "@/pages/TermsRetired";
+import { previousTermsSections as terms19Sections } from "@/pages/TermsOutdated";
+import { previousTermsSections as terms17Sections } from "@/pages/TermsObsolete";
+import { previousTermsSections as terms122Sections } from "@/pages/TermsDefunct";
+import { previousTermsSections as terms121Sections } from "@/pages/TermsOutmoded";
 import {
   ANNOUNCED_SUPERSEDED_VERSION, BYGONE_PRIVACY_VERSION, BYGONE_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION,
-  COMPANY_ESTIMATE_TERMS_VERSION, DEFUNCT_TERMS_VERSION, DESCRIBE_FIRST_VERSION, EARLIER_PRIVACY_VERSION, EARLIER_TERMS_VERSION, EXPIRED_PRIVACY_VERSION,
-  EXPIRED_TERMS_VERSION, FORMER_PRIVACY_VERSION, FORMER_TERMS_VERSION, LAPSED_PRIVACY_VERSION, LAPSED_TERMS_VERSION, LAUNCH_COPY_VERSION,
-  LEGAL_PAGE_DIGESTS, FREE_FOR_ALL_TERMS_VERSION, LEGAL_PAGE_DIGEST_VERSIONS, LIBRARY_MODEL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION,
-  NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, OBSOLETE_TERMS_VERSION, OLDER_PRIVACY_VERSION, OLDER_TERMS_VERSION,
-  OUTDATED_TERMS_VERSION, PAST_PRIVACY_VERSION, PAST_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION, PREVIOUS_TERMS_VERSION, PRIOR_PRIVACY_VERSION,
-  PRIOR_TERMS_VERSION, PRIVACY_VERSION, RETIRED_PRIVACY_VERSION, RETIRED_TERMS_VERSION, TERMS_VERSION, legalEffectiveDate,
+  COMPANY_ESTIMATE_TERMS_VERSION, DEFUNCT_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, EARLIER_PRIVACY_VERSION,
+  EARLIER_TERMS_VERSION, EXPIRED_PRIVACY_VERSION, EXPIRED_TERMS_VERSION, FORMER_PRIVACY_VERSION, FORMER_TERMS_VERSION, FREE_FOR_ALL_TERMS_VERSION,
+  LAPSED_PRIVACY_VERSION, LAPSED_TERMS_VERSION, LAUNCH_COPY_VERSION, LEGAL_PAGE_DIGESTS, LEGAL_PAGE_DIGEST_VERSIONS, LIBRARY_MODEL_TERMS_VERSION,
+  MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, OBSOLETE_TERMS_VERSION,
+  OLDER_PRIVACY_VERSION, OLDER_TERMS_VERSION, OUTDATED_PRIVACY_VERSION, OUTDATED_TERMS_VERSION, OUTMODED_TERMS_VERSION, PAST_PRIVACY_VERSION,
+  PAST_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION, PREVIOUS_TERMS_VERSION, PRIOR_PRIVACY_VERSION, PRIOR_TERMS_VERSION, PRIVACY_VERSION,
+  RETIRED_PRIVACY_VERSION, RETIRED_TERMS_VERSION, TERMS_VERSION, legalEffectiveDate,
 } from "@/lib/legalAcceptance";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -63,7 +68,7 @@ describe("legal pages are pinned to their versions", () => {
   it("keeps the 2026-11-25.1 text, published ahead and replaced before it took effect, frozen as a record", () => {
     expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsAnnounced.tsx"].version).toBe("2026-11-25.1");
     expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyAnnounced.tsx"].version).toBe("2026-11-25.1");
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"].version).toBe("2026-11-12.2");
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"].version).toBe("2026-11-12.2");
   });
 
   // Owner, 2026-11-12 (~21:45Z): "if they want to talk to 1 that should be fine if they want to go through the steps with 8
@@ -83,7 +88,7 @@ describe("legal pages are pinned to their versions", () => {
     const MONEY = "Blueprint charges no fee for and takes no percentage of any pilot or deployment.";
     expect(previous).toContain(MONEY);
     expect(current).toContain(MONEY);
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutmoded.tsx"]).toEqual({ version: "2026-11-12.1",
       sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" });
     expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsEarlier.tsx"]).toEqual({ version: "2026-11-02.1",
       sha256: "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb" });
@@ -99,7 +104,7 @@ describe("legal pages are pinned to their versions", () => {
   // `PrivacyBygone.tsx`; since 2026-11-25.2 they are at `PrivacyBygone.tsx` and `PrivacyLapsed.tsx`.
   it("Privacy 2026-11-13.1 changes only two AI rows and the AI paragraph; nothing on the Terms pages changes", () => {
     const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
-    const previous = read("client/src/pages/PrivacyRetired.tsx"), current = read("client/src/pages/PrivacyExpired.tsx");
+    const previous = read("client/src/pages/PrivacyOutdated.tsx"), current = read("client/src/pages/PrivacyRetired.tsx");
     const body = (source: string) => source.slice(source.indexOf("const SHARING_SENTENCE") === -1
       ? 0 : source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
@@ -124,11 +129,11 @@ describe("legal pages are pinned to their versions", () => {
     expect(tail(current)).toBe(tail(previous));
     expect(current).not.toMatch(/Z\.ai|OpenRouter/);
     expect(current).toContain('["DeepSeek", "Drafting and sorting internal work, where we configure it"]');
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutmoded.tsx"]).toEqual({ version: "2026-11-12.1",
       sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyOutdated.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"].version).toBe("2026-11-13.1");
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"].version).toBe("2026-11-13.1");
     expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyEarlier.tsx"]).toEqual({ version: "2026-11-02.1",
       sha256: "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c" });
   });
@@ -166,27 +171,27 @@ describe("legal pages are pinned to their versions", () => {
       "under the version of this policy effective November 13, 2026, or a later one, by Anthropic, with Google Gemini\n          reviewing the footage;"];
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
-    let expected = shell(read("client/src/pages/PrivacyExpired.tsx"));
+    let expected = shell(read("client/src/pages/PrivacyRetired.tsx"));
     for (const [from, to] of privacyChanges) {
       expect(expected.split(from), from).toHaveLength(2);
       expected = expected.replace(from, to);
     }
-    const privacy = read("client/src/pages/PrivacyLapsed.tsx");
+    const privacy = read("client/src/pages/PrivacyExpired.tsx");
     expect(shell(privacy)).toBe(expected);
     // Everything after the effective-date line and the note is the same, but for the AI paragraph's version name.
     const body = (source: string) => source.slice(source.indexOf("        This policy explains how"));
     expect(body(privacy).length).toBeGreaterThan(1000);
-    expect(body(read("client/src/pages/PrivacyExpired.tsx")).split(paragraphChange[0])).toHaveLength(2);
-    expect(body(privacy)).toBe(body(read("client/src/pages/PrivacyExpired.tsx")).replace(paragraphChange[0], paragraphChange[1]));
+    expect(body(read("client/src/pages/PrivacyRetired.tsx")).split(paragraphChange[0])).toHaveLength(2);
+    expect(body(privacy)).toBe(body(read("client/src/pages/PrivacyRetired.tsx")).replace(paragraphChange[0], paragraphChange[1]));
     const TERMS_FROM = "We do not remove people from the footage or from frames taken from it; we blur faces only in the frames we send to World Labs to rebuild the work area.";
     const TERMS_TO = "We do not remove people from the footage or from frames taken from it, and we do not blur them. For a job started under an earlier version of our Privacy Policy, we still blur faces in the frames we send to World Labs to rebuild the work area.";
     const previousTerms = JSON.stringify(terms122Sections);
     expect(previousTerms.split(TERMS_FROM)).toHaveLength(2);
     expect(previousTerms.replace(TERMS_FROM, TERMS_TO)).toBe(JSON.stringify(terms17Sections));
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"].version).toBe("2026-11-12.2");
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"].version).toBe("2026-11-13.1");
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"].version).toBe("2026-11-12.2");
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"].version).toBe("2026-11-13.1");
     // The pages before it are the pages of 2026-11-13 before this change, word for word in their sections and copy.
-    const previousPrivacy = read("client/src/pages/PrivacyExpired.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyRetired.tsx");
     for (const [from] of privacyChanges) expect(previousPrivacy).toContain(from);
   });
 
@@ -215,7 +220,7 @@ describe("legal pages are pinned to their versions", () => {
       "simulation, what counts as the job done and our first look, only so they can judge"];
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
-    const previousPrivacy = read("client/src/pages/PrivacyLapsed.tsx"), privacy = read("client/src/pages/PrivacyBygone.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyExpired.tsx"), privacy = read("client/src/pages/PrivacyLapsed.tsx");
     let expected = shell(previousPrivacy);
     for (const [from, to, count] of privacyChanges) {
       expect(expected.split(from), from).toHaveLength(count + 1);
@@ -248,16 +253,16 @@ describe("legal pages are pinned to their versions", () => {
     }
     expect(JSON.stringify(terms19Sections)).toBe(expectedTerms);
     // Nothing on the 2026-11-19.1 pages says Blueprint runs, keeps or shares an early trial.
-    for (const text of [privacy, read("client/src/pages/TermsRetired.tsx")]) expect(text).not.toMatch(/early trial|robot software/i);
+    for (const text of [privacy, read("client/src/pages/TermsOutdated.tsx")]) expect(text).not.toMatch(/early trial|robot software/i);
 
     // Privacy 2026-11-23.1 moved the Privacy slots one place further down than the Terms slots; Terms 2026-11-23.3 moved
     // the Terms slots down too, so they sat level again; Terms 2026-11-23.4 moved the Terms slots one place further down
     // than the Privacy slots; 2026-11-25.2 moved both, so the Terms slots are still one place further down; Terms
     // 2026-12-01.2 moved the Terms slots once more, so they are two places further down.
-    expect([RETIRED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, NO_EARLY_TRIAL_VERSION]);
-    expect([OUTDATED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual(["2026-11-17.1", "2026-11-17.1"]);
-    expect(legalEffectiveDate(RETIRED_TERMS_VERSION)).toBe("November 19, 2026");
-    expect(legalEffectiveDate(BYGONE_PRIVACY_VERSION)).toBe("November 19, 2026");
+    expect([OUTDATED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, NO_EARLY_TRIAL_VERSION]);
+    expect([OBSOLETE_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual(["2026-11-17.1", "2026-11-17.1"]);
+    expect(legalEffectiveDate(OUTDATED_TERMS_VERSION)).toBe("November 19, 2026");
+    expect(legalEffectiveDate(LAPSED_PRIVACY_VERSION)).toBe("November 19, 2026");
   });
 
   // Owner, 2026-11-21: the launch-copy legal edits approved. Terms and Privacy 2026-11-21.1 correct both documents to what
@@ -377,7 +382,7 @@ describe("legal pages are pinned to their versions", () => {
     ];
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
-    const previousPrivacy = read("client/src/pages/PrivacyBygone.tsx"), privacy = read("client/src/pages/PrivacyPast.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyLapsed.tsx"), privacy = read("client/src/pages/PrivacyBygone.tsx");
     let expected = shell(previousPrivacy);
     for (const [from, to, count] of privacyChanges) {
       expect(expected.split(from), from).toHaveLength(count + 1);
@@ -394,28 +399,28 @@ describe("legal pages are pinned to their versions", () => {
     expect(body(privacy)).toBe(expectedBody);
     // What left stays gone, on the 2026-11-21.1 pages and on both current pages. (The Privacy Policy keeps Stripe's
     // records of payments made before the free beta, refunds included: no decision moved that row.)
-    for (const text of [privacy, read("client/src/pages/TermsExpired.tsx"), read("client/src/pages/Terms.tsx"), read("client/src/pages/Privacy.tsx")]) {
+    for (const text of [privacy, read("client/src/pages/TermsRetired.tsx"), read("client/src/pages/Terms.tsx"), read("client/src/pages/Privacy.tsx")]) {
       expect(text).not.toMatch(/early trial|robot software|unused balance|filming visit|phone line|voice assistant|ElevenLabs|mark as restricted|you mark out|job brief|simulated evaluation|order form/i);
     }
-    for (const file of ["client/src/pages/TermsExpired.tsx", "client/src/pages/Terms.tsx"]) expect(read(file)).not.toMatch(/refund/i);
+    for (const file of ["client/src/pages/TermsRetired.tsx", "client/src/pages/Terms.tsx"]) expect(read(file)).not.toMatch(/refund/i);
 
-    expect(EXPIRED_TERMS_VERSION).toBe(LAUNCH_COPY_VERSION);
-    expect(PAST_PRIVACY_VERSION).toBe(LAUNCH_COPY_VERSION);
-    expect([RETIRED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual(["2026-11-19.1", "2026-11-19.1"]);
-    expect(legalEffectiveDate(EXPIRED_TERMS_VERSION)).toBe("November 21, 2026");
-    expect(legalEffectiveDate(PAST_PRIVACY_VERSION)).toBe("November 21, 2026");
+    expect(RETIRED_TERMS_VERSION).toBe(LAUNCH_COPY_VERSION);
+    expect(BYGONE_PRIVACY_VERSION).toBe(LAUNCH_COPY_VERSION);
+    expect([OUTDATED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual(["2026-11-19.1", "2026-11-19.1"]);
+    expect(legalEffectiveDate(RETIRED_TERMS_VERSION)).toBe("November 21, 2026");
+    expect(legalEffectiveDate(BYGONE_PRIVACY_VERSION)).toBe("November 21, 2026");
     // The pages that moved are kept byte for byte: their digests are the ones they had before each move.
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutdated.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-13.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-13.1",
       sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutmoded.tsx"]).toEqual({ version: "2026-11-12.1",
       sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyOutdated.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" });
   });
 
@@ -431,25 +436,25 @@ describe("legal pages are pinned to their versions", () => {
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
     const body = (source: string) => source.slice(source.indexOf("        This policy explains how"));
-    const previousPrivacy = read("client/src/pages/PrivacyPast.tsx"), privacy = read("client/src/pages/PrivacyPrior.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyBygone.tsx"), privacy = read("client/src/pages/PrivacyPast.tsx");
     expect(shell(previousPrivacy).split(FROM)).toHaveLength(2);
     expect(shell(privacy)).toBe(shell(previousPrivacy).replace(FROM, TO));
     expect(body(privacy).length).toBeGreaterThan(1000);
     expect(body(privacy)).toBe(body(previousPrivacy));
     expect(privacy).not.toContain(FROM);
 
-    expect(PRIOR_PRIVACY_VERSION).toBe(CITY_STATE_PRIVACY_VERSION);
-    expect(PRIOR_PRIVACY_VERSION).toBe("2026-11-23.1");
-    expect(legalEffectiveDate(PRIOR_PRIVACY_VERSION)).toBe("November 23, 2026");
+    expect(PAST_PRIVACY_VERSION).toBe(CITY_STATE_PRIVACY_VERSION);
+    expect(PAST_PRIVACY_VERSION).toBe("2026-11-23.1");
+    expect(legalEffectiveDate(PAST_PRIVACY_VERSION)).toBe("November 23, 2026");
     // The Terms in force beside it were 2026-11-21.1, and the Privacy Policy it replaced was 2026-11-21.1.
-    expect([EXPIRED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION]);
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyBygone.tsx"]).toEqual({ version: "2026-11-19.1",
+    expect([RETIRED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION]);
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-19.1",
       sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-13.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-13.1",
       sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyOutdated.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" });
   });
 
@@ -497,7 +502,7 @@ describe("legal pages are pinned to their versions", () => {
       ["${COMPANY_ALIAS_SENTENCE} When a site asks for an introduction, we give you the site's name, address and contact details.",
         "${COMPANY_APPLICATION_SENTENCE} When a site accepts your application, we give you the site's name, address and contact details."],
     ];
-    const previousPrivacy = read("client/src/pages/PrivacyPrior.tsx"), privacy = read("client/src/pages/PrivacyFormer.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyPast.tsx"), privacy = read("client/src/pages/PrivacyPrior.tsx");
     let expected = shell(previousPrivacy);
     for (const [from, to] of privacyChanges) {
       expect(expected.split(from), from).toHaveLength(2);
@@ -518,7 +523,7 @@ describe("legal pages are pinned to their versions", () => {
     // Neither 2026-11-23.2 page names the old answer or the old button, and both keep the alias only for earlier answers
     // (the Terms page frozen since Terms 2026-11-23.3, at `TermsPrior.tsx` since 2026-11-25.2; the Privacy page frozen
     // since 2026-11-25.2); nor does either current page.
-    for (const text of [read("client/src/pages/TermsLapsed.tsx"), privacy]) {
+    for (const text of [read("client/src/pages/TermsExpired.tsx"), privacy]) {
       expect(text).not.toMatch(/Interested|Introduce us|COMPANY_ALIAS_SENTENCE/);
       expect(text).toContain(APPLICATION);
     }
@@ -526,28 +531,28 @@ describe("legal pages are pinned to their versions", () => {
       expect(read(file)).not.toMatch(/Interested|Introduce us|COMPANY_ALIAS_SENTENCE/);
 
     // Since 2026-11-25.2 the 2026-11-23.2 Terms are the former Terms and the 2026-11-23.2 Privacy Policy the previous one.
-    expect([LAPSED_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([EXPIRED_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, COMPANY_APPLICATION_VERSION]);
     expect(COMPANY_APPLICATION_VERSION).toBe("2026-11-23.2");
-    expect(legalEffectiveDate(LAPSED_TERMS_VERSION)).toBe("November 23, 2026");
-    expect([EXPIRED_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect(legalEffectiveDate(EXPIRED_TERMS_VERSION)).toBe("November 23, 2026");
+    expect([RETIRED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION]);
     // The pages that moved are kept byte for byte: their digests are the ones they had before the move.
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsRetired.tsx"]).toEqual({ version: "2026-11-19.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutdated.tsx"]).toEqual({ version: "2026-11-19.1",
       sha256: "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutdated.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutmoded.tsx"]).toEqual({ version: "2026-11-12.1",
       sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPast.tsx"]).toEqual({ version: "2026-11-21.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyBygone.tsx"]).toEqual({ version: "2026-11-21.1",
       sha256: "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyBygone.tsx"]).toEqual({ version: "2026-11-19.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-19.1",
       sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-13.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-13.1",
       sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyOutdated.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" });
   });
 
@@ -593,38 +598,38 @@ describe("legal pages are pinned to their versions", () => {
     expect(JSON.stringify(terms232Sections)).not.toMatch(/before a site visit|not a quote/);
 
     // Since 2026-11-25.2 the 2026-11-23.3 Terms are the older Terms, beside the 2026-11-23.2 Privacy Policy, now previous.
-    expect([BYGONE_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([LAPSED_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
     expect(COMPANY_ESTIMATE_TERMS_VERSION).toBe("2026-11-23.3");
-    expect(legalEffectiveDate(BYGONE_TERMS_VERSION)).toBe("November 23, 2026");
-    expect([LAPSED_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect(legalEffectiveDate(LAPSED_TERMS_VERSION)).toBe("November 23, 2026");
+    expect([EXPIRED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION]);
     // No Privacy slot moved with Terms 2026-11-23.3; since 2026-11-25.2 each Privacy page is one slot down, the same bytes,
     // and the 2026-11-23.2 page is frozen at `PrivacyPrevious.tsx`.
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyFormer.tsx"]).toEqual({ version: "2026-11-23.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPrior.tsx"]).toEqual({ version: "2026-11-23.2",
       sha256: "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPrior.tsx"]).toEqual({ version: "2026-11-23.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPast.tsx"]).toEqual({ version: "2026-11-23.1",
       sha256: "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPast.tsx"]).toEqual({ version: "2026-11-21.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyBygone.tsx"]).toEqual({ version: "2026-11-21.1",
       sha256: "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyBygone.tsx"]).toEqual({ version: "2026-11-19.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-19.1",
       sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-13.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-13.1",
       sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyOutdated.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" });
     // The Terms pages that moved are kept byte for byte: their digests are the ones they had before the move.
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsLapsed.tsx"]).toEqual({ version: "2026-11-23.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsExpired.tsx"]).toEqual({ version: "2026-11-23.2",
       sha256: "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsExpired.tsx"]).toEqual({ version: "2026-11-21.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsRetired.tsx"]).toEqual({ version: "2026-11-21.1",
       sha256: "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsRetired.tsx"]).toEqual({ version: "2026-11-19.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutdated.tsx"]).toEqual({ version: "2026-11-19.1",
       sha256: "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutdated.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutmoded.tsx"]).toEqual({ version: "2026-11-12.1",
       sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" });
   });
 
@@ -662,40 +667,40 @@ describe("legal pages are pinned to their versions", () => {
     expect(JSON.stringify(terms233Sections)).not.toMatch(/public library/);
 
     // Since 2026-11-25.2 the 2026-11-23.4 Terms are the previous Terms, beside the 2026-11-23.2 Privacy Policy, now previous.
-    expect([PAST_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([BYGONE_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
     expect(LIBRARY_MODEL_TERMS_VERSION).toBe("2026-11-23.4");
-    expect(legalEffectiveDate(PAST_TERMS_VERSION)).toBe("November 23, 2026");
-    expect([BYGONE_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect(legalEffectiveDate(BYGONE_TERMS_VERSION)).toBe("November 23, 2026");
+    expect([LAPSED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
     // No Privacy slot moved with Terms 2026-11-23.4; since 2026-11-25.2 each Privacy page is one slot down, the same bytes,
     // and the 2026-11-23.2 page is frozen at `PrivacyPrevious.tsx`.
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyFormer.tsx"]).toEqual({ version: "2026-11-23.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPrior.tsx"]).toEqual({ version: "2026-11-23.2",
       sha256: "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPrior.tsx"]).toEqual({ version: "2026-11-23.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPast.tsx"]).toEqual({ version: "2026-11-23.1",
       sha256: "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPast.tsx"]).toEqual({ version: "2026-11-21.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyBygone.tsx"]).toEqual({ version: "2026-11-21.1",
       sha256: "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyBygone.tsx"]).toEqual({ version: "2026-11-19.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-19.1",
       sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyLapsed.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyExpired.tsx"]).toEqual({ version: "2026-11-13.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-13.1",
       sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyRetired.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyOutdated.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" });
     expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyEarlier.tsx"]).toEqual({ version: "2026-11-02.1",
       sha256: "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c" });
     // The Terms pages that moved are kept byte for byte: their digests are the ones they had before the move.
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsLapsed.tsx"]).toEqual({ version: "2026-11-23.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsExpired.tsx"]).toEqual({ version: "2026-11-23.2",
       sha256: "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsExpired.tsx"]).toEqual({ version: "2026-11-21.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsRetired.tsx"]).toEqual({ version: "2026-11-21.1",
       sha256: "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsRetired.tsx"]).toEqual({ version: "2026-11-19.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutdated.tsx"]).toEqual({ version: "2026-11-19.1",
       sha256: "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutdated.tsx"]).toEqual({ version: "2026-11-17.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-17.1",
       sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsObsolete.tsx"]).toEqual({ version: "2026-11-12.2",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.2",
       sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsDefunct.tsx"]).toEqual({ version: "2026-11-12.1",
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOutmoded.tsx"]).toEqual({ version: "2026-11-12.1",
       sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" });
     expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsEarlier.tsx"]).toEqual({ version: "2026-11-02.1",
       sha256: "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb" });
@@ -752,7 +757,7 @@ describe("legal pages are pinned to their versions", () => {
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
     const body = (source: string) => source.slice(source.indexOf("        This policy explains how"));
-    const previousPrivacy = read("client/src/pages/PrivacyFormer.tsx"), privacy = read("client/src/pages/PrivacyOlder.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyPrior.tsx"), privacy = read("client/src/pages/PrivacyFormer.tsx");
     let expected = shell(previousPrivacy);
     for (const [from, to] of [[SHARING_FROM, SHARING_TO], [APPLIED_FROM, APPLIED_TO]]) {
       expect(expected.split(from), from).toHaveLength(2);
@@ -769,29 +774,29 @@ describe("legal pages are pinned to their versions", () => {
     expect(body(privacy)).toBe(body(previousPrivacy).replace(sharingFrom, sharingTo));
     expect(privacy).not.toMatch(/first look/i);
 
-    expect([PRIOR_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION]);
+    expect([PAST_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION]);
     // Not 2026-11-25.1: that id is the version published ahead and replaced before it took effect.
     expect(NO_TESTED_ANSWER_VERSION).toBe("2026-11-25.2");
     expect(NO_TESTED_ANSWER_VERSION).not.toBe(ANNOUNCED_SUPERSEDED_VERSION);
-    expect(legalEffectiveDate(PRIOR_TERMS_VERSION)).toBe("November 25, 2026");
-    expect(legalEffectiveDate(OLDER_PRIVACY_VERSION)).toBe("November 25, 2026");
-    expect([PAST_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect(legalEffectiveDate(PAST_TERMS_VERSION)).toBe("November 25, 2026");
+    expect(legalEffectiveDate(FORMER_PRIVACY_VERSION)).toBe("November 25, 2026");
+    expect([BYGONE_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
     // Every page that moved is kept byte for byte: its digest is the one it had before the move.
     const kept: Array<[string, string, string]> = [
-      ["TermsBygone.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
-      ["TermsLapsed.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
-      ["TermsExpired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
-      ["TermsRetired.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
-      ["TermsOutdated.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
-      ["TermsObsolete.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
-      ["TermsDefunct.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
+      ["TermsLapsed.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
+      ["TermsExpired.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
+      ["TermsRetired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
+      ["TermsOutdated.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
+      ["TermsObsolete.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
+      ["TermsDefunct.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
+      ["TermsOutmoded.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
       ["TermsEarlier.tsx", "2026-11-02.1", "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb"],
-      ["PrivacyPrior.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
-      ["PrivacyPast.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
-      ["PrivacyBygone.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
-      ["PrivacyLapsed.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
-      ["PrivacyExpired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
-      ["PrivacyRetired.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
+      ["PrivacyPast.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
+      ["PrivacyBygone.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
+      ["PrivacyLapsed.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
+      ["PrivacyExpired.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
+      ["PrivacyRetired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
+      ["PrivacyOutdated.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
       ["PrivacyEarlier.tsx", "2026-11-02.1", "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c"],
     ];
     for (const [file, version, sha256] of kept)
@@ -883,7 +888,7 @@ describe("legal pages are pinned to their versions", () => {
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
     const body = (source: string) => source.slice(source.indexOf("        This policy explains how"));
-    const previousPrivacy = read("client/src/pages/PrivacyOlder.tsx"), privacy = read("client/src/pages/PrivacyPrevious.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyFormer.tsx"), privacy = read("client/src/pages/PrivacyOlder.tsx");
     let expected = shell(previousPrivacy);
     for (const [from, to] of privacyShellChanges) {
       expect(expected.split(from), from).toHaveLength(2);
@@ -899,37 +904,37 @@ describe("legal pages are pinned to their versions", () => {
     expect(body(privacy)).toBe(expectedBody);
     expect(privacy).not.toMatch(/first look|text alert|early trial/i);
 
-    expect([FORMER_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION]);
+    expect([PRIOR_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION]);
     expect(DESCRIBE_FIRST_VERSION).toBe("2026-11-29.1");
-    expect(legalEffectiveDate(FORMER_TERMS_VERSION)).toBe("November 29, 2026");
-    expect(legalEffectiveDate(PREVIOUS_PRIVACY_VERSION)).toBe("November 29, 2026");
-    expect([PRIOR_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION]);
-    expect([PAST_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
-    expect([BYGONE_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
-    expect([LAPSED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION]);
-    expect([EXPIRED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION]);
-    expect([RETIRED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION]);
-    expect([OUTDATED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-13.1"]);
-    expect([OBSOLETE_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual(["2026-11-12.2", "2026-11-12.2"]);
-    expect(DEFUNCT_TERMS_VERSION).toBe("2026-11-12.1");
+    expect(legalEffectiveDate(PRIOR_TERMS_VERSION)).toBe("November 29, 2026");
+    expect(legalEffectiveDate(OLDER_PRIVACY_VERSION)).toBe("November 29, 2026");
+    expect([PAST_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION]);
+    expect([BYGONE_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([LAPSED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect([EXPIRED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION]);
+    expect([RETIRED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION]);
+    expect([OUTDATED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION]);
+    expect([OBSOLETE_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-13.1"]);
+    expect([DEFUNCT_TERMS_VERSION, OUTDATED_PRIVACY_VERSION]).toEqual(["2026-11-12.2", "2026-11-12.2"]);
+    expect(OUTMODED_TERMS_VERSION).toBe("2026-11-12.1");
     // Every page that moved is kept byte for byte: its digest is the one it had before the move.
     const kept: Array<[string, string, string]> = [
-      ["TermsPast.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
-      ["TermsBygone.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
-      ["TermsLapsed.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
-      ["TermsExpired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
-      ["TermsRetired.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
-      ["TermsOutdated.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
-      ["TermsObsolete.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
-      ["TermsDefunct.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
+      ["TermsBygone.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
+      ["TermsLapsed.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
+      ["TermsExpired.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
+      ["TermsRetired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
+      ["TermsOutdated.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
+      ["TermsObsolete.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
+      ["TermsDefunct.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
+      ["TermsOutmoded.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
       ["TermsEarlier.tsx", "2026-11-02.1", "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb"],
-      ["PrivacyFormer.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
-      ["PrivacyPrior.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
-      ["PrivacyPast.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
-      ["PrivacyBygone.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
-      ["PrivacyLapsed.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
-      ["PrivacyExpired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
-      ["PrivacyRetired.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
+      ["PrivacyPrior.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
+      ["PrivacyPast.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
+      ["PrivacyBygone.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
+      ["PrivacyLapsed.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
+      ["PrivacyExpired.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
+      ["PrivacyRetired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
+      ["PrivacyOutdated.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
       ["PrivacyEarlier.tsx", "2026-11-02.1", "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c"],
     ];
     for (const [file, version, sha256] of kept)
@@ -1040,7 +1045,7 @@ describe("legal pages are pinned to their versions", () => {
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
     const body = (source: string) => source.slice(source.indexOf("        This policy explains how"));
-    const previousPrivacy = read("client/src/pages/PrivacyPrevious.tsx"), privacy = read("client/src/pages/Privacy.tsx");
+    const previousPrivacy = read("client/src/pages/PrivacyOlder.tsx"), privacy = read("client/src/pages/PrivacyPrevious.tsx");
     let expected = shell(previousPrivacy);
     for (const [from, to] of privacyShellChanges) {
       expect(expected.split(from), from).toHaveLength(2);
@@ -1062,40 +1067,40 @@ describe("legal pages are pinned to their versions", () => {
       expect(to).not.toMatch(/[$€£]|\d+(?:\.\d+)? ?(?:USD|dollars?)|\bpilot|\bprice\b|introduc/i);
     expect(privacy).not.toMatch(/first look|text alert|early trial/i);
 
-    expect([OLDER_TERMS_VERSION, PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, MEET_WORDS_VERSION]);
+    expect([FORMER_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, MEET_WORDS_VERSION]);
     expect(MEET_WORDS_VERSION).toBe("2026-12-01.1");
-    expect(legalEffectiveDate(OLDER_TERMS_VERSION)).toBe("December 1, 2026");
-    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 1, 2026");
-    expect([FORMER_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION]);
-    expect([PRIOR_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION]);
-    expect([PAST_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
-    expect([BYGONE_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
-    expect([LAPSED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION]);
-    expect([EXPIRED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION]);
-    expect([RETIRED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION]);
-    expect([OUTDATED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-13.1"]);
-    expect([OBSOLETE_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual(["2026-11-12.2", "2026-11-12.2"]);
-    expect(DEFUNCT_TERMS_VERSION).toBe("2026-11-12.1");
+    expect(legalEffectiveDate(FORMER_TERMS_VERSION)).toBe("December 1, 2026");
+    expect(legalEffectiveDate(PREVIOUS_PRIVACY_VERSION)).toBe("December 1, 2026");
+    expect([PRIOR_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION]);
+    expect([PAST_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION]);
+    expect([BYGONE_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([LAPSED_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect([EXPIRED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION]);
+    expect([RETIRED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION]);
+    expect([OUTDATED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION]);
+    expect([OBSOLETE_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-13.1"]);
+    expect([DEFUNCT_TERMS_VERSION, OUTDATED_PRIVACY_VERSION]).toEqual(["2026-11-12.2", "2026-11-12.2"]);
+    expect(OUTMODED_TERMS_VERSION).toBe("2026-11-12.1");
     // Every page that moved is kept byte for byte: its digest is the one it had before the move.
     const kept: Array<[string, string, string]> = [
-      ["TermsPrior.tsx", "2026-11-25.2", "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b"],
-      ["TermsPast.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
-      ["TermsBygone.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
-      ["TermsLapsed.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
-      ["TermsExpired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
-      ["TermsRetired.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
-      ["TermsOutdated.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
-      ["TermsObsolete.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
-      ["TermsDefunct.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
+      ["TermsPast.tsx", "2026-11-25.2", "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b"],
+      ["TermsBygone.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
+      ["TermsLapsed.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
+      ["TermsExpired.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
+      ["TermsRetired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
+      ["TermsOutdated.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
+      ["TermsObsolete.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
+      ["TermsDefunct.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
+      ["TermsOutmoded.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
       ["TermsEarlier.tsx", "2026-11-02.1", "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb"],
-      ["PrivacyOlder.tsx", "2026-11-25.2", "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1"],
-      ["PrivacyFormer.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
-      ["PrivacyPrior.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
-      ["PrivacyPast.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
-      ["PrivacyBygone.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
-      ["PrivacyLapsed.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
-      ["PrivacyExpired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
-      ["PrivacyRetired.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
+      ["PrivacyFormer.tsx", "2026-11-25.2", "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1"],
+      ["PrivacyPrior.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
+      ["PrivacyPast.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
+      ["PrivacyBygone.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
+      ["PrivacyLapsed.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
+      ["PrivacyExpired.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
+      ["PrivacyRetired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
+      ["PrivacyOutdated.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
       ["PrivacyEarlier.tsx", "2026-11-02.1", "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c"],
     ];
     for (const [file, version, sha256] of kept)
@@ -1144,47 +1149,47 @@ describe("legal pages are pinned to their versions", () => {
       expect(terms1202Sections.find(section => section.title === title), title).toEqual(terms1201Sections.find(section => section.title === title));
     expect(terms1202Sections.map(section => section.title)).toEqual(terms1201Sections.map(section => section.title));
     // The Privacy Policy keeps its 2026-12-01.1 words, the record of each agreement to meet included.
-    expect(read("client/src/pages/Privacy.tsx")).toContain("We keep a record of each time a site and a company agree to meet.");
+    expect(read("client/src/pages/PrivacyPrevious.tsx")).toContain("We keep a record of each time a site and a company agree to meet.");
 
-    expect([PREVIOUS_TERMS_VERSION, PRIVACY_VERSION]).toEqual([NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION]);
+    expect([OLDER_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION]);
     expect(NO_CHARGE_TERMS_VERSION).toBe("2026-12-01.2");
-    expect(legalEffectiveDate(PREVIOUS_TERMS_VERSION)).toBe("December 1, 2026");
-    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 1, 2026");
-    expect([OLDER_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION]);
     expect(legalEffectiveDate(OLDER_TERMS_VERSION)).toBe("December 1, 2026");
-    expect([FORMER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION]);
-    expect([PRIOR_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION]);
-    expect([PAST_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
-    expect([BYGONE_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION]);
-    expect([LAPSED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, NO_EARLY_TRIAL_VERSION]);
-    expect([EXPIRED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, NO_FACE_BLUR_VERSION]);
-    expect([RETIRED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, "2026-11-13.1"]);
-    expect([OUTDATED_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-12.2"]);
-    expect([OBSOLETE_TERMS_VERSION, DEFUNCT_TERMS_VERSION]).toEqual(["2026-11-12.2", "2026-11-12.1"]);
+    expect(legalEffectiveDate(PREVIOUS_PRIVACY_VERSION)).toBe("December 1, 2026");
+    expect([FORMER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION]);
+    expect(legalEffectiveDate(FORMER_TERMS_VERSION)).toBe("December 1, 2026");
+    expect([PRIOR_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION]);
+    expect([PAST_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([BYGONE_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect([LAPSED_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION]);
+    expect([EXPIRED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, NO_EARLY_TRIAL_VERSION]);
+    expect([RETIRED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, NO_FACE_BLUR_VERSION]);
+    expect([OUTDATED_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, "2026-11-13.1"]);
+    expect([OBSOLETE_TERMS_VERSION, OUTDATED_PRIVACY_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-12.2"]);
+    expect([DEFUNCT_TERMS_VERSION, OUTMODED_TERMS_VERSION]).toEqual(["2026-11-12.2", "2026-11-12.1"]);
     // Every Terms page that moved is kept byte for byte: its digest is the one it had before the move. No Privacy page moved.
     const kept: Array<[string, string, string]> = [
-      ["TermsOlder.tsx", "2026-12-01.1", "cc8e5af239a68fd6c2588bc6b1d23b9a9e2b51e5e8e87818532cd363bca95e65"],
-      ["TermsFormer.tsx", "2026-11-29.1", "b4d3060cf5923fd81e6926f6c59fda95bbebc50604ecd1a778707f91e5dce969"],
-      ["TermsPrior.tsx", "2026-11-25.2", "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b"],
-      ["TermsPast.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
-      ["TermsBygone.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
-      ["TermsLapsed.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
-      ["TermsExpired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
-      ["TermsRetired.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
-      ["TermsOutdated.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
-      ["TermsObsolete.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
-      ["TermsDefunct.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
+      ["TermsFormer.tsx", "2026-12-01.1", "cc8e5af239a68fd6c2588bc6b1d23b9a9e2b51e5e8e87818532cd363bca95e65"],
+      ["TermsPrior.tsx", "2026-11-29.1", "b4d3060cf5923fd81e6926f6c59fda95bbebc50604ecd1a778707f91e5dce969"],
+      ["TermsPast.tsx", "2026-11-25.2", "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b"],
+      ["TermsBygone.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
+      ["TermsLapsed.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
+      ["TermsExpired.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
+      ["TermsRetired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
+      ["TermsOutdated.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
+      ["TermsObsolete.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
+      ["TermsDefunct.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
+      ["TermsOutmoded.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
       ["TermsEarlier.tsx", "2026-11-02.1", "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb"],
-      ["Privacy.tsx", "2026-12-01.1", "a890166d8b94739f986e72688db06e5a2f21fa0a00e8d7817f749ac830b6d6e6"],
-      ["PrivacyPrevious.tsx", "2026-11-29.1", "d62b61b733fc57316972b8992f82db981d9fc94b822c9796e9ccdd56f2d91dd2"],
-      ["PrivacyOlder.tsx", "2026-11-25.2", "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1"],
-      ["PrivacyFormer.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
-      ["PrivacyPrior.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
-      ["PrivacyPast.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
-      ["PrivacyBygone.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
-      ["PrivacyLapsed.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
-      ["PrivacyExpired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
-      ["PrivacyRetired.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
+      ["PrivacyPrevious.tsx", "2026-12-01.1", "972eb16c4d43b3c9df38bf693e71688e7c7c59bb09febf141492ac6ff4f598c0"],
+      ["PrivacyOlder.tsx", "2026-11-29.1", "d62b61b733fc57316972b8992f82db981d9fc94b822c9796e9ccdd56f2d91dd2"],
+      ["PrivacyFormer.tsx", "2026-11-25.2", "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1"],
+      ["PrivacyPrior.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
+      ["PrivacyPast.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
+      ["PrivacyBygone.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
+      ["PrivacyLapsed.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
+      ["PrivacyExpired.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
+      ["PrivacyRetired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
+      ["PrivacyOutdated.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
       ["PrivacyEarlier.tsx", "2026-11-02.1", "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c"],
     ];
     for (const [file, version, sha256] of kept)
@@ -1210,16 +1215,16 @@ describe("legal pages are pinned to their versions", () => {
       expect(expectedTerms.split(from), from).toHaveLength(count + 1);
       expectedTerms = expectedTerms.split(from).join(to);
     }
-    expect(JSON.stringify(termsSections)).toBe(expectedTerms);
+    expect(JSON.stringify(terms1208Sections)).toBe(expectedTerms);
     // It sits where the item it replaces sat, in the site section; the older page keeps the old item.
-    const siteItems = (sections: typeof termsSections) => sections.find(section => section.title === SITE_SECTION)?.items ?? [];
-    expect(siteItems(termsSections)).toContain("Free for sites and for deployment companies.");
-    expect(siteItems(termsSections)).not.toContain("Free for sites.");
+    const siteItems = (sections: typeof terms1208Sections) => sections.find(section => section.title === SITE_SECTION)?.items ?? [];
+    expect(siteItems(terms1208Sections)).toContain("Free for sites and for deployment companies.");
+    expect(siteItems(terms1208Sections)).not.toContain("Free for sites.");
     expect(siteItems(terms1202Sections)).toContain("Free for sites.");
-    expect(siteItems(termsSections).indexOf("Free for sites and for deployment companies.")).toBe(siteItems(terms1202Sections).indexOf("Free for sites."));
+    expect(siteItems(terms1208Sections).indexOf("Free for sites and for deployment companies.")).toBe(siteItems(terms1202Sections).indexOf("Free for sites."));
     // The company section's money line is the 2026-12-01.2 sentence, unchanged.
-    expect(termsSections.find(section => section.title === "4. For deployment companies")?.items?.at(-1)).toBe(NO_CHARGE);
-    const termsText = JSON.stringify(termsSections);
+    expect(terms1208Sections.find(section => section.title === "4. For deployment companies")?.items?.at(-1)).toBe(NO_CHARGE);
+    const termsText = JSON.stringify(terms1208Sections);
     // No amount, currency or date in the new item; the one dollar figure is the liability cap of section 8, unchanged.
     expect(TO).not.toMatch(/[$€£¥]|\d|USD|dollar|\bfee|\bprice\b|\bpilot|introduc/i);
     expect(termsText.match(/\$/g)).toHaveLength(1);
@@ -1235,61 +1240,225 @@ describe("legal pages are pinned to their versions", () => {
       "You can withdraw your job at any time from its page.", REPLACEMENT_SENTENCE, LIBRARY_MODEL_SENTENCE]) expect(termsText, kept).toContain(kept);
     for (const title of ["1. The Service", "2. Accounts", "4. For deployment companies", "5. Acceptable use", "6. Ownership", "7. Disclaimers",
       "8. Limitation of liability", "9. Indemnity", "10. Suspension and termination", "11. Changes to these Terms", "12. Governing law and general terms"])
-      expect(termsSections.find(section => section.title === title), title).toEqual(terms1202Sections.find(section => section.title === title));
-    expect(termsSections.map(section => section.title)).toEqual(terms1202Sections.map(section => section.title));
+      expect(terms1208Sections.find(section => section.title === title), title).toEqual(terms1202Sections.find(section => section.title === title));
+    expect(terms1208Sections.map(section => section.title)).toEqual(terms1202Sections.map(section => section.title));
     // Every other item of the site section is the same.
-    expect(siteItems(termsSections).filter(item => item !== "Free for sites and for deployment companies."))
+    expect(siteItems(terms1208Sections).filter(item => item !== "Free for sites and for deployment companies."))
       .toEqual(siteItems(terms1202Sections).filter(item => item !== "Free for sites."));
     // The Privacy Policy keeps its 2026-12-01.1 words, the record of each agreement to meet included.
-    expect(read("client/src/pages/Privacy.tsx")).toContain("We keep a record of each time a site and a company agree to meet.");
+    expect(read("client/src/pages/PrivacyPrevious.tsx")).toContain("We keep a record of each time a site and a company agree to meet.");
 
-    expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION]);
+    expect([PREVIOUS_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION]);
     expect(FREE_FOR_ALL_TERMS_VERSION).toBe("2026-12-08.1");
-    expect(legalEffectiveDate(TERMS_VERSION)).toBe("December 8, 2026");
-    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 1, 2026");
-    expect([PREVIOUS_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([NO_CHARGE_TERMS_VERSION, DESCRIBE_FIRST_VERSION]);
-    expect(legalEffectiveDate(PREVIOUS_TERMS_VERSION)).toBe("December 1, 2026");
-    expect([OLDER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION]);
-    expect([FORMER_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, COMPANY_APPLICATION_VERSION]);
-    expect([PRIOR_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, CITY_STATE_PRIVACY_VERSION]);
-    expect([PAST_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, LAUNCH_COPY_VERSION]);
-    expect([BYGONE_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION]);
-    expect([LAPSED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, NO_FACE_BLUR_VERSION]);
-    expect([EXPIRED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, "2026-11-13.1"]);
-    expect([RETIRED_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, "2026-11-12.2"]);
-    expect([OUTDATED_TERMS_VERSION, OBSOLETE_TERMS_VERSION, DEFUNCT_TERMS_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-12.2", "2026-11-12.1"]);
+    expect(legalEffectiveDate(PREVIOUS_TERMS_VERSION)).toBe("December 8, 2026");
+    expect(legalEffectiveDate(PREVIOUS_PRIVACY_VERSION)).toBe("December 1, 2026");
+    expect([OLDER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([NO_CHARGE_TERMS_VERSION, DESCRIBE_FIRST_VERSION]);
+    expect(legalEffectiveDate(OLDER_TERMS_VERSION)).toBe("December 1, 2026");
+    expect([FORMER_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION]);
+    expect([PRIOR_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([PAST_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect([BYGONE_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, LAUNCH_COPY_VERSION]);
+    expect([LAPSED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION]);
+    expect([EXPIRED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, NO_FACE_BLUR_VERSION]);
+    expect([RETIRED_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, "2026-11-13.1"]);
+    expect([OUTDATED_TERMS_VERSION, OUTDATED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, "2026-11-12.2"]);
+    expect([OBSOLETE_TERMS_VERSION, DEFUNCT_TERMS_VERSION, OUTMODED_TERMS_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-12.2", "2026-11-12.1"]);
     // The 2026-12-01.2 page is frozen as the agreement stood, and every Terms page that moved is kept byte for byte: its
     // digest is the one it had before the move. No Privacy page moved.
     const kept: Array<[string, string, string]> = [
-      ["TermsOlder.tsx", "2026-12-01.1", "cc8e5af239a68fd6c2588bc6b1d23b9a9e2b51e5e8e87818532cd363bca95e65"],
-      ["TermsFormer.tsx", "2026-11-29.1", "b4d3060cf5923fd81e6926f6c59fda95bbebc50604ecd1a778707f91e5dce969"],
-      ["TermsPrior.tsx", "2026-11-25.2", "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b"],
-      ["TermsPast.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
-      ["TermsBygone.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
-      ["TermsLapsed.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
-      ["TermsExpired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
-      ["TermsRetired.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
-      ["TermsOutdated.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
-      ["TermsObsolete.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
-      ["TermsDefunct.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
+      ["TermsFormer.tsx", "2026-12-01.1", "cc8e5af239a68fd6c2588bc6b1d23b9a9e2b51e5e8e87818532cd363bca95e65"],
+      ["TermsPrior.tsx", "2026-11-29.1", "b4d3060cf5923fd81e6926f6c59fda95bbebc50604ecd1a778707f91e5dce969"],
+      ["TermsPast.tsx", "2026-11-25.2", "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b"],
+      ["TermsBygone.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
+      ["TermsLapsed.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
+      ["TermsExpired.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
+      ["TermsRetired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
+      ["TermsOutdated.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
+      ["TermsObsolete.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
+      ["TermsDefunct.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
+      ["TermsOutmoded.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
       ["TermsEarlier.tsx", "2026-11-02.1", "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb"],
-      ["Privacy.tsx", "2026-12-01.1", "a890166d8b94739f986e72688db06e5a2f21fa0a00e8d7817f749ac830b6d6e6"],
-      ["PrivacyPrevious.tsx", "2026-11-29.1", "d62b61b733fc57316972b8992f82db981d9fc94b822c9796e9ccdd56f2d91dd2"],
-      ["PrivacyOlder.tsx", "2026-11-25.2", "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1"],
-      ["PrivacyFormer.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
-      ["PrivacyPrior.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
-      ["PrivacyPast.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
-      ["PrivacyBygone.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
-      ["PrivacyLapsed.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
-      ["PrivacyExpired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
-      ["PrivacyRetired.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
+      ["PrivacyPrevious.tsx", "2026-12-01.1", "972eb16c4d43b3c9df38bf693e71688e7c7c59bb09febf141492ac6ff4f598c0"],
+      ["PrivacyOlder.tsx", "2026-11-29.1", "d62b61b733fc57316972b8992f82db981d9fc94b822c9796e9ccdd56f2d91dd2"],
+      ["PrivacyFormer.tsx", "2026-11-25.2", "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1"],
+      ["PrivacyPrior.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
+      ["PrivacyPast.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
+      ["PrivacyBygone.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
+      ["PrivacyLapsed.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
+      ["PrivacyExpired.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
+      ["PrivacyRetired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
+      ["PrivacyOutdated.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
       ["PrivacyEarlier.tsx", "2026-11-02.1", "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c"],
     ];
     for (const [file, version, sha256] of kept)
       expect(LEGAL_PAGE_DIGESTS[`client/src/pages/${file}` as keyof typeof LEGAL_PAGE_DIGESTS], file).toEqual({ version, sha256 });
-    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsPrevious.tsx"].version).toBe(NO_CHARGE_TERMS_VERSION);
-    expect(read("client/src/pages/TermsPrevious.tsx")).toContain("\"Free for sites.\"");
-    expect(read("client/src/pages/Terms.tsx")).not.toContain("\"Free for sites.\"");
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsOlder.tsx"].version).toBe(NO_CHARGE_TERMS_VERSION);
+    expect(read("client/src/pages/TermsOlder.tsx")).toContain("\"Free for sites.\"");
+    expect(read("client/src/pages/TermsPrevious.tsx")).not.toContain("\"Free for sites.\"");
+  });
+
+  // Owner, 2026-12-09 ("go ahead and implement it in FULL from first principles/questioning everything and new wording"):
+  // Terms and Privacy 2026-12-09.1 carry the words the deployment record and a company's profile rest on (a company's
+  // record and its own statements, a deployment followed on Blueprint) and two AI readings (an offer drafted from a
+  // company's website, answers read from a site's words). Owner, 2026-12-09 ("yes park those and finish the deployment
+  // record screens"): the version was cut, before it went live, to what is built; a site's record, an agent key, facts
+  // read from a site's reply, a company's website read for its application and a reminder when a step waits are not in
+  // it. Every change is listed here; nothing else moves. The Terms 2026-12-08.1 page is frozen at `TermsPrevious.tsx` and the Privacy
+  // 2026-12-01.1 page at `PrivacyPrevious.tsx`; every other kept page moved one slot down, the same bytes.
+  it("2026-12-09.1 makes exactly the listed changes; the previous pages keep the Terms 2026-12-08.1 and Privacy 2026-12-01.1 text", () => {
+    const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
+    const q = (text: string) => JSON.stringify(text);
+    const COMPANY_USE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
+    const OUTCOMES = "After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.";
+    const DEPLOYMENT = "When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page, which we send to the other by email, and we ask each of them once how it went, when it stops or its agreed length ends.";
+    const RECORD_FROM = "the robots you use and the past work you enter, shown as your own claim, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed. Your terms are shown only to a site whose job fits your offer.";
+    const RECORD = "with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, safety, repairs, remote operation and camera footage is shown on your page and to a site with your offer or your application, as your own statement.";
+    const RECORD_TO = `the robots you use and the past work you enter, shown as your own claim, ${RECORD} Your terms are shown only to a site whose job fits your offer.`;
+    const ICON = "We fetch the icon from your website and keep a copy.";
+    const DRAFT = "If you ask us to, we read your public website to draft your offer for you to check; nothing is published until you publish it.";
+    const USE = "You may use a job only to decide whether you can do it. You may not pass it on, use it to train software, or keep it after we ask you to delete it.";
+    const AUTOMATED = "Do not attack, probe, overload or reverse engineer the Service, or access it by automated means.";
+    const termsChanges: Array<[string, string, number]> = [
+      [OUTCOMES, `${OUTCOMES} ${DEPLOYMENT}`, 1],
+      [RECORD_FROM, RECORD_TO, 1],
+      [ICON, `${ICON} ${DRAFT}`, 1],
+    ];
+    let expectedTerms = JSON.stringify(terms1208Sections);
+    for (const [from, to, count] of termsChanges) {
+      expect(expectedTerms.split(from), from).toHaveLength(count + 1);
+      expectedTerms = expectedTerms.split(from).join(to);
+    }
+    expect(JSON.stringify(termsSections)).toBe(expectedTerms);
+    // The use promise is the shared constant, word for word. Section 3 keeps its items as 2026-12-08.1 had them (no
+    // site's record, no agent), section 4 adds no agent key, and section 5 keeps its automated-means sentence.
+    expect(COMPANY_USE_SENTENCE).toBe(COMPANY_USE);
+    const items = (sections: typeof termsSections, number: string) => sections.find(section => section.title.startsWith(number))?.items ?? [];
+    expect(items(termsSections, "3.")).toEqual(items(terms1208Sections, "3."));
+    const company = items(termsSections, "4.");
+    expect(company).toHaveLength(items(terms1208Sections, "4.").length);
+    expect(company[company.indexOf(USE) + 1]).toBe(items(terms1208Sections, "4.")[items(terms1208Sections, "4.").indexOf(USE) + 1]);
+    expect(items(termsSections, "5.")).toContain(AUTOMATED);
+    expect(items(termsSections, "5.")).toEqual(items(terms1208Sections, "5."));
+    expect(JSON.stringify(termsSections)).not.toMatch(/AI agent|agent key|agents page|your record on Blueprint, without/);
+    expect(termsSections.map(section => section.title)).toEqual(terms1208Sections.map(section => section.title));
+    for (const title of ["2. Accounts", "6. Ownership", "7. Disclaimers", "8. Limitation of liability", "9. Indemnity",
+      "10. Suspension and termination", "11. Changes to these Terms", "12. Governing law and general terms"])
+      expect(termsSections.find(section => section.title === title), title).toEqual(terms1208Sections.find(section => section.title === title));
+    const termsText = JSON.stringify(termsSections);
+    // Held word for word: the money sentences, the contact, use and withdrawal promises, the library-model sentence.
+    for (const kept of ["Blueprint charges no fee for and takes no percentage of any pilot or deployment.", "Free for sites and for deployment companies.",
+      "Blueprint does not charge companies today, and no price has been set.",
+      "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.",
+      COMPANY_USE, USE, "You can withdraw your job at any time from its page.", REPLACEMENT_SENTENCE, LIBRARY_MODEL_SENTENCE])
+      expect(termsText, kept).toContain(kept);
+    expect(REPLACEMENT_SENTENCE).toBe(pilotReplacementPolicy);
+    expect(termsText.match(/\$/g)).toHaveLength(1);
+    expect(termsText.match(/pilot/g)).toHaveLength(JSON.stringify(terms1208Sections).match(/pilot/g)!.length);
+    // No AI agents page is named or linked.
+    expect(read("client/src/pages/Terms.tsx")).not.toMatch(/\/agents|AI agents page/);
+
+    const PRIVACY_RECORD_FROM = "the robots you use and the past work you enter, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed.";
+    const PRIVACY_RECORD_TO = `the robots you use and the past work you enter, ${RECORD}`;
+    const SITES = 'body: "Your job holds your contact details, the place or address you gave us, the job description, your answers to our questions, your footage if you added it, the answers deployment companies gave, the deployment offers you asked for or accepted, the companies you agreed to meet and what each side told us happened after.",';
+    const AFTER_FROM = "We ask the site and the deployment company what happened, up to three times (14, 45 and 90 days after they agreed to meet), and record their answers on the job.";
+    const AFTER_TO = "We ask the site and the deployment company what happened, up to three times (14, 45 and 90 days after they agreed to meet), and record their answers on the job. If you agree a deployment on Blueprint, each side can mark how it is going and report a problem, which we send to the other side by email, and we ask each side once how it went, when it stops or its agreed length ends. We do not show the other side your answer to whether you would work with them again on its own: a company's page shows only a count of what sites answered, once three have answered, and a company's answer about a site is shown to nobody.";
+    const privacyShellChanges: Array<[string, string]> = [
+      ["After a site and a company agree to meet, we ask the site and the deployment company what happened, and keep their answers.",
+        "After a site and a company agree to meet, we ask the site and the deployment company what happened, and keep their answers. When they agree a deployment on Blueprint, we keep the terms they agreed, what each of them marks and reports about it, including any problem either reports, and their answers about how it went."],
+      ["When you open a job from the link we email you, we record that you did, so we know the job is yours.",
+        "When you open a job from the link we email you, we record that you did, so we know the job is yours."],
+      ["and we fetch the icon from its website and keep a copy.",
+        "and we fetch the icon from its website and keep a copy. A company may also state whether it carries liability insurance, who does the risk assessment, what it does if a robot stops, whether a person operates the robot from off site and what it does with camera footage."],
+      ["and to pick a short standard summary of a job from the site's words;",
+        "and to pick a short standard summary of a job from the site's words; to read answers to our questions about the site out of the words a site wrote;"],
+      ["and to list on Blueprint the companies that publish an offer under the current offer statement;",
+        "and to list on Blueprint the companies that publish an offer under the current offer statement; to read a deployment company's public website, when it asks us to, to draft its offer for it to check;"],
+      ["and ask both sides afterwards what happened;",
+        "and ask both sides afterwards what happened; to show on a company's page its record on Blueprint and what it states about itself;"],
+      [AFTER_FROM, AFTER_TO],
+      [PRIVACY_RECORD_FROM, PRIVACY_RECORD_TO],
+      ["reading a deployment company's website when it applies, reading",
+        "reading a deployment company's website when it applies or asks us to draft its offer, reading"],
+    ];
+    const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
+      .replace(/^export const /gm, "const ");
+    const body = (source: string) => source.slice(source.indexOf("        This policy explains how"));
+    const previousPrivacy = read("client/src/pages/PrivacyPrevious.tsx"), privacy = read("client/src/pages/Privacy.tsx");
+    let expected = shell(previousPrivacy);
+    for (const [from, to] of privacyShellChanges) {
+      expect(expected.split(from), from).toHaveLength(2);
+      expected = expected.replace(from, to);
+    }
+    expect(shell(privacy)).toBe(expected);
+    // Everything after the effective-date line and the note is the same: the AI paragraph and the rest do not change.
+    expect(body(privacy).length).toBeGreaterThan(1000);
+    expect(body(privacy)).toBe(body(previousPrivacy));
+    // The Sites paragraph reads as it did at 2026-12-01.1; the companies paragraph ends where it did.
+    expect(shell(privacy)).toContain(SITES);
+    expect(rolePrivacyAnnex.find(role => role.title === "Deployment companies")?.body)
+      .toContain(`${RECORD} Your terms are shown only to a site whose job fits your offer on paper.`);
+    expect(rolePrivacyAnnex.find(role => role.title === "Deployment companies")?.body.endsWith("Your terms are shown only to a site whose job fits your offer on paper.")).toBe(true);
+    expect(JSON.stringify([privacyPolicySections, capturePrivacyAnnex, rolePrivacyAnnex, privacySubprocessorCategories]))
+      .not.toMatch(/agent key|AI agent|first looks at|suggest(ed)? answers|likely answers|we remind the side|four pages|your record on Blueprint, without/i);
+    expect(capturePrivacyAnnex.find(row => row[0] === "After agreeing to meet")?.[1]).toMatch(new RegExp(`^${AFTER_TO.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} If the site and the company also agree`));
+    // No new words state an amount, a price or a fee, or use a word the pages do not use.
+    for (const [, to] of [...termsChanges, ...privacyShellChanges])
+      expect(to.replace(/Blueprint charges no fee for and takes no percentage of any pilot or deployment\./, "").replace(/\$\{[A-Z_]+\}/g, ""))
+        .not.toMatch(/[$€£¥]|\bUSD\b|dollars?|\bprice\b|\bfees?\b|\bpilot\b|introduc|vendor|integrator|\bOEM\b/i);
+    expect(JSON.stringify([privacyPolicySections, capturePrivacyAnnex, rolePrivacyAnnex, betaRetentionSchedule, privacySubprocessorCategories]))
+      .not.toMatch(/introduc/i);
+    // The frozen pages keep the words they had: neither names a site's record or an agent.
+    for (const file of ["client/src/pages/TermsPrevious.tsx", "client/src/pages/PrivacyPrevious.tsx"]) {
+      expect(read(file)).not.toContain("your record on Blueprint, without your name or your address");
+      expect(read(file)).not.toMatch(/AI agent|agent key/);
+    }
+
+    expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION]);
+    expect(DEPLOYMENT_RECORD_VERSION).toBe("2026-12-09.1");
+    expect(legalEffectiveDate(TERMS_VERSION)).toBe("December 9, 2026");
+    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 9, 2026");
+    expect([PREVIOUS_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION]);
+    expect([OLDER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([NO_CHARGE_TERMS_VERSION, DESCRIBE_FIRST_VERSION]);
+    expect([FORMER_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION]);
+    expect([PRIOR_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([PAST_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect([BYGONE_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, LAUNCH_COPY_VERSION]);
+    expect([LAPSED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION]);
+    expect([EXPIRED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, NO_FACE_BLUR_VERSION]);
+    expect([RETIRED_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, "2026-11-13.1"]);
+    expect([OUTDATED_TERMS_VERSION, OUTDATED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, "2026-11-12.2"]);
+    expect([OBSOLETE_TERMS_VERSION, DEFUNCT_TERMS_VERSION, OUTMODED_TERMS_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-12.2", "2026-11-12.1"]);
+    // The two replaced pages are frozen under their own versions, and every other kept page moved one slot down byte for
+    // byte: its digest is the one it had before the move.
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/TermsPrevious.tsx"].version).toBe(FREE_FOR_ALL_TERMS_VERSION);
+    expect(LEGAL_PAGE_DIGESTS["client/src/pages/PrivacyPrevious.tsx"].version).toBe(MEET_WORDS_VERSION);
+    const kept: Array<[string, string, string]> = [
+      ["TermsOlder.tsx", "2026-12-01.2", "776b8f9b0f79a72c28efc639c98719b4b6dc08b21357eddb301aed3ae7bdbad6"],
+      ["TermsFormer.tsx", "2026-12-01.1", "cc8e5af239a68fd6c2588bc6b1d23b9a9e2b51e5e8e87818532cd363bca95e65"],
+      ["TermsPrior.tsx", "2026-11-29.1", "b4d3060cf5923fd81e6926f6c59fda95bbebc50604ecd1a778707f91e5dce969"],
+      ["TermsPast.tsx", "2026-11-25.2", "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b"],
+      ["TermsBygone.tsx", "2026-11-23.4", "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb"],
+      ["TermsLapsed.tsx", "2026-11-23.3", "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1"],
+      ["TermsExpired.tsx", "2026-11-23.2", "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b"],
+      ["TermsRetired.tsx", "2026-11-21.1", "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd"],
+      ["TermsOutdated.tsx", "2026-11-19.1", "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771"],
+      ["TermsObsolete.tsx", "2026-11-17.1", "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9"],
+      ["TermsDefunct.tsx", "2026-11-12.2", "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231"],
+      ["TermsOutmoded.tsx", "2026-11-12.1", "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27"],
+      ["TermsEarlier.tsx", "2026-11-02.1", "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb"],
+      ["PrivacyOlder.tsx", "2026-11-29.1", "d62b61b733fc57316972b8992f82db981d9fc94b822c9796e9ccdd56f2d91dd2"],
+      ["PrivacyFormer.tsx", "2026-11-25.2", "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1"],
+      ["PrivacyPrior.tsx", "2026-11-23.2", "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9"],
+      ["PrivacyPast.tsx", "2026-11-23.1", "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4"],
+      ["PrivacyBygone.tsx", "2026-11-21.1", "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93"],
+      ["PrivacyLapsed.tsx", "2026-11-19.1", "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf"],
+      ["PrivacyExpired.tsx", "2026-11-17.1", "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229"],
+      ["PrivacyRetired.tsx", "2026-11-13.1", "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099"],
+      ["PrivacyOutdated.tsx", "2026-11-12.2", "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f"],
+      ["PrivacyEarlier.tsx", "2026-11-02.1", "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c"],
+    ];
+    for (const [file, version, sha256] of kept)
+      expect(LEGAL_PAGE_DIGESTS[`client/src/pages/${file}` as keyof typeof LEGAL_PAGE_DIGESTS], file).toEqual({ version, sha256 });
   });
 
   it("each digest was recorded against the version now in force for its page", () => {
@@ -1298,7 +1467,8 @@ describe("legal pages are pinned to their versions", () => {
       priorTerms: PRIOR_TERMS_VERSION, priorPrivacy: PRIOR_PRIVACY_VERSION, pastTerms: PAST_TERMS_VERSION, pastPrivacy: PAST_PRIVACY_VERSION,
       bygoneTerms: BYGONE_TERMS_VERSION, bygonePrivacy: BYGONE_PRIVACY_VERSION, lapsedTerms: LAPSED_TERMS_VERSION, lapsedPrivacy: LAPSED_PRIVACY_VERSION,
       expiredTerms: EXPIRED_TERMS_VERSION, expiredPrivacy: EXPIRED_PRIVACY_VERSION, retiredTerms: RETIRED_TERMS_VERSION,
-      retiredPrivacy: RETIRED_PRIVACY_VERSION, outdatedTerms: OUTDATED_TERMS_VERSION, obsoleteTerms: OBSOLETE_TERMS_VERSION, defunctTerms: DEFUNCT_TERMS_VERSION,
+      retiredPrivacy: RETIRED_PRIVACY_VERSION, outdatedTerms: OUTDATED_TERMS_VERSION, outdatedPrivacy: OUTDATED_PRIVACY_VERSION,
+      obsoleteTerms: OBSOLETE_TERMS_VERSION, defunctTerms: DEFUNCT_TERMS_VERSION, outmodedTerms: OUTMODED_TERMS_VERSION,
       announced: ANNOUNCED_SUPERSEDED_VERSION, earlierTerms: EARLIER_TERMS_VERSION, earlierPrivacy: EARLIER_PRIVACY_VERSION },
       "a legal version changed without recording its page's new digest; a change needs a new version approved by the owner")
       .toEqual(LEGAL_PAGE_DIGEST_VERSIONS);

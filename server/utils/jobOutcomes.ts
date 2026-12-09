@@ -1,7 +1,8 @@
 /**
  * Outcome questions after an introduction (PACKAGE_E E8). No person at Blueprint is in the loop.
  *
- * Fourteen, 45 and 90 days after a site asked for an introduction, each side gets one email: "How did
+ * Fourteen, 45 and 90 days after a site asked for an introduction, each side gets one email, unless final terms are
+ * agreed or that side recorded something since the previous date (`outcomeQuestionDayApplies`): "How did
  * it go with {the other side's name}?", one sentence, and one signed link per answer (`OUTCOME_STATES`: no contact yet, we
  * met, a site visit booked or done, a deployment agreed, a robot on site, a robot doing the job, a robot stopped, not going
  * ahead). The site gets one
@@ -33,14 +34,18 @@ import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { FINAL_OUTCOME_STATES, OUTCOME_STATES, OUTCOME_STATE_LABELS, isNotGoingAheadReason, type NotGoingAheadReason, type OutcomeState }
   from "../../client/src/lib/jobOutcomeStates";
+import type { StoppedEarlyReason, StoppedEnding } from "../../client/src/lib/deploymentRecord";
 import { logger } from "../logger";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { enqueueOutbox } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import {
   INTRODUCTIONS_SUBCOLLECTION, JOB_OUTCOME_QUESTION_KIND, dueOutcomeQuestionDay, introductionTakesOutcomeQuestions, nextOutcomeQuestionDueAtMs,
-  outcomeQuestionKey, outcomeQuestionsEnded, outcomesOf, siteOutcomeRoundKey, type IntroductionLike, type OutcomeQuestionDay, type OutcomeRecord,
+  outcomeQuestionKey, outcomeQuestionsEnded, outcomesOf, siteOutcomeRoundKey, stoppedFieldsOf, type IntroductionLike, type OutcomeQuestionDay,
+  type OutcomeRecord,
 } from "./jobOutcomeGate";
+import { agreementShowsEnding } from "./finalTermsRecord";
+import { askForReview, reviewAwaiting, reviewDueAtMs } from "./deploymentReviews";
 import { isInternalTestInbox, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { createJobOutcomeToken, verifyJobOutcomeToken, type OutcomeSide } from "./jobOutcomeToken";
@@ -54,7 +59,9 @@ export { OUTCOME_STATE_LABELS, OUTCOME_STATES, outcomeLabel, type OutcomeState }
 
 /** The introduction's latest answer of each side, as recorded beside `outcomes`; `reason` is null when none was given. */
 export const LATEST_OUTCOME_FIELD = "latestOutcomeBySide";
-export type LatestOutcomeBySide = Partial<Record<OutcomeSide, { state: OutcomeState; atIso: string; reason: NotGoingAheadReason | null }>>;
+/** `ending` and `stoppedReason` only when that answer recorded them (a "Robot stopped" under `.2` terms). */
+export type LatestOutcomeBySide = Partial<Record<OutcomeSide, { state: OutcomeState; atIso: string; reason: NotGoingAheadReason | null;
+  ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }>>;
 
 /* ----------------------------------------------------------------- reading */
 
@@ -210,12 +217,16 @@ async function queueJobOutcomeQuestions(requestId: string, record: Record<string
     const data = doc.data() as IntroductionLike;
     // Each side's own date: one side's final answer never ends the other's questions.
     const dueFor = (side: OutcomeSide): OutcomeQuestionDay | null => dueOutcomeQuestionDay(data, nowMs, side);
-    if (dueFor("site") === null && dueFor("company") === null) continue;
+    // The end questions of `.2` terms whose agreed end has passed, to each side not yet asked or answered (`deploymentReviews.ts`).
+    const endMs = reviewDueAtMs(data as Record<string, unknown>);
+    const reviewSides = endMs !== null && nowMs > endMs ? (["site", "company"] as const).filter(side => reviewAwaiting(data as Record<string, unknown>, side)) : [];
+    if (dueFor("site") === null && dueFor("company") === null && !reviewSides.length) continue;
     try {
       // On an internal test job, only its introduction to the internal test company is asked about (read per introduction).
       const company = record && isInternalTestJob(record)
         ? (await store.collection("robotTeamAccess").doc(doc.id).get()).data() as Record<string, unknown> | undefined : undefined;
       if (!introductionTakesOutcomeQuestions(record, doc.id, company)) continue;
+      for (const side of reviewSides) await askForReview({ requestId, companyId: doc.id, side }, () => new Date(nowMs));
       // The company's own question here; the site's, one per round per job, below (X-3).
       summary.queued += await queueOwedQuestions(requestId, doc.id, data, record!, side => side === "company" ? dueFor(side) : null, nowMs);
       const siteDay = dueFor("site");
@@ -399,20 +410,24 @@ export function latestBySide(outcomes: unknown[]): LatestOutcomeBySide {
   const out: LatestOutcomeBySide = {};
   for (const side of ["site", "company"] as const) {
     const record = latest[side];
-    if (record) out[side] = { state: record.state, atIso: record.atIso, reason: record.reason ?? null };
+    if (record) out[side] = { state: record.state, atIso: record.atIso, reason: record.reason ?? null,
+      ...(record.ending ? { ending: record.ending } : {}), ...(record.stoppedReason ? { stoppedReason: record.stoppedReason } : {}) };
   }
   return out;
 }
 
 /**
  * Record the answer a link carries, with `reason` (one of `NOT_GOING_AHEAD_REASONS`, pressed on the confirm page) only
- * for "Not going ahead"; any other value, or a reason on another answer, is not recorded. Refused for a bad, expired or
+ * for "Not going ahead"; any other value, or a reason on another answer, is not recorded. On "Robot stopped", `ending` and
+ * after "early" `stoppedReason` (`deploymentRecord.ts`) are recorded only where both sides agreed the final terms under the
+ * `.2` statements (`agreementShowsEnding`); elsewhere they are dropped and the answer is recorded as before. Refused for a bad, expired or
  * other-purpose link, a missing introduction, and the site's own answer on a job it withdrew. The same answer from the same side again
  * within the hour (a double click, a second tap on the confirm page) is recorded once. Never a billable event.
  */
 const REPEAT_CLICK_MS = 60 * 60 * 1000;
 
-export async function recordOutcomeAnswer(token: string, now = new Date(), options: { reason?: unknown } = {}): Promise<OutcomeAnswerResult> {
+export async function recordOutcomeAnswer(token: string, now = new Date(),
+  options: { reason?: unknown; ending?: unknown; stoppedReason?: unknown } = {}): Promise<OutcomeAnswerResult> {
   const payload = verifyJobOutcomeToken(token, now.getTime());
   if (!payload) return { ok: false, reason: "invalid_link" };
   if (!db) return { ok: false, reason: "store_unavailable" };
@@ -440,13 +455,30 @@ export async function recordOutcomeAnswer(token: string, now = new Date(), optio
     if (mine?.state === payload.state && now.getTime() - Date.parse(mine.atIso) < REPEAT_CLICK_MS)
       return { ok: true, state: payload.state, recorded: false };
     const reason = payload.state === "not_going_ahead" && isNotGoingAheadReason(options.reason) ? options.reason : null;
-    const entry = { by: payload.by, state: payload.state, atIso: now.toISOString(), ...(reason ? { reason } : {}), link } as OutcomeRecord;
+    const ended = agreementShowsEnding(data as Record<string, unknown>)
+      ? stoppedFieldsOf({ state: payload.state, ending: options.ending, stoppedReason: options.stoppedReason }) : {};
+    const entry = { by: payload.by, state: payload.state, atIso: now.toISOString(), ...(reason ? { reason } : {}), ...ended, link } as OutcomeRecord;
     const outcomes = [...existing, entry];
     // One record (X-3): the site's "Site visit booked or done" or "Deployment agreed" is also the mark its job page shows.
     const progress = payload.by === "site" && typeof data.cancelledAtIso !== "string" ? progressWithAnswer(data, payload.state, now) : null;
     tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes), ...(progress ? { progress } : {}) });
     return { ok: true, state: payload.state, recorded: true, ...(reason ? { notGoingAheadReason: reason } : {}) };
   });
+}
+
+/**
+ * The confirm page of a "Robot stopped" link asks how it ended: only where both sides agreed the final terms under the `.2`
+ * statements (`agreementShowsEnding`). False when the store cannot be read: the page then records the answer as before.
+ */
+export async function outcomeLinkAsksEnding(payload: { r: string; c: string; state: OutcomeState }): Promise<boolean> {
+  if (payload.state !== "robot_stopped" || !db) return false;
+  try {
+    const intro = await db.collection("inboundRequests").doc(payload.r).collection(INTRODUCTIONS_SUBCOLLECTION).doc(payload.c).get();
+    return agreementShowsEnding(intro.data());
+  } catch (error) {
+    logger.warn({ error }, "Could not read whether a stopped deployment's ending is asked; the confirm page asks none");
+    return false;
+  }
 }
 
 /* ------------------------------------------------------- the internal test company */

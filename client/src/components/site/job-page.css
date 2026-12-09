@@ -276,6 +276,10 @@
 /* About your site (`SiteFacts`): every question at once, each under a hairline after the lead. */
 .bare-screen .jp-facts-card .site-facts-question { margin-top: var(--jp-4); padding-top: var(--jp-4); border-top: 1px solid var(--jp-divider); }
 .bare-screen .jp-facts-card .site-facts-question .site-job-fact-question { font-size: 16px; }
+/* The space: its own short group under the five, its heading and lead over a heavier rule. */
+.bare-screen .jp-facts-card .site-facts-space { margin-top: var(--jp-6); padding-top: var(--jp-4); border-top: 2px solid var(--bare-rule); }
+.bare-screen .jp-facts-card .site-facts-space-heading { margin: 0; color: var(--bare-ink); font-size: 17px; font-weight: 650; line-height: 1.35; }
+.bare-screen .jp-facts-card .site-facts-space > .ms-field-hint { margin: var(--jp-1) 0 0; font-size: 14px; color: var(--bare-muted); }
 
 /* ------------------------------------------------------------------------------------------------ the quick taps */
 /* One question per screen: the bar, then the count and Skip on one row, then the question, its line and its answers on an

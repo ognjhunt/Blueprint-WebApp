@@ -22,6 +22,7 @@
 import { containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld } from "./contactRedaction";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
 import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
+import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 
 /* ------------------------------------------------------------------ what a company adds */
 
@@ -155,8 +156,42 @@ export function sanitizePastWork(value: unknown, now: Date = new Date()): PastWo
 /* ------------------------------------------------------------------ what a page shows */
 
 /** What sites marked on Blueprint for one company, across every job: numbers only, never a job, a place or a date. */
-import { sanitizeDeploymentHistory } from "./finalTerms";
+import { sanitizeDeploymentHistory, type DeploymentStatus } from "./finalTerms";
+import { MIN_ANSWERS_SHOWN, type CountOf } from "./deploymentRecord";
 export interface OnBlueprintCounts { introductions: number; visits: number; deployments: number }
+
+/**
+ * A company's record on Blueprint (spec 2026-12-09, "A company's record"): counts and a status per deployment, from what both
+ * sides pressed, never checked by Blueprint. Built on the server (`server/utils/companyProfiles.ts`, `companyRecordOf`).
+ */
+export { DEPLOYMENT_STATUSES, isDeploymentStatus, type DeploymentStatus } from "./finalTerms";
+export const DEPLOYMENT_STATUS_LABELS: Readonly<Record<DeploymentStatus, string>> = { agreed: "Agreed", robots_on_site: "Robots on site",
+  doing_the_job: "Doing the job", finished_as_agreed: "Finished as agreed", stopped_early: "Stopped early", stopped: "Stopped" };
+/**
+ * `meetings` and `visits` as "On Blueprint" counts them; the rest over the deployments both sides agreed on Blueprint.
+ * `typicalDaysToWorking` only once three deployments have it; each `CountOf` only once `MIN_ANSWERS_SHOWN` sites answered.
+ */
+export interface CompanyRecord { meetings: number; visits: number; deployments: number; reachedWorking: number; workingPast90: number;
+  finishedAsAgreed: number; stoppedEarly: number; typicalDaysToWorking?: number; successRuleMet?: CountOf; wouldWorkAgain?: CountOf }
+export const COMPANY_RECORD_HEADING = "Track record on Blueprint";
+export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides pressed. Blueprint has not checked how any deployment went.";
+
+const RECORD_NUMBERS = ["meetings", "visits", "deployments", "reachedWorking", "workingPast90", "finishedAsAgreed", "stoppedEarly"] as const;
+const wholeCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+const countOf = (value: unknown): CountOf | null => {
+  if (!value || typeof value !== "object") return null;
+  const { n, m } = value as Record<string, unknown>;
+  return wholeCount(n) && wholeCount(m) && n <= m && m >= MIN_ANSWERS_SHOWN ? { n, m } : null;
+};
+
+/** Only the record's own fields; a number that is not a whole count reads 0 (or is left out), a count under three answers is dropped. Never throws. */
+export function sanitizeCompanyRecord(value: unknown): CompanyRecord {
+  const raw = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const numbers = Object.fromEntries(RECORD_NUMBERS.map(key => [key, wholeCount(raw[key]) ? raw[key] : 0])) as Record<(typeof RECORD_NUMBERS)[number], number>;
+  const successRuleMet = countOf(raw.successRuleMet), wouldWorkAgain = countOf(raw.wouldWorkAgain);
+  return { ...numbers, ...(wholeCount(raw.typicalDaysToWorking) ? { typicalDaysToWorking: raw.typicalDaysToWorking } : {}),
+    ...(successRuleMet ? { successRuleMet } : {}), ...(wouldWorkAgain ? { wouldWorkAgain } : {}) };
+}
 
 /**
  * The company on its page. `listed`: published under the statement that lists it (`.2`), so the stats, robots, past work
@@ -175,6 +210,13 @@ export interface CompanyProfileView {
   states?: string[] | "all_us";
   robots?: OfferRobots;
   pastWork?: PastWorkEntry[];
+  /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
+  standsBehind: StandsBehind;
+  /**
+   * The company's record on Blueprint (spec 2026-12-09), present only where the server counted it: never on a header-only
+   * profile, nor when its deployments could not be read. A zero in it means "counted, and there were none".
+   */
+  record?: CompanyRecord;
   onBlueprint?: OnBlueprintCounts;
   /** Deployments agreed on Blueprint under both statements (owner, 2026-12-08): never anything of the site. */
   deployments?: import("./finalTerms").DeploymentHistory;
@@ -190,6 +232,8 @@ export interface CompanyCard {
   states: string[] | "all_us";
   /** Introductions on Blueprint that stand; absent when there are none. */
   introductions?: number;
+  /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
+  standsBehind: StandsBehind;
 }
 export interface CompanyListPage { companies: CompanyCard[]; total: number; nextPage: number | null }
 
@@ -213,15 +257,18 @@ export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | nul
   if (typeof raw.name !== "string" || !raw.name.trim()) return null;
   const base: CompanyProfileView = { name: raw.name.trim(), website: typeof raw.website === "string" && /^https?:\/\//.test(raw.website)
     ? raw.website : null, domainChecked: raw.domainChecked === true, listed: false,
-    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}) };
+    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}), standsBehind: sanitizeStandsBehind(raw.standsBehind) };
   if (raw.listed !== true) return base;
+  // A record only where one was sent as an object: an older server sends none, and a missing record is never read as zeros.
+  const record = raw.record && typeof raw.record === "object" && !Array.isArray(raw.record) ? sanitizeCompanyRecord(raw.record) : null;
   const counts = raw.onBlueprint;
   return { ...base, listed: true, kinds: kindsOf(raw.kinds), states: statesOf(raw.states) ?? "all_us",
     robots: sanitizeOfferRobots(raw.robots), pastWork: sanitizePastWork(raw.pastWork),
-    onBlueprint: counts && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
-      ? { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments }
-      : { introductions: 0, visits: 0, deployments: 0 },
-    ...(sanitizeDeploymentHistory(raw.deployments) ? { deployments: sanitizeDeploymentHistory(raw.deployments)! } : {}) };
+    // Only counts that were sent whole: a missing or malformed "On Blueprint" is left out, never read as zeros (spec 2026-12-09).
+    ...(counts && typeof counts === "object" && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
+      ? { onBlueprint: { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments } } : {}),
+    ...(sanitizeDeploymentHistory(raw.deployments) ? { deployments: sanitizeDeploymentHistory(raw.deployments)! } : {}),
+    ...(record ? { record } : {}) };
 }
 
 /** A cheap shape check for one page of the list. */
@@ -236,7 +283,8 @@ export function sanitizeCompanyList(value: unknown): CompanyListPage | null {
     return [{ slug: card.slug, name: card.name.trim(), kinds: kindsOf(card.kinds), states,
       robots: Array.isArray(card.robots) ? card.robots.filter((kind: unknown): kind is RobotKind => isOneOf(ROBOT_KINDS, kind)) : [],
       ...(isMarkUrl(card.markUrl) ? { markUrl: card.markUrl } : {}),
-      ...(isCount(card.introductions) && card.introductions > 0 ? { introductions: card.introductions } : {}) }];
+      ...(isCount(card.introductions) && card.introductions > 0 ? { introductions: card.introductions } : {}),
+      standsBehind: sanitizeStandsBehind(card.standsBehind) }];
   });
   return { companies, total: isCount(raw.total) ? raw.total : companies.length,
     nextPage: isCount(raw.nextPage) ? raw.nextPage : null };

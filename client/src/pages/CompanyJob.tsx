@@ -1,6 +1,7 @@
 import { SiteVisitCompanySection } from "@/components/site/SiteVisitCompany";
 import { FinalTermsCompanySection } from "@/components/site/FinalTermsCompany";
-import { siteAgreedCount } from "@/lib/finalTerms";
+import { agreedFinalTerms, siteAgreedCount } from "@/lib/finalTerms";
+import { CompanyDeploymentRecord } from "@/components/site/DeploymentRecord";
 import { typedEstimate } from "@/lib/typedEstimate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendRetryingOnce503 } from "@/lib/retryOnce503";
@@ -390,6 +391,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   // One date, said one way: the "Validated" line's "Posted today"; only without that line, the day it was posted.
   const postedOn = sanitizeValidatedFacts(page.validated) ? null : postedOnInWords(page.publishedAtIso);
   const canAskForSimulation = Boolean(user) && !simulationReady && page.simulationRequest?.state === "can_ask";
+  const deploymentAgreed = Boolean(user && page.finalTerms && agreedFinalTerms(page.finalTerms.versions));
   // One column of what the job is, beside the form; the page ends with the form (owner, 2026-11-25: the cards that sat
   // below the form were missed, and took more room than they were worth).
   return <div className="bare-screen company-job company-job-ready" role="region" aria-label="Job">
@@ -409,6 +411,9 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
         <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} />
       </div>
     </div>
+    {/* Terms agreed: the deployment record leads the job (spec 2026-12-09, "The deployment record"). */}
+    {user && deploymentAgreed && page.finalTerms && <CompanyDeploymentRecord user={user} jobId={page.id} data={page.finalTerms}
+      onChanged={refreshTickets} />}
     {/* The job in one standard shape, Blueprint's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
     {isJobSummaryFields(page.summaryLine) && page.sentence && <SummaryLine fields={page.summaryLine} label={SUMMARY_LINE_LABEL} />}
     {(page.aboutSite.length > 0 || (page.siteAgreed ?? 0) > 0) && <ul className="company-job-about" aria-label="About the site">
@@ -446,7 +451,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
     {/* Final terms, once the site and this company agreed to meet (owner, 2026-12-08). */}
     {user && page.finalTerms && <FinalTermsCompanySection user={user} jobId={page.id} title={title} successRule={page.successRule ?? ""}
-      data={page.finalTerms} onChanged={refreshTickets} />}
+      data={page.finalTerms} onChanged={refreshTickets} recordShown={deploymentAgreed} />}
 
     <div className="company-job-grid">
       <div className="company-job-overview">

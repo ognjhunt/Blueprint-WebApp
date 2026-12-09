@@ -51,10 +51,9 @@ describe("the company's page for a site whose job fits", () => {
     expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("$5,000 to $8,000");
     expect(dialog).toHaveTextContent("Company's figure, not a quote");
     expect(dialog).toHaveTextContent("The company's own claim. Blueprint has not checked it.");
-    // On Blueprint: each line only at one or more.
-    expect(dialog).toHaveTextContent("Agreed to meet sites on 3 jobs");
-    expect(dialog).toHaveTextContent("1 deployment agreed");
-    expect(dialog).not.toHaveTextContent(/\d+ site visits?/);
+    // Spec 2026-12-09: with no record from the server, the track record shows the three numbers "On Blueprint" counted.
+    expect(within(dialog).getByRole("region", { name: "Track record on Blueprint" }))
+      .toHaveTextContent("3Meetings agreed0Site visits1Deployments agreed");
     // Stress test 2026-11-29 (H-27): the next step inside the dialog is a group, not a complementary landmark (axe
     // landmark-complementary-is-top-level); the public page keeps its aside.
     expect(within(dialog).queryByRole("complementary")).toBeNull();
@@ -127,6 +126,18 @@ describe("the company's page for a site whose job fits", () => {
     expect(within(within(dialog).getByRole("group", { name: "North Robotics's terms" })).getByRole("list", { name: "Robots" }))
       .toHaveTextContent(DIGIT + TOTE);
     expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
+  });
+
+  // Spec 2026-12-09, "Company profile": the offer card carries one line of the company's own statements, and none from a
+  // server that sends none.
+  it("shows the company's own statements in one line on the offer card", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    const { unmount } = render(<PilotOffers token="tok" pilot={sanitizeSitePilotOffers(pilot([offer({ standsBehind: { riskAssessment: "own_staff" } })]))!} />);
+    expect(screen.getByRole("list", { name: "Deployment offers" })).toHaveTextContent(
+      "Stated: risk assessment · Not stated: insurance, if a robot stops, remote operation, camera footage");
+    unmount();
+    render(<PilotOffers token="tok" pilot={sanitizeSitePilotOffers(pilot([offer()]))!} />);
+    expect(screen.getByRole("list", { name: "Deployment offers" })).not.toHaveTextContent("Not stated:");
   });
 
   it("shows an offer saved before exactly as before: no robots list, its figure and its note", () => {

@@ -1,8 +1,9 @@
 /**
  * A site address typed, not picked, read as one in the United States (owner, 2026-12-02: "typed address when the search
- * fails"). Used only when no address provider could answer for the text (`SettledPlace` "unanswered": Google and Photon
- * both failed or found nothing), so a site whose address the search does not know can still post. It overrides the rule
- * of 2026-12-01 that the country comes only from a picked address, for this fallback only: a typed address with
+ * fails"). Used when no address provider could answer for the text (`SettledPlace` "unanswered": Google and Photon
+ * both failed or found nothing), so a site whose address the search does not know can still post, and, since 2026-12-09,
+ * with suggestions showing when a state is typed beside the ZIP code (`stateWithZip`, below). It overrides the rule of
+ * 2026-12-01 that the country comes only from a picked address, for these cases only: any other typed address with
  * suggestions to choose from is still chosen from the list.
  *
  * The text is taken as a US address only when it ends with a 5-digit ZIP code in one of the 50 states or DC, optionally
@@ -18,6 +19,14 @@
  * only, a few words, no street or business word). "Austin, TX" alone gives the state and no city: there, the first part
  * could as well be the site's own name. A postcode written before its city, as much of Europe writes one ("20121
  * Milano"), is not read as a US address.
+ *
+ * Owner, 2026-12-09: a typed address is also taken with suggestions showing, without a pick, when a state is typed beside
+ * its ZIP code and agrees with it (`stateWithZip`): there a ZIP code alone is not enough. A typed address that names a
+ * country other than the United States, as a whole comma-separated part or as the last words before the ZIP code
+ * ("Paris, France 75001", where 75001 is a ZIP code in Texas), is never read as a US address when no state is typed beside
+ * the ZIP code, with or without the option: jobs are listed only from sites inside the United States. A state beside the
+ * ZIP code that agrees with it settles the address as a US one ("Mexico, MO 65265"); a country after the ZIP code always
+ * refuses it.
  */
 import { US_STATE_NAMES } from "./pilotOffers";
 import type { SiteLocationParts } from "./placeParts";
@@ -108,10 +117,42 @@ function readEnd(part: string): { lead: string; state: string | null; zip: strin
 }
 
 /**
+ * Names people type for a country that the region list misses or words otherwise; none is a US state's name. Names of
+ * places whose postcodes are never five digits, which are also US towns ("Holland", "New Britain", "East Palestine"),
+ * are left off.
+ */
+const TYPED_COUNTRY_NAMES = ["UK", "U.K.", "Great Britain", "Deutschland", "The Netherlands", "Korea", "Czech Republic", "Turkey",
+  "Burma", "Myanmar", "Hong Kong", "Ivory Coast", "Italia", "España", "Espana", "Brasil", "Swaziland", "UAE", "México"];
+
+/**
+ * The English names of the countries other than the United States, in lower case, from the ISO region codes
+ * (`Intl.DisplayNames`), less every name that is also a US state's ("Georgia"), and the names people type
+ * (`TYPED_COUNTRY_NAMES`). A runtime without a working `Intl.DisplayNames` gives the typed names only.
+ */
+const OTHER_COUNTRY_NAMES: ReadonlySet<string> = (() => {
+  const names = new Set<string>();
+  try {
+    const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    for (const first of letters) for (const second of letters) {
+      const code = first + second;
+      if (code === "US") continue;
+      const name = regions.of(code);
+      if (name && name !== code) names.add(name.toLowerCase());
+    }
+  } catch {
+    names.clear();
+  }
+  for (const state of Object.values(US_STATE_NAMES)) names.delete(state.toLowerCase());
+  for (const name of TYPED_COUNTRY_NAMES) names.add(name.toLowerCase());
+  return names;
+})();
+
+/**
  * The typed text as a US address (`TypedUsPlace`, source "typed"), or null when it does not end the way one does.
  * "Washington" alone gives nothing: it names the state and the capital alike.
  */
-export function typedUsAddress(typed: unknown): TypedUsPlace | null {
+export function typedUsAddress(typed: unknown, options?: { stateWithZip?: boolean }): TypedUsPlace | null {
   if (typeof typed !== "string" || typed.length > 300) return null;
   const parts = typed.split(",").map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
   if (parts.length > 1 && COUNTRY_PART.test(parts[parts.length - 1])) parts.pop();
@@ -122,9 +163,19 @@ export function typedUsAddress(typed: unknown): TypedUsPlace | null {
   const end = readEnd(last);
   // A ZIP code in a state, and any state typed beside it the same one: a state's name or code alone also names places
   // outside the United States.
-  if (!end?.zip) return null;
+  if (!end?.zip || (options?.stateWithZip && !end.state)) return null;
   const code = zipState(end.zip);
   if (!code || (end.state && end.state !== code)) return null;
+  // With no state beside the ZIP code, a part that is another country's name ("Paris 75001, France"), or any run of the
+  // last words before the ZIP code ("Paris, France 75001", "San José, Costa Rica 10101"), refuses it. A state that agrees
+  // with the ZIP code settles the address as a US one, so a city named for a country reads ("Mexico, MO 65265",
+  // "Albuquerque, New Mexico 87102"). A country after the ZIP code ("..., CA 92101, Mexico") leaves no ZIP code at the
+  // end, so it is never read.
+  if (!end.state) {
+    const words = (ZIP_AT_END.exec(last)?.[1] ?? "").trim().split(" ").filter(Boolean);
+    const runs = words.map((_, from) => words.slice(from).join(" "));
+    if ([...parts, ...runs].some((text) => OTHER_COUNTRY_NAMES.has(text.toLowerCase()))) return null;
+  }
   const state = US_STATE_NAMES[code];
   if (!state) return null;
   // The city, only where a full address puts it, after a street part: in the last part ("12 Main St, Austin TX 78701") or

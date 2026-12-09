@@ -74,3 +74,100 @@ describe("the state of a ZIP code", () => {
     expect(zipState(zip)).toBeNull();
   });
 });
+
+// Owner, 2026-12-09: with suggestions showing, a typed address is taken without a pick only when a state is typed beside
+// its ZIP code (`stateWithZip`). A typed address that names another country is never read as a US one, on either path.
+describe("a typed address with its state beside the ZIP code", () => {
+  it("reads one with a state that agrees with its ZIP code", () => {
+    expect(typedUsAddress("12 Testfield Road, Austin, TX 78701", { stateWithZip: true }))
+      .toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
+    expect(typedUsAddress("Atlanta, Georgia 30303", { stateWithZip: true })).toEqual({ source: "typed", state: "Georgia", country: "US" });
+  });
+
+  it("needs the state with the option, and reads a ZIP code alone as today without it", () => {
+    expect(typedUsAddress("12 Main St 78701", { stateWithZip: true })).toBeNull();
+    expect(typedUsAddress("12 Main St 78701")).toEqual({ source: "typed", state: "Texas", country: "US" });
+  });
+
+  it("refuses a state that disagrees with its ZIP code, as today", () => {
+    expect(typedUsAddress("12 Main St, Austin, TX 98101", { stateWithZip: true })).toBeNull();
+    expect(typedUsAddress("12 Main St, Austin, TX 98101")).toBeNull();
+  });
+
+  it.each(["Paris, France 75001", "Berlin, Germany 10115", "Madrid, Spain 28013", "10 Rue de Rivoli, Paris 75001, France",
+    "Berlin Germany 10115"])("%j names another country and is never read", (typed) => {
+    expect(typedUsAddress(typed)).toBeNull();
+    expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull();
+  });
+
+  it("keeps Georgia a US state", () => {
+    expect(typedUsAddress("Atlanta, Georgia 30303")).toEqual({ source: "typed", state: "Georgia", country: "US" });
+    expect(typedUsAddress("12 Peachtree St, Atlanta, Georgia 30303")).toEqual({ source: "typed", city: "Atlanta", state: "Georgia", country: "US" });
+  });
+});
+
+// Coordinator's ruling, 2026-12-09: a US state beside its ZIP code, agreeing with it, settles a typed address as a US one,
+// and the words before the ZIP code are not tested for country names. A country after the ZIP code still refuses; with
+// no state beside the ZIP code the country check stands.
+describe("a US state beside the ZIP code settles a typed address", () => {
+  it.each([
+    ["Albuquerque, New Mexico 87102", "New Mexico"], ["Newark, New Jersey 07102", "New Jersey"], ["Mexico, MO 65265", "Missouri"],
+    ["Lebanon, PA 17042", "Pennsylvania"], ["Jamaica, NY 11435", "New York"], ["Peru, IN 46970", "Indiana"],
+    ["Cuba, NY 14727", "New York"], ["Poland, OH 44514", "Ohio"], ["Denmark, WI 54208", "Wisconsin"],
+    ["Jordan, MN 55352", "Minnesota"], ["Mexico MO 65265", "Missouri"], ["Lebanon PA 17042", "Pennsylvania"],
+  ])("%j reads as a US place in %s, with and without the option", (typed, state) => {
+    expect(typedUsAddress(typed)).toMatchObject({ source: "typed", state, country: "US" });
+    expect(typedUsAddress(typed, { stateWithZip: true })).toMatchObject({ source: "typed", state, country: "US" });
+  });
+
+  it("reads a city a country is named for in a full address", () => {
+    expect(typedUsAddress("90-01 Sutphin Blvd, Jamaica, NY 11435", { stateWithZip: true }))
+      .toEqual({ source: "typed", city: "Jamaica", state: "New York", country: "US" });
+    expect(typedUsAddress("100 Gold Ave SW, Albuquerque, New Mexico 87102"))
+      .toEqual({ source: "typed", city: "Albuquerque", state: "New Mexico", country: "US" });
+  });
+
+  it.each(["123 Main St, San Diego, CA 92101, Mexico", "123 Main St, San Diego, CA 92101 Mexico", "Paris, France 75001",
+    "Berlin, Germany 10115", "Madrid, Spain 28013", "Lima, Peru 15001", "Jamaica 11435"])("%j is never read", (typed) => {
+    expect(typedUsAddress(typed)).toBeNull();
+    expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull();
+  });
+
+  it("keeps a United States after the ZIP code", () => {
+    expect(typedUsAddress("Mexico, MO 65265, USA")).toMatchObject({ state: "Missouri", country: "US" });
+    expect(typedUsAddress("Albuquerque, New Mexico 87102, United States", { stateWithZip: true })).toMatchObject({ state: "New Mexico" });
+  });
+});
+
+// Fix round 1 (2026-12-09): a country's name of several words before the ZIP code, and the names people type that the
+// region list misses, refuse a typed address with no state beside its ZIP code.
+describe("a named country in any form", () => {
+  it.each(["San José, Costa Rica 10101", "Seoul, South Korea 04524", "Riyadh, Saudi Arabia 12345", "San Salvador, El Salvador 01101",
+    "Auckland New Zealand 10101", "Ankara, Turkey 06100", "Seoul, Korea 04524", "London, UK 10101", "London, UK 12345", "Berlin, Deutschland 10115",
+    "Rome, Italia 10101"])("%j is never read", (typed) => {
+    expect(typedUsAddress(typed)).toBeNull();
+    expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull();
+  });
+
+  it.each([["Albuquerque, New Mexico 87102", "New Mexico"], ["Newark, New Jersey 07102", "New Jersey"],
+    ["Lebanon, PA 17042", "Pennsylvania"]])("%j still reads", (typed, state) => {
+    expect(typedUsAddress(typed)).toMatchObject({ state, country: "US" });
+    expect(typedUsAddress(typed, { stateWithZip: true })).toMatchObject({ state, country: "US" });
+  });
+
+  // What the reader still takes, pinned so it is visible: a state beside a ZIP code that agrees settles an address. With
+  // suggestions showing, the form takes it only beside a suggestion known to be in the United States.
+  it.each([["Piazza Duomo 1, Trento, TN 38122", "Tennessee"], ["Paris, France, TX 75001", "Texas"]])(
+    "%j reads as a US place in the reader itself", (typed, state) => {
+      expect(typedUsAddress(typed, { stateWithZip: true })).toMatchObject({ state, country: "US" });
+    });
+});
+
+// Fix round 2 (2026-12-09): names of places whose postcodes are never five digits are not on the fixed list, so US towns
+// that share them read again.
+describe("US towns that share a name with a place abroad", () => {
+  it.each([["New Britain 06051", "Connecticut"], ["12 Main St, Holland 49423", "Michigan"], ["East Palestine 44413", "Ohio"]])(
+    "%j reads as a US place in %s", (typed, state) => {
+      expect(typedUsAddress(typed)).toMatchObject({ source: "typed", state, country: "US" });
+    });
+});

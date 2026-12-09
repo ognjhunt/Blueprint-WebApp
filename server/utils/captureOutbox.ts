@@ -143,6 +143,15 @@ export type OutboxKind =
   | "final_terms_site"
   /** Company: the site agreed to its final terms, asked for a change or is not going ahead (owner, 2026-12-08; `finalTerms.ts`). */
   | "final_terms_company"
+  /** Site: the company reported a problem on an agreed deployment; once per problem (spec 2026-12-09; `deploymentProblems.ts`). */
+  | "deployment_problem_site"
+  /** Company: the site reported a problem on an agreed deployment; once per problem (`deploymentProblems.ts`). */
+  | "deployment_problem_company"
+  /** Site: "How did the deployment go?" once the deployment stopped or its agreed end passed; once per deployment
+   * (spec 2026-12-09; `deploymentReviews.ts`). */
+  | "deployment_review_site"
+  /** Company: "How did the deployment go?"; once per deployment (`deploymentReviews.ts`). */
+  | "deployment_review_company"
   /** Site: a company proposed a site visit, or the visit was confirmed, changed or cancelled (owner, 2026-12-08; `siteVisit.ts`). */
   | "site_visit_site"
   /** Company: the site picked or suggested times, or the visit was confirmed, changed or cancelled (`siteVisit.ts`). */
@@ -631,9 +640,12 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         && await import("./siteVisit").then(({ siteVisitEmailIsCurrent }) => siteVisitEmailIsCurrent(entry, tx));
       const currentVideoAskNotice = !siteVideoAlreadySaved
         && await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
+      // "How did the deployment go?" and a problem's email (`deploymentReviews.ts`): not after the job is withdrawn; the ask
+      // not after that side answered or the questions closed.
+      const currentDeploymentEmail = await import("./deploymentReviews").then(({ deploymentEmailIsCurrent }) => deploymentEmailIsCurrent(entry, tx));
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
         || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
-        || !currentOfferNotice || !currentApplicationSeen || !currentVideoAskNotice) {
+        || !currentOfferNotice || !currentApplicationSeen || !currentVideoAskNotice || !currentDeploymentEmail) {
         // An introduction that may no longer go ahead is cancelled as a whole (G3): the other email, the record and its
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);

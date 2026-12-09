@@ -29,8 +29,9 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
   COMPANIES_PAGE_SIZE, COMPANY_SLUG, ROBOT_KINDS, acceptedOwnSiteUrl, profileTextForNameCheck, profileTextProblem, sanitizeOfferRobots, sanitizePastWork,
-  type CompanyCard, type CompanyListPage, type CompanyProfileView, type OnBlueprintCounts, type RobotKind,
+  type CompanyCard, type CompanyListPage, type CompanyProfileView, type CompanyRecord, type OnBlueprintCounts, type RobotKind,
 } from "../../client/src/lib/companyProfiles";
+import type { DeploymentHistory } from "../../client/src/lib/finalTerms";
 import { PILOT_OFFER_JOB_TYPES, pilotOfferStatementLists, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { companyMadeIntroductions } from "./billableEvents";
 import { cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
@@ -40,6 +41,7 @@ import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } fro
 import { anyOfferPublished, publishedOfferRecords, publishedReach, publishedRobotKinds } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { companyProfileLineKey } from "./freeTextScreening";
+import { companyStatementsOf } from "./companyStatements";
 
 type Data = Record<string, any>;
 const COMPANY_ID = /^[a-f0-9]{64}$/;
@@ -121,6 +123,23 @@ export async function onBlueprintCounts(companyId: string): Promise<OnBlueprintC
   return counts;
 }
 
+/**
+ * A listed company's record on Blueprint (spec 2026-12-09, "A company's record"), with the two blocks its page carried
+ * before, unchanged: "On Blueprint" (`onBlueprintCounts`, which gives the meetings and visits) and the deployments agreed
+ * (`companyDeploymentsOf`, which gives the rest from the same deployments its list shows, so a status never disagrees with
+ * the count). A record is present only where it was counted: when the deployments cannot be read, the page lists none, as
+ * before, and carries no record, so no count is ever a guess.
+ */
+export async function companyRecordOf(companyId: string, nowMs = Date.now()): Promise<{ onBlueprint: OnBlueprintCounts;
+  deployments?: DeploymentHistory; record?: CompanyRecord }> {
+  const onBlueprint = await onBlueprintCounts(companyId);
+  const read = await import("./finalTerms").then(({ companyDeploymentsOf }) => companyDeploymentsOf(companyId, nowMs))
+    .catch(error => { logger.warn({ error }, "A company's agreed deployments could not be read; its page lists none"); return null; });
+  if (!read) return { onBlueprint };
+  return { onBlueprint, deployments: read.history,
+    record: { meetings: onBlueprint.introductions, visits: onBlueprint.visits, ...read.counts } };
+}
+
 /** The address of a listed company's icon on Blueprint, when a clean copy for its website's host is stored. */
 async function publicMarkUrl(companyId: string, company: Data | undefined, slug: string): Promise<{ markUrl: string } | {}> {
   try {
@@ -156,7 +175,9 @@ async function cardOf(row: Listed): Promise<CompanyCard> {
   });
   return { slug: row.slug, name: shown.name, kinds: offer.kinds, robots: shownProfileFields(row.offer, row.company).robots.kinds,
     states: offer.states, ...await publicMarkUrl(row.companyId, row.company, row.slug),
-    ...(counts && counts.introductions > 0 ? { introductions: counts.introductions } : {}) };
+    ...(counts && counts.introductions > 0 ? { introductions: counts.introductions } : {}),
+    // Its own standing statements, under a statement in force (spec 2026-12-09; `companyStatements.ts`).
+    standsBehind: companyStatementsOf(row.company, Date.now()) };
 }
 
 export interface CompanyFilters { kind?: OfferJobType; robot?: RobotKind; state?: string }
@@ -202,10 +223,10 @@ async function listedProfile(row: Listed, markUrl: { markUrl?: string }): Promis
   const fields = shownProfileFields(row.offer, row.company);
   return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(row.company), ...markUrl, listed: true,
     kinds: offer.kinds, states: offer.states, robots: fields.robots, pastWork: fields.pastWork,
-    onBlueprint: await onBlueprintCounts(row.companyId),
-    // Deployments agreed under both statements, never anything of the site (owner, 2026-12-08; `finalTerms.ts`).
-    deployments: await import("./finalTerms").then(({ deploymentHistoryOf }) => deploymentHistoryOf(row.companyId))
-      .catch(error => { logger.warn({ error }, "A company's agreed deployments could not be read; its page lists none"); return undefined; }) };
+    standsBehind: companyStatementsOf(row.company, Date.now()),
+    // Deployments agreed under both statements, never anything of the site (owner, 2026-12-08; `finalTerms.ts`), and the
+    // record counted from them (spec 2026-12-09).
+    ...await companyRecordOf(row.companyId) };
 }
 
 /** `/api/public/companies/:slug`: the page of a listed company, or null for anything else. */
@@ -240,5 +261,7 @@ export async function siteOfferProfile(jobId: string, offerRef: string, markUrl:
   if (!shown) return null;
   const mark = markUrl ? { markUrl } : {};
   if (isListable(companyId, company, offer)) return listedProfile({ companyId, company: company!, offer: offer!, slug: String(offer!.publicSlug) }, mark);
-  return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(company), ...mark, listed: false };
+  // The company's own standing statements go with its header: they say they are shown to a site with its offer.
+  return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(company), ...mark, listed: false,
+    standsBehind: companyStatementsOf(company, Date.now()) };
 }

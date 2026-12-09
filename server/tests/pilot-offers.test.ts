@@ -249,7 +249,9 @@ describe("the offers a site sees", () => {
     const raw = JSON.stringify(pilot);
     for (const hidden of [sha(NORTH.email), NORTH.email, NORTH.name, "north.example/", "calendly", "bookingUrl"]) expect(raw).not.toContain(hidden);
     // The revision is a digest of the terms shown (finding E-6): nothing of the company beyond them.
-    expect(Object.keys(offer).sort()).toEqual(["company", "offer", "offerRef", "revision", "unknown"]);
+    // The company's own standing statements, for the card's one line (spec 2026-12-09): `{}` when it stated none.
+    expect(Object.keys(offer).sort()).toEqual(["company", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
+    expect(offer.standsBehind).toEqual({});
   });
 
   it("never shows a paused offer, one that does not fit, or one of a company that lost its approval or its Terms", async () => {
@@ -302,7 +304,7 @@ describe("a draft saved without its video", () => {
       expect(pilot).toMatchObject({ waitingForListing: true, introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
       expect(pilot).not.toHaveProperty("needsVideo");
       expect(pilot.offers.map((offer: Record<string, any>) => offer.company.name)).toEqual(["North Robotics"]);
-      expect(Object.keys(pilot.offers[0]).sort()).toEqual(["company", "offer", "offerRef", "revision", "unknown"]);
+      expect(Object.keys(pilot.offers[0]).sort()).toEqual(["company", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
       // The listing rule is unchanged: the job is in no company's list, its page is closed to them, and a press is refused.
       expect(JSON.stringify((await call("GET", "/api/site-worlds/tasks", undefined, signIn(NORTH))).body)).not.toContain(ID);
       expect((await call("GET", `/api/site-worlds/jobs/${ID}`, undefined, signIn(NORTH))).status).not.toBe(200);
@@ -680,7 +682,7 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
     const south = offers.find(offer => offer.company.name === "South Robotics")!;
     expect(north.introducesAtOnce).toBe(true);
     expect(south).not.toHaveProperty("introducesAtOnce");
-    expect(Object.keys(north).sort()).toEqual(["company", "introducesAtOnce", "offer", "offerRef", "revision", "unknown"]);
+    expect(Object.keys(north).sort()).toEqual(["company", "introducesAtOnce", "offer", "offerRef", "revision", "standsBehind", "unknown"]);
     expect(JSON.stringify(offers)).not.toMatch(/uid-|autoIntroduce|company-response/);
   });
 

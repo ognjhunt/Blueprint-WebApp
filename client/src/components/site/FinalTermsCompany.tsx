@@ -8,12 +8,14 @@ import { PILOT_PAY_KINDS, PILOT_PAY_UNITS, SITE_PROVIDES, SITE_PROVIDES_LABELS, 
 import { isEstimateAmount } from "@/lib/companyResponses";
 import { typedEstimate } from "@/lib/typedEstimate";
 import {
-  FINAL_TERMS_COMPANY_LEAD, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_INVALID,
+  FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_LEAD, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_INVALID,
   FINAL_TERMS_ROBOT_NAME_MAX, FINAL_TERMS_ROBOTS_MAX, FINAL_TERMS_ROBOTS_MIN, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_URL_MAX, SEND_FINAL_TERMS_AGAIN_LABEL,
-  SEND_FINAL_TERMS_LABEL, WITHDRAW_FINAL_TERMS_LABEL, acceptedContractUrl, latestFinalTerms, openFinalTerms, sanitizeFinalTerms, agreedFinalTerms,
+  SEND_FINAL_TERMS_LABEL, WITHDRAW_FINAL_TERMS_LABEL, acceptedContractUrl, finalTermsStatementShown, latestFinalTerms, openFinalTerms, sanitizeFinalTerms, agreedFinalTerms,
   type CompanyFinalTerms, type FinalTerms,
 } from "@/lib/finalTerms";
+import type { IfItStops } from "@/lib/ifItStops";
 import { DeploymentMarks, FinalTermsFacts, VersionStatus } from "@/components/site/FinalTerms";
+import { IfItStopsFields } from "@/components/site/IfItStopsFields";
 
 type PaysChoice = "nothing" | PilotPayKind | "by_robot";
 const PAYS_CHOICE_LABELS: Readonly<Record<PaysChoice, string>> = { nothing: "Nothing", once: "An amount, once", monthly: "An amount, monthly",
@@ -23,6 +25,8 @@ const PAYS_CHOICE_LABELS: Readonly<Record<PaysChoice, string>> = { nothing: "Not
 export interface FinalTermsDraft {
   startDate: string; lengthKind: "dates" | "weeks"; endDate: string; weeks: string; count: string; which: string; work: string; successRule: string;
   provides: SiteProvides[]; pays: PaysChoice; low: string; high: string; setUp: string; afterPilot: ChargeModel; contractUrl: string; note: string;
+  /** Only the parts chosen; optional. */
+  ifItStops?: IfItStops;
 }
 
 export function finalTermsFromDraft(draft: FinalTermsDraft, ownFleet: CompanyFinalTerms["ownFleet"]): FinalTerms | null {
@@ -41,8 +45,24 @@ export function finalTermsFromDraft(draft: FinalTermsDraft, ownFleet: CompanyFin
   const raw = { startDate: draft.startDate, ...(draft.lengthKind === "dates" ? { endDate: draft.endDate } : { weeks: Number(draft.weeks) }),
     robots: { count, which: draft.which.trim() }, work: draft.work.trim(), successRule: draft.successRule.trim(), siteProvides: draft.provides,
     sitePays, ...(draft.pays === "by_robot" ? { fleet: ownFleet } : {}), afterPilot: draft.afterPilot,
-    ...(draft.contractUrl.trim() ? { contractUrl: draft.contractUrl.trim() } : {}), ...(draft.note.trim() ? { note: draft.note.trim() } : {}) };
+    ...(draft.contractUrl.trim() ? { contractUrl: draft.contractUrl.trim() } : {}), ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
+    ...(draft.ifItStops ? { ifItStops: draft.ifItStops } : {}) };
   return sanitizeFinalTerms(raw);
+}
+
+/**
+ * One press on the company's job routes (`/api/site-worlds/jobs/:jobId/<path>`), signed in: null when recorded, else the
+ * route's own words (or `FINAL_TERMS_FAILED`). The terms and mark routes say `ok: true`; the problem and review routes
+ * answer with the new view, so only a refusal (`ok: false`) or an error status fails.
+ */
+export async function postCompanyJob(user: User, jobId: string, path: string, body: unknown): Promise<string | null> {
+  try {
+    const response = await fetch(`/api/site-worlds/jobs/${encodeURIComponent(jobId)}/${path}`, { method: "POST", credentials: "include",
+      headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })), body: JSON.stringify(body) });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || result.ok === false) return typeof result?.error === "string" ? result.error : FINAL_TERMS_FAILED;
+    return null;
+  } catch { return FINAL_TERMS_FAILED; }
 }
 
 /**
@@ -50,12 +70,20 @@ export function finalTermsFromDraft(draft: FinalTermsDraft, ownFleet: CompanyFin
  * the job's title and success rule), the terms on record with where they stand, "Withdraw", and once agreed the marks of a
  * running deployment. Amounts are typed numbers, the company's own, labelled so; money goes between the two sides.
  */
-export function FinalTermsCompanySection({ user, jobId, title, successRule, data, onChanged }: { user: User; jobId: string; title: string;
-  successRule: string; data: CompanyFinalTerms; onChanged: () => void }) {
+export function FinalTermsCompanySection({ user, jobId, title, successRule, data, onChanged, recordShown = false }: { user: User; jobId: string;
+  title: string; successRule: string; data: CompanyFinalTerms; onChanged: () => void;
+  /**
+   * The deployment record leads the page (`CompanyDeploymentRecord`): it holds the agreed terms and the marks, so this
+   * section shows only a version sent after them, no marks, and "Send changed terms" as a quiet button.
+   */
+  recordShown?: boolean }) {
   const latest = latestFinalTerms(data.versions);
   const open = openFinalTerms(data.versions);
   const agreed = agreedFinalTerms(data.versions);
   const pricedFleet = data.ownFleet.some(robot => robot.rates);
+  // The words shown are the words of the version sent: the one the page was given, or the current one.
+  const given = finalTermsStatementShown(data);
+  const statementVersion = FINAL_TERMS_COMPANY_STATEMENT_TEXTS[given] ? given : FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION;
   const [editing, setEditing] = useState(!latest);
   const [draft, setDraft] = useState<FinalTermsDraft>(() => {
     const base = latest?.terms;
@@ -66,26 +94,22 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       provides: base?.siteProvides ?? [], pays: pays ? pays.kind : "nothing",
       low: pays && "low" in pays ? String(pays.low) : "", high: pays && "high" in pays ? String(pays.high) : "",
       setUp: pays && pays.kind !== "nothing" && pays.setUp !== undefined ? String(pays.setUp) : "",
-      afterPilot: base?.afterPilot ?? "undecided", contractUrl: base?.contractUrl ?? "", note: base?.note ?? "" };
+      afterPilot: base?.afterPilot ?? "undecided", contractUrl: base?.contractUrl ?? "", note: base?.note ?? "",
+      // Terms sent keep their own "If it stops"; with none sent yet, the form starts from the company's own statement.
+      ...(base ? base.ifItStops ? { ifItStops: base.ifItStops } : {} : data.ifItStopsDefault ? { ifItStops: data.ifItStopsDefault } : {}) };
   });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const set = <K extends keyof FinalTermsDraft>(key: K, value: FinalTermsDraft[K]) => setDraft(current => ({ ...current, [key]: value }));
-  async function post(path: string, body: unknown): Promise<string | null> {
-    try {
-      const response = await fetch(`/api/site-worlds/jobs/${encodeURIComponent(jobId)}/${path}`, { method: "POST", credentials: "include",
-        headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })), body: JSON.stringify(body) });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.ok !== true) return typeof result?.error === "string" ? result.error : FINAL_TERMS_FAILED;
-      return null;
-    } catch { return FINAL_TERMS_FAILED; }
-  }
+  const post = (path: string, body: unknown) => postCompanyJob(user, jobId, path, body);
+  // The agreed terms are the record's "What you agreed": not shown twice.
+  const inRecord = recordShown && agreed !== null && latest?.n === agreed.n;
   async function send() {
     if (busy) return;
     const terms = finalTermsFromDraft(draft, data.ownFleet);
     if (!terms) { setMessage(FINAL_TERMS_INVALID); return; }
     setBusy(true); setMessage("");
-    const refused = await post("final-terms", { terms, statementVersion: data.statementVersion });
+    const refused = await post("final-terms", { terms, statementVersion });
     setBusy(false);
     if (refused) { setMessage(refused); return; }
     setEditing(false); onChanged();
@@ -101,10 +125,11 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
     <h2>{FINAL_TERMS_HEADING}</h2>
     {!latest && <p className="ms-field-hint">{FINAL_TERMS_COMPANY_LEAD}</p>}
     {latest && <>
-      <FinalTermsFacts terms={latest.terms} company="" reader="company" />
-      <VersionStatus version={latest} />
+      {!inRecord && <><FinalTermsFacts terms={latest.terms} company="" reader="company" />
+        <VersionStatus version={latest} /></>}
       {open && <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => void withdraw()}>{WITHDRAW_FINAL_TERMS_LABEL}</button>}
-      {!editing && <button type="button" className="ms-button" onClick={() => setEditing(true)}>{SEND_FINAL_TERMS_AGAIN_LABEL}</button>}
+      {!editing && <button type="button" className={recordShown ? "site-job-progress-mark" : "ms-button"} onClick={() => setEditing(true)}>
+        {SEND_FINAL_TERMS_AGAIN_LABEL}</button>}
     </>}
     {editing && <form className="final-terms-form" onSubmit={event => { event.preventDefault(); void send(); }}>
       <div className="final-terms-row">
@@ -142,6 +167,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       </fieldset>
       <label>After the first stage<select value={draft.afterPilot} onChange={event => set("afterPilot", event.target.value as ChargeModel)}>
         {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}</select></label>
+      <IfItStopsFields value={draft.ifItStops} onChange={next => set("ifItStops", next)} idPrefix="final-terms-if-it-stops" />
       <label>Link to your own contract or quote (optional, https)<input type="url" maxLength={FINAL_TERMS_URL_MAX} value={draft.contractUrl}
         aria-invalid={draft.contractUrl.trim() !== "" && !acceptedContractUrl(draft.contractUrl.trim()) ? true : undefined}
         onChange={event => set("contractUrl", event.target.value)} /></label>
@@ -149,11 +175,11 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       <div className="final-terms-send">
         <button type="submit" className="ms-button" disabled={busy} aria-describedby="final-terms-company-statement">
           {busy ? "Saving…" : latest ? SEND_FINAL_TERMS_AGAIN_LABEL : SEND_FINAL_TERMS_LABEL}</button>
-        <p className="ms-field-hint" id="final-terms-company-statement">{FINAL_TERMS_COMPANY_STATEMENT_TEXTS[data.statementVersion]}</p>
+        <p className="ms-field-hint" id="final-terms-company-statement">{FINAL_TERMS_COMPANY_STATEMENT_TEXTS[statementVersion]}</p>
       </div>
     </form>}
     {message && <p role="alert">{message}</p>}
-    {agreed && <DeploymentMarks marks={data.marks} company="the company" reader="company" onChanged={onChanged}
-      press={async (state, date) => post("deployment-mark", { state, date })} />}
+    {agreed && !recordShown && <DeploymentMarks marks={data.marks} company="the company" reader="company" onChanged={onChanged} showsEnding={data.showsEnding}
+      press={async (state, date, stopped) => post("deployment-mark", { state, date, ...stopped })} />}
   </section>;
 }

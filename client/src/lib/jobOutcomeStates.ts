@@ -10,9 +10,7 @@
  *
  * After a deployment is agreed (owner's goal, 2026-12-06: count the deployments that start on Blueprint and run), three
  * more steps, each one a side sees for itself on the site: the robot is on site, the robot is doing the job, the robot
- * stopped. None is final: a robot that stopped may start again, and the side is asked at its next date. A later ask at
- * 180 days, built and off until the Terms and Privacy Policy say so (`laterOutcomeQuestionOn`, `jobOutcomeGate.ts`),
- * goes only where the latest answer says a deployment is under way (`DEPLOYMENT_UNDER_WAY_STATES`).
+ * stopped. None is final: a robot that stopped may start again.
  */
 export const OUTCOME_STATES = ["no_contact_yet", "met", "site_visit", "pilot_agreed", "robot_on_site", "robot_working",
   "robot_stopped", "not_going_ahead"] as const;
@@ -34,14 +32,6 @@ export const OUTCOME_STATE_LABELS: Readonly<Record<OutcomeState, string>> = {
   going_ahead: "Going ahead",
   installed: "Installed",
 };
-
-/**
- * The answers that say a deployment is under way: agreed, a robot on site, a robot doing the job (and "Going ahead",
- * offered until 2026-11-25). Only an introduction whose latest answer is one of these is asked again at 180 days, so
- * nobody who said no, or never got that far, is asked again.
- */
-export const DEPLOYMENT_UNDER_WAY_STATES: ReadonlySet<OutcomeState> = new Set(["pilot_agreed", "robot_on_site", "robot_working",
-  "going_ahead"]);
 
 /** A side's own final answer ends its questions. "Installed" was final while it was offered. */
 export const FINAL_OUTCOME_STATES: ReadonlySet<OutcomeState> = new Set(["not_going_ahead", "installed"]);

@@ -84,8 +84,10 @@ describe("the sharing promises, in the Terms and the Privacy Policy, word for wo
 
   it("are the same constants on both pages", () => {
     for (const name of ["SHARING_SENTENCE", "CONTACT_DETAILS_SENTENCE", "COMPANY_USE_SENTENCE", "WITHDRAWAL_SENTENCE",
-      "OLDER_JOB_SENTENCE", "COMPANY_APPLICATION_SENTENCE", "NO_VIDEO_JOB_SENTENCE", "OTHER_JOBS_SENTENCE"] as const)
+      "OLDER_JOB_SENTENCE", "COMPANY_APPLICATION_SENTENCE", "NO_VIDEO_JOB_SENTENCE", "OTHER_JOBS_SENTENCE"] as const) {
+      expect((terms as Record<string, unknown>)[name], name).toBeTypeOf("string");
       expect((privacy as Record<string, unknown>)[name], name).toBe((terms as Record<string, unknown>)[name]);
+    }
   });
 });
 

@@ -249,8 +249,10 @@ describe("what the site receives", () => {
     expect(body.answer.companies.sent).toMatchObject({ count: 2 });
     expect(body.answer.companies.introductions).toEqual({ used: 0 });
     expect(entries.map(entry => Object.keys(entry).sort())).toEqual([
-      ["alias", "applicant", "atIso", "canIntroduce", "kind", "question", "reason", "state"],
-      ["alias", "applicant", "atIso", "canIntroduce", "kind", "reason", "state"]]);
+      ["alias", "applicant", "atIso", "canIntroduce", "kind", "question", "reason", "standsBehind", "state"],
+      ["alias", "applicant", "atIso", "canIntroduce", "kind", "reason", "standsBehind", "state"]]);
+    // The company's own standing statements beside its name: none stated here.
+    expect(entries.map(entry => entry.standsBehind)).toEqual([{}, {}]);
     expect(entries.map(entry => entry.applicant)).toEqual([{ name: SOUTH.company, website: new URL(SOUTH.website).origin },
       { name: NORTH.company, website: new URL(NORTH.website).origin }]);
     // Why: the company's own words, with its name, email and website taken out (2026-11-20).

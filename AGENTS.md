@@ -50,7 +50,11 @@ and on what evidence.
   a site elsewhere can still save its job. The address is picked from the
   suggestions; when no provider answers, a typed address ending in a ZIP code
   in a US state (any state typed beside it must match) is taken
-  (`typedUsAddress.ts`). Companies see the city and state, never the street.
+  (`typedUsAddress.ts`). With suggestions showing, a typed address with a US
+  state beside a ZIP code that agrees is also taken when at least one
+  suggestion is known to be in the US, and a typed address that names another
+  country is not (2026-12-09; the owner asked for it, the detail is the agent's call). Companies see the city and state, never
+  the street.
 - **Listed when posted.** A described job reaches approved companies as soon as
   it is posted and its words pass the screening (`describedJob.ts`,
   `teamJobAccess.ts`). Companies read whether the poster's email is verified
@@ -243,10 +247,13 @@ and on what evidence.
 - **Company pages.** A company that publishes under an offer statement after
   `.1` is listed for anyone at `/companies` (`companyProfiles.ts`), its claims
   labelled as its own. No contact detail of a company appears before an
-  introduction. Its page also lists "Deployments agreed on Blueprint": only
-  those both sides pressed under the final-terms statements, with the kind of
-  job, length, robots, month and latest mark, never anything of the site
-  (`finalTerms.ts`).
+  introduction. Its page shows its "Track record on Blueprint", counted from
+  what both sides pressed and present only where it was counted, with the
+  deployments agreed on Blueprint (kind of job, length, robots, month and
+  latest mark, never anything of the site), and what it states about
+  insurance, safety, repairs, remote operation and camera footage, as its own
+  statement, "Not stated" where it said nothing (`companyProfiles.ts`,
+  `standsBehind.ts`; 2026-12-09; the owner asked for it, the detail is the agent's call).
 
 ## Introductions
 
@@ -267,14 +274,19 @@ and on what evidence.
   days and ends at 14; the site is then told it can ask another company
   (`pilotRequestWaits.ts`).
 - After an introduction both sides are asked at 14, 45 and 90 days what
-  happened, and the answer is recorded on the job (`jobOutcomes.ts`).
+  happened, and the answer is recorded on the job (`jobOutcomes.ts`). A date's
+  question is skipped once final terms are agreed, or for a side that recorded
+  an answer or a mark since the previous date (`jobOutcomeGate.ts`).
 - After an introduction the company may send final terms (dates or weeks,
   robots, work, success rule, what the site provides, its own figure, what
   follows), with no gate on a visit; the site agrees, asks for a change or says
   it is not going ahead on its job page, and either side then marks robots on
   site, doing the job, stopped (`finalTerms.ts`). Blueprint records it and
   emails it; money goes directly between the two sides, never through
-  Blueprint, and no price is stated.
+  Blueprint, and no price is stated. Once terms are agreed, both job pages
+  show the deployment record: the marks, the problems either side reports,
+  and one question to each side on how it went when it stops or its agreed
+  length ends (`deploymentRecord.ts`; 2026-12-09; the owner asked for it, the detail is the agent's call).
 - Pages and emails say "meet" ("Ask to meet", "Agreed to meet"), never
   "introduction"; code and records keep "introduction".
 

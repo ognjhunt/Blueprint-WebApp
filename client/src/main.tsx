@@ -8,6 +8,7 @@ import "./components/bare/bare.css";
 import "./components/bare/bare-public.css";
 import "./components/site/marketplace-jobs.css";
 import "./components/site/company-profiles.css";
+import "./components/site/record-blocks.css";
 import "./components/site/text-alerts.css";
 import "./components/site/described-job.css";
 import "./components/site/public-job.css";

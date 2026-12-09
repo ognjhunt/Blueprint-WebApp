@@ -9,25 +9,35 @@
  *   the date, the introduction's "Deployment agreed" mark and the site's outcome answer, through `siteProgressMark`),
  *   "Ask for a change" (a note) or "Not going ahead" (the site's outcome answer, with a reason from the existing list).
  * - Once agreed, either side marks "Robots on site", "Doing the job" or "Stopped" with a date (`markDeployment`), recorded as
- *   that side's outcome answer in the existing states.
+ *   that side's outcome answer in the existing states, and either side may report a problem (`deploymentProblems.ts`); both
+ *   pass the same check (`agreedDeploymentIn`).
  * - An agreement is also kept as `deploymentAgreements/{job}_{company}` (server only): the kind of job, length, robots,
  *   the month, both statement versions and the proven poster's keys, so a company's public page and a site's count can be
  *   read with one query each, never anything of the site's words (`deploymentHistoryOf`, `siteAgreedCount`).
  *
  * No money moves through Blueprint: no payment record is written, no figure is emailed, no price is Blueprint's.
  */
-import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
-  FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
-  isFinalTermsCompanyStatementVersion, isFinalTermsSiteStatementVersion, isoDateMs, sanitizeFinalTerms, type CompanyFinalTerms,
-  type DeploymentHistory, type DeploymentHistoryItem, type DeploymentsAgreed, type DeploymentMarkState, type FinalTerms,
+  FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
+  finalTermsShowsEnding, isFinalTermsCompanyStatementVersion, isFinalTermsSiteStatementVersion, isoDateMs, sanitizeFinalTerms, type CompanyFinalTerms,
+  type DeploymentHistory, type DeploymentHistoryItem, type DeploymentMark, type DeploymentStatus, type DeploymentsAgreed, type DeploymentMarkState, type FinalTerms,
 } from "../../client/src/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASON_LABELS, isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
 import type { FleetRobot, OfferJobType } from "../../client/src/lib/pilotOffers";
-import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION } from "./jobOutcomeGate";
+import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION, stoppedFieldsOf } from "./jobOutcomeGate";
 import { aliasLetterOf, siteProgressMark } from "./jobIntroductions";
-import { agreementListable, deploymentMarksOf, storedVersionsOf, viewOfVersion, type StoredFinalTermsVersion } from "./finalTermsRecord";
+import {
+  agreementListable, agreementShowsEnding, currentRunOf, currentStopOf, deploymentMarksOf, problemsShownOf, reviewShownOf, storedVersionsOf, viewOfVersion,
+  type StoredFinalTermsVersion,
+} from "./finalTermsRecord";
+import {
+  MIN_ANSWERS_SHOWN, agreedEndMs, recordedLine, reviewRevealed, sanitizeDeploymentReviews, stoppedReading, type StoppedEarlyReason,
+  type StoppedEnding, type StoppedRecord,
+} from "../../client/src/lib/deploymentRecord";
+import type { CompanyRecord } from "../../client/src/lib/companyProfiles";
+import { earlierDue, OUTCOME_QUESTIONS_DUE_FIELD } from "./dueSweep";
 import { latestOutcome } from "./jobOutcomes";
 import { publishedOffersOf } from "./companyOffers";
 
@@ -68,7 +78,8 @@ export function finalTermsCompanyEmail(input: { answer: SiteTermsAnswer; jobUrl:
     ? ["The site agreed to your final terms", "The site agreed to your final terms. Blueprint recorded it."]
     : input.answer === "change"
       ? ["The site asked for a change to your final terms", "The site asked for a change to your final terms."
-        + (input.note ? `\n\nIts note:\n${input.note}` : "")]
+        // On the label's own line, white space collapsed, in quotes: never its own paragraph, so never a button.
+        + (input.note ? `\n\nIts note: "${input.note.replace(/\s+/g, " ").trim()}"` : "")]
       : ["The site is not going ahead", "The site said it is not going ahead with your final terms."
         + (input.reason ? ` Reason: ${NOT_GOING_AHEAD_REASON_LABELS[input.reason]}.` : "")];
   return { subject, body: `${line}\n\nOpen the job:\n${input.jobUrl}` };
@@ -241,6 +252,9 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
       const { progress, outcomes } = await siteProgressMark(intro, "pilot", true, now, { atIso, alwaysAnswer: true });
       update = { ...patch({ ...at, status: "agreed", agreedAtIso: atIso, siteStatementVersion: answer.statementVersion }),
         progress: { ...progress, updatedAtIso: atIso, markedBy: "site" }, outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes!) };
+      // The end questions of `.2` terms: the sweep reads the job again by the agreed end, also after day 90 (`deploymentReviews.ts`).
+      const endMs = finalTermsShowsEnding(at.companyStatementVersion, answer.statementVersion) ? agreedEndMs(at.terms) : null;
+      if (endMs !== null) tx.update(jobRef, { [OUTCOME_QUESTIONS_DUE_FIELD]: earlierDue(record[OUTCOME_QUESTIONS_DUE_FIELD], endMs, Date.parse(atIso)) });
       if (!isInternalTestJob(record)) tx.set(agreementRef, { schemaVersion: 1, requestId: input.requestId, companyId, kind,
         weeks: finalTermsWeeks(at.terms), robots: at.terms.robots.count, agreedAtIso: atIso, termsVersion: at.n,
         companyStatementVersion: at.companyStatementVersion, siteStatementVersion: answer.statementVersion,
@@ -281,26 +295,79 @@ export function markTime(date: string | undefined, now: Date): string | null {
   return ms >= today ? now.toISOString() : `${date}T12:00:00.000Z`;
 }
 
+export type AgreedDeploymentRefusal = "not_met" | "withdrawn" | "not_agreed";
+export type AgreedDeployment = { ok: true; job: Data; intro: Data; introRef: FirebaseFirestore.DocumentReference; jobWithdrawn: boolean }
+  | { ok: false; reason: AgreedDeploymentRefusal };
+
+/**
+ * Whether one side may press on a running deployment (a mark, a problem), read inside `tx`: the meeting stands (`not_met`
+ * otherwise), the site's press is refused after it withdrew its job while the company's is not, as the outcome answers are
+ * (`withdrawn`), and terms were agreed on the introduction under any statement version (`not_agreed`). `jobWithdrawn` says
+ * whether the job is withdrawn, whichever side pressed.
+ */
+export async function agreedDeploymentIn(tx: Tx, input: { requestId: string; companyId: string; side: "site" | "company" }): Promise<AgreedDeployment> {
+  const jobRef = requireDb().collection("inboundRequests").doc(input.requestId);
+  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(input.companyId);
+  const [job, intro] = [(await tx.get(jobRef)).data(), (await tx.get(introRef)).data()];
+  if (!job || !intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
+  const jobWithdrawn = await withdrawn(job);
+  if (input.side === "site" && jobWithdrawn) return { ok: false, reason: "withdrawn" };
+  if (!storedVersionsOf(intro).some(version => version.status === "agreed")) return { ok: false, reason: "not_agreed" };
+  return { ok: true, job, intro, introRef, jobWithdrawn };
+}
+
+/**
+ * One side's mark. With "Stopped", how it ended (`ending`, and after "early" a `stoppedReason`) is kept on the outcome
+ * record only where both sides agreed the terms under the `.2` statements (`agreementShowsEnding`); otherwise, and on any
+ * other mark, both are dropped and the mark is recorded as before.
+ */
 export async function markDeployment(input: { requestId: string; companyId: string; side: "site" | "company"; state: DeploymentMarkState;
-  date?: string }, now: () => Date = () => new Date()): Promise<MarkDeploymentResult> {
+  date?: string; ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }, now: () => Date = () => new Date()): Promise<MarkDeploymentResult> {
   const store = requireDb();
   if (!isDeploymentMarkState(input.state)) return { ok: false, reason: "invalid" };
   const atIso = markTime(input.date, now());
   if (!atIso) return { ok: false, reason: "invalid" };
-  const jobRef = store.collection("inboundRequests").doc(input.requestId);
-  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(input.companyId);
   const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
-  return store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
-    const [job, intro] = [(await tx.get(jobRef)).data(), (await tx.get(introRef)).data()];
-    if (!job || !intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
-    // As the outcome answers are: the site's own answer is refused after it withdrew its job, the company's is not.
-    if (input.side === "site" && await withdrawn(job)) return { ok: false, reason: "withdrawn" };
-    if (!storedVersionsOf(intro).some(version => version.status === "agreed")) return { ok: false, reason: "not_agreed" };
+  let asksOtherSide = false;
+  const result = await store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
+    const deployment = await agreedDeploymentIn(tx, input);
+    if (!deployment.ok) return deployment;
+    const { intro, introRef } = deployment;
     if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
-    const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, source: "page" }];
-    tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) });
+    const showsEnding = agreementShowsEnding(intro);
+    const ended = showsEnding ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
+    const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, ...ended, source: "page" }];
+    const update: Data = { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) };
+    // "Doing the job" after a stop closes the end questions (`currentStopOf`): a side asked and not answered is asked again
+    // at the next stop or at the agreed end, so the sweep reads the job again by then. A side that answered keeps its answer.
+    if (input.state === "robot_working" && currentStopOf(deploymentMarksOf(intro)).length
+      && !currentStopOf(deploymentMarksOf({ outcomes })).length) {
+      const asked = intro.reviewAskedAtIso && typeof intro.reviewAskedAtIso === "object" ? intro.reviewAskedAtIso as Data : {};
+      const answered = sanitizeDeploymentReviews(intro.deploymentReviews);
+      const kept = Object.fromEntries(Object.entries(asked).filter(([side]) => answered[side as "site" | "company"]));
+      if (Object.keys(kept).length !== Object.keys(asked).length) {
+        // The whole map is written (an update replaces it), or the field is removed when no ask is kept.
+        update.reviewAskedAtIso = Object.keys(kept).length ? kept : admin.firestore.FieldValue.delete();
+        const { agreedEndOf } = await import("./deploymentReviews");
+        const endMs = agreedEndOf(intro);
+        if (endMs !== null) tx.update(store.collection("inboundRequests").doc(input.requestId),
+          { [OUTCOME_QUESTIONS_DUE_FIELD]: earlierDue(deployment.job[OUTCOME_QUESTIONS_DUE_FIELD], endMs, now().getTime()) });
+      }
+    }
+    tx.update(introRef, update);
+    asksOtherSide = showsEnding && input.state === "robot_stopped";
     return { ok: true, atIso };
   });
+  // "Stopped" under `.2` terms opens the end questions: the other side is asked at once, once (`deploymentReviews.ts`).
+  if (result.ok && asksOtherSide) {
+    try {
+      const { askForReview } = await import("./deploymentReviews");
+      await askForReview({ requestId: input.requestId, companyId: input.companyId, side: input.side === "site" ? "company" : "site" }, now);
+    } catch (error) {
+      logger.warn({ error, requestId: input.requestId }, "Could not ask the other side how the deployment went; the sweep asks at the agreed end");
+    }
+  }
+  return result;
 }
 
 /* ------------------------------------------------------------------------------------- the company's page */
@@ -312,16 +379,26 @@ export function ownFleetOf(stored: Data | undefined): FleetRobot[] {
 }
 
 /** What the company's job page adds when this company met the site on the job; undefined before. */
-export async function companyFinalTermsFor(requestId: string, companyId: string): Promise<{ finalTerms?: CompanyFinalTerms; siteAgreed?: number }> {
+export async function companyFinalTermsFor(requestId: string, companyId: string, nowMs = Date.now()): Promise<{ finalTerms?: CompanyFinalTerms; siteAgreed?: number }> {
   const store = requireDb();
   const jobRef = store.collection("inboundRequests").doc(requestId);
-  const [intro, job, offers] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()),
-    jobRef.get().then(s => s.data()), store.collection("pilotOffers").doc(companyId).get().then(s => s.data())]);
+  const [{ ROBOT_TEAM_ACCESS_COLLECTION }, { companyStatementsOf }] = await Promise.all([import("./robotTeamEarlyAccess"), import("./companyStatements")]);
+  const [intro, job, offers, company] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()),
+    jobRef.get().then(s => s.data()), store.collection("pilotOffers").doc(companyId).get().then(s => s.data()),
+    store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(s => s.data())]);
   if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
   const versions = storedVersionsOf(intro).map(viewOfVersion);
   const siteAgreed = await siteAgreedCount(job).catch(() => 0);
+  const problems = problemsShownOf(intro);
+  const review = reviewShownOf(intro, "company", nowMs);
+  // The company's own "If a robot stops" statement, for its form to start from (spec 2026-12-09; `companyStatements.ts`).
+  const ifItStopsDefault = companyStatementsOf(company, nowMs).ifItStops;
   return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION,
-    marks: deploymentMarksOf(intro) }, ...(siteAgreed > 0 ? { siteAgreed } : {}) };
+    // `statementVersion` stays at `.1` for a page loaded before this release, which shows the `.1` words and echoes it.
+    statementVersionNow: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
+    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}), ...(review ? { review } : {}),
+    ...(ifItStopsDefault ? { ifItStopsDefault } : {}) },
+    ...(siteAgreed > 0 ? { siteAgreed } : {}) };
 }
 
 /* ----------------------------------------------------------------------------------- deployment history */
@@ -332,24 +409,117 @@ async function listableAgreements(query: FirebaseFirestore.Query): Promise<Array
 }
 
 /**
- * A company's deployments agreed on Blueprint for its public page: only those agreed under both listing statements. Per
- * deployment: the kind of job, length, robots, the month agreed and the latest mark with whose it is. Never the site.
+ * One deployment's status (spec 2026-12-09, "Marks") and, under a stopped one, each side's recorded line. `when`: the agreed
+ * end and the time of the read, so "Finished as agreed" is read only once that end has passed (`stoppedReading`).
  */
-export async function deploymentHistoryOf(companyId: string): Promise<DeploymentHistory> {
+export function deploymentStatusOf(agreement: Data, marks: readonly DeploymentMark[],
+  when?: { endMs: number | null; nowMs: number }): { status: DeploymentStatus; recorded: string[] } {
+  // The current mark is the latest of either side's, as the history's latest mark: a later "Doing the job" wins over a stop.
+  const current = marks[marks.length - 1];
+  if (!current) return { status: "agreed", recorded: [] };
+  if (current.state === "robot_on_site") return { status: "robots_on_site", recorded: [] };
+  if (current.state === "robot_working") return { status: "doing_the_job", recorded: [] };
+  // How it ended and each side's reason only where both sides pressed under the `.2` statements.
+  if (!finalTermsShowsEnding(agreement.companyStatementVersion, agreement.siteStatementVersion)) return { status: "stopped", recorded: [] };
+  // Each side's latest "Stopped" mark of the current stop only: a reason recorded at a stop before a resume is not read.
+  const stop = currentStopOf(marks);
+  const latestStop = (side: "site" | "company"): StoppedRecord | null => {
+    const mark = stop.filter(item => item.by === side).pop();
+    return mark ? { ...(mark.ending ? { ending: mark.ending } : {}), ...(mark.stoppedReason ? { stoppedReason: mark.stoppedReason } : {}) } : null;
+  };
+  const site = latestStop("site"), company = latestStop("company");
+  const reading = stoppedReading(site, company, when);
+  return { status: reading, recorded: [recordedLine("site", site, reading), recordedLine("company", company, reading)]
+    .filter((line): line is string => line !== null) };
+}
+
+/** The agreed end of the latest version agreed on the introduction, or null (`agreedEndMs`). */
+function agreedEndOfIntro(intro: Data): number | null {
+  const agreed = [...storedVersionsOf(intro)].reverse().find(version => version.status === "agreed");
+  return agreed ? agreedEndMs(agreed.terms) : null;
+}
+
+const DAY_MS = 86_400_000;
+/**
+ * "Working past 90 days": at least this long since the later of the agreement and the first "Doing the job" mark of the
+ * current run (`currentRunOf`), while "Doing the job" is the current mark.
+ */
+const WORKING_PAST_MS = 90 * DAY_MS;
+/** The typical days to working is shown only once this many deployments have it. */
+const TYPICAL_DAYS_MIN = 3;
+
+/** What a company's record counts from its deployments (`companyRecordOf` in `companyProfiles.ts` adds the meetings and visits). */
+export type DeploymentCounts = Omit<CompanyRecord, "meetings" | "visits">;
+
+/**
+ * A company's deployments agreed on Blueprint, for its public page: only those agreed under both listing statements, never
+ * a test one or one whose meeting was cancelled. Per deployment: the kind of job, length, robots, the month agreed, the
+ * latest mark with whose it is, its status and, under a stopped one, what each side recorded. Never the site. With them,
+ * the counts of the company's record over the same deployments; `again` leaves here only inside a count of at least
+ * `MIN_ANSWERS_SHOWN` answers.
+ */
+export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()): Promise<{ history: DeploymentHistory; counts: DeploymentCounts }> {
   const store = requireDb();
   const rows = await listableAgreements(store.collection(DEPLOYMENT_AGREEMENTS_COLLECTION).where("companyId", "==", companyId));
   const live = (await Promise.all(rows.map(async row => {
     const intro = (await store.collection("inboundRequests").doc(String(row.data.requestId)).collection(INTRODUCTIONS_COLLECTION).doc(companyId).get()).data();
-    return !intro || typeof intro.cancelledAtIso === "string" ? null : { row, intro };
-  }))).filter((entry): entry is { row: { id: string; data: Data }; intro: Data } => entry !== null)
-    .sort((a, b) => String(b.row.data.agreedAtIso).localeCompare(String(a.row.data.agreedAtIso)));
-  const items: DeploymentHistoryItem[] = live.slice(0, HISTORY_ITEMS_SHOWN).map(({ row, intro }) => {
-    const marks = deploymentMarksOf(intro);
-    const latest = marks[marks.length - 1];
+    return !intro || typeof intro.cancelledAtIso === "string" ? null : { row, intro, marks: deploymentMarksOf(intro) };
+  }))).filter((entry): entry is { row: { id: string; data: Data }; intro: Data; marks: DeploymentMark[] } => entry !== null)
+    .sort((a, b) => String(b.row.data.agreedAtIso).localeCompare(String(a.row.data.agreedAtIso)))
+    .map(entry => ({ ...entry, ...deploymentStatusOf(entry.row.data, entry.marks, { endMs: agreedEndOfIntro(entry.intro), nowMs }) }));
+  const items: DeploymentHistoryItem[] = live.slice(0, HISTORY_ITEMS_SHOWN).map(({ row, marks, status, recorded }) => {
+    // The latest mark as before: how a deployment ended is in its status and recorded lines, not here.
+    const last = marks[marks.length - 1];
+    const latest = last ? { by: last.by, state: last.state, atIso: last.atIso } : undefined;
     return { kind: (typeof row.data.kind === "string" ? row.data.kind : null) as OfferJobType | null, weeks: Number(row.data.weeks) || 1,
-      robots: Number(row.data.robots) || 1, agreedMonth: String(row.data.agreedAtIso).slice(0, 7), ...(latest ? { latestMark: latest } : {}) };
+      robots: Number(row.data.robots) || 1, agreedMonth: String(row.data.agreedAtIso).slice(0, 7), ...(latest ? { latestMark: latest } : {}),
+      status, recorded };
   });
-  return { count: live.length, items };
+
+  let reachedWorking = 0, workingPast90 = 0;
+  const daysToWorking: number[] = [];
+  // One answer per site (the agreement's first poster key, else the job): its earliest revealed answer.
+  const bySite = new Map<string, { successRule: string; again: string; atMs: number }>();
+  for (const { row, intro, marks, status } of live) {
+    const firstWorking = marks.find(mark => mark.state === "robot_working");
+    if (firstWorking) {
+      reachedWorking += 1;
+      const workingMs = Date.parse(firstWorking.atIso), agreedMs = Date.parse(String(row.data.agreedAtIso));
+      // Only days on Blueprint: from the later of the agreement and the first "Doing the job" of the current run.
+      const runWorking = currentRunOf(marks).find(mark => mark.state === "robot_working");
+      const sinceMs = Math.max(runWorking ? Date.parse(runWorking.atIso) : NaN, Number.isFinite(agreedMs) ? agreedMs : -Infinity);
+      if (status === "doing_the_job" && Number.isFinite(sinceMs) && sinceMs <= nowMs - WORKING_PAST_MS) workingPast90 += 1;
+      // A mark dated before the agreement is left out, not read as 0 days.
+      if (Number.isFinite(workingMs) && Number.isFinite(agreedMs) && workingMs >= agreedMs) daysToWorking.push(Math.floor((workingMs - agreedMs) / DAY_MS));
+    }
+    // The end questions are asked only under `.2`; a site's answers are counted once revealed to both sides.
+    if (!finalTermsShowsEnding(row.data.companyStatementVersion, row.data.siteStatementVersion)) continue;
+    const reviews = sanitizeDeploymentReviews(intro.deploymentReviews);
+    if (!reviews.site || !reviewRevealed(reviews, nowMs)) continue;
+    const posterKey = Array.isArray(row.data.posterKeys) && typeof row.data.posterKeys[0] === "string" && row.data.posterKeys[0]
+      ? `poster:${row.data.posterKeys[0]}` : `job:${String(row.data.requestId)}`;
+    const atMs = Date.parse(reviews.site.atIso), held = bySite.get(posterKey);
+    if (!held || atMs < held.atMs) bySite.set(posterKey, { successRule: reviews.site.successRule, again: reviews.site.again, atMs });
+  }
+  // "Success rule met" over every site; "Sites would work with them again" only over whole groups of `MIN_ANSWERS_SHOWN` sites,
+  // oldest answers first, so one site's answer never moves the count by itself.
+  const sites = [...bySite.values()].sort((a, b) => a.atMs - b.atMs);
+  const grouped = sites.slice(0, sites.length - (sites.length % MIN_ANSWERS_SHOWN));
+  const answers = { successRule: { n: sites.filter(site => site.successRule === "yes").length, m: sites.length },
+    again: { n: grouped.filter(site => site.again === "yes").length, m: grouped.length } };
+  daysToWorking.sort((a, b) => a - b);
+  const counts: DeploymentCounts = { deployments: live.length, reachedWorking, workingPast90,
+    finishedAsAgreed: live.filter(entry => entry.status === "finished_as_agreed").length,
+    stoppedEarly: live.filter(entry => entry.status === "stopped_early").length,
+    ...(daysToWorking.length >= TYPICAL_DAYS_MIN ? { typicalDaysToWorking: daysToWorking[Math.floor((daysToWorking.length - 1) / 2)] } : {}),
+    ...(answers.successRule.m >= MIN_ANSWERS_SHOWN ? { successRuleMet: answers.successRule } : {}),
+    ...(answers.again.m >= MIN_ANSWERS_SHOWN ? { wouldWorkAgain: answers.again } : {}) };
+  return { history: { count: live.length, items }, counts };
+}
+
+/** A company's deployments agreed on Blueprint for its public page (`companyDeploymentsOf`). */
+export async function deploymentHistoryOf(companyId: string): Promise<DeploymentHistory> {
+  return (await companyDeploymentsOf(companyId)).history;
 }
 
 /** How many deployments agreed on Blueprint a company has (for a site's card). */
