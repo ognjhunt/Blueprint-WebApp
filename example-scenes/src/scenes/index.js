@@ -16,12 +16,14 @@
  */
 import { createPackOrders, HARDWARE as packHardware } from './pack-orders.js';
 import { createRigsDemo } from './rigs-demo.js';
+import { createGreenhouseTomatoes, HARDWARE as greenhouseHardware } from './greenhouse-tomatoes.js';
 
 export const SCENES = [
   {
     id: 'pack-orders', aliases: ['arms'], title: 'Pack orders into cartons', place: 'Warehouse packing station',
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
+  { id: 'greenhouse-tomatoes', title: 'Pick ripe tomato trusses', place: 'Tomato glasshouse', robot: 'Arm on a pipe-rail trolley', factory: createGreenhouseTomatoes, clip: 'clips/greenhouse-tomatoes.mp4', still: 3.0, hardware: greenhouseHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
