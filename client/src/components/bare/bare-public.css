@@ -157,9 +157,10 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-example-panels { display: grid; margin-top: 16px; }
 .bare-example-panel { grid-area: 1 / 1; min-width: 0; }
 .bare-example-panel[hidden] { display: block; visibility: hidden; }
-.bare-example-panel .bare-example-name { margin: 0; font-size: clamp(19px, 2vw, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
-.bare-example-panel .bare-example-by { margin: 5px 0 0; font-size: 14px; color: var(--ms-muted); }
-.bare-example-answers { list-style: none; margin: 12px 0 0; padding: 0; }
+.bare-example-panel .bare-example-name { margin: 0 0 12px; font-size: clamp(19px, 2vw, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+.bare-example-panel .bare-example-by { margin: 0; font-size: 14px; color: var(--ms-muted); }
+/* The title keeps a 12 px gap above the answers or the empty line (2026-12-09: the count line used to sit there). */
+.bare-example-panel .bare-example-answers { list-style: none; margin: 0; padding: 0; }
 .bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 7px; border-top: 1px solid #e0e1d8; font-size: 14px; }
 /* The tag as the site's job page draws it beside an applicant (`job-page.css`, `.site-company-response-title`). */
 .bare-example-status { padding: 2px 9px; border-radius: 999px; background: #eceee7; color: #4e594e; font-size: 12.5px; font-weight: 650; line-height: 1.45; }
