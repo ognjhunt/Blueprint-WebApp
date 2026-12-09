@@ -8,12 +8,14 @@ import { PILOT_PAY_KINDS, PILOT_PAY_UNITS, SITE_PROVIDES, SITE_PROVIDES_LABELS, 
 import { isEstimateAmount } from "@/lib/companyResponses";
 import { typedEstimate } from "@/lib/typedEstimate";
 import {
-  FINAL_TERMS_COMPANY_LEAD, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_INVALID,
+  FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_LEAD, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_INVALID,
   FINAL_TERMS_ROBOT_NAME_MAX, FINAL_TERMS_ROBOTS_MAX, FINAL_TERMS_ROBOTS_MIN, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_URL_MAX, SEND_FINAL_TERMS_AGAIN_LABEL,
   SEND_FINAL_TERMS_LABEL, WITHDRAW_FINAL_TERMS_LABEL, acceptedContractUrl, latestFinalTerms, openFinalTerms, sanitizeFinalTerms, agreedFinalTerms,
   type CompanyFinalTerms, type FinalTerms,
 } from "@/lib/finalTerms";
+import type { IfItStops } from "@/lib/ifItStops";
 import { DeploymentMarks, FinalTermsFacts, VersionStatus } from "@/components/site/FinalTerms";
+import { IfItStopsFields } from "@/components/site/IfItStopsFields";
 
 type PaysChoice = "nothing" | PilotPayKind | "by_robot";
 const PAYS_CHOICE_LABELS: Readonly<Record<PaysChoice, string>> = { nothing: "Nothing", once: "An amount, once", monthly: "An amount, monthly",
@@ -23,6 +25,8 @@ const PAYS_CHOICE_LABELS: Readonly<Record<PaysChoice, string>> = { nothing: "Not
 export interface FinalTermsDraft {
   startDate: string; lengthKind: "dates" | "weeks"; endDate: string; weeks: string; count: string; which: string; work: string; successRule: string;
   provides: SiteProvides[]; pays: PaysChoice; low: string; high: string; setUp: string; afterPilot: ChargeModel; contractUrl: string; note: string;
+  /** Only the parts chosen; optional. */
+  ifItStops?: IfItStops;
 }
 
 export function finalTermsFromDraft(draft: FinalTermsDraft, ownFleet: CompanyFinalTerms["ownFleet"]): FinalTerms | null {
@@ -41,7 +45,8 @@ export function finalTermsFromDraft(draft: FinalTermsDraft, ownFleet: CompanyFin
   const raw = { startDate: draft.startDate, ...(draft.lengthKind === "dates" ? { endDate: draft.endDate } : { weeks: Number(draft.weeks) }),
     robots: { count, which: draft.which.trim() }, work: draft.work.trim(), successRule: draft.successRule.trim(), siteProvides: draft.provides,
     sitePays, ...(draft.pays === "by_robot" ? { fleet: ownFleet } : {}), afterPilot: draft.afterPilot,
-    ...(draft.contractUrl.trim() ? { contractUrl: draft.contractUrl.trim() } : {}), ...(draft.note.trim() ? { note: draft.note.trim() } : {}) };
+    ...(draft.contractUrl.trim() ? { contractUrl: draft.contractUrl.trim() } : {}), ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
+    ...(draft.ifItStops ? { ifItStops: draft.ifItStops } : {}) };
   return sanitizeFinalTerms(raw);
 }
 
@@ -56,6 +61,8 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
   const open = openFinalTerms(data.versions);
   const agreed = agreedFinalTerms(data.versions);
   const pricedFleet = data.ownFleet.some(robot => robot.rates);
+  // The words shown are the words of the version sent: the one the page was given, or the current one.
+  const statementVersion = FINAL_TERMS_COMPANY_STATEMENT_TEXTS[data.statementVersion] ? data.statementVersion : FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION;
   const [editing, setEditing] = useState(!latest);
   const [draft, setDraft] = useState<FinalTermsDraft>(() => {
     const base = latest?.terms;
@@ -66,7 +73,8 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       provides: base?.siteProvides ?? [], pays: pays ? pays.kind : "nothing",
       low: pays && "low" in pays ? String(pays.low) : "", high: pays && "high" in pays ? String(pays.high) : "",
       setUp: pays && pays.kind !== "nothing" && pays.setUp !== undefined ? String(pays.setUp) : "",
-      afterPilot: base?.afterPilot ?? "undecided", contractUrl: base?.contractUrl ?? "", note: base?.note ?? "" };
+      afterPilot: base?.afterPilot ?? "undecided", contractUrl: base?.contractUrl ?? "", note: base?.note ?? "",
+      ...(base?.ifItStops ? { ifItStops: base.ifItStops } : {}) };
   });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -85,7 +93,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
     const terms = finalTermsFromDraft(draft, data.ownFleet);
     if (!terms) { setMessage(FINAL_TERMS_INVALID); return; }
     setBusy(true); setMessage("");
-    const refused = await post("final-terms", { terms, statementVersion: data.statementVersion });
+    const refused = await post("final-terms", { terms, statementVersion });
     setBusy(false);
     if (refused) { setMessage(refused); return; }
     setEditing(false); onChanged();
@@ -142,6 +150,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       </fieldset>
       <label>After the first stage<select value={draft.afterPilot} onChange={event => set("afterPilot", event.target.value as ChargeModel)}>
         {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}</select></label>
+      <IfItStopsFields value={draft.ifItStops} onChange={next => set("ifItStops", next)} idPrefix="final-terms-if-it-stops" />
       <label>Link to your own contract or quote (optional, https)<input type="url" maxLength={FINAL_TERMS_URL_MAX} value={draft.contractUrl}
         aria-invalid={draft.contractUrl.trim() !== "" && !acceptedContractUrl(draft.contractUrl.trim()) ? true : undefined}
         onChange={event => set("contractUrl", event.target.value)} /></label>
@@ -149,7 +158,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       <div className="final-terms-send">
         <button type="submit" className="ms-button" disabled={busy} aria-describedby="final-terms-company-statement">
           {busy ? "Saving…" : latest ? SEND_FINAL_TERMS_AGAIN_LABEL : SEND_FINAL_TERMS_LABEL}</button>
-        <p className="ms-field-hint" id="final-terms-company-statement">{FINAL_TERMS_COMPANY_STATEMENT_TEXTS[data.statementVersion]}</p>
+        <p className="ms-field-hint" id="final-terms-company-statement">{FINAL_TERMS_COMPANY_STATEMENT_TEXTS[statementVersion]}</p>
       </div>
     </form>}
     {message && <p role="alert">{message}</p>}

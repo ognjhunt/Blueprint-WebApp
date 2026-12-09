@@ -19,7 +19,7 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
-  FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
+  FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
   isFinalTermsCompanyStatementVersion, isFinalTermsSiteStatementVersion, isoDateMs, sanitizeFinalTerms, type CompanyFinalTerms,
   type DeploymentHistory, type DeploymentHistoryItem, type DeploymentsAgreed, type DeploymentMarkState, type FinalTerms,
 } from "../../client/src/lib/finalTerms";
@@ -320,7 +320,7 @@ export async function companyFinalTermsFor(requestId: string, companyId: string)
   if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
   const versions = storedVersionsOf(intro).map(viewOfVersion);
   const siteAgreed = await siteAgreedCount(job).catch(() => 0);
-  return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION,
+  return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
     marks: deploymentMarksOf(intro) }, ...(siteAgreed > 0 ? { siteAgreed } : {}) };
 }
 

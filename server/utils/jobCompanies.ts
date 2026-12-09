@@ -36,7 +36,7 @@
  */
 import { siteFinalTermsOf, deploymentMarksOf } from "./finalTermsRecord";
 import { jobVisitZone, siteVisitForSite, visitRulesOf } from "./siteVisit";
-import { FINAL_TERMS_SITE_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
+import { FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
@@ -577,7 +577,7 @@ function progressOf(intro: Data): { visitAtIso?: string; pilotAtIso?: string } |
 
 /** The final terms the site's entry carries: only on an introduction that stands, with the statement the press records. */
 const finalTermsShown = (intro: Data, statementVersion: string | undefined) =>
-  siteFinalTermsOf(intro, statementVersion ?? FINAL_TERMS_SITE_STATEMENT_VERSION);
+  siteFinalTermsOf(intro, statementVersion ?? FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION);
 
 export function projectSiteCompanyActivity(input: {
   /** The site statement version for a press on final terms (default: the current one). */

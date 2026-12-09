@@ -8,6 +8,9 @@ import {
   FINAL_TERMS_COMPANY_LISTING_VERSIONS, FINAL_TERMS_COMPANY_STATEMENT, FINAL_TERMS_COMPANY_STATEMENT_VERSION,
   FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE, FINAL_TERMS_SITE_LISTING_VERSIONS, FINAL_TERMS_SITE_STATEMENT_VERSION,
   FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, acceptedContractUrl, finalTermsFacts, finalTermsFigureLabel, finalTermsListable,
+  FINAL_TERMS_COMPANY_STATEMENT_2, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
+  FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_SITE_STATEMENT_2_VERSION, FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsShowsEnding,
+  finalTermsSiteShowsRecord, finalTermsSiteStatement2, finalTermsSiteStatementFor,
   finalTermsSiteStatement, finalTermsWeeks, latestFinalTerms, openFinalTerms, sanitizeDeploymentHistory, sanitizeFinalTerms,
   type FinalTerms, type FinalTermsVersionView,
 } from "@/lib/finalTerms";
@@ -21,21 +24,54 @@ describe("the two final-terms statements, pinned", () => {
     expect({ version: FINAL_TERMS_COMPANY_STATEMENT_VERSION, text: FINAL_TERMS_COMPANY_STATEMENT }).toEqual({
       version: "final-terms-company-2026-12-08.1",
       text: "By pressing Send final terms, you offer these terms to the site as your own. Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this deployment by kind of job, length, robots and how it went, never with the site's name, place or contact details." });
-    expect([...FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-company-2026-12-08.1"]);
   });
 
   it("keeps the site's words under its version, with the company's name", () => {
     expect(FINAL_TERMS_SITE_STATEMENT_VERSION).toBe("final-terms-site-2026-12-08.1");
     expect(finalTermsSiteStatement("North Robotics")).toBe("By pressing Agree to these terms, you record that you agree these terms with North Robotics. They are North Robotics's own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and North Robotics. If you also sign a contract with North Robotics, that contract governs. North Robotics's Blueprint page may list this deployment by kind of job, length, robots and how it went, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint, never with whom.");
-    expect([...FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-site-2026-12-08.1"]);
+  });
+
+  it("keeps the company's .2 words under their version, the one the form shows now", () => {
+    expect({ version: FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, text: FINAL_TERMS_COMPANY_STATEMENT_2 }).toEqual({
+      version: "final-terms-company-2026-12-09.2",
+      text: "By pressing Send final terms, you offer these terms to the site as your own. Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed length ends, we ask each of you how it went." });
+    expect(FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION).toBe("final-terms-company-2026-12-09.2");
+    expect({ ...FINAL_TERMS_COMPANY_STATEMENT_TEXTS }).toEqual({ "final-terms-company-2026-12-08.1": FINAL_TERMS_COMPANY_STATEMENT,
+      "final-terms-company-2026-12-09.2": FINAL_TERMS_COMPANY_STATEMENT_2 });
+    expect([...FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-company-2026-12-08.1", "final-terms-company-2026-12-09.2"]);
+  });
+
+  it("keeps the site's .2 words under their version, the one the card shows now", () => {
+    expect(FINAL_TERMS_SITE_STATEMENT_2_VERSION).toBe("final-terms-site-2026-12-09.2");
+    expect(finalTermsSiteStatement2("North Robotics")).toBe("By pressing Agree to these terms, you record that you agree these terms with North Robotics. They are North Robotics's own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and North Robotics. If you also sign a contract with North Robotics, that contract governs. North Robotics's Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint and how they went, never with whom. When it stops or its agreed length ends, we ask each of you how it went.");
+    expect(FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION).toBe("final-terms-site-2026-12-09.2");
+    expect([...FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-site-2026-12-08.1", "final-terms-site-2026-12-09.2"]);
+    expect(finalTermsSiteStatementFor("final-terms-site-2026-12-08.1", "North")).toBe(finalTermsSiteStatement("North"));
+    expect(finalTermsSiteStatementFor("final-terms-site-2026-12-09.2", "North")).toBe(finalTermsSiteStatement2("North"));
+    expect(finalTermsSiteStatementFor("made-up", "North")).toBeNull();
   });
 
   it("lists a deployment only when both sides pressed under wording that says so", () => {
-    expect(FINAL_TERMS_COMPANY_LISTING_VERSIONS).toEqual([FINAL_TERMS_COMPANY_STATEMENT_VERSION]);
-    expect(FINAL_TERMS_SITE_LISTING_VERSIONS).toEqual([FINAL_TERMS_SITE_STATEMENT_VERSION]);
+    expect(FINAL_TERMS_COMPANY_LISTING_VERSIONS).toEqual([FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION]);
+    expect(FINAL_TERMS_SITE_LISTING_VERSIONS).toEqual([FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION]);
+    for (const company of [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION])
+      for (const site of [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION])
+        expect(finalTermsListable(company, site), `${company} ${site}`).toBe(true);
     expect(finalTermsListable(FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSION)).toBe(true);
     expect(finalTermsListable(FINAL_TERMS_COMPANY_STATEMENT_VERSION, "other")).toBe(false);
     expect(finalTermsListable(undefined, FINAL_TERMS_SITE_STATEMENT_VERSION)).toBe(false);
+  });
+
+  it("shows the ending only when both sides pressed under .2, and the site's record only under the site's .2", () => {
+    const [c1, c2, s1, s2] = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSION,
+      FINAL_TERMS_SITE_STATEMENT_2_VERSION];
+    expect(finalTermsShowsEnding(c2, s2)).toBe(true);
+    expect([finalTermsShowsEnding(c1, s1), finalTermsShowsEnding(c1, s2), finalTermsShowsEnding(c2, s1)]).toEqual([false, false, false]);
+    expect([finalTermsShowsEnding(undefined, s2), finalTermsShowsEnding(c2, undefined), finalTermsShowsEnding(undefined, undefined)])
+      .toEqual([false, false, false]);
+    expect(finalTermsSiteShowsRecord(s2)).toBe(true);
+    expect(finalTermsSiteShowsRecord(s1)).toBe(false);
+    expect(finalTermsSiteShowsRecord(undefined)).toBe(false);
   });
 });
 
@@ -77,6 +113,15 @@ describe("final terms validation", () => {
       .toMatchObject({ contractUrl: "https://example.com/quote.pdf", note: "Call us" });
   });
 
+  it("keeps the known parts of If it stops, drops unknown codes and drops an empty one, never refusing the terms", () => {
+    expect(sanitizeFinalTerms({ ...GOOD, ifItStops: { answer: "same_working_day" } })).toEqual({ ...GOOD, ifItStops: { answer: "same_working_day" } });
+    expect(sanitizeFinalTerms({ ...GOOD, ifItStops: { answer: "same_working_day", pay: "gold" } })?.ifItStops).toEqual({ answer: "same_working_day" });
+    expect(sanitizeFinalTerms({ ...GOOD, ifItStops: { answer: "never" } })).toEqual(GOOD);
+    expect(sanitizeFinalTerms({ ...GOOD, ifItStops: {} })).toEqual(GOOD);
+    expect(sanitizeFinalTerms({ ...GOOD, ifItStops: "fast" })).toEqual(GOOD);
+    expect(sanitizeFinalTerms(GOOD)).not.toHaveProperty("ifItStops");
+  });
+
   it("accepts rates per robot only with a fleet that has rates", () => {
     const fleet = [{ name: "Arm One", kind: "arm", rates: { day: 120 } }];
     expect(sanitizeFinalTerms({ ...GOOD, sitePays: { kind: "by_robot" }, fleet })).toMatchObject({ sitePays: { kind: "by_robot" } });
@@ -93,6 +138,14 @@ describe("what a card says of the terms", () => {
       .toEqual({ key: "pays", label: "Cost to you", value: "Free" });
     expect(finalTermsFacts(GOOD, "North", "company").find(fact => fact.key === "pays")?.note)
       .toBe("Your own figure. Paid directly to you, not through Blueprint.");
+  });
+
+  it("shows If it stops as one row for both readers, and no row without it", () => {
+    const terms = { ...GOOD, ifItStops: { answer: "same_working_day" as const } };
+    for (const reader of ["site", "company"] as const) {
+      expect(finalTermsFacts(terms, "North", reader)).toContainEqual(expect.objectContaining({ label: "If it stops", value: "A person answers the same working day." }));
+      expect(finalTermsFacts(GOOD, "North", reader).some(fact => fact.label === "If it stops")).toBe(false);
+    }
   });
 
   it("finds the open and the latest version", () => {

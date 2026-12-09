@@ -5,7 +5,7 @@ import {
   AGREE_FINAL_TERMS_LABEL, ASK_FOR_CHANGE_LABEL, DEPLOYMENT_MARK_LABELS, DEPLOYMENT_MARK_STATES, FINAL_TERMS_AGREED_LINE,
   FINAL_TERMS_CHANGE_ASKED_LINE, FINAL_TERMS_DECLINED_LINE, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_MARK_HEADING,
   FINAL_TERMS_SENT_LINE, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_WITHDRAWN_LINE, NOT_GOING_AHEAD_LABEL, agreedFinalTerms, deploymentsAgreedCount,
-  finalTermsDate, finalTermsFacts, finalTermsSiteStatement, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
+  FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsDate, finalTermsFacts, finalTermsSiteStatementFor, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
   type DeploymentMarkState, type DeploymentsAgreed, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
 } from "@/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASONS, NOT_GOING_AHEAD_REASON_LABELS, RATHER_NOT_SAY_LABEL } from "@/lib/jobOutcomeStates";
@@ -91,6 +91,9 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
   const latest = latestFinalTerms(finalTerms.versions);
   const open = openFinalTerms(finalTerms.versions);
   const agreed = agreedFinalTerms(finalTerms.versions);
+  // The words shown are the words of the version sent: the one the page was given, or the current one.
+  const statementVersion = finalTermsSiteStatementFor(finalTerms.statementVersion, company) !== null ? finalTerms.statementVersion
+    : FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION;
   const [mode, setMode] = useState<"change" | "decline" | null>(null);
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
@@ -123,13 +126,13 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
     {open && <div className="final-terms-answer">
       <div className="final-terms-buttons">
         <button type="button" className="ms-button" disabled={busy} aria-describedby={`final-terms-statement-${alias}`}
-          onClick={() => void answer({ kind: "agree", statementVersion: finalTerms.statementVersion })}>{busy && !mode ? "Saving…" : AGREE_FINAL_TERMS_LABEL}</button>
+          onClick={() => void answer({ kind: "agree", statementVersion })}>{busy && !mode ? "Saving…" : AGREE_FINAL_TERMS_LABEL}</button>
         <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => setMode(mode === "change" ? null : "change")}
           aria-expanded={mode === "change"}>{ASK_FOR_CHANGE_LABEL}</button>
         <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => setMode(mode === "decline" ? null : "decline")}
           aria-expanded={mode === "decline"}>{NOT_GOING_AHEAD_LABEL}</button>
       </div>
-      <p className="ms-field-hint" id={`final-terms-statement-${alias}`}>{finalTermsSiteStatement(company)}</p>
+      <p className="ms-field-hint" id={`final-terms-statement-${alias}`}>{finalTermsSiteStatementFor(statementVersion, company)}</p>
       {mode === "change" && <div className="final-terms-change">
         <label>What should change?<textarea value={note} maxLength={FINAL_TERMS_TEXT_MAX} rows={3} onChange={event => setNote(event.target.value)} /></label>
         <button type="button" className="ms-button" disabled={busy || !note.trim()} onClick={() => void answer({ kind: "change", note: note.trim() })}>

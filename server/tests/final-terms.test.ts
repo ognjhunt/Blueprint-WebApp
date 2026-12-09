@@ -115,6 +115,58 @@ describe("sending final terms", () => {
   });
 });
 
+describe("If it stops, and the .2 statements", () => {
+  const C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  const sendUnder = (terms: unknown, statementVersion: string) => ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms, statementVersion }, () => NOW);
+  const siteView = () => rec.siteFinalTermsOf(intro(), S2)!.versions;
+  const companyView = async () => (await ft.companyFinalTermsFor(REQ, CO)).finalTerms!;
+
+  it("stores If it stops and returns it to both sides; the company is handed the current statement", async () => {
+    seed();
+    expect(await sendUnder({ ...GOOD, ifItStops: { answer: "same_working_day" } }, C2)).toEqual({ ok: true, n: 1 });
+    expect(intro().finalTerms.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    expect(intro().finalTerms.versions[0].companyStatementVersion).toBe(C2);
+    expect(siteView()[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    const company = await companyView();
+    expect(company.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    expect(company.statementVersion).toBe(C2);
+    expect(JSON.stringify(outbox())).not.toMatch(/answers the same working day/);
+  });
+
+  it("stores terms sent without it without the key", async () => {
+    seed();
+    await sendUnder(GOOD, C2);
+    expect(intro().finalTerms.versions[0].terms).not.toHaveProperty("ifItStops");
+    expect(siteView()[0].terms).not.toHaveProperty("ifItStops");
+  });
+
+  it("drops an unknown code rather than refusing the terms", async () => {
+    seed();
+    expect(await sendUnder({ ...GOOD, ifItStops: { answer: "same_working_day", onSite: "tomorrow" } }, C2)).toEqual({ ok: true, n: 1 });
+    expect(intro().finalTerms.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
+    expect(await sendUnder({ ...GOOD, ifItStops: { pay: "gold" } }, C2)).toEqual({ ok: true, n: 2 });
+    expect(intro().finalTerms.versions.at(-1).terms).not.toHaveProperty("ifItStops");
+  });
+
+  it("shows it as a row for both readers, and no row without it", () => {
+    const terms = lib.sanitizeFinalTerms({ ...GOOD, ifItStops: { answer: "same_working_day" } })!;
+    for (const reader of ["site", "company"] as const) {
+      expect(lib.finalTermsFacts(terms, "Robo Co", reader)).toContainEqual(expect.objectContaining({ label: "If it stops",
+        value: "A person answers the same working day." }));
+      expect(lib.finalTermsFacts(lib.sanitizeFinalTerms(GOOD)!, "Robo Co", reader).some(fact => fact.label === "If it stops")).toBe(false);
+    }
+  });
+
+  it("still accepts a send under .1 from a page loaded earlier, recorded as .1, and a site's agree under .1 or .2", async () => {
+    seed();
+    expect(await sendUnder(GOOD, lib.FINAL_TERMS_COMPANY_STATEMENT_VERSION)).toEqual({ ok: true, n: 1 });
+    expect(rec.storedVersionsOf(intro())[0].companyStatementVersion).toBe("final-terms-company-2026-12-08.1");
+    expect(await answer(1, { kind: "agree", statementVersion: S2 })).toEqual({ ok: true, answer: "agreed" });
+    expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyStatementVersion: "final-terms-company-2026-12-08.1", siteStatementVersion: S2 });
+    expect((await ft.deploymentHistoryOf(CO)).count).toBe(1);
+  });
+});
+
 describe("the site's three presses", () => {
   it("agree records the statement version, the introduction progress and the site's outcome answer, once", async () => {
     seed(); await send();

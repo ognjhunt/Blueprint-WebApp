@@ -20,6 +20,7 @@ import {
   PAYS_BY_ROBOT, type FleetRobot, type OfferJobType, type PilotSitePays, type SiteProvides,
 } from "./pilotOffers";
 import type { OutcomeState } from "./jobOutcomeStates";
+import { IF_IT_STOPS_LABEL, ifItStopsText, sanitizeIfItStops, type IfItStops } from "./ifItStops";
 
 /* --------------------------------------------------------------------------------------------- statements */
 
@@ -29,12 +30,25 @@ export const FINAL_TERMS_COMPANY_STATEMENT = "By pressing Send final terms, you 
   + "Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes "
   + "directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this "
   + "deployment by kind of job, length, robots and how it went, never with the site's name, place or contact details.";
+/**
+ * `.2` (spec 2026-12-09, drafted for the owner): `.1` with how a deployment ended and each side's reason, and the end
+ * questions. The form shows and records it from now on; `.1` stays for the terms sent under it.
+ */
+export const FINAL_TERMS_COMPANY_STATEMENT_2_VERSION = "final-terms-company-2026-12-09.2";
+export const FINAL_TERMS_COMPANY_STATEMENT_2 = "By pressing Send final terms, you offer these terms to the site as your own. "
+  + "Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes "
+  + "directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this "
+  + "deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and "
+  + "the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed "
+  + "length ends, we ask each of you how it went.";
+export const FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION = FINAL_TERMS_COMPANY_STATEMENT_2_VERSION;
 /** The versions a company's press may carry (owner, 2026-12-08); a wording change adds one. */
-export const FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_COMPANY_STATEMENT_VERSION] as const;
+export const FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION] as const;
 /** The versions whose words say the company's page may list the deployment. */
-export const FINAL_TERMS_COMPANY_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_COMPANY_STATEMENT_VERSION];
+export const FINAL_TERMS_COMPANY_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION];
 export const FINAL_TERMS_COMPANY_STATEMENT_TEXTS: Readonly<Record<string, string>> = {
-  [FINAL_TERMS_COMPANY_STATEMENT_VERSION]: FINAL_TERMS_COMPANY_STATEMENT };
+  [FINAL_TERMS_COMPANY_STATEMENT_VERSION]: FINAL_TERMS_COMPANY_STATEMENT,
+  [FINAL_TERMS_COMPANY_STATEMENT_2_VERSION]: FINAL_TERMS_COMPANY_STATEMENT_2 };
 
 /** Beside "Agree to these terms" (owner approved the wording, 2026-12-08); `company` is the company's display name. */
 export const FINAL_TERMS_SITE_STATEMENT_VERSION = "final-terms-site-2026-12-08.1";
@@ -44,8 +58,25 @@ export const finalTermsSiteStatement = (company: string) => `By pressing Agree t
   + `${company}, that contract governs. ${company}'s Blueprint page may list this deployment by kind of job, length, robots `
   + `and how it went, never with your name, place or contact details, and companies reading your later jobs see how many `
   + `deployments you have agreed through Blueprint, never with whom.`;
-export const FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_SITE_STATEMENT_VERSION] as const;
-export const FINAL_TERMS_SITE_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_SITE_STATEMENT_VERSION];
+/** `.2` (spec 2026-12-09): `.1` with how a deployment ended, how the site's deployments went, and the end questions. */
+export const FINAL_TERMS_SITE_STATEMENT_2_VERSION = "final-terms-site-2026-12-09.2";
+export const finalTermsSiteStatement2 = (company: string) => `By pressing Agree to these terms, you record that you agree these `
+  + `terms with ${company}. They are ${company}'s own terms: Blueprint is not a party to them, does not check or guarantee `
+  + `them, and charges nothing. Any payment goes directly between you and ${company}. If you also sign a contract with `
+  + `${company}, that contract governs. ${company}'s Blueprint page may list this deployment by kind of job, length, robots `
+  + `and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never `
+  + `with your name, place or contact details, and companies reading your later jobs see how many deployments you have `
+  + `agreed through Blueprint and how they went, never with whom. When it stops or its agreed length ends, we ask each of `
+  + `you how it went.`;
+export const FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION = FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+export const FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION] as const;
+export const FINAL_TERMS_SITE_LISTING_VERSIONS: readonly string[] = [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION];
+const FINAL_TERMS_SITE_STATEMENTS: Readonly<Record<string, (company: string) => string>> = {
+  [FINAL_TERMS_SITE_STATEMENT_VERSION]: finalTermsSiteStatement, [FINAL_TERMS_SITE_STATEMENT_2_VERSION]: finalTermsSiteStatement2 };
+/** The site statement of a version, for a company's display name; null for an unknown version. */
+export function finalTermsSiteStatementFor(version: string, company: string): string | null {
+  return Object.prototype.hasOwnProperty.call(FINAL_TERMS_SITE_STATEMENTS, version) ? FINAL_TERMS_SITE_STATEMENTS[version](company) : null;
+}
 
 export const isFinalTermsCompanyStatementVersion = (value: unknown): value is string =>
   typeof value === "string" && (FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE as readonly string[]).includes(value);
@@ -56,6 +87,12 @@ export const isFinalTermsSiteStatementVersion = (value: unknown): value is strin
 export const finalTermsListable = (companyVersion: unknown, siteVersion: unknown): boolean =>
   typeof companyVersion === "string" && FINAL_TERMS_COMPANY_LISTING_VERSIONS.includes(companyVersion)
   && typeof siteVersion === "string" && FINAL_TERMS_SITE_LISTING_VERSIONS.includes(siteVersion);
+
+/** Both sides pressed under words that cover the ending, each side's reason and the end questions (`.2`). */
+export const finalTermsShowsEnding = (companyVersion: unknown, siteVersion: unknown): boolean =>
+  companyVersion === FINAL_TERMS_COMPANY_STATEMENT_2_VERSION && siteVersion === FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+/** The site pressed under words that let companies reading its later jobs see how its deployments went (`.2`). */
+export const finalTermsSiteShowsRecord = (siteVersion: unknown): boolean => siteVersion === FINAL_TERMS_SITE_STATEMENT_2_VERSION;
 
 /* ------------------------------------------------------------------------------------------------ terms */
 
@@ -84,6 +121,8 @@ export interface FinalTerms {
   afterPilot: ChargeModel;
   contractUrl?: string;
   note?: string;
+  /** What the company says happens if the robot stops; optional, any part may be left out. */
+  ifItStops?: IfItStops;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -127,7 +166,7 @@ export function sanitizeFinalTerms(value: unknown): FinalTerms | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, any>;
   const allowed = ["startDate", "endDate", "weeks", "robots", "work", "successRule", "siteProvides", "sitePays", "fleet", "afterPilot",
-    "contractUrl", "note"];
+    "contractUrl", "note", "ifItStops"];
   if (Object.keys(raw).some(key => !allowed.includes(key))) return null;
   const start = isoDateMs(raw.startDate);
   if (start === null) return null;
@@ -159,9 +198,12 @@ export function sanitizeFinalTerms(value: unknown): FinalTerms | null {
     if (!accepted) return null;
     contractUrl = accepted;
   }
+  // Unknown codes are dropped, never refused; an object with no known part is left out.
+  const ifItStops = sanitizeIfItStops(raw.ifItStops);
   return { startDate: raw.startDate, ...(hasEnd ? { endDate: raw.endDate } : { weeks: raw.weeks }),
     robots: { count: robots.count, which }, work, successRule, siteProvides: raw.siteProvides as SiteProvides[], sitePays,
-    ...(fleet ? { fleet } : {}), afterPilot: raw.afterPilot, ...(contractUrl ? { contractUrl } : {}), ...(note ? { note } : {}) };
+    ...(fleet ? { fleet } : {}), afterPilot: raw.afterPilot, ...(contractUrl ? { contractUrl } : {}), ...(note ? { note } : {}),
+    ...(ifItStops ? { ifItStops } : {}) };
 }
 
 /* ---------------------------------------------------------------------------------------------- versions */
@@ -277,6 +319,7 @@ export function finalTermsFacts(terms: FinalTerms, company: string, reader: "sit
       ...(more.length || robotRates.length ? { more: [...robotRates, ...more] } : {}),
       ...(terms.sitePays.kind !== "nothing" ? { note: reader === "company" ? "Your own figure. Paid directly to you, not through Blueprint." : finalTermsFigureLabel(company) } : {}) },
     { key: "after", label: "After the first stage", value: CHARGE_MODEL_LABELS[terms.afterPilot] },
+    ...(terms.ifItStops && ifItStopsText(terms.ifItStops) ? [{ key: "if-it-stops", label: IF_IT_STOPS_LABEL, value: ifItStopsText(terms.ifItStops) }] : []),
   ];
 }
 export { usdInWords };
