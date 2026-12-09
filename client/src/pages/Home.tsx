@@ -2,8 +2,8 @@ import { PilotPreview } from "@/components/site/PilotPreview";
 import { JobExampleTiles, PublicButton, PublicCards, PublicSection, PublicSteps } from "@/components/site/PublicParts";
 import { SEO } from "@/components/SEO";
 import {
-  FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE, HOW_COMPANY_STEPS,
-  HOW_FOR_COMPANIES, HOW_FOR_SITES, HOW_STEPS, HOW_VIDEO_ASIDE, I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
+  FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
+  HOW_STEPS, HOW_VIDEO_ASIDE, I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_LEAD, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
@@ -41,18 +41,10 @@ export default function Home() {
           <JobExampleTiles examples={JOB_EXAMPLES} label={JOB_EXAMPLES_TITLE} />
         </PublicSection>
 
+        {/* The site's three steps only (2026-12-09); a deployment company's three are on Find jobs, beside its application. */}
         <PublicSection id="how-it-works" label="How it works" className="pp-how">
-          <div className="pp-tracks">
-            <div className="pp-track">
-              <h3 className="pp-track-title">{HOW_FOR_SITES}</h3>
-              <PublicSteps steps={HOW_STEPS} label={`How it works ${HOW_FOR_SITES.toLowerCase()}`} titleAs="h4" />
-              <p className="pp-note pp-note-quiet">{HOW_VIDEO_ASIDE}</p>
-            </div>
-            <div className="pp-track">
-              <h3 className="pp-track-title">{HOW_FOR_COMPANIES}</h3>
-              <PublicSteps steps={HOW_COMPANY_STEPS} label={`How it works ${HOW_FOR_COMPANIES.toLowerCase()}`} titleAs="h4" />
-            </div>
-          </div>
+          <PublicSteps steps={HOW_STEPS} label="How it works for sites" />
+          <p className="pp-note pp-note-quiet">{HOW_VIDEO_ASIDE}</p>
         </PublicSection>
 
         <PublicSection id="trust" label="What you can count on">

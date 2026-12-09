@@ -328,11 +328,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp-step-fact { margin-top: 4px; color: var(--pp-green); font-size: 15px; font-weight: 600; }
 .pp-step-line { margin-top: 4px; color: var(--pp-muted); font-size: 16px; }
 
-/* How it works: two tracks side by side, one per side of the board. */
-.pp-tracks { display: grid; gap: 48px; }
-.pp .pp-track-title { margin-bottom: 16px; font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
-.pp-track .pp-note { margin-top: 4px; }
-@media (min-width: 860px) { .pp-tracks { grid-template-columns: 1fr 1fr; gap: clamp(40px, 6vw, 80px); } }
+/* How it works on the home page: the site's three steps, then the small line on a video. */
+.pp-how .pp-steps + .pp-note { margin-top: 4px; }
 
 /* The closing band: the two buttons again, on the green wash. */
 .pp-band > .pp-wrap { border-top: 0; padding: clamp(32px, 5vw, 56px); border-radius: 16px; background: var(--pp-wash); }
@@ -373,10 +370,11 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp-steps-stacked .pp-step-fact, .pp-steps-stacked .pp-step-line { font-size: 15px; }
 .find-jobs .pp-hero h1 { max-width: 14ch; }
 .pp .pp-section > .pp-wrap > .pp-steps { max-width: 760px; }
-/* Find jobs: the company's three steps side by side on a wide screen, each under its numeral; stacked on a phone. */
+/* Three steps across a section's width side by side on a wide screen, each under its numeral; stacked on a phone. The
+   home page's How it works uses it (2026-12-09); Find jobs' steps sit stacked beside its form. */
 @media (min-width: 860px) {
-  .pp.find-jobs .pp-section > .pp-wrap > .pp-steps { max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
-  .pp.find-jobs .pp-steps .pp-step { grid-template-columns: 1fr; align-content: start; gap: 10px; border-top-color: var(--pp-rule-strong); }
+  .pp .pp-section > .pp-wrap > .pp-steps { max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
+  .pp .pp-section > .pp-wrap > .pp-steps .pp-step { grid-template-columns: 1fr; align-content: start; gap: 10px; border-top-color: var(--pp-rule-strong); }
 }
 .pp .sample-job { scroll-margin-top: 24px; }
 

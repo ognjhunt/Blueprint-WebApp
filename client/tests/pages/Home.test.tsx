@@ -49,19 +49,21 @@ describe("Site-led homepage", () => {
     });
   });
 
-  it("shows each side's three steps, each with its title, fact and line", () => {
-    render(<Home />);
+  // The site's three steps only (2026-12-09): a deployment company's three are on Find jobs, beside its application.
+  it("shows the site's three steps, each with its title, fact and line, and the video aside", () => {
+    const { container } = render(<Home />);
     expect(document.getElementById("how-it-works")).not.toBeNull();
-    for (const [name, steps] of [["How it works for sites", HOW_STEPS], ["How it works for deployment companies", HOW_COMPANY_STEPS]] as const) {
-      const items = within(screen.getByRole("list", { name })).getAllByRole("listitem");
-      expect(items).toHaveLength(3);
-      steps.forEach((step, index) => {
-        expect(items[index]).toHaveTextContent(`0${index + 1}`);
-        expect(items[index]).toHaveTextContent(step.title);
-        expect(items[index]).toHaveTextContent(step.fact);
-        expect(items[index]).toHaveTextContent(step.line);
-      });
-    }
+    const items = within(screen.getByRole("list", { name: "How it works for sites" })).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    HOW_STEPS.forEach((step, index) => {
+      expect(items[index]).toHaveTextContent(`0${index + 1}`);
+      expect(items[index]).toHaveTextContent(step.title);
+      expect(items[index]).toHaveTextContent(step.fact);
+      expect(items[index]).toHaveTextContent(step.line);
+    });
+    expect(document.getElementById("how-it-works")).toHaveTextContent("Add a video any time.");
+    expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
+    for (const step of HOW_COMPANY_STEPS) expect(container).not.toHaveTextContent(step.line);
   });
 
   it("shows the three cards on privacy, approval and cost", () => {

@@ -22,8 +22,8 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
   await expect(steps).toContainText(["Describe the job", "Approved companies look", "Choose who to meet"]);
   await expect(steps.nth(0)).toContainText("Your own words, the address and an email.");
-  await expect(main.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
-    .toContainText(["Apply", "Get approved", "Answer jobs"]);
+  // The company's three steps are on Find jobs (2026-12-09), not here.
+  await expect(main.getByRole("list", { name: "How it works for deployment companies" })).toHaveCount(0);
   await expect(main).toContainText("Add a video any time.");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");

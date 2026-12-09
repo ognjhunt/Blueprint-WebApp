@@ -13,7 +13,8 @@ import {
   SEE_SAMPLE_JOB, VISIT_WORTH_IT_LINE,
 } from "@/lib/publicCopy";
 
-// Step 1 is its number and title only here: the form sits beside it. The home page keeps HOW_COMPANY_STEPS whole.
+// Step 1 is its number and title only here: the form beside it asks the four fields its line names. The company's steps
+// are on this page only (the home page shows the site's three, 2026-12-09).
 const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: step.key, title: step.title } : step);
 
 /**

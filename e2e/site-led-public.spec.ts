@@ -51,15 +51,18 @@ test("on a small phone both entry points are visible before scrolling", async ({
 });
 
 // The 2026-12-06 redesign: the steps follow the hero and the examples; the header's link brings them on screen.
-test("on a phone How it works is one link away, and both sides' steps are there", async ({ page }) => {
+test("on a phone How it works is one link away, and each side's steps are on its page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
   await page.getByRole("link", { name: "How it works", exact: true }).click();
   await expect(page).toHaveURL(/\/#how-it-works$/);
   await expect(page.getByRole("list", { name: "How it works for sites" })).toBeInViewport();
-  await expect(page.getByRole("list", { name: "How it works for deployment companies" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // A deployment company's three steps are on Find jobs, beside its application (2026-12-09).
+  await page.goto("/jobs");
+  await expect(page.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
+    .toContainText(["Apply", "Get approved", "Answer jobs"]);
 });
 
 test("old marketing links resolve to the minimal website without losing source context", async ({ page }) => {
