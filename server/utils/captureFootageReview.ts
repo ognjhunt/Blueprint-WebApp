@@ -4,18 +4,9 @@ import { mergeFootageIntoBrief } from "./siteTaskBriefReading";
 /**
  * Getting the stored walkthrough in front of the footage reader.
  *
- * `captureReviewGate` decides what a reading means. This is the plumbing that
- * produces one: find the video in our bucket, sign a short-lived read URL,
- * fetch the answers the site gave at intake so the model has something to score
- * against, and run the existing `site_video_evidence` task.
- *
- * ## Why this is a separate module
- *
- * `startWorldReconstruction` takes a `reviewCapture` callback rather than doing
- * any of this itself, which keeps the reconstruction path free of Firestore and
- * Storage. That split is what lets the gate be tested against a plain object
- * instead of a mocked bucket, and it is why the iOS path — which passes no
- * reviewer — is provably unaffected.
+ * The plumbing that produces a footage reading: find the video in our bucket,
+ * sign a short-lived read URL, fetch the answers the site gave at intake so the
+ * model has something to score against, and run the existing `site_video_evidence` task.
  *
  * ## When it declines to review
  *
