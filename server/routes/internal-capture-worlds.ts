@@ -19,7 +19,6 @@ import {
   createPipelineSyncRateLimiter,
   verifyPipelineSyncRequest,
 } from "../utils/pipelineSyncSecurity";
-import type { WorldReconstructionRecord } from "../utils/worldReconstruction";
 import { getBrief, TASK_BRIEFS_COLLECTION, type SiteTaskBriefRecord } from "../utils/siteTaskBrief";
 import { TASK_ITEM_INVENTORY_COLLECTION, type TaskItemInventoryRecord } from "../utils/taskItemInventory";
 import { countsTowardTask, loadWebsiteCaptureRights, loadWebsiteTaskInventory, preparationGrantContextDigest, projectWebsiteTaskContext,
@@ -56,6 +55,88 @@ import { loadOwnedCaptureAtlasConfiguration, ownedAtlasConfigurationRequest,
   reserveOwnedCaptureAtlasSpend, settleOwnedCaptureAtlasSpend } from "../utils/ownedCaptureAtlasPreparation";
 import { checkWebsiteJobCeiling, transactionJobLedgerReader } from "../utils/websiteJobCeiling";
 import { recordJobThumbnailRender, websiteJobThumbnailSchema } from "../utils/jobThumbnail";
+
+/**
+ * The stored shape of `captureUploadSessions/*.world_reconstruction`, kept beside the
+ * route that writes it. Fields match records written by the retired capture-app
+ * reconstruction path, so older records stay readable.
+ */
+type WorldLabsPreviewStatus = "not_requested" | "queued" | "processing" | "ready" | "failed";
+
+interface WorldLabsPreviewSummary {
+  status: WorldLabsPreviewStatus;
+  model?: string | null;
+  operationId?: string | null;
+  worldId?: string | null;
+  launchUrl?: string | null;
+  thumbnailUrl?: string | null;
+  panoUrl?: string | null;
+  caption?: string | null;
+  spzUrls?: string[];
+  /**
+   * Splat downloads keyed by the detail level the API returns them under
+   * ("100k", "500k", "full_res"). `spzUrls` stays a flat list for existing
+   * consumers; this keeps the level, which is what a renderer actually needs.
+   */
+  spzUrlsByDetail?: Record<string, string>;
+  colliderMeshUrl?: string | null;
+  worldManifestUri?: string | null;
+  operationManifestUri?: string | null;
+  requestManifestUri?: string | null;
+  lastUpdatedAt?: string | null;
+  failureReason?: string | null;
+  generationSourceType?: string | null;
+}
+
+type WorldReconstructionState =
+  | "generating"
+  | "processing"
+  | "exporting"
+  | "ready"
+  | "failed";
+
+/**
+ * Everything downstream needs to configure a robot against this scene.
+ *
+ * Splats are what a human reviews; the collider mesh is what a physics engine
+ * loads. Both are kept because the Pipeline needs the geometry and the buyer
+ * needs the look, and re-deriving either later costs another export.
+ */
+interface WorldAssetPackage {
+  worldId: string;
+  model: string;
+  launchUrl: string | null;
+  thumbnailUrl: string | null;
+  panoUrl: string | null;
+  caption: string | null;
+  /** Splat downloads keyed by detail level, straight from the world object. */
+  spzUrlsByDetail: Record<string, string>;
+  /** Coarse collision geometry that ships with every world. */
+  colliderMeshUrl: string | null;
+  /** Exported on demand by `advance`. */
+  splatPlyUrl: string | null;
+  meshGlbUrl: string | null;
+  /** Set when an HQ mesh export is still running. */
+  meshExportOperationId: string | null;
+}
+
+interface WorldReconstructionRecord {
+  state: WorldReconstructionState;
+  operationId: string | null;
+  worldId: string | null;
+  model: string | null;
+  preview: WorldLabsPreviewSummary | null;
+  assets: WorldAssetPackage | null;
+  frameSelection: {
+    submittedCount: number;
+    consideredCount: number;
+    droppedForModelCap: number;
+    reconstructImages: boolean;
+  } | null;
+  blocker: string | null;
+  failureReason: string | null;
+  updatedAtIso: string;
+}
 
 const router = Router();
 
