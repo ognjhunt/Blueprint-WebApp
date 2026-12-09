@@ -223,13 +223,16 @@ test.describe("desktop", () => {
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(facts.getByText("How many hours a day does this job run?")).toBeVisible();
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
-    // The five business questions come next on the job page, one at a time (owner, 2026-12-07); skip them here.
+    // The five business questions come next on the job page, one at a time (owner, 2026-12-07), inside the fold of the
+    // other optional questions (spec 2026-12-09, part J); skip them here.
+    await page.getByTestId("job-questions-more").locator("summary").click();
+    const more = page.getByTestId("job-facts-more");
     for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?", "Rough budget to get started"]) {
-      await expect(facts.getByText(question)).toBeVisible();
-      await facts.getByRole("button", { name: "Skip", exact: true }).click();
+      await expect(more.getByText(question)).toBeVisible();
+      await more.getByRole("button", { name: "Skip", exact: true }).click();
     }
-    await expect(facts.getByText("Where does the robot pick up the load?")).toBeVisible();
-    await facts.getByRole("button", { name: "Moving conveyor" }).click();
+    await expect(more.getByText("Where does the robot pick up the load?")).toBeVisible();
+    await more.getByRole("button", { name: "Moving conveyor" }).click();
 
     // 3. A deployment company applies, staff approve it, and it accepts the current Terms (signed in, in the browser).
     const applicationContext = await browser.newContext();

@@ -2,13 +2,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import {
   JOB_FACT_CHOICES, JOB_FACT_QUESTIONS, JOB_FACT_WHY, SITE_FACTS_HEADING, SITE_FACTS_LEAD, SITE_JOB_FACT_KEYS, SPACE_FACTS_HEADING,
-  SPACE_FACTS_LEAD, SPACE_JOB_FACT_KEYS, isSpaceJobFactKey, sanitizeJobFacts, type JobFacts as JobFactsValue,
+  SPACE_FACTS_LEAD, SPACE_JOB_FACT_KEYS, isSpaceJobFactKey, sanitizeJobFacts, type JobFactKey, type JobFacts as JobFactsValue,
 } from "@/lib/jobFacts";
 
 export const SITE_FACTS_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
 export const SITE_FACTS_SAVED = "Saved";
 
 type SiteKey = (typeof SITE_JOB_FACT_KEYS)[number];
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
 type Answers = Partial<Record<SiteKey, string>>;
 
 const answersOf = (facts: unknown): Answers => {
@@ -28,9 +29,22 @@ const answersOf = (facts: unknown): Answers => {
  * place that companies see it with the city and state. Under them, the four about the space (`SPACE_JOB_FACT_KEYS`, spec
  * 2026-12-09) in a short group of their own, headed "The space", working the same way; its lead says companies see them.
  */
-export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: unknown; onSaved?: (facts: JobFactsValue) => void }) {
+export function SiteFacts({ token, facts, onSaved, only, exclude, onStatus }: {
+  token: string; facts?: unknown; onSaved?: (facts: JobFactsValue) => void;
+  /**
+   * The job page's questions (spec 2026-12-09, part J; `JobQuestions`): `only` shows just these questions, `exclude` every
+   * one but these, under the same headings. A part of the four about the space drops the line that counts four.
+   */
+  only?: readonly JobFactKey[]; exclude?: readonly JobFactKey[];
+  /** Whether a save is running or failed, for the fold this block may sit in (`JobQuestions`). */
+  onStatus?: (status: SaveStatus) => void;
+}) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  useEffect(() => { onStatus?.(status); }, [status]);
+  const shown = (key: SiteKey) => (!only || only.includes(key)) && !exclude?.includes(key);
+  const five = SITE_JOB_FACT_KEYS.filter(key => !isSpaceJobFactKey(key) && shown(key));
+  const space = SPACE_JOB_FACT_KEYS.filter(shown);
   const groupId = useId();
   // A fresh read of the job (the page polls) replaces the answers only when the stored value changed.
   const factsKey = JSON.stringify(answersOf(facts));
@@ -76,12 +90,12 @@ export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: un
     <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{SITE_FACTS_HEADING}</h2>
     <div className="jp-card jp-facts-card">
       <p className="ms-field-hint">{SITE_FACTS_LEAD}</p>
-      {SITE_JOB_FACT_KEYS.filter(key => !isSpaceJobFactKey(key)).map(question)}
-      <section aria-labelledby={`${groupId}-space`} className="site-facts-space">
+      {five.map(question)}
+      {space.length > 0 && <section aria-labelledby={`${groupId}-space`} className="site-facts-space">
         <h3 id={`${groupId}-space`} className="site-facts-space-heading">{SPACE_FACTS_HEADING}</h3>
-        <p className="ms-field-hint">{SPACE_FACTS_LEAD}</p>
-        {SPACE_JOB_FACT_KEYS.map(question)}
-      </section>
+        {space.length === SPACE_JOB_FACT_KEYS.length && <p className="ms-field-hint">{SPACE_FACTS_LEAD}</p>}
+        {space.map(question)}
+      </section>}
       {/* Takes no room while empty, and stays on the page so what it says is read out. */}
       <p role="status" aria-live="polite" className="ms-field-hint jp-facts-saving">
         {status === "saving" ? "Saving…" : status === "saved" ? SITE_FACTS_SAVED : ""}

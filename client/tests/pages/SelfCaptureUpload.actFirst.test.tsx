@@ -216,6 +216,18 @@ describe("a job with a video puts what waits on the site first", () => {
     expect(before(pilot, responses)).toBe(true);
     expect(responses.nextElementSibling).toBe(screen.getByTestId("job-facts"));
   });
+
+  // Spec 2026-12-09, part J: the other questions are folded after the open ones.
+  it("folds the other questions after the open ones", async () => {
+    vi.stubGlobal("fetch", answerFetch(activity([applicant({ canIntroduce: false })]),
+      offers(offer("North Robotics", "a", { state: "requested", requestedAtIso: "2026-11-29T12:00:00.000Z" }))));
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("region", { name: "Applicants" });
+    const facts = screen.getByTestId("job-facts");
+    const more = screen.getByTestId("job-questions-more");
+    expect(before(facts, more)).toBe(true);
+    expect(more.tagName).toBe("DETAILS");
+  });
 });
 
 /**
