@@ -53,7 +53,6 @@ const envSchema = z
     RESEND_FROM_NAME: z.string().trim().optional(),
     RESEND_WEBHOOK_SECRET: z.string().trim().optional(),
     SLACK_BOT_TOKEN: z.string().trim().optional(),
-    BLUEPRINT_HUMAN_REPLY_APPROVED_EMAIL: z.string().trim().optional(),
     BLUEPRINT_POLICY_CANARY_NOTIFICATION_EMAIL_ALLOWLIST: z.string().trim().optional(),
     ELEVENLABS_API_KEY: z.string().trim().optional(),
     ELEVENLABS_VOICE_ID: z.string().trim().optional(),

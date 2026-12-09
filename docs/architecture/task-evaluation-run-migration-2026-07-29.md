@@ -14,9 +14,9 @@ Post-training is only a permitted use attached to qualifying evidence. It is not
 
 ## Shared contract provenance
 
-WebApp mirrors the proposed Pipeline Decision/Evidence Router handoff in `contracts/pipeline/decision-evidence-router.v1.json`.
+WebApp mirrors the Pipeline Decision/Evidence Router handoff in `contracts/pipeline/decision-evidence-router.v1/`.
 
-The mirrored versions are:
+A separate WebApp-only schema file, `contracts/pipeline/decision-evidence-router.v1.json`, named the versions below; nothing read it and it was removed (2026-12-09). They are not in the mirrored handoff:
 
 - `blueprint.site_task_testbed_manifest.v1`
 - `blueprint.decision_evidence_request.v1`
@@ -26,7 +26,7 @@ The mirrored versions are:
 - `blueprint.decision_envelope.v1`
 - `blueprint.physical_outcome_join.v1`
 
-The local mirror digest is verified by `npm run pipeline:robot-eval-contract:verify`. The Pipeline source contract had not merged when this migration was implemented, so the verifier reports the dependency as proposed/unmerged unless an exact Pipeline contract path is supplied. Local parity is not claimed as live cross-repo compatibility.
+The mirror is compared byte for byte with the Pipeline's `docs/webapp_handoff/decision-evidence-router.v1/` by `npm run pipeline:mirrors:verify` (CI runs it against Pipeline main). Local parity is not claimed as live cross-repo compatibility.
 
 ## Ownership boundary
 
