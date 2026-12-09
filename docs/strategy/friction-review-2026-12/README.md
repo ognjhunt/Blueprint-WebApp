@@ -908,3 +908,34 @@ the flow can go on. The 2026-12-07 counts are those of sections 3a and 3b.
   record at 390 and 1280 px (`e2e/company-profile-record.spec.ts`). The
   rest is measured from the code only. The specs check what they assert;
   presses were counted from the code, not timed in a browser.
+
+## Counted again, 2026-12-09, later: the job page's questions as built
+
+After the second merge's folded questions (plan task 28, spec part J), on
+branch `sm/questions` at `35a6c18`. Counted from the code only
+(`client/src/components/site/JobQuestions.tsx`,
+`client/src/lib/questionsThatMatter.ts`, `client/src/lib/adaptiveTaps.ts`,
+`client/src/lib/jobFacts.ts`, `client/src/lib/jobBrief.ts`); nothing was
+timed or watched in a browser for this count. The section above said the
+folded questions were not in its counts because they were not built; these
+are their counts.
+
+| On the site's job page | Count | From |
+|---|---|---|
+| Required questions | 0 | every question is optional (`JobQuestions.tsx`: "Nothing is removed and nothing is required") |
+| Questions open | at most 3 (`TAPS_MAX`) | `adaptiveTaps.ts:41`, `questionsThatMatter.ts` |
+| What can be open | the fit questions (4 facts: weight, rate, hours, size; each asked one way) as the kind asks them, and 3 about the space (floor space, power, Wi-Fi) when a live offer asks for one the site has not answered | `FIT_FACT_GROUPS` (`adaptiveTaps.ts:50`), `SPACE_KEY_OF_ITEM` (`questionsThatMatter.ts`) |
+| Business questions, in the fold | 5 (when, approved to go ahead, the site's part in the decision, people on a shift, rough budget); 4 when a start date is given | `BUSINESS_JOB_FACT_KEYS` (`jobFacts.ts:81`), `businessKeysAsked` (`adaptiveTaps.ts:94`) |
+| Questions about the site, in the fold | 9 (recording, using recordings, people near the work, what a mistake costs, kind of place, and the 4 of "The space"), less any open | `SITE_JOB_FACT_KEYS` (`jobFacts.ts:61`) |
+| The brief's own questions, in the fold | up to 5, and up to 2 follow-ups, when the job brief has questions; otherwise the kind's own list | `JOB_BRIEF_QUESTIONS_MAX`, `JOB_BRIEF_FOLLOW_UPS_MAX` (`jobBrief.ts:58-60`), `jobPageQuestions` (`adaptiveTaps.ts:142`) |
+| The kind's own questions | not counted: the list differs by kind of job and by the video reading's kind (`jobFactKeysFor`, `jobFacts.ts:443`) | |
+| Presses | 1 tap per answer; a typed number and its Save; 1 press to open the fold, which a save inside opens by itself; none to leave | `JobQuestions.tsx`, `JobFacts.tsx` |
+
+- **What changed for the site:** before, the job page asked every question
+  one at a time, fit first. Now at most three are open and the rest are behind
+  one press. The number of questions a site may answer did not change, and no
+  question became required.
+- **The taps after posting** keep their counts (section above): at most three
+  fit taps, one screen of the business questions, up to two of the brief's own,
+  at most six screens, "Skip for now" in one press. When offers are waiting,
+  the fit taps follow the offers' order (`DescribedJob.tsx`, `QuickTaps`).

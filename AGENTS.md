@@ -101,8 +101,11 @@ and on what evidence.
   when the brief is ready and never waited for, up to two of its own questions
   (`postingBriefTapQuestions`; a brief that lands later is asked on the job
   page). At most six screens; "Skip for now" ends the step in one press.
-  The job page asks the same, one at a time, always, fit first. The job brief's
-  one model call (`jobBrief.ts`) also names the words of the description that
+  The job page shows open at most three questions: those the live offers that
+  fit the job could not check (`questionsThatMatter.ts`), else the first
+  unanswered fit questions; every other question waits in one optional fold
+  (`JobQuestions.tsx`), and the open list never reorders under a save. The
+  job brief's one model call (`jobBrief.ts`) also names the words of the description that
   state the fit facts and the four business facts; plain code keeps a value only
   when the words are in the description and the value parses from them
   (`descriptionFacts.ts`), and the page shows it as "We read" with Change and
@@ -223,6 +226,10 @@ and on what evidence.
   company and a company that agrees to meet at once get none;
   `companyAnswerSpeed.ts`). A label only, never a count of companies, views or
   responses.
+  Under an offer's terms, on the site's cards and the company's job page,
+  "Why it fits" and "What to check on the visit" are built by plain code from
+  the fit rule's own checks (`offerFitLines.ts`): no model, score or rank, and
+  a company reads the site's words only where its screened text holds them.
   A company with a published offer and no booking link sees one nudge on /app
   and on its offer form, linking to the field (`BOOKING_NUDGE`).
 - **"Agree to meet as soon as a site asks"** sits right under "Jobs you take":
@@ -255,6 +262,16 @@ and on what evidence.
   insurance, safety, repairs, remote operation and camera footage, as its own
   statement, "Not stated" where it said nothing (`companyProfiles.ts`,
   `standsBehind.ts`; 2026-12-09; the owner asked for it, the detail is the agent's call).
+- **A site's record and profile.** After the job and "Your response", a
+  company's job page shows the site profile (`SiteProfile.tsx`): the kind of
+  place and where, the site's own answers and who decides, each fact once
+  beside "At a glance", and, only for a job covered by Terms 2026-12-10.1 or
+  later, the site's record
+  (`siteRecord.ts`): jobs posted to companies, the month of the first,
+  companies met, site visits, deployments agreed and "Usually looks at an
+  application within ..." from `siteSeenAtIso`, never a name, address, job,
+  company or one company's answer. No "would work with them again" count is
+  computed for a site.
 
 ## Introductions
 

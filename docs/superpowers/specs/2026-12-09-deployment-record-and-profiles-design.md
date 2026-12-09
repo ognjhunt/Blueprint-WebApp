@@ -314,6 +314,34 @@ company sees today's line only (how many deployments the site has agreed).
 | Doing the job now, Finished as agreed | as for a company, from agreements the site pressed under `.2` |
 | Companies would work with them again: n of m | companies' revealed `again` answers; shown when m is 3 or more |
 
+> **As built, 2026-12-09** (plan tasks 10 and 12; round-2 fixes in `3ef6980`;
+> the agent's calls, not the owner's). The design text here is kept; these
+> parts differ:
+>
+> 1. **"Companies would work with them again" is not built.** The server
+>    computes and sends no such count and reads no company's answer for it.
+>    The type's optional field and the screen's row stay in the code; the
+>    screen shows no row and no placeholder ("Shown once 3 companies have
+>    answered." is gone). A site's set of jobs grows, shrinks and joins, so an
+>    order worked out on each read could move older answers into the group
+>    shown and show one company's answer; it needs a stored order that only
+>    grows, a design of its own. The Terms, the Privacy Policy and
+>    `deployment-review-company-2026-12-10.1` keep their sentences about it.
+> 2. **No `siteFirstSeenAtIso`.** "Usually looks at an application within …"
+>    reads the existing `siteSeenAtIso` (`server/utils/siteSawApplication.ts`)
+>    or, where the site asked to meet first, the introduction's
+>    `requestedAtIso`, whichever is earlier. Nothing new is written.
+> 3. **The start form's status poll is not a look.** `CaptureLiveStatus.tsx`
+>    sends `view=progress`, and the status route then stamps no
+>    `siteSeenAtIso` and queues no "The site saw your application" email.
+> 4. **"Jobs posted" counts a job only once its automatic send to companies
+>    has started** (`company_auto_send`); a draft or a job held by the
+>    screening is not counted. The job being read always counts.
+> 5. **Empty before 08:00 UTC on 2026-12-10**, when Terms `2026-12-10.1` take
+>    effect; only jobs covered by those Terms count, and a job is covered when
+>    any of its recorded acceptances (current or earlier) is `2026-12-10.1` or
+>    later.
+
 "Usually answers within …" is left out of this build. A site's only answer to
 an application is Accept; there is no site "no" and an application never
 ends, so the rule in `companyAnswerSpeed.ts` has nothing to read and a label
@@ -1225,6 +1253,11 @@ new words:
 | Deployments agreed | as today |
 | Companies would work with them again: n of m | also, the company answered under `deployment-review-company-2026-12-10.1` or later |
 
+> **As built, 2026-12-09:** the last row is not built, and the first row's
+> jobs count only from 08:00 UTC on 2026-12-10, only once posted to companies,
+> and a job stays covered once any of its acceptances is `2026-12-10.1` or
+> later. See the note under "Counting 'would work with them again'" below.
+
 A site's record therefore starts empty: on a job posted before the new Terms
 the company sees what it sees today, and the record panel is not shown.
 
@@ -1247,6 +1280,10 @@ with them again". The identity band, the site's own answers with "Not
 answered" where empty, and the line for the reading company's own offer
 ("For your offer:") are as in "Site profile" above.
 
+> **As built, 2026-12-09:** not as kept here: `siteFirstSeenAtIso` is not
+> built (the looks line reads `siteSeenAtIso`), and "Companies would work with
+> them again" is not built. See the note below.
+
 ### Counting "would work with them again"
 
 The rule the first merge settled for a company's page, mirrored: one answer
@@ -1254,6 +1291,34 @@ per company (its first revealed answer on a counted job), in the order the
 answers were revealed, counted only in whole groups of three companies, so a
 single new answer never moves the count. An answer given under
 `deployment-review-company-2026-12-09.1` is never counted.
+
+> **As built, 2026-12-09** (plan tasks 10 and 12; round-2 fixes in `3ef6980`;
+> the agent's calls, not the owner's). The design text here is kept; these
+> parts differ:
+>
+> 1. **"Companies would work with them again" is not built.** The server
+>    computes and sends no such count and reads no company's answer for it.
+>    The type's optional field and the screen's row stay in the code; the
+>    screen shows no row and no placeholder ("Shown once 3 companies have
+>    answered." is gone). A site's set of jobs grows, shrinks and joins, so an
+>    order worked out on each read could move older answers into the group
+>    shown and show one company's answer; it needs a stored order that only
+>    grows, a design of its own. The Terms, the Privacy Policy and
+>    `deployment-review-company-2026-12-10.1` keep their sentences about it.
+> 2. **No `siteFirstSeenAtIso`.** "Usually looks at an application within …"
+>    reads the existing `siteSeenAtIso` (`server/utils/siteSawApplication.ts`)
+>    or, where the site asked to meet first, the introduction's
+>    `requestedAtIso`, whichever is earlier. Nothing new is written.
+> 3. **The start form's status poll is not a look.** `CaptureLiveStatus.tsx`
+>    sends `view=progress`, and the status route then stamps no
+>    `siteSeenAtIso` and queues no "The site saw your application" email.
+> 4. **"Jobs posted" counts a job only once its automatic send to companies
+>    has started** (`company_auto_send`); a draft or a job held by the
+>    screening is not counted. The job being read always counts.
+> 5. **Empty before 08:00 UTC on 2026-12-10**, when Terms `2026-12-10.1` take
+>    effect; only jobs covered by those Terms count, and a job is covered when
+>    any of its recorded acceptances (current or earlier) is `2026-12-10.1` or
+>    later.
 
 ### Wording (drafted for the owner; nothing here is live)
 
