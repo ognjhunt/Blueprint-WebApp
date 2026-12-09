@@ -401,23 +401,26 @@ export function dressCords(ports, bar, { extra = null, seed = 1, step = 0.012, l
       const off = (x) => { const a = ang + tw * x; let k = 1; for (const tx of tiesX) k = Math.min(k, 0.7 + 0.3 * Math.min(1, Math.abs(x - tx) / 0.03)); return V(0, Math.sin(a) * rad * k, Math.cos(a) * rad * k); };
       const sag = (x) => { let s = 0; for (let j = 0; j + 1 < tiesX.length; j++) { const a = tiesX[j], b = tiesX[j + 1]; if ((x - a) * (x - b) < 0) s = -0.003 * Math.sin(Math.PI * (x - a) / (b - a)); } return s; };
       const down = p.y > yb ? 1 : -1, F = p.face, E = V(p.x, p.y, F + DC.CORD_START), j = r.range(-0.002, 0.002);
-      const pts = [E, V(p.x, p.y, F + DC.CORD_START + 0.008)];
-      const yMid = (p.y + yb) / 2, dz = zb - (F + DC.CORD_START);
-      pts.push(V(p.x + j, p.y - down * 0.010, F + DC.CORD_START + 0.016 + Math.max(0, dz) * 0.4));
-      if (Math.abs(p.y - yb) > 0.05) pts.push(V(p.x + j * 2, yMid, zb + r.range(-0.004, 0.006)));
-      const xj = p.x + side * 0.02, o = off(xj);
-      pts.push(V(p.x + side * 0.006, yb + down * (Rb + 0.006), zb + o.z * 0.6));
+      const pts = [E, V(p.x, p.y, F + DC.CORD_START + 0.01)];
+      const xj = p.x + side * r.range(0.014, 0.03), o = off(xj), drop = Math.abs(p.y - yb), zc = Math.max(zb, F + DC.CORD_START + 0.02);
+      // one smooth bend from the boot down (or up) to the bundle, a little slack that differs cord to cord
+      pts.push(V(p.x + j, p.y - down * Math.min(0.012, drop * 0.3), zc + 0.008 + r.range(0, 0.008)));
+      if (drop > 0.06) pts.push(V(p.x + j * 2 + side * 0.004, (p.y + yb) / 2, zc + r.range(0.002, 0.012)));
+      pts.push(V((p.x + xj) / 2, yb + o.y + down * (Rb + 0.004), zb + o.z * 0.8 + 0.004));
       pts.push(V(xj, yb + o.y + sag(xj), zb + o.z));
       const loop = loops && r() < loops && !(noLoop && p.x > noLoop[0] && p.x < noLoop[1]);
       const xl = loop ? xj + side * r.range(0.04, 0.1) : null;
-      for (let x = xj + side * 0.04; side < 0 ? x > xEnd : x < xEnd; x += side * 0.04) {
+      for (let x = xj + side * 0.035; side < 0 ? x > xEnd : x < xEnd; x += side * 0.035) {
         if (loop && Math.abs(x - xl) < 0.02) { const d = r.range(0.04, 0.11); pts.push(V(x - side * 0.01, yb - d * 0.6, zb + 0.012), V(x + side * 0.012, yb - d, zb + 0.016), V(x + side * 0.03, yb - d * 0.5, zb + 0.01)); continue; }
         const oo = off(x); pts.push(V(x, yb + oo.y + sag(x), zb + oo.z));
       }
       // into the side channel and up
-      const vo = V(r.range(-0.012, 0.012), 0, r.range(-0.012, 0.012));
+      const va = r() * Math.PI * 2, vr = 0.014 * Math.sqrt(r()), vo = V(Math.cos(va) * vr, 0, Math.sin(va) * vr);
       pts.push(V(side * 0.24, yb + 0.004, zb * 0.55 + vo.z * 0.5), V(xs + vo.x, yb + 0.045, 0.004 + vo.z));
-      for (let y = yb + 0.12; y < top; y += 0.1) pts.push(V(xs + vo.x + 0.003 * Math.sin(y * 9 + ang), y, 0.004 + vo.z + 0.003 * Math.cos(y * 7 + ang)));
+      for (let y = yb + 0.1; y < top; y += 0.06) { // cinched at the straps (every ~0.25 m), bulging between
+        const k = 0.45 + 0.75 * Math.abs(Math.sin(Math.PI * (y - 0.012) / 0.25)), w = 0.004 * Math.sin(y * 5 + ang * 3);
+        pts.push(V(xs + vo.x * k + w, y, 0.004 + vo.z * k + 0.003 * Math.cos(y * 4 + ang)));
+      }
       pts.push(V(xs + vo.x * 0.6, top, -0.05 + vo.z));
       cords.push(resample(pts, step));
     });
@@ -468,7 +471,7 @@ export function networkRack({ spec, seed = 1, detail = 'low', plugs, leds, matri
   }
   // vertical channel ties, from the lowest bar up
   const lowBar = Math.min(...Object.keys(byBar).map((b) => bars[b].y));
-  if (isFinite(lowBar)) for (const side of [-1, 1]) for (let y = lowBar + 0.2; y < DC.H - 0.05; y += 0.24 + r.range(0, 0.05)) tieGeos[r() < 0.8 ? 0 : 1].push(hookLoopTie(V(side * DC.chanX, y, 0.004), V(0, 1, 0), 0.014, { seed: Math.floor(r() * 1e4) }));
+  if (isFinite(lowBar)) for (const side of [-1, 1]) for (let y = lowBar + 0.25 - ((lowBar + 0.25) % 0.25) + 0.012; y < DC.H - 0.05; y += 0.25) tieGeos[r() < 0.8 ? 0 : 1].push(hookLoopTie(V(side * DC.chanX, y, 0.004), V(0, 1, 0), 0.0095, { seed: Math.floor(r() * 1e4) }));
   const add = (geos, mat, cast = true) => { const g = mergeAll(geos); if (g) { const me = mesh(g, mat, { cast }); group.add(me); } };
   const byMat = new Map(); for (const [g, mat] of parts) { if (!byMat.has(mat)) byMat.set(mat, []); byMat.get(mat).push(g); }
   for (const [mat, geos] of byMat) add(geos, mat);

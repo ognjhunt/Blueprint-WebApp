@@ -75,8 +75,8 @@ export async function create(ctx, o = {}) {
   }
 
   // ---- loose kit in the aisle
-  const stool = stepStool({ seed: 4 }); place(stool, -1.55, 0, 0.62, 0, 0.35, 0); g.add(stool);
-  const cart = crashCart({ seed: 5 }); place(cart, -2.75, 0, 0.6, 0, -0.12, 0); g.add(cart);
+  const stool = stepStool({ seed: 4 }); place(stool, 1.62, 0, 0.7, 0, -0.4, 0); g.add(stool);
+  const cart = crashCart({ seed: 5 }); place(cart, 2.55, 0, 0.55, 0, 0.15, 0); g.add(cart);
   for (const [x, y, z, ry, sd] of [[-0.62, DC.H + 0.001, -0.35, 0.4, 3], [1.18, DC.H + 0.001, -0.55, 1.2, 8]]) { // spare cords coiled on rack tops
     const c = cordCoil({ r: 0.085, turns: 7, seed: sd }), cg = new THREE.Group(); place(cg, x, y, z, 0, ry, 0);
     cg.add(mesh(c.coil, m.fibre)); for (const t of c.ties) cg.add(mesh(t, m.velcro)); g.add(cg);
@@ -84,8 +84,8 @@ export async function create(ctx, o = {}) {
   bakeStatic(g);
   g.add(plugs.build()); g.add(leds.build()); g.add(fixtures);
 
-  const key = keyLight(0xf4f7ff, 2.2, [0.35, 4.0, 1.4], { shadowRadius: 5 });
-  const fill = new THREE.HemisphereLight(0xe9eef5, 0x5d6266, 0.55);
+  const key = keyLight(0xf4f7ff, 3.0, [0.35, 4.0, 1.4], { shadowRadius: 5 });
+  const fill = new THREE.HemisphereLight(0xe9eef5, 0x5d6266, 0.9);
   return {
     group: g, lights: [key, fill],
     envMap: await envFromHDR(ctx, 'unfinished_office_1k.hdr'), envIntensity: 0.55, envRotation: 0.8,

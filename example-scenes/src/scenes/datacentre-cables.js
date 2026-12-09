@@ -56,7 +56,7 @@ const WORK_SPEC = [
 export async function createDatacentreCables({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'data-hall', loop: LOOP,
-    camera: { pos: [0.74, 1.47, 0.6], target: [-0.02, 1.215, -0.02], fov: 33, focus: [0.0, 1.24, 0.0], drift: 0.35 },
+    camera: { pos: [-0.84, 1.45, 0.54], target: [0.05, 1.255, 0.02], fov: 30, focus: [0.0, 1.245, 0.0], drift: 0.35 },
     shadow: { centre: [0, 1.2, 0.1], size: 1.1 },
   });
   const m = dcMaterials();
