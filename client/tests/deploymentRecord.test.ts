@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MIN_ANSWERS_SHOWN, REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_REVEAL_DAYS, REVIEW_SITE_STATEMENT_VERSION,
-  SUCCESS_RULE_ANSWERS, agreedEndMs, reviewRevealed, reviewSiteStatement, sanitizeDeploymentReviews,
+  SUCCESS_RULE_ANSWERS, agreedEndMs, reviewRevealed, reviewRevealedAtMs, reviewSiteStatement, sanitizeDeploymentReviews,
   PROBLEM_KINDS, PROBLEM_NOTE_MAX, PROBLEM_REPORT_NOTE, PROBLEMS_MAX, sanitizeProblems,
   STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading,
 } from "@/lib/deploymentRecord";
@@ -154,6 +154,18 @@ describe("the end questions", () => {
 
   it("reveal at once when both sides answered", () => {
     expect(reviewRevealed({ site, company }, T + DAY)).toBe(true);
+  });
+
+  it("give the reveal time by the same rule: the later answer when both answered, else the first plus 14 days", () => {
+    expect(reviewRevealedAtMs({})).toBeNull();
+    expect(reviewRevealedAtMs({ site })).toBe(T + 14 * DAY);
+    expect(reviewRevealedAtMs({ company })).toBe(T + DAY + 14 * DAY);
+    expect(reviewRevealedAtMs({ site, company })).toBe(T + DAY);
+    for (const reviews of [{ site }, { company }, { site, company }]) {
+      const at = reviewRevealedAtMs(reviews)!;
+      expect(reviewRevealed(reviews, at)).toBe(true);
+      if (Object.keys(reviews).length === 1) expect(reviewRevealed(reviews, at - 1)).toBe(false);
+    }
   });
 
   it("work out the agreed end from the end date, else the start and the weeks", () => {

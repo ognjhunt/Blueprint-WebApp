@@ -182,6 +182,16 @@ export function reviewRevealed(reviews: DeploymentReviews, nowMs: number): boole
   return times.length === 2 || nowMs >= Math.min(...times) + REVIEW_REVEAL_DAYS * DAY_MS;
 }
 
+/**
+ * When the answers were revealed, by the rule of `reviewRevealed`: the later answer's time when both sides answered,
+ * else the first answer's time plus `REVIEW_REVEAL_DAYS`; null when neither side answered.
+ */
+export function reviewRevealedAtMs(reviews: DeploymentReviews): number | null {
+  const times = [reviews.site, reviews.company].flatMap(answer => answer ? [Date.parse(answer.atIso)] : []);
+  if (!times.length) return null;
+  return times.length === 2 ? Math.max(...times) : times[0] + REVIEW_REVEAL_DAYS * DAY_MS;
+}
+
 /** The agreed end: the end of `endDate` (UTC), else the end of the day `weeks` x 7 days after `startDate`; null when neither can be worked out. */
 export function agreedEndMs(terms: { startDate?: string; endDate?: string; weeks?: number }): number | null {
   const end = isoDateMs(terms.endDate);

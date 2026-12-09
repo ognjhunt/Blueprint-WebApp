@@ -864,6 +864,34 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     expect((await read()).record.wouldWorkAgain).toEqual({ n: 3, m: 6 });
   });
 
+  it("orders the sites by when an answer was revealed, not when the site answered", async () => {
+    // Three sites, both sides answered (revealed at once): yes, yes, no.
+    seedDeployment(1, { posterKeys: ["poster-a"], reviews: answers("yes", "yes", ago(30)) });
+    seedDeployment(2, { posterKeys: ["poster-b"], reviews: answers("yes", "yes", ago(29)) });
+    seedDeployment(3, { posterKeys: ["poster-c"], reviews: answers("yes", "no", ago(28)) });
+    expect((await read()).record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+    // A fourth site answered before them, alone: revealed fourteen days later, after them. The same three are counted.
+    seedDeployment(4, { posterKeys: ["poster-d"], reviews: answers("no", "yes", ago(31), false) });
+    expect((await read()).record).toMatchObject({ successRuleMet: { n: 3, m: 4 }, wouldWorkAgain: { n: 2, m: 3 } });
+    // Six revealed: all six, in reveal order (a, b, c, d, e, f).
+    seedDeployment(5, { posterKeys: ["poster-e"], reviews: answers("yes", "no", ago(10)) });
+    seedDeployment(6, { posterKeys: ["poster-f"], reviews: answers("yes", "no", ago(9)) });
+    expect((await read()).record.wouldWorkAgain).toEqual({ n: 3, m: 6 });
+  });
+
+  it("a site's earlier deployment revealed after its later one does not change which answer of that site counts", async () => {
+    seedDeployment(1, { posterKeys: ["poster-a"], reviews: answers("yes", "yes", ago(40)) });
+    seedDeployment(2, { posterKeys: ["poster-b"], reviews: answers("yes", "no", ago(39)) });
+    // One site, two deployments: the earlier one answered by the site alone (revealed 14 days later), the later one by both.
+    seedDeployment(3, { posterKeys: ["poster-p"], reviews: answers("no", "no", ago(30), false) });
+    seedDeployment(4, { posterKeys: ["poster-p"], reviews: answers("yes", "yes", ago(25)) });
+    // Twenty days ago only the later deployment's answer was revealed: it counts for the site.
+    const then = (await companyRecordOf(sha(NORTH.email), NOW_MS - 20 * DAY)).record;
+    expect(then).toMatchObject({ successRuleMet: { n: 3, m: 3 }, wouldWorkAgain: { n: 2, m: 3 } });
+    // Now both are revealed: the site's first revealed answer still counts.
+    expect((await read()).record).toMatchObject({ successRuleMet: { n: 3, m: 3 }, wouldWorkAgain: { n: 2, m: 3 } });
+  });
+
   it("an unlisted company's header carries no record, on the server and after the page's sanitizer", async () => {
     seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(100) }] });
     expect((await putOffer(NORTH)).status).toBe(200);
