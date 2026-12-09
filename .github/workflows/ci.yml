@@ -219,10 +219,10 @@ jobs:
         run: npm run test:core-journey:gates
 
       - name: Run the site-intake backend spec against the emulators
-        run: npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-backend.config.ts --trace off"
+        run: npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-emulator.config.ts --project intake-backend --trace off"
 
       - name: Run the site-intake durability spec against the emulators
-        run: npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-durability.config.ts --trace off"
+        run: npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-emulator.config.ts --project intake-durability --trace off"
 
   test:
     needs: release-scope
@@ -327,20 +327,8 @@ jobs:
       - name: Verify minimal site and robot-team workspaces
         run: npm run test:workspace:browser
 
-      - name: Verify invited site beta journey with isolated fixture APIs
-        run: npx playwright test --config playwright.invited-beta.config.ts
-
-      - name: Verify private site links and retained capture handoff
-        run: npm run test:site-reliability:browser
-
-      - name: Verify scoped intake recovery and cross-tab authority
-        run: npx playwright test --config playwright.reliability-intake.config.ts
-
-      - name: Verify the start form recovers a lost create response and keeps a local draft
-        run: npx playwright test --config playwright.intake.config.ts
-
-      - name: Verify consent, refund pages, and account privacy requests
-        run: npx playwright test --config playwright.privacy.config.ts
+      - name: "Verify the frontend-only fixture specs: invited site beta, private site links, intake recovery and cross-tab authority, a lost create response, consent and privacy pages"
+        run: npm run test:fixtures:browser
 
       - name: Upload Playwright report
         if: ${{ always() && hashFiles('playwright-report/**') != '' }}

@@ -23,6 +23,6 @@ Journey records must distinguish boundary completion from `fullJourneyComplete`.
 Dedicated intake browser suites use their own servers and are excluded from the default server sweep. They retain exact tests and must run explicitly for this program:
 
 ```bash
-PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npx playwright test --config playwright.intake.config.ts
-PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npx playwright test --config playwright.intake-backend.config.ts
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npx playwright test --config playwright.fixtures.config.ts --project intake-recovery
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npx playwright test --config playwright.intake-emulator.config.ts --project intake-backend
 ```

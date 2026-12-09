@@ -13,7 +13,7 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import path from "node:path";
 import { ORIGIN, localOnly, outboxTo } from "./helpers/journey";
-import { approvedCompany, postDescribed, qaCompany, until } from "./qa-stress/qa-e-helpers";
+import { approvedCompany, postDescribed, qaCompany, until } from "./helpers/describedJobs";
 import { EMAIL_ME_A_LINK_ANSWER } from "../client/src/lib/emailMeALink";
 
 const SHOTS = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "sign-in-one-box");
