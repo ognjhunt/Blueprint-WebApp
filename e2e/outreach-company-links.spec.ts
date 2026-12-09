@@ -11,10 +11,9 @@
  * It also walks the stranger's path: apply on /jobs, the approval email, account creation with the Terms tick, Find jobs
  * with zero and with one job, the job page, and what a signed-out reader of "Find jobs" sees.
  *
- * Run (the harness on 4183 under the emulators; its own config, because it approves companies and the core journey
- * needs a run with none):
- *   npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability \
- *     --config firebase.json "npx playwright test --config playwright.company-links.config.ts --trace off"
+ * Run (the harness on 4183 under the emulators; its own emulator session, because it approves companies and the core
+ * journey needs a run with none): `npm run test:company-links`, which sets ANSWER_JOURNEY_PART=company-links for
+ * playwright.answer-journey.config.ts.
  */
 import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { AUTH_EMULATOR, ORIGIN, companyIdOf, PROJECT, FIRESTORE_EMULATOR, autoSend, csrf, decide, firestoreDoc, listedJob, localOnly, outboxTo,
