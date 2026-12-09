@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
+import { withoutLinkTokens } from "./helpers/readableText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -64,7 +65,7 @@ describe("sending final terms", () => {
     expect(mail).toHaveLength(1);
     expect(mail[0]).toMatchObject({ kind: "final_terms_site", to: SITE_EMAIL });
     expect(mail[0].subject).toContain("Robo Co sent final terms");
-    expect(JSON.stringify(mail[0])).not.toMatch(/1000|1500|\$|price|pilot/i);
+    expect(withoutLinkTokens(JSON.stringify(mail[0]))).not.toMatch(/1000|1500|\$|price|pilot/i);
   });
 
   it("needs no visit: only a meeting that was not cancelled", async () => {
@@ -128,7 +129,7 @@ describe("the site's three presses", () => {
     const mail = outbox().filter(row => row.kind === "final_terms_company");
     expect(mail).toHaveLength(1);
     expect(mail[0].to).toBe(CO_EMAIL);
-    expect(JSON.stringify(mail[0])).not.toMatch(/1000|1500|\$|price|Secret/i);
+    expect(withoutLinkTokens(JSON.stringify(mail[0]))).not.toMatch(/1000|1500|\$|price|Secret/i);
     expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyId: CO, weeks: 4, robots: 2, test: false,
       posterKeys: ["a:uid-1"], companyStatementVersion: COMPANY_V, siteStatementVersion: SITE_V });
   });

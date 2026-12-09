@@ -18,6 +18,7 @@ import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
 import { JOB_PAGE_HEADINGS } from "../../client/src/lib/companyJobPage";
 import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
 import { pdfText } from "./helpers/pdfText";
+import { withoutLinkTokens } from "./helpers/readableText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -857,7 +858,7 @@ describe("the job link email of a described job", () => {
         + "This link opens your job without a password, so please don't forward it.");
       expect(message.body).not.toMatch(/not in front of|One step left|until you open/i);
       expect(message.body).not.toMatch(/video is required|required/i);
-      expect(message.body).not.toMatch(/\$|price/i);
+      expect(withoutLinkTokens(message.body)).not.toMatch(/\$|price/i);
     }
     // While no approved company can see jobs, the receipt says so (read again when it goes, `jobLinkBodyNow`).
     const noneYet = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",

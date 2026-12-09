@@ -92,15 +92,22 @@ describe("an answer saved again while its run is under way", () => {
   it("is read once more when the run ends, and its new words are learnt", async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>(resolve => { release = resolve; });
+    // The first run reaching the writer, awaited as such: the screening passes before it (and their first imports) can
+    // take longer than any fixed poll on a loaded machine.
+    let reached: () => void = () => undefined;
+    const firstRunReadsTheWords = new Promise<void>(resolve => { reached = resolve; });
     const { useJobBriefLessonWriter, ensureJobBriefLesson } = await import("../utils/jobBriefLessons");
     useJobBriefLessonWriter(async input => {
       inputs.push(input);
-      if (inputs.length === 1) { await held; return { lesson: HOW_OFTEN, costUsd: 0.0002 }; }
+      if (inputs.length === 1) { reached(); await held; return { lesson: HOW_OFTEN, costUsd: 0.0002 }; }
       return { lesson: { topic: "weight", question: "How heavy is the heaviest thing the robot handles?" }, costUsd: 0.0002 };
     });
     await answers(JOB, COMPANY, "needs_something", "How often is the lamp moved each day?");
     const first = ensureJobBriefLesson(JOB, COMPANY);
-    await vi.waitFor(() => expect(inputs).toHaveLength(1));
+    // A run that ends without reaching the writer fails here at once, not at the test's timeout.
+    await Promise.race([firstRunReadsTheWords,
+      first.then(result => { throw new Error(`The first run ended before the writer read the words: ${JSON.stringify(result)}`); })]);
+    expect(inputs).toHaveLength(1);
     // The company changes its question while the first run is still under way, and the save asks again.
     await answers(JOB, COMPANY, "needs_something", "How heavy is the lamp?");
     const second = ensureJobBriefLesson(JOB, COMPANY);

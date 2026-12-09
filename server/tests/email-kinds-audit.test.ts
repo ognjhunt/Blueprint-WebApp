@@ -7,6 +7,7 @@
  * `e2e/qa-stress/qa-g-emails.spec.ts` read the same rows from the outbox on the journey harness.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withoutLinkTokens } from "./helpers/readableText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, default: null, authAdmin: null, storageAdmin: null }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -143,9 +144,10 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     expect(new Set(emails.map(email => email.kind)).size).toBe(30);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
-      expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
-      expect(words, `${email.kind}: price`).not.toMatch(/[$€£]\s?\d|\bUSD\b|\bprice\b|\bpricing\b|\bfees?\b/i);
-      expect(words, `${email.kind}: phone`).not.toMatch(PHONE);
+      const read = withoutLinkTokens(words);
+      expect(read, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
+      expect(read, `${email.kind}: price`).not.toMatch(/[$€£]\s?\d|\bUSD\b|\bprice\b|\bpricing\b|\bfees?\b/i);
+      expect(read, `${email.kind}: phone`).not.toMatch(PHONE);
       for (const url of words.match(URLS) ?? []) {
         // The introduced company's own website is the one outside link, in the site's "Meet" email.
         if (email.kind === "introduction_made_site" && url === COMPANY.website) continue;
