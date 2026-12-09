@@ -135,9 +135,8 @@ describe("the gate's decisions under every version", () => {
     // 2026-12-01.1 (owner, 2026-12-01: "go with recs") rewords OpenAI's and Anthropic's rows only, to name reading the
     // public website of the company a site's work email names (`public_material`, which both rows name under every
     // version); every row names the same kinds of data, so it permits exactly what 2026-11-29.1 does.
-    // 2026-12-09.1 (owner, 2026-12-09) rewords OpenAI's row only, to name reading what a site answers a company to offer
-    // facts back to the site, and reading a company's website when it asks us to draft its offer; every row names the same
-    // kinds of data, so it permits exactly what 2026-12-01.1 does.
+    // 2026-12-09.1 (owner, 2026-12-09) rewords OpenAI's row only, to name reading a company's website when it asks us to
+    // draft its offer; every row names the same kinds of data, so it permits exactly what 2026-12-01.1 does.
     expect(PRIVACY_VERSION).toBe(DEPLOYMENT_RECORD_VERSION);
     const record = PRIVACY_POLICY_PROVIDER_ROWS[DEPLOYMENT_RECORD_VERSION].rows, meetRows = PRIVACY_POLICY_PROVIDER_ROWS[MEET_WORDS_VERSION].rows;
     expect(Object.keys(record)).toEqual(Object.keys(meetRows));
@@ -145,7 +144,7 @@ describe("the gate's decisions under every version", () => {
     expect(Object.keys(record).filter(row => record[row].words !== meetRows[row].words)).toEqual(["OpenAI"]);
     expect(record.OpenAI.words).toBe(meetRows.OpenAI.words.replace(
       "with similar jobs, reading a deployment company's website when it applies,",
-      "with similar jobs, reading what a site answers a company to offer facts from it back to the site, reading a deployment company's website when it applies or asks us to draft its offer,"));
+      "with similar jobs, reading a deployment company's website when it applies or asks us to draft its offer,"));
     for (const kind of ALL_KINDS) for (const provider of Object.keys(PROVIDER_DESTINATIONS))
       expect(privacyDecision(provider, kind, DEPLOYMENT_RECORD_VERSION).permitted, `${kind} ${provider}`)
         .toBe(privacyDecision(provider, kind, MEET_WORDS_VERSION).permitted);

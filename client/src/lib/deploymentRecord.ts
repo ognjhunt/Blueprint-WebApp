@@ -140,9 +140,8 @@ export const reviewSiteStatement = (company: string): string =>
   + "once three sites have answered.";
 export const REVIEW_COMPANY_STATEMENT_VERSION = "deployment-review-company-2026-12-09.1";
 /** Under the company's one question. */
-export const REVIEW_COMPANY_STATEMENT = "We do not show the site your answer on its own. Companies reading its later jobs see only a count, "
-  + "such as \"4 of 5\", once three companies have answered. You see the site's answer about the success rule once you have answered, "
-  + "or after 14 days.";
+export const REVIEW_COMPANY_STATEMENT = "We do not show your answer to the site or to anyone else. You see the site's answer about the "
+  + "success rule once you have answered, or after 14 days.";
 
 export interface SiteReview { successRule: SuccessRuleAnswer; again: AgainAnswer; atIso: string; statementVersion: string }
 export interface CompanyReview { again: AgainAnswer; atIso: string; statementVersion: string }

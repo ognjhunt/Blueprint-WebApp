@@ -162,8 +162,7 @@ test("each legal page and its past versions say their version id, so same-day ve
 // details, and a site accepts "a company that applied". Since 2026-11-29.1 the 2026-11-25.2 pages were the previous ones,
 // and kept what they said. Since 2026-12-01.1 the previous pages are 2026-11-29.1, which share no first look either; the
 // current pages still share no first look and offer no tested answer. Since Terms 2026-12-01.2 the previous Terms are
-// 2026-12-01.1, which share none either. Since 2026-12-09.1 the Privacy Policy says we record when a site "first looks" at
-// a company's application: a site looking, not our first look, and the only "first look" it may hold.
+// 2026-12-01.1, which share none either.
 test("the Terms and Privacy Policy share no first look and offer no tested answer, nor do the previous versions", async ({ page }) => {
   const SHARING_THEN = "We share your description of the job, your video without its sound, the simulation we build from it, and what counts as the job done.";
   const article = page.locator("article");
@@ -178,8 +177,7 @@ test("the Terms and Privacy Policy share no first look and offer no tested answe
   await expect(article).not.toContainText(/first look at which robots fit|can also answer|Tested it: cannot yet/);
   await expect(article).toContainText("If a company you agreed to meet drops out, you can accept another company that applied.");
   await page.goto("/privacy");
-  await expect(article).toContainText("We also record when a site first looks at a company's application.");
-  await expect(article).not.toContainText(/first look(?!s at a company's application)/i);
+  await expect(article).not.toContainText(/first look/i);
   await page.goto("/privacy/previous");
   await expect(article).not.toContainText(/first look/i);
 });
@@ -315,43 +313,37 @@ test("the Terms say the service is free for sites and for deployment companies; 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-// Terms and Privacy 2026-12-09.1 (owner, 2026-12-09: "go ahead and implement it in FULL"): a site's record on Blueprint is
-// shown to a company reading its job, a company's page shows its record and what it states about itself, a deployment
-// agreed on Blueprint is followed up on the job's page, and a company may let its own AI agent read jobs and answer them
-// with an agent key. The previous pages (Terms 2026-12-08.1, Privacy 2026-12-01.1) keep their words.
-test("the 2026-12-09.1 Terms and Privacy Policy show a site's record and let a company's own AI agent read jobs; the previous versions do not", async ({ page }) => {
+// Terms and Privacy 2026-12-09.1 (owner, 2026-12-09: "go ahead and implement it in FULL"; cut before it went live to what
+// is built, owner, 2026-12-09: "yes park those and finish the deployment record screens"): a company's page shows its
+// record and what it states about itself, and a deployment agreed on Blueprint is followed up on the job's page. The pages
+// name no site's record and no AI agent. The previous pages (Terms 2026-12-08.1, Privacy 2026-12-01.1) keep their words.
+test("the 2026-12-09.1 Terms and Privacy Policy follow a deployment and show a company's record; they name no site's record or AI agent", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const RECORD = "A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address:";
-  const AGENT = "A deployment company may let its own AI agent read your job and answer it.";
-  const KEY = "You may let your own AI agent read jobs and answer them for you with an agent key you create.";
-  const AUTOMATED = "or access it by automated means other than the public jobs feed and the agent interface described on our AI agents page, within their limits.";
+  const DEPLOYMENT = "When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page";
+  const COMPANY_RECORD = "with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed";
+  const PARKED = /agent key|AI agent|first looks at|suggest(ed)? answers|likely answers|we remind the side|four pages|your record on Blueprint, without/i;
   const article = page.locator("article");
   await page.goto("/terms");
   await expect(article).toContainText("Version 2026-12-09.1.");
-  await expect(article).toContainText(RECORD);
-  await expect(article).toContainText(AGENT);
-  await expect(article).toContainText(KEY);
-  await expect(article).toContainText(AUTOMATED);
-  await expect(article).toContainText("When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page");
+  await expect(article).toContainText(DEPLOYMENT);
+  await expect(article).toContainText(COMPANY_RECORD);
   await expect(article).toContainText("If you ask us to, we read your public website to draft your offer for you to check; nothing is published until you publish it.");
+  await expect(article).toContainText("Do not attack, probe, overload or reverse engineer the Service, or access it by automated means.");
+  await expect(article).not.toContainText(PARKED);
   await expect(article.locator('a[href="/agents"]')).toHaveCount(0);
   await expect(article).not.toContainText(/introduc/i);
   await page.goto("/terms/previous");
   await expect(article).toContainText("Version 2026-12-08.1.");
-  await expect(article).not.toContainText(RECORD);
-  await expect(article).not.toContainText(AGENT);
-  await expect(article).toContainText("Do not attack, probe, overload or reverse engineer the Service, or access it by automated means.");
+  await expect(article).not.toContainText(DEPLOYMENT);
   await page.goto("/privacy");
   await expect(article).toContainText("Version 2026-12-09.1.");
-  await expect(article).toContainText(RECORD);
-  await expect(article).toContainText(AGENT);
-  await expect(article).toContainText("we keep a scrambled form of each key, never the key itself, and when it was last used.");
-  await expect(article).toContainText("Answers you send with an agent key are marked for the site as sent by your AI agent.");
+  await expect(article).toContainText(COMPANY_RECORD);
+  await expect(article).toContainText("a company's page shows only a count of what sites answered, once three have answered, and a company's answer about a site is shown to nobody.");
+  await expect(article).not.toContainText(PARKED);
   await expect(article.locator("dd", { hasText: "reading a deployment company's website when it applies or asks us to draft its offer" }))
-    .toContainText("turning a company's question into one we ask sites with similar jobs, reading what a site answers a company to offer facts from it back to the site,");
+    .not.toContainText("offer facts from it back to the site");
   await page.goto("/privacy/previous");
   await expect(article).toContainText("Version 2026-12-01.1.");
-  await expect(article).not.toContainText(RECORD);
-  await expect(article).not.toContainText(AGENT);
+  await expect(article).not.toContainText(COMPANY_RECORD);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

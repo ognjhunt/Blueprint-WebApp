@@ -20,8 +20,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENT_READING_SENTENCE, COMPANY_USE_SENTENCE, LIBRARY_MODEL_SENTENCE, OTHER_JOBS_SENTENCE, REPLACEMENT_SENTENCE, SITE_RECORD_SENTENCE,
-  termsSections } from "@/pages/Terms";
+import { COMPANY_USE_SENTENCE, LIBRARY_MODEL_SENTENCE, OTHER_JOBS_SENTENCE, REPLACEMENT_SENTENCE, termsSections } from "@/pages/Terms";
 import { betaRetentionSchedule, capturePrivacyAnnex, privacyPolicySections, privacySubprocessorCategories, rolePrivacyAnnex } from "@/pages/Privacy";
 import { pilotReplacementPolicy } from "@/lib/evaluationPricing";
 import { previousTermsSections as terms1208Sections } from "@/pages/TermsPrevious";
@@ -1299,17 +1298,16 @@ describe("legal pages are pinned to their versions", () => {
   });
 
   // Owner, 2026-12-09 ("go ahead and implement it in FULL from first principles/questioning everything and new wording"):
-  // Terms and Privacy 2026-12-09.1 carry the words the deployment record and the two profiles rest on (a site's record, a
-  // company's record and its own statements, a deployment followed on Blueprint), the three AI speed-ups (an offer drafted
-  // from a company's website, answers read from a site's words and suggested to it) and the four AI gaps (an agent key,
-  // facts read from a site's reply, a company's website read for its application, a reminder when a step waits). Every
-  // change is listed here; nothing else moves. The Terms 2026-12-08.1 page is frozen at `TermsPrevious.tsx` and the Privacy
+  // Terms and Privacy 2026-12-09.1 carry the words the deployment record and a company's profile rest on (a company's
+  // record and its own statements, a deployment followed on Blueprint) and two AI readings (an offer drafted from a
+  // company's website, answers read from a site's words). Owner, 2026-12-09 ("yes park those and finish the deployment
+  // record screens"): the version was cut, before it went live, to what is built; a site's record, an agent key, facts
+  // read from a site's reply, a company's website read for its application and a reminder when a step waits are not in
+  // it. Every change is listed here; nothing else moves. The Terms 2026-12-08.1 page is frozen at `TermsPrevious.tsx` and the Privacy
   // 2026-12-01.1 page at `PrivacyPrevious.tsx`; every other kept page moved one slot down, the same bytes.
   it("2026-12-09.1 makes exactly the listed changes; the previous pages keep the Terms 2026-12-08.1 and Privacy 2026-12-01.1 text", () => {
     const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
     const q = (text: string) => JSON.stringify(text);
-    const SITE_RECORD = "A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address: how many jobs you have posted and the month of the first, how many companies you have agreed to meet, how many site visits and deployments followed and how those deployments went, how quickly you usually look at a company's application, and, once three companies have answered, how many said they would work with you again. The record counts the jobs you post under these Terms or later ones, and a job you withdraw stays in the counts.";
-    const AGENT_READING = "A deployment company may let its own AI agent read your job and answer it. The agent, and the AI service it runs on, are held to the same limits as the company, and an answer sent by an agent is marked for you as sent by the company's AI agent.";
     const COMPANY_USE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
     const OUTCOMES = "After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.";
     const DEPLOYMENT = "When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page, which we send to the other by email, and we ask each of them once how it went, when it stops or its agreed length ends.";
@@ -1319,16 +1317,11 @@ describe("legal pages are pinned to their versions", () => {
     const ICON = "We fetch the icon from your website and keep a copy.";
     const DRAFT = "If you ask us to, we read your public website to draft your offer for you to check; nothing is published until you publish it.";
     const USE = "You may use a job only to decide whether you can do it. You may not pass it on, use it to train software, or keep it after we ask you to delete it.";
-    const AGENT_KEY = "You may let your own AI agent read jobs and answer them for you with an agent key you create. Your agent is held to the same limits as you, anything sent with your key is sent by you, and the AI service your agent uses may process a job only to do that for you.";
-    const AUTOMATED_FROM = "Do not attack, probe, overload or reverse engineer the Service, or access it by automated means.";
-    const AUTOMATED_TO = "Do not attack, probe, overload or reverse engineer the Service, or access it by automated means other than the public jobs feed and the agent interface described on our AI agents page, within their limits.";
+    const AUTOMATED = "Do not attack, probe, overload or reverse engineer the Service, or access it by automated means.";
     const termsChanges: Array<[string, string, number]> = [
       [OUTCOMES, `${OUTCOMES} ${DEPLOYMENT}`, 1],
-      [`${q(OTHER_JOBS_SENTENCE)},${q(COMPANY_USE)},`, `${q(OTHER_JOBS_SENTENCE)},${q(SITE_RECORD)},${q(COMPANY_USE)},${q(AGENT_READING)},`, 1],
       [RECORD_FROM, RECORD_TO, 1],
       [ICON, `${ICON} ${DRAFT}`, 1],
-      [`${q(USE)},`, `${q(USE)},${q(AGENT_KEY)},`, 1],
-      [AUTOMATED_FROM, AUTOMATED_TO, 1],
     ];
     let expectedTerms = JSON.stringify(terms1208Sections);
     for (const [from, to, count] of termsChanges) {
@@ -1336,19 +1329,17 @@ describe("legal pages are pinned to their versions", () => {
       expectedTerms = expectedTerms.split(from).join(to);
     }
     expect(JSON.stringify(termsSections)).toBe(expectedTerms);
-    // The shared sentences are constants, the use promise among them word for word.
-    expect(SITE_RECORD_SENTENCE).toBe(SITE_RECORD);
-    expect(AGENT_READING_SENTENCE).toBe(AGENT_READING);
+    // The use promise is the shared constant, word for word. Section 3 keeps its items as 2026-12-08.1 had them (no
+    // site's record, no agent), section 4 adds no agent key, and section 5 keeps its automated-means sentence.
     expect(COMPANY_USE_SENTENCE).toBe(COMPANY_USE);
-    // Each sits where the brief puts it: the site's record right after the site's other jobs, the agent right after what a
-    // company may do with a job; the company's agent key right after its own use promise.
     const items = (sections: typeof termsSections, number: string) => sections.find(section => section.title.startsWith(number))?.items ?? [];
-    const site = items(termsSections, "3.");
-    expect(site[site.indexOf(OTHER_JOBS_SENTENCE) + 1]).toBe(SITE_RECORD);
-    expect(site[site.indexOf(COMPANY_USE) + 1]).toBe(AGENT_READING);
+    expect(items(termsSections, "3.")).toEqual(items(terms1208Sections, "3."));
     const company = items(termsSections, "4.");
-    expect(company[company.indexOf(USE) + 1]).toBe(AGENT_KEY);
-    expect(items(termsSections, "5.")).toContain(AUTOMATED_TO);
+    expect(company).toHaveLength(items(terms1208Sections, "4.").length);
+    expect(company[company.indexOf(USE) + 1]).toBe(items(terms1208Sections, "4.")[items(terms1208Sections, "4.").indexOf(USE) + 1]);
+    expect(items(termsSections, "5.")).toContain(AUTOMATED);
+    expect(items(termsSections, "5.")).toEqual(items(terms1208Sections, "5."));
+    expect(JSON.stringify(termsSections)).not.toMatch(/AI agent|agent key|agents page|your record on Blueprint, without/);
     expect(termsSections.map(section => section.title)).toEqual(terms1208Sections.map(section => section.title));
     for (const title of ["2. Accounts", "6. Ownership", "7. Disclaimers", "8. Limitation of liability", "9. Indemnity",
       "10. Suspension and termination", "11. Changes to these Terms", "12. Governing law and general terms"])
@@ -1363,41 +1354,31 @@ describe("legal pages are pinned to their versions", () => {
     expect(REPLACEMENT_SENTENCE).toBe(pilotReplacementPolicy);
     expect(termsText.match(/\$/g)).toHaveLength(1);
     expect(termsText.match(/pilot/g)).toHaveLength(JSON.stringify(terms1208Sections).match(/pilot/g)!.length);
-    // The AI agents page is named, not linked: it is built later.
-    expect(read("client/src/pages/Terms.tsx")).not.toMatch(/href=["'{`]\/agents/);
+    // No AI agents page is named or linked.
+    expect(read("client/src/pages/Terms.tsx")).not.toMatch(/\/agents|AI agents page/);
 
     const PRIVACY_RECORD_FROM = "the robots you use and the past work you enter, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed.";
     const PRIVACY_RECORD_TO = `the robots you use and the past work you enter, ${RECORD}`;
-    const SITES_FROM = 'body: "Your job holds your contact details, the place or address you gave us, the job description, your answers to our questions, your footage if you added it, the answers deployment companies gave, the deployment offers you asked for or accepted, the companies you agreed to meet and what each side told us happened after.",';
-    const SITES_TO = "body: `Your job holds your contact details, the place or address you gave us, the job description, your answers to our questions, your footage if you added it, the answers deployment companies gave, the deployment offers you asked for or accepted, the companies you agreed to meet and what each side told us happened after. ${SITE_RECORD_SENTENCE} ${AGENT_READING_SENTENCE}`,";
+    const SITES = 'body: "Your job holds your contact details, the place or address you gave us, the job description, your answers to our questions, your footage if you added it, the answers deployment companies gave, the deployment offers you asked for or accepted, the companies you agreed to meet and what each side told us happened after.",';
     const AFTER_FROM = "We ask the site and the deployment company what happened, up to three times (14, 45 and 90 days after they agreed to meet), and record their answers on the job.";
-    const AFTER_TO = "We ask the site and the deployment company what happened, up to three times (14, 45 and 90 days after they agreed to meet), and record their answers on the job. If you agree a deployment on Blueprint, each side can mark how it is going and report a problem, which we send to the other side by email, and we ask each side once how it went, when it stops or its agreed length ends. We do not show the other side your answer to whether you would work with them again on its own: their page shows only a count, once three have answered. If a step waits several days (a visit not planned, final terms not answered, a start not marked, a problem not acknowledged), we remind the side whose move it is, once.";
+    const AFTER_TO = "We ask the site and the deployment company what happened, up to three times (14, 45 and 90 days after they agreed to meet), and record their answers on the job. If you agree a deployment on Blueprint, each side can mark how it is going and report a problem, which we send to the other side by email, and we ask each side once how it went, when it stops or its agreed length ends. We do not show the other side your answer to whether you would work with them again on its own: a company's page shows only a count of what sites answered, once three have answered, and a company's answer about a site is shown to nobody.";
     const privacyShellChanges: Array<[string, string]> = [
-      [`const OTHER_JOBS_SENTENCE = ${q(OTHER_JOBS_SENTENCE)};\n`,
-        `const OTHER_JOBS_SENTENCE = ${q(OTHER_JOBS_SENTENCE)};\nconst SITE_RECORD_SENTENCE = ${q(SITE_RECORD)};\nconst AGENT_READING_SENTENCE = ${q(AGENT_READING)};\n`],
       ["After a site and a company agree to meet, we ask the site and the deployment company what happened, and keep their answers.",
         "After a site and a company agree to meet, we ask the site and the deployment company what happened, and keep their answers. When they agree a deployment on Blueprint, we keep the terms they agreed, what each of them marks and reports about it, including any problem either reports, and their answers about how it went."],
       ["When you open a job from the link we email you, we record that you did, so we know the job is yours.",
-        "When you open a job from the link we email you, we record that you did, so we know the job is yours. We also record when a site first looks at a company's application. When we suggest answers to a site, we record which it kept and which it changed."],
+        "When you open a job from the link we email you, we record that you did, so we know the job is yours."],
       ["and we fetch the icon from its website and keep a copy.",
-        "and we fetch the icon from its website and keep a copy. A company may also state whether it carries liability insurance, who does the risk assessment, what it does if a robot stops, whether a person operates the robot from off site and what it does with camera footage. A company that creates agent keys gives us each key's name and what it may do; we keep a scrambled form of each key, never the key itself, and when it was last used."],
-      ["to share each job with the deployment companies we approve;",
-        "to share each job with the deployment companies we approve; to let a deployment company's own AI agent, with a key the company creates, read the jobs that company may see and answer for it;"],
+        "and we fetch the icon from its website and keep a copy. A company may also state whether it carries liability insurance, who does the risk assessment, what it does if a robot stops, whether a person operates the robot from off site and what it does with camera footage."],
       ["and to pick a short standard summary of a job from the site's words;",
-        "and to pick a short standard summary of a job from the site's words; to read answers to our questions about the site out of the words a site wrote, and to suggest likely answers for the site to keep or change; to read facts out of what a site answers to a company's question and offer them to the site to add to its job;"],
-      ["keeping what we note private to Blueprint: we never show it to a deployment company;",
-        "keeping what we note private to Blueprint: we never show it to a deployment company; to read up to four pages of a deployment company's own website when it applies and is not approved automatically, so we can decide on its application;"],
+        "and to pick a short standard summary of a job from the site's words; to read answers to our questions about the site out of the words a site wrote;"],
       ["and to list on Blueprint the companies that publish an offer under the current offer statement;",
         "and to list on Blueprint the companies that publish an offer under the current offer statement; to read a deployment company's public website, when it asks us to, to draft its offer for it to check;"],
       ["and ask both sides afterwards what happened;",
-        "and ask both sides afterwards what happened; to show a deployment company looking at a site's job that site's record on Blueprint, without its name, and to show on a company's page its record on Blueprint and what it states about itself;"],
+        "and ask both sides afterwards what happened; to show on a company's page its record on Blueprint and what it states about itself;"],
       [AFTER_FROM, AFTER_TO],
       [PRIVACY_RECORD_FROM, PRIVACY_RECORD_TO],
-      ["Your terms are shown only to a site whose job fits your offer on paper.`",
-        "Your terms are shown only to a site whose job fits your offer on paper. Answers you send with an agent key are marked for the site as sent by your AI agent.`"],
-      [SITES_FROM, SITES_TO],
-      ["turning a company's question into one we ask sites with similar jobs, reading a deployment company's website when it applies, reading",
-        "turning a company's question into one we ask sites with similar jobs, reading what a site answers a company to offer facts from it back to the site, reading a deployment company's website when it applies or asks us to draft its offer, reading"],
+      ["reading a deployment company's website when it applies, reading",
+        "reading a deployment company's website when it applies or asks us to draft its offer, reading"],
     ];
     const shell = (source: string) => source.slice(source.indexOf("SHARING_SENTENCE ="), source.indexOf("export default function"))
       .replace(/^export const /gm, "const ");
@@ -1412,10 +1393,13 @@ describe("legal pages are pinned to their versions", () => {
     // Everything after the effective-date line and the note is the same: the AI paragraph and the rest do not change.
     expect(body(privacy).length).toBeGreaterThan(1000);
     expect(body(privacy)).toBe(body(previousPrivacy));
-    // The Sites paragraph reads the two sentences the Terms give sites, as the same words.
-    expect(rolePrivacyAnnex.find(role => role.title === "Sites")?.body.endsWith(` ${SITE_RECORD} ${AGENT_READING}`)).toBe(true);
+    // The Sites paragraph reads as it did at 2026-12-01.1; the companies paragraph ends where it did.
+    expect(shell(privacy)).toContain(SITES);
     expect(rolePrivacyAnnex.find(role => role.title === "Deployment companies")?.body)
-      .toContain(`${RECORD} Your terms are shown only to a site whose job fits your offer on paper. Answers you send with an agent key are marked for the site as sent by your AI agent.`);
+      .toContain(`${RECORD} Your terms are shown only to a site whose job fits your offer on paper.`);
+    expect(rolePrivacyAnnex.find(role => role.title === "Deployment companies")?.body.endsWith("Your terms are shown only to a site whose job fits your offer on paper.")).toBe(true);
+    expect(JSON.stringify([privacyPolicySections, capturePrivacyAnnex, rolePrivacyAnnex, privacySubprocessorCategories]))
+      .not.toMatch(/agent key|AI agent|first looks at|suggest(ed)? answers|likely answers|we remind the side|four pages|your record on Blueprint, without/i);
     expect(capturePrivacyAnnex.find(row => row[0] === "After agreeing to meet")?.[1]).toMatch(new RegExp(`^${AFTER_TO.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} If the site and the company also agree`));
     // No new words state an amount, a price or a fee, or use a word the pages do not use.
     for (const [, to] of [...termsChanges, ...privacyShellChanges])
@@ -1425,7 +1409,7 @@ describe("legal pages are pinned to their versions", () => {
       .not.toMatch(/introduc/i);
     // The frozen pages keep the words they had: neither names a site's record or an agent.
     for (const file of ["client/src/pages/TermsPrevious.tsx", "client/src/pages/PrivacyPrevious.tsx"]) {
-      expect(read(file)).not.toContain(SITE_RECORD);
+      expect(read(file)).not.toContain("your record on Blueprint, without your name or your address");
       expect(read(file)).not.toMatch(/AI agent|agent key/);
     }
 

@@ -676,21 +676,17 @@
  */
 /*
  * 2026-12-09 (owner, 2026-12-09: "go ahead and implement it in FULL from first principles/questioning everything and new
- * wording"). Terms and Privacy 2026-12-09.1 carry, in one version, the words for three pieces of work:
- * - The deployment record and the two profiles: a site's record on Blueprint is shown, without its name or address, to a
- *   deployment company reading one of its jobs (`SITE_RECORD_SENTENCE`, Terms section 3 and the Privacy Policy's Sites
- *   paragraph); a company's page shows its record on Blueprint and what it states about insurance, safety, repairs,
- *   remote operation and camera footage, as its own statement; a deployment agreed on Blueprint can be marked and a
- *   problem reported on the job's page, and each side is asked once how it went.
- * - The AI speed-ups: a company may ask us to read its public website to draft its offer for it to check; answers to our
- *   questions are read out of a site's words and suggested to it, and we record which it kept.
- * - The four AI gaps: a deployment company may let its own AI agent read jobs and answer them with an agent key it
- *   creates (`AGENT_READING_SENTENCE`, Terms sections 3 and 4); Terms section 5 allows automated access through the
- *   public jobs feed and the agent interface our AI agents page describes, within their limits (the page is named, not
- *   linked: it is built later); facts are read out of what a site answers a company and offered back to the site; up to
- *   four pages of a company's own website are read when it applies and is not approved automatically; a side whose move
- *   it is gets one reminder when a step waits several days.
- * The OpenAI row of the providers table names the two new readings (`AI_ROWS_2026_12_09` in
+ * wording"; cut before it went live to what is built, owner, 2026-12-09: "i dont want to overbuild/overcomplicate our
+ * website/service - only exactly what is needed to solve our core problem/niche at first" and "yes park those and finish
+ * the deployment record screens"). Terms and Privacy 2026-12-09.1 carry, in one version, the words for:
+ * - The deployment record and a company's profile: a company's page shows its record on Blueprint and what it states
+ *   about insurance, safety, repairs, remote operation and camera footage, as its own statement; a deployment agreed on
+ *   Blueprint can be marked and a problem reported on the job's page, and each side is asked once how it went. A
+ *   company's page shows only a count of what sites answered about working with it again, once three have answered, and a
+ *   company's answer about a site is shown to nobody.
+ * - Two AI readings: a company may ask us to read its public website to draft its offer for it to check, and answers to
+ *   our questions are read out of the words a site wrote.
+ * The OpenAI row of the providers table names the offer draft (`AI_ROWS_2026_12_09` in
  * `server/agents/provider-privacy.ts`) and keeps the kinds of data it names; no other row changes. Every other sentence
  * stays word for word: `SHARING_SENTENCE`, `CONTACT_DETAILS_SENTENCE`, `COMPANY_USE_SENTENCE`, `WITHDRAWAL_SENTENCE`,
  * `OLDER_JOB_SENTENCE`, `NO_VIDEO_JOB_SENTENCE`, `OTHER_JOBS_SENTENCE`, `REPLACEMENT_SENTENCE` (and
@@ -724,11 +720,8 @@
  *   stays true for every deployment company that could see jobs, Terms 2026-12-08.1 beside Privacy 2026-12-01.1
  *   included. It is not in `LEGAL_VERSIONS_THAT_ASK_AGAIN`: it changes nothing a company may do with a job
  *   (`COMPANY_USE_SENTENCE` stays word for word), and everything new it shows about a company rests on a press the
- *   company makes afterwards (the offer statement it publishes under, its own statements). A company's use of an AI
- *   agent rests on the agent-key statement it presses when it creates a key (Task 24), so no company is asked again.
- * - A site's record is shown only for a job under a Terms version that says so (`termsCoverSiteRecord`), and a site's job
- *   is readable by an agent key only under this version or a later one that keeps the sentence
- *   (`termsCoverAgentReading`). A job started under an earlier version keeps its recorded versions and is neither.
+ *   company makes afterwards (the offer statement it publishes under, its own statements, its final-terms press), so no
+ *   company is asked again.
  * - A site starting a job from this release accepts Terms and Privacy 2026-12-09.1 under the start form's line; a form
  *   opened before the release records the pair it showed (Terms 2026-12-08.1 beside Privacy 2026-12-01.1, or an earlier
  *   pair; `PAIRS_A_PAGE_SHOWED`), and a job started earlier keeps the provider rows of the version it was started under.
@@ -823,23 +816,16 @@ export const NO_CHARGE_TERMS_VERSION = "2026-12-01.2";
  */
 export const FREE_FOR_ALL_TERMS_VERSION = "2026-12-08.1";
 /**
- * The id of the 2026-12-09 Terms and Privacy Policy (a site's record and a company's record and statements on Blueprint,
- * a deployment followed on Blueprint, the AI speed-ups, and a company's own AI agent with an agent key), and the one
- * place it is written in code and tests. If the release slips past midnight UTC, change it here to the day it ships, as
+ * The id of the 2026-12-09 Terms and Privacy Policy (a company's record and statements on Blueprint, a deployment followed
+ * on Blueprint, an offer drafted from a company's website, answers read from a site's words), and the one place it is
+ * written in code and tests. If the release slips past midnight UTC, change it here to the day it ships, as
  * "<that date>.1"; then change the date and id the pinned tests and `e2e/privacy-pages.spec.ts` expect the pages to print
  * ("December 9, 2026"), the comments in `client/src/components/site/LegalVersionNotes.tsx` and the lists its test and the
- * e2e spec expect that say when 2026-12-08.1 and 2026-12-01.1 were replaced, and the version listed in
- * `TERMS_VERSIONS_WITH_SITE_RECORD` and `TERMS_VERSIONS_WITH_AGENT_READING`.
+ * e2e spec expect that say when 2026-12-08.1 and 2026-12-01.1 were replaced.
  */
 export const DEPLOYMENT_RECORD_VERSION = "2026-12-09.1";
 export const TERMS_VERSION = DEPLOYMENT_RECORD_VERSION;
 export const PRIVACY_VERSION = DEPLOYMENT_RECORD_VERSION;
-/** The Terms versions whose words say a site's record is shown to a company reading its job. A later version joins the list while it keeps the sentence. */
-export const TERMS_VERSIONS_WITH_SITE_RECORD: readonly string[] = ["2026-12-09.1"];
-export const termsCoverSiteRecord = (version: unknown): boolean => typeof version === "string" && TERMS_VERSIONS_WITH_SITE_RECORD.includes(version);
-/** The Terms versions whose words say a deployment company may let its own AI agent read a site's job. A later version joins the list while it keeps the sentence. */
-export const TERMS_VERSIONS_WITH_AGENT_READING: readonly string[] = ["2026-12-09.1"];
-export const termsCoverAgentReading = (version: unknown): boolean => typeof version === "string" && TERMS_VERSIONS_WITH_AGENT_READING.includes(version);
 /**
  * Published ahead on 2026-11-11 for November 25 and replaced before it took effect. Acceptances recorded under it keep
  * it; its text is frozen at `client/src/pages/TermsAnnounced.tsx` and `PrivacyAnnounced.tsx` (not routed). It no
@@ -936,8 +922,8 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  * version and this digest are updated together.
  */
 export const LEGAL_PAGE_DIGESTS = {
-  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "bdf22fd7598d461777180a0adeb88ddbb988dccf9aa9ac93641b91bd057a9e33" },
-  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "625ef3defce7ffa7e4ccdc7a27ca090da3d3e040ffe67da50dc9bb18837db666" },
+  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "612b0c3ff0207cc38efc7a67eb50fc70f6397fcc152521b5c27da4056fcb4f8e" },
+  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "dc1d3cb9cbea3408c326bb1b2edff11aa4038a0f21df178e78b537d416884b8a" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },
   "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "e2c4150f2e7a8fa3654a33b5ea6f07bdd86a474679c52f646d046d838b0b0108" },
@@ -1069,10 +1055,10 @@ const EARLIER_PRIVACY_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly 
   // asked again, as for 2026-11-25.2 and 2026-11-29.1 (the 2026-12-01 note above).
   [MEET_WORDS_VERSION]: [DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION,
     LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
-  // 2026-12-09.1 says what a site's and a company's record on Blueprint show, what we keep of a deployment agreed on
-  // Blueprint, the AI readings that speed up a site's and a company's work, and a company's own AI agent (owner,
-  // 2026-12-09). A job keeps the Privacy version it was started under, and what it describes for a company rests on a
-  // press the company makes afterwards (the agent-key statement, the offer statement). Every version that counted beside
+  // 2026-12-09.1 says what a company's record on Blueprint shows, what we keep of a deployment agreed on Blueprint, and two
+  // AI readings: an offer drafted from a company's website and answers read from a site's words (owner, 2026-12-09). A job
+  // keeps the Privacy version it was started under, and what it describes for a company rests on a press the company
+  // makes afterwards (the offer statement, its own statements, its final-terms press). Every version that counted beside
   // the current Terms before it still counts, and nobody is asked again (the 2026-12-09 note above).
   [DEPLOYMENT_RECORD_VERSION]: [MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION,
     CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
@@ -1172,12 +1158,11 @@ const EARLIER_TERMS_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly st
   [FREE_FOR_ALL_TERMS_VERSION]: [NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION,
     LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
     NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
-  // Terms 2026-12-09.1 show a site's record to a company reading its job, list a company's record and its own
-  // statements, follow a deployment agreed on Blueprint, and let a company's own AI agent read jobs with an agent key
-  // (owner, 2026-12-09). It does not change what a deployment company may do with a job (`COMPANY_USE_SENTENCE` stays
-  // word for word); a company's use of an agent rests on the agent-key statement it presses afterwards, and a site's job
-  // is readable by a key only under a Terms version that says so (`termsCoverAgentReading`). So every Terms version that
-  // counted before it still counts: nobody is asked again, and no deployment company loses access.
+  // Terms 2026-12-09.1 list a company's record and its own statements, follow a deployment agreed on Blueprint, and offer
+  // to draft a company's offer from its website (owner, 2026-12-09). It does not change what a deployment company may do
+  // with a job (`COMPANY_USE_SENTENCE` stays word for word), and what it shows about a company rests on a press the
+  // company makes afterwards. So every Terms version that counted before it still counts: nobody is asked again, and no
+  // deployment company loses access.
   [DEPLOYMENT_RECORD_VERSION]: [FREE_FOR_ALL_TERMS_VERSION, NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION,
     NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION,
     LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],

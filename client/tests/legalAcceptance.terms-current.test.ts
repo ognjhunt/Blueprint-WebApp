@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { ANNOUNCED_SUPERSEDED_VERSION, CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION,
-  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, LEGAL_VERSIONS_THAT_ASK_AGAIN, TERMS_VERSIONS_WITH_AGENT_READING, TERMS_VERSIONS_WITH_SITE_RECORD,
-  termsCoverAgentReading, termsCoverSiteRecord, FREE_FOR_ALL_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION,
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, LEGAL_VERSIONS_THAT_ASK_AGAIN,
+  FREE_FOR_ALL_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION,
   NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, legalEffectiveAtMs, versionsStillCounting } from "@/lib/legalAcceptance";
 import { PAIRS_A_PAGE_SHOWED, OUTMODED_TERMS_VERSION, PREVIOUS_TERMS_VERSION, PRIVACY_VERSION, TERMS_VERSION, TERMS_VERSIONS_CURRENT,
   acceptedVersionsAreCurrent, buildLegalAcceptanceRecord, isCurrentLegalAcceptance, shownVersionsCount } from "@/lib/legalAcceptance";
@@ -189,20 +189,4 @@ describe("a new version with no decision written", () => {
       .toEqual(["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION]);
   });
   it("marks no current version as asking again", () => expect([...LEGAL_VERSIONS_THAT_ASK_AGAIN]).toEqual([]));
-});
-
-// Owner, 2026-12-09: a site's record is shown to a company reading its job, and a company's own AI agent may read a site's
-// job, only where the site's Terms say so: 2026-12-09.1, and a later version while it keeps the sentence.
-describe("the Terms versions whose words cover a site's record and an agent reading a job", () => {
-  it("is 2026-12-09.1 alone, for each", () => {
-    expect([...TERMS_VERSIONS_WITH_SITE_RECORD]).toEqual(["2026-12-09.1"]);
-    expect([...TERMS_VERSIONS_WITH_AGENT_READING]).toEqual(["2026-12-09.1"]);
-    for (const cover of [termsCoverSiteRecord, termsCoverAgentReading]) {
-      expect(cover("2026-12-09.1")).toBe(true);
-      expect(cover(DEPLOYMENT_RECORD_VERSION)).toBe(true);
-      for (const version of ["2026-12-08.1", FREE_FOR_ALL_TERMS_VERSION, NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION, "2026-11-12.2", "", "2099-01-01.1",
-        null, undefined, 20261209, ["2026-12-09.1"], { version: "2026-12-09.1" }])
-        expect(cover(version), String(version)).toBe(false);
-    }
-  });
 });

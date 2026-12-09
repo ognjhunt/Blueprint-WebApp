@@ -275,15 +275,14 @@ const AI_ROWS_2026_12_01: Record<string, PolicyRow> = {
 
 /**
  * The provider rows of version 2026-12-09.1 (owner, 2026-12-09): those of 2026-12-01.1, with OpenAI's row also naming
- * the reading of what a site answers a company, to offer facts from it back to the site, and the reading of a deployment
- * company's website when it asks us to draft its offer. What a site writes and a company's public website are kinds of
- * data OpenAI's row already names under 2026-12-01.1, so the kinds of data are those of 2026-12-01.1, unchanged: it
+ * the reading of a deployment company's website when it asks us to draft its offer. A company's public website is a kind
+ * of data OpenAI's row already names under 2026-12-01.1, so the kinds of data are those of 2026-12-01.1, unchanged: it
  * permits exactly what 2026-11-21.1 to 2026-12-01.1 permit, and no earlier version's row changes. No other row changes.
  */
 const AI_ROWS_2026_12_09: Record<string, PolicyRow> = {
   ...AI_ROWS_2026_12_01,
   OpenAI: {
-    words: "Reading what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, taking names and contact details out of what sites and deployment companies write, picking a short summary of a job from the site's words, turning a company's question into one we ask sites with similar jobs, reading what a site answers a company to offer facts from it back to the site, reading a deployment company's website when it applies or asks us to draft its offer, reading the public website of the company a site's work email names, drafting replies, and sorting incoming requests",
+    words: "Reading what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, taking names and contact details out of what sites and deployment companies write, picking a short summary of a job from the site's words, turning a company's question into one we ask sites with similar jobs, reading a deployment company's website when it applies or asks us to draft its offer, reading the public website of the company a site's work email names, drafting replies, and sorting incoming requests",
     classes: AI_ROWS_2026_12_01.OpenAI.classes,
   },
 };
@@ -340,8 +339,8 @@ export const PRIVACY_POLICY_PROVIDER_ROWS: Record<string, { page: string; rows: 
   // rewords OpenAI's and Anthropic's rows only, with the same kinds of data: it permits exactly what 2026-11-21.1 to
   // 2026-11-29.1 do, and no earlier version's row changes.
   [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2026_12_01 },
-  // 2026-12-09.1 (a site's and a company's record, a company's own AI agent, the AI readings) rewords OpenAI's row only,
-  // with the same kinds of data: it permits exactly what 2026-11-21.1 to 2026-12-01.1 do, and no earlier version's row
+  // 2026-12-09.1 (a company's record and statements, a deployment followed on Blueprint, an offer drafted from a company's
+  // website) rewords OpenAI's row only, with the same kinds of data: it permits exactly what 2026-11-21.1 to 2026-12-01.1 do, and no earlier version's row
   // changes.
   [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2026_12_09 },
 };
