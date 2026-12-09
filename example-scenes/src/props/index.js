@@ -24,3 +24,4 @@ export * from './pharmacy.js';
 export * from './grocery.js';
 export * from './hospital.js';
 export * from './laundry.js';
+export * from './food-plant.js';

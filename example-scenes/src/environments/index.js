@@ -33,6 +33,7 @@ export const PLACES = {
   'grocery-night': async (ctx, o) => (await import('./grocery-night.js')).create(ctx, o),
   'hospital-corridor': (ctx, o) => hospitalCorridor.create(ctx, o),
   'laundry-room': (ctx, o) => laundryRoom.create(ctx, o),
+  'food-plant': async (ctx, o) => (await import('./food-plant.js')).create(ctx, o),
   'photo-warehouse': (ctx, o) => photo.create(ctx, { hdri: 'empty_warehouse_01_1k.hdr', plate: 'empty_warehouse_01_6k.jpg', height: 1.7, radius: 40, rotation: 1.9, keyDir: [-0.55, 0.75, 0.35], plateGain: 1.45, ...o }),
 };
 

@@ -40,6 +40,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 | `assets/industrial_workshop_foundry_1k.hdr` | Industrial Workshop Foundry (HDRI, 1k): light for the "Stack cases on a pallet" scene (place `plant-end-of-line`) | Dimitrios Savva (photography), Jarod Guest (processing) | https://polyhaven.com/a/industrial_workshop_foundry | CC0 1.0 |
 | `assets/unfinished_office_night_1k.hdr` | Unfinished Office Night (HDRI, 1k): image-based light for the grocery-night place (scene grocery-restock) | Sergej Majboroda | https://polyhaven.com/a/unfinished_office_night | CC0 1.0 |
 | `assets/hospital_room_2_1k.hdr` | Hospital Room 2 (HDRI, 1k): environment light for the "Move a supply cart into its bay" scene (place `hospital-corridor`) | Dimitrios Savva (photography), Jarod Guest (processing) | https://polyhaven.com/a/hospital_room_2 | CC0 1.0 |
+| `assets/hospital_room_1k.hdr` | Hospital Room (HDRI, 1k): light for the food-plant place (scene "portion-food") | Oliksiy Yakovlyev | https://polyhaven.com/a/hospital_room | CC0 1.0 |
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
 | `assets/gear_store_1k.hdr` | Gear Store (HDRI, 1k): light for the pharmacy back room (scene `pharmacy`) | Dimitrios Savva (photography), Jarod Guest (processing) | https://polyhaven.com/a/gear_store | CC0 1.0 |
 | `assets/wood_floor_diff_1k.jpg`, `assets/wood_floor_nor_gl_1k.jpg`, `assets/wood_floor_rough_1k.jpg` | Wood Floor (1k): the wood-look vinyl floor of the pharmacy back room, lightened in code | Dimitrios Savva | https://polyhaven.com/a/wood_floor | CC0 1.0 |
@@ -72,3 +73,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
   prints are blank, using plain colour fields and barcode-style stripes. No brand, logo or readable name is used.
+- `clips/portion-food.mp4`: a frame-by-frame recording of the "Portion food into meal trays" scene. Its food-plant room, arm
+  covers, clamshell scoop, stainless frames, modular belt, meal trays, hotel pans, rice and vegetables, speed racks,
+  sink, hose reel and the rest are modelled in code (`src/environments/food-plant.js`, `src/props/food-plant.js`,
+  `src/scenes/portion-food.js`). No brand, logo or readable name is used.
