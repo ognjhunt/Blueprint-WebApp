@@ -85,23 +85,31 @@ export function PilotPreview() {
             event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
           }}>
           {examples.map((item, i) => (
-            <button key={item.site} type="button" role="tab" id={`pilot-tab-${i}`} aria-selected={i === active} aria-controls="pilot-example" tabIndex={i === active ? 0 : -1}
+            <button key={item.site} type="button" role="tab" id={`pilot-tab-${i}`} aria-selected={i === active} aria-controls={`pilot-example-${i}`} tabIndex={i === active ? 0 : -1}
               onClick={() => { setActive(i); setPinned(true); }}>{item.site}</button>
           ))}
         </div>
-        <div id="pilot-example" role="tabpanel" aria-labelledby={`pilot-tab-${active}`} key={example.site} className="bare-example-panel" tabIndex={0}>
-          <h2 className="bare-example-name">{example.job}</h2>
-          <p className="bare-example-by">{example.views} views · {example.answers.length} {example.answers.length === 1 ? "response" : "responses"}</p>
-          {example.answers.length > 0
-            ? <ul className="bare-example-answers" aria-label="Example responses">
-              {example.answers.map((state, i) => (
-                <li key={ALIASES[i]}>
-                  <span>{companyAliasName(ALIASES[i])}</span>
-                  <span className="bare-example-status" data-state={state}>{SITE_RESPONSE_LABELS[state]}</span>
-                </li>
-              ))}
-            </ul>
-            : <p className="bare-example-by">No responses yet.</p>}
+        {/* All three panels share one grid cell, so the card keeps the height of the tallest at every width and nothing
+            under it moves as the examples rotate. The inactive ones are `hidden`: out of sight and out of the
+            accessibility tree, while the stylesheet keeps their box (`.bare-example-panel[hidden]`). */}
+        <div className="bare-example-panels">
+          {examples.map((item, i) => (
+            <div key={item.site} id={`pilot-example-${i}`} role="tabpanel" aria-labelledby={`pilot-tab-${i}`} className="bare-example-panel"
+              hidden={i !== active} tabIndex={0}>
+              <h2 className="bare-example-name">{item.job}</h2>
+              <p className="bare-example-by">{item.views} views · {item.answers.length} {item.answers.length === 1 ? "response" : "responses"}</p>
+              {item.answers.length > 0
+                ? <ul className="bare-example-answers" aria-label="Example responses">
+                  {item.answers.map((state, n) => (
+                    <li key={ALIASES[n]}>
+                      <span>{companyAliasName(ALIASES[n])}</span>
+                      <span className="bare-example-status" data-state={state}>{SITE_RESPONSE_LABELS[state]}</span>
+                    </li>
+                  ))}
+                </ul>
+                : <p className="bare-example-by">No responses yet.</p>}
+            </div>
+          ))}
         </div>
       </div>
     </section>

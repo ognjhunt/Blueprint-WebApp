@@ -1,17 +1,18 @@
 import { COMPANY } from "@/data/company";
 import { openCookieSettings } from "@/components/CookieConsent";
-import { footerLinks } from "./navigation";
+import { footerLinks, useCompaniesListed } from "./navigation";
 
 /**
  * The Runway footer (staff operations pages, and a moment on a redirect): the same links as the public pages' footer
  * (`MinimalSiteLayout`), from the same model (`navigation.ts`), launch copy 2026-11-20.
  */
 export function Footer() {
+  const companiesListed = useCompaniesListed();
   return (
     <footer className="border-t border-runway-line bg-runway-deep text-runway-text">
       <div className="mx-auto flex max-w-[92rem] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-8 text-sm sm:px-8 lg:px-10">
         <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          {footerLinks.map((link) => (
+          {footerLinks(companiesListed).map((link) => (
             <a
               key={link.href}
               href={link.href}

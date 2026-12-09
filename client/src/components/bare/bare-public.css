@@ -152,7 +152,10 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-example-tabs [role="tab"] { min-height: 44px; padding: 4px 7px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit;
   font-size: 13px; color: var(--ms-muted); cursor: pointer; }
 .bare-example-tabs [role="tab"][aria-selected="true"] { border-color: var(--ms-green); color: var(--ms-green); font-weight: 600; }
-.bare-example-panel { margin-top: 16px; }
+/* The three examples' panels in one grid cell: the card is as tall as the tallest, whichever is shown. */
+.bare-example-panels { display: grid; margin-top: 16px; }
+.bare-example-panel { grid-area: 1 / 1; min-width: 0; }
+.bare-example-panel[hidden] { display: block; visibility: hidden; }
 .bare-example-panel .bare-example-name { margin: 0; font-size: clamp(19px, 2vw, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
 .bare-example-panel .bare-example-by { margin: 5px 0 0; font-size: 14px; color: var(--ms-muted); }
 .bare-example-answers { list-style: none; margin: 12px 0 0; padding: 0; }
@@ -198,7 +201,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .auth-shell.auth-bare .auth-description + .auth-form, .auth-shell.auth-bare .auth-form + .auth-description { margin-top: var(--bare-s3, 16px); }
 @media (max-width: 760px) {
   .auth-shell.auth-bare .auth-art { display: flex; position: relative; top: 0; height: 140px; overflow: hidden; order: -1; margin: 0 -20px; }
-  .auth-shell.auth-bare .auth-art .robot-scene { max-width: 260px; }
+  /* As wide as fits the 140 px band (320 x 196 artwork), so the band clips neither the drawing nor its pause button. */
+  .auth-shell.auth-bare .auth-art .robot-scene { max-width: 228px; }
   .auth-shell.auth-bare .auth-body { min-height: 0; }
   .auth-shell.auth-bare .auth-content { padding-block: 16px 40px; }
   .auth-shell.auth-bare .auth-header { height: 64px; }

@@ -1,13 +1,14 @@
 import type { PropsWithChildren } from "react";
 import { openCookieSettings } from "@/components/CookieConsent";
 import { RobotScene } from "@/components/site/RobotScene";
+import { BrandLogo } from "@/components/site/BrandLogo";
 
 export function AuthLayout({ children, wide = false }: PropsWithChildren<{ wide?: boolean }>) {
   return (
     <div className={`minimal-site auth-shell auth-bare ${wide ? "auth-shell-wide" : ""}`}>
       <a className="ms-skip" href="#main-content">Skip to content</a>
       <header className="auth-header">
-        <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" /><img className="ms-wordmark" src="/brand/wordmark.svg" alt="" /></a>
+        <BrandLogo />
       </header>
       <div className="auth-body">
         <main id="main-content" className="auth-content">{children}</main>

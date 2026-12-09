@@ -257,7 +257,9 @@ describe("links to the list", () => {
   it("one link in the footer, none in the header or the home page's body", () => {
     render(<Home />);
     expect(screen.queryByRole("link", { name: "Browse deployment companies" })).toBeNull();
-    expect(footerLinks).toContainEqual({ href: "/companies", label: "Deployment companies" });
+    // In the footer only while at least one company is listed (2026-12-09): an empty list is not linked.
+    expect(footerLinks(true)).toContainEqual({ href: "/companies", label: "Deployment companies" });
+    expect(footerLinks(false).map(link => link.href)).not.toContain("/companies");
     for (const signedIn of [true, false]) expect(primaryNavLinks(signedIn).map(nav => nav.href)).not.toContain("/companies");
   });
 });

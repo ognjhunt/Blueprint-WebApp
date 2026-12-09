@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 
@@ -68,13 +68,14 @@ describe("Header", () => {
 });
 
 describe("Footer", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("has the public pages' footer links and no Refunds link", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ companies: [], total: 0, nextPage: null }) })));
     render(<Footer />);
 
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
     expect(footer.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      // Spec 10: the list of deployment companies is linked from the footer (not the header).
-      ["Deployment companies", "/companies"],
       ["Questions", "/questions"],
       ["About", "/questions#who-we-are"],
       ["Privacy", "/privacy"],
@@ -82,5 +83,36 @@ describe("Footer", () => {
     ]);
     expect(footer.getByRole("button", { name: "Cookie settings" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Refunds|Evidence|Product/);
+  });
+});
+
+// Spec 10: the list of deployment companies is linked from the footer (not the header), and only while it lists one
+// (2026-12-09): the footer asks the list's own read once a page, after the page is drawn.
+describe("Footer link to the companies list", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("appears once the list has a company", async () => {
+    vi.resetModules();
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ companies: [{}], total: 1, nextPage: null }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { Footer: FreshFooter } = await import("@/components/site/Footer");
+    render(<FreshFooter />);
+    const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
+    expect(await footer.findByRole("link", { name: "Deployment companies" })).toHaveAttribute("href", "/companies");
+    expect(fetchMock).toHaveBeenCalledWith("/api/public/companies");
+  });
+
+  it("stays away while the list is empty or cannot be read", async () => {
+    for (const answer of [{ ok: true, json: async () => ({ companies: [], total: 0, nextPage: null }) }, { ok: false, json: async () => ({}) }]) {
+      vi.resetModules();
+      const fetchMock = vi.fn(async () => answer);
+      vi.stubGlobal("fetch", fetchMock);
+      const { Footer: FreshFooter } = await import("@/components/site/Footer");
+      const { unmount } = render(<FreshFooter />);
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(screen.queryByRole("link", { name: "Deployment companies" })).toBeNull();
+      unmount();
+    }
   });
 });

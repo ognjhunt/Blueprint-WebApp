@@ -113,6 +113,21 @@ describe("Site-led homepage", () => {
     expect(within(card).getByRole("tabpanel")).toHaveTextContent(/5 views.*0 responses.*No responses yet\./);
   });
 
+  // The card keeps one height (2026-12-09): the three panels share one grid cell, the inactive two hidden from sight
+  // and from assistive tech, so nothing under the card moves as it rotates.
+  it("keeps all three examples' panels in the card, one shown and tied to its tab", () => {
+    const { container } = render(<Home />);
+    const panels = [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    expect(panels).toHaveLength(3);
+    for (const tab of screen.getAllByRole("tab")) {
+      fireEvent.click(tab);
+      const shown = panels.filter(panel => !panel.hidden);
+      expect(shown).toHaveLength(1);
+      expect(shown[0].id).toBe(tab.getAttribute("aria-controls"));
+      expect(shown[0]).toHaveAttribute("aria-labelledby", tab.id);
+    }
+  });
+
   it.each([
     ["Warehouse", /humanoid robot/i],
     ["Café", /fixed robot arm/i],
