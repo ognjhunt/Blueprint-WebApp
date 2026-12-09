@@ -252,8 +252,9 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 /*
  * The public pages (2026-12-06 redesign): home, Find jobs, the companies list. Blueprint's own look: paper, ink, deep
- * green, DM Sans. One container (1120 px, the header's), one section rhythm (a rule, then 96 px above each section on a
- * desktop, 64 px on a phone), one card style for cards and tiles, small capitals for section labels. Left-aligned.
+ * green, DM Sans. One container (1120 px, the header's), one section rhythm (`--pp-gap`, 64 px on a phone to 96 px on a
+ * desktop, above every section's rule, the first after the hero, the closing band and the footer's rule included; 28 px
+ * from the rule to the label, 32 px from the section's head to its body), small capitals for section labels. Left-aligned.
  */
 .pp {
   --pp-paper: var(--ms-paper, #f6f5ef); --pp-ink: var(--ms-ink, #22251e); --pp-muted: #55584f; --pp-green: var(--ms-green, #203d2e);
@@ -269,8 +270,6 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 /* Hero: the sentence, the two actions, the two small lines; the example job card beside it. */
 .pp-hero { padding-block: clamp(36px, 6vw, 80px) 0; }
-/* The first section begins just below the hero; later sections keep the full gap. */
-.pp-hero + .pp-section { padding-top: clamp(40px, 5vw, 64px); }
 .pp-hero-grid { display: grid; gap: 40px; align-items: center; }
 .pp .pp-hero h1 { color: var(--pp-green); font-size: clamp(44px, 6.4vw, 80px); font-weight: 600; line-height: 1.02; letter-spacing: -.05em; text-wrap: balance; max-width: 11ch; }
 .pp-hero-sub { margin-top: 20px; max-width: 34ch; color: var(--pp-muted); font-size: clamp(18px, 1.9vw, 22px); line-height: 1.45; letter-spacing: -.01em; }
@@ -390,8 +389,9 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 }
 .pp .sample-job { scroll-margin-top: 24px; }
 
-/* The last section sits a little above the footer. */
-.pp > :last-child { padding-bottom: 24px; }
+/* The last section ends one gap above the footer's rule, as every section starts one gap below the last (the footer keeps
+   48 px above its rule on every page; 2026-12-09). */
+.pp > :last-child { padding-bottom: calc(var(--pp-gap) - 48px); }
 
 /* The posting form's example jobs, while the box is empty: small outlined chips under it. */
 .job-example-chips { margin-top: 8px; }
