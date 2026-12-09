@@ -146,7 +146,7 @@ export async function create(ctx, o = {}) {
   // end of counter, customer side: pastry case; far end: till, napkins, tip jar
   const pc = pastryCase({ seed: 6 }); place(pc, C.pastry.x, C.top, C.pastry.z); g.add(pc);
   const pos = posTablet(); place(pos, -1.38, C.top, 0.12, 0, 0.5, 0); g.add(pos);
-  const nap = napkinDispenser(); place(nap, 1.05, C.top, 0.2, 0, -0.2, 0); g.add(nap);
+  const nap = napkinDispenser(); place(nap, -1.42, C.top, -0.12, 0, 0.6, 0); g.add(nap);
   const tj = tipJar(); place(tj, 0.62, C.top, 0.21); g.add(tj);
   for (const [xx, zz, rr] of [[-1.05, 0.05, 0.031], [0.55, 0.16, 0.034], [-0.7, 0.22, 0.03]]) { const s = ringStain({ r: rr, broken: 0.55 + r() * 0.4 }); s.position.x = xx; s.position.z = zz; s.position.y += C.top; g.add(s); }
 

@@ -38,6 +38,9 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 | `assets/empty_warehouse_01_1k.hdr` | Empty Warehouse 01 (HDRI, 1k): light for every backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/empty_warehouse_01_6k.jpg` | Empty Warehouse 01, the tonemapped 8k JPG from Poly Haven (`.../HDRIs/extra/Tonemapped JPG/empty_warehouse_01.jpg`), resized to 6144 x 3072: the visible plate of the Photo backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
+| `assets/comfy_cafe_1k.hdr` | Comfy Café (HDRI, 1k): environment light for the café counter place (scene `cafe-cups`) | Sergej Majboroda | https://polyhaven.com/a/comfy_cafe | CC0 1.0 |
+| `assets/wood_floor_worn_diff_1k.jpg`, `assets/wood_floor_worn_nor_gl_1k.jpg`, `assets/wood_floor_worn_rough_1k.jpg` | Wood Floor Worn (1k): café floor | Dimitrios Savva | https://polyhaven.com/a/wood_floor_worn | CC0 1.0 |
+| `assets/wood_table_worn_diff_1k.jpg`, `assets/wood_table_worn_nor_gl_1k.jpg`, `assets/wood_table_worn_rough_1k.jpg` | Wood Table Worn (1k): café worktops | Dimitrios Savva (photography), Rico Cilliers (processing) | https://polyhaven.com/a/wood_table_worn | CC0 1.0 |
 
 ## Code
 
@@ -49,6 +52,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 
 - `today.png`: a crop of the current home page card's line drawing (Blueprint's own art).
 - `clips/arms.mp4`: a frame-by-frame recording of the "Pack orders into cartons" scene.
+- `clips/cafe-cups.mp4`: a frame-by-frame preview recording of the "Fill cups from a tap dispenser" scene (the wheeled humanoid and the café are modelled in code; tap tower, paper cups, lids, dispenser, espresso machine, grinder, shelves, jars, tins, syrups, pastry case, menu board of plain colour blocks, lamps and furniture carry no marks or words).
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
