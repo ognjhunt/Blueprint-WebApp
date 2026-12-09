@@ -22,6 +22,7 @@ export const SCENES = [
     id: 'pack-orders', aliases: ['arms'], title: 'Pack orders into cartons', place: 'Warehouse packing station',
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
+  { id: 'portion-food', title: 'Portion food into meal trays', place: 'Food plant assembly room', robot: 'Fixed arm with a portioning scoop', factory: async (o) => (await import('./portion-food.js')).createPortionFood(o), clip: 'clips/portion-food.mp4', still: 3.3, hardware: 'Real hardware shown: Universal Robots UR5e arms (maker’s public ROS 2 meshes, BSD-3-Clause, simplified, marks removed). Covers, portioning scoop, frames, belt, trays, pans, food and room modelled in code; light from Poly Haven (CC0). Full list: LICENSES.md.' },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
