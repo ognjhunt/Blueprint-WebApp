@@ -212,8 +212,11 @@ export interface CompanyProfileView {
   pastWork?: PastWorkEntry[];
   /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
   standsBehind: StandsBehind;
-  /** The company's record on Blueprint (spec 2026-12-09); all zeros for a company that is not listed, whose page is its header only. */
-  record: CompanyRecord;
+  /**
+   * The company's record on Blueprint (spec 2026-12-09), present only where the server counted it: never on a header-only
+   * profile, nor when its deployments could not be read. A zero in it means "counted, and there were none".
+   */
+  record?: CompanyRecord;
   onBlueprint?: OnBlueprintCounts;
   /** Deployments agreed on Blueprint under both statements (owner, 2026-12-08): never anything of the site. */
   deployments?: import("./finalTerms").DeploymentHistory;
@@ -254,16 +257,18 @@ export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | nul
   if (typeof raw.name !== "string" || !raw.name.trim()) return null;
   const base: CompanyProfileView = { name: raw.name.trim(), website: typeof raw.website === "string" && /^https?:\/\//.test(raw.website)
     ? raw.website : null, domainChecked: raw.domainChecked === true, listed: false,
-    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}), standsBehind: sanitizeStandsBehind(raw.standsBehind),
-    record: sanitizeCompanyRecord(raw.listed === true ? raw.record : null) };
+    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}), standsBehind: sanitizeStandsBehind(raw.standsBehind) };
   if (raw.listed !== true) return base;
+  // A record only where one was sent as an object: an older server sends none, and a missing record is never read as zeros.
+  const record = raw.record && typeof raw.record === "object" && !Array.isArray(raw.record) ? sanitizeCompanyRecord(raw.record) : null;
   const counts = raw.onBlueprint;
   return { ...base, listed: true, kinds: kindsOf(raw.kinds), states: statesOf(raw.states) ?? "all_us",
     robots: sanitizeOfferRobots(raw.robots), pastWork: sanitizePastWork(raw.pastWork),
     onBlueprint: counts && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
       ? { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments }
       : { introductions: 0, visits: 0, deployments: 0 },
-    ...(sanitizeDeploymentHistory(raw.deployments) ? { deployments: sanitizeDeploymentHistory(raw.deployments)! } : {}) };
+    ...(sanitizeDeploymentHistory(raw.deployments) ? { deployments: sanitizeDeploymentHistory(raw.deployments)! } : {}),
+    ...(record ? { record } : {}) };
 }
 
 /** A cheap shape check for one page of the list. */

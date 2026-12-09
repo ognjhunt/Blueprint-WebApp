@@ -32,7 +32,6 @@ import {
   type CompanyCard, type CompanyListPage, type CompanyProfileView, type CompanyRecord, type OnBlueprintCounts, type RobotKind,
 } from "../../client/src/lib/companyProfiles";
 import type { DeploymentHistory } from "../../client/src/lib/finalTerms";
-import type { DeploymentCounts } from "./finalTerms";
 import { PILOT_OFFER_JOB_TYPES, pilotOfferStatementLists, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { companyMadeIntroductions } from "./billableEvents";
 import { cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
@@ -124,24 +123,21 @@ export async function onBlueprintCounts(companyId: string): Promise<OnBlueprintC
   return counts;
 }
 
-/** No deployment counted: for deployments that could not be read. */
-const NO_DEPLOYMENTS: DeploymentCounts = { deployments: 0, reachedWorking: 0, workingPast90: 0, finishedAsAgreed: 0, stoppedEarly: 0 };
-/** A company that is not listed: its page is its header only, as `.1` says, so nothing is counted on it. */
-const NO_RECORD: CompanyRecord = { meetings: 0, visits: 0, ...NO_DEPLOYMENTS };
-
 /**
  * A listed company's record on Blueprint (spec 2026-12-09, "A company's record"), with the two blocks its page carried
  * before, unchanged: "On Blueprint" (`onBlueprintCounts`, which gives the meetings and visits) and the deployments agreed
  * (`companyDeploymentsOf`, which gives the rest from the same deployments its list shows, so a status never disagrees with
- * the count). When the deployments cannot be read, the page lists none and the record counts none, as before.
+ * the count). A record is present only where it was counted: when the deployments cannot be read, the page lists none, as
+ * before, and carries no record, so no count is ever a guess.
  */
 export async function companyRecordOf(companyId: string, nowMs = Date.now()): Promise<{ onBlueprint: OnBlueprintCounts;
-  deployments?: DeploymentHistory; record: CompanyRecord }> {
+  deployments?: DeploymentHistory; record?: CompanyRecord }> {
   const onBlueprint = await onBlueprintCounts(companyId);
   const read = await import("./finalTerms").then(({ companyDeploymentsOf }) => companyDeploymentsOf(companyId, nowMs))
     .catch(error => { logger.warn({ error }, "A company's agreed deployments could not be read; its page lists none"); return null; });
-  return { onBlueprint, ...(read ? { deployments: read.history } : {}),
-    record: { meetings: onBlueprint.introductions, visits: onBlueprint.visits, ...(read ? read.counts : NO_DEPLOYMENTS) } };
+  if (!read) return { onBlueprint };
+  return { onBlueprint, deployments: read.history,
+    record: { meetings: onBlueprint.introductions, visits: onBlueprint.visits, ...read.counts } };
 }
 
 /** The address of a listed company's icon on Blueprint, when a clean copy for its website's host is stored. */
@@ -267,5 +263,5 @@ export async function siteOfferProfile(jobId: string, offerRef: string, markUrl:
   if (isListable(companyId, company, offer)) return listedProfile({ companyId, company: company!, offer: offer!, slug: String(offer!.publicSlug) }, mark);
   // The company's own standing statements go with its header: they say they are shown to a site with its offer.
   return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(company), ...mark, listed: false,
-    standsBehind: companyStatementsOf(company, Date.now()), record: NO_RECORD };
+    standsBehind: companyStatementsOf(company, Date.now()) };
 }

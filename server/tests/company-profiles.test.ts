@@ -89,6 +89,8 @@ const { pilotRequestEmailIsCurrent, pilotRequestEmailKey } = await import("../ut
 const { companyStateOf } = await import("../utils/companyJobPage");
 const { savedWalkthrough } = await import("../utils/siteWalkthrough");
 const { companyRecordOf } = await import("../utils/companyProfiles");
+const finalTermsModule = await import("../utils/finalTerms");
+const { sanitizeCompanyProfile } = await import("../../client/src/lib/companyProfiles");
 const { resetFreeTextScreeningForTests, useFreeTextRedactor, PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY } = await import("../utils/freeTextScreening");
 
 /**
@@ -246,7 +248,7 @@ describe("a company under the shipped offer statement (.1)", () => {
     const profile = await siteProfile(offer.offerRef);
     expect(profile.status, profile.raw).toBe(200);
     expect(profile.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: false,
-      standsBehind: {}, record: NO_RECORD });
+      standsBehind: {} });
     expectNoContact(profile.raw, NORTH);
   });
 
@@ -822,6 +824,47 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     record = (await read()).record;
     expect(record.successRuleMet).toEqual({ n: 2, m: 3 });
     expect(record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+  });
+
+  it("an unlisted company's header carries no record, on the server and after the page's sanitizer", async () => {
+    seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(100) }] });
+    expect((await putOffer(NORTH)).status).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    const profile = await siteProfile(offer.offerRef);
+    expect(profile.status, profile.raw).toBe(200);
+    expect(profile.body.profile.listed).toBe(false);
+    expect(profile.body.profile).not.toHaveProperty("record");
+    expect(sanitizeCompanyProfile(profile.body.profile)).not.toHaveProperty("record");
+    // Even a record sent beside an unlisted header is not kept.
+    expect(sanitizeCompanyProfile({ ...profile.body.profile, record: ZEROS })).not.toHaveProperty("record");
+  });
+
+  it("when the deployments cannot be read, the page carries no record and no list, and On Blueprint as before", async () => {
+    await putOffer(NORTH, PROFILE_OFFER);
+    seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(100) }] });
+    const spy = vi.spyOn(finalTermsModule, "companyDeploymentsOf").mockRejectedValueOnce(new Error("read failed"));
+    try {
+      const page = await publicPage(slugOf(NORTH));
+      expect(page.status, page.raw).toBe(200);
+      expect(spy).toHaveBeenCalled();
+      expect(page.body.profile).not.toHaveProperty("record");
+      expect(page.body.profile).not.toHaveProperty("deployments");
+      expect(page.body.profile.onBlueprint).toEqual({ introductions: 0, visits: 0, deployments: 0 });
+    } finally { spy.mockRestore(); }
+    // Read again, it is counted.
+    expect((await publicPage(slugOf(NORTH))).body.profile.record).toMatchObject({ deployments: 1, reachedWorking: 1 });
+  });
+
+  it("counts days to working never below 0, and only whole days", async () => {
+    const agreedAtIso = ago(200);
+    // Marked working before the site agreed the terms: 0 days.
+    seedDeployment(1, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(203) }] });
+    // 10 days and 23 hours: 10.
+    seedDeployment(2, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(190, 23 * 3_600_000) }] });
+    seedDeployment(3, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(190, 23 * 3_600_000) }] });
+    expect((await read()).record.typicalDaysToWorking).toBe(10);
+    seedDeployment(2, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(201) }] });
+    expect((await read()).record.typicalDaysToWorking).toBe(0);
   });
 
   it("a test agreement changes nothing", async () => {

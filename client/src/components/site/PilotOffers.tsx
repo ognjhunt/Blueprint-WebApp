@@ -18,7 +18,7 @@ import { PilotTerms } from "@/components/site/PilotTerms";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { websiteHost } from "@/lib/companyMark";
 import { CompanyProfile } from "@/components/site/CompanyProfile";
-import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, sanitizeCompanyRecord, type CompanyProfileView } from "@/lib/companyProfiles";
+import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, type CompanyProfileView } from "@/lib/companyProfiles";
 import { onOpenCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_OFFERS_SECTION, offersUnderApplicants } from "@/lib/jobPageSections";
 import type { SiteCompanyActivity } from "@/lib/companyResponses";
@@ -230,8 +230,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
     const { line, state, StateIcon, button, sheet } = cardOf(offer);
     const markUrl = offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : undefined;
     const profile: CompanyProfileView = loaded && loaded !== "failed" ? loaded
-      : { name: offer.company.name, website: offer.company.website, domainChecked: false, listed: false, standsBehind: {},
-        record: sanitizeCompanyRecord(null), ...(markUrl ? { markUrl } : {}) };
+      : { name: offer.company.name, website: offer.company.website, domainChecked: false, listed: false, standsBehind: {}, ...(markUrl ? { markUrl } : {}) };
     // An offer its company's card under Applicants carries is pressed there, behind this page, and nowhere else (F3).
     const action = underApplicants.has(offerRef) ? <p className="bare-helper">{pilotOffersUnderApplicants(1)}</p> : <>
       {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}

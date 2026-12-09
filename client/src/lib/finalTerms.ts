@@ -362,6 +362,8 @@ export interface DeploymentHistoryItem {
   recorded: string[];
 }
 export interface DeploymentHistory { count: number; items: DeploymentHistoryItem[] }
+/** One recorded line per side. */
+const RECORDED_LINES_MAX = 2;
 
 /** "June 2026" from "2026-06". */
 export function agreedMonthInWords(month: string): string {
@@ -382,7 +384,9 @@ export function sanitizeDeploymentHistory(value: unknown): DeploymentHistory | n
     // A payload from before the status was sent reads it from its latest mark, as that mark alone says it.
     const status: DeploymentStatus = isDeploymentStatus(item.status) ? item.status : !latestMark ? "agreed"
       : latestMark.state === "robot_on_site" ? "robots_on_site" : latestMark.state === "robot_working" ? "doing_the_job" : "stopped";
-    const recorded = Array.isArray(item.recorded) ? item.recorded.filter((line: unknown): line is string => typeof line === "string") : [];
+    // At most one line per side (site first), each no longer than a short line of the terms.
+    const recorded = Array.isArray(item.recorded) ? item.recorded.filter((line: unknown): line is string => typeof line === "string")
+      .slice(0, RECORDED_LINES_MAX).map((line: string) => line.slice(0, FINAL_TERMS_ROBOT_NAME_MAX)) : [];
     return [{ kind: typeof item.kind === "string" ? item.kind as OfferJobType : null, weeks: item.weeks, robots: item.robots,
       agreedMonth: item.agreedMonth, ...(latestMark ? { latestMark } : {}), status, recorded }];
   });

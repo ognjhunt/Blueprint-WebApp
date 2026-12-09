@@ -32,9 +32,13 @@ describe("a company's record, as a page reads it", () => {
     expect(sanitizeCompanyRecord({ ...ZEROS, typicalDaysToWorking: 0 })).toEqual({ ...ZEROS, typicalDaysToWorking: 0 });
   });
 
-  it("a profile carries a record, zeros when the payload has none", () => {
-    expect(sanitizeCompanyProfile({ name: "N", listed: true })?.record).toEqual(ZEROS);
+  it("a profile carries a record only where the server counted one: listed, with a record object", () => {
     expect(sanitizeCompanyProfile({ name: "N", listed: true, record: { ...ZEROS, deployments: 2 } })?.record).toEqual({ ...ZEROS, deployments: 2 });
+    expect(sanitizeCompanyProfile({ name: "N", listed: true, record: { meetings: 1.5 } })?.record).toEqual(ZEROS);
+    // An older server, a record that is not an object, and an unlisted header: no record.
+    for (const profile of [{ name: "N", listed: true }, { name: "N", listed: true, record: "x" }, { name: "N", listed: true, record: [] },
+      { name: "N", listed: true, record: null }, { name: "N", listed: false, record: ZEROS }])
+      expect(sanitizeCompanyProfile(profile)).not.toHaveProperty("record");
   });
 });
 
@@ -45,6 +49,13 @@ describe("a deployment's status and recorded lines, as a page reads them", () =>
     expect(sanitizeDeploymentHistory({ count: 1, items: [{ ...item, status: "stopped_early",
       recorded: ["The site recorded: Cost.", 7, "The company recorded: A safety concern."] }] })?.items[0])
       .toEqual({ ...item, status: "stopped_early", recorded: ["The site recorded: Cost.", "The company recorded: A safety concern."] });
+  });
+
+  it("keeps at most two recorded lines, each cut to 120 characters", () => {
+    const long = `The site recorded: ${"x".repeat(200)}`;
+    expect(sanitizeDeploymentHistory({ count: 1, items: [{ ...item, status: "stopped",
+      recorded: ["The site recorded: Cost.", long, "A third line."] }] })?.items[0].recorded)
+      .toEqual(["The site recorded: Cost.", long.slice(0, 120)]);
   });
 
   it("reads today's payload, with no status, from its latest mark", () => {

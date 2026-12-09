@@ -74,8 +74,7 @@ describe("what the pages show", () => {
 
   it("drops anything a page should not read", () => {
     expect(sanitizeCompanyProfile({ name: "N", website: "javascript:alert(1)", listed: false, markUrl: "https://north.example/i.png" }))
-      .toEqual({ name: "N", website: null, domainChecked: false, listed: false, standsBehind: {},
-        record: { meetings: 0, visits: 0, deployments: 0, reachedWorking: 0, workingPast90: 0, finishedAsAgreed: 0, stoppedEarly: 0 } });
+      .toEqual({ name: "N", website: null, domainChecked: false, listed: false, standsBehind: {} });
     expect(sanitizeCompanyList({ companies: [{ slug: "a".repeat(64), name: "N", kinds: [], robots: [], states: "all_us" }] })?.companies).toEqual([]);
     expect(statesShort(["OH", "MI", "IN", "PA"])).toBe("Ohio, Michigan +2");
     expect(statesShort("all_us")).toBe("Every US state");
