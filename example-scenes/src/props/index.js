@@ -18,3 +18,4 @@ export * from './shelving.js';
 export * from './conveyors.js';
 export * from './equipment.js';
 export * from './wear.js';
+export * from './parcels.js'; export * from './induction.js';  // parcel induction (sort-parcels)
