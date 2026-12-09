@@ -1056,6 +1056,10 @@ a model.
   in Texas, and the job would be listed as a US job with "France" as its
   city. A typed address that names another country is now refused on both
   paths. This protects the rule that only a US site's job is listed.
+  A US state typed beside a ZIP code that agrees with it settles the
+  address as a US one, so a city or a state whose name is also a country's
+  ("Lebanon, PA 17042", "Albuquerque, New Mexico 87102") is taken; a country
+  named after the ZIP code is still refused.
 - This amends the 2026-12-02 line that a typed address is "taken when no
   provider answers".
 
