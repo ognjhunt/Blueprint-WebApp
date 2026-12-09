@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AddVideoCard, DescribedAgreement, DescribedJobStatus, HELD_AT_LABEL, PostedState, QuickTaps,
   StartProgress, TAPS_MAX, sanitizeDescribedView } from "@/components/site/DescribedJob";
@@ -351,7 +352,20 @@ describe("a described job's own pieces", () => {
     expect(screen.getByText(SITE_START_CONSENT_DESCRIBED_V10)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Post my job" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(posts).toEqual([{ url: "/api/site-task-brief/tok/description-consent", body: { statementVersion: "2026-12-08.v10" } }]);
+    expect(posts).toEqual([{ url: "/api/site-task-brief/tok/description-consent", body: { statementVersion: "2026-12-08.v10",
+      termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION } }]);
+  });
+
+  // Task 30 review, Important 2: the press sends the Terms and Privacy versions its page shows; when they no longer count the
+  // server refuses with the start form's message, and the page says it.
+  it("says the Terms or Privacy Policy changed when the server refuses the versions the page showed", async () => {
+    const CHANGED = "The Terms or Privacy Policy changed while this page was open. Reload the page to see the current versions.";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: CHANGED, code: "legal_versions_changed" }), { status: 400 })));
+    const onChanged = vi.fn();
+    render(<DescribedAgreement token="tok" onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole("button", { name: "Post my job" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CHANGED);
+    expect(onChanged).not.toHaveBeenCalled();
   });
 
   // Finding B-08 (owner, 2026-11-29): a 409 means the job cannot be posted this way now (posted already, from another tab,

@@ -9,8 +9,8 @@
  */
 import express from "express";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
-  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION }
-  from "../../client/src/lib/legalAcceptance";
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION,
+  SITE_RECORD_VERSION } from "../../client/src/lib/legalAcceptance";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -554,6 +554,56 @@ describe("the 2026-12-09.1 Terms and Privacy ask no approved company to agree ag
   it("a company that was already asked again is still asked", () => {
     expect(companyMaySeeJobs(record("2026-11-12.1", DEPLOYMENT_RECORD_VERSION) as never)).toBe(false);
     expect(companyMaySeeJobs(record(DEPLOYMENT_RECORD_VERSION, "2026-11-02.1") as never)).toBe(false);
+    expect(companyMaySeeJobs(record("2026-11-25.1", "2026-11-25.1") as never)).toBe(false);
+  });
+});
+
+// Task 30 review, Important 1: the Terms 2026-11-15.4 / Privacy 2026-11-15.5 pair counted "only while a Terms update is
+// announced", as 2026-11-02.1 did when that was the previous version. 2026-11-02.1 has not counted for many versions, so the
+// pair counts at no time: before the current version takes effect and after it, a company holding only it sees no job.
+describe("the 2026-11-15.4 / 2026-11-15.5 pair never counts, announced update or not", () => {
+  const record = { status: "approved", partnerRole: "deployment", termsAcceptedByUid: "uid-company",
+    termsAcceptance: { ...currentTermsAcceptance(), terms_version: "2026-11-15.4", privacy_version: "2026-11-15.5" } };
+  afterEach(() => vi.restoreAllMocks());
+  it("is refused before the current version's effective moment and after it", async () => {
+    const legal = await import("../../client/src/lib/legalAcceptance");
+    const effective = legal.legalEffectiveAtMs(legal.TERMS_VERSION);
+    for (const now of [effective - 3_600_000, effective - 1, effective, effective + 86_400_000]) {
+      expect(legal.acceptedVersionsAreCurrent("2026-11-15.4", "2026-11-15.5", now), String(now)).toBe(false);
+      vi.spyOn(Date, "now").mockReturnValue(now);
+      expect(companyMaySeeJobs(record as never), String(now)).toBe(false);
+      vi.restoreAllMocks();
+    }
+    // What counts in force today still counts in the same window.
+    vi.spyOn(Date, "now").mockReturnValue(effective - 3_600_000);
+    expect(companyMaySeeJobs({ ...record, termsAcceptance: currentTermsAcceptance() } as never)).toBe(true);
+    expect(companyMaySeeJobs({ ...record, termsAcceptance: { ...currentTermsAcceptance(), terms_version: legal.PREVIOUS_TERMS_VERSION,
+      privacy_version: legal.PREVIOUS_PRIVACY_VERSION } } as never)).toBe(true);
+  });
+});
+
+describe("the 2026-12-10.1 Terms and Privacy ask no approved company to agree again", () => {
+  // Owner, 2026-12-09 ("yes build the site profile page in the second merge"): Terms and Privacy 2026-12-10.1 say a
+  // company looking at a site's job sees that site's record on Blueprint. They change nothing a company may do with a job,
+  // and what they newly show about a site rests on the site's own agreement to these Terms on each job counted, so
+  // `LEGAL_VERSIONS_THAT_ASK_AGAIN` stays empty and every acceptance that let a company see jobs before still does.
+  const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
+    termsAcceptedByUid: "uid-company", termsAcceptance: { ...currentTermsAcceptance(), terms_version: termsVersion, privacy_version: privacyVersion } });
+  it("a company holding Terms and Privacy 2026-12-09.1 keeps seeing jobs", () => {
+    expect(SITE_RECORD_VERSION).toBe("2026-12-10.1");
+    expect(companyMaySeeJobs(record("2026-12-09.1", "2026-12-09.1") as never)).toBe(true);
+  });
+  it("a company holding any acceptance that counted under Terms 2026-12-09.1 keeps seeing jobs, and one under 2026-12-10.1 sees them", () => {
+    for (const terms of ["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
+      COMPANY_ESTIMATE_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION,
+      NO_CHARGE_TERMS_VERSION, FREE_FOR_ALL_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION, SITE_RECORD_VERSION])
+      for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
+        COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, DEPLOYMENT_RECORD_VERSION, SITE_RECORD_VERSION])
+        expect(companyMaySeeJobs(record(terms, privacy) as never), `${terms} ${privacy}`).toBe(true);
+  });
+  it("a company that was already asked again is still asked", () => {
+    expect(companyMaySeeJobs(record("2026-11-12.1", SITE_RECORD_VERSION) as never)).toBe(false);
+    expect(companyMaySeeJobs(record(SITE_RECORD_VERSION, "2026-11-02.1") as never)).toBe(false);
     expect(companyMaySeeJobs(record("2026-11-25.1", "2026-11-25.1") as never)).toBe(false);
   });
 });

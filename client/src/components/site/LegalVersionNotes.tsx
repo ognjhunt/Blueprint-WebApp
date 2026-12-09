@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { COMPANY } from "@/data/company";
 import {
+  ANTIQUATED_TERMS_VERSION,
   BYGONE_PRIVACY_VERSION,
   BYGONE_TERMS_VERSION,
   DEFUNCT_TERMS_VERSION,
@@ -13,6 +14,7 @@ import {
   FORMER_TERMS_VERSION,
   LAPSED_PRIVACY_VERSION,
   LAPSED_TERMS_VERSION,
+  OBSOLETE_PRIVACY_VERSION,
   OBSOLETE_TERMS_VERSION,
   OLDER_PRIVACY_VERSION,
   OLDER_TERMS_VERSION,
@@ -72,47 +74,51 @@ const documents = {
  */
 const pastVersions: Record<LegalDocument, ReadonlyArray<{ version: string; url?: string; replacedSameDay?: true }>> = {
   terms: [
-    // 2026-12-08.1 took effect on December 8 and was replaced on December 9.
+    // 2026-12-09.1 took effect on December 9 and was replaced on December 10.
     { version: PREVIOUS_TERMS_VERSION, url: PREVIOUS_TERMS_URL },
-    // 2026-12-01.2 took effect on December 1 and was replaced on December 8.
+    // 2026-12-08.1 took effect on December 8 and was replaced on December 9.
     { version: OLDER_TERMS_VERSION },
+    // 2026-12-01.2 took effect on December 1 and was replaced on December 8.
+    { version: FORMER_TERMS_VERSION },
     // 2026-12-01.1 was replaced by 2026-12-01.2 on the day it took effect.
-    { version: FORMER_TERMS_VERSION, replacedSameDay: true },
+    { version: PRIOR_TERMS_VERSION, replacedSameDay: true },
     // 2026-11-29.1 took effect on November 29 and was replaced on December 1.
-    { version: PRIOR_TERMS_VERSION },
-    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: PAST_TERMS_VERSION },
-    // 2026-11-23.4 took effect on November 23 and was replaced on November 25.
+    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: BYGONE_TERMS_VERSION },
+    // 2026-11-23.4 took effect on November 23 and was replaced on November 25.
+    { version: LAPSED_TERMS_VERSION },
     // 2026-11-23.3 was replaced by 2026-11-23.4 on the day it took effect.
-    { version: LAPSED_TERMS_VERSION, replacedSameDay: true },
-    // 2026-11-23.2 was replaced by 2026-11-23.3 on the day it took effect.
     { version: EXPIRED_TERMS_VERSION, replacedSameDay: true },
-    { version: RETIRED_TERMS_VERSION },
+    // 2026-11-23.2 was replaced by 2026-11-23.3 on the day it took effect.
+    { version: RETIRED_TERMS_VERSION, replacedSameDay: true },
     { version: OUTDATED_TERMS_VERSION },
     { version: OBSOLETE_TERMS_VERSION },
     { version: DEFUNCT_TERMS_VERSION },
+    { version: OUTMODED_TERMS_VERSION },
     // 2026-11-12.1 was replaced by 2026-11-12.2 on the day it took effect.
-    { version: OUTMODED_TERMS_VERSION, replacedSameDay: true },
+    { version: ANTIQUATED_TERMS_VERSION, replacedSameDay: true },
     { version: EARLIER_TERMS_VERSION },
   ],
   privacy: [
-    // 2026-12-01.1 took effect on December 1 and was replaced on December 9.
+    // 2026-12-09.1 took effect on December 9 and was replaced on December 10.
     { version: PREVIOUS_PRIVACY_VERSION, url: PREVIOUS_PRIVACY_URL },
-    // 2026-11-29.1 took effect on November 29 and was replaced on December 1.
+    // 2026-12-01.1 took effect on December 1 and was replaced on December 9.
     { version: OLDER_PRIVACY_VERSION },
-    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
+    // 2026-11-29.1 took effect on November 29 and was replaced on December 1.
     { version: FORMER_PRIVACY_VERSION },
-    // 2026-11-23.2 took effect on November 23 and was replaced on November 25.
+    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: PRIOR_PRIVACY_VERSION },
+    // 2026-11-23.2 took effect on November 23 and was replaced on November 25.
+    { version: PAST_PRIVACY_VERSION },
     // 2026-11-23.1 was replaced by 2026-11-23.2 on the day it took effect.
-    { version: PAST_PRIVACY_VERSION, replacedSameDay: true },
-    { version: BYGONE_PRIVACY_VERSION },
+    { version: BYGONE_PRIVACY_VERSION, replacedSameDay: true },
     { version: LAPSED_PRIVACY_VERSION },
     { version: EXPIRED_PRIVACY_VERSION },
     { version: RETIRED_PRIVACY_VERSION },
-    // 2026-11-12.2 has the same words as 2026-11-12.1, in force from the same day: one entry.
     { version: OUTDATED_PRIVACY_VERSION },
+    // 2026-11-12.2 has the same words as 2026-11-12.1, in force from the same day: one entry.
+    { version: OBSOLETE_PRIVACY_VERSION },
     { version: EARLIER_PRIVACY_VERSION },
   ],
 };

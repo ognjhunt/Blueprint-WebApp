@@ -27,6 +27,7 @@ import {
 import { NOT_GOING_AHEAD_REASON_LABELS, isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
 import type { FleetRobot, OfferJobType } from "../../client/src/lib/pilotOffers";
 import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION, stoppedFieldsOf } from "./jobOutcomeGate";
+import { againInWholeGroups, firstRevealedPerKey } from "./introductionRecord";
 import { aliasLetterOf, siteProgressMark } from "./jobIntroductions";
 import {
   agreementListable, agreementShowsEnding, currentRunOf, currentStopOf, deploymentMarksOf, problemsShownOf, reviewShownOf, storedVersionsOf, viewOfVersion,
@@ -479,7 +480,7 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
   let reachedWorking = 0, workingPast90 = 0;
   const daysToWorking: number[] = [];
   // One answer per site (the agreement's first poster key, else the job): its first revealed answer.
-  const bySite = new Map<string, { successRule: string; again: string; atMs: number }>();
+  const revealed: Array<[string, { successRule: string; again: string; atMs: number }]> = [];
   for (const { row, intro, marks, status } of live) {
     const firstWorking = marks.find(mark => mark.state === "robot_working");
     if (firstWorking) {
@@ -500,15 +501,14 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
       ? `poster:${row.data.posterKeys[0]}` : `job:${String(row.data.requestId)}`;
     // Ordered by when the answers were revealed, never by when the site answered: an answer not yet revealed must not move
     // which sites a count is over.
-    const atMs = reviewRevealedAtMs(reviews, "site") ?? Infinity, held = bySite.get(posterKey);
-    if (!held || atMs < held.atMs) bySite.set(posterKey, { successRule: reviews.site.successRule, again: reviews.site.again, atMs });
+    revealed.push([posterKey, { successRule: reviews.site.successRule, again: reviews.site.again,
+      atMs: reviewRevealedAtMs(reviews, "site") ?? Infinity }]);
   }
   // "Success rule met" over every site; "Sites would work with them again" only over whole groups of `MIN_ANSWERS_SHOWN` sites,
-  // first revealed first, so one site's answer never moves the count by itself.
-  const sites = [...bySite.values()].sort((a, b) => a.atMs - b.atMs);
-  const grouped = sites.slice(0, sites.length - (sites.length % MIN_ANSWERS_SHOWN));
+  // first revealed first, so one site's answer never moves the count by itself (`againInWholeGroups`).
+  const sites = firstRevealedPerKey(revealed);
   const answers = { successRule: { n: sites.filter(site => site.successRule === "yes").length, m: sites.length },
-    again: { n: grouped.filter(site => site.again === "yes").length, m: grouped.length } };
+    again: againInWholeGroups(sites) };
   daysToWorking.sort((a, b) => a - b);
   const counts: DeploymentCounts = { deployments: live.length, reachedWorking, workingPast90,
     finishedAsAgreed: live.filter(entry => entry.status === "finished_as_agreed").length,

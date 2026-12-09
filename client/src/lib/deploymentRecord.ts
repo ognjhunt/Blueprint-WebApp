@@ -154,10 +154,22 @@ export const reviewSiteStatement = (company: string): string =>
   `${company} sees your answer about the success rule once it has answered too, or after 14 days, and its page counts it. `
   + `We do not show ${company} your answer about working with it again on its own: its page shows only a count, such as "4 of 6", `
   + "once three sites have answered.";
-export const REVIEW_COMPANY_STATEMENT_VERSION = "deployment-review-company-2026-12-09.1";
-/** Under the company's one question. */
-export const REVIEW_COMPANY_STATEMENT = "We do not show your answer to the site or to anyone else. You see the site's answer about the "
+/**
+ * The words under the company's one question until 2026-12-10.1, kept byte for byte for the answers already stored under
+ * them: such an answer still reads and still reveals the site's answer as before, and is never counted on a site's record.
+ */
+export const REVIEW_COMPANY_STATEMENT_2026_12_09_VERSION = "deployment-review-company-2026-12-09.1";
+export const REVIEW_COMPANY_STATEMENT_2026_12_09 = "We do not show your answer to the site or to anyone else. You see the site's answer about the "
   + "success rule once you have answered, or after 14 days.";
+/**
+ * Under the company's one question (spec 2026-12-09, "The site profile comes back"): the current words, shown, sent and
+ * required on a press.
+ */
+export const REVIEW_COMPANY_STATEMENT_VERSION = "deployment-review-company-2026-12-10.1";
+export const REVIEW_COMPANY_STATEMENT = `We do not show the site your answer on its own. Companies reading this site's jobs see only a count, such as "4 of 6", once three companies have answered. You see the site's answer about the success rule once you have answered, or after 14 days.`;
+/** The versions of the company's end-question words under which its answer may be counted on a site's record. */
+export const REVIEW_COMPANY_VERSIONS_COUNTED: readonly string[] = [REVIEW_COMPANY_STATEMENT_VERSION];
+export const reviewCompanyCounted = (version: unknown): boolean => typeof version === "string" && REVIEW_COMPANY_VERSIONS_COUNTED.includes(version);
 
 export interface SiteReview { successRule: SuccessRuleAnswer; again: AgainAnswer; atIso: string; statementVersion: string }
 export interface CompanyReview { again: AgainAnswer; atIso: string; statementVersion: string }

@@ -29,6 +29,7 @@ import {
   Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, Wallet, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { singleFlightSaves } from "@/lib/singleFlightSaves";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import {
@@ -605,9 +606,13 @@ export function DescribedAgreement({ token, onChanged, card = false }: { token: 
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/description-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION }),
+        // With the Terms and Privacy versions this page shows, as the start form sends them: the job records those.
+        body: JSON.stringify({ statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION, termsVersion: TERMS_VERSION,
+          privacyVersion: PRIVACY_VERSION }),
       });
       const result = await response.json().catch(() => null);
+      // The Terms or Privacy Policy changed while the page was open: the server's own words say to reload.
+      if (result?.code === "legal_versions_changed" && typeof result.error === "string") { setError(result.error); return; }
       // A 409: the job cannot be posted this way now (posted already, from another tab, or no longer offered this). The
       // page reads the job again rather than say it could not be posted (finding B-08, owner 2026-11-29).
       if (response.status === 409) { onChanged(); return; }

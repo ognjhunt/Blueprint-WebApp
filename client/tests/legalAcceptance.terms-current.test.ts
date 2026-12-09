@@ -6,17 +6,17 @@
  */
 import { describe, expect, it } from "vitest";
 import { ANNOUNCED_SUPERSEDED_VERSION, CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION,
-  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, LEGAL_VERSIONS_THAT_ASK_AGAIN,
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, LEGAL_VERSIONS_THAT_ASK_AGAIN, SITE_RECORD_VERSION, TERMS_VERSIONS_WITH_SITE_RECORD,
   FREE_FOR_ALL_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION,
-  NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, legalEffectiveAtMs, versionsStillCounting } from "@/lib/legalAcceptance";
-import { PAIRS_A_PAGE_SHOWED, OUTMODED_TERMS_VERSION, PREVIOUS_TERMS_VERSION, PRIVACY_VERSION, TERMS_VERSION, TERMS_VERSIONS_CURRENT,
+  NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, legalEffectiveAtMs, termsCoverSiteRecord, versionsStillCounting } from "@/lib/legalAcceptance";
+import { PAIRS_A_PAGE_SHOWED, ANTIQUATED_TERMS_VERSION, PREVIOUS_TERMS_VERSION, PRIVACY_VERSION, TERMS_VERSION, TERMS_VERSIONS_CURRENT,
   acceptedVersionsAreCurrent, buildLegalAcceptanceRecord, isCurrentLegalAcceptance, shownVersionsCount } from "@/lib/legalAcceptance";
 
 const DECIDE = "The Terms version changed. Decide in EARLIER_TERMS_VERSIONS_STILL_COUNTING whether an acceptance of an "
   + "earlier version still counts (only if the new Terms change nothing for existing accounts and deployment "
   + "companies), then update this test.";
 
-const AFTER = legalEffectiveAtMs(DEPLOYMENT_RECORD_VERSION) + 10 * 3_600_000;
+const AFTER = legalEffectiveAtMs(SITE_RECORD_VERSION) + 10 * 3_600_000;
 const acceptance = (terms: string, privacy: string) => ({ ...buildLegalAcceptanceRecord({ acceptedAt: "2026-11-13T09:00:00.000Z" }),
   terms_version: terms, privacy_version: privacy });
 
@@ -53,20 +53,24 @@ const acceptance = (terms: string, privacy: string) => ({ ...buildLegalAcceptanc
 // speed-ups and an agent key; owner, 2026-12-09) change nothing a company may do with a job (`COMPANY_USE_SENTENCE` stays
 // word for word), and everything new shown about a company rests on a press it makes afterwards: 2026-12-08.1 and every
 // version that counted before it still count, and nobody is asked again.
+// Terms 2026-12-10.1 (a site's record shown to a deployment company looking at its job; owner, 2026-12-09) change nothing
+// a company may do with a job, and what they newly show about a site rests on the site's own agreement to these Terms on
+// each job counted: 2026-12-09.1 and every version that counted before it still count, and nobody is asked again.
 describe("Terms versions that still count", () => {
-  it("is exactly the current version, 2026-12-08.1, 2026-12-01.2, 2026-12-01.1, 2026-11-29.1, 2026-11-25.2, 2026-11-23.4, 2026-11-23.3, 2026-11-23.2, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1 and 2026-11-12.2", () => {
-    expect(TERMS_VERSION, DECIDE).toBe(DEPLOYMENT_RECORD_VERSION);
-    expect(PREVIOUS_TERMS_VERSION, DECIDE).toBe(FREE_FOR_ALL_TERMS_VERSION);
+  it("is exactly the current version, 2026-12-09.1, 2026-12-08.1, 2026-12-01.2, 2026-12-01.1, 2026-11-29.1, 2026-11-25.2, 2026-11-23.4, 2026-11-23.3, 2026-11-23.2, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1 and 2026-11-12.2", () => {
+    expect(TERMS_VERSION, DECIDE).toBe(SITE_RECORD_VERSION);
+    expect(SITE_RECORD_VERSION).toBe("2026-12-10.1");
+    expect(PREVIOUS_TERMS_VERSION, DECIDE).toBe(DEPLOYMENT_RECORD_VERSION);
     expect([...TERMS_VERSIONS_CURRENT].sort(), DECIDE)
       .toEqual(["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
         COMPANY_ESTIMATE_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION,
-        NO_CHARGE_TERMS_VERSION, FREE_FOR_ALL_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION].sort());
+        NO_CHARGE_TERMS_VERSION, FREE_FOR_ALL_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION, SITE_RECORD_VERSION].sort());
     expect(TERMS_VERSIONS_CURRENT.has(ANNOUNCED_SUPERSEDED_VERSION)).toBe(false);
   });
 
-  it("keeps an account's acceptance of Terms 2026-12-08.1, 2026-12-01.2, 2026-12-01.1, 2026-11-29.1, 2026-11-25.2, 2026-11-23.4, 2026-11-23.3, 2026-11-23.2, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1 or 2026-11-12.2 current, and still asks whoever accepted an older version", () => {
+  it("keeps an account's acceptance of Terms 2026-12-09.1, 2026-12-08.1, 2026-12-01.2, 2026-12-01.1, 2026-11-29.1, 2026-11-25.2, 2026-11-23.4, 2026-11-23.3, 2026-11-23.2, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1 or 2026-11-12.2 current, and still asks whoever accepted an older version", () => {
     for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
-      COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, DEPLOYMENT_RECORD_VERSION]) {
+      COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, DEPLOYMENT_RECORD_VERSION, SITE_RECORD_VERSION]) {
       expect(acceptedVersionsAreCurrent("2026-11-12.2", privacy, AFTER), privacy).toBe(true);
       expect(acceptedVersionsAreCurrent(NO_FACE_BLUR_VERSION, privacy, AFTER), privacy).toBe(true);
       expect(acceptedVersionsAreCurrent(NO_EARLY_TRIAL_VERSION, privacy, AFTER), privacy).toBe(true);
@@ -79,21 +83,22 @@ describe("Terms versions that still count", () => {
       expect(acceptedVersionsAreCurrent(MEET_WORDS_VERSION, privacy, AFTER), privacy).toBe(true);
       expect(acceptedVersionsAreCurrent(NO_CHARGE_TERMS_VERSION, privacy, AFTER), privacy).toBe(true);
       expect(acceptedVersionsAreCurrent(FREE_FOR_ALL_TERMS_VERSION, privacy, AFTER), privacy).toBe(true);
-      expect(acceptedVersionsAreCurrent(OUTMODED_TERMS_VERSION, privacy, AFTER), privacy).toBe(false);
+      expect(acceptedVersionsAreCurrent(DEPLOYMENT_RECORD_VERSION, privacy, AFTER), privacy).toBe(true);
+      expect(acceptedVersionsAreCurrent(ANTIQUATED_TERMS_VERSION, privacy, AFTER), privacy).toBe(false);
     }
     for (const terms of ["2026-11-02.1", "2026-11-25.1", "2026-11-15.4", "", null, undefined])
       expect(acceptedVersionsAreCurrent(terms, PRIVACY_VERSION, AFTER), String(terms)).toBe(false);
   });
 
   it("records the new versions for a new acceptance, and leaves an earlier recorded acceptance as it is", () => {
-    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
+    expect(buildLegalAcceptanceRecord({ acceptedAt: "now" })).toMatchObject({ terms_version: SITE_RECORD_VERSION, privacy_version: SITE_RECORD_VERSION });
     for (const earlier of [acceptance("2026-11-12.2", "2026-11-13.1"), acceptance(NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION),
       acceptance(NO_EARLY_TRIAL_VERSION, NO_EARLY_TRIAL_VERSION), acceptance(LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION),
       acceptance(LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION), acceptance(COMPANY_APPLICATION_VERSION, COMPANY_APPLICATION_VERSION),
       acceptance(COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION), acceptance(LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION),
       acceptance(NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION), acceptance(DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION),
       acceptance(MEET_WORDS_VERSION, MEET_WORDS_VERSION), acceptance(NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION),
-      acceptance(FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION)]) {
+      acceptance(FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION), acceptance(DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION)]) {
       const kept = structuredClone(earlier);
       expect(isCurrentLegalAcceptance(earlier)).toBe(true);
       expect(earlier).toEqual(kept);
@@ -118,6 +123,9 @@ describe("the versions a form may record", () => {
     // the 2026-12-01.2 pair it showed.
     // Since 2026-12-09.1 a start records both 2026-12-09.1, and a form opened before it the Terms 2026-12-08.1 and Privacy
     // 2026-12-01.1 pair it showed.
+    // Since 2026-12-10.1 a start records both 2026-12-10.1, and a form opened before it the 2026-12-09.1 pair it showed.
+    expect(shownVersionsCount(SITE_RECORD_VERSION, SITE_RECORD_VERSION, AFTER))
+      .toEqual({ terms_version: SITE_RECORD_VERSION, privacy_version: SITE_RECORD_VERSION });
     expect(shownVersionsCount(DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION, AFTER))
       .toEqual({ terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
     expect(shownVersionsCount(FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, AFTER))
@@ -166,7 +174,8 @@ describe("the versions a form may record", () => {
       [NO_CHARGE_TERMS_VERSION, DESCRIBE_FIRST_VERSION], [NO_CHARGE_TERMS_VERSION, NO_CHARGE_TERMS_VERSION], [DESCRIBE_FIRST_VERSION, NO_CHARGE_TERMS_VERSION],
       [FREE_FOR_ALL_TERMS_VERSION, DESCRIBE_FIRST_VERSION], [FREE_FOR_ALL_TERMS_VERSION, FREE_FOR_ALL_TERMS_VERSION], [MEET_WORDS_VERSION, FREE_FOR_ALL_TERMS_VERSION],
       [DEPLOYMENT_RECORD_VERSION, MEET_WORDS_VERSION], [FREE_FOR_ALL_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION], [NO_CHARGE_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION],
-      [DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION]])
+      [DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION], [SITE_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION],
+      [DEPLOYMENT_RECORD_VERSION, SITE_RECORD_VERSION], [SITE_RECORD_VERSION, MEET_WORDS_VERSION]])
       expect(shownVersionsCount(terms, privacy, AFTER), `${terms} ${privacy}`).toBeNull();
     // An account that holds such a pair from before is still current: the check is on what a form may record.
     expect(acceptedVersionsAreCurrent(NO_FACE_BLUR_VERSION, "2026-11-13.1", AFTER)).toBe(true);
@@ -189,4 +198,25 @@ describe("a new version with no decision written", () => {
       .toEqual(["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION]);
   });
   it("marks no current version as asking again", () => expect([...LEGAL_VERSIONS_THAT_ASK_AGAIN]).toEqual([]));
+});
+
+// Terms 2026-12-10.1 (spec 2026-12-09, "The site profile comes back"): only Terms whose words say a site's record is shown
+// to a company reading its job cover it; every earlier version does not.
+describe("Terms that cover a site's record", () => {
+  it("is exactly 2026-12-10.1", () => {
+    expect([...TERMS_VERSIONS_WITH_SITE_RECORD]).toEqual(["2026-12-10.1"]);
+    expect(termsCoverSiteRecord("2026-12-10.1")).toBe(true);
+    for (const version of ["2026-12-09.1", "2026-12-08.1", "2026-12-01.2", "2026-11-12.2", "", null, undefined, 20261210])
+      expect(termsCoverSiteRecord(version), String(version)).toBe(false);
+  });
+});
+
+// Task 30 review, Important 1: the Terms 2026-11-15.4 / Privacy 2026-11-15.5 pair (the words of 2026-11-02.1, which no
+// longer counts) counted while a Terms update was announced. It counts at no time now.
+describe("the 2026-11-15.4 / 2026-11-15.5 pair", () => {
+  it("never counts, before the current version's effective moment or after it", () => {
+    const effective = legalEffectiveAtMs(TERMS_VERSION);
+    for (const now of [effective - 3_600_000, effective - 1, effective, effective + 86_400_000])
+      expect(acceptedVersionsAreCurrent("2026-11-15.4", "2026-11-15.5", now), String(now)).toBe(false);
+  });
 });

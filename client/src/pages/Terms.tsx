@@ -23,6 +23,12 @@ export const NO_VIDEO_JOB_SENTENCE = "We share a job with no video only for a si
  */
 export const OTHER_JOBS_SENTENCE = "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.";
 /**
+ * A site's record on Blueprint (owner, 2026-12-09): what a deployment company looking at one of the site's jobs is shown of
+ * the site, without its name or address. The same constant on both pages; `termsCoverSiteRecord` in
+ * `client/src/lib/legalAcceptance.ts` lists the Terms versions that say it.
+ */
+export const SITE_RECORD_SENTENCE = "A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address: how many jobs you have posted and the month of the first, how many companies you have agreed to meet, how many site visits and deployments followed, how quickly you usually look at a company's application, and, once three companies have answered, how many said they would work with you again. The record counts the jobs you post under these Terms or later ones, and a job you withdraw stays in the counts.";
+/**
  * What a site can do when a company it agreed to meet drops out (owner, 2026-11-21; "agreed to meet" since 2026-12-01.1).
  * Written out here, not imported, so this page's digest covers it; `pilotReplacementPolicy` in
  * `client/src/lib/evaluationPricing.ts` says the same.
@@ -79,6 +85,7 @@ export const termsSections: readonly Section[] = [
       "A deployment offer you see is the company's own, given before a site visit. Its terms are not a quote, and Blueprint does not check or guarantee them. A company may choose to agree to meet as soon as a site asks for its offer: then your request is all it takes to meet.",
       "Beside your description, companies may see a short summary of your job that an automated step picks from the words of your description after that check. You see it on your job's page and can remove it there.",
       OTHER_JOBS_SENTENCE,
+      SITE_RECORD_SENTENCE,
       COMPANY_USE_SENTENCE,
       WITHDRAWAL_SENTENCE,
       OLDER_JOB_SENTENCE,

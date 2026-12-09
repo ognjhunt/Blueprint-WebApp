@@ -50,6 +50,7 @@ import { CAPTURE_REGION_UNAPPROVED_DETAIL } from "../utils/captureDispatch";
 import { hasCurrentRecordingConsent } from "../utils/recordingConsent";
 import { RECORDING_RIGHTS_STATEMENT_VERSIONS, isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
 import { recordingConsentWrite } from "../utils/jobSharedListing";
+import { JOB_PAGE_VERSIONS_BEFORE_SENT, shownVersionsCount } from "../../client/src/lib/legalAcceptance";
 import { recheckCaptureInBackground } from "../utils/pipelineCompanyRecheck";
 import { decryptFieldValue } from "../utils/field-encryption";
 import { screenCaptureForPrivacy } from "../utils/capturePrivacyScreen";
@@ -585,8 +586,17 @@ router.post("/:token/recording-consent", async (req: Request, res: Response) => 
   if (!payload) return res.status(404).json({ error: "This job link is not valid or has expired." });
   if (payload.scope !== "owner") return res.status(403).json({ error: "Use the site owner's job link to confirm recording permission." });
   // A closed set: a job page opened before the v4 sentence still sends an older version.
-  const parsed = z.object({ granted: z.literal(true), statementVersion: z.enum(RECORDING_RIGHTS_STATEMENT_VERSIONS) }).strict().safeParse(req.body);
+  // With the Terms and Privacy versions the page shows ("By sending, you agree to our Terms and Privacy Policy"), recorded as
+  // shown when they still count (`shownVersionsCount`); a page that sends none was loaded before it sent them
+  // (`JOB_PAGE_VERSIONS_BEFORE_SENT`). Task 30 review, Important 2.
+  const parsed = z.object({ granted: z.literal(true), statementVersion: z.enum(RECORDING_RIGHTS_STATEMENT_VERSIONS),
+    termsVersion: z.string().max(40).optional(), privacyVersion: z.string().max(40).optional() }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Review the recording permission and explicitly confirm it." });
+  const { termsVersion, privacyVersion } = parsed.data;
+  const shown = termsVersion !== undefined || privacyVersion !== undefined
+    ? shownVersionsCount(termsVersion, privacyVersion) : JOB_PAGE_VERSIONS_BEFORE_SENT;
+  if (!shown) return res.status(400).json({ error: "The Terms or Privacy Policy changed while this page was open. Reload the page to see the current versions.",
+    code: "legal_versions_changed" });
   // Recorded as the version of the sentence the owner actually confirmed.
   const statementVersion = parsed.data.statementVersion;
   if (!dbAdmin) return res.status(503).json({ error: "We could not save recording permission. Try again shortly." });
@@ -605,7 +615,7 @@ router.post("/:token/recording-consent", async (req: Request, res: Response) => 
       let taskStatement: string | null = null;
       try { taskStatement = record.request?.taskStatement ? String(await decryptFieldValue(record.request.taskStatement as never)) : null; }
       catch { taskStatement = null; }
-      const write = recordingConsentWrite({ record, statementVersion, atIso: new Date().toISOString(), taskStatement,
+      const write = recordingConsentWrite({ record, statementVersion, atIso: new Date().toISOString(), taskStatement, shown,
         hasCurrentGrant: hasCurrentRecordingConsent(record.request?.consent_attestation),
         canGrantInitial: canGrantInitialRecordingConsent(record), revoked: projectWebsiteCaptureRights(record).consent_revoked });
       if (write.outcome === "held") return "held";

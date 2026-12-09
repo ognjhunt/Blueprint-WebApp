@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../client/src/lib/legalAcceptance";
 import { bareRhythmFindings } from "./helpers/bare-rhythm";
 import { allZeroEvaluation, preparingEvaluation, readyAnswer, serverOutlookFor, winnerEvaluation } from "../client/tests/fixtures/siteAnswer";
 import { projectSimulationProof } from "../client/src/lib/simulationProof";
@@ -180,7 +181,7 @@ test("an older job agrees to v8 once, under the sentence itself, and is then sha
   await expect(tracker).toBeVisible();
   await expect(page.getByText(SHARED, { exact: true })).toHaveCount(0);
   await expect(button).toHaveCount(0);
-  expect(consents).toEqual([{ csrf: "fixture", body: { granted: true, statementVersion: "2026-11-30.v8" } }]);
+  expect(consents).toEqual([{ csrf: "fixture", body: { granted: true, statementVersion: "2026-11-30.v8", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION } }]);
   await page.reload();
   await expect(tracker).toBeVisible();
   await expect(page.getByText(SHARED, { exact: true })).toHaveCount(0);

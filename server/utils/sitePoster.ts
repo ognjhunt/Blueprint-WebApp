@@ -135,8 +135,8 @@ export async function emailProvenOnAJob(email: string): Promise<boolean> {
   return false;
 }
 
-/** The query that finds the jobs carrying one key. */
-function jobsWithKey(key: string, limit: number) {
+/** The query that finds the jobs carrying one key (also read by a site's record, `siteRecord.ts`). */
+export function jobsWithKey(key: string, limit: number) {
   const jobs = db!.collection("inboundRequests");
   return key.startsWith("a:") ? jobs.where("account_owner_uid", "==", key.slice(2)).limit(limit)
     : jobs.where(`${POSTER_EMAIL_PROOF_FIELD}.key`, "==", key.slice(2)).limit(limit);

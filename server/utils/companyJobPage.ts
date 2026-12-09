@@ -56,6 +56,7 @@ import { companySimulationStatus, simulationBuildUntilEpoch } from "./simulation
 import { companyValidatedFacts } from "./jobValidated";
 import { companyJobTitle } from "./companyJobTitle";
 import { storedCityOf } from "./typedPlaceState";
+import type { SiteRecord } from "../../client/src/lib/siteRecord";
 
 /**
  * The company still stands approved as a deployment company (never a technology partner: the site agreed to share its
@@ -491,6 +492,18 @@ export async function companyIntroductionOf(requestId: string, companyId: string
     path: isIntroductionPath(intro.path) ? intro.path : "accepted" };
 }
 
+/**
+ * The site's record for a company reading its job (`siteRecordFor`, null when none), and for the reading company's own
+ * offer that fits the job, what the site says it has of what the offer asks (`siteHasOf`). `none`: neither (Blueprint's
+ * internal test company, or an older job listed as its card only). Never fails the page.
+ */
+async function siteProfileFor(requestId: string, offerFit: { terms: { siteProvides?: readonly string[] } } | null, facts: Partial<JobFacts> | null,
+  none: boolean): Promise<{ siteRecord: SiteRecord | null; siteHas?: CompanyJobPage["siteHas"] }> {
+  if (none) return { siteRecord: null };
+  const { siteRecordFor, siteHasOf } = await import("./siteRecord");
+  return { siteRecord: await siteRecordFor(requestId), siteHas: siteHasOf(offerFit, facts) };
+}
+
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
 export async function loadCompanyJobPage(requestId: string, viewer: { companyId: string }): Promise<CompanyJobPage | null> {
   if (!db) throw new Error("company_job_store_unavailable");
@@ -603,6 +616,10 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const moreFromSite = reader.internalTestCompany || isInternalTestJob(record) ? undefined
     : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
+  // The site's record (spec 2026-12-09, "The site profile comes back"; `siteRecord.ts`): null where the job's Terms do not
+  // cover it or a read behind it failed. With this company's own offer that fits, what the site says it has of what it asks.
+  const { siteRecord, siteHas } = await siteProfileFor(requestId, reader.internalTestCompany ? null : pilotOfferFit, facts,
+    reader.internalTestCompany);
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
@@ -651,6 +668,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     ...(packet.pending ? { packetFactsPending: true as const } : {}),
     visitMustConfirm: [...visitMustConfirm(reading?.kind ?? null, taskFamily)],
     aboutSite: about,
+    siteRecord,
+    ...(siteHas ? { siteHas } : {}),
     myAnswer: answerRow && isCompanyResponseState(answerRow.state) ? { state: answerRow.state,
       inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
       statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,
@@ -804,6 +823,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const moreFromSite = isInternalTestJob(record) || card ? undefined
     : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
+  // The site's record and the offer line, as on a video job's page; none on a card (its site agreed to the card alone).
+  const { siteRecord, siteHas } = await siteProfileFor(requestId, pilotOfferFit, facts, card);
   const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
   // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video";
   // or, once the server knows that clip will not come, "The site's video could not be prepared." (owner, 2026-12-02).
@@ -843,6 +864,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     packetFacts: null,
     visitMustConfirm: [...visitMustConfirm(null, taskFamily)],
     aboutSite: about,
+    siteRecord,
+    ...(siteHas ? { siteHas } : {}),
     myAnswer: answerRow && isCompanyResponseState(answerRow.state) ? { state: answerRow.state,
       inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
       statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,

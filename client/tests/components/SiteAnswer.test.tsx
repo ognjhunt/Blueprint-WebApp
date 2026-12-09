@@ -1,4 +1,5 @@
 import { NO_RESPONSES_YET } from "@/lib/companyResponses";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { INTRODUCTION_CANCELLED, SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -520,7 +521,7 @@ describe("an older job takes the current statement on its page", () => {
     fireEvent.click(button);
     expect(await within(companies()).findByText(PREPARING_TO_SHARE_LINE)).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent", expect.objectContaining({ method: "POST",
-      body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8" }) }));
+      body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }) }));
     expect(changed).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: OLDER_JOB_AGREE })).toBeNull();
   });
@@ -536,7 +537,7 @@ describe("an older job takes the current statement on its page", () => {
     fireEvent.click(button);
     expect(await within(companies()).findByText(PREPARING_TO_SHARE_LINE)).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent", expect.objectContaining({ method: "POST",
-      body: JSON.stringify({ granted: true, statementVersion: "2026-11-23.v6" }) }));
+      body: JSON.stringify({ granted: true, statementVersion: "2026-11-23.v6", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }) }));
   });
 
   // Owner, 2026-12-02: an older job listed as its card only (`olderJobCard.ts`) is in front of companies as that card, and
@@ -552,7 +553,7 @@ describe("an older job takes the current statement on its page", () => {
     expect(within(companies()).getByText(CURRENT_STATEMENT)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
     fireEvent.click(button);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent",
-      expect.objectContaining({ body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8" }) })));
+      expect.objectContaining({ body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }) })));
   });
 
   it("keeps the button with the server's sentence when the agreement cannot be saved", async () => {
