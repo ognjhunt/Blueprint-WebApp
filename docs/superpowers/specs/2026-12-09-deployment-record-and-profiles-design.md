@@ -556,8 +556,8 @@ the company's question:
 > whether it finished as agreed or stopped early and the reason each of you
 > recorded, never with your name, place or contact details, and companies
 > reading your later jobs see how many deployments you have agreed through
-> Blueprint and how they went, never with whom. When it stops or its agreed
-> length ends, we ask each of you how it went.
+> Blueprint, never with whom. When it stops or its agreed length ends, we ask
+> each of you how it went.
 
 ## Checks
 
@@ -1144,6 +1144,12 @@ the flows once they are live.
   An answer given under these words is never counted on a site's record. If
   the site's record is built later, it counts only answers given under a later
   statement that says so.
+- **The site's final-terms words** (`final-terms-site-2026-12-09.2`, not live,
+  reworded in place) no longer say that companies reading the site's later
+  jobs see how its deployments went. They say what `.1` says, which is what a
+  company sees today: how many deployments the site has agreed through
+  Blueprint, never with whom. `finalTermsSiteShowsRecord` is not built. If
+  the site's record is built later, it rests on a later statement.
 - **The Privacy Policy's sentence on that answer** becomes: "We do not show
   the other side your answer to whether you would work with them again on its
   own: a company's page shows only a count of what sites answered, once three
@@ -1164,6 +1170,7 @@ the flows once they are live.
   the reworded sentence under it. The other way is not to ask the company at
   all, which also changes when a company sees the site's answer.
 - The reworded Privacy Policy sentence above.
+- Taking "and how they went" out of the site's final-terms words `.2`.
 - Making a company's record optional rather than zero-filled (a reviewer's
   finding on plan task 9).
 - Keeping `server/utils/ownSitePages.ts` as its own module although the

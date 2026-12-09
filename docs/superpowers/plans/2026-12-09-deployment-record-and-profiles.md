@@ -114,8 +114,7 @@ export const FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION = FINAL_TERMS_SITE_STATE
 export function finalTermsSiteStatementFor(version: string, company: string): string | null;
 /** Both sides pressed under words that cover the ending, each side's reason and the end questions (`.2`). */
 export function finalTermsShowsEnding(companyVersion: unknown, siteVersion: unknown): boolean;
-/** The site pressed under words that let companies reading its later jobs see how its deployments went (`.2`). */
-export function finalTermsSiteShowsRecord(siteVersion: unknown): boolean;
+// Scope cut (owner, 2026-12-09): `finalTermsSiteShowsRecord` is not built; the site's record is parked.
 // FinalTerms gains:  ifItStops?: IfItStops
 ```
 
@@ -128,7 +127,7 @@ FINAL_TERMS_COMPANY_STATEMENT_2 =
 By pressing Send final terms, you offer these terms to the site as your own. Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed length ends, we ask each of you how it went.
 
 finalTermsSiteStatement2(company) =
-By pressing Agree to these terms, you record that you agree these terms with ${company}. They are ${company}'s own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and ${company}. If you also sign a contract with ${company}, that contract governs. ${company}'s Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint and how they went, never with whom. When it stops or its agreed length ends, we ask each of you how it went.
+By pressing Agree to these terms, you record that you agree these terms with ${company}. They are ${company}'s own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and ${company}. If you also sign a contract with ${company}, that contract governs. ${company}'s Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint, never with whom. When it stops or its agreed length ends, we ask each of you how it went.
 ```
 
 - [ ] **Step 1: Failing lib tests** in `client/tests/ifItStops.test.ts`: `sanitizeIfItStops({ answer: "within_2_hours", onSite: "nope", pay: "unchanged", extra: 1 })` equals `{ answer: "within_2_hours", pay: "unchanged" }`; `sanitizeIfItStops({})`, `sanitizeIfItStops(null)` and `sanitizeIfItStops({ answer: "x" })` are `undefined`; `ifItStopsText({ answer: "within_2_hours", onSite: "remote_only", pay: "not_for_stopped_days" })` equals `"A person answers within 2 hours on working days. Fixed remotely; no visit is promised. The site does not pay for days the robot is stopped."`; `ifItStopsSentences({ pay: "unchanged" })` equals `["What the site pays does not change while the robot is stopped."]`.
