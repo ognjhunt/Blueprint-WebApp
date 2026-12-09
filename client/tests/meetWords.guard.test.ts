@@ -29,7 +29,7 @@ const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
   { file: /^client\/src\/components\/admin\//, why: "the owner's pages" },
   { file: /^client\/src\/pages\/Admin[A-Za-z]*\.tsx$/, why: "the owner's pages" },
   { file: /^server\/utils\/jobConsoleData\.ts$/, why: "the owner's job console" },
-  { file: /^server\/utils\/(pilotOpsAlerts|betaOpsMonitor)\.ts$/, why: "Blueprint's internal alerts" },
+  { file: /^server\/utils\/betaOpsMonitor\.ts$/, why: "Blueprint's internal alerts" },
   { file: /^server\/agents\//, why: "instructions to a model" },
   { file: /^client\/src\/lib\/cityDemandMessaging\.ts$/, why: "never shown; a referral \"intro\", not a site and a company meeting" },
 ];

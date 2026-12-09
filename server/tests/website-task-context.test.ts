@@ -16,7 +16,6 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({ default: { firestore: { F
 } }));
 vi.mock("../utils/captureFootageReview", () => ({ buildCaptureFootageReviewer: vi.fn() }));
 vi.mock("../utils/taskLifecycleNotifications", () => ({ enqueueTaskLifecycleNotification: vi.fn(), reconstructionIsViewable: vi.fn() }));
-vi.mock("../utils/worldReconstruction", () => ({ startWorldReconstruction: vi.fn(), advanceWorldReconstruction: vi.fn() }));
 vi.mock("../utils/pipelineSyncSecurity", () => ({
   createPipelineSyncRateLimiter: () => (_req: unknown, _res: unknown, next: () => void) => next(),
   verifyPipelineSyncRequest: () => state.authorized ? { ok: true } : { ok: false, status: 401, code: "unauthorized" },

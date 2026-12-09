@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { DESCRIBE_EXAMPLE, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, jobDetailFields } from "@/lib/jobDetails";
 import { EXAMPLE_KIND, jobDetailHints, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -195,8 +195,8 @@ it("prerenders the form ready to type in, with its button held until handlers at
   expect(document.querySelector(".bare-screen")?.classList.contains("dj-start-pending")).toBe(true);
 });
 
-it.each(["gpt-6.1-sol-agents-api", "gpt-6-sol-agents-api"])(
-  "keeps %s entry links on the upgraded Sol disclosure",
+it.each([DEVELOPMENT_AUTHORING_LINKS.managedAgentAuthoringConsent])(
+  "keeps %s entry links on the managed-agent disclosure",
   async (authoring) => {
     const previousUrl = window.location.href;
     window.history.replaceState(null, "", `?authoring=${authoring}`);

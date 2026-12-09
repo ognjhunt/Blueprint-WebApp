@@ -25,11 +25,9 @@ vi.mock("../utils/websiteBrowserPending", async importOriginal => ({
   loadBrowserPending: async () => source.pending,
 }));
 vi.mock("../agents/runtime", () => ({ runAgentTask: source.agent }));
-vi.mock("../utils/taskUpdateCommitment", () => ({ commitTaskUpdate: vi.fn() }));
 vi.mock("../utils/field-encryption", () => ({ decryptFieldValue: async (value: string) => value }));
 
 import { reviewCaptureCoverage } from "../utils/captureCoverageReview";
-import { commitTaskUpdate } from "../utils/taskUpdateCommitment";
 import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
 import { RECORDING_CONSENT_VERSION } from "../utils/recordingConsent";
 import { browserPendingDecisionKey } from "../utils/websiteBrowserPending";
@@ -46,7 +44,6 @@ beforeEach(() => {
   source.file.mockReset().mockReturnValue({ getSignedUrl: source.signedUrl });
   source.signedUrl.mockReset().mockResolvedValue(["https://synthetic.invalid/generation-bound-video"]);
   source.agent.mockReset().mockResolvedValue(null);
-  vi.mocked(commitTaskUpdate).mockReset();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -145,7 +142,6 @@ describe("the walkthrough's job estimates ride on its coverage review", () => {
       missingCoverage: ["The destination"] });
     expect(sharedFakeFirestoreState.docs.get("inboundRequests/r1")?.capture_coverage).toMatchObject({
       covers_scene: false, missing_coverage: ["The destination"] });
-    expect(commitTaskUpdate).not.toHaveBeenCalled();
   });
 
   it("keeps none from a clip it could not read, while the finding still lands", async () => {
