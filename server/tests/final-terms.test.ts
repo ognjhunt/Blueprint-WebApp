@@ -129,7 +129,7 @@ describe("the site's three presses", () => {
     const mail = outbox().filter(row => row.kind === "final_terms_company");
     expect(mail).toHaveLength(1);
     expect(mail[0].to).toBe(CO_EMAIL);
-    expect(withoutLinkTokens(JSON.stringify(mail[0]))).not.toMatch(/1000|1500|\$|price|Secret/i);
+    expect(JSON.stringify(mail[0])).not.toMatch(/1000|1500|\$|price|Secret/i);
     expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyId: CO, weeks: 4, robots: 2, test: false,
       posterKeys: ["a:uid-1"], companyStatementVersion: COMPANY_V, siteStatementVersion: SITE_V });
   });
