@@ -16,6 +16,7 @@ vi.mock("wouter", () => ({
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => authStateMock,
+  useOptionalAuth: () => authStateMock,
 }));
 
 // Launch copy (2026-11-20): the Runway header and footer carry the public pages' links, in the same words.
@@ -68,6 +69,7 @@ describe("Header", () => {
 });
 
 describe("Footer", () => {
+  beforeEach(() => { authStateMock.currentUser = null; });
   afterEach(() => vi.unstubAllGlobals());
 
   it("has the public pages' footer links and no Refunds link", () => {
@@ -85,6 +87,18 @@ describe("Footer", () => {
     ]);
     expect(footer.getByRole("button", { name: "Cookie settings" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Refunds|Evidence|Product/);
+  });
+
+  // The footer's Find jobs is the header's own link: signed in, it goes to the job list, as the header's does.
+  it("takes a signed-in account's Find jobs where the header's goes", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ companies: [], total: 0, nextPage: null }) })));
+    authStateMock.currentUser = { uid: "account-uid" };
+    render(<><Header /><Footer /></>);
+
+    const header = within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Find jobs" });
+    const footer = within(screen.getByRole("navigation", { name: "Footer navigation" })).getByRole("link", { name: "Find jobs" });
+    expect(footer).toHaveAttribute("href", "/contact/robot-team");
+    expect(footer.getAttribute("href")).toBe(header.getAttribute("href"));
   });
 });
 

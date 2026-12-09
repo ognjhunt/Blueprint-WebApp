@@ -23,6 +23,9 @@ describe("signed-in state on public pages", () => {
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.getAllByRole("link", { name: "Your account" })[0]).toHaveAttribute("href", "/app");
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    // The footer's Find jobs is the header's own link (2026-12-09): signed in, both go to the job list.
+    expect(screen.getAllByRole("link", { name: "Find jobs" }).map(link => link.getAttribute("href")))
+      .toEqual(["/contact/robot-team", "/contact/robot-team"]);
 
     // Launch copy (2026-11-20, d-069): one link for every account, whatever its role or set-up; /app sends it on.
     auth.userData = { role: "capturer" };

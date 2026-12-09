@@ -27,12 +27,13 @@ export const COMPANIES_LINK: NavLink = { href: "/companies", label: "Deployment 
 
 /**
  * The footer's links; each layout adds "Cookie settings" and the company line. Find jobs is here so a deployment
- * company on a phone, where the header has no room for it, can always reach it (2026-12-09). "Deployment companies"
+ * company on a phone, where the header has no room for it, can always reach it (2026-12-09); it is the header's own link
+ * (`primaryNavLinks`), so a signed-in company lands on the job list there too. "Deployment companies"
  * shows only while at least one company is listed (`useCompaniesListed`): an empty list is not linked from every page.
  */
-export function footerLinks(companiesListed: boolean): NavLink[] {
+export function footerLinks(signedIn: boolean, companiesListed: boolean): NavLink[] {
   return [
-    { href: FIND_JOBS_PATH, label: FIND_JOBS },
+    ...primaryNavLinks(signedIn),
     ...(companiesListed ? [COMPANIES_LINK] : []),
     { href: QUESTIONS_PATH, label: "Questions" },
     { href: `${QUESTIONS_PATH}#who-we-are`, label: "About" },

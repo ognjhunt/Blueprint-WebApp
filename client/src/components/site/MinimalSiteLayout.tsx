@@ -32,7 +32,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
       <main id="main-content">{children}</main>
       <footer className="bare-site-foot" ref={footer}>
         <nav aria-label="Footer navigation" style={{ display: "contents" }}>
-          {footerLinks(companiesListed).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
+          {footerLinks(signedIn, companiesListed).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
           <button type="button" onClick={openCookieSettings}>Cookie settings</button>
         </nav>
         <span className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</span>
