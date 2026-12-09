@@ -1046,7 +1046,12 @@ a model.
 
 - A typed address is taken without a pick when it gives a US state and a ZIP
   code that agree, at least one suggestion offered is known to be in the
-  US (unknown does not count: the check fails closed), and
+  US (unknown does not count: the check fails closed; a Google suggestion
+  is known to be in the US when its text ends in "USA" or "United States",
+  or in a US state's two-letter code, because both requests ask Google to
+  format for the US and Google then leaves the country off a US place and
+  keeps it on any other; this was not checked against a live Google
+  response in the build session), and
   the text did not change while it was being looked up. Otherwise the site
   is asked, as today, to choose from the list, and the message now names the
   other way: add the state and ZIP code.
