@@ -114,7 +114,7 @@ const staticRoutes: StaticRoute[] = [
 
 const rootPattern = /<div id="root"><\/div>/;
 
-type ManifestChunk = { file: string; imports?: string[]; css?: string[] };
+type ManifestChunk = { file: string; imports?: string[]; css?: string[]; name?: string; isDynamicEntry?: boolean };
 type Manifest = Record<string, ManifestChunk>;
 
 // Vite writes the manifest inside the served directory; it is read here and
@@ -127,6 +127,20 @@ async function readManifest(distPath: string): Promise<Manifest> {
 }
 
 /**
+ * The manifest key of a page's own chunk. Usually the module's path; but when
+ * Rollup folds a small shared chunk into the page's chunk
+ * (`experimentalMinChunkSize`), Vite keys it as a shared chunk
+ * (`_Companies-<hash>.js`) without the path. It is then the one lazy-loaded
+ * chunk named after the module.
+ */
+function manifestKeyOf(manifest: Manifest, module: string): string | undefined {
+  if (manifest[module]) return module;
+  const name = path.basename(module).replace(/\.[^.]+$/, "");
+  const keys = Object.keys(manifest).filter((key) => key.startsWith("_") && manifest[key].isDynamicEntry && manifest[key].name === name);
+  return keys.length === 1 ? keys[0] : undefined;
+}
+
+/**
  * The page's own chunk and every chunk it imports statically, as tags for its
  * HTML. Without them the browser learns of them only once the entry script
  * has run and asked for the route: a second round of downloads before the
@@ -134,8 +148,8 @@ async function readManifest(distPath: string): Promise<Manifest> {
  * already names are left out.
  */
 function routePreloadTags(manifest: Manifest, module: string, template: string): string[] {
-  const root = manifest[module];
-  if (!root) {
+  const rootKey = manifestKeyOf(manifest, module);
+  if (!rootKey) {
     throw new Error(`The Vite manifest has no chunk for ${module}; update its route in scripts/prerender.tsx.`);
   }
   const scripts: string[] = [];
@@ -150,7 +164,7 @@ function routePreloadTags(manifest: Manifest, module: string, template: string):
     for (const css of chunk.css ?? []) styles.push(css);
     for (const imported of chunk.imports ?? []) visit(imported);
   };
-  visit(module);
+  visit(rootKey);
   const named = (file: string) => template.includes(`/${file}"`);
   return [
     ...[...new Set(styles)].filter((file) => !named(file)).map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`),
