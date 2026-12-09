@@ -22,7 +22,7 @@ export const SCENES = [
     id: 'pack-orders', aliases: ['arms'], title: 'Pack orders into cartons', place: 'Warehouse packing station',
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
-  { id: 'grocery-restock', title: 'Restock the dairy shelves overnight', place: 'Grocery store at night', robot: 'Wheeled humanoid with two hands', factory: async (o) => (await import('./grocery-restock.js')).createGroceryRestock(o), clip: 'clips/grocery-restock.mp4', still: 3.2, hardware: 'Robot shown: a generic wheeled humanoid modelled in code, not a real product. Environment light and floor texture from Poly Haven (CC0). The store, dairy case, freezers, crates, dolly and products are modelled in code. Full list: LICENSES.md.' },
+  { id: 'grocery-restock', title: 'Restock the dairy shelves overnight', place: 'Grocery store at night', robot: 'Wheeled humanoid with two hands', factory: async (o) => (await import('./grocery-restock.js')).createGroceryRestock(o), clip: 'clips/grocery-restock.mp4', still: 3.4, hardware: 'Robot shown: a generic wheeled humanoid modelled in code, not a real product. Environment light and floor texture from Poly Haven (CC0). The store, dairy case, freezers, crates, dolly and products are modelled in code. Full list: LICENSES.md.' },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
