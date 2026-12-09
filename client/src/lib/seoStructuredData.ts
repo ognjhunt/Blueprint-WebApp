@@ -1,15 +1,9 @@
 import type { JsonLdValue } from "@/components/SEO";
 import { captureGroundedPublicCopy } from "./captureGroundedLanguage";
-import { humanoidReadinessAssets } from "./editorialGeneratedAssets";
 
 const BASE_URL = "https://tryblueprint.io";
 const ORGANIZATION_ID = `${BASE_URL}/#organization`;
 const WEBSITE_ID = `${BASE_URL}/#website`;
-
-export type SeoFaqItem = {
-  question: string;
-  answer: string;
-};
 
 export type SeoBreadcrumbItem = {
   name: string;
@@ -81,56 +75,6 @@ export function breadcrumbJsonLd(items: SeoBreadcrumbItem[]): JsonLdValue {
       position: index + 1,
       name: item.name,
       item: absoluteUrl(item.path),
-    })),
-  };
-}
-
-export function faqJsonLd(items: SeoFaqItem[]): JsonLdValue {
-  return {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: items.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: item.answer,
-      },
-    })),
-  };
-}
-
-export function productJsonLd({
-  path,
-  name,
-  description,
-  image,
-  category,
-  properties,
-}: {
-  path: string;
-  name: string;
-  description: string;
-  image?: string;
-  category: string;
-  properties?: Array<{ name: string; value: string }>;
-}): JsonLdValue {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    "@id": `${absoluteUrl(path)}#product`,
-    name,
-    description,
-    url: absoluteUrl(path),
-    image: image
-      ? absoluteUrl(image)
-      : absoluteUrl(humanoidReadinessAssets.warehouseHero),
-    category,
-    brand: { "@id": ORGANIZATION_ID },
-    additionalProperty: (properties || []).map((property) => ({
-      "@type": "PropertyValue",
-      name: property.name,
-      value: property.value,
     })),
   };
 }

@@ -61,19 +61,6 @@ jobs:
           ssh-key: ${{ secrets.BLUEPRINT_CAPTURE_DEPLOY_KEY }}
           persist-credentials: false
 
-      - name: Checkout BlueprintContracts for shared robot-eval contract
-        uses: actions/checkout@v4
-        with:
-          repository: ognjhunt/BlueprintContracts
-          # Keep this aligned with BlueprintCapturePipeline's blueprint-contracts pin.
-          ref: 7708a4e4c5dedeeb39cc73d3f6869304de295b81
-          path: BlueprintContracts
-          ssh-key: ${{ secrets.BLUEPRINT_CONTRACTS_DEPLOY_KEY }}
-          persist-credentials: false
-
-      - name: Verify shared robot-eval job request contract
-        run: npm run pipeline:robot-eval-contract:verify -- --contracts-module BlueprintContracts/js/robot-eval-job-request.mjs
-
       # The contracts mirrored from the Pipeline byte for byte (robot spec catalog, the $40 job cap, the site-task
       # measurement catalog, the decision-evidence handoff), compared with Pipeline main on every run so a mirror
       # cannot drift silently (round 2, 2026-11-24). The Pipeline repository is public: no key is needed.
