@@ -7,10 +7,10 @@ import { PREVIOUS_PRIVACY_URL, PREVIOUS_PRIVACY_VERSION, legalEffectiveDate } fr
 
 /**
  * FROZEN: the Privacy Policy of version 2026-12-01.1, in force from 2026-12-01 until the next version replaced it
- * (owner, 2026-12-09: "go ahead and implement it in FULL": the Privacy Policy says what a site's and a company's record
- * on Blueprint show, what a company states about itself, what we keep of a deployment agreed on Blueprint, and how a
- * company's own software reads and answers jobs for it). Its sections are copied word for word from `Privacy.tsx` as it
- * stood at 2026-12-01.1. Do not edit the sections: they are the policy as it stood. Change Privacy.tsx instead.
+ * (owner, 2026-12-09: the Privacy Policy says what a company's record on Blueprint shows and what a company states about
+ * itself, what we keep of a deployment agreed on Blueprint, and two readings: an offer drafted from a company's website
+ * and answers read from a site's words). Its sections are copied word for word from `Privacy.tsx` as it stood at
+ * 2026-12-01.1. Do not edit the sections: they are the policy as it stood. Change Privacy.tsx instead.
  */
 const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
 const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.";

@@ -10,7 +10,7 @@ import {
   FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, acceptedContractUrl, finalTermsFacts, finalTermsFigureLabel, finalTermsListable,
   FINAL_TERMS_COMPANY_STATEMENT_2, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
   FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_SITE_STATEMENT_2_VERSION, FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsShowsEnding,
-  finalTermsSiteShowsRecord, finalTermsSiteStatement2, finalTermsSiteStatementFor,
+  finalTermsSiteStatement2, finalTermsSiteStatementFor,
   finalTermsSiteStatement, finalTermsWeeks, latestFinalTerms, openFinalTerms, sanitizeDeploymentHistory, sanitizeFinalTerms,
   type FinalTerms, type FinalTermsVersionView,
 } from "@/lib/finalTerms";
@@ -43,7 +43,7 @@ describe("the two final-terms statements, pinned", () => {
 
   it("keeps the site's .2 words under their version, the one the card shows now", () => {
     expect(FINAL_TERMS_SITE_STATEMENT_2_VERSION).toBe("final-terms-site-2026-12-09.2");
-    expect(finalTermsSiteStatement2("North Robotics")).toBe("By pressing Agree to these terms, you record that you agree these terms with North Robotics. They are North Robotics's own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and North Robotics. If you also sign a contract with North Robotics, that contract governs. North Robotics's Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint and how they went, never with whom. When it stops or its agreed length ends, we ask each of you how it went.");
+    expect(finalTermsSiteStatement2("North Robotics")).toBe("By pressing Agree to these terms, you record that you agree these terms with North Robotics. They are North Robotics's own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and North Robotics. If you also sign a contract with North Robotics, that contract governs. North Robotics's Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint, never with whom. When it stops or its agreed length ends, we ask each of you how it went.");
     expect(FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION).toBe("final-terms-site-2026-12-09.2");
     expect([...FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-site-2026-12-08.1", "final-terms-site-2026-12-09.2"]);
     expect(finalTermsSiteStatementFor("final-terms-site-2026-12-08.1", "North")).toBe(finalTermsSiteStatement("North"));
@@ -62,16 +62,13 @@ describe("the two final-terms statements, pinned", () => {
     expect(finalTermsListable(undefined, FINAL_TERMS_SITE_STATEMENT_VERSION)).toBe(false);
   });
 
-  it("shows the ending only when both sides pressed under .2, and the site's record only under the site's .2", () => {
+  it("shows the ending only when both sides pressed under .2", () => {
     const [c1, c2, s1, s2] = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSION,
       FINAL_TERMS_SITE_STATEMENT_2_VERSION];
     expect(finalTermsShowsEnding(c2, s2)).toBe(true);
     expect([finalTermsShowsEnding(c1, s1), finalTermsShowsEnding(c1, s2), finalTermsShowsEnding(c2, s1)]).toEqual([false, false, false]);
     expect([finalTermsShowsEnding(undefined, s2), finalTermsShowsEnding(c2, undefined), finalTermsShowsEnding(undefined, undefined)])
       .toEqual([false, false, false]);
-    expect(finalTermsSiteShowsRecord(s2)).toBe(true);
-    expect(finalTermsSiteShowsRecord(s1)).toBe(false);
-    expect(finalTermsSiteShowsRecord(undefined)).toBe(false);
   });
 });
 

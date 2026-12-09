@@ -59,7 +59,7 @@ export const finalTermsSiteStatement = (company: string) => `By pressing Agree t
   + `${company}, that contract governs. ${company}'s Blueprint page may list this deployment by kind of job, length, robots `
   + `and how it went, never with your name, place or contact details, and companies reading your later jobs see how many `
   + `deployments you have agreed through Blueprint, never with whom.`;
-/** `.2` (spec 2026-12-09): `.1` with how a deployment ended, how the site's deployments went, and the end questions. */
+/** `.2` (spec 2026-12-09): `.1` with how a deployment ended and the end questions. */
 export const FINAL_TERMS_SITE_STATEMENT_2_VERSION = "final-terms-site-2026-12-09.2";
 export const finalTermsSiteStatement2 = (company: string) => `By pressing Agree to these terms, you record that you agree these `
   + `terms with ${company}. They are ${company}'s own terms: Blueprint is not a party to them, does not check or guarantee `
@@ -67,7 +67,7 @@ export const finalTermsSiteStatement2 = (company: string) => `By pressing Agree 
   + `${company}, that contract governs. ${company}'s Blueprint page may list this deployment by kind of job, length, robots `
   + `and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never `
   + `with your name, place or contact details, and companies reading your later jobs see how many deployments you have `
-  + `agreed through Blueprint and how they went, never with whom. When it stops or its agreed length ends, we ask each of `
+  + `agreed through Blueprint, never with whom. When it stops or its agreed length ends, we ask each of `
   + `you how it went.`;
 export const FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION = FINAL_TERMS_SITE_STATEMENT_2_VERSION;
 export const FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_SITE_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION] as const;
@@ -92,8 +92,6 @@ export const finalTermsListable = (companyVersion: unknown, siteVersion: unknown
 /** Both sides pressed under words that cover the ending, each side's reason and the end questions (`.2`). */
 export const finalTermsShowsEnding = (companyVersion: unknown, siteVersion: unknown): boolean =>
   companyVersion === FINAL_TERMS_COMPANY_STATEMENT_2_VERSION && siteVersion === FINAL_TERMS_SITE_STATEMENT_2_VERSION;
-/** The site pressed under words that let companies reading its later jobs see how its deployments went (`.2`). */
-export const finalTermsSiteShowsRecord = (siteVersion: unknown): boolean => siteVersion === FINAL_TERMS_SITE_STATEMENT_2_VERSION;
 
 /* ------------------------------------------------------------------------------------------------ terms */
 

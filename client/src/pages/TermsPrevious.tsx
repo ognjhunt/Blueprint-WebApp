@@ -5,9 +5,9 @@ import { PREVIOUS_TERMS_URL, PREVIOUS_TERMS_VERSION, legalEffectiveDate } from "
 
 /**
  * FROZEN: the Terms of Service of version 2026-12-08.1, in force from 2026-12-08 until the next version replaced it
- * (owner, 2026-12-09: "go ahead and implement it in FULL": the Terms show a site's record to a company reading its job,
- * list a company's record and its own statements, follow a deployment agreed on Blueprint, and let a company's own
- * software read and answer jobs for it). Its sections are copied word for word from `Terms.tsx` as it stood at 2026-12-08.1.
+ * (owner, 2026-12-09: the Terms list a company's record and its own statements, follow a deployment agreed on
+ * Blueprint, and offer to draft a company's offer from its website). Its sections are copied word for word from
+ * `Terms.tsx` as it stood at 2026-12-08.1.
  * Do not edit the sections: they are the agreement as it stood. Change Terms.tsx instead.
  */
 
