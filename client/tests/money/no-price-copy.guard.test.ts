@@ -37,8 +37,6 @@ interface Allowance { file: RegExp; rule: string; sentence: RegExp; reason: stri
 
 /** Figures and words that are not Blueprint's price. */
 const ALLOWED: readonly Allowance[] = [
-  { file: /^client\/src\/data\/deploymentMarket\.ts$/, rule: "*", sentence: /./,
-    reason: "cited third-party market figures, each with its source (AGENTS.md, Two Truths); held below to never name Blueprint" },
   { file: /^(?:client\/src\/data\/(?:siteTaskQualification|robotTeamQualification)|client\/src\/types\/inbound-request|client\/src\/lib\/structuredIntake|server\/routes\/inbound-request)\.ts$/,
     rule: "an amount of money", sentence: /^(?:Under |Over |[<>])?\$\d+[KM]?(?:\s?[-–]\s?\$\d+[KM])?$/,
     reason: "a budget band the site or the company is asked for: its own budget, not a Blueprint price" },
@@ -109,12 +107,6 @@ describe("no price anywhere a site or a deployment company reads", () => {
   it("keeps every allowance in use, so none outlives the sentence it was written for", () => {
     const unused = ALLOWED.filter(allowed => !findings.some(finding => allowanceFor(finding) === allowed)).map(({ reason }) => reason);
     expect(unused).toEqual([]);
-  });
-
-  it("never lets a cited market figure be Blueprint's own", () => {
-    const market = findings.filter(finding => finding.file === "client/src/data/deploymentMarket.ts");
-    expect(market.length).toBeGreaterThan(0);
-    expect(market.filter(finding => /\bBlueprint\b/i.test(finding.sentence)).map(({ sentence }) => sentence)).toEqual([]);
   });
 
   it("reads the pages, the job page, every email to a site or a company, and the routes that answer them", () => {

@@ -14,7 +14,6 @@ import { sanitizeJobFacts, type JobFacts } from "./jobFacts";
 export const JOB_START_DATE_FIELD = "job_start_date";
 export const JOB_END_DATE_FIELD = "job_end_date";
 
-export const JOB_DATES_LEGEND = "Dates (optional)";
 export const JOB_START_DATE_LABEL = "Start date";
 export const JOB_END_DATE_LABEL = "End date";
 export const JOB_DATES_HINT = "Companies see your dates with your job.";

@@ -754,8 +754,6 @@ export const PLAIN_COULD_NOT_RUN: Readonly<Partial<Record<JobScreeningOutcome, s
  * J-16), never a later trial.
  */
 export const EARLY_TRIAL_ENDED = "Our early trial stopped before it finished. We no longer run it.";
-/** The set-up caveat in plain words: it changes what a result means, so it is said beside the line. */
-export const PLAIN_SETUP_CAVEAT = "This result may come from how we set up the simulation of your site, not from the robots.";
 
 const outcomeOf = (table: Partial<Record<JobScreeningOutcome, string>>, sentence: string) =>
   (Object.keys(table) as JobScreeningOutcome[]).find(key => table[key] === sentence) ?? null;

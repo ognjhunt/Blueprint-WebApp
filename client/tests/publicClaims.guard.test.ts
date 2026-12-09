@@ -81,7 +81,6 @@ const FRAME_FILES = [
   "client/src/components/site/LegalVersionNotes.tsx",
   "client/src/components/site/LoadingScreen.tsx",
   "client/src/components/site/LocationAutocomplete.tsx",
-  "client/src/components/site/NextTaskUpdate.tsx",
   "client/src/components/site/OwnerRecordingWithdrawal.tsx",
   "client/src/components/site/PartnerApplication.tsx",
   "client/src/components/site/RobotFit.tsx",

@@ -32,8 +32,9 @@ Website notes:
   its contract.
 - Say **deployment company**, **job packet**, **first look**, **simulation of
   your site** and **responses**.
-- Public figures come with their source and grade in
-  `client/src/data/deploymentMarket.ts`; a figure without a source is dropped.
+- Public figures come with their source (for example
+  `client/src/data/simulationAccuracy.ts`, `client/src/data/jobKindToday.ts`);
+  a figure without a source is dropped.
 - Illustrations show example robots of any form; they never imply a completed
   evaluation or physical capability.
 
