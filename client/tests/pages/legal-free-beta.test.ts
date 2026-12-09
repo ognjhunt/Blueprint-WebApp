@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
-  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION }
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, SITE_RECORD_VERSION, FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION }
   from "@/lib/legalAcceptance";
 
 import {
@@ -22,10 +22,12 @@ import {
   BYGONE_TERMS_VERSION,
   DEFUNCT_TERMS_VERSION,
   OUTMODED_TERMS_VERSION,
+  ANTIQUATED_TERMS_VERSION,
   OUTDATED_PRIVACY_VERSION,
   EXPIRED_PRIVACY_VERSION,
   EXPIRED_TERMS_VERSION,
   OBSOLETE_TERMS_VERSION,
+  OBSOLETE_PRIVACY_VERSION,
   OUTDATED_TERMS_VERSION,
   RETIRED_PRIVACY_VERSION,
   RETIRED_TERMS_VERSION,
@@ -78,18 +80,18 @@ describe("terms for the free beta", () => {
   it("counts only the 2026-11-12 sharing version once it is in force: every older acceptance is asked again", () => {
     const after = legalEffectiveAtMs(TERMS_VERSION);
     expect(acceptedVersionsAreCurrent(TERMS_VERSION, PRIVACY_VERSION, after)).toBe(true);
-    for (const [termsVersion, privacyVersion] of [["2026-11-15.4", "2026-11-15.5"], [OUTMODED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION],
+    for (const [termsVersion, privacyVersion] of [["2026-11-15.4", "2026-11-15.5"], [ANTIQUATED_TERMS_VERSION, RETIRED_PRIVACY_VERSION],
       [ANNOUNCED_SUPERSEDED_VERSION, ANNOUNCED_SUPERSEDED_VERSION], ["2026-11-15.3", "2026-11-15.4"]]) {
       expect(acceptedVersionsAreCurrent(termsVersion, privacyVersion, after)).toBe(false);
       // A day after the current version took effect (2026-11-20 until Terms 2026-11-21.1 moved the date, 2026-11-22 until
       // Terms 2026-11-23.2 moved it, 2026-11-24 until 2026-11-25.2 moved it, 2026-11-26 until 2026-11-29.1 moved it,
       // 2026-11-30 until 2026-12-01.1 moved it, 2026-12-02 until Terms 2026-12-08.1 moved it, 2026-12-09 until 2026-12-09.1
-      // moved it; Terms 2026-12-01.2 kept it).
-      expect(acceptedVersionsAreCurrent(termsVersion, privacyVersion, Date.parse("2026-12-10T00:00:00Z"))).toBe(false);
+      // moved it, 2026-12-10 until 2026-12-10.1 moved it; Terms 2026-12-01.2 kept it).
+      expect(acceptedVersionsAreCurrent(termsVersion, privacyVersion, Date.parse("2026-12-11T00:00:00Z"))).toBe(false);
     }
   });
 
-  it("puts the 2026-12-09.1 Terms and Privacy Policy in force at once; nobody who had accepted is asked again", () => {
+  it("puts the 2026-12-10.1 Terms and Privacy Policy in force at once; nobody who had accepted is asked again", () => {
     // Owner, 2026-11-12: sharing is the service (2026-11-12.1), then no limit on introductions (Terms 2026-11-12.2, the
     // same day). Owner decision 1 of 2026-11-13: Anthropic may process a new job like OpenAI (Privacy 2026-11-13.1). Owner,
     // 2026-11-17: no face blurring for a new job (Terms and Privacy 2026-11-17.1), effective at once, and earlier
@@ -120,23 +122,25 @@ describe("terms for the free beta", () => {
     // "Free for sites and for deployment companies." in place of "Free for sites."): effective at once, the Privacy Policy
     // keeps 2026-12-01.1, and earlier acceptances keep counting. Owner, 2026-12-09 (Terms and Privacy 2026-12-09.1: the words
     // for the deployment record and the profiles, the AI speed-ups and an agent key): effective at once, and earlier
-    // acceptances keep counting.
-    expect(TERMS_VERSION).toBe(DEPLOYMENT_RECORD_VERSION);
-    expect(PRIVACY_VERSION).toBe(DEPLOYMENT_RECORD_VERSION);
+    // acceptances keep counting. Owner, 2026-12-09 (Terms and Privacy 2026-12-10.1: a deployment company looking at a
+    // site's job sees that site's record): effective at once, and earlier acceptances keep counting.
+    expect(TERMS_VERSION).toBe(SITE_RECORD_VERSION);
+    expect(PRIVACY_VERSION).toBe(SITE_RECORD_VERSION);
     expect(ANNOUNCED_SUPERSEDED_VERSION).toBe("2026-11-25.1");
     expect(TERMS_VERSION).not.toBe(ANNOUNCED_SUPERSEDED_VERSION);
-    expect([PREVIOUS_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION]);
-    expect([OLDER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([NO_CHARGE_TERMS_VERSION, DESCRIBE_FIRST_VERSION]);
-    expect([FORMER_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION]);
-    expect([PRIOR_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, COMPANY_APPLICATION_VERSION]);
-    expect([PAST_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, CITY_STATE_PRIVACY_VERSION]);
-    expect([BYGONE_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, LAUNCH_COPY_VERSION]);
-    expect([LAPSED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION]);
-    expect([EXPIRED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, NO_FACE_BLUR_VERSION]);
-    expect([RETIRED_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, "2026-11-13.1"]);
-    expect([OUTDATED_TERMS_VERSION, OUTDATED_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, "2026-11-12.2"]);
-    expect([OBSOLETE_TERMS_VERSION, DEFUNCT_TERMS_VERSION, OUTMODED_TERMS_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-12.2", "2026-11-12.1"]);
-    const now = legalEffectiveAtMs(DEPLOYMENT_RECORD_VERSION) + 10 * 3_600_000;
+    expect([PREVIOUS_TERMS_VERSION, PREVIOUS_PRIVACY_VERSION]).toEqual([DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION]);
+    expect([OLDER_TERMS_VERSION, OLDER_PRIVACY_VERSION]).toEqual([FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION]);
+    expect([FORMER_TERMS_VERSION, FORMER_PRIVACY_VERSION]).toEqual([NO_CHARGE_TERMS_VERSION, DESCRIBE_FIRST_VERSION]);
+    expect([PRIOR_TERMS_VERSION, PRIOR_PRIVACY_VERSION]).toEqual([MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION]);
+    expect([PAST_TERMS_VERSION, PAST_PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, COMPANY_APPLICATION_VERSION]);
+    expect([BYGONE_TERMS_VERSION, BYGONE_PRIVACY_VERSION]).toEqual([NO_TESTED_ANSWER_VERSION, CITY_STATE_PRIVACY_VERSION]);
+    expect([LAPSED_TERMS_VERSION, LAPSED_PRIVACY_VERSION]).toEqual([LIBRARY_MODEL_TERMS_VERSION, LAUNCH_COPY_VERSION]);
+    expect([EXPIRED_TERMS_VERSION, EXPIRED_PRIVACY_VERSION]).toEqual([COMPANY_ESTIMATE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION]);
+    expect([RETIRED_TERMS_VERSION, RETIRED_PRIVACY_VERSION]).toEqual([COMPANY_APPLICATION_VERSION, NO_FACE_BLUR_VERSION]);
+    expect([OUTDATED_TERMS_VERSION, OUTDATED_PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, "2026-11-13.1"]);
+    expect([OBSOLETE_TERMS_VERSION, OBSOLETE_PRIVACY_VERSION]).toEqual([NO_EARLY_TRIAL_VERSION, "2026-11-12.2"]);
+    expect([DEFUNCT_TERMS_VERSION, OUTMODED_TERMS_VERSION, ANTIQUATED_TERMS_VERSION]).toEqual([NO_FACE_BLUR_VERSION, "2026-11-12.2", "2026-11-12.1"]);
+    const now = legalEffectiveAtMs(SITE_RECORD_VERSION) + 10 * 3_600_000;
     // Accepted before this release: still current, nothing is asked again.
     for (const [termsVersion, privacyVersion] of [["2026-11-12.2", "2026-11-12.2"], ["2026-11-12.2", "2026-11-13.1"],
       ["2026-11-12.2", NO_FACE_BLUR_VERSION], [NO_FACE_BLUR_VERSION, "2026-11-13.1"], [NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION],
@@ -145,7 +149,7 @@ describe("terms for the free beta", () => {
       [COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION], [LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION],
       [NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION], [DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION],
       [MEET_WORDS_VERSION, MEET_WORDS_VERSION], [NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION],
-      [FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION], [DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION]])
+      [FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION], [DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION], [SITE_RECORD_VERSION, SITE_RECORD_VERSION]])
       expect(acceptedVersionsAreCurrent(termsVersion, privacyVersion, now), `${termsVersion} ${privacyVersion}`).toBe(true);
     // What was already asked again stays asked: Terms 2026-11-12.1 and older, with any Privacy version.
     expect(acceptedVersionsAreCurrent("2026-11-12.1", "2026-11-12.1", now)).toBe(false);
@@ -154,9 +158,9 @@ describe("terms for the free beta", () => {
     // A Privacy version that did not count before this release still does not.
     expect(acceptedVersionsAreCurrent("2026-11-12.2", "2026-11-02.1", now)).toBe(false);
     expect(acceptedVersionsAreCurrent(LAUNCH_COPY_VERSION, "2026-11-12.1", now)).toBe(false);
-    expect(legalEffectiveDate(TERMS_VERSION)).toBe("December 9, 2026");
-    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 9, 2026");
-    expect(legalUpdatePending(legalEffectiveAtMs(DEPLOYMENT_RECORD_VERSION))).toBe(false);
+    expect(legalEffectiveDate(TERMS_VERSION)).toBe("December 10, 2026");
+    expect(legalEffectiveDate(PRIVACY_VERSION)).toBe("December 10, 2026");
+    expect(legalUpdatePending(legalEffectiveAtMs(SITE_RECORD_VERSION))).toBe(false);
   });
 
   it("charges nothing and invoices nothing", () => {
@@ -305,7 +309,7 @@ describe("acceptance while a reissue is announced", () => {
     expect(legal.acceptedVersionsAreCurrent(legal.PREVIOUS_TERMS_VERSION, legal.PREVIOUS_PRIVACY_VERSION, effective - 1)).toBe(true);
     for (const now of [effective, effective + 1, effective + 86400000]) {
       expect(legal.acceptedVersionsAreCurrent(legal.PREVIOUS_TERMS_VERSION, legal.PREVIOUS_PRIVACY_VERSION, now)).toBe(true);
-      expect(legal.acceptedVersionsAreCurrent(legal.OUTMODED_TERMS_VERSION, legal.PREVIOUS_PRIVACY_VERSION, now)).toBe(false);
+      expect(legal.acceptedVersionsAreCurrent(legal.ANTIQUATED_TERMS_VERSION, legal.PREVIOUS_PRIVACY_VERSION, now)).toBe(false);
       expect(legal.acceptedVersionsAreCurrent(legal.TERMS_VERSION, legal.PRIVACY_VERSION, now)).toBe(true);
     }
     for (const [terms, privacy] of [
@@ -338,7 +342,7 @@ describe("acceptance while a reissue is announced", () => {
     const after = legal.legalEffectiveAtMs(legal.TERMS_VERSION) + 1;
     expect(legal.acceptedVersionsAreCurrent(legal.PREVIOUS_TERMS_VERSION, legal.PREVIOUS_PRIVACY_VERSION, before)).toBe(true);
     expect(legal.acceptedVersionsAreCurrent(legal.PREVIOUS_TERMS_VERSION, legal.PREVIOUS_PRIVACY_VERSION, after)).toBe(true);
-    expect(legal.acceptedVersionsAreCurrent(legal.OUTMODED_TERMS_VERSION, legal.EXPIRED_PRIVACY_VERSION, after)).toBe(false);
+    expect(legal.acceptedVersionsAreCurrent(legal.ANTIQUATED_TERMS_VERSION, legal.RETIRED_PRIVACY_VERSION, after)).toBe(false);
     expect(legal.acceptedVersionsAreCurrent(legal.TERMS_VERSION, legal.PRIVACY_VERSION, before)).toBe(true);
     expect(legal.acceptedVersionsAreCurrent("2026-10-09.1", legal.PREVIOUS_PRIVACY_VERSION, before)).toBe(false);
   });

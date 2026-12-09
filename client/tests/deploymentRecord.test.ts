@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MIN_ANSWERS_SHOWN, REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_REVEAL_DAYS, REVIEW_SITE_STATEMENT_VERSION,
+  REVIEW_COMPANY_STATEMENT_2026_12_09, REVIEW_COMPANY_STATEMENT_2026_12_09_VERSION, REVIEW_COMPANY_VERSIONS_COUNTED, reviewCompanyCounted,
   SUCCESS_RULE_ANSWERS, agreedEndMs, reviewRevealed, reviewRevealedAtMs, reviewSiteStatement, sanitizeDeploymentReviews,
   PROBLEM_KINDS, PROBLEM_NOTE_MAX, PROBLEM_REPORT_NOTE, PROBLEMS_MAX, sanitizeProblems,
   STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading, currentStopOf,
@@ -150,12 +151,31 @@ describe("the end questions", () => {
     expect(MIN_ANSWERS_SHOWN).toBe(3);
     expect(REVIEW_REVEAL_DAYS).toBe(14);
     expect(REVIEW_SITE_STATEMENT_VERSION).toBe("deployment-review-site-2026-12-09.1");
-    expect(REVIEW_COMPANY_STATEMENT_VERSION).toBe("deployment-review-company-2026-12-09.1");
+    expect(REVIEW_COMPANY_STATEMENT_VERSION).toBe("deployment-review-company-2026-12-10.1");
     expect(reviewSiteStatement("Robo Co")).toBe("Robo Co sees your answer about the success rule once it has answered too, or after 14 days, "
       + "and its page counts it. We do not show Robo Co your answer about working with it again on its own: its page shows only a count, "
       + "such as \"4 of 6\", once three sites have answered.");
-    expect(REVIEW_COMPANY_STATEMENT).toBe("We do not show your answer to the site or to anyone else. You see the site's answer about the success rule once you "
+    expect(REVIEW_COMPANY_STATEMENT).toBe("We do not show the site your answer on its own. Companies reading this site's jobs see only a count, such as "
+      + "\"4 of 6\", once three companies have answered. You see the site's answer about the success rule once you have answered, or after 14 days.");
+    // The 2026-12-09.1 words stay byte for byte, under their own names, for the answers already stored under them.
+    expect(REVIEW_COMPANY_STATEMENT_2026_12_09_VERSION).toBe("deployment-review-company-2026-12-09.1");
+    expect(REVIEW_COMPANY_STATEMENT_2026_12_09).toBe("We do not show your answer to the site or to anyone else. You see the site's answer about the success rule once you "
       + "have answered, or after 14 days.");
+  });
+
+  it("count a company's answer on a site's record only under the 2026-12-10.1 words or later", () => {
+    expect([...REVIEW_COMPANY_VERSIONS_COUNTED]).toEqual(["deployment-review-company-2026-12-10.1"]);
+    expect(reviewCompanyCounted("deployment-review-company-2026-12-10.1")).toBe(true);
+    for (const version of ["deployment-review-company-2026-12-09.1", REVIEW_SITE_STATEMENT_VERSION, "", null, undefined, 1])
+      expect(reviewCompanyCounted(version), String(version)).toBe(false);
+  });
+
+  it("still read an answer stored under the 2026-12-09.1 words, and reveal by the same rule", () => {
+    const old = { ...company, statementVersion: "deployment-review-company-2026-12-09.1" };
+    expect(sanitizeDeploymentReviews({ site, company: old })).toEqual({ site, company: old });
+    expect(reviewRevealed({ site, company: old }, T + DAY)).toBe(true);
+    expect(reviewRevealed({ company: old }, T + DAY)).toBe(false);
+    expect(reviewRevealed({ company: old }, T + 15 * DAY)).toBe(true);
   });
 
   it("reveal nothing when nobody answered", () => {

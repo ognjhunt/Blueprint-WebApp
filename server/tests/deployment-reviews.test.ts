@@ -161,6 +161,16 @@ describe("recording an answer", () => {
     expect(intro().deploymentReviews).toBeUndefined();
   });
 
+  it("refuses a company's press under the 2026-12-09.1 words and stores one under the 2026-12-10.1 words with its version", async () => {
+    await agreed();
+    expect(CO_V).toBe("deployment-review-company-2026-12-10.1");
+    expect(await companyAnswer({ statementVersion: "deployment-review-company-2026-12-09.1" })).toEqual({ ok: false, reason: "statement" });
+    expect(intro().deploymentReviews).toBeUndefined();
+    expect(await companyAnswer({ statementVersion: "deployment-review-company-2026-12-10.1" })).toEqual({ ok: true });
+    expect(intro().deploymentReviews).toEqual({ company: { again: "yes", atIso: new Date(END + 1).toISOString(),
+      statementVersion: "deployment-review-company-2026-12-10.1" } });
+  });
+
   it("refuses an answer before the questions open", async () => {
     await agreed();
     expect(await siteAnswer({}, at(END))).toEqual({ ok: false, reason: "not_open" });
@@ -482,6 +492,11 @@ describe("the two review routes", () => {
     const wrong = await post(company, { again: "yes", statementVersion: SITE_V });
     expect(wrong.status).toBe(409);
     expect(await wrong.json()).toMatchObject({ code: "deployment_review_refused", reason: "statement" });
+    // A page loaded before 2026-12-10.1 sends the 2026-12-09.1 id and is told to reload, as for any changed wording.
+    const stale = await post(company, { again: "yes", statementVersion: "deployment-review-company-2026-12-09.1" });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "deployment_review_refused", reason: "statement",
+      error: "The wording on this page has changed. Reload the page, read it, then press again." });
     expect(intro().deploymentReviews).toBeUndefined();
   });
 });

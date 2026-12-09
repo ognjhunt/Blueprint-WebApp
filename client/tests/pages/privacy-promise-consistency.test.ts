@@ -65,6 +65,8 @@ function annexRow(label: string): string {
 // Terms and Privacy 2026-12-01.1 (owner, 2026-12-01: "go with recs"): pages say "meet", never "introduction". The contact
 // promise and the company's sentence say "agree to meet" where they said "an introduction", with the same meaning,
 // parties, timing and promise; every other promise stays word for word.
+// Terms and Privacy 2026-12-10.1 (owner, 2026-12-09): one promise is added for sites, on the record a deployment company
+// looking at a site's job sees. Every other promise stays word for word.
 const PROMISES = {
   sharing: "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.",
   contacts: "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.",
@@ -74,6 +76,7 @@ const PROMISES = {
   companyApplication: "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only once you both agree to meet: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to agree to meet as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.",
   noVideoJob: "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.",
   otherJobs: "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.",
+  siteRecord: "A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address: how many jobs you have posted and the month of the first, how many companies you have agreed to meet, how many site visits and deployments followed, how quickly you usually look at a company's application, and, once three companies have answered, how many said they would work with you again. The record counts the jobs you post under these Terms or later ones, and a job you withdraw stays in the counts.",
 };
 
 describe("the sharing promises, in the Terms and the Privacy Policy, word for word", () => {
@@ -84,7 +87,8 @@ describe("the sharing promises, in the Terms and the Privacy Policy, word for wo
 
   it("are the same constants on both pages", () => {
     for (const name of ["SHARING_SENTENCE", "CONTACT_DETAILS_SENTENCE", "COMPANY_USE_SENTENCE", "WITHDRAWAL_SENTENCE",
-      "OLDER_JOB_SENTENCE", "COMPANY_APPLICATION_SENTENCE", "NO_VIDEO_JOB_SENTENCE", "OTHER_JOBS_SENTENCE"] as const) {
+      "OLDER_JOB_SENTENCE", "COMPANY_APPLICATION_SENTENCE", "NO_VIDEO_JOB_SENTENCE", "OTHER_JOBS_SENTENCE",
+      "SITE_RECORD_SENTENCE"] as const) {
       expect((terms as Record<string, unknown>)[name], name).toBeTypeOf("string");
       expect((privacy as Record<string, unknown>)[name], name).toBe((terms as Record<string, unknown>)[name]);
     }
@@ -173,13 +177,17 @@ describe("a model from a public library", () => {
 });
 
 // Terms and Privacy 2026-11-25.2: our first look stays with the site. Neither page says a company receives it, and the
-// Terms still say the job packet the site gets holds it.
+// Terms still say the job packet the site gets holds it. Since 2026-12-10.1 the Privacy Policy says, in the words the
+// owner's plan drafted, that we record when a site "first looks" at a company's application: a site looking, not our
+// first look. That one sentence is the only "first look" the Privacy Policy may hold.
 describe("our first look", () => {
   it("is not among what a company receives, and stays in the site's job packet", () => {
     expect(`${termsText}\n${privacyText}`).not.toMatch(/first look at which robots fit|and our first\s+look/);
     expect(PROMISES.sharing).not.toMatch(/first look/);
     expect(termsText).toContain("our first look at which kinds of robot most likely fit");
-    expect(privacyText).not.toMatch(/first look/i);
+    const SITE_LOOKS = "We also record when a site first looks at a company's application.";
+    expect(privacyText.split(SITE_LOOKS)).toHaveLength(2);
+    expect(privacyText.split(SITE_LOOKS).join("")).not.toMatch(/first look/i);
   });
 });
 
