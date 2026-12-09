@@ -747,15 +747,6 @@ export interface EvaluationReadinessSummary {
   provider_run?: ProviderRunSummary | null;
 }
 
-import type {
-  ArtifactExplorerSummary,
-  RobotProfile,
-  RuntimeManifestSummary,
-  ScenarioCatalogEntry,
-  StartStateCatalogEntry,
-  TaskCatalogEntry,
-} from "./hostedSession";
-
 export type DerivedAssetStatus =
   | "not_requested"
   | "prep_ready"
@@ -787,89 +778,6 @@ export interface PipelineAttachment {
   pipeline_prefix: string;
   artifacts: PipelineArtifacts;
   synced_at?: string | null;
-}
-
-export interface PublicSiteWorldRecord {
-  id: string;
-  siteCode: string;
-  siteName: string;
-  siteAddress: string;
-  sceneId: string;
-  captureId: string;
-  siteSubmissionId: string;
-  pipelinePrefix: string;
-  category: string;
-  industry: string;
-  taskLane: string;
-  tone: string;
-  accent: string;
-  thumbnailKind: string;
-  summary: string;
-  bestFor: string;
-  startStates: string[];
-  runtime: string;
-  defaultRuntimeBackend: string;
-  availableRuntimeBackends: string[];
-  sampleRobot: string;
-  sampleRobotProfile: RobotProfile;
-  sampleTask: string;
-  samplePolicy: string;
-  scenarioVariants: string[];
-  exportArtifacts: string[];
-  runtimeManifest?: RuntimeManifestSummary;
-  taskCatalog: TaskCatalogEntry[];
-  scenarioCatalog: ScenarioCatalogEntry[];
-  startStateCatalog: StartStateCatalogEntry[];
-  robotProfiles: RobotProfile[];
-  exportModes: string[];
-  packages: Array<{
-    name: string;
-    summary: string;
-    actionLabel: string;
-    actionHref: string;
-    deliverables: string[];
-    emphasis?: "default" | "recommended";
-  }>;
-  dataSource?: "static" | "pipeline";
-  evaluationReadiness?: EvaluationReadinessSummary;
-  presentationDemoReadiness?: {
-    launchable: boolean;
-    blockers: string[];
-    presentationWorldManifestUri?: string | null;
-    runtimeDemoManifestUri?: string | null;
-    status?:
-      | "artifact_explorer_ready"
-      | "presentation_ui_unconfigured"
-      | "presentation_ui_live"
-      | "presentation_assets_missing";
-    uiBaseUrl?: string | null;
-  };
-  worldLabsPreview?: {
-    status: "not_requested" | "queued" | "processing" | "ready" | "failed";
-    model?: string | null;
-    operationId?: string | null;
-    worldId?: string | null;
-    launchUrl?: string | null;
-    thumbnailUrl?: string | null;
-    panoUrl?: string | null;
-    caption?: string | null;
-    spzUrls?: string[];
-    colliderMeshUrl?: string | null;
-    worldManifestUri?: string | null;
-    operationManifestUri?: string | null;
-    requestManifestUri?: string | null;
-    lastUpdatedAt?: string | null;
-    failureReason?: string | null;
-    generationSourceType?: string | null;
-  };
-  artifactExplorer?: ArtifactExplorerSummary | null;
-  runtimeReferenceImageUrl?: string | null;
-  presentationReferenceImageUrl?: string | null;
-  sceneMemoryManifestUri?: string | null;
-  conditioningBundleUri?: string | null;
-  siteWorldSpecUri?: string | null;
-  siteWorldRegistrationUri?: string | null;
-  siteWorldHealthUri?: string | null;
 }
 
 export interface SceneDashboardTask {
@@ -1082,85 +990,6 @@ export interface UpdateRequestOpsPayload {
   note?: string;
 }
 
-// Status labels for UI
-export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
-  submitted: "Submitted",
-  capture_requested: "Capture Requested",
-  qa_passed: "QA Passed",
-  needs_more_evidence: "Needs More Evidence",
-  in_review: "In Review",
-  qualified_ready: "Qualified Ready",
-  qualified_risky: "Qualified Risky",
-  needs_refresh: "Needs Refresh",
-  not_ready_yet: "Not Ready Yet",
-};
-
-// Priority labels for UI
-export const REQUEST_PRIORITY_LABELS: Record<RequestPriority, string> = {
-  low: "Low",
-  normal: "Normal",
-  high: "High",
-};
-
-export const PROOF_PATH_PREFERENCE_LABELS: Record<ProofPathPreference, string> = {
-  exact_site_required: "Exact-site proof required",
-  adjacent_site_acceptable: "Adjacent-site proof is acceptable",
-  need_guidance: "Need guidance on the proof path",
-};
-
-export const DISPLAY_ADVISORY_SCAN_HINT_LABELS: Record<DisplayAdvisoryScanHint, string> = {
-  slow_down: "Slow down",
-  hold_steady: "Hold steady",
-  turn_left: "Turn left",
-  turn_right: "Turn right",
-  capture_doorway: "Capture doorway",
-  scan_corners: "Scan corners",
-  finish_when_complete: "Finish when complete",
-};
-
-export const REQUEST_RIGHTS_STATUS_LABELS: Record<RequestRightsStatus, string> = {
-  unknown: "Unknown",
-  verified: "Verified",
-  permission_required: "Permission Required",
-  blocked: "Blocked",
-};
-
-export const REQUEST_CAPTURE_POLICY_LABELS: Record<RequestCapturePolicyTier, string> = {
-  approved_capture: "Approved Capture",
-  review_required: "Review Required",
-  permission_required: "Permission Required",
-  not_allowed: "Not Allowed",
-};
-
-export const REQUEST_CAPTURE_STATUS_LABELS: Record<RequestCaptureStatus, string> = {
-  not_requested: "Not Requested",
-  capture_requested: "Capture Requested",
-  under_review: "Under Review",
-  approved: "Approved",
-  needs_recapture: "Needs Recapture",
-  paid: "Paid",
-};
-
-export const REQUEST_QUOTE_STATUS_LABELS: Record<RequestQuoteStatus, string> = {
-  not_started: "Not Started",
-  buyer_ready: "Buyer Ready",
-  quoted: "Quoted",
-  paid: "Paid",
-};
-
-export const PROOF_PATH_MILESTONE_LABELS: Record<keyof ProofPathMilestones, string> = {
-  exact_site_requested_at: "Exact-site request",
-  qualified_inbound_at: "Qualified inbound",
-  proof_pack_delivered_at: "Proof pack delivered",
-  proof_pack_reviewed_at: "Proof pack reviewed",
-  hosted_review_ready_at: "Hosted review ready",
-  hosted_review_started_at: "Hosted review started",
-  hosted_review_follow_up_at: "Hosted review follow-up",
-  artifact_handoff_delivered_at: "Artifact handoff delivered",
-  artifact_handoff_accepted_at: "Artifact handoff accepted",
-  human_commercial_handoff_at: "Human commercial handoff",
-};
-
 // Help with labels for UI
 export const HELP_WITH_LABELS: Record<HelpWithOption, string> = {
   ...SHARED_HELP_WITH_LABELS,
@@ -1181,13 +1010,4 @@ export const BUYER_TYPE_LABELS: Record<BuyerType, string> = {
 
 export const OPPORTUNITY_STATE_LABELS: Record<OpportunityState, string> = {
   ...SHARED_OPPORTUNITY_STATE_LABELS,
-};
-
-// Budget bucket labels for UI
-export const BUDGET_BUCKET_LABELS: Record<BudgetBucket, string> = {
-  "<$50K": "Under $50K",
-  "$50K-$300K": "$50K - $300K",
-  "$300K-$1M": "$300K - $1M",
-  ">$1M": "Over $1M",
-  "Undecided/Unsure": "Undecided",
 };
