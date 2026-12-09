@@ -42,6 +42,15 @@ describe("stoppedReading", () => {
     expect(stoppedReading({ ending: "agreed_length" }, { ending: "early" })).toBe("stopped");
     expect(stoppedReading({}, { ending: "early" })).toBe("stopped_early");
   });
+
+  it("reads Finished as agreed only once the agreed end has passed; before it, Stopped; with no end, as before", () => {
+    const endMs = Date.parse("2027-03-04T23:59:59.999Z");
+    expect(stoppedReading(null, { ending: "agreed_length" }, { endMs, nowMs: endMs })).toBe("stopped");
+    expect(stoppedReading({ ending: "agreed_length" }, { ending: "agreed_length" }, { endMs, nowMs: endMs - 1 })).toBe("stopped");
+    expect(stoppedReading(null, { ending: "agreed_length" }, { endMs, nowMs: endMs + 1 })).toBe("finished_as_agreed");
+    expect(stoppedReading(null, { ending: "agreed_length" }, { endMs: null, nowMs: 0 })).toBe("finished_as_agreed");
+    expect(stoppedReading({ ending: "early" }, null, { endMs, nowMs: endMs - 1 })).toBe("stopped_early");
+  });
 });
 
 describe("recordedLine", () => {

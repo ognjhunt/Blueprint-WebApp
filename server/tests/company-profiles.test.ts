@@ -855,16 +855,38 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     expect((await publicPage(slugOf(NORTH))).body.profile.record).toMatchObject({ deployments: 1, reachedWorking: 1 });
   });
 
-  it("counts days to working never below 0, and only whole days", async () => {
+  it("counts days to working in whole days, and leaves out a Doing the job mark dated before the agreement", async () => {
     const agreedAtIso = ago(200);
-    // Marked working before the site agreed the terms: 0 days.
+    // Marked working before the site agreed the terms: left out, not read as 0 days.
     seedDeployment(1, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(203) }] });
     // 10 days and 23 hours: 10.
     seedDeployment(2, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(190, 23 * 3_600_000) }] });
     seedDeployment(3, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(190, 23 * 3_600_000) }] });
+    expect((await read()).record).not.toHaveProperty("typicalDaysToWorking");
+    // The same day as the agreement: 0.
+    seedDeployment(4, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: agreedAtIso }] });
     expect((await read()).record.typicalDaysToWorking).toBe(10);
-    seedDeployment(2, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(201) }] });
+    seedDeployment(5, { agreedAtIso, marks: [{ by: "site", state: "robot_working", atIso: ago(200, 3_600_000) }] });
     expect((await read()).record.typicalDaysToWorking).toBe(0);
+  });
+
+  it("counts Working past 90 days only from days that were on Blueprint", async () => {
+    const working = (atIso: string): Mark => ({ by: "company", state: "robot_working", atIso });
+    // Three honest deployments, working 10, 20 and 30 days after terms agreed 200 days ago.
+    for (const [weeks, days] of [[1, 10], [2, 20], [3, 30]]) seedDeployment(weeks, { agreedAtIso: ago(200), marks: [working(ago(200 - days))] });
+    expect((await read()).record).toMatchObject({ workingPast90: 3, typicalDaysToWorking: 20 });
+    // Terms agreed today with a Doing the job mark dated four months ago: not past 90 days, not in the days to working.
+    seedDeployment(4, { agreedAtIso: ago(0), marks: [working(ago(120))] });
+    expect((await read()).record).toMatchObject({ workingPast90: 3, typicalDaysToWorking: 20, reachedWorking: 4 });
+    // Stopped and resumed last week: the run since the resume is a week long.
+    seedDeployment(5, { agreedAtIso: ago(200), marks: [working(ago(150)), stop("site", ago(10), "early", "broke_down"), working(ago(7))] });
+    expect((await read()).record.workingPast90).toBe(3);
+    // Honest: working 91 days since terms agreed 95 days ago.
+    seedDeployment(6, { agreedAtIso: ago(95), marks: [working(ago(91))] });
+    expect((await read()).record.workingPast90).toBe(4);
+    // Working from the day of the agreement, 89 days ago: not yet.
+    seedDeployment(7, { agreedAtIso: ago(89), marks: [working(ago(89))] });
+    expect((await read()).record.workingPast90).toBe(4);
   });
 
   it("a test agreement changes nothing", async () => {

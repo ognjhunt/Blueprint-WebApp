@@ -408,8 +408,12 @@ async function listableAgreements(query: FirebaseFirestore.Query): Promise<Array
   return snap.docs.map(doc => ({ id: doc.id, data: doc.data() as Data })).filter(row => agreementListable(row.data));
 }
 
-/** One deployment's status (spec 2026-12-09, "Marks") and, under a stopped one, each side's recorded line. */
-export function deploymentStatusOf(agreement: Data, marks: readonly DeploymentMark[]): { status: DeploymentStatus; recorded: string[] } {
+/**
+ * One deployment's status (spec 2026-12-09, "Marks") and, under a stopped one, each side's recorded line. `when`: the agreed
+ * end and the time of the read, so "Finished as agreed" is read only once that end has passed (`stoppedReading`).
+ */
+export function deploymentStatusOf(agreement: Data, marks: readonly DeploymentMark[],
+  when?: { endMs: number | null; nowMs: number }): { status: DeploymentStatus; recorded: string[] } {
   // The current mark is the latest of either side's, as the history's latest mark: a later "Doing the job" wins over a stop.
   const current = marks[marks.length - 1];
   if (!current) return { status: "agreed", recorded: [] };
@@ -424,13 +428,22 @@ export function deploymentStatusOf(agreement: Data, marks: readonly DeploymentMa
     return mark ? { ...(mark.ending ? { ending: mark.ending } : {}), ...(mark.stoppedReason ? { stoppedReason: mark.stoppedReason } : {}) } : null;
   };
   const site = latestStop("site"), company = latestStop("company");
-  const reading = stoppedReading(site, company);
+  const reading = stoppedReading(site, company, when);
   return { status: reading, recorded: [recordedLine("site", site, reading), recordedLine("company", company, reading)]
     .filter((line): line is string => line !== null) };
 }
 
+/** The agreed end of the latest version agreed on the introduction, or null (`agreedEndMs`). */
+function agreedEndOfIntro(intro: Data): number | null {
+  const agreed = [...storedVersionsOf(intro)].reverse().find(version => version.status === "agreed");
+  return agreed ? agreedEndMs(agreed.terms) : null;
+}
+
 const DAY_MS = 86_400_000;
-/** "Working past 90 days": the first "Doing the job" mark at least this long before now. */
+/**
+ * "Working past 90 days": at least this long since the later of the agreement and the first "Doing the job" mark of the
+ * current run (`currentRunOf`), while "Doing the job" is the current mark.
+ */
 const WORKING_PAST_MS = 90 * DAY_MS;
 /** The typical days to working is shown only once this many deployments have it. */
 const TYPICAL_DAYS_MIN = 3;
@@ -453,7 +466,7 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
     return !intro || typeof intro.cancelledAtIso === "string" ? null : { row, intro, marks: deploymentMarksOf(intro) };
   }))).filter((entry): entry is { row: { id: string; data: Data }; intro: Data; marks: DeploymentMark[] } => entry !== null)
     .sort((a, b) => String(b.row.data.agreedAtIso).localeCompare(String(a.row.data.agreedAtIso)))
-    .map(entry => ({ ...entry, ...deploymentStatusOf(entry.row.data, entry.marks) }));
+    .map(entry => ({ ...entry, ...deploymentStatusOf(entry.row.data, entry.marks, { endMs: agreedEndOfIntro(entry.intro), nowMs }) }));
   const items: DeploymentHistoryItem[] = live.slice(0, HISTORY_ITEMS_SHOWN).map(({ row, marks, status, recorded }) => {
     // The latest mark as before: how a deployment ended is in its status and recorded lines, not here.
     const last = marks[marks.length - 1];
@@ -471,8 +484,12 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
     if (firstWorking) {
       reachedWorking += 1;
       const workingMs = Date.parse(firstWorking.atIso), agreedMs = Date.parse(String(row.data.agreedAtIso));
-      if (status === "doing_the_job" && workingMs <= nowMs - WORKING_PAST_MS) workingPast90 += 1;
-      if (Number.isFinite(workingMs) && Number.isFinite(agreedMs)) daysToWorking.push(Math.max(0, Math.floor((workingMs - agreedMs) / DAY_MS)));
+      // Only days on Blueprint: from the later of the agreement and the first "Doing the job" of the current run.
+      const runWorking = currentRunOf(marks).find(mark => mark.state === "robot_working");
+      const sinceMs = Math.max(runWorking ? Date.parse(runWorking.atIso) : NaN, Number.isFinite(agreedMs) ? agreedMs : -Infinity);
+      if (status === "doing_the_job" && Number.isFinite(sinceMs) && sinceMs <= nowMs - WORKING_PAST_MS) workingPast90 += 1;
+      // A mark dated before the agreement is left out, not read as 0 days.
+      if (Number.isFinite(workingMs) && Number.isFinite(agreedMs) && workingMs >= agreedMs) daysToWorking.push(Math.floor((workingMs - agreedMs) / DAY_MS));
     }
     // The end questions are asked only under `.2`; a site's answers are counted once revealed to both sides.
     if (!finalTermsShowsEnding(row.data.companyStatementVersion, row.data.siteStatementVersion)) continue;

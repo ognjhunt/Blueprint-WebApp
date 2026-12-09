@@ -45,11 +45,17 @@ const reasonLabel = (code: StoppedEarlyReason) => STOPPED_EARLY_REASONS.find(ite
 export interface StoppedRecord { ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }
 export type StoppedReading = "finished_as_agreed" | "stopped_early" | "stopped";
 
-/** From each side's latest stopped mark (null: that side has none). */
-export function stoppedReading(site: StoppedRecord | null, company: StoppedRecord | null): StoppedReading {
+/**
+ * From each side's latest stopped mark (null: that side has none). Where the terms give an agreed end (`when.endMs`, from
+ * `agreedEndMs`), "Finished as agreed" is read only once that end has passed; before it the reading is "Stopped", with the
+ * recorded lines as for any other. With no end given, as before.
+ */
+export function stoppedReading(site: StoppedRecord | null, company: StoppedRecord | null,
+  when?: { endMs: number | null; nowMs: number }): StoppedReading {
   const endings = [site, company].flatMap(record => record?.ending ? [record.ending] : []);
   if (!endings.length) return "stopped";
-  if (endings.every(ending => ending === "agreed_length")) return "finished_as_agreed";
+  if (endings.every(ending => ending === "agreed_length"))
+    return when && when.endMs !== null && when.nowMs <= when.endMs ? "stopped" : "finished_as_agreed";
   if (endings.every(ending => ending === "early")) return "stopped_early";
   return "stopped";
 }

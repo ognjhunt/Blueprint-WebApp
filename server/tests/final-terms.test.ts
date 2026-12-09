@@ -418,6 +418,45 @@ describe("deployment history and the site's count", () => {
   });
 });
 
+describe("Finished as agreed only once the agreed end has passed", () => {
+  const C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  // Twelve weeks from today: the agreed end is the end of 2027-03-04 (UTC).
+  const TWELVE_WEEKS = { ...GOOD, startDate: "2026-12-10", endDate: undefined, weeks: 12 };
+  const END = Date.parse("2027-03-04T23:59:59.999Z");
+  async function agreedToday() {
+    seed();
+    expect(await ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: TWELVE_WEEKS, statementVersion: C2 }, () => NOW)).toEqual({ ok: true, n: 1 });
+    expect(await answer(1, { kind: "agree", statementVersion: S2 })).toEqual({ ok: true, answer: "agreed" });
+  }
+  const ranItsLength = (side: "site" | "company") =>
+    ft.markDeployment({ requestId: REQ, companyId: CO, side, state: "robot_stopped", ending: "agreed_length" }, () => NOW);
+  const read = async (nowMs: number) => {
+    const { history, counts } = await ft.companyDeploymentsOf(CO, nowMs);
+    return { status: history.items[0].status, recorded: history.items[0].recorded, finishedAsAgreed: counts.finishedAsAgreed };
+  };
+
+  it("one side's It ran its agreed length the day it was agreed reads Stopped with that side's line, and is not counted", async () => {
+    await agreedToday();
+    expect((await ranItsLength("company")).ok).toBe(true);
+    expect(await read(NOW.getTime())).toEqual({ status: "stopped", recorded: ["The company recorded: It ran its agreed length."], finishedAsAgreed: 0 });
+    expect(await read(END)).toMatchObject({ status: "stopped", finishedAsAgreed: 0 });
+  });
+
+  it("the same after the agreed end reads Finished as agreed", async () => {
+    await agreedToday();
+    await ranItsLength("company");
+    expect(await read(END + 1)).toEqual({ status: "finished_as_agreed", recorded: [], finishedAsAgreed: 1 });
+  });
+
+  it("both sides before the end read Stopped with both lines", async () => {
+    await agreedToday();
+    await ranItsLength("site");
+    await ranItsLength("company");
+    expect(await read(NOW.getTime())).toEqual({ status: "stopped", recorded: ["The site recorded: It ran its agreed length.",
+      "The company recorded: It ran its agreed length."], finishedAsAgreed: 0 });
+  });
+});
+
 describe("the record helpers", () => {
   it("read no versions from nothing and mark only the deployment states, in order", () => {
     expect(rec.storedVersionsOf(null)).toEqual([]);

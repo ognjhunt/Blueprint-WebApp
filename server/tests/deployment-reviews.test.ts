@@ -306,7 +306,8 @@ describe("after a stop and a resume, only the current stop is read", () => {
   const AGREEMENT_KEY = `deploymentAgreements/${REQ}_${CO}`;
   const mark = (side: "site" | "company", state: "robot_working" | "robot_stopped", iso: string, extra: Record<string, unknown> = {}) =>
     ft.markDeployment({ requestId: REQ, companyId: CO, side, state, ...extra } as any, () => new Date(iso));
-  const status = () => ft.deploymentStatusOf(state.docs.get(AGREEMENT_KEY) as Record<string, unknown>, rec.deploymentMarksOf(intro()));
+  const status = (nowMs = Date.parse("2026-12-28T12:00:00.000Z")) => ft.deploymentStatusOf(state.docs.get(AGREEMENT_KEY) as Record<string, unknown>,
+    rec.deploymentMarksOf(intro()), { endMs: END, nowMs });
 
   it("(A) the site stops, the company presses Doing the job: the questions close and the status is Doing the job", async () => {
     await agreed();
@@ -324,8 +325,7 @@ describe("after a stop and a resume, only the current stop is read", () => {
     await mark("site", "robot_stopped", "2026-12-20T10:00:00.000Z", { ending: "early", stoppedReason: "broke_down" });
     await mark("company", "robot_working", "2026-12-21T10:00:00.000Z");
     await mark("company", "robot_stopped", "2026-12-28T10:00:00.000Z", { ending: "agreed_length" });
-    expect(JSON.stringify(status())).not.toContain("The site recorded");
-    expect(JSON.stringify(status())).not.toContain("broke down");
+    expect(status()).toEqual({ status: "stopped", recorded: ["The company recorded: It ran its agreed length."] });
   });
 
   it("(C) stop, ask, resume, stop again: a second ask is queued under a different key and nothing throws", async () => {
