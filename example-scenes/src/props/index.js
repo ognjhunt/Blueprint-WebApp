@@ -28,3 +28,4 @@ export * from './food-plant.js';
 export * from './parcels.js'; export * from './induction.js';  // parcel induction (sort-parcels)
 export * from './cafe.js';
 export * from './datacentre.js';
+export * from './greenhouse.js';

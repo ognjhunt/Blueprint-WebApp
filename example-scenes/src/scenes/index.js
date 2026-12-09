@@ -24,6 +24,7 @@ import { createFoldTowels, HARDWARE as foldHardware } from './fold-towels.js';
 import { createSortParcels, HARDWARE as sortHardware } from './sort-parcels.js';
 import { createCafeCups, HARDWARE as cafeCupsHardware } from './cafe-cups.js';
 import { createDatacentreCables, HARDWARE as dcHardware } from './datacentre-cables.js';
+import { createGreenhouseTomatoes, HARDWARE as greenhouseHardware } from './greenhouse-tomatoes.js';
 
 export const SCENES = [
   {
@@ -43,6 +44,7 @@ export const SCENES = [
     id: 'datacentre-cables', title: 'Move a fibre patch cord to another port', place: 'Data hall cold aisle',
     robot: 'Wheeled humanoid', factory: createDatacentreCables, clip: 'clips/datacentre-cables.mp4', still: 2.7, hardware: dcHardware, hdri: 'unfinished_office_1k.hdr',
   },
+  { id: 'greenhouse-tomatoes', title: 'Pick ripe tomato trusses', place: 'Tomato glasshouse', robot: 'Arm on a pipe-rail trolley', factory: createGreenhouseTomatoes, clip: 'clips/greenhouse-tomatoes.mp4', still: 3.0, hardware: greenhouseHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 

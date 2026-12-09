@@ -42,6 +42,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 | `assets/hospital_room_2_1k.hdr` | Hospital Room 2 (HDRI, 1k): environment light for the "Move a supply cart into its bay" scene (place `hospital-corridor`) | Dimitrios Savva (photography), Jarod Guest (processing) | https://polyhaven.com/a/hospital_room_2 | CC0 1.0 |
 | `assets/hospital_room_1k.hdr` | Hospital Room (HDRI, 1k): light for the food-plant place (scene "portion-food") | Oliksiy Yakovlyev | https://polyhaven.com/a/hospital_room | CC0 1.0 |
 | `assets/unfinished_office_1k.hdr` | Unfinished Office (HDRI, 1k): image-based light for the data hall ("Move a fibre patch cord") | Sergej Majboroda | https://polyhaven.com/a/unfinished_office | CC0 1.0 |
+| `assets/kloofendal_overcast_puresky_1k.hdr` | Kloofendal Overcast (Pure Sky) (HDRI, 1k): sky light and background of the glasshouse place (scene "Pick ripe tomato trusses") | Greg Zaal | https://polyhaven.com/a/kloofendal_overcast_puresky | CC0 1.0 |
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
 | `assets/gear_store_1k.hdr` | Gear Store (HDRI, 1k): light for the pharmacy back room (scene `pharmacy`) | Dimitrios Savva (photography), Jarod Guest (processing) | https://polyhaven.com/a/gear_store | CC0 1.0 |
 | `assets/wood_floor_diff_1k.jpg`, `assets/wood_floor_nor_gl_1k.jpg`, `assets/wood_floor_rough_1k.jpg` | Wood Floor (1k): the wood-look vinyl floor of the pharmacy back room, lightened in code | Dimitrios Savva | https://polyhaven.com/a/wood_floor | CC0 1.0 |
@@ -78,6 +79,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 - The data hall is modelled in code too: racks, rails, switches, SFP modules, patch panels, lacing bars, cable managers,
   LC uniboot plugs, patch cords, hook-and-loop straps, link lights, raised-floor tiles (drawn in code), cable trays,
   light fittings, cooling units, a step stool and a crash cart. Port labels are bars and dots; nothing is readable.
+- `clips/greenhouse-tomatoes.mp4`: a frame-by-frame preview recording of the "Pick ripe tomato trusses" scene. The glasshouse, the tomato plants, trusses, leaves, crates, pipe rail, gutters, the trolley and the harvesting tool in it are modelled in code (`src/props/greenhouse.js`, `src/props/harvest-trolley.js`, `src/environments/glasshouse.js`).
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product

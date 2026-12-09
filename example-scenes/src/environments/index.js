@@ -26,6 +26,7 @@ import * as laundryRoom from './laundry-room.js';
 import * as parcelInduction from './parcel-induction.js';
 import * as cafeCounter from './cafe-counter.js';
 import * as dataHall from './data-hall.js';
+import * as glasshouse from './glasshouse.js';
 
 export const PLACES = {
   warehouse: (ctx, o) => warehouse.create(ctx, o),
@@ -40,6 +41,7 @@ export const PLACES = {
   'parcel-induction': (ctx, o) => parcelInduction.create(ctx, o),
   'cafe-counter': (ctx, o) => cafeCounter.create(ctx, o),
   'data-hall': (ctx, o) => dataHall.create(ctx, o),
+  glasshouse: (ctx, o) => glasshouse.create(ctx, o),
   'photo-warehouse': (ctx, o) => photo.create(ctx, { hdri: 'empty_warehouse_01_1k.hdr', plate: 'empty_warehouse_01_6k.jpg', height: 1.7, radius: 40, rotation: 1.9, keyDir: [-0.55, 0.75, 0.35], plateGain: 1.45, ...o }),
 };
 
