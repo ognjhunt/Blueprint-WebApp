@@ -53,7 +53,7 @@ and on what evidence.
   (`typedUsAddress.ts`). With suggestions showing, a typed address with a US
   state beside a ZIP code that agrees is also taken when at least one
   suggestion is known to be in the US, and a typed address that names another
-  country is not (owner, 2026-12-09). Companies see the city and state, never
+  country is not (2026-12-09; the owner asked for it, the detail is the agent's call). Companies see the city and state, never
   the street.
 - **Listed when posted.** A described job reaches approved companies as soon as
   it is posted and its words pass the screening (`describedJob.ts`,
@@ -253,7 +253,7 @@ and on what evidence.
   latest mark, never anything of the site), and what it states about
   insurance, safety, repairs, remote operation and camera footage, as its own
   statement, "Not stated" where it said nothing (`companyProfiles.ts`,
-  `standsBehind.ts`; owner, 2026-12-09).
+  `standsBehind.ts`; 2026-12-09; the owner asked for it, the detail is the agent's call).
 
 ## Introductions
 
@@ -286,7 +286,7 @@ and on what evidence.
   Blueprint, and no price is stated. Once terms are agreed, both job pages
   show the deployment record: the marks, the problems either side reports,
   and one question to each side on how it went when it stops or its agreed
-  length ends (`deploymentRecord.ts`; owner, 2026-12-09).
+  length ends (`deploymentRecord.ts`; 2026-12-09; the owner asked for it, the detail is the agent's call).
 - Pages and emails say "meet" ("Ask to meet", "Agreed to meet"), never
   "introduction"; code and records keep "introduction".
 
