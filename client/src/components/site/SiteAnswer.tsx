@@ -735,7 +735,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
         </span>
       </div>
       {deploymentAgreed && entry.finalTerms && <SiteDeploymentRecord token={token} alias={entry.alias.replace(/^Company /, "")}
-        company={shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced} />}
+        company={entry.company?.name?.trim() || shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced} />}
       {!offer && <DeploymentsAgreedLine deployments={entry.deployments} />}
       {/* The company's own statements in one line, beside its name (spec 2026-12-09). */}
       {entry.applicant && <StandsBehindLine standsBehind={entry.standsBehind} />}

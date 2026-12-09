@@ -229,3 +229,19 @@ describe("the rule behind the card", () => {
     expect(SITE_RESPONSE_LABELS.interested).toBe("Applied");
   });
 });
+
+describe("the deployment record in a company's card", () => {
+  it("names the company by its own name once the two sides met, even where the card shows only its alias", () => {
+    const agreedTerms = { startDate: "2027-01-04", weeks: 4, robots: { count: 1, which: "Arm" }, work: "Fold towels", successRule: "Folded",
+      siteProvides: [], sitePays: { kind: "nothing" }, afterPilot: "undecided" };
+    const met = entry("Company C", "unused", { applicant: undefined, canIntroduce: false, introducedAtIso: "2026-12-02T09:30:00.000Z",
+      company: { name: "Elm Robotics", contactName: "Eli", email: "eli@elm.example" },
+      finalTerms: { versions: [{ n: 1, status: "agreed", terms: agreedTerms, sentAtIso: "2026-12-03T09:00:00.000Z",
+        agreedAtIso: "2026-12-04T09:00:00.000Z" }], statementVersion: "final-terms-site-2026-12-08.1" } as never,
+      deploymentMarks: [{ by: "company", state: "robot_on_site", atIso: "2026-12-05T09:00:00.000Z" }] });
+    page(activity(met), pilot());
+    const record = document.querySelector(".rb-deployment")!.textContent!;
+    expect(record).toContain("Robots on site, marked by Elm Robotics");
+    expect(record).not.toContain("Company C");
+  });
+});
