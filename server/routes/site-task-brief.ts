@@ -8,6 +8,7 @@ import { visitRulesOf } from "../utils/siteVisit";
 import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
 import { DESCRIBED_JOB_AUTHORITY_VERSIONS, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { JOB_PAGE_VERSIONS_BEFORE_SENT, shownVersionsCount } from "../../client/src/lib/legalAcceptance";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
 import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
@@ -1476,7 +1477,11 @@ router.post("/:token/contact-email", csrfProtection, async (req: Request, res: R
  * withdrawn or internal test job. Nothing about a video is agreed by it.
  */
 // The described-job statements in force (`DESCRIBED_JOB_AUTHORITY_VERSIONS`), recorded as pressed.
-const describedConsentSchema = z.object({ statementVersion: z.enum(DESCRIBED_JOB_AUTHORITY_VERSIONS) }).strict();
+// The Terms and Privacy versions the page shows ("By posting, you agree to our Terms and Privacy Policy"), recorded as shown
+// when they still count (`shownVersionsCount`); a page that sends none was loaded before it sent them
+// (`JOB_PAGE_VERSIONS_BEFORE_SENT`). Task 30 review, Important 2.
+const describedConsentSchema = z.object({ statementVersion: z.enum(DESCRIBED_JOB_AUTHORITY_VERSIONS),
+  termsVersion: z.string().max(40).optional(), privacyVersion: z.string().max(40).optional() }).strict();
 router.post("/:token/description-consent", csrfProtection, async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
@@ -1484,6 +1489,11 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
   const consent = describedConsentSchema.safeParse(req.body ?? {});
   if (!consent.success)
     return res.status(400).json({ error: "The wording on this page has changed. Reload it and press the button again.", code: "statement_not_current" });
+  const { termsVersion, privacyVersion } = consent.data;
+  const shown = termsVersion !== undefined || privacyVersion !== undefined
+    ? shownVersionsCount(termsVersion, privacyVersion) : JOB_PAGE_VERSIONS_BEFORE_SENT;
+  if (!shown) return res.status(400).json({ error: "The Terms or Privacy Policy changed while this page was open. Reload the page to see the current versions.",
+    code: "legal_versions_changed" });
   if (!db) return res.status(503).json({ error: "Your job could not be posted just now. Try again." });
   try {
     const { describedConsentWrite } = await import("../utils/jobSharedListing");
@@ -1495,7 +1505,7 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
       const record = (await tx.get(ref)).data();
       if (!record || isInternalTestJob(record)) return null;
       proven = posterProven(record);
-      const update = describedConsentWrite({ record, atIso: new Date().toISOString(), statementVersion: consent.data.statementVersion,
+      const update = describedConsentWrite({ record, atIso: new Date().toISOString(), statementVersion: consent.data.statementVersion, shown,
         taskStatement: typeof brief?.summary === "string" ? brief.summary : null });
       if (update) tx.update(ref, update as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
       return update;

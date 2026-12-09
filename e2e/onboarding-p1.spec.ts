@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../client/src/lib/legalAcceptance";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pickSitePlace } from "./helpers/sitePlace";
@@ -286,7 +287,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
     await expect(page.getByRole("button", { name: "Upload a video file", exact: true })).toBeVisible();
   }
   expect(mutations.filter(mutation => mutation.path.includes("/recording-consent")).map(mutation => mutation.body))
-    .toEqual([{ granted: true, statementVersion: "2026-11-30.v8" }]);
+    .toEqual([{ granted: true, statementVersion: "2026-11-30.v8", termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }]);
   await screenshot(page, `${mobile ? "phone" : "desktop"}-intake-handoff`); await context.close();
 });
 

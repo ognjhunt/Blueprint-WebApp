@@ -68,6 +68,7 @@ import { FILM_AROUND_THE_JOB, FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE, FOOTAGE_UPL
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { withCsrfHeader } from "@/lib/csrf";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { readSimulationContents, type SimulationContents } from "@/lib/simulationContents";
 import { isCaptureVideoTooLarge, receivedVideoResult, retrySelfCaptureProcessing, uploadSelfCaptureVideo, VIDEO_TOO_LARGE,
@@ -419,7 +420,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
         // The version of the exact sentence shown above the button (a sharing statement: the job is shared with the
         // deployment companies Blueprint approves, so the server writes the listing record with it when it has none).
-        body: JSON.stringify({ granted: true, statementVersion: addVideoStatement.version }),
+        // With the Terms and Privacy versions this page shows: the job records those.
+        body: JSON.stringify({ granted: true, statementVersion: addVideoStatement.version, termsVersion: TERMS_VERSION,
+          privacyVersion: PRIVACY_VERSION }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.ok) throw new Error(result?.error || "We could not save your permission. Try again shortly.");

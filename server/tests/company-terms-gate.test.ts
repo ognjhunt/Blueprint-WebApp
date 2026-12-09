@@ -558,6 +558,30 @@ describe("the 2026-12-09.1 Terms and Privacy ask no approved company to agree ag
   });
 });
 
+// Task 30 review, Important 1: the Terms 2026-11-15.4 / Privacy 2026-11-15.5 pair counted "only while a Terms update is
+// announced", as 2026-11-02.1 did when that was the previous version. 2026-11-02.1 has not counted for many versions, so the
+// pair counts at no time: before the current version takes effect and after it, a company holding only it sees no job.
+describe("the 2026-11-15.4 / 2026-11-15.5 pair never counts, announced update or not", () => {
+  const record = { status: "approved", partnerRole: "deployment", termsAcceptedByUid: "uid-company",
+    termsAcceptance: { ...currentTermsAcceptance(), terms_version: "2026-11-15.4", privacy_version: "2026-11-15.5" } };
+  afterEach(() => vi.restoreAllMocks());
+  it("is refused before the current version's effective moment and after it", async () => {
+    const legal = await import("../../client/src/lib/legalAcceptance");
+    const effective = legal.legalEffectiveAtMs(legal.TERMS_VERSION);
+    for (const now of [effective - 3_600_000, effective - 1, effective, effective + 86_400_000]) {
+      expect(legal.acceptedVersionsAreCurrent("2026-11-15.4", "2026-11-15.5", now), String(now)).toBe(false);
+      vi.spyOn(Date, "now").mockReturnValue(now);
+      expect(companyMaySeeJobs(record as never), String(now)).toBe(false);
+      vi.restoreAllMocks();
+    }
+    // What counts in force today still counts in the same window.
+    vi.spyOn(Date, "now").mockReturnValue(effective - 3_600_000);
+    expect(companyMaySeeJobs({ ...record, termsAcceptance: currentTermsAcceptance() } as never)).toBe(true);
+    expect(companyMaySeeJobs({ ...record, termsAcceptance: { ...currentTermsAcceptance(), terms_version: legal.PREVIOUS_TERMS_VERSION,
+      privacy_version: legal.PREVIOUS_PRIVACY_VERSION } } as never)).toBe(true);
+  });
+});
+
 describe("the 2026-12-10.1 Terms and Privacy ask no approved company to agree again", () => {
   // Owner, 2026-12-09 ("yes build the site profile page in the second merge"): Terms and Privacy 2026-12-10.1 say a
   // company looking at a site's job sees that site's record on Blueprint. They change nothing a company may do with a job,

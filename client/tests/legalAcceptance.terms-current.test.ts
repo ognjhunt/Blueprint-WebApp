@@ -210,3 +210,13 @@ describe("Terms that cover a site's record", () => {
       expect(termsCoverSiteRecord(version), String(version)).toBe(false);
   });
 });
+
+// Task 30 review, Important 1: the Terms 2026-11-15.4 / Privacy 2026-11-15.5 pair (the words of 2026-11-02.1, which no
+// longer counts) counted while a Terms update was announced. It counts at no time now.
+describe("the 2026-11-15.4 / 2026-11-15.5 pair", () => {
+  it("never counts, before the current version's effective moment or after it", () => {
+    const effective = legalEffectiveAtMs(TERMS_VERSION);
+    for (const now of [effective - 3_600_000, effective - 1, effective, effective + 86_400_000])
+      expect(acceptedVersionsAreCurrent("2026-11-15.4", "2026-11-15.5", now), String(now)).toBe(false);
+  });
+});

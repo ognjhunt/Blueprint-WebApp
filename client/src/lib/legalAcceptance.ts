@@ -761,7 +761,8 @@
  * previous pages. Same digests as before the move: each kept page is the same bytes. `provider-privacy.ts` follows the
  * Privacy pages to their slots. The past-versions lists say Terms and Privacy 2026-12-09.1 were replaced on December 10.
  *
- * Effective at once, as 2026-12-09.1 was; no email is sent by code. Terms section 11 and the Privacy Policy's "Changes to
+ * It takes effect at 08:00 UTC on December 10, 2026 (`legalEffectiveAtMs`). Released earlier, the pages announce it until
+ * then and 2026-12-09.1 stays in force (`acceptedVersionsAreCurrent` counts it). No email is sent by code. Terms section 11 and the Privacy Policy's "Changes to
  * this policy" promise account holders an email before a material change takes effect; whether this version is
  * material, and whether to email, is the owner's decision.
  *
@@ -1265,14 +1266,11 @@ export function acceptedVersionsAreCurrent(terms: unknown, privacy: unknown, now
     || (nowMs < legalEffectiveAtMs(TERMS_VERSION) && terms === PREVIOUS_TERMS_VERSION);
   const privacyCurrent = (typeof privacy === "string" && PRIVACY_VERSIONS_CURRENT_WITH_TERMS.has(privacy))
     || (nowMs < legalEffectiveAtMs(PRIVACY_VERSION) && privacy === PREVIOUS_PRIVACY_VERSION);
-  if (termsCurrent && privacyCurrent) return true;
-  // The same corrected text, published earlier on 2026-11-02 under the announced
-  // November 15 date. The earlier November 15 pairs said people were removed
-  // from footage, so they no longer count.
-  // They counted as 2026-11-02.1, which is now the previous version.
-  // Only while a Terms update is announced: it was a Terms-and-Privacy pair.
-  if (nowMs >= legalEffectiveAtMs(TERMS_VERSION)) return false;
-  return terms === "2026-11-15.4" && privacy === "2026-11-15.5";
+  // The pair Terms 2026-11-15.4 / Privacy 2026-11-15.5 (the words of 2026-11-02.1, published on 2026-11-02 under the
+  // announced November 15 date) once counted here while a Terms update was announced, as 2026-11-02.1 did when it was the
+  // previous version. 2026-11-02.1 has not counted for many versions, so the allowance let that pair count again in every
+  // announcement window (Task 30 review, Important 1). It is gone: the pair counts at no time.
+  return termsCurrent && privacyCurrent;
 }
 
 /** The Terms and Privacy versions a form showed when the person accepted. */
@@ -1336,6 +1334,14 @@ function pageShowedPair(terms: string, privacy: string) {
  * A start form that sends none was opened before this release, so this is what its line showed.
  */
 export const START_FORM_VERSIONS_BEFORE_SENT: ShownLegalVersions = { terms_version: "2026-11-12.2", privacy_version: "2026-11-12.2" };
+
+/**
+ * The versions a job page showed at the latest before its two Terms-bearing presses sent the versions they show (the
+ * described-job agreement, `POST /api/site-task-brief/:token/description-consent`, and the recording statement,
+ * `POST /api/self-capture/uploads/:token/recording-consent`; Task 30 review, Important 2). A press that sends none comes
+ * from a page loaded before 2026-12-10.1 was released, so it is recorded under 2026-12-09.1, never 2026-12-10.1.
+ */
+export const JOB_PAGE_VERSIONS_BEFORE_SENT: ShownLegalVersions = { terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION };
 
 /** Recognize a prior server-recorded acceptance of the current documents. */
 export function isCurrentLegalAcceptance(value: unknown): value is LegalAcceptanceRecord {
