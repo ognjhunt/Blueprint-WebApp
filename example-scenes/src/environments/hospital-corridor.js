@@ -92,10 +92,10 @@ function floorGrime(seed, lenZ, widthX) {
       g.beginPath(); g.moveTo(x0, 0); for (let y = 0; y < Hh; y += 40) g.lineTo(x0 + Math.sin(y * 0.01 + k) * 3 + r.range(-1, 1), y); g.stroke();
     }
     g.lineCap = 'round';
-    for (let i = 0; i < 160; i++) { // black rubber marks (turning casters, heels)
-      const x = r() * W, y = r() * Hh, l = 3 + r() * 22, a = r() * Math.PI * 2;
-      g.strokeStyle = `rgba(25,25,27,${0.2 + r() * 0.45})`; g.lineWidth = 0.6 + r() * 2.2;
-      g.beginPath(); g.arc(x, y, l, a, a + r.range(0.3, 1.4)); g.stroke();
+    for (let i = 0; i < 220; i++) { // black rubber marks (turning casters, heels): short streaks and small hooks
+      const x = r() * W, y = r() * Hh, l = 2 + r() * 9, a = r() * Math.PI * 2;
+      g.strokeStyle = `rgba(25,25,27,${0.12 + r() * 0.3})`; g.lineWidth = 0.5 + r() * 1.4;
+      g.beginPath(); if (r() < 0.5) g.arc(x, y, l, a, a + r.range(0.2, 0.7)); else { g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l * 1.5, y + Math.sin(a) * l * 1.5); } g.stroke();
     }
     for (let i = 0; i < 30; i++) { const x = r() * W, y = r() * Hh, rad = 8 + r() * 30, gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(120,108,88,0.12)'); gr.addColorStop(1, 'rgba(120,108,88,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
   });
@@ -110,7 +110,7 @@ function coveSkirting(len, mat, capMat) {
   const sh = new THREE.Shape(); // (z, y) profile
   sh.moveTo(0, 0); sh.lineTo(R + 0.002, 0); sh.quadraticCurveTo(t, 0.0, t, R + 0.002); sh.lineTo(t, Hc); sh.lineTo(0, Hc); sh.closePath();
   const geo = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 6 });
-  geo.rotateY(H); geo.translate(-len / 2, 0.0004, 0); // depth along x
+  geo.rotateY(-H); geo.translate(len / 2, 0.0004, 0); // profile outward to +z, length along x
   g.add(mesh(geo, mat, { cast: false }));
   const cap = mesh(new THREE.BoxGeometry(len, 0.006, 0.0055), capMat, { cast: false }); cap.position.set(0, Hc + 0.002, 0.0025); g.add(cap);
   return g;
@@ -166,7 +166,7 @@ export async function create(ctx, o = {}) {
   for (const [segs, side] of [[segL, -1], [segR, 1]]) for (const [z0, z1] of segs) {
     const len = z1 - z0; if (len < 0.1) continue;
     along(len, (z0 + z1) / 2, side, coveSkirting(len, vinyl, capMat));
-    if (len > 0.35) along(len, (z0 + z1) / 2, side, bumperRail({ len: len - 0.06, color: railCol, seed: Math.round(z0 * 10) }), 0.86);
+    if (len > 0.35) along(len, (z0 + z1) / 2, side, bumperRail({ len: len - 0.06, color: railCol, seed: 1 + (Math.round(-z0 * 10) % 3) }), 0.86);
   }
   { const sk = coveSkirting(2 * W, vinyl, capMat); sk.position.set(0, 0, C.zFar); g.add(sk); const sk2 = coveSkirting(2 * W, vinyl, capMat); sk2.rotation.y = Math.PI; sk2.position.set(0, 0, C.zNear); g.add(sk2); }
   // wall scuffs at cart height (decals 0.6 mm off the face)
@@ -194,7 +194,11 @@ export async function create(ctx, o = {}) {
   wallBox(S.xEnd - T, S.xEnd, S.z0 - T, S.z1 + T, 0, C.ceil + 0.05, paintSide);
   { const c = mesh(new THREE.PlaneGeometry(-W - S.xEnd, S.z1 - S.z0).rotateX(H), tileMat, { cast: false }); c.position.set((S.xEnd - W) / 2, C.ceil, (S.z0 + S.z1) / 2); g.add(c); }
   for (const z of [S.z0, S.z1]) { const sk = coveSkirting(-(S.xEnd + W), vinyl, capMat); sk.position.set((S.xEnd - W) / 2, 0, z); if (z === S.z1) sk.rotation.y = Math.PI; g.add(sk); }
-  const sideRail = bumperRail({ len: 2.6, color: railCol, seed: 41 }); sideRail.position.set(-W - 1.6, 0.86, S.z1); sideRail.rotation.y = Math.PI; g.add(sideRail);
+  const sideRail = bumperRail({ len: 2.6, color: railCol, seed: 2 }); sideRail.position.set(-W - 1.6, 0.86, S.z1); sideRail.rotation.y = Math.PI; g.add(sideRail);
+  const sideRail2 = bumperRail({ len: 0.9, color: railCol, seed: 3 }); sideRail2.position.set(-W - 0.62, 0.86, S.z0); g.add(sideRail2);
+  { const d = swingDoor({ w: 0.9, open: 0, hinge: 1, seed: 31, wallT: T }); d.position.set(-2.05, 0, S.z0 + 0.035); g.add(d); }
+  { const pb = pinBoard({ w: 0.6, h: 0.45, seed: 12 }); pb.position.set(-4.1, 1.5, S.z0); g.add(pb); }
+  for (const [x, y, w, h, i] of [[-1.9, 0.3, 0.9, 0.22, 1], [-3.6, 0.32, 0.8, 0.22, 2], [-4.3, 1.02, 0.6, 0.12, 3]]) { const m = mesh(new THREE.PlaneGeometry(w, h), scuffMats[i], { cast: false }); m.position.set(x, y, S.z0 + 0.0006); g.add(m); }
   { const led = mesh(new THREE.BoxGeometry(0.58, 0.012, 0.58), ledMat, { cast: false }); led.position.set(-3.2, C.ceil - 0.007, (S.z0 + S.z1) / 2); led.userData.fixture = true; led.name = 'fixture:side'; fixtures.add(led); }
   // a parked equipment trolley silhouette deep in the passage: a closed carton on a low dolly
   { const dolly = new THREE.Group(); dolly.add(place(mesh(rbox(0.6, 0.03, 0.42, 0.005, 1), colorMaterial(0x4a5054, { roughness: 0.6 })), 0, 0.09, 0)); const cc = closedCarton({ w: 0.56, d: 0.4, h: 0.38, taped: true, tone: 1, seed: 12 }); cc.position.y = 0.105; dolly.add(cc); dolly.position.set(-4.4, 0, S.z0 + 0.35); g.add(dolly); }
@@ -282,6 +286,24 @@ export async function create(ctx, o = {}) {
   onRight(handSanitiser(), -2.3, 1.28);
   onRight(fireExtinguisher(), -5.2, 1.0);
   onLeft(handSanitiser(), -7.6, 1.28);
+  // glove-box holder on the near left wall: stainless rack, three boxes, slots facing out
+  const gloveRack = (seed) => {
+    const gr = new THREE.Group();
+    gr.add(place(mesh(rbox(0.44, 0.27, 0.006, 0.002, 1), hm.stainless), 0, 0, 0.003));
+    gr.add(place(mesh(rbox(0.44, 0.012, 0.09, 0.002, 1), hm.stainless), 0, -0.135, 0.045));
+    for (let i = 0; i < 3; i++) { const b = supplyBox({ w: 0.125, h: 0.075, d: 0.235, seed: seed + i, white: true }); b.rotation.x = H; b.position.set(-0.14 + i * 0.14, 0.117, 0.006); gr.add(b); }
+    gr.add(place(mesh(new THREE.BoxGeometry(0.42, 0.012, 0.004), hm.stainless), 0, -0.02, 0.083));
+    return gr;
+  };
+  onLeft(gloveRack(40), 1.3, 1.35);
+  onRight(gloveRack(50), -6.9, 1.35);
+  // switch plates beside doors, low data outlets
+  const plate = (w, h) => mesh(rbox(w, h, 0.01, 0.002, 1), hm.whitePlastic);
+  for (const z of [0.75, -3.85, -10.25]) onRight(place(plate(0.086, 0.086), 0, 0, 0.005), z, 1.15);
+  for (const z of [2.2, -5.0, -10.8]) onLeft(place(plate(0.086, 0.086), 0, 0, 0.005), z, 0.3);
+  for (const z of [-0.2, -7.2]) onRight(place(plate(0.086, 0.086), 0, 0, 0.005), z, 0.3);
+  // wall clock (tick marks only) high on the near left wall
+  { const ck = new THREE.Group(); ck.add(place(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 40), hm.whitePlastic), 0, 0, 0.02, H, 0, 0)); ck.add(place(mesh(new THREE.TorusGeometry(0.15, 0.012, 8, 40), hm.black), 0, 0, 0.03)); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, tk = mesh(new THREE.BoxGeometry(0.008, 0.025, 0.002), hm.black, { cast: false }); tk.position.set(Math.sin(a) * 0.12, Math.cos(a) * 0.12, 0.0412); tk.rotation.z = -a; ck.add(tk); } const h1 = mesh(new THREE.BoxGeometry(0.008, 0.07, 0.002), hm.black, { cast: false }); h1.position.set(0.02, 0.025, 0.043); h1.rotation.z = -0.8; ck.add(h1); const h2 = mesh(new THREE.BoxGeometry(0.006, 0.1, 0.002), hm.black, { cast: false }); h2.position.set(-0.04, -0.02, 0.044); h2.rotation.z = 2.2; ck.add(h2); onLeft(ck, 0.1, 2.25); }
   onLeft(pinBoard({ w: 0.6, h: 0.45, seed: 9 }), -6.6, 1.5);
   { const s = wetFloorSignFolded(); s.rotation.set(-0.16, -H, 0, 'YXZ'); s.position.set(W - 0.13, 0, -1.6); g.add(s); }
   { const h = linenHamper({ seed: 3, fill: 0.7 }); h.position.set(0.86, 0, -6.4); h.rotation.y = 0.3; g.add(h); }
@@ -295,12 +317,12 @@ export async function create(ctx, o = {}) {
   bakeStatic(g);
   g.add(fixtures);
 
-  const key = keyLight(0xfff6ea, 1.4, [0.25, 1.0, 0.35], { shadowRadius: 6 });
-  const fill = new THREE.HemisphereLight(0xf4f2ec, 0x8a857a, 0.6);
+  const key = keyLight(0xfff4e6, 0.9, [0.05, 1.0, 0.18], { shadowRadius: 7 });
+  const fill = new THREE.HemisphereLight(0xf6f1e6, 0x8a8170, 0.75);
   return {
     group: g, lights: [key, fill],
-    envMap: await envFromHDR(ctx, 'hospital_room_2_1k.hdr'), envIntensity: 0.85, envRotation: 0,
-    background: new THREE.Color(0xcfccc4), backgroundIntensity: 1, exposure: 1, floorY: 0,
+    envMap: await envFromHDR(ctx, 'hospital_room_2_1k.hdr'), envIntensity: 0.45, envRotation: 0,
+    background: new THREE.Color(0xcfccc4), backgroundIntensity: 1, exposure: 0.9, floorY: 0,
     layout: { cell: { x: [-1.2, 1.2], z: [-4.6, 0.6] }, corridor: C, fixtures },
   };
 }

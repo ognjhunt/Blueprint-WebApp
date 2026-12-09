@@ -34,7 +34,7 @@ export function hospitalMaterials() {
     chrome: new THREE.MeshStandardMaterial({ color: 0xd6d9dc, metalness: 1, roughness: 0.16, name: 'cartChrome' }),
     chromeDull: new THREE.MeshStandardMaterial({ color: 0xc2c6ca, metalness: 1, roughness: 0.32, name: 'cartChromeDull' }),
     zinc: new THREE.MeshStandardMaterial({ color: 0xaeb3b6, metalness: 0.9, roughness: 0.42, name: 'zinc' }),
-    stainless: new THREE.MeshStandardMaterial({ color: 0xc8cbcd, metalness: 1, roughness: 0.3, name: 'stainless' }),
+    stainless: new THREE.MeshStandardMaterial({ color: 0xc8cbcd, metalness: 1, roughness: 0.42, name: 'stainless' }),
     poly: colorMaterial(0x8e9296, { roughness: 0.5, wear: 0.4, seed: 21 }),           // polyurethane caster tyre
     hubGrey: colorMaterial(0x3a3d40, { roughness: 0.55 }),
     bumper: colorMaterial(0x2b2c2e, { roughness: 0.8 }),
@@ -255,7 +255,7 @@ export function bumperRail({ len = 2, h = 0.14, depth = 0.032, color = 0xbfb8aa,
   const sh = new THREE.Shape(); // profile in (z, y): flat back, rounded face
   sh.moveTo(0, -h / 2); sh.lineTo(depth * 0.55, -h / 2); sh.quadraticCurveTo(depth, -h / 2, depth, -h / 4); sh.lineTo(depth, h / 4); sh.quadraticCurveTo(depth, h / 2, depth * 0.55, h / 2); sh.lineTo(0, h / 2); sh.closePath();
   const geo = new THREE.ExtrudeGeometry(sh, { depth: len - 0.04, bevelEnabled: false, curveSegments: 6 });
-  geo.rotateY(H); geo.translate(-(len - 0.04) / 2, 0, 0);
+  geo.rotateY(-H); geo.translate((len - 0.04) / 2, 0, 0);
   g.add(mesh(geo, colorMaterial(color, { roughness: 0.55, wear: 0.7, seed })));
   for (const s of [-1, 1]) { const cap = mesh(rbox(0.022, h * 0.98, depth * 0.95, 0.008, 2), hm.greyPlastic); cap.position.set(s * (len / 2 - 0.011), 0, depth * 0.47); g.add(cap); }
   const ret = mesh(new THREE.BoxGeometry(len - 0.05, 0.012, 0.006), hm.frameAlu); ret.position.set(0, 0, 0.003); g.add(ret);

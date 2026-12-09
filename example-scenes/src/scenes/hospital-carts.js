@@ -78,7 +78,7 @@ function basePath(t) {
 export async function createHospitalCarts({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'hospital-corridor', loop: LOOP,
-    camera: { pos: [0.62, 1.62, 3.05], target: [-0.42, 0.98, -3.0], fov: 44, focus: [-0.8, 1.0, -1.4], drift: 0.5 },
+    camera: { pos: [0.58, 1.6, 2.45], target: [-0.5, 0.95, -3.0], fov: 42, focus: [-0.8, 1.0, -1.4], drift: 0.5 },
     shadow: { centre: [-0.3, 0.8, -2.2], size: 4.6 },
   });
 
@@ -100,7 +100,7 @@ export async function createHospitalCarts({ canvas, backdrop = 'site', quality =
   const pitch = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.55);
   handQ.L = pitch.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(0, 0, -1), V(-1, 0, 0))));
   handQ.R = pitch.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, -1), V(1, 0, 0))));
-  const WRAP = 0.74;
+  const tune = { wrap: 0.78, lift: -0.01, fwd: 0.02 };  // bar seated in the curled fingers (checked with debug.fingerDist)
 
   const cartPose = (t) => ({ x: P.x, z: cartZ(t), yaw: 0 });
   const relaxQ = { L: [], R: [] }, ikQ = { L: [], R: [] };
@@ -146,23 +146,25 @@ export async function createHospitalCarts({ canvas, backdrop = 'site', quality =
       for (const [S, s, gx] of sides) {
         const bar = V(gx, H.y, H.z).applyMatrix4(cart.group.matrixWorld);
         const pre = V(0.0, 0.075, -0.07).applyQuaternion(yawQ);
-        const target = bar.clone().addScaledVector(pre, 1 - onto);
+        const target = bar.clone().addScaledVector(pre, 1 - onto); target.y += tune.lift * onto; target.addScaledVector(V(0, 0, 1).applyQuaternion(yawQ), tune.fwd * onto);
         const q = yawQ.clone().multiply(handQ[S]);
         const r = bot.reachTo(S, target, q, V(s * 0.55, -0.55, -0.65).applyQuaternion(yawQ));
         state.err[S] = r.error;
         armJoints(S).forEach((j, i) => { ikQ[S][i] = j.quaternion.clone(); });
         armJoints(S).forEach((j, i) => { j.quaternion.copy(relaxQ[S][i]).slerp(ikQ[S][i], w); });
-        bot.setGrip(S, 0.32 * (1 - w) + w * (0.05 + (WRAP - 0.05) * close), 'wrap');
+        bot.setGrip(S, 0.32 * (1 - w) + w * (0.05 + (tune.wrap - 0.05) * close), 'wrap');
       }
     } else state.err.L = state.err.R = 0;
     bot.root.updateMatrixWorld(true);
   }
+  stage.post.bokeh.uniforms.aperture.value = 0.0011; stage.post.bokeh.uniforms.maxblur.value = 0.005;
   stage.onTime(pose);
   stage.setTime(0);
 
   // ---------------------------------------------------------------- measurements (tools only)
   const debug = {
-    T, basePath, cartZ,
+    T, basePath, cartZ, tune,
+    fingerDist(t) { stage.setTime(t); const o = {}; for (const [S, , gx] of sides) { const bar = V(gx, H.y, H.z).applyMatrix4(cart.group.matrixWorld); o[S] = ['index', 'middle', 'ring', 'little'].map((f) => [1, 2, 3].map((k) => { const p = bot.joints[`${f}_${S}_${k}`].localToWorld(V(0, k === 3 ? -0.018 : -0.012, 0)); return +(Math.hypot(p.y - bar.y, p.z - bar.z) * 1000).toFixed(0); }).join('/')).join(' '); } return o; },
     measure(fps = 60) {
       const n = Math.round(LOOP * fps), out = { maxReachErrHold: 0, maxHandHandleErrPush: 0, peakBaseSpeed: 0, peakBaseSpeedT: 0, peakCartSpeed: 0, peakBaseAccel: 0, peakYawRate: 0, fingers: { min: 9, max: 0 } };
       let prev = null, prevV = 0;
