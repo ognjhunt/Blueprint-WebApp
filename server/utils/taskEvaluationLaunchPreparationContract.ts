@@ -1,11 +1,10 @@
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
 import { canonicalArtifactDigest } from "./taskCandidateContract";
 import {
   evaluationReadyPolicyRunSetupSchema,
-  evaluationReadyRunInputSchema,
   resolvedPolicyRunSelectionSchema,
   resolvedPolicyRunConfigurationSchema,
 } from "./evaluationReadyRunContract";
@@ -672,55 +671,6 @@ export const taskEvaluationLaunchPreparationInputSchema = z.object({
 export type TaskEvaluationLaunchPreparationInput = z.infer<
   typeof taskEvaluationLaunchPreparationInputSchema
 >;
-
-export function buildPolicyRunLaunchPreparation(params: {
-  template: Record<string, unknown>;
-  expectedProductionCommit: string;
-  teamNamespace: string;
-  runId: string;
-  policyRunSetup: z.infer<typeof evaluationReadyPolicyRunSetupSchema>;
-  policyRunSelection: z.infer<typeof evaluationReadyRunInputSchema>;
-  policyRunConfiguration: z.infer<typeof resolvedPolicyRunConfigurationSchema>;
-}) {
-  const {
-    schema_version: _templateSchemaVersion,
-    template_digest: _templateDigest,
-    ...staticTemplate
-  } = params.template;
-  const preparationId = `policy-prep-${createHash("sha256")
-    .update([
-      params.runId,
-      params.teamNamespace,
-      params.policyRunSetup.offering_digest,
-      params.policyRunSetup.setup_digest,
-    ].join("\0"))
-    .digest("hex")
-    .slice(0, 32)}`;
-  const namespaceSuffix = createHash("sha256")
-    .update(`${params.teamNamespace}\0${params.runId}`)
-    .digest("hex")
-    .slice(0, 16);
-  return taskEvaluationLaunchPreparationInputSchema.safeParse({
-    ...staticTemplate,
-    publication: {
-      ...staticTemplate.publication as Record<string, unknown>,
-      input_namespace: `${params.teamNamespace.slice(0, 64)}-${params.runId.slice(0, 96)}-${namespaceSuffix}`,
-    },
-    schema_version: "task_evaluation_launch_preparation_request.v1",
-    run_mode: "episode_evaluation",
-    expected_production_commit: params.expectedProductionCommit,
-    preparation_id: preparationId,
-    team_namespace: params.teamNamespace,
-    run_id: params.runId,
-    policy_run_setup: params.policyRunSetup,
-    policy_run_selection: {
-      ...params.policyRunSelection,
-      source_launch_id: params.policyRunSetup.source_launch_id,
-      setup_digest: params.policyRunSetup.setup_digest,
-    },
-    policy_run_configuration: params.policyRunConfiguration,
-  });
-}
 
 const preparationIntakeReceiptSchema = z.object({
   schema_version: z.literal("task_evaluation_launch_preparation_intake_receipt.v1"),
