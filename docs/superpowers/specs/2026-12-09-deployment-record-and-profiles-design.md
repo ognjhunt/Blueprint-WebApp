@@ -1071,3 +1071,100 @@ a model.
   typed beside it and agree with it.
 - The other-country check is a fix to today's rule, made here because this
   task changes the same reader.
+
+## Scope cut: only what the core needs first (owner, 2026-12-09)
+
+The owner, mid-build: "i dont want to overbuild/overcomplicate our
+website/service - only exactly what is needed to solve our core problem/niche
+at first". Then, on the three piles the agent put forward: "yes park those and
+finish the deployment record screens".
+
+This section overrides every earlier section where they differ. It is a choice
+about this build's scope, not a rule about later work.
+
+The test the piles were sorted by (the agent's wording, put to the owner with
+the piles): does it help a site post a job, a company answer it, or the two
+decide whether to meet, today, with few users?
+
+**Built.** The deployment record after terms are agreed (terms with "If it
+stops", marks with an ending, problems, the end questions) and its screens on
+both job pages; a company's statements and a company's record, on its page and
+on its card; four more site facts; a company's offer drafted from its own
+website (C); three site facts read from the description's own words (A); why
+an offer fits and what to check on the visit (D); the questions that matter
+open and the rest folded (J); a typed US address without a pick (K). Plan
+tasks 1 to 9, 11, 13, 14, 15, 16, 18 (only what tests 15 and 16), 19, 28, 29.
+
+**Parked: designed above, kept in the plan, not built.**
+
+- A site's record shown to companies, and the site profile (plan tasks 10, 12).
+- Likely answers for the space, tried against plain taps (B; task 17).
+- Final terms that open filled in (E; task 20).
+- Facts in a site's reply, offered back to the site (F; task 21).
+- Reminders for the waits after the meeting (G; task 22).
+- A brief for the owner's approval press (H; task 23).
+- A door for other people's AI agents: keys, the interface, the MCP endpoint,
+  the page that tells agents how (I; tasks 24 to 27).
+
+Nothing is built for a parked part: no stub, no switch, no model lane, no
+sentence in the Terms or the Privacy Policy. Taking one up again starts from
+its section above, and its sentences go into a new version of the Terms and
+the Privacy Policy then.
+
+**Not decided, not built.** After a plain "Apply", one press that opens the
+offer form filled in from what the company typed. "Send my offer" as the one
+main press when a company's offer fits. Watching real sites and companies use
+the flows once they are live.
+
+### What the cut changes in what is already built
+
+- **Terms and Privacy Policy 2026-12-09.1 describe only what exists.** The
+  version is not live, so it is amended in place. Out come
+  `SITE_RECORD_SENTENCE` and `AGENT_READING_SENTENCE` (both pages) with
+  `termsCoverSiteRecord` and `termsCoverAgentReading`; the agent-key item in
+  Terms §4 and the change to Terms §5; and, in the Privacy Policy, the
+  sentences on first looking at an application, on suggested answers, on agent
+  keys, on facts from a site's reply, on reading four pages of an applying
+  company's website, on reminders, and the words about a site's record. The
+  exact list is the amendment at the top of the plan's Task 8. The guards
+  against "first look" in the Privacy Policy go back to their earlier form.
+- **The company's end question stays, and its words change.** A company is
+  still asked once, when a deployment stops or its agreed length ends, whether
+  it would work with the site again: the site's answer about the success rule
+  is shown to the company once the company has answered too, or after 14 days,
+  and that rests on the company having a question. With the site's record
+  parked, the company's answer is shown to nobody, so the words under the
+  question say exactly that. Statement `deployment-review-company-2026-12-09.1`
+  is not live and is reworded in place:
+
+  > We do not show your answer to the site or to anyone else. You see the
+  > site's answer about the success rule once you have answered, or after 14
+  > days.
+
+  An answer given under these words is never counted on a site's record. If
+  the site's record is built later, it counts only answers given under a later
+  statement that says so.
+- **The Privacy Policy's sentence on that answer** becomes: "We do not show
+  the other side your answer to whether you would work with them again on its
+  own: a company's page shows only a count of what sites answered, once three
+  have answered, and a company's answer about a site is shown to nobody."
+- **A company's record is present only where it was counted.**
+  `CompanyProfileView.record` is optional: absent on a profile that is not
+  listed, on a payload from before this build, and when the read behind it
+  failed. A zero in a record always means "counted, and there were none". The
+  company page shows the fuller record only when it is present; without it,
+  the page shows the three numbers it shows today and nothing else.
+- **The evaluation sets (plan task 18)** cover the description readings and
+  the offer draft only.
+- **The questions that matter (J)** use no likely answers.
+
+### The agent's calls in this section, not the owner's
+
+- Keeping the company's end question while its answer is shown to nobody, and
+  the reworded sentence under it. The other way is not to ask the company at
+  all, which also changes when a company sees the site's answer.
+- The reworded Privacy Policy sentence above.
+- Making a company's record optional rather than zero-filled (a reviewer's
+  finding on plan task 9).
+- Keeping `server/utils/ownSitePages.ts` as its own module although the
+  parked brief (H) was its second user.

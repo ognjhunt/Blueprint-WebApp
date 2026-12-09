@@ -4,6 +4,8 @@
 
 **Goal:** Record an agreed deployment from start to end on both sides' job pages (terms with "If it stops", marks with an ending, problems, two end questions), and build a company profile and a site profile from that record, in six visibly different block types. Then three AI speed-ups that never trade accuracy for speed (Tasks 15 to 18): draft a company's offer from its own website, read three site facts from the description's own words, and try likely answers for the space against plain taps. Then the four AI gaps the owner named (Tasks 19 to 27): why an offer fits and what to check on the visit; final terms that open filled in, facts in a site's reply offered back to it, and one nudge for each wait after the meeting; a brief for the owner's approval press; and a door for other people's AI agents (keys, an interface, an MCP endpoint). Last, two friction changes the owner approved (Tasks 28 and 29): the questions that matter for the offers that fit shown open with the rest folded, and a typed US address taken without a pick.
 
+**Scope cut (owner, 2026-12-09):** "only exactly what is needed to solve our core problem/niche at first". Tasks 10, 12, 17 and 20 to 27 are parked: they stay in this plan as designed and are not built. Built: Tasks 1 to 9, 11, 13, 15, 16, 18 (only what tests 15 and 16), 19, 28, 29, and 14 last. Order from here: 29, 16, 15, 18, 19, 28, 11, 13, 14.
+
 **Architecture:** New optional fields on documents that exist today (the introduction, the agreement's terms, the company's record); no new collection, page or route family, except where Tasks 23 to 27 say so (the application brief and the agent keys each have their own collection; the agent interface has its own router and one public page). Shared lists and pure rules live in `client/src/lib/*` and are read by both client and server. Every new thing shown rests on a press made under words that say so ("Which words cover what" in the spec), so each computed view filters by statement or Terms version.
 
 **Tech Stack:** TypeScript, React, Express, Firestore (admin SDK), zod, vitest, Playwright.
@@ -13,6 +15,7 @@
 ## Global Constraints
 
 - Read `AGENTS.md` at the repo root and the `AGENTS.md` nearest the files you touch before editing.
+- Parked (owner, 2026-12-09): Tasks 10, 12, 17, 20, 21, 22, 23, 24, 25, 26 and 27 are not built. Build nothing for a parked task: no stub, no switch, no model lane, no sentence in the Terms or the Privacy Policy. A line below, or in Review Focus, that names only a parked task binds nothing until the owner takes that task up again.
 - Hard stops: privacy, rights, money. A site's name, street address and contact details appear in no new payload, page or email. No price or amount in any new page, label or email.
 - No gate: nothing in this build stops a company applying, a site asking to meet, or terms being sent. No new required form field.
 - Words on a page or in an email: "deployment company", "job", "job packet", "deployment", "meet". Never "pilot", "vendor", "integrator", "OEM".
@@ -27,7 +30,7 @@
 - A drafted offer (Task 15) carries no amount of money and none of the company's statements, fills the form only, and is saved by nothing but the company's existing publish press.
 - An agent key (Tasks 24 to 26) reaches only an allow-list of the text its company's own job page shows. Never a site's contact details, a video or thumbnail, a simulation link, visit details, final terms or anything staff see; never staff access; and a job only where the site's Terms cover agent reading (`termsCoverAgentReading`). A key's secret is returned once, on create, and never stored or logged; only its SHA-256 is kept.
 - A fact read from a site's reply (Task 21) is offered to the site only and stored only by the site's press; the reply's words reach no other company.
-- A new model lane (Tasks 15, 21, 23) is on unless its switch is set to exactly `off`, has its row in `provider-privacy.ts`, and with no provider key shows nothing, stores nothing and gives no error to a site or a company.
+- A new model lane (Task 15; Tasks 21 and 23 are parked) is on unless its switch is set to exactly `off`, has its row in `provider-privacy.ts`, and with no provider key shows nothing, stores nothing and gives no error to a site or a company.
 - The application brief (Task 23) is for staff only: in no payload a company or a site can read.
 - Tasks 28 and 29 remove no question and add no required field. A job is never sent as a US job from a typed address that names another country.
 - Tests first: write the failing test, see it fail, then implement. Lib tests go in `client/tests/<name>.test.ts`, component tests in `client/tests/<Name>.test.tsx`, server tests in `server/tests/<name>.test.ts`.
@@ -41,16 +44,16 @@ Claude-Session: https://claude.ai/code/session_01VxbcMMj4y8oC1mSKPkJhbN
 
 ## Review Focus
 
-1. **Old data.** An introduction, agreement, offer or company record with none of the new fields renders and counts exactly as today: no crash, no "undefined", no empty new block. (Tests in Tasks 1, 2, 9, 10, 13.)
-2. **Answers stay private.** `again`, and a `successRule` answer not yet revealed, appear in no payload to the other side and no public payload; a count with fewer than 3 answers is absent, not zero. (Tests in Tasks 5, 9, 10.)
+1. **Old data.** An introduction, agreement, offer or company record with none of the new fields renders and counts exactly as today: no crash, no "undefined", no empty new block. (Tests in Tasks 1, 2, 9, 13; Task 10 is parked.)
+2. **Answers stay private.** `again`, and a `successRule` answer not yet revealed, appear in no payload to the other side and no public payload; a count with fewer than 3 answers is absent, not zero. (Tests in Tasks 5, 9; Task 10 is parked.)
 3. **Double presses and caps.** A second end-question answer is refused and the first kept; "Mark as fixed" twice changes nothing; the 31st problem is refused; the reporter cannot press "We're on it" on its own report. (Tests in Tasks 3, 5.)
 4. **A withdrawn job.** The site's presses are refused, the company's still work, and no new email is queued to either side. (Tests in Tasks 3, 5.)
 5. **Date edges.** The agreed end is `endDate`, else `startDate` plus `weeks` × 7 days, at the end of that day in UTC; "Working past 90 days" turns true at exactly 90 days; a stated insurance month expires at the first millisecond of the next month; exactly 3 answers shows a count. (Tests in Tasks 5, 7, 9.)
-6. **A model that is wrong or hostile.** Whatever the model returns (words that are not in the text, a code with no words, a price, extra keys, text copied from a page that tells it what to do), nothing unchecked is stored or shown, and a guess is in no payload but the site's own. (Tests in Tasks 15, 16, 17, 18.)
-7. **No model at all.** With no provider key, a failed call or a job whose brief never ran, every page works as it does today: plain taps, an empty offer form, no error shown to a site. (Tests in Tasks 15, 17.)
-8. **Keys.** An unknown, malformed, revoked or other-company key gets 401 or 404 with no job data; the scope is checked on every route and every MCP tool; a change to the company's approval kills its keys; no existing signed-in route accepts a key. (Tests in Tasks 24, 25, 26.)
-9. **One email per wait.** A stall is nudged once, never for a withdrawn job, a meeting called off or the test job, and a queued email whose wait has ended is dropped before it is sent. (Tests in Task 22.)
-10. **What only one reader may see.** The agent packet, the reply-fact offers and the application brief each appear in no payload but the one their task names. (Tests in Tasks 21, 23, 25.)
+6. **A model that is wrong or hostile.** Whatever the model returns (words that are not in the text, a code with no words, a price, extra keys, text copied from a page that tells it what to do), nothing unchecked is stored or shown, and a guess is in no payload but the site's own. (Tests in Tasks 15, 16, 18; Task 17 is parked.)
+7. **No model at all.** With no provider key, a failed call or a job whose brief never ran, every page works as it does today: plain taps, an empty offer form, no error shown to a site. (Tests in Task 15; Task 17 is parked.)
+8. **Keys.** An unknown, malformed, revoked or other-company key gets 401 or 404 with no job data; the scope is checked on every route and every MCP tool; a change to the company's approval kills its keys; no existing signed-in route accepts a key. (Parked with Tasks 24 to 26.)
+9. **One email per wait.** A stall is nudged once, never for a withdrawn job, a meeting called off or the test job, and a queued email whose wait has ended is dropped before it is sent. (Parked with Task 22.)
+10. **What only one reader may see.** The agent packet, the reply-fact offers and the application brief each appear in no payload but the one their task names. (Parked with Tasks 21, 23 and 25.)
 11. **Folded, not lost.** An answer, a skip or a half-typed number in a folded question survives closing and reopening, and the two question blocks do not overwrite each other's skips. (Tests in Task 28.)
 12. **A typed address outside the US.** "Paris, France 75001" and a bare ZIP code with suggestions showing are never posted as a US job. (Tests in Task 29.)
 
@@ -457,6 +460,51 @@ export function companyStatementsOf(company: Record<string, unknown> | undefined
 
 ### Task 8: Terms and Privacy Policy 2026-12-09.1
 
+**Amended by the scope cut (owner, 2026-12-09; spec section "Scope cut"). This block overrides the lists below wherever they differ.** Version `2026-12-09.1` is not live, so it is amended in place: the same version id, the pins re-made.
+
+Removed from the lists below:
+
+- `SITE_RECORD_SENTENCE` (the constant on both pages, the Terms §3 item, the words appended to the Privacy "Sites" role paragraph), with `TERMS_VERSIONS_WITH_SITE_RECORD` and `termsCoverSiteRecord`.
+- `AGENT_READING_SENTENCE` (the constant on both pages, the Terms §3 item, the words appended to the Privacy "Sites" role paragraph), with `TERMS_VERSIONS_WITH_AGENT_READING` and `termsCoverAgentReading`. The Privacy "Sites" role paragraph reads as it did at `5bc86f0`.
+- Terms §4: the item that begins `You may let your own AI agent read jobs and answer them for you`.
+- Terms §5: the sentence stays as it was: `Do not attack, probe, overload or reverse engineer the Service, or access it by automated means.`
+- Privacy, "What we collect": ` We also record when a site first looks at a company's application.` and ` When we suggest answers to a site, we record which it kept and which it changed.` and ` A company that creates agent keys gives us each key's name and what it may do; we keep a scrambled form of each key, never the key itself, and when it was last used.`
+- Privacy, "How we use it": ` to let a deployment company's own AI agent, with a key the company creates, read the jobs that company may see and answer for it;` and ` to read facts out of what a site answers to a company's question and offer them to the site to add to its job;` and ` to read up to four pages of a deployment company's own website when it applies and is not approved automatically, so we can decide on its application;`
+- Privacy, "After agreeing to meet": ` If a step waits several days (a visit not planned, final terms not answered, a start not marked, a problem not acknowledged), we remind the side whose move it is, once.`
+- Privacy, "Deployment companies" role paragraph: ` Answers you send with an agent key are marked for the site as sent by your AI agent.`
+- Privacy, the providers table, the OpenAI row: ` reading what a site answers a company to offer facts from it back to the site,`
+
+Changed:
+
+- Privacy, "How we use it": the words inserted after `and to pick a short standard summary of a job from the site's words;` are:
+
+```
+ to read answers to our questions about the site out of the words a site wrote;
+```
+
+- Privacy, "How we use it": the words inserted after `and ask both sides afterwards what happened;` are:
+
+```
+ to show on a company's page its record on Blueprint and what it states about itself;
+```
+
+- Privacy, "After agreeing to meet": the last sentence of the replacement is:
+
+```
+We do not show the other side your answer to whether you would work with them again on its own: a company's page shows only a count of what sites answered, once three have answered, and a company's answer about a site is shown to nobody.
+```
+
+- `REVIEW_COMPANY_STATEMENT` in `client/src/lib/deploymentRecord.ts` (Task 5; version `deployment-review-company-2026-12-09.1`, not live, amended in place) is:
+
+```
+We do not show your answer to the site or to anyone else. You see the site's answer about the success rule once you have answered, or after 14 days.
+```
+
+- The guards against "first look" in the Privacy Policy (`client/tests/pages/privacy-promise-consistency.test.ts`, `e2e/privacy-pages.spec.ts`) read exactly as they did at `5bc86f0`.
+- `server/agents/provider-privacy.ts` follows the page. The dated note in `LegalVersionNotes.tsx` and the version's comment entry in `legalAcceptance.ts` name nothing that was removed.
+
+Kept: everything else below (the deployment sentences, a company's record and statements, the offer draft, the description readings).
+
 **Spec section:** "New wording" (Terms, Privacy), "Which words cover what" (last paragraph).
 
 **Files:**
@@ -667,7 +715,9 @@ export interface CompanyRecord { meetings: number; visits: number; deployments: 
 export function sanitizeCompanyRecord(value: unknown): CompanyRecord;
 export const COMPANY_RECORD_HEADING = "Track record on Blueprint";
 export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides pressed. Blueprint has not checked how any deployment went.";
-// CompanyProfileView gains:  record: CompanyRecord
+// CompanyProfileView gains:  record?: CompanyRecord
+//   Present only where the server counted it: absent on a profile that is not listed, on a payload from
+//   before this build, and when the read behind it failed. A zero always means "counted, and there were none".
 ```
 
   `DeploymentHistoryItem` gains `status: DeploymentStatus` and `recorded: string[]` (the `recordedLine` strings, site first; empty unless the agreement passes `finalTermsShowsEnding`). The existing `onBlueprint` and deployment-history fields stay in the payload unchanged.
@@ -688,6 +738,7 @@ export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides presse
 ---
 
 ### Task 10: A site's record (server and types)
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec sections:** "A site's record, for a company reading its job", "Which words cover what".
 
@@ -764,10 +815,10 @@ export function AlertPanel(props: { children: React.ReactNode }): JSX.Element;  
 export function countText(count: CountOf | undefined): string | null;
 ```
 
-- Company profile, top to bottom: `IdentityBand` (name, website, the lines "Approved by Blueprint" and the domain line as today, jobs taken, states) · `HowToRead` · `SectionHeading` `COMPANY_RECORD_HEADING` with subtitle "What Blueprint recorded from what this company and sites pressed." then a `RecordPanel` with headline numbers Meetings agreed, Site visits, Deployments agreed, small numbers Reached "Doing the job", Working past 90 days, Finished as agreed, Stopped early, the line "Typically working {N} days after terms are agreed" when `typicalDaysToWorking` is present, then "Success rule met" and "Sites would work with them again" as "n of m" when present, else the line "Shown once 3 sites have answered." under each, then the deployments list (today's line for each, with its `StatusChip` and its `recorded` lines), with `COMPANY_RECORD_NOTE` · `SectionHeading` `STANDS_BEHIND_HEADING` with subtitle "What this company says about itself." then an `OwnStatementCard` with the five rows and `STANDS_BEHIND_NOTE` · Robots (as today) · Past work in an `OwnStatementCard` with its existing own-claim note · the deployment offer in a `TermsSheet` (site view only, as today). This one block replaces today's "On Blueprint" and "Deployments agreed on Blueprint" blocks; every number those showed is still shown except the second "deployments" count (see the spec).
+- Company profile, top to bottom: `IdentityBand` (name, website, the lines "Approved by Blueprint" and the domain line as today, jobs taken, states) · `HowToRead` · `SectionHeading` `COMPANY_RECORD_HEADING` with subtitle "What Blueprint recorded from what this company and sites pressed." then a `RecordPanel` with headline numbers Meetings agreed, Site visits, Deployments agreed, small numbers Reached "Doing the job", Working past 90 days, Finished as agreed, Stopped early, the line "Typically working {N} days after terms are agreed" when `typicalDaysToWorking` is present, then "Success rule met" and "Sites would work with them again" as "n of m" when present, else the line "Shown once 3 sites have answered." under each, then the deployments list (today's line for each, with its `StatusChip` and its `recorded` lines), with `COMPANY_RECORD_NOTE` · `SectionHeading` `STANDS_BEHIND_HEADING` with subtitle "What this company says about itself." then an `OwnStatementCard` with the five rows and `STANDS_BEHIND_NOTE` · Robots (as today) · Past work in an `OwnStatementCard` with its existing own-claim note · the deployment offer in a `TermsSheet` (site view only, as today). This one block replaces today's "On Blueprint" and "Deployments agreed on Blueprint" blocks; every number those showed is still shown except the second "deployments" count (see the spec). When `profile.record` is absent, the panel shows only what the payload still gives: the three headline numbers from `onBlueprint` when it is present and the deployments list when it is present; no small numbers, no "n of m" line and no "Shown once 3 sites have answered." line. It never shows a zero that was not counted.
 - The site's offer card and applicant card each gain one line: `standsBehindCardLine(...)`.
 
-- [ ] **Step 1: Failing component tests.** `RecordBlocks.test.tsx`: each block renders its tag text ("Recorded on Blueprint", "Their own statement"), `StatusChip` shows the label for each of the six statuses, `countText({ n: 4, m: 5 })` is `"4 of 5"` and `countText(undefined)` is null. `CompanyProfileRecord.test.tsx`: a profile with a full record shows all nine numbers with their labels; a profile with no record fields at all (today's payload) renders without error, shows zeros and "Shown once 3 sites have answered." twice; a stopped-early deployment shows its chip and both recorded lines; an empty `standsBehind` shows "Not stated" five times; the page text never contains "pilot" or a "$".
+- [ ] **Step 1: Failing component tests.** `RecordBlocks.test.tsx`: each block renders its tag text ("Recorded on Blueprint", "Their own statement"), `StatusChip` shows the label for each of the six statuses, `countText({ n: 4, m: 5 })` is `"4 of 5"` and `countText(undefined)` is null. `CompanyProfileRecord.test.tsx`: a profile with a full record shows all nine numbers with their labels; a profile with no `record` (today's payload) renders without error, shows the three `onBlueprint` numbers and none of the small numbers, and never the text "Shown once 3 sites have answered."; a profile whose record is all zeros shows the zeros and "Shown once 3 sites have answered." twice; a stopped-early deployment shows its chip and both recorded lines; an empty `standsBehind` shows "Not stated" five times; the page text never contains "pilot" or a "$".
 - [ ] **Step 2:** Run; expect failures.
 - [ ] **Step 3:** Build `RecordBlocks.tsx` and its CSS from the mock, then rebuild the company profile from the blocks, then add the card line.
 - [ ] **Step 4:** Look at it: start the app the way `e2e/job-companies.spec.ts` or the public company page's existing spec does (mocked API), open the company page at 1280 px and 390 px wide, save screenshots to `/tmp/claude-0/s/623084209874/scratchpad/built/company-profile-1280.png` and `…-390.png`, and compare them with the mock's first screen; fix what differs in hierarchy or overflows at 390 px.
@@ -777,6 +828,7 @@ export function countText(count: CountOf | undefined): string | null;
 ---
 
 ### Task 12: The site profile on the company's job page
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "Site profile". **Visual reference:** the mock's second screen.
 
@@ -832,7 +884,7 @@ export function countText(count: CountOf | undefined): string | null;
 
 ### Task 14: The decisions log, the guides, and every check
 
-**Runs last, after Tasks 15 to 29.**
+**Runs last, after every task that is built (Tasks 15, 16, 18, 19, 28, 29, 11 and 13).**
 
 **Spec sections:** "Checks", "After the build".
 
@@ -842,8 +894,8 @@ export function countText(count: CountOf | undefined): string | null;
 **Interfaces:**
 - Consumes: everything above.
 
-- [ ] **Step 1:** Add, at the top of `docs/decisions/owner-decisions.md`, an entry `## 2026-12-09: the deployment record and a profile for each side (owner)` in the file's form: the owner's two quotes from the top of the spec; bullets for what was built; a bullet that every new sentence of wording is the agent's draft, reported to the owner, and not live until the owner accepts it; a bullet listing the calls under "After the builder check" in the spec as the agent's, not the owner's; a "Code:" line naming the new files. A second entry, `## 2026-12-09: AI speed-ups that never trade accuracy for speed (owner)`, in the same form: the owner's two quotes from the top of the spec's "AI speed-ups" section; one bullet each for the offer draft, the three readings and the likely-answers trial, saying what a model may and may not do in each; a bullet that the trial's two groups are read on the numbers page and that the button goes if sites keep guesses unread; the agent's calls from that section; a "Code:" line. A third entry, `## 2026-12-09: AI in the middle, and a door for agents (owner)`, in the same form: the owner's two quotes from the top of the spec's section of that name; one bullet for each of parts D to I, saying where a model is used and where plain code is, and why; a bullet naming the earlier "Options for later, not built" lines this builds (applying by agent; a job prepared by an agent), without editing the earlier entries; the agent's calls from that section; a "Code:" line. A fourth entry, `## 2026-12-09: less to answer, and a typed address (owner)`: the owner's words from the top of the spec's section of that name; a bullet for J that names the 2026-12-07 line it amends (on the job page the business questions are "always asked, one at a time, after the fit questions") and says what stands (the taps after posting; at most three fit taps); a bullet for K that names the 2026-12-02 line it amends (a typed address is "taken when no provider answers") and the other-country check; the counts from Step 5b; the agent's calls from that section; a "Code:" line.
-- [ ] **Step 2:** In the root `AGENTS.md`, correct only sentences this build made wrong (for example what a company's page shows, the outcome questions, the statement versions), each in one plain sentence dated `(owner, 2026-12-09)`. Do not add a rule, a gate or a checklist. Do not edit inside a shared block of `PLATFORM_CONTEXT.md`. Where a guide says the model never gives a value, keep the sentence and add, once, that a likely answer is a guess only the site sees and becomes an answer only by its press, and that a company's offer can be drafted from its own website for it to check. Where a guide lists the model lanes or what they may spend, add the new lanes (`company_offer_draft`, `reply_facts_read`, `company_application_brief`) in the list's own form. Where a guide says applying or posting by agent is not built, say in one sentence what is built now: agent keys a company creates, the agent interface and its MCP endpoint, and a job an agent prepares as a link for a person to post.
+- [ ] **Step 1:** Add, at the top of `docs/decisions/owner-decisions.md`, an entry `## 2026-12-09: the deployment record and a profile for each side (owner)` in the file's form: the owner's two quotes from the top of the spec; bullets for what was built; a bullet that every new sentence of wording is the agent's draft, reported to the owner, and not live until the owner accepts it; a bullet listing the calls under "After the builder check" in the spec as the agent's, not the owner's; a "Code:" line naming the new files. A second entry, `## 2026-12-09: AI speed-ups that never trade accuracy for speed (owner)`, in the same form: the owner's two quotes from the top of the spec's "AI speed-ups" section; one bullet each for the offer draft and the three readings, saying what a model may and may not do in each; a bullet that the likely-answers trial is designed in the spec and parked, not built; the agent's calls from that section; a "Code:" line. A third entry, `## 2026-12-09: AI in the middle, and a door for agents (owner)`, in the same form: the owner's two quotes from the top of the spec's section of that name; a bullet for part D (why it fits and what to check on the visit: plain code, no model, and why); a bullet that parts E to I are designed in the spec and parked, not built (final terms that open filled in, facts from a site's reply, reminders after the meeting, the brief for the approval press, the door for AI agents), so the earlier "Options for later, not built" lines on applying by agent and on a job prepared by an agent still stand; the agent's calls from that section; a "Code:" line. A fourth entry, `## 2026-12-09: less to answer, and a typed address (owner)`: the owner's words from the top of the spec's section of that name; a bullet for J that names the 2026-12-07 line it amends (on the job page the business questions are "always asked, one at a time, after the fit questions") and says what stands (the taps after posting; at most three fit taps); a bullet for K that names the 2026-12-02 line it amends (a typed address is "taken when no provider answers") and the other-country check; the counts from Step 5b; the agent's calls from that section; a "Code:" line. A fifth entry, `## 2026-12-09: only what the core needs first (owner)`: the owner's two messages from the top of the spec's "Scope cut" section; a bullet for what was parked and a bullet for what was built; a bullet that the parked parts' sentences were taken out of Terms and Privacy Policy 2026-12-09.1 before anything went live, and that the company's end question stays with words that say its answer is shown to nobody; a bullet for what was not decided (the two apply-or-offer options, watching real users); the agent's calls from that section; no "Code:" line.
+- [ ] **Step 2:** In the root `AGENTS.md`, correct only sentences this build made wrong (for example what a company's page shows, the outcome questions, the statement versions), each in one plain sentence dated `(owner, 2026-12-09)`. Do not add a rule, a gate or a checklist. Do not edit inside a shared block of `PLATFORM_CONTEXT.md`. Where a guide says the model never gives a value, keep the sentence and add, once, that a company's offer can be drafted from its own website for it to check. Where a guide lists the model lanes or what they may spend, add the new lane (`company_offer_draft`) in the list's own form. Leave what the guides say about applying or posting by agent as it is: that work is parked.
 - [ ] **Step 3:** Run `npm run check`, `npm run -s claims:guard`, `npm run -s doctrine:verify`, `npx vitest run` (the whole suite) and `npm run build`. Fix what this branch broke; report anything that already failed on commit `68f4738` as such, with the command that shows it.
 - [ ] **Step 4:** Run `npx playwright test e2e/job-outcomes.spec.ts e2e/site-answer.spec.ts e2e/job-companies.spec.ts e2e/privacy-pages.spec.ts --trace off`; update a spec only where the page it reads changed as the spec says, never to hide a failure. Run any other spec whose page changed. Tasks 28 and 29 changed `e2e/site-answer-journey.spec.ts`, `e2e/site-answer-stress-flows.spec.ts`, `e2e/site-journey-adaptive-questions.spec.ts`, `e2e/description-first-intake.spec.ts` and `e2e/contact.spec.ts`: run those too.
 - [ ] **Step 5:** `grep -rniE "\bpilot\b" ` over the client files this branch added or changed and confirm no new page text says "pilot" (identifiers and existing code names such as `PilotSheet` are not page text).
@@ -907,7 +959,7 @@ export interface OfferDraftDeps { /* fetch, model call, caps, clock: injectable,
 export function draftOfferFromWebsite(company: { companyId: string; website: unknown }, deps?: OfferDraftDeps): Promise<{ ok: true; draft: OfferDraft } | { ok: false; reason: OfferDraftFailure }>;
 ```
 
-  The reading lives in its own module, `server/utils/ownSitePages.ts`, because Task 23 uses it too:
+  The reading lives in its own module, `server/utils/ownSitePages.ts`, so that reading a company's own pages has one home (Task 23, parked, would use it too):
 
 ```ts
 export type OwnSiteFailure = "no_website" | "fetch_failed" | "not_own_site";
@@ -972,6 +1024,7 @@ export function readOwnSitePages(website: unknown, opts: { maxPages: number; pat
 ---
 
 ### Task 17: Likely answers for "The space", tried against plain taps
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI speed-ups", part B.
 
@@ -1056,9 +1109,9 @@ export interface SiteFactsTrialNumbers {
 - Modify: `package.json` (two script names, `eval:site-reads` and `eval:offer-draft`), `docs/runbooks/` (one short page, `ai-speed-ups-evaluation.md`: what each script does, how to read its table, and that `--live` needs provider keys and the owner's word)
 
 **Interfaces:**
-- Consumes: `readDescriptionFacts`, `sanitizeLikely`, `sanitizeOfferDraft`, and, for `--live` only, the task runner the brief and the draft lane use.
+- Consumes: `readDescriptionFacts`, `sanitizeOfferDraft`, and, for `--live` only, the task runner the brief and the draft lane use.
 - Produces: each script exports `evaluate(fixtures, answerFor): Row[]` (pure: `answerFor(item)` returns the model's raw answer) and, run from the command line, prints one row per item: the item, what was expected, what the checking code kept, and `same` or `differs`. The default `answerFor` returns the recorded answers in the fixture file. `--live` calls the model once per item; it refuses to start without a provider key and the flag `--owner-approved`, and it never reads or writes the database.
-- Fixtures, `site-reads.json`: ten job descriptions, each with the expected readings of `power`, `network` and `conditions`, two recorded answers (`good`: what a careful model returns; `hostile`: quotes that are not in the description, codes with no quote, `unsure`, a guess where the words are silent) and, for the likely step, a recorded guess object with one code outside the list. The ten are the positive and negative sentences of Task 16's tests, each set in a full, plausible description of a job for an AI robot (towel folding in a hotel laundry, tray picking in a blast freezer, bag palletizing at a 480 V cell, kitting in a climate-controlled warehouse, a wash-down meat room, an outdoor dock yard, and four where nothing can be read).
+- Fixtures, `site-reads.json`: ten job descriptions, each with the expected readings of `power`, `network` and `conditions`, two recorded answers (`good`: what a careful model returns; `hostile`: quotes that are not in the description, codes with no quote, `unsure`, a guess where the words are silent). The ten are the positive and negative sentences of Task 16's tests, each set in a full, plausible description of a job for an AI robot (towel folding in a hotel laundry, tray picking in a blast freezer, bag palletizing at a 480 V cell, kitting in a climate-controlled warehouse, a wash-down meat room, an outdoor dock yard, and four where nothing can be read).
 - Fixtures, `offer-draft.json`: five company pages written for the purpose (invented company names; no real company's text), each with the expected draft, a `good` answer and a `hostile` answer (a price quoted as a kind, a robot name that is not in its quote, a sentence from the page telling the reader to ignore instructions, extra keys for money and past work). One page states a price per robot-hour, one a length of trial, one a yearly fee: none may appear in any draft.
 
 - [ ] **Step 1: Failing test** (`server/tests/eval-sets.test.ts`): for both sets, `evaluate` with the `good` answers gives `same` on every row; with the `hostile` answers every row's kept output is a subset of the expected output, and no kept value lacks its words in the text; no draft row matches `/\$\d|per (robot-)?hour|per month|a year/i`.
@@ -1122,6 +1175,7 @@ export function sanitizeFitLines(raw: unknown): FitLines | undefined;
 ---
 
 ### Task 20: Final terms open filled in
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part E.
 
@@ -1151,6 +1205,7 @@ export function finalTermsPrefill(input: { latest?: FinalTerms; fromOffer?: {...
 ---
 
 ### Task 21: Facts in a site's reply, offered back to the site
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part F.
 
@@ -1187,6 +1242,7 @@ export const replyFactLine = (quote: string, asks: string, answer: string): stri
 ---
 
 ### Task 22: Stalls after the meeting
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part G.
 
@@ -1233,6 +1289,7 @@ export function stuckDeploymentsForOwner(nowMs: number): Promise<StuckDeployment
 ---
 
 ### Task 23: A brief for the owner's approval press
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part H.
 
@@ -1275,6 +1332,7 @@ export function checkedApplicationBrief(raw: unknown, pages: { url: string; text
 ---
 
 ### Task 24: Agent keys
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part I (keys), and the key statement under its wording.
 
@@ -1327,6 +1385,7 @@ export function deleteAgentKeysOf(companyId: string): Promise<void>;
 ---
 
 ### Task 25: The agent interface
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part I (what a key reaches, consent, acting, limits).
 
@@ -1368,6 +1427,7 @@ export const SENT_BY_AGENT_TAG = "Sent by the company's AI agent";
 ---
 
 ### Task 26: The MCP endpoint, and preparing a job by link
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part I (MCP, a site's agent).
 
@@ -1395,6 +1455,7 @@ export const SENT_BY_AGENT_TAG = "Sent by the company's AI agent";
 ---
 
 ### Task 27: Telling agents how
+**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
 
 **Spec section:** "AI in the middle, and a door for agents", part I.
 
@@ -1424,7 +1485,7 @@ export const SENT_BY_AGENT_TAG = "Sent by the company's AI agent";
 - Test: `client/tests/lib/adaptiveTaps.test.ts`, `client/tests/components/DescribedJob.test.tsx`, `client/tests/components/SiteFacts.test.tsx`, `client/tests/siteFactsForOffer.test.ts`, `client/tests/pages/SelfCaptureUpload.test.tsx`, `client/tests/pages/SelfCaptureUpload.actFirst.test.tsx`
 
 **Interfaces:**
-- Consumes: `SitePilotOffer` (`unknown`, `offer.terms.siteProvides`, `notAFit`, `request`), already on the site's page from `companyStatus.pilotOffers`; `fitQuestionKeys`, `factKnown`, `FIT_FACT_GROUPS`, `TAPS_MAX`, `jobPageQuestions`, `TapAnswers` (`client/src/lib/adaptiveTaps.ts`); `siteHasForOffer` (Task 6); `SPACE_JOB_FACT_KEYS`; Task 17's likely answers in `SiteFacts`, if that task has landed.
+- Consumes: `SitePilotOffer` (`unknown`, `offer.terms.siteProvides`, `notAFit`, `request`), already on the site's page from `companyStatus.pilotOffers`; `fitQuestionKeys`, `factKnown`, `FIT_FACT_GROUPS`, `TAPS_MAX`, `jobPageQuestions`, `TapAnswers` (`client/src/lib/adaptiveTaps.ts`); `siteHasForOffer` (Task 6); `SPACE_JOB_FACT_KEYS`. Task 17 is parked: there are no likely answers to carry.
 - Produces, `client/src/lib/questionsThatMatter.ts` (pure):
 
 ```ts
