@@ -9,7 +9,6 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({
   default: { firestore: { FieldValue: { serverTimestamp: () => "hermetic-time" } } },
   dbAdmin: { collection: () => ({ doc: () => ({ get: async () => ({ exists: false, data: () => undefined }) }) }) },
 }));
-vi.mock("../utils/worldReconstruction", () => ({ startWorldReconstruction: vi.fn(), advanceWorldReconstruction: vi.fn() }));
 vi.mock("../utils/captureFootageReview", () => ({ buildCaptureFootageReviewer: async () => null }));
 vi.mock("../utils/ownedCaptureAtlasPreparation", async importOriginal => ({
   ...await importOriginal<typeof import("../utils/ownedCaptureAtlasPreparation")>(),

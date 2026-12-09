@@ -51,10 +51,6 @@ export function isJobBriefLessonReason(value: unknown): value is JobBriefLessonR
   return typeof value === "string" && (JOB_BRIEF_LESSON_REASONS as readonly string[]).includes(value);
 }
 
-export function isReaderJobKind(value: unknown): value is ReaderJobKind {
-  return typeof value === "string" && (READER_JOB_KINDS as readonly string[]).includes(value);
-}
-
 /* ------------------------------------------------------------------------------------------------- one lesson */
 
 /** A new topic's id: snake_case, three to thirty-two lowercase letters and underscores. A catalog key is a topic too. */

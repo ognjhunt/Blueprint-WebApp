@@ -21,7 +21,6 @@ export interface ArrivalSource {
   referrerHost?: string;
 }
 
-export const ARRIVAL_SOURCE_KEYS = ["ref", "utmSource", "utmMedium", "utmCampaign", "referrerHost"] as const;
 /** A tag value's length once cleaned; longer is cut. */
 export const ARRIVAL_TAG_MAX_LENGTH = 64;
 /** A host name's length (DNS's own limit). */

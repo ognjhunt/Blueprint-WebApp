@@ -14,34 +14,3 @@ export const captureGroundedPublicCopy = {
     "This endpoint returns public summaries only.",
 };
 
-export const captureGroundedRequiredSignals = [
-  "raw capture evidence",
-  "native timestamps and poses",
-  "device metadata",
-  "rights and privacy records",
-  "provenance",
-];
-
-export const captureGroundedBlockedClaims = [
-  "customer results",
-  "rights clearance",
-  "provider execution",
-  "payment",
-  "package access",
-  "hosted fulfillment",
-  "operational deployment verdict",
-  "real-world accuracy",
-  "guaranteed threshold performance",
-  "city-live coverage",
-];
-
-export const captureGroundedTruthLabels = [
-  "capture_grounded",
-  "provider_derived",
-  "generated",
-  "sample_demo",
-  "request_gated",
-  "protected_robot_team",
-  "legacy_commerce_read_only",
-  "decision_or_abstention",
-] as const;

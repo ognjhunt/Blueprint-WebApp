@@ -42,7 +42,6 @@ export const CHANGE_EMAIL_REFUSALS = {
   contact_email_not_here: CHANGE_EMAIL_NOT_HERE,
   contact_email_too_many: CHANGE_EMAIL_TOO_MANY,
 } as const;
-export type ChangeEmailRefusal = keyof typeof CHANGE_EMAIL_REFUSALS;
 
 /*
  * The 6-digit code (stress test S-2, owner-approved 2026-11-30). The job's link email (the first one, and each "Email me a

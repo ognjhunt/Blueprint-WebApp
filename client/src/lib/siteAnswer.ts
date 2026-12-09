@@ -100,13 +100,6 @@ export function evidenceScopeLabel(evidence: Pick<AnswerEvidence, "scope" | "fam
 
 export type AnswerVerdict = "fits" | "fits_on_paper" | "possible" | "ruled_out";
 
-export const ANSWER_VERDICT_LABELS: Readonly<Record<AnswerVerdict, string>> = {
-  fits: "Fits, checked in the scene rebuilt from your video",
-  fits_on_paper: "Fits on paper",
-  possible: "May fit",
-  ruled_out: "Ruled out",
-};
-
 export interface AnswerRobot {
   modelId: string;
   name: string;
@@ -125,12 +118,6 @@ export interface AnswerRobot {
 
 export type AnswerState = "reading" | "ready" | "cannot_assess";
 export type AnswerConfidenceLevel = "good" | "fair" | "low";
-
-export const ANSWER_CONFIDENCE_LABELS: Readonly<Record<AnswerConfidenceLevel, string>> = {
-  good: "Good",
-  fair: "Fair",
-  low: "Low",
-};
 
 /** The scene's contrary finding beside a verdict that rests on the site's own measurement (`SiteAnswer.sceneNote`). */
 export const sceneOutrankedNote = (name: string) =>

@@ -70,6 +70,15 @@ const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
  * `import.meta.env` does not exist: that reads as not development too.
  */
 const DEVELOPMENT_AUTHORING_ENTRY = typeof import.meta.env === "object" && import.meta.env.DEV === true;
+/**
+ * The `?authoring=` values of the development entry link, one per development consent box: the Anthropic authoring
+ * box (`start-claude-authoring`) and the OpenAI managed-agent box (`start-sol-agents-authoring`). The value also
+ * scopes the local saved draft (`siteCaptureDraftKey`); it is never sent to the server.
+ */
+export const DEVELOPMENT_AUTHORING_LINKS = {
+  anthropicAuthoringConsent: "anthropic-authoring",
+  managedAgentAuthoringConsent: "openai-managed-agent-authoring",
+} as const;
 
 type State =
   | { status: "idle" }
@@ -431,13 +440,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // development consent boxes never render in production (owner rule; `DEVELOPMENT_AUTHORING_ENTRY`), whatever the URL.
   // Ordinary site captures keep the existing simple form and OpenAI route.
   const claudeAuthoringRequested = DEVELOPMENT_AUTHORING_ENTRY && typeof window !== "undefined"
-    && new URLSearchParams(window.location.search).get("authoring") === "claude-opus-5-5";
-  // Retained development links select the upgraded Sol route too; the
-  // disclosure and newly issued sponsorship always name GPT-6.1 Sol.
+    && new URLSearchParams(window.location.search).get("authoring") === DEVELOPMENT_AUTHORING_LINKS.anthropicAuthoringConsent;
   const solAgentsRequested = DEVELOPMENT_AUTHORING_ENTRY && typeof window !== "undefined"
-    && ["gpt-6.1-sol-agents-api", "gpt-6-sol-agents-api"].includes(
-      new URLSearchParams(window.location.search).get("authoring") || "",
-    );
+    && new URLSearchParams(window.location.search).get("authoring") === DEVELOPMENT_AUTHORING_LINKS.managedAgentAuthoringConsent;
   // Which workspace the signed-in account holds. A robot-team account can
   // still start a site: it is saved to the emailed link rather than blocked.
   const [workspaceType, setWorkspaceType] = useState<string | null | undefined>(undefined);

@@ -225,15 +225,3 @@ export function getDemandAttributionFromContext(
   };
 }
 
-export function hasDemandAttribution(
-  attribution: DemandAttribution | null | undefined,
-) {
-  return Boolean(
-    attribution?.demandCity
-      || attribution?.buyerChannelSource
-      || attribution?.utm.source
-      || attribution?.utm.medium
-      || attribution?.utm.campaign
-      || attribution?.utm.content,
-  );
-}

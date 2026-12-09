@@ -26,7 +26,6 @@ const httpsModel = z.string().trim().url().max(1000).refine(value => {
 
 export const ROBOT_EMBODIMENT_SCHEMA = "blueprint.robot_embodiment.v1";
 export const ROBOT_EMBODIMENT_SCHEMA_V2 = "blueprint.robot_embodiment.v2";
-export const ROBOT_CONTROL_HZ = [15, 30, 60, 120] as const;
 /** What the team says its robot is; reported, never a gate. */
 export const ROBOT_FORMS = ["fixed_base_arm", "bimanual_arm", "mobile_manipulator", "wheeled_humanoid", "humanoid",
   "legged_manipulator", "other"] as const;

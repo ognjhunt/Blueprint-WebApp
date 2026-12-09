@@ -79,7 +79,7 @@ test("UI-RETURN-003 browser storage restore returns acknowledged same job and re
 });
 test("UI-RETURN-004 authoring routes cannot inherit a different provider's draft or consent", async ({ page }) => {
   await page.goto("/contact/site-operator"); await fill(page);
-  await page.goto("/contact/site-operator?authoring=claude-opus-5-5");
+  await page.goto("/contact/site-operator?authoring=anthropic-authoring");
   await expect(page.locator("#start-task")).toHaveValue("");
   await expect(page.locator("#start-claude-authoring")).not.toBeChecked();
   await page.goto("/contact/site-operator"); await expect(page.locator("#start-task")).toHaveValue("Move sealed cartons to the pallet");

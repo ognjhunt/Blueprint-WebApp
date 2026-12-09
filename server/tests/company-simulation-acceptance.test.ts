@@ -20,7 +20,6 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../utils/captureFootageReview", () => ({ buildCaptureFootageReviewer: vi.fn() }));
 vi.mock("../utils/taskLifecycleNotifications", () => ({ enqueueTaskLifecycleNotification: vi.fn(), reconstructionIsViewable: vi.fn() }));
-vi.mock("../utils/worldReconstruction", () => ({ startWorldReconstruction: vi.fn(), advanceWorldReconstruction: vi.fn() }));
 vi.mock("../utils/pipelineSyncSecurity", () => ({
   createPipelineSyncRateLimiter: () => (_req: unknown, _res: unknown, next: () => void) => next(),
   verifyPipelineSyncRequest: () => ({ ok: true }),

@@ -4,7 +4,7 @@ Status: Active DR runbook for Blueprint's **authoritative data** — the Firesto
 and the GCS storage buckets (GCP project `blueprint-8c1ca`).
 
 This is **data** DR, not deploy DR. For rolling back a bad *deploy* of the WebApp, use
-`scripts/deploy-rollback.mjs` and [the routine release runbook](routine-fast-release.md). Reach for
+`scripts/deploy-rollback.mjs`. Reach for
 *this* runbook when the **data itself** is lost, corrupted, or wrongly deleted (a bad batch
 write, a fat-fingered delete, an accidental collection drop, ransomware, or a bucket incident).
 
@@ -100,7 +100,7 @@ do not delete recordings or backups merely because an internal default expired.
 
 ### A. Firestore restore (from a managed export)
 
-1. **Declare the incident** and follow [the beta ops incident runbook](../beta-ops-incident-runbook-2026-07-08.md).
+1. **Declare the incident** and follow [the beta ops incident runbook](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/beta-ops-incident-runbook-2026-07-08.md).
    Freeze writes if corruption is spreading (put the app in maintenance / disable the writing
    routes).
 2. **Pick a verified export** to restore from, if managed exports were configured:

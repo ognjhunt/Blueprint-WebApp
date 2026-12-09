@@ -83,7 +83,7 @@ verified model bytes and a reviewed site/task qualification receipt. Confirm an
 approved delivery route for its self-contained USD model before asking for
 proprietary files; do not assume the team can publish a model or that its private
 download URL is supported. Keep policy weights on the team's server. The
-[qualified-evaluation runbook](../runbooks/qualified-site-evaluation.md) names the
+[qualified-evaluation runbook](https://github.com/ognjhunt/Blueprint-WebApp/blob/7f3747110cf8b8e7febc27aef50bdee514db5f35/docs/runbooks/qualified-site-evaluation.md) names the
 exact evidence, authority and admission requirements.
 
 For new agreements, record `interfaceId` explicitly. An own-robot agreement
