@@ -34,7 +34,9 @@ const TRAY = { front: -0.43, back: -1.05, z0: 0.02, z1: 0.6, lowY: 0.8, slope: 0
 const PICK = { edge: -0.462, z: 0.3 };     // the next parcel comes to rest with its near edge here, behind the lip
 const PRESENT = V(-0.17, 1.03, 0.29);       // a mailer hangs here while the left hand takes it
 const PLACE = { x: -0.11, z: 0.42 };        // belt coordinates of a laid parcel (before the belt carries it)
-const RAMP = [-0.6, -0.25];                 // the lay follows the belt: its frame speeds up over this window
+const RAMP = [-0.6, -0.25];
+const SUPPORT = { w: 0.15, d: 0.1, h: 0.045, reach: 0.05 }; // small box under the pick spot
+const DROP = 0.02;                          // mailers are let go this far above the belt                 // the lay follows the belt: its frame speeds up over this window
 const R0 = 2.75;                            // release time of the first parcel
 const VISIBLE_X = 4.3;
 
@@ -79,7 +81,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
 
   // ---- parcel kinds handled this loop (order: poly mailer, padded mailer, small box)
   const kinds = [
-    { kind: 'bag', make: () => polybag({ w: 0.33, d: 0.245, t: 0.05, color: 'grey', seed: 11 }), bend: 0.05, pat: true },
+    { kind: 'bag', make: () => polybag({ w: 0.33, d: 0.245, t: 0.042, color: 'grey', seed: 11 }), bend: 0.05, pat: true },
     { kind: 'env', make: () => paddedMailer({ w: 0.27, d: 0.18, t: 0.016, color: 'kraft', seed: 12 }), bend: 0.012 },
     { kind: 'box', make: () => smallBox({ w: 0.22, d: 0.155, h: 0.1, seed: 13 }) },
   ];
@@ -114,7 +116,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   /** Grasp spec for a palm flat on the end of a box (wrap), carry style. side s: +1 left hand at +x end. */
   function boxSpec(s, size, pitch = 0.55) {
     const xh = V(1, 0, 0), yh = V(0, Math.sin(pitch), -Math.cos(pitch)), zh = xh.clone().cross(yh);
-    return { q: qBasis(xh, yh, zh), off: V(s * (size.w / 2 + 0.013), 0.012, 0.0) };
+    return { q: qBasis(xh, yh, zh), off: V(s * (size.w / 2 + 0.013), 0.02, 0.0) };
   }
   const handFrom = (pose, spec) => ({ p: pose.p.clone().add(spec.off.clone().applyQuaternion(pose.q)), q: pose.q.clone().multiply(spec.q) });
 
@@ -135,7 +137,19 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       qPick = tilt.clone().multiply(qAxis(Y, Math.PI / 2 + (k ? 0.06 : 0.1))).multiply(qAxis(X, Math.PI));
       zs = V(0, 0, 1).applyQuaternion(qPick).x > 0 ? 1 : -1; // which long edge faces the robot
     }
-    const pickPos = V(px, floorY(px), PICK.z).addScaledVector(nFloor, rest + 0.001);
+    let pickPos = V(px, floorY(px), PICK.z).addScaledVector(nFloor, rest + 0.001);
+    // it comes to rest tipped over a small box in the pile: far edge on the tray floor, near edge raised
+    {
+      const toward = isBox ? V(0, 0, -1).applyQuaternion(qPick) : V(0, 0, zs).applyQuaternion(qPick);
+      toward.addScaledVector(nFloor, -toward.dot(nFloor)).normalize();
+      const halfD = (isBox ? size.d : size.d) / 2, beta = Math.atan2(SUPPORT.h, halfD + SUPPORT.reach);
+      const pivot = pickPos.clone().addScaledVector(toward, -halfD).addScaledVector(nFloor, -rest);
+      const axis = nFloor.clone().cross(toward).normalize();
+      let qa = qAxis(axis, beta);
+      if (pickPos.clone().addScaledVector(toward, halfD).sub(pivot).applyQuaternion(qa).dot(nFloor) < 0) qa = qAxis(axis, -beta);
+      pickPos = pickPos.clone().sub(pivot).applyQuaternion(qa).add(pivot);
+      qPick = qa.multiply(qPick);
+    }
     const qPlace = new THREE.Quaternion(); // on the belt: length along the belt, label up
     const placeBelt = V(PLACE.x, BELT.top + rest + 0.0005, PLACE.z);
     const keys = [];
@@ -162,16 +176,15 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       // lay: tip forward over the belt (belt frame, see beltShift)
       const tip = { p: V(PLACE.x + 0.005, BELT.top + size.d * 0.5 * Math.sin(0.75) + 0.05, PLACE.z - 0.07), q: qAxis(X, Math.PI / 4).multiply(qPres.clone()) };
       keys.push({ t: -0.3, p: tip.p, q: tip.q });
-      keys.push({ t: 0, p: placeBelt, q: qLay, stop: true });
+      keys.push({ t: 0, p: placeBelt.clone().add(V(0, DROP, 0)), q: qLay, stop: true });
       grasp.pat = true;
       return { ...K, size, rest, isBox, pickPos, qPick, zs, qPlace: qLay, placeBelt, keys, grasp, track: shiftedTrack(keys), first: -2.12 };
     }
     grasp.L = boxSpec(1, size); grasp.R = boxSpec(-1, size);
-    const lifted = { p: pickPos.clone().add(V(0.02, 0.08, 0)), q: qAxis(Y, psi) };
+    const lifted = { p: pickPos.clone().add(V(0.04, 0.075, 0.01)), q: qAxis(Y, psi * 1.0) };
     const midP = pickPos.clone().lerp(V(PLACE.x, 0.97, PLACE.z), 0.56).add(V(0.04, 0, -0.05)); midP.y = 0.99;
     keys.push({ t: -1.52, p: pickPos, q: qPick, stop: true });
-    keys.push({ t: -1.3, p: lifted.p, q: lifted.q });
-    keys.push({ t: -0.78, p: midP, q: qAxis(Y, psi * 0.3) });
+    keys.push({ t: -1.22, p: lifted.p, q: lifted.q });
     keys.push({ t: -0.26, p: placeBelt.clone().add(V(0, 0.04, 0)), q: qPlace });
     keys.push({ t: 0, p: placeBelt, q: qPlace, stop: true });
     return { ...K, size, rest, isBox, pickPos, qPick, zs, psi, qPlace, placeBelt, keys, grasp, track: shiftedTrack(keys), first: -1.52 };
@@ -202,7 +215,10 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       const ap = arrivalPose(P, a - t0); st.p = ap.p; st.q = ap.q;
     } else if (a < P.first) { st.p = P.pickPos.clone(); st.q = P.qPick.clone(); }
     else if (a <= 0) { const k = P.track(a); st.p = k.p.add(V(beltShift(a), 0, 0)); st.q = k.q; }
-    else { st.p = P.placeBelt.clone().add(V(beltShift(a), 0, 0)); st.q = P.qPlace.clone(); }
+    else {
+      st.p = P.placeBelt.clone().add(V(beltShift(a), 0, 0)); st.q = P.qPlace.clone();
+      if (!P.isBox) { const tf = Math.sqrt(2 * DROP / 9.81), u = Math.min(1, a / tf); st.p.y += DROP * (1 - u * u); }
+    }
     if (!P.isBox) {
       const hold = smooth((a - P.first) / 0.3) * (1 - smooth((a + 0.12) / 0.12));
       const gl = gDown.clone().applyQuaternion(st.q.clone().invert());
@@ -241,13 +257,25 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     ['box', -0.97, 0.1, 1, 0.2, 39, { w: 0.16, d: 0.12, h: 0.08, tone: 1 }],
   ];
   const layerH = [0, 0.045, 0.085];
+  {
+    const sb = smallBox({ w: SUPPORT.w, d: SUPPORT.d, h: SUPPORT.h, seed: 30, label: false, tone: 1 });
+    const sx = PICK.edge - 0.12;
+    sb.group.position.copy(V(sx, floorY(sx), PICK.z).addScaledVector(nFloor, SUPPORT.h / 2 + 0.001));
+    sb.group.quaternion.copy(qAxis(Z, -slope).multiply(qAxis(Y, Math.PI / 2 + 0.05))); pile.add(sb.group);
+  }
   for (const [kind, x, z, layer, yaw, seed, ex] of pileSpecs) {
     const o = kind === 'bag' ? polybag({ seed, ...ex }) : kind === 'env' ? paddedMailer({ seed, ...ex }) : smallBox({ seed, ...ex });
     const flip = seed % 2 === 0 && kind !== 'box';
     const rr = rng(seed);
     const q = qAxis(Z, -slope).multiply(qAxis(Y, yaw)).multiply(qAxis(X, (flip ? Math.PI : 0) + rr.range(-0.08, 0.08))).multiply(qAxis(Z, rr.range(-0.1, 0.1)));
     const p = V(x, floorY(x), z).addScaledVector(nFloor, o.rest + layerH[layer] + 0.002);
-    o.group.position.copy(p); o.group.quaternion.copy(q); pile.add(o.group);
+    o.group.position.copy(p); o.group.quaternion.copy(q); o.group.updateMatrixWorld(true);
+    // keep it inside the tray walls (a pile settles against them)
+    const bb = new THREE.Box3().setFromObject(o.group), m = 0.006;
+    if (bb.max.z > TRAY.z1 - m) o.group.position.z -= bb.max.z - (TRAY.z1 - m);
+    if (bb.min.z < TRAY.z0 + m) o.group.position.z += (TRAY.z0 + m) - bb.min.z;
+    if (bb.min.x < TRAY.back + m) { const dx = (TRAY.back + m) - bb.min.x; o.group.position.x += dx; o.group.position.y -= dx * Math.tan(slope); }
+    pile.add(o.group);
   }
   // rejects in the gaylord, a scrap and a stray label backing on the floor
   const ins = gay.userData.inside;
@@ -320,9 +348,10 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     // left hand: approach from its side, pinch the end, lay the mailer on the belt, let go
     const l0 = fL(rr - 1.0);
     key('L', rr - 1.3, offsetPose(l0, V(0.07, 0.03, -0.04)));
-    addFollow('L', rr - 1.0, rr + 0.18, fL, true, false);
-    const lr = fL(rr + 0.18);
-    key('L', rr + 0.38, offsetPose(lr, V(0.04 + BELT.v * 0.2, 0.06, -0.03)));
+    addFollow('L', rr - 1.0, rr + 0.0, fL, true, true);
+    const lr = fL(rr + 0.0);
+    key('L', rr + 0.14, offsetPose(lr, V(0.012 + BELT.v * 0.14, 0.03, -0.012)));
+    key('L', rr + 0.4, offsetPose(lr, P.pat ? V(0.05 + BELT.v * 0.4, 0.08, -0.04) : V(-0.04, 0.09, -0.05)));
     if (P.pat) {
       const pat = (t) => { const ps = poseAt(P, rr, t); return { p: ps.p.clone().add(V(0.05, P.rest * ps.s.flatten + 0.016, 0)), q: palmDown('L') }; };
       const hv = pat(rr + PAT.hover); key('L', rr + PAT.hover, { p: hv.p.add(V(0, 0.05, 0)), q: hv.q });
@@ -376,7 +405,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     L: [
       ...[0, 1].flatMap((k) => { const rr = rel[k]; return [
         { t0: rr - 1.35, t1: rr - 1.05, to: 0.3, style: 'pinch' }, { t0: rr - 1.0, t1: rr - 0.82, to: 1.0, style: 'pinch' },
-        { t0: rr + 0.0, t1: rr + 0.18, to: 0.2, style: 'pinch' }, { t0: rr + 0.22, t1: rr + 0.42, to: 0.03, style: 'pinch' }]; }),
+        { t0: rr + 0.0, t1: rr + 0.16, to: 0.45, style: 'pinch' }, { t0: rr + 0.22, t1: rr + 0.42, to: 0.03, style: 'pinch' }]; }),
       { t0: rel[0] + 0.44, t1: rel[0] + 0.6, to: 0.04, style: 'wrap' },   // flat hand for the pat
       { t0: rel[0] + 1.0, t1: rel[0] + 1.4, to: 0.03, style: 'wrap' },
       { t0: rel[1] + 0.44, t1: rel[1] + 0.6, to: 0.05, style: 'wrap' },
@@ -449,6 +478,22 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
         prev = cur;
       }
       out.worst = out.worst.filter((_, i) => i % 6 === 0).slice(0, 60); delete out.start;
+      return out;
+    },
+    fingers(fps = 30) { // lowest finger point over the belt and over the tray floor, per hand
+      const out = {}, N = Math.round(LOOP * fps), names = ['index', 'middle', 'ring', 'little'];
+      for (const S of ['L', 'R']) {
+        let belt = { y: 9, t: 0 }, trayM = { d: 9, t: 0 };
+        for (let i = 0; i < N; i++) {
+          const t = i / fps; stage.setTime(t);
+          const pts = [...names.map((n) => J[`${n}_${S}_3`].localToWorld(V(0, -0.02, 0))), J[`thumb_${S}_3`].localToWorld(V(0, -0.02, 0))];
+          for (const p of pts) {
+            if (p.x > BELT.x0 && p.z > BELT.z - BELT.width / 2 && p.z < BELT.z + BELT.width / 2 && p.y - BELT.top < belt.y) belt = { y: +(p.y - BELT.top).toFixed(4), t: +t.toFixed(2) };
+            if (p.x < TRAY.front && p.x > TRAY.back && p.z > TRAY.z0 && p.z < TRAY.z1) { const d = (p.y - floorY(p.x)) * Math.cos(slope); if (d < trayM.d) trayM = { d: +d.toFixed(4), t: +t.toFixed(2) }; }
+          }
+        }
+        out[S] = { belt, tray: trayM };
+      }
       return out;
     },
     trace(S, t0, t1, dt = 0.05) {

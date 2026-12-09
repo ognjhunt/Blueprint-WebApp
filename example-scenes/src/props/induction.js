@@ -11,6 +11,23 @@ const H = Math.PI / 2;
 const yellowPaint = () => colorMaterial(0xd6a922, { roughness: 0.5, wear: 0.55, seed: 7 });
 const greyPaint = () => colorMaterial(0x6f777d, { roughness: 0.55, metalness: 0.25, wear: 0.4, seed: 4 });
 const stainless = () => worn(materials().alu, 0.6, 2);
+let slideMat = null;
+/** Used stainless slide sheet: darker brushed base, polished lanes and grime along the slide direction (u). */
+function slideMaterial() {
+  if (slideMat) return slideMat;
+  const W = 1024, Hh = 256, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'), r = rng(91);
+  g.fillStyle = '#8e9296'; g.fillRect(0, 0, W, Hh);
+  for (let i = 0; i < 1400; i++) { const y = r() * Hh, v = 120 + Math.floor(r() * 50); g.fillStyle = `rgba(${v},${v + 2},${v + 4},0.25)`; g.fillRect(r() * W, y, 20 + r() * 200, 1); }
+  // parcel-worn lanes (brighter, polished) and grime at the edges
+  for (const [y0, h] of [[60, 40], [140, 55]]) { const gr = g.createLinearGradient(0, y0, 0, y0 + h); gr.addColorStop(0, 'rgba(200,204,208,0)'); gr.addColorStop(0.5, 'rgba(200,204,208,0.25)'); gr.addColorStop(1, 'rgba(200,204,208,0)'); g.fillStyle = gr; g.fillRect(0, y0, W, h); }
+  for (const y0 of [0, Hh - 26]) { const gr = g.createLinearGradient(0, y0, 0, y0 + 26); gr.addColorStop(y0 ? 0 : 1, 'rgba(60,55,48,0)'); gr.addColorStop(y0 ? 1 : 0, 'rgba(60,55,48,0.45)'); g.fillStyle = gr; g.fillRect(0, y0, W, 26); }
+  g.globalAlpha = 0.18; for (let i = 0; i < 60; i++) { g.fillStyle = r() < 0.5 ? '#4a4540' : '#d8d6d0'; g.fillRect(r() * W, r() * Hh, 2 + r() * 40, 1 + r() * 2); }
+  for (let i = 0; i < 6; i++) { g.fillStyle = '#5a4a3a'; const x = r() * W, y = 40 + r() * 170; g.beginPath(); g.ellipse(x, y, 30 + r() * 60, 6 + r() * 10, 0, 0, Math.PI * 2); g.fill(); } // tape residue and scuff patches
+  g.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  slideMat = new THREE.MeshPhysicalMaterial({ map: t, metalness: 0.75, roughness: 0.42, roughnessMap: worn(materials().alu, 0.6, 2).roughnessMap }); slideMat.name = 'chuteSlide';
+  return slideMat;
+}
 
 let beltMat = null;
 function beltMaterial() {
@@ -101,7 +118,7 @@ export function chuteTray({ front = -0.46, back = -1.08, z0 = 0.0, z1 = 0.58, lo
   const t = 0.004, L = front - back, W = z1 - z0, zc = (z0 + z1) / 2;
   const floorY = (x) => lowY + (front - x) * Math.tan(slope);
   // floor plate (tilted), front lip with a rolled edge, side walls (trapezoids), back opening to the chute
-  const fl = mesh(rbox(L / Math.cos(slope), t, W, 0.0015, 1), steel);
+  const fl = mesh(rbox(L / Math.cos(slope), t, W, 0.0015, 1), slideMaterial());
   place(fl, (front + back) / 2, (floorY(front) + floorY(back)) / 2 - t / 2, zc, 0, 0, -slope); g.add(fl);
   g.add(place(mesh(rbox(t, lip, W, 0.0015, 1), steel), front + t / 2, lowY + lip / 2 - 0.004, zc));
   const roll = new THREE.CylinderGeometry(0.009, 0.009, W + 0.008, 16); roll.rotateX(H);
@@ -124,7 +141,7 @@ export function chuteTray({ front = -0.46, back = -1.08, z0 = 0.0, z1 = 0.58, lo
   const ca = chuteAngle, start = new THREE.Vector3(back + 0.02, floorY(back) + 0.005, zc), dir = new THREE.Vector3(-Math.cos(ca), Math.sin(ca), 0);
   const chute = new THREE.Group(); chute.position.copy(start); chute.rotation.z = -ca; g.add(chute); // local -x runs up the chute
   // stainless slide surface on a painted steel trough (paint outside, under and on the wall tops)
-  chute.add(place(mesh(rbox(chuteLen, t, W, 0.0015, 1), steel), -chuteLen / 2, -t / 2, 0));
+  chute.add(place(mesh(rbox(chuteLen, t, W, 0.0015, 1), slideMaterial()), -chuteLen / 2, -t / 2, 0));
   chute.add(place(mesh(rbox(chuteLen, 0.003, W + 0.02, 0.001, 1), paint), -chuteLen / 2, -t - 0.0016, 0));
   for (const s of [-1, 1]) {
     chute.add(place(mesh(rbox(chuteLen, 0.2, 0.0025, 0.001, 1), steel), -chuteLen / 2, 0.1, s * (W / 2 + 0.0013)));
