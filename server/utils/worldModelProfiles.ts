@@ -18,7 +18,7 @@
  * `tasks:atlasGenerate` returns RGB views at target cameras. Neither returns a
  * world, splats, a collider or a mesh. So any model name starting with "atlas"
  * resolves to a refused profile, and the WebApp never sends Atlas a request.
- * Atlas calls belong to the Pipeline (see docs/world-model-reconstruction.md).
+ * Atlas calls belong to the Pipeline.
  *
  * Limits are transcribed from the published World Labs docs.
  *
