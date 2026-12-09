@@ -537,7 +537,7 @@ export function pendantLamp({ drop = 0.9, r = 0.16 } = {}) {
   const shade = new THREE.LatheGeometry([V2(0, r * 0.75 - 0.02 + 0.002), ...prof, V2(r + 0.002, -0.022), ...inner, V2(0, r * 0.75 - 0.0235)], 40);
   const s = mesh(shade, m.shadeOut); g.add(s);
   const sin = mesh(new THREE.LatheGeometry(inner.map((p) => V2(p.x - 0.0004, p.y)), 40), m.shadeIn, { cast: false }); g.add(sin);
-  const bulb = mesh(new THREE.SphereGeometry(0.035, 20, 14), m.bulb, { cast: false }); bulb.position.y = 0.02; bulb.userData.fixture = true; bulb.name = 'lamp-bulb'; g.add(bulb);
+  const bulb = mesh(new THREE.SphereGeometry(0.035, 20, 14), m.bulb, { cast: false }); bulb.position.y = 0.02; bulb.userData.fixture = true; bulb.userData.dynamic = true; bulb.name = 'lamp-bulb'; g.add(bulb);
   g.add(place(mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.04, 16), m.brass), 0, r * 0.75 + 0.0, 0));
   g.add(place(mesh(new THREE.CylinderGeometry(0.003, 0.003, drop, 6), m.cord), 0, r * 0.75 + drop / 2, 0));
   g.add(place(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.015, 20), m.shadeOut), 0, r * 0.75 + drop, 0));
@@ -621,7 +621,7 @@ export function cafeWindow({ w = 1.4, h = 1.5, cols = 3, rows = 2 } = {}) {
   const m = cafeMaterials(), g = new THREE.Group();
   const frame = colorMaterial(0x1f2321, { roughness: 0.45, metalness: 0.4 });
   const pane = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xdde6ee, emissiveIntensity: 2.2, roughness: 1 });
-  const p = mesh(new THREE.PlaneGeometry(w, h), pane, { cast: false, receive: false }); p.position.set(0, h / 2, -0.05); p.userData.fixture = true; p.name = 'window-daylight'; g.add(p);
+  const p = mesh(new THREE.PlaneGeometry(w, h), pane, { cast: false, receive: false }); p.position.set(0, h / 2, -0.05); p.userData.fixture = true; p.userData.dynamic = true; p.name = 'window-daylight'; g.add(p);
   for (let i = 0; i <= cols; i++) g.add(place(mesh(rbox(0.04, h + 0.04, 0.06, 0.004), frame), -w / 2 + i * w / cols, h / 2, -0.02));
   for (let j = 0; j <= rows; j++) g.add(place(mesh(rbox(w + 0.04, 0.04, 0.06, 0.004), frame), 0, j * h / rows, -0.02));
   g.add(place(mesh(rbox(w + 0.12, 0.03, 0.2, 0.004), colorMaterial(0xcfc6b4, { roughness: 0.7 })), 0, -0.015, 0.06));
