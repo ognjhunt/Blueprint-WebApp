@@ -41,7 +41,8 @@ export const FINAL_TERMS_COMPANY_STATEMENT_2 = "By pressing Send final terms, yo
   + "directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this "
   + "deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and "
   + "the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed "
-  + "length ends, we ask each of you how it went.";
+  + "length ends, we ask each of you how it went. Once three sites have answered, your page shows how many said the success "
+  + "rule was met and how many said they would work with you again.";
 export const FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION = FINAL_TERMS_COMPANY_STATEMENT_2_VERSION;
 /** The versions a company's press may carry (owner, 2026-12-08); a wording change adds one. */
 export const FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE = [FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_2_VERSION] as const;
