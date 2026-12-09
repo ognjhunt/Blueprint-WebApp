@@ -844,7 +844,7 @@ companies; union, safety-review or IT-review timings.
   20:11Z, counts and timestamps only; the earlier reads are
   `docs/qa/stress-2026-12-03/production.md` and, on branch
   `claude/confident-tesla-ea6ohd`, `docs/qa/stress-2026-12-04/production.md`.
-- Earlier findings cited by id: `docs/qa/first-principles-audit/` (2026-11-22),
+- Earlier findings cited by id: `docs/qa/first-principles-audit/` (2026-11-22; in git history at 7f37471),
   `docs/qa/stress-2026-12-03/findings.md` (S-01 to S-36),
   `docs/qa/stress-2026-12-04/findings.md` on `claude/confident-tesla-ea6ohd`
   (S-37 to S-62).
