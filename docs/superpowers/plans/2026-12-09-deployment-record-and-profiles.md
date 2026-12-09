@@ -1,0 +1,706 @@
+# The Deployment Record and a Profile for Each Side: Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Record an agreed deployment from start to end on both sides' job pages (terms with "If it stops", marks with an ending, problems, two end questions), and build a company profile and a site profile from that record, in six visibly different block types.
+
+**Architecture:** New optional fields on documents that exist today (the introduction, the agreement's terms, the company's record); no new collection, page or route family. Shared lists and pure rules live in `client/src/lib/*` and are read by both client and server. Every new thing shown rests on a press made under words that say so ("Which words cover what" in the spec), so each computed view filters by statement or Terms version.
+
+**Tech Stack:** TypeScript, React, Express, Firestore (admin SDK), zod, vitest, Playwright.
+
+**Spec:** `docs/superpowers/specs/2026-12-09-deployment-record-and-profiles-design.md` (binding; read the section your task names). Visual reference: `docs/superpowers/specs/2026-12-09-profiles-mock-v2.html`.
+
+## Global Constraints
+
+- Read `AGENTS.md` at the repo root and the `AGENTS.md` nearest the files you touch before editing.
+- Hard stops: privacy, rights, money. A site's name, street address and contact details appear in no new payload, page or email. No price or amount in any new page, label or email.
+- No gate: nothing in this build stops a company applying, a site asking to meet, or terms being sent. No new required form field.
+- Words on a page or in an email: "deployment company", "job", "job packet", "deployment", "meet". Never "pilot", "vendor", "integrator", "OEM".
+- Wording a side agrees to is copied from this plan byte for byte. Never change the text or version string of an existing recorded statement, Terms or Privacy version; add a new version beside it.
+- Every new stored field is optional. A document without the new fields must read, render and count exactly as it does today.
+- Keep Firestore field names and API response shapes; add fields, never rename or remove them, unless the task says so.
+- `again` (the answer to "Would you work with them again?") never leaves the server except inside a count `{ n, m }` with `m >= 3`.
+- Do not touch env files, secrets, the shared blocks of `PLATFORM_CONTEXT.md`, or anything under `BlueprintCapturePipeline`. Run no live-send, deploy, provider or Firebase command.
+- Tests first: write the failing test, see it fail, then implement. Lib tests go in `client/tests/<name>.test.ts`, component tests in `client/tests/<Name>.test.tsx`, server tests in `server/tests/<name>.test.ts`.
+- Before each commit: `npm run check` (exit 0) and the vitest files named in the task.
+- Commit on the current branch (`claude/cool-hypatia-yq094u`); do not push, do not open a pull request. End every commit message with exactly these two lines, and put no model name anywhere:
+
+```
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VxbcMMj4y8oC1mSKPkJhbN
+```
+
+## Review Focus
+
+1. **Old data.** An introduction, agreement, offer or company record with none of the new fields renders and counts exactly as today: no crash, no "undefined", no empty new block. (Tests in Tasks 1, 2, 9, 10, 13.)
+2. **Answers stay private.** `again`, and a `successRule` answer not yet revealed, appear in no payload to the other side and no public payload; a count with fewer than 3 answers is absent, not zero. (Tests in Tasks 5, 9, 10.)
+3. **Double presses and caps.** A second end-question answer is refused and the first kept; "Mark as fixed" twice changes nothing; the 31st problem is refused; the reporter cannot press "We're on it" on its own report. (Tests in Tasks 3, 5.)
+4. **A withdrawn job.** The site's presses are refused, the company's still work, and no new email is queued to either side. (Tests in Tasks 3, 5.)
+5. **Date edges.** The agreed end is `endDate`, else `startDate` plus `weeks` × 7 days, at the end of that day in UTC; "Working past 90 days" turns true at exactly 90 days; a stated insurance month expires at the first millisecond of the next month; exactly 3 answers shows a count. (Tests in Tasks 5, 7, 9.)
+
+---
+
+### Task 1: "If it stops" in final terms, and the `.2` final-terms statements
+
+**Spec sections:** "Shared lists", "Final terms", "New wording" (the two final-terms statements).
+
+**Files:**
+- Create: `client/src/lib/ifItStops.ts`, `client/tests/ifItStops.test.ts`
+- Modify: `client/src/lib/finalTerms.ts`, `server/utils/finalTerms.ts`, `client/src/components/site/FinalTerms.tsx`, the two routes that validate final terms (`server/routes/site-worlds.ts`, `server/routes/site-task-brief.ts`) where they name statement versions
+- Test: `client/tests/finalTerms.pinned.test.ts`, `client/tests/recordedStatements.guard.test.ts`, `server/tests/final-terms.test.ts`
+
+**Interfaces:**
+- Produces, in `client/src/lib/ifItStops.ts`:
+
+```ts
+export const IF_IT_STOPS_ANSWER = [
+  { code: "within_2_hours", sentence: "A person answers within 2 hours on working days." },
+  { code: "same_working_day", sentence: "A person answers the same working day." },
+  { code: "next_working_day", sentence: "A person answers by the next working day." },
+] as const;
+export const IF_IT_STOPS_ON_SITE = [
+  { code: "same_working_day", sentence: "On site the same working day." },
+  { code: "next_working_day", sentence: "On site by the next working day." },
+  { code: "within_3_working_days", sentence: "On site within 3 working days." },
+  { code: "remote_only", sentence: "Fixed remotely; no visit is promised." },
+] as const;
+export const IF_IT_STOPS_PAY = [
+  { code: "not_for_stopped_days", sentence: "The site does not pay for days the robot is stopped." },
+  { code: "unchanged", sentence: "What the site pays does not change while the robot is stopped." },
+] as const;
+export interface IfItStops {
+  answer?: (typeof IF_IT_STOPS_ANSWER)[number]["code"];
+  onSite?: (typeof IF_IT_STOPS_ON_SITE)[number]["code"];
+  pay?: (typeof IF_IT_STOPS_PAY)[number]["code"];
+}
+/** Known codes only; `undefined` when none of the three is set. */
+export function sanitizeIfItStops(value: unknown): IfItStops | undefined;
+/** The sentences of the parts that are set, in the order answer, onSite, pay. */
+export function ifItStopsSentences(value: IfItStops): string[];
+/** `ifItStopsSentences` joined with one space. */
+export function ifItStopsText(value: IfItStops): string;
+export const IF_IT_STOPS_LABEL = "If it stops";
+```
+
+- Produces, in `client/src/lib/finalTerms.ts` (the `.1` constants and texts stay byte for byte):
+
+```ts
+export const FINAL_TERMS_COMPANY_STATEMENT_2_VERSION = "final-terms-company-2026-12-09.2";
+export const FINAL_TERMS_COMPANY_STATEMENT_2: string;            // text below
+export const FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION = FINAL_TERMS_COMPANY_STATEMENT_2_VERSION;
+export const FINAL_TERMS_SITE_STATEMENT_2_VERSION = "final-terms-site-2026-12-09.2";
+export const finalTermsSiteStatement2: (company: string) => string; // text below
+export const FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION = FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+/** The site statement of a version, for a company's display name; null for an unknown version. */
+export function finalTermsSiteStatementFor(version: string, company: string): string | null;
+/** Both sides pressed under words that cover the ending, each side's reason and the end questions (`.2`). */
+export function finalTermsShowsEnding(companyVersion: unknown, siteVersion: unknown): boolean;
+/** The site pressed under words that let companies reading its later jobs see how its deployments went (`.2`). */
+export function finalTermsSiteShowsRecord(siteVersion: unknown): boolean;
+// FinalTerms gains:  ifItStops?: IfItStops
+```
+
+  `FINAL_TERMS_*_STATEMENT_VERSIONS_IN_FORCE` and `FINAL_TERMS_*_LISTING_VERSIONS` become `[.1, .2]`; `FINAL_TERMS_COMPANY_STATEMENT_TEXTS` gains the `.2` text. The forms show and send the CURRENT (`.2`) versions; the server still accepts `.1` from a page loaded earlier.
+
+- Exact texts:
+
+```
+FINAL_TERMS_COMPANY_STATEMENT_2 =
+By pressing Send final terms, you offer these terms to the site as your own. Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed length ends, we ask each of you how it went.
+
+finalTermsSiteStatement2(company) =
+By pressing Agree to these terms, you record that you agree these terms with ${company}. They are ${company}'s own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and ${company}. If you also sign a contract with ${company}, that contract governs. ${company}'s Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint and how they went, never with whom. When it stops or its agreed length ends, we ask each of you how it went.
+```
+
+- [ ] **Step 1: Failing lib tests** in `client/tests/ifItStops.test.ts`: `sanitizeIfItStops({ answer: "within_2_hours", onSite: "nope", pay: "unchanged", extra: 1 })` equals `{ answer: "within_2_hours", pay: "unchanged" }`; `sanitizeIfItStops({})`, `sanitizeIfItStops(null)` and `sanitizeIfItStops({ answer: "x" })` are `undefined`; `ifItStopsText({ answer: "within_2_hours", onSite: "remote_only", pay: "not_for_stopped_days" })` equals `"A person answers within 2 hours on working days. Fixed remotely; no visit is promised. The site does not pay for days the robot is stopped."`; `ifItStopsSentences({ pay: "unchanged" })` equals `["What the site pays does not change while the robot is stopped."]`.
+- [ ] **Step 2: Failing statement tests.** In `client/tests/finalTerms.pinned.test.ts` pin both `.2` texts (digest or full string, as the file pins `.1`) and assert: `.1` texts unchanged; `finalTermsListable(.1, .1)`, `(.1, .2)`, `(.2, .1)`, `(.2, .2)` all true; `finalTermsShowsEnding(.2, .2)` true and false for the other three pairs and for `undefined`; `finalTermsSiteShowsRecord(.2)` true, `(.1)` false. Register the two new versions wherever `client/tests/recordedStatements.guard.test.ts` requires a recorded statement to be registered (read the test first).
+- [ ] **Step 3: Failing terms tests** in `server/tests/final-terms.test.ts`: terms sent with `ifItStops: { answer: "same_working_day" }` are stored and returned to both sides with it; terms sent without it are stored without the key; an unknown code is dropped, not refused; `finalTermsFacts` for terms with `ifItStops` contains the row `{ label: "If it stops", value: "A person answers the same working day." }` for both readers, and no such row without it; a send under `.1` is still accepted and recorded as `.1`.
+- [ ] **Step 4:** Run the three files; expect the new tests to fail.
+- [ ] **Step 5:** Implement `ifItStops.ts`; add the `.2` constants, predicates, `FinalTerms.ifItStops`, the `sanitizeFinalTerms` allow-list entry and the facts row in `client/src/lib/finalTerms.ts`; accept and store `ifItStops` in `server/utils/finalTerms.ts` and its zod schema.
+- [ ] **Step 6:** In `client/src/components/site/FinalTerms.tsx`: the company's form shows `FINAL_TERMS_COMPANY_STATEMENT_2` and sends the current version; under a small heading "If it stops" it has three optional selects (first option "Not stated", then the sentences of each list) and sends `ifItStops` only for parts chosen. The site's agree card shows `finalTermsSiteStatementFor(currentVersion, company)` and sends the current version. No part is required.
+- [ ] **Step 7:** Run `npm run check` and `npx vitest run client/tests/ifItStops.test.ts client/tests/finalTerms.pinned.test.ts client/tests/recordedStatements.guard.test.ts server/tests/final-terms.test.ts`; expect all to pass.
+- [ ] **Step 8:** Commit: `feat(final-terms): "If it stops" term and the .2 statements`.
+
+---
+
+### Task 2: How a stopped deployment ended
+
+**Spec section:** "Marks".
+
+**Files:**
+- Create: `client/src/lib/deploymentRecord.ts`, `client/tests/deploymentRecord.test.ts`
+- Modify: `server/utils/jobOutcomeGate.ts` (`OutcomeRecord`, `outcomesOf`), `server/utils/jobOutcomes.ts` (`latestBySide`, `recordOutcomeAnswer`), `server/utils/finalTerms.ts` (`markDeployment`), `server/routes/site-task-brief.ts` (`/final-terms/mark`), `server/routes/site-worlds.ts` (`/deployment-mark`), `server/routes/job-outcomes.ts` (the emailed answer's confirm page), `client/src/components/site/FinalTerms.tsx` (`DeploymentMarks`)
+- Test: `server/tests/final-terms.test.ts`, `server/tests/job-outcomes.test.ts`
+
+**Interfaces:**
+- Consumes: `finalTermsShowsEnding` (Task 1).
+- Produces, in `client/src/lib/deploymentRecord.ts`:
+
+```ts
+export const STOPPED_ENDINGS = [
+  { code: "agreed_length", label: "It ran its agreed length" },
+  { code: "early", label: "It stopped early" },
+] as const;
+export type StoppedEnding = (typeof STOPPED_ENDINGS)[number]["code"];
+export const STOPPED_EARLY_REASONS = [
+  { code: "not_good_enough", label: "The robot could not do the job well enough" },
+  { code: "broke_down", label: "It broke down too often" },
+  { code: "site_conditions", label: "The site could not give the robot what it needed" },
+  { code: "needs_changed", label: "The job or the site's needs changed" },
+  { code: "cost", label: "Cost" },
+  { code: "safety", label: "A safety concern" },
+  { code: "other", label: "Something else" },
+] as const;
+export type StoppedEarlyReason = (typeof STOPPED_EARLY_REASONS)[number]["code"];
+export const isStoppedEnding: (value: unknown) => value is StoppedEnding;
+export const isStoppedEarlyReason: (value: unknown) => value is StoppedEarlyReason;
+export interface StoppedRecord { ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason }
+export type StoppedReading = "finished_as_agreed" | "stopped_early" | "stopped";
+/** From each side's latest stopped mark (null: that side has none). */
+export function stoppedReading(site: StoppedRecord | null, company: StoppedRecord | null): StoppedReading;
+/** What one side recorded, as a line under a stopped deployment; null when there is nothing to say. */
+export function recordedLine(side: "site" | "company", record: StoppedRecord | null, reading: StoppedReading): string | null;
+```
+
+  `stoppedReading`: take the endings that were recorded (ignore null sides and records with no `ending`); none → `"stopped"`; all `agreed_length` → `"finished_as_agreed"`; all `early` → `"stopped_early"`; otherwise `"stopped"`.
+  `recordedLine`: reading `finished_as_agreed` → null. Reading `stopped_early` → `"The site recorded: It broke down too often."` when that side gave a reason, else null. Reading `stopped` → `"The company recorded: It stopped early. It broke down too often."` (ending label, then the reason label when given), null when that side recorded no ending. The side word is "The site" or "The company"; each label gets a full stop.
+- Produces, server: `OutcomeRecord` gains `ending?: StoppedEnding` and `stoppedReason?: StoppedEarlyReason`; `outcomesOf` keeps them only on a `robot_stopped` record (and `stoppedReason` only with `ending === "early"`); the existing `reason` field and its type do not change. `markDeployment` input gains `ending?: StoppedEnding; stoppedReason?: StoppedEarlyReason`, stored on the outcome record it writes only when `state === "robot_stopped"` and the agreement's two statement versions pass `finalTermsShowsEnding`; otherwise both are dropped silently and the mark is recorded as today. `recordOutcomeAnswer`'s options gain the same two fields under the same rule.
+- Produces, client: `DeploymentMark` (in `client/src/lib/finalTerms.ts`) gains optional `ending` and `stoppedReason`, and both sides' final-terms views carry them on stopped marks, plus a boolean `showsEnding` beside the marks.
+
+- [ ] **Step 1: Failing lib tests** (`client/tests/deploymentRecord.test.ts`): `stoppedReading(null, null)` → `"stopped"`; `({ ending: "agreed_length" }, null)` → `"finished_as_agreed"`; `({ ending: "early" }, { ending: "early", stoppedReason: "cost" })` → `"stopped_early"`; `({ ending: "agreed_length" }, { ending: "early" })` → `"stopped"`; `({}, { ending: "early" })` → `"stopped_early"`. `recordedLine("site", { ending: "early", stoppedReason: "broke_down" }, "stopped_early")` → `"The site recorded: It broke down too often."`; `recordedLine("company", { ending: "early" }, "stopped_early")` → null; `recordedLine("company", { ending: "early", stoppedReason: "cost" }, "stopped")` → `"The company recorded: It stopped early. Cost."`; `recordedLine("site", { ending: "agreed_length" }, "stopped")` → `"The site recorded: It ran its agreed length."`; any side with reading `finished_as_agreed` → null.
+- [ ] **Step 2: Failing server tests.** `server/tests/final-terms.test.ts`: on an agreement under `.2`/`.2`, `markDeployment({ state: "robot_stopped", ending: "early", stoppedReason: "broke_down" })` stores both on the outcome record and both sides' views return them with `showsEnding: true`; `stoppedReason` sent with `ending: "agreed_length"` is dropped; `ending` sent with `state: "robot_working"` is dropped; on a `.1`/`.1` agreement the same press is recorded with neither field and `showsEnding: false`; an unknown ending is refused by both routes with 400. `server/tests/job-outcomes.test.ts`: an emailed "Robot stopped" answer on an introduction with `.2` terms records `ending` when the confirm page's button names one, and records without when it names none; on an introduction with no agreed terms the answer is recorded as today, with neither field; a stored `not_going_ahead` record keeps its `reason`.
+- [ ] **Step 3:** Run; expect failures.
+- [ ] **Step 4:** Implement the lib, then the server changes above. Both mark routes' zod schemas gain optional `ending` and `stoppedReason` (enums from the lib).
+- [ ] **Step 5:** The emailed answer's confirm page (`server/routes/job-outcomes.ts`): where "Not going ahead" offers its reasons today, "Robot stopped" on an introduction with `.2` terms offers "How did it end?" with the two endings, and after "It stopped early" the reasons and the existing "Rather not say"; follow the existing page's pattern exactly. Elsewhere the page is unchanged.
+- [ ] **Step 6:** `DeploymentMarks` in `FinalTerms.tsx`: when `showsEnding`, pressing "Stopped" opens "How did it end?" with the two endings as buttons; "It ran its agreed length" sends the mark; "It stopped early" shows "Why? Press one." with the seven reasons and "Rather not say", and that press sends the mark. When not `showsEnding`, "Stopped" behaves as today.
+- [ ] **Step 7:** `npm run check`; `npx vitest run client/tests/deploymentRecord.test.ts server/tests/final-terms.test.ts server/tests/job-outcomes.test.ts`; expect pass.
+- [ ] **Step 8:** Commit: `feat(marks): record how a stopped deployment ended`.
+
+---
+
+### Task 3: Report a problem (server and payloads)
+
+**Spec section:** "Problems".
+
+**Files:**
+- Create: `server/utils/deploymentProblems.ts`, `server/tests/deployment-problems.test.ts`
+- Modify: `client/src/lib/deploymentRecord.ts`, `client/tests/deploymentRecord.test.ts`, `server/routes/site-task-brief.ts`, `server/routes/site-worlds.ts`, the builders of each side's final-terms view in `server/utils/finalTerms.ts`
+
+**Interfaces:**
+- Produces, lib:
+
+```ts
+export const PROBLEM_KINDS = [
+  { code: "stopped", label: "The robot stopped" },
+  { code: "not_meeting_rule", label: "It is not meeting the success rule" },
+  { code: "damage", label: "It damaged something" },
+  { code: "safety", label: "A safety concern" },
+  { code: "site_conditions", label: "It is not getting what it needs here (space, power, network, access)" },
+  { code: "other", label: "Something else" },
+] as const;
+export type ProblemKind = (typeof PROBLEM_KINDS)[number]["code"];
+export const PROBLEM_NOTE_MAX = 300;
+export const PROBLEMS_MAX = 30;
+export interface Problem { id: string; by: "site" | "company"; kind: ProblemKind; note?: string; atIso: string;
+  seenAtIso?: string; fixedAtIso?: string; fixedBy?: "site" | "company" }
+/** Well-formed problems only, oldest first; never throws. */
+export function sanitizeProblems(value: unknown): Problem[];
+export const PROBLEM_REPORT_NOTE = "This goes to the other side by email and stays on this page. If someone is hurt or in danger, call emergency services first.";
+```
+
+- Produces, server (`server/utils/deploymentProblems.ts`), stored as `problems` on `inboundRequests/{jobId}/introductions/{companyId}`:
+
+```ts
+export type ProblemRefusal = "not_met" | "withdrawn" | "not_agreed" | "full" | "not_found" | "own_report" | "invalid";
+export type ProblemResult = { ok: true; problems: Problem[] } | { ok: false; reason: ProblemRefusal };
+export function reportProblem(input: { requestId: string; companyId: string; side: "site" | "company"; kind: ProblemKind; note?: string }, now?: () => Date): Promise<ProblemResult>;
+export function markProblemSeen(input: { requestId: string; companyId: string; side: "site" | "company"; problemId: string }, now?: () => Date): Promise<ProblemResult>;
+export function markProblemFixed(input: { requestId: string; companyId: string; side: "site" | "company"; problemId: string }, now?: () => Date): Promise<ProblemResult>;
+```
+
+  Rules: allowed once terms are agreed on the introduction (any statement version) and the meeting stands; the site's presses are refused with `withdrawn` after its job is withdrawn, the company's are not (the same guard `markDeployment` uses: share it, do not copy it). `reportProblem` trims the note, drops an empty one, refuses a note over 300 characters with `invalid` and a 31st report with `full`. `markProblemSeen` is for the side that did not report (`own_report` otherwise) and sets `seenAtIso` once. `markProblemFixed` is for either side and sets `fixedAtIso`/`fixedBy` once. A repeat of seen or fixed returns `ok: true` and changes nothing. All three run in a transaction on the introduction document.
+- Email: `reportProblem` sends one email to the other side through the same outbox path, preview switch and suppression checks as the final-terms emails (`mayEmail`, `previewOnly` in `server/utils/finalTerms.ts`): subject `A problem was reported on your deployment`; body says which side reported, the kind's label, the note if any, and the link to that side's job page; no amount; nothing about the site beyond what the company already holds. No email when the site's job is withdrawn. "We're on it" and "fixed" send none.
+- Routes: site `POST /api/site-task-brief/:token/final-terms/problem`, company `POST /api/site-worlds/jobs/:taskId/deployment-problem`, each beside the existing mark route with the same guards and actor resolution. Body (strict zod): `{ action: "report" | "seen" | "fixed", kind?: ProblemKind, note?: string, problemId?: string }` plus `alias` on the site route as the mark route has it. Response: `{ problems }`; refusals map to 409 with the mark routes' `code` pattern; `invalid` to 400.
+- Both sides' final-terms views gain `problems: Problem[]` (empty array when none) once terms are agreed.
+
+- [ ] **Step 1: Failing tests** in `server/tests/deployment-problems.test.ts`, written against the functions above with the store fakes `server/tests/final-terms.test.ts` uses: a report before terms are agreed → `not_agreed`; a report by the company stores `{ by: "company", kind, note, atIso }` with a generated `id` and queues exactly one email to the site; the site pressing seen sets `seenAtIso`, pressing again leaves the first time; the company pressing seen on its own report → `own_report`; either side fixing sets `fixedAtIso`/`fixedBy`, a second fix by the other side changes nothing; a 301-character note → `invalid`; the 31st report → `full`; an unknown `problemId` → `not_found`; after the job is withdrawn the site's report → `withdrawn`, the company's report is stored and queues no email; an introduction with no `problems` field yields `problems: []` in both views. Add `sanitizeProblems` cases to `client/tests/deploymentRecord.test.ts`: drops an entry with an unknown kind or no `atIso`, cuts nothing, returns `[]` for non-arrays.
+- [ ] **Step 2:** Run; expect failures.
+- [ ] **Step 3:** Implement the lib additions, `deploymentProblems.ts`, the email, both routes, and the `problems` field in both views.
+- [ ] **Step 4:** `npm run check`; `npx vitest run server/tests/deployment-problems.test.ts server/tests/final-terms.test.ts client/tests/deploymentRecord.test.ts`; expect pass.
+- [ ] **Step 5:** Commit: `feat(deployments): report a problem to the other side`.
+
+---
+
+### Task 4: Fewer calendar questions; the 180-day question removed
+
+**Spec section:** "Emails" (first two bullets).
+
+**Files:**
+- Modify: `server/utils/jobOutcomeGate.ts`, `server/utils/jobOutcomes.ts`, `client/src/lib/jobOutcomeStates.ts`, any file `grep -rn "laterOutcomeQuestionOn\|OUTCOME_QUESTION_DAY_180\|DEPLOYMENT_UNDER_WAY_STATES\|deploymentUnderWay\|d180" server client/src scripts docs/runbooks` finds
+- Test: `server/tests/job-outcomes.test.ts`
+
+**Interfaces:**
+- Produces: `OUTCOME_QUESTION_DAYS = [14, 45, 90]`. `LATER_OUTCOME_QUESTION_DAY`, `laterOutcomeQuestionOn`, the `BLUEPRINT_OUTCOME_QUESTION_DAY_180` switch, `DEPLOYMENT_UNDER_WAY_STATES` and `deploymentUnderWay` are deleted where nothing else reads them (an earlier read found nothing else does; confirm with the grep). `parseOutcomeQuestionKey` no longer accepts a `d180` key.
+- Produces: a 14, 45 or 90-day question is not due for a side when (a) final terms are agreed on that introduction, under any statement version, or (b) that side has an outcome record (`outcomesOf`, any state, from the page or an email) with `atIso` at or after the previous question's date: for day 14, since the meeting was agreed; for day 45, since day 14; for day 90, since day 45. A question skipped this way is never sent later, and the next question day is computed as today.
+
+- [ ] **Step 1: Failing tests** in `server/tests/job-outcomes.test.ts` (replace the 180-day tests at about lines 678-720): with terms agreed, `dueOutcomeQuestionDay` is null for both sides on days 14, 45 and 90; a site that pressed a mark on day 20 is not asked on day 45 and is asked on day 90 when it recorded nothing after day 45; a company that answered an emailed question on day 10 is not asked on day 14; the other side, which recorded nothing, is still asked; nothing is ever due after day 90; `parseOutcomeQuestionKey` of a `d180` key is null; `nextOutcomeQuestionDueAtMs` is null for an introduction whose every remaining question is skipped by (a).
+- [ ] **Step 2:** Run; expect failures.
+- [ ] **Step 3:** Implement in `jobOutcomeGate.ts` and `jobOutcomes.ts`; delete the 180-day code, its comments (`jobOutcomeStates.ts` lines about 12-15) and any runbook line that documents the switch.
+- [ ] **Step 4:** `npm run check`; `npx vitest run server/tests/job-outcomes.test.ts server/tests/final-terms.test.ts`; expect pass.
+- [ ] **Step 5:** Commit: `feat(outcomes): ask fewer calendar questions; remove the 180-day question`.
+
+---
+
+### Task 5: The end questions
+
+**Spec section:** "How it went (the end questions)", "New wording" (the two review statements).
+
+**Files:**
+- Create: `server/utils/deploymentReviews.ts`, `server/tests/deployment-reviews.test.ts`
+- Modify: `client/src/lib/deploymentRecord.ts`, `client/tests/deploymentRecord.test.ts`, `client/tests/recordedStatements.guard.test.ts`, `server/utils/finalTerms.ts` (`answerFinalTerms`, `markDeployment`, both views), `server/utils/jobOutcomeGate.ts`, `server/utils/jobOutcomes.ts` (the sweep), `server/routes/site-task-brief.ts`, `server/routes/site-worlds.ts`
+
+**Interfaces:**
+- Consumes: `finalTermsShowsEnding` (Task 1), the latest mark per side (`LATEST_OUTCOME_FIELD`), the question rules of Task 4.
+- Produces, lib:
+
+```ts
+export const SUCCESS_RULE_ANSWERS = [{ code: "yes", label: "Yes" }, { code: "partly", label: "Partly" }, { code: "no", label: "No" }] as const;
+export type SuccessRuleAnswer = "yes" | "partly" | "no";
+export type AgainAnswer = "yes" | "no";
+export const MIN_ANSWERS_SHOWN = 3;
+export const REVIEW_REVEAL_DAYS = 14;
+export const REVIEW_SITE_STATEMENT_VERSION = "deployment-review-site-2026-12-09.1";
+export const reviewSiteStatement: (company: string) => string;   // text below
+export const REVIEW_COMPANY_STATEMENT_VERSION = "deployment-review-company-2026-12-09.1";
+export const REVIEW_COMPANY_STATEMENT: string;                    // text below
+export interface SiteReview { successRule: SuccessRuleAnswer; again: AgainAnswer; atIso: string; statementVersion: string }
+export interface CompanyReview { again: AgainAnswer; atIso: string; statementVersion: string }
+export interface DeploymentReviews { site?: SiteReview; company?: CompanyReview }
+/** Well-formed answers only. */
+export function sanitizeDeploymentReviews(value: unknown): DeploymentReviews;
+/** Both sides answered, or 14 days have passed since the first answer. False when nobody answered. */
+export function reviewRevealed(reviews: DeploymentReviews, nowMs: number): boolean;
+/** The agreed end: the end of `endDate` (UTC), else the end of the day `weeks` x 7 days after `startDate`; null when neither can be worked out. */
+export function agreedEndMs(terms: { startDate?: string; endDate?: string; weeks?: number }): number | null;
+/** What one side's page gets. Never carries `again`. */
+export interface ReviewView { open: boolean; answered: boolean; siteSuccessRule?: SuccessRuleAnswer }
+export interface CountOf { n: number; m: number }
+```
+
+- Exact texts:
+
+```
+reviewSiteStatement(company) =
+${company} sees your answer about the success rule once it has answered too, or after 14 days, and its page counts it. We do not show ${company} your answer about working with it again on its own: its page shows only a count, such as "4 of 5", once three sites have answered.
+
+REVIEW_COMPANY_STATEMENT =
+We do not show the site your answer on its own. Companies reading its later jobs see only a count, such as "4 of 5", once three companies have answered. You see the site's answer about the success rule once you have answered, or after 14 days.
+```
+
+- Produces, server (`server/utils/deploymentReviews.ts`), stored on the introduction as `deploymentReviews` and `reviewAskedAtIso`:
+
+```ts
+/** Terms agreed under `.2` on both sides, the meeting stands, and either side's latest mark is `robot_stopped` or the agreed end has passed. */
+export function reviewOpen(intro: Record<string, unknown>, nowMs: number): boolean;
+export type ReviewRefusal = "not_met" | "withdrawn" | "not_open" | "answered" | "statement" | "invalid";
+export function recordReview(input: { requestId: string; companyId: string; side: "site" | "company"; successRule?: SuccessRuleAnswer; again: AgainAnswer; statementVersion: string }, now?: () => Date): Promise<{ ok: true } | { ok: false; reason: ReviewRefusal }>;
+export function reviewViewFor(intro: Record<string, unknown>, side: "site" | "company", nowMs: number): ReviewView;
+/** Emails that side once, if the questions are open, it has not answered, it was not asked before, and the job is not withdrawn. */
+export function askForReview(input: { requestId: string; companyId: string; side: "site" | "company" }, now?: () => Date): Promise<void>;
+```
+
+  `recordReview`: the site must send `successRule`; the company must not; `statementVersion` must be that side's review version (`statement` otherwise); a second answer by the same side → `answered`, first kept; the site's press after withdrawal → `withdrawn`, the company's allowed. `reviewViewFor`: `answered` is that side's own; `siteSuccessRule` is present for the site once it answered, and for the company only when `reviewRevealed`. Neither view ever carries `again`.
+- Emails ("How did it go?", one per side per deployment, recorded in `reviewAskedAtIso[side]`): when `markDeployment` records `robot_stopped` on a `.2` agreement, `askForReview` for the other side at once; when the agreed end passes, the existing 15-minute sweep calls `askForReview` for both sides. Subject `How did the deployment go?`; body: one line naming the job by its title and the other side as that side already knows it, the link to that side's job page, no amount. Same outbox path, preview switch and suppression checks as the final-terms emails.
+- The sweep reads a job again at the agreed end: `nextOutcomeQuestionDueAtMs` also returns the agreed end of an introduction with `.2` terms while a side has neither answered nor been asked, and `answerFinalTerms`, when the site agrees, writes the job's `OUTCOME_QUESTIONS_DUE_FIELD` so that time is not later than the agreed end, also when the 90-day question has passed and the field is null. A withdrawn job stays unscheduled, as today.
+- Routes: site `POST /api/site-task-brief/:token/final-terms/review` (body strict: `alias`, `successRule`, `again`, `statementVersion`), company `POST /api/site-worlds/jobs/:taskId/deployment-review` (body strict: `again`, `statementVersion`), beside the mark routes with their guards. Response `{ review: ReviewView }`; refusals 409 with a `code`, `invalid` 400.
+- Both sides' final-terms views gain `review: ReviewView` once terms are agreed.
+
+- [ ] **Step 1: Failing lib tests** (`client/tests/deploymentRecord.test.ts`): `reviewRevealed({}, t)` false; site answered at T: false at T + 14 days − 1 ms, true at T + 14 days; both answered: true at once. `agreedEndMs({ endDate: "2026-12-31" })` is `Date.parse("2026-12-31T23:59:59.999Z")`; `agreedEndMs({ startDate: "2026-12-01", weeks: 2 })` is `Date.parse("2026-12-15T23:59:59.999Z")`; `agreedEndMs({ weeks: 2 })` and `agreedEndMs({})` are null. Pin both review texts and register both versions in `client/tests/recordedStatements.guard.test.ts` as that test requires.
+- [ ] **Step 2: Failing server tests** (`server/tests/deployment-reviews.test.ts`): not open before any stopped mark and before the agreed end; open after either side's `robot_stopped`; open the millisecond after the agreed end; never open on a `.1` agreement; the site's answer is stored with its statement version; a second site answer → `answered` and the stored one is unchanged; a company answer carrying `successRule` → `invalid`; a wrong `statementVersion` → `statement`; after withdrawal the site → `withdrawn`, the company → ok. Privacy: serialize the company's view and the site's view to JSON at every stage (site answered only; both answered; 14 days later) and assert neither string contains `"again"`; the company's view has no `siteSuccessRule` until revealed, then has it. Emails: a company `robot_stopped` mark queues one review email to the site and a second stopped mark queues none; the sweep at the agreed end queues one to each side that has not answered or been asked; a withdrawn job queues none. Scheduling: `answerFinalTerms` on day 100 after the meeting sets the due field to the agreed end.
+- [ ] **Step 3:** Run; expect failures.
+- [ ] **Step 4:** Implement the lib additions, `deploymentReviews.ts`, the sweep and due-time changes, both routes and the `review` field in both views.
+- [ ] **Step 5:** `npm run check`; `npx vitest run client/tests/deploymentRecord.test.ts client/tests/recordedStatements.guard.test.ts server/tests/deployment-reviews.test.ts server/tests/job-outcomes.test.ts server/tests/final-terms.test.ts`; expect pass.
+- [ ] **Step 6:** Commit: `feat(deployments): ask each side once how it went`.
+
+---
+
+### Task 6: Four more site facts
+
+**Spec section:** "Site facts", and the offer line under "A site's record".
+
+**Files:**
+- Create: `client/src/lib/siteFactsForOffer.ts`, `client/tests/siteFactsForOffer.test.ts`
+- Modify: `client/src/lib/jobFacts.ts`, `client/src/components/site/SiteFacts.tsx`, `server/utils/companyJobPage.ts` (`aboutTheSite`), whatever validates a saved job fact on the server (see `server/tests/job-facts-route.test.ts`)
+- Test: `server/tests/job-facts-route.test.ts`, the existing test file for `jobFacts.ts` if one exists
+
+**Interfaces:**
+- Produces: four keys in `SITE_JOB_FACT_KEYS`, defined the way that list's existing facts are, each with the list's existing "not sure" choice (`{ code: "unsure", label: NOT_SURE_LABEL }`):
+
+| Key | Question | Choices (code: label) |
+|---|---|---|
+| `floorSpace` | How much clear floor is there by the work? | `under_parking_space`: Less than a parking space · `parking_space`: About a parking space · `two_parking_spaces`: About two parking spaces · `more`: More than that |
+| `power` | What power is near the work? | `wall_outlet`: Ordinary wall outlets · `higher_voltage`: Higher-voltage power too (240-volt or three-phase) · `none_near`: None nearby |
+| `network` | Can a robot get on a network there? | `wifi_open`: Wi-Fi a visitor's device can join · `wifi_it`: Wi-Fi, but IT must approve each device · `wired_only`: Wired only · `none`: No network there |
+| `access` | How would a robot get in? | `ground_level`: Ground-level door or dock, no steps · `ramp_or_lift`: A ramp or a freight elevator · `stairs_only`: Stairs only |
+
+  They are site facts only: not in the brief, the fit rule, a model prompt, a public page or anything sent to the Pipeline. They are asked in "About your site" on the site's job page, never during posting, and none is required.
+- Produces, `client/src/lib/siteFactsForOffer.ts`:
+
+```ts
+export type SiteHas = "has" | "has_not" | "not_sure";
+/** For each thing an offer asks the site for that one of the four facts answers, whether the site says it has it. Read-only; never part of the fit rule. */
+export function siteHasForOffer(siteProvides: readonly string[], facts: Record<string, unknown>): { item: string; label: string; has: SiteHas }[];
+```
+
+  Mapping, by the `SITE_PROVIDES` codes in `client/src/lib/pilotOffers.ts` (read them; map the codes that mean floor space, power, Wi-Fi and loading access): floor space → `floorSpace` is `parking_space`, `two_parking_spaces` or `more`; power → `power` is `wall_outlet` or `higher_voltage`; Wi-Fi → `network` is `wifi_open` or `wifi_it`; loading access → `access` is `ground_level` or `ramp_or_lift`. Answered otherwise → `has_not`; unanswered or `unsure` → `not_sure`. An item of `SITE_PROVIDES` with no fact behind it is left out of the result. `label` is the item's existing label.
+- Produces: `aboutTheSite(requestId)` returns the four facts' labels with the site facts it returns today, for an approved company only, as today.
+
+- [ ] **Step 1: Failing tests.** `client/tests/siteFactsForOffer.test.ts`: with every mapped item asked and facts `{ floorSpace: "parking_space", power: "none_near", network: "unsure" }` the result has floor space `has`, power `has_not`, Wi-Fi `not_sure`, loading access `not_sure`; an unmapped item is absent; an empty `siteProvides` gives `[]`. `server/tests/job-facts-route.test.ts`: each new key saves with a listed code and with `unsure`, an unlisted code is refused as the route refuses one today; none of the four keys appears in what the brief, the public job page or the fit rule read (assert against the functions that build each, as the existing site facts are tested).
+- [ ] **Step 2:** Run; expect failures.
+- [ ] **Step 3:** Implement: the four facts in `jobFacts.ts`, their questions in `SiteFacts.tsx` in the order of the table (rendered as the existing site facts are), `siteFactsForOffer.ts`, and the labels in `aboutTheSite`.
+- [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/siteFactsForOffer.test.ts server/tests/job-facts-route.test.ts` plus any existing jobFacts and SiteFacts tests; expect pass.
+- [ ] **Step 5:** Commit: `feat(site-facts): floor space, power, network and access`.
+
+---
+
+### Task 7: A company's standing statements
+
+**Spec sections:** "A company's standing statements", "New wording" (company statements), "Company profile" (settings block and nudge).
+
+**Files:**
+- Create: `client/src/lib/standsBehind.ts`, `client/tests/standsBehind.test.ts`, `server/utils/companyStatements.ts`, `server/tests/company-statements.test.ts`
+- Modify: `server/routes/site-worlds.ts`, `client/src/pages/PilotOfferSettings.tsx`, `client/src/components/workspace/CompanyHome.tsx`, `client/src/components/site/FinalTerms.tsx` (prefill), `client/tests/recordedStatements.guard.test.ts`, the server builders that will carry the statements: `server/utils/companyProfiles.ts` (`publicCompanyProfile`, `listPublicCompanies` cards, `siteOfferProfile`), the applicant card builder in `server/utils/jobCompanies.ts`, and `client/src/lib/companyProfiles.ts` (types and sanitizers)
+
+**Interfaces:**
+- Consumes: `IfItStops`, `sanitizeIfItStops`, `ifItStopsText` (Task 1).
+- Produces, `client/src/lib/standsBehind.ts`:
+
+```ts
+export const COMPANY_STATEMENTS_STATEMENT_VERSION = "company-statements-2026-12-09.1";
+export const COMPANY_STATEMENTS_STATEMENT = "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them.";
+export const COMPANY_STATEMENTS_VERSIONS_IN_FORCE = [COMPANY_STATEMENTS_STATEMENT_VERSION] as const;
+export const RISK_ASSESSMENT = [
+  { code: "own_staff", sentence: "Done before the robot runs, by the company's own staff." },
+  { code: "outside_assessor", sentence: "Done before the robot runs, by an outside assessor the company brings in." },
+  { code: "left_to_site", sentence: "Left to the site." },
+] as const;
+export type RiskAssessment = (typeof RISK_ASSESSMENT)[number]["code"];
+export interface StandsBehind { insurance?: { validTo: string }; riskAssessment?: RiskAssessment; ifItStops?: IfItStops }
+/** Known values only: `validTo` must be `YYYY-MM` with month 01-12. */
+export function sanitizeStandsBehind(value: unknown): StandsBehind;
+/** What may be shown now, from the stored record: `{}` unless its `statementVersion` is in force; an insurance month that has passed is dropped. */
+export function shownStandsBehind(stored: unknown, nowMs: number): StandsBehind;
+export const NOT_STATED = "Not stated";
+export const STANDS_BEHIND_HEADING = "Insurance, safety and repairs";
+export const STANDS_BEHIND_NOTE = "The company's own statements. Blueprint has not checked them.";
+export const STANDS_BEHIND_NUDGE = "Sites see 'Not stated' for insurance, risk assessment and repairs until you fill them in.";
+/** Three rows, always in this order: Insurance, Risk assessment, If a robot stops. */
+export function standsBehindRows(shown: StandsBehind): { label: string; value: string; stated: boolean }[];
+/** One line for a card, e.g. "Insurance: stated to Jun 2027 · If a robot stops: stated · Risk assessment: not stated". */
+export function standsBehindCardLine(shown: StandsBehind): string;
+```
+
+  Insurance row value: `Says it carries general liability insurance, valid to June 2027.` (full month name, year). `validTo` `2027-06` is shown through 2027-06-30 UTC and dropped from `Date.UTC(2027, 6, 1)` on. Risk assessment row value: the sentence. "If a robot stops" row value: `ifItStopsText`. A row with nothing stated has value `NOT_STATED`, `stated: false`. Card line order is exactly as in the example; short month name.
+- Produces, server (`server/utils/companyStatements.ts`), stored as `standsBehind` on the company's record `ROBOT_TEAM_ACCESS_COLLECTION/{companyId}` (the document `finalTermsCompany` in `server/routes/site-worlds.ts` resolves with `accessRecordId`):
+
+```ts
+export function saveCompanyStatements(input: { companyId: string; uid: string; statements: unknown; statementVersion: string }, now?: () => Date): Promise<{ ok: true; standsBehind: StandsBehind } | { ok: false; reason: "statement" | "invalid" }>;
+/** `shownStandsBehind` of a company record's stored field. */
+export function companyStatementsOf(company: Record<string, unknown> | undefined, nowMs: number): StandsBehind;
+```
+
+  Stored shape: the sanitized statements plus `statementVersion`, `savedAtIso`, `savedByUid`. Saving an empty set stores an empty set (a company can take its statements back). It touches no offer document.
+- Routes in `server/routes/site-worlds.ts`, with the actor checks the `pilot-offer` routes use: `GET /api/site-worlds/company-statements` → `{ standsBehind, statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION }`; `PUT /api/site-worlds/company-statements` with strict body `{ statements, statementVersion }` → `{ standsBehind }`; `statement` → 409 with the reload message the offer route uses, `invalid` → 400.
+- Produces, payloads: `CompanyProfileView` and `CompanyCard` (in `client/src/lib/companyProfiles.ts`) gain `standsBehind: StandsBehind` (sanitized; `{}` when nothing may be shown); the site's offer profile and the applicant card payload gain the same field. The company's own final-terms view gains `ifItStopsDefault?: IfItStops` from its stored statements.
+
+- [ ] **Step 1: Failing lib tests** (`client/tests/standsBehind.test.ts`): `sanitizeStandsBehind({ insurance: { validTo: "2027-13" }, riskAssessment: "own_staff", x: 1 })` → `{ riskAssessment: "own_staff" }`; `shownStandsBehind({ insurance: { validTo: "2027-06" }, statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION }, Date.UTC(2027, 5, 30, 23, 59, 59, 999))` keeps insurance, and at `Date.UTC(2027, 6, 1)` drops it; an unknown or missing `statementVersion` → `{}`; `standsBehindRows({})` → three rows, all `NOT_STATED`, `stated: false`; rows for a full set give the three exact sentences; `standsBehindCardLine({ insurance: { validTo: "2027-06" }, ifItStops: { answer: "within_2_hours" } })` → `"Insurance: stated to Jun 2027 · If a robot stops: stated · Risk assessment: not stated"`. Pin the statement text and register its version in `client/tests/recordedStatements.guard.test.ts`.
+- [ ] **Step 2: Failing server tests** (`server/tests/company-statements.test.ts`): a save stores the sanitized set with version, time and uid on the company record and writes nothing to `pilotOffers`; a save under an unknown version → `statement`; a save by a company with no offer works; the public profile and card of a listed company carry `standsBehind`, and `{}` when the stored version is not in force or nothing is stored; the applicant card and the site's offer profile carry it; the company's final-terms view carries `ifItStopsDefault`.
+- [ ] **Step 3:** Run; expect failures.
+- [ ] **Step 4:** Implement the lib, the server util, the routes and the payload fields.
+- [ ] **Step 5:** `PilotOfferSettings.tsx`: one block headed `STANDS_BEHIND_HEADING`, apart from the offers, with: insurance (a checkbox "We carry general liability insurance" and a month input "Valid to"), risk assessment (three radio choices plus "Not stated"), "If a robot stops" (the three optional selects of Task 1), the statement text, and its own Save button. Nothing in it is required. `CompanyHome.tsx`: beside `BOOKING_NUDGE`, show `STANDS_BEHIND_NUDGE` linking to that block while any of the three rows is not stated. `FinalTerms.tsx`: the company's form starts "If it stops" from `ifItStopsDefault` when the form has no saved value of its own; the company can change it.
+- [ ] **Step 6:** `npm run check`; `npx vitest run client/tests/standsBehind.test.ts client/tests/recordedStatements.guard.test.ts server/tests/company-statements.test.ts server/tests/company-profiles.test.ts server/tests/pilot-offers.test.ts`; expect pass.
+- [ ] **Step 7:** Commit: `feat(companies): a company's own statements on insurance, safety and repairs`.
+
+---
+
+### Task 8: Terms and Privacy Policy 2026-12-09.1
+
+**Spec section:** "New wording" (Terms, Privacy), "Which words cover what" (last paragraph).
+
+**Files:**
+- Modify: `client/src/lib/legalAcceptance.ts`, `client/src/pages/Terms.tsx`, `client/src/pages/Privacy.tsx`, `client/src/components/site/LegalVersionNotes.tsx`, the router file that registers the frozen legal pages
+- Create: the frozen page of Terms `2026-12-08.1` and the frozen page of Privacy `2026-12-01.1`, named and built as the existing frozen pages are (`TermsOlder.tsx`, `TermsFormer.tsx`, …)
+- Test: `client/tests/legalPages.pinned.test.ts`, `client/tests/legalAcceptance.terms-current.test.ts`, `client/tests/legalAcceptance.privacy-current.test.ts`, `server/tests/company-terms-gate.test.ts`, `e2e/privacy-pages.spec.ts`, any guard test that fails (`meetWords.guard`, `publicClaims.guard`, `recordedStatements.guard`, `client/tests/money`)
+
+**Interfaces:**
+- Produces: `TERMS_VERSION = "2026-12-09.1"`, `PRIVACY_VERSION = "2026-12-09.1"`, following every step the comment above `TERMS_VERSION` in `legalAcceptance.ts` lists (the version chain, `LEGAL_PAGE_DIGEST_VERSIONS`, `PRIVACY_VERSIONS_CURRENT_WITH_TERMS`, `TERMS_VERSIONS_CURRENT`, the frozen copy of the replaced version byte for byte, the dated note in `LegalVersionNotes.tsx`, the pinned tests, `e2e/privacy-pages.spec.ts`). `LEGAL_VERSIONS_THAT_ASK_AGAIN` stays empty: every acceptance that lets a company see jobs today still does, and the entry for this version in the comment block says why (it changes nothing a company may do with a job; everything new shown about a company rests on a press it makes afterwards).
+- Produces, in `legalAcceptance.ts`:
+
+```ts
+/** The Terms versions whose words say a site's record is shown to a company reading its job. A later version joins the list while it keeps the sentence. */
+export const TERMS_VERSIONS_WITH_SITE_RECORD: readonly string[] = ["2026-12-09.1"];
+export const termsCoverSiteRecord = (version: unknown): boolean => typeof version === "string" && TERMS_VERSIONS_WITH_SITE_RECORD.includes(version);
+```
+
+- Produces, exported from `client/src/pages/Privacy.tsx` beside `OTHER_JOBS_SENTENCE`:
+
+```
+SITE_RECORD_SENTENCE =
+A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address: how many jobs you have posted and the month of the first, how many companies you have agreed to meet, how many site visits and deployments followed and how those deployments went, and, once three companies have answered, how many said they would work with you again. The record counts the jobs you post under these Terms or later ones, and a job you withdraw stays in the counts.
+```
+
+- Exact changes to the live pages (the frozen pages keep the old text):
+
+  **Terms §1**, last content paragraph: its final sentence, `After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.`, becomes:
+
+```
+After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job. When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page, which we send to the other by email, and we ask each of them once how it went, when it stops or its agreed length ends.
+```
+
+  **Terms §3:** a new item `SITE_RECORD_SENTENCE` directly after `OTHER_JOBS_SENTENCE`.
+
+  **Terms §4**, the item on a published offer: the part from `If you publish it under the current offer statement` through `Your terms are shown only to a site whose job fits your offer.` becomes (the sentences before and after it stay):
+
+```
+If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, risk assessment and what you do if a robot stops is shown on your page and to a site with your offer or your application, as your own statement. Your terms are shown only to a site whose job fits your offer.
+```
+
+  **Privacy, "What we collect":** directly after `After a site and a company agree to meet, we ask the site and the deployment company what happened, and keep their answers.` insert:
+
+```
+When they agree a deployment on Blueprint, we keep the terms they agreed, what each of them marks and reports about it, including any problem either reports, and their answers about how it went.
+```
+
+  and directly after `and we fetch the icon from its website and keep a copy.` insert:
+
+```
+A company may also state whether it carries liability insurance, who does the risk assessment and what it does if a robot stops.
+```
+
+  **Privacy, "How we use it":** directly after `and ask both sides afterwards what happened;` insert:
+
+```
+ to show a deployment company looking at a site's job that site's record on Blueprint, without its name, and to show on a company's page its record on Blueprint and what it states about itself;
+```
+
+  **Privacy, "After agreeing to meet":** its first sentence becomes:
+
+```
+We ask the site and the deployment company what happened, up to three times (14, 45 and 90 days after they agreed to meet), and record their answers on the job. If you agree a deployment on Blueprint, each side can mark how it is going and report a problem, which we send to the other side by email, and we ask each side once how it went, when it stops or its agreed length ends. We do not show the other side your answer to whether you would work with them again on its own: their page shows only a count, once three have answered.
+```
+
+  **Privacy, "Deployment companies" role paragraph:** the part `the robots you use and the past work you enter, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed.` becomes:
+
+```
+the robots you use and the past work you enter, with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, risk assessment and what you do if a robot stops is shown on your page and to a site with your offer or your application, as your own statement.
+```
+
+  **Privacy, "Sites" role paragraph:** append a space and `SITE_RECORD_SENTENCE`.
+
+- The Pipeline needs no change for the new Privacy version: a version it does not list keeps a job on the stricter provider rule (`artisan_provider_choice.py`), and its face-blur rule accepts any later version. Say so in the version's comment entry; change nothing in the Pipeline.
+
+- [ ] **Step 1:** Read the comment block above `TERMS_VERSION` and the most recent version bump in `git log -p -S"2026-12-08.1" -- client/src/lib/legalAcceptance.ts` to see every file a bump touches.
+- [ ] **Step 2: Failing tests:** update the pinned and current-version tests to expect `2026-12-09.1`, the new frozen pages' digests equal to the pages they freeze, `termsCoverSiteRecord("2026-12-09.1")` true and `("2026-12-08.1")` false, and (in `server/tests/company-terms-gate.test.ts`) a company whose stored acceptance is Terms `2026-12-08.1` with Privacy `2026-12-01.1` still passing `companyMaySeeJobs`. Run; expect failures.
+- [ ] **Step 3:** Make the changes above.
+- [ ] **Step 4:** `npm run check`; `npx vitest run client/tests server/tests/company-terms-gate.test.ts`; `npx playwright test e2e/privacy-pages.spec.ts --trace off`; expect pass. If Playwright cannot start in this environment, say exactly what failed in the report.
+- [ ] **Step 5:** Commit: `feat(legal): Terms and Privacy Policy 2026-12-09.1`.
+
+---
+
+### Task 9: A company's record (server and types)
+
+**Spec sections:** "A company's record", "Which words cover what".
+
+**Files:**
+- Modify: `client/src/lib/companyProfiles.ts`, `client/src/lib/finalTerms.ts` (`DeploymentHistoryItem`, `sanitizeDeploymentHistory`), `server/utils/companyProfiles.ts`, `server/utils/finalTerms.ts` (`deploymentHistoryOf`, `annotateDeployments`)
+- Create: `client/tests/companyRecord.test.ts`
+- Test: `server/tests/company-profiles.test.ts`, `server/tests/final-terms.test.ts`
+
+**Interfaces:**
+- Consumes: `stoppedReading`, `recordedLine`, `reviewRevealed`, `sanitizeDeploymentReviews`, `MIN_ANSWERS_SHOWN`, `CountOf` (Tasks 2, 5); `finalTermsShowsEnding` (Task 1).
+- Produces, `client/src/lib/companyProfiles.ts`:
+
+```ts
+export type DeploymentStatus = "agreed" | "robots_on_site" | "doing_the_job" | "finished_as_agreed" | "stopped_early" | "stopped";
+export const DEPLOYMENT_STATUS_LABELS: Readonly<Record<DeploymentStatus, string>> = { agreed: "Agreed", robots_on_site: "Robots on site",
+  doing_the_job: "Doing the job", finished_as_agreed: "Finished as agreed", stopped_early: "Stopped early", stopped: "Stopped" };
+export interface CompanyRecord { meetings: number; visits: number; deployments: number; reachedWorking: number; workingPast90: number;
+  finishedAsAgreed: number; stoppedEarly: number; successRuleMet?: CountOf; wouldWorkAgain?: CountOf }
+export function sanitizeCompanyRecord(value: unknown): CompanyRecord;
+export const COMPANY_RECORD_HEADING = "Track record on Blueprint";
+export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides pressed. Blueprint has not checked how any deployment went.";
+// CompanyProfileView gains:  record: CompanyRecord
+```
+
+  `DeploymentHistoryItem` gains `status: DeploymentStatus` and `recorded: string[]` (the `recordedLine` strings, site first; empty unless the agreement passes `finalTermsShowsEnding`). The existing `onBlueprint` and deployment-history fields stay in the payload unchanged.
+- Rules (server, over the company's listable, non-test agreements, as `deploymentHistoryOf` selects them today):
+  - `meetings`, `visits`: `onBlueprintCounts` as today. `deployments`: the count of those agreements.
+  - A deployment's current mark is chosen as today (a later "Doing the job" wins over an earlier "Stopped"). Status: no mark → `agreed`; `robot_on_site` → `robots_on_site`; `robot_working` → `doing_the_job`; `robot_stopped` → `stoppedReading` of each side's latest stopped record when the agreement passes `finalTermsShowsEnding`, else `stopped`.
+  - `reachedWorking`: agreements with any `robot_working` mark by either side. `workingPast90`: current mark `robot_working` and the first `robot_working` mark at least 90 × 86 400 000 ms before now.
+  - `finishedAsAgreed`, `stoppedEarly`: agreements whose status is that.
+  - `successRuleMet`: over agreements passing `finalTermsShowsEnding` whose reviews are `reviewRevealed` and hold a site answer: `{ n: answers that are "yes", m: answers }`; present only when `m >= 3`. `wouldWorkAgain`: the same over the site's `again`; present only when `m >= 3`.
+
+- [ ] **Step 1: Failing tests.** `client/tests/companyRecord.test.ts`: `sanitizeCompanyRecord` of garbage gives zeros and no counts; a `successRuleMet` with `m: 2` is dropped; non-integers are dropped. `server/tests/company-profiles.test.ts`, with seeded agreements: a company with no agreements has all zeros and no counts, and its profile payload still carries today's fields unchanged; statuses for each of the six cases; a `.1` agreement that stopped has status `stopped` and `recorded: []` even when its outcome record carries an ending; `workingPast90` false at 90 days − 1 ms and true at 90 days; a later `robot_working` after a stop gives `doing_the_job`; two revealed site answers give no counts, three give `{ n, m: 3 }`; an unrevealed third answer is not counted; a test agreement changes nothing; the JSON of the public profile never contains `"again"`.
+- [ ] **Step 2:** Run; expect failures.
+- [ ] **Step 3:** Implement the types and sanitizers, the status and count computation in the server, and the two new fields on the history items.
+- [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/companyRecord.test.ts server/tests/company-profiles.test.ts server/tests/final-terms.test.ts`; expect pass.
+- [ ] **Step 5:** Commit: `feat(profiles): a company's record from what both sides pressed`.
+
+---
+
+### Task 10: A site's record (server and types)
+
+**Spec sections:** "A site's record, for a company reading its job", "Which words cover what".
+
+**Files:**
+- Create: `client/src/lib/siteRecord.ts`, `client/tests/siteRecord.test.ts`, `server/utils/siteRecord.ts`, `server/tests/site-record.test.ts`
+- Modify: `server/utils/sitePoster.ts` (only to export what the new file needs), `server/utils/companyJobPage.ts` and the company job route that returns the page payload, the client type of that payload
+
+**Interfaces:**
+- Consumes: `termsCoverSiteRecord` (Task 8); `finalTermsSiteShowsRecord`, `finalTermsShowsEnding` (Task 1); `stoppedReading`, `reviewRevealed`, `MIN_ANSWERS_SHOWN`, `CountOf` (Tasks 2, 5); `siteHasForOffer` (Task 6); `provenPosterKeys`, `POSTER_EMAIL_KEY_FIELD` (`server/utils/sitePoster.ts`); `siteAgreedCount` (`server/utils/finalTerms.ts`).
+- Produces, `client/src/lib/siteRecord.ts`:
+
+```ts
+export interface SiteRecord { jobsPosted: number; sinceIso?: string; companiesMet: number; visits: number; deployments: number;
+  doingTheJobNow: number; finishedAsAgreed: number; wouldWorkAgain?: CountOf }
+export function sanitizeSiteRecord(value: unknown): SiteRecord | null;
+export const SITE_RECORD_HEADING = "This site on Blueprint";
+export const SITE_RECORD_NOTE = "Blueprint's record of what this site and the companies it met pressed. Blueprint has not checked how any deployment went.";
+export const SITE_IDENTITY_NOTE = "Name, street address and contact details are shared only when you both agree to meet.";
+```
+
+- Produces, `server/utils/siteRecord.ts`:
+
+```ts
+/** The record of the site that posted this job, for an approved company reading it; null when the job's own Terms do not cover it. */
+export function siteRecordFor(requestId: string, now?: () => Date): Promise<SiteRecord | null>;
+```
+
+  Rules:
+  - The job being read must have `terms_acceptance.terms_version` passing `termsCoverSiteRecord`, else null. An internal test job → null.
+  - Counted jobs: the jobs of the same proven poster (the same key rule `loadListedSiteGroup` uses, but listed, withdrawn and closed alike), each itself passing `termsCoverSiteRecord`, test jobs out, at most 60, the job being read included.
+  - `jobsPosted`: counted jobs. `sinceIso`: the earliest creation time among them, present only when every job of that poster the query found is counted.
+  - `companiesMet`: distinct companies with an introduction that stands (not cancelled) on a counted job. `visits`: those introductions the site marked as a site visit (`progress.visitAtIso`).
+  - `deployments`: `siteAgreedCount` exactly as the company's job page shows it today.
+  - `doingTheJobNow`, `finishedAsAgreed`: over agreements on counted jobs whose site statement passes `finalTermsSiteShowsRecord`: current mark `robot_working`; and current mark `robot_stopped` with `stoppedReading` `finished_as_agreed` on an agreement passing `finalTermsShowsEnding`.
+  - `wouldWorkAgain`: over agreements on counted jobs passing `finalTermsShowsEnding` whose reviews are `reviewRevealed` and hold a company answer: `{ n: "yes" answers, m: answers }`, present only when `m >= 3`.
+  - The result holds numbers and one month only: no name, address, email, job id or company id.
+- Produces: the company's job page payload gains `siteRecord: SiteRecord | null`, and, for the reading company's own published offer that fits this job (when it has one), `siteHas: { item, label, has }[]` from `siteHasForOffer`; both only for an approved company that may open the job, as the page is guarded today.
+
+- [ ] **Step 1: Failing tests.** `client/tests/siteRecord.test.ts`: `sanitizeSiteRecord(null)` → null; a `wouldWorkAgain` with `m: 2` is dropped; a malformed `sinceIso` is dropped. `server/tests/site-record.test.ts`: a job under Terms `2026-12-08.1` → null; a covered job whose poster also has an older job counts 1 job and has no `sinceIso`; two covered jobs, one withdrawn, count 2 and have the earlier month as `sinceIso`; a cancelled introduction is not a company met; the same company met on two jobs counts once; a `.1` site agreement with a `robot_working` mark counts in `deployments` and not in `doingTheJobNow`; a `.2` one counts in both; two revealed company answers give no count, three give one, an unrevealed one is left out; a test job is never counted; `JSON.stringify` of the result contains none of the seeded site name, street address, email, job ids or company ids, and never `"again"`.
+- [ ] **Step 2:** Run; expect failures.
+- [ ] **Step 3:** Implement the lib, `siteRecord.ts` and the two payload fields.
+- [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/siteRecord.test.ts server/tests/site-record.test.ts` and the existing tests of `sitePoster.ts` and `companyJobPage.ts`; expect pass.
+- [ ] **Step 5:** Commit: `feat(profiles): a site's record for a company reading its job`.
+
+---
+
+### Task 11: The six block types, and the company profile
+
+**Spec sections:** "Pages" (the six block types), "Company profile". **Visual reference:** `docs/superpowers/specs/2026-12-09-profiles-mock-v2.html`, first screen. Keep every data point the page shows today; the change is that different kinds of content look different.
+
+**Files:**
+- Create: `client/src/components/site/RecordBlocks.tsx`, `client/src/components/site/record-blocks.css`, `client/tests/RecordBlocks.test.tsx`, `client/tests/CompanyProfileRecord.test.tsx`
+- Modify: `client/src/components/site/CompanyProfile.tsx`, `client/src/pages/CompanyPublicPage.tsx`, `client/src/components/site/company-profiles.css`, the site's offer card and applicant card components (find them from where `siteOfferProfile` and the applicant card payload are rendered, in or beside `client/src/components/site/SiteAnswer.tsx`)
+
+**Interfaces:**
+- Consumes: `CompanyRecord`, `DeploymentStatus`, `DEPLOYMENT_STATUS_LABELS`, `COMPANY_RECORD_HEADING`, `COMPANY_RECORD_NOTE` (Task 9); `standsBehindRows`, `standsBehindCardLine`, `STANDS_BEHIND_HEADING`, `STANDS_BEHIND_NOTE` (Task 7); `MIN_ANSWERS_SHOWN`.
+- Produces, `RecordBlocks.tsx` (plain presentational components; class names prefixed `rb-`; colours, spacing and type taken from the mock's CSS and the product's existing variables):
+
+```tsx
+export function IdentityBand(props: { title: string; lines?: React.ReactNode; badges?: string[]; children?: React.ReactNode }): JSX.Element;      // dark green band, white type
+export function HowToRead(): JSX.Element;                                  // the legend: what each of the block types means, one line each
+export function SectionHeading(props: { title: string; subtitle: string }): JSX.Element;
+export function RecordPanel(props: { children: React.ReactNode; note?: string }): JSX.Element;   // sage panel with the seal "Recorded on Blueprint"
+export function RecordNumber(props: { value: string; label: string; size?: "headline" | "small" }): JSX.Element;
+export function StatusChip(props: { status: DeploymentStatus }): JSX.Element;                    // a different colour per status, never colour alone: the label is always shown
+export function OwnStatementCard(props: { children: React.ReactNode; note?: string }): JSX.Element; // dashed outline, tag "Their own statement"
+export function TermsSheet(props: { title?: string; children: React.ReactNode }): JSX.Element;      // white sheet, double rule on top, green margin line
+export function ActionCard(props: { children: React.ReactNode }): JSX.Element;                     // bordered card for the one primary button
+export function AlertPanel(props: { children: React.ReactNode }): JSX.Element;                     // clay-tinted panel
+/** "4 of 5", or null when the count is absent. */
+export function countText(count: CountOf | undefined): string | null;
+```
+
+- Company profile, top to bottom: `IdentityBand` (name, website, the lines "Approved by Blueprint" and the domain line as today, jobs taken, states) · `HowToRead` · `SectionHeading` `COMPANY_RECORD_HEADING` with subtitle "What Blueprint recorded from what this company and sites pressed." then a `RecordPanel` with headline numbers Meetings agreed, Site visits, Deployments agreed, small numbers Reached "Doing the job", Working past 90 days, Finished as agreed, Stopped early, then "Success rule met" and "Sites would work with them again" as "n of m" when present, else the line "Shown once 3 sites have answered." under each, then the deployments list (today's line for each, with its `StatusChip` and its `recorded` lines), with `COMPANY_RECORD_NOTE` · `SectionHeading` `STANDS_BEHIND_HEADING` with subtitle "What this company says about itself." then an `OwnStatementCard` with the three rows and `STANDS_BEHIND_NOTE` · Robots (as today) · Past work in an `OwnStatementCard` with its existing own-claim note · the deployment offer in a `TermsSheet` (site view only, as today). This one block replaces today's "On Blueprint" and "Deployments agreed on Blueprint" blocks; every number those showed is still shown except the second "deployments" count (see the spec).
+- The site's offer card and applicant card each gain one line: `standsBehindCardLine(...)`.
+
+- [ ] **Step 1: Failing component tests.** `RecordBlocks.test.tsx`: each block renders its tag text ("Recorded on Blueprint", "Their own statement"), `StatusChip` shows the label for each of the six statuses, `countText({ n: 4, m: 5 })` is `"4 of 5"` and `countText(undefined)` is null. `CompanyProfileRecord.test.tsx`: a profile with a full record shows all nine numbers with their labels; a profile with no record fields at all (today's payload) renders without error, shows zeros and "Shown once 3 sites have answered." twice; a stopped-early deployment shows its chip and both recorded lines; an empty `standsBehind` shows "Not stated" three times; the page text never contains "pilot" or a "$".
+- [ ] **Step 2:** Run; expect failures.
+- [ ] **Step 3:** Build `RecordBlocks.tsx` and its CSS from the mock, then rebuild the company profile from the blocks, then add the card line.
+- [ ] **Step 4:** Look at it: start the app the way `e2e/job-companies.spec.ts` or the public company page's existing spec does (mocked API), open the company page at 1280 px and 390 px wide, save screenshots to `/tmp/claude-0/s/623084209874/scratchpad/built/company-profile-1280.png` and `…-390.png`, and compare them with the mock's first screen; fix what differs in hierarchy or overflows at 390 px.
+- [ ] **Step 5:** `npm run check`; `npx vitest run client/tests`; expect pass.
+- [ ] **Step 6:** Commit: `feat(profiles): six block types and the company profile`.
+
+---
+
+### Task 12: The site profile on the company's job page
+
+**Spec section:** "Site profile". **Visual reference:** the mock's second screen.
+
+**Files:**
+- Create: `client/src/components/site/SiteProfile.tsx`, `client/tests/SiteProfile.test.tsx`
+- Modify: `client/src/pages/CompanyJob.tsx`, its CSS
+
+**Interfaces:**
+- Consumes: the blocks of Task 11; `SiteRecord`, `SITE_RECORD_HEADING`, `SITE_RECORD_NOTE`, `SITE_IDENTITY_NOTE`, the payload fields `siteRecord` and `siteHas` (Task 10); the site facts labels from `aboutTheSite` (Task 6); `siteAgreedCount` line as today.
+- Produces: `SiteProfile` at the top of the site block of `CompanyJob.tsx`:
+  - `IdentityBand`: the title the page already uses for the site without its name (kind of place, city, state, as the page derives them today), the badge the page shows today for a poster whose email is proven, "On Blueprint since {Month YYYY}" when `sinceIso` is present, and `SITE_IDENTITY_NOTE`.
+  - `SectionHeading` `SITE_RECORD_HEADING`, subtitle "What Blueprint recorded from what this site and companies pressed." then a `RecordPanel`: headline numbers Jobs posted, Companies met, Deployments agreed; small numbers Site visits, Doing the job now, Finished as agreed; "Companies would work with them again" as "n of m" or "Shown once 3 companies have answered."; `SITE_RECORD_NOTE`. When `siteRecord` is null, the panel is not rendered and today's line about deployments agreed stays where it is.
+  - `SectionHeading` "The site", subtitle "The site's own answers." then an `OwnStatementCard`: the four new facts with the site facts shown today (people nearby, hours, may record, kind of place), "Not answered" where empty; then, when `siteHas` is not empty, the line "For your offer:" with each item as "{label}: has it", "{label}: does not have it" or "{label}: not sure".
+  - "How a decision gets made here" and "This site's other jobs" stay as they are, below, each under a `SectionHeading`.
+
+- [ ] **Step 1: Failing component tests** (`SiteProfile.test.tsx`): with a full record every number and label is shown and "On Blueprint since December 2026" appears; with `siteRecord: null` no record panel is rendered and the rest renders; with `wouldWorkAgain` absent the "Shown once 3 companies have answered." line appears; unanswered facts read "Not answered"; `siteHas` lines read as specified; the rendered text contains no "pilot".
+- [ ] **Step 2:** Run; expect failure.
+- [ ] **Step 3:** Build `SiteProfile.tsx` and place it in `CompanyJob.tsx`; nothing the page shows today is removed.
+- [ ] **Step 4:** Look at it at 1280 px and 390 px (as in Task 11, Step 4); save `site-profile-1280.png` and `site-profile-390.png` in the same folder; compare with the mock's second screen.
+- [ ] **Step 5:** `npm run check`; `npx vitest run client/tests`; expect pass.
+- [ ] **Step 6:** Commit: `feat(profiles): the site profile on the company's job page`.
+
+---
+
+### Task 13: The deployment record on both job pages
+
+**Spec section:** "The deployment record". **Visual reference:** the mock's third screen (where the mock's "How did it go?" card or risk-assessment sentence differs from the spec, the spec wins).
+
+**Files:**
+- Create: `client/src/components/site/DeploymentRecord.tsx`, `client/tests/DeploymentRecord.test.tsx`
+- Modify: `client/src/components/site/SiteAnswer.tsx` (the company's entry on the site's job page), `client/src/pages/CompanyJob.tsx`, `client/src/components/site/FinalTerms.tsx` (reuse `FinalTermsFacts` and the marks; do not duplicate them), `client/src/components/site/PilotSheet.tsx` or its caller, the client API helpers for the two pages
+
+**Interfaces:**
+- Consumes: both sides' final-terms views with `marks` (with `ending`, `stoppedReason`, `showsEnding`), `problems`, `review` (Tasks 2, 3, 5); routes `/final-terms/problem`, `/deployment-problem`, `/final-terms/review`, `/deployment-review` and the mark routes; `PROBLEM_KINDS`, `PROBLEM_NOTE_MAX`, `PROBLEM_REPORT_NOTE`, `SUCCESS_RULE_ANSWERS`, `reviewSiteStatement`, `REVIEW_COMPANY_STATEMENT` and their versions, `stoppedReading`, `recordedLine`; the blocks of Task 11.
+- Produces: `DeploymentRecord` (props: `reader: "site" | "company"`, the other side's display name as that reader already sees it, the view, and callbacks for mark, problem and review presses), rendered once terms are agreed, leading the company's entry on the site's page and the job on the company's page:
+  - **Where it stands** (`RecordPanel`): four steps, Terms agreed · Robots on site · Doing the job · Stopped, each with its date and who pressed it ("the site" / "the company"; "you" for the reader's own), the current one marked; a stopped deployment shows its reading ("Finished as agreed", "Stopped early" or "Stopped") as a `StatusChip` with the `recordedLine`s.
+  - **What has happened** (`RecordPanel`): marks and problems in date order. A problem line: who reported, the kind's label, the note; then "said it is on it, {time after the report}" and "marked fixed, {time after the report}" when set (for example "2 hours later").
+  - **Open problems** (`AlertPanel`, one per problem not fixed): the kind, the note, and the buttons the reader may press: "We're on it" (only on the other side's report, only once) and "Mark as fixed".
+  - **Action** (`ActionCard`): the next mark as today (with the ending choice of Task 2), and "Report a problem", which opens: "What happened? Press one." · the six kinds · "A note" (optional, counter to 300) · "Send to {other side}" · `PROBLEM_REPORT_NOTE`.
+  - **What you agreed** (`TermsSheet`): `FinalTermsFacts`, which now includes "If it stops".
+  - **How did it go?** (`ActionCard`, when `review.open` and not `review.answered`): for the site, "Was the success rule met?" Yes · Partly · No and "Would you work with {company} again?" Yes · No, then `reviewSiteStatement(company)` and one "Send" button; for the company, "Would you work with this site again?" Yes · No, then `REVIEW_COMPANY_STATEMENT` and "Send". After answering: "You answered on {date}." For the company, once `review.siteSuccessRule` is present: "The site said the success rule was met: {Yes / Partly / No}."
+  - `PilotSheet`: once terms are agreed, do not show it if every fact on it is shown by "What you agreed"; if it holds something the record does not, leave it and say what in the report.
+- A deployment with none of the new fields (terms under `.1`, no problems, no review) renders the steps, the marks, the action and the terms, and nothing else.
+
+- [ ] **Step 1: Failing component tests** (`DeploymentRecord.test.tsx`): a `.1` deployment with two marks shows the four steps, no "How did it end?" and no "How did it go?"; pressing "Report a problem", a kind and "Send to …" calls the problem callback with `{ action: "report", kind, note }`, and a 301-character note cannot be sent; the reporter sees no "We're on it" on its own report and the other side does; a fixed problem leaves the alert panels and stays in "What has happened" with "marked fixed"; an open review for the site sends `{ successRule, again, statementVersion: REVIEW_SITE_STATEMENT_VERSION }` and shows the exact site words; an answered review shows "You answered on" and no buttons; the company sees the site's success-rule line only when the view carries `siteSuccessRule`; a stopped-early deployment shows its chip and recorded lines; rendered text has no "pilot" and no "$".
+- [ ] **Step 2:** Run; expect failure.
+- [ ] **Step 3:** Build `DeploymentRecord.tsx`; wire it into both pages with their API helpers; handle each refusal code with the message the mark presses use today.
+- [ ] **Step 4:** Look at it at 1280 px and 390 px on both pages with a deployment that has marks, one open problem, one fixed problem and an open review; save `deployment-site-1280.png`, `deployment-site-390.png`, `deployment-company-1280.png`, `deployment-company-390.png` in `/tmp/claude-0/s/623084209874/scratchpad/built/`; compare with the mock's third screen.
+- [ ] **Step 5:** `npm run check`; `npx vitest run client/tests`; expect pass.
+- [ ] **Step 6:** Commit: `feat(deployments): the deployment record on both job pages`.
+
+---
+
+### Task 14: The decisions log, the guides, and every check
+
+**Spec sections:** "Checks", "After the build".
+
+**Files:**
+- Modify: `docs/decisions/owner-decisions.md`, `AGENTS.md` (root; and `client/AGENTS.md` / `server/AGENTS.md` only where a sentence there is now wrong), the e2e specs whose pages changed (`e2e/job-outcomes.spec.ts`, `e2e/site-answer.spec.ts`, `e2e/job-companies.spec.ts`, `e2e/privacy-pages.spec.ts` and any other that fails)
+
+**Interfaces:**
+- Consumes: everything above.
+
+- [ ] **Step 1:** Add, at the top of `docs/decisions/owner-decisions.md`, an entry `## 2026-12-09: the deployment record and a profile for each side (owner)` in the file's form: the owner's two quotes from the top of the spec; bullets for what was built; a bullet that every new sentence of wording is the agent's draft, reported to the owner, and not live until the owner accepts it; a bullet listing the calls under "After the builder check" in the spec as the agent's, not the owner's; a "Code:" line naming the new files.
+- [ ] **Step 2:** In the root `AGENTS.md`, correct only sentences this build made wrong (for example what a company's page shows, the outcome questions, the statement versions), each in one plain sentence dated `(owner, 2026-12-09)`. Do not add a rule, a gate or a checklist. Do not edit inside a shared block of `PLATFORM_CONTEXT.md`.
+- [ ] **Step 3:** Run `npm run check`, `npx vitest run` (the whole suite) and `npm run build`. Fix what this branch broke; report anything that already failed on commit `68f4738` as such, with the command that shows it.
+- [ ] **Step 4:** Run `npx playwright test e2e/job-outcomes.spec.ts e2e/site-answer.spec.ts e2e/job-companies.spec.ts e2e/privacy-pages.spec.ts --trace off`; update a spec only where the page it reads changed as the spec says, never to hide a failure. Run any other spec whose page changed.
+- [ ] **Step 5:** `grep -rniE "\bpilot\b" ` over the client files this branch added or changed and confirm no new page text says "pilot" (identifiers and existing code names such as `PilotSheet` are not page text).
+- [ ] **Step 6:** Commit: `docs: log the deployment record and profiles; update specs`.

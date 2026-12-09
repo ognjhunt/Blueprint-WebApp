@@ -1,0 +1,632 @@
+# The deployment record and a profile for each side: design
+
+Date: 2026-12-09. Owner's word: "lets do B recorded facts - go ahead and
+implement it in FULL from first principles/questioning everything and new
+wording", then: "keep all info/datapoints that will be necessary but i think
+everything just looks too similar/blends together with teh ui elements".
+
+## Why
+
+Blueprint covers a deployment up to the agreement: post, decide, meet, visit,
+agree terms. After the agreement it holds three marks ("Robots on site",
+"Doing the job", "Stopped") and three emailed questions. The owner's goal is
+one place where a deployment runs start to finish. For now that means: every
+step is either done on Blueprint or recorded there. This build is the back
+half as a record, and a profile for each side made from that record.
+
+Three faults in what exists today drive the details:
+
+- "Stopped" has no reason. A deployment that ran its agreed eight weeks reads
+  the same as one pulled in week one.
+- The 14, 45 and 90-day emails go on a calendar, and keep going to a side that
+  has already pressed a mark. Marketplaces that were checked ask at an event
+  (contract end, clock-out) and hide each side's answer until both replied.
+- Nothing records a breakdown, who stands behind the work, or whether the
+  success rule was met.
+
+## Goals
+
+1. One deployment record per agreed deployment, on both sides' job pages:
+   the agreed terms, who pressed which mark and when, problems reported and
+   fixed, and how it ended.
+2. "If it stops" as a term in final terms, and "Report a problem".
+3. What a company states about insurance, risk assessment and what it does if
+   a robot stops, shown as its own statements. A company that states nothing
+   can still apply; its page and card say "Not stated".
+4. Four more site facts: floor space, power, network, how a robot gets in.
+   (People nearby and running hours already exist.)
+5. A company profile and a site profile that read like a professional
+   marketplace profile, made of recorded facts and counts. No star ratings.
+6. Fewer emails, not more: ask at the event; skip a calendar question a side
+   has in effect answered.
+7. New wording for everything a side agrees to that this changes, drafted
+   here for the owner to read before it goes live.
+
+## Not in this build
+
+- Star ratings, written reviews, any free text one side publishes about the
+  other.
+- Payments, technician dispatch, logistics, fleet software. Money still goes
+  directly between the two sides and no price is stated anywhere.
+- A new page or route for a deployment. The record is a section of the job
+  page each side already has (`/capture-upload/:token`, `/jobs/:jobId`), so
+  no new link, token or access rule exists.
+- Any change to the posting statement, the fit rule, the job brief, the first
+  look, the public job pages or the Pipeline. New site facts are never public.
+- Uploading or checking an insurance certificate. A company states it; the
+  label says Blueprint has not checked it.
+- New outcome states. Reasons and answers attach to the existing marks.
+
+## Must not happen
+
+- A gate. Nothing here stops a company applying, a site asking to meet, or
+  terms being sent.
+- A label that vouches for more than was checked.
+- A site's name, place or contact details anywhere new. A site profile is
+  shown only to approved companies and never names the site.
+- One side being shown the other's answer to "Would you work with them
+  again?" on its own. Only a count is ever shown, and only once three have
+  answered. Known limit, stated to the owner: a count where every answer is
+  the same (3 of 3, 0 of 3) tells the counted side what each one said.
+- A price or amount in any new page, label or email.
+- A new email that the Terms do not describe.
+
+## Approaches considered
+
+- **A. Stars.** Each side rates the other 1 to 5; the average shows on the
+  profile. Familiar, but blank until several deployments finish (Airbnb shows
+  nothing until three reviews) and research finds nearly everyone ends near 5.
+- **B. Recorded facts (the owner's pick).** One record per deployment;
+  profile numbers computed from what both sides pressed; one private question
+  at the end shown as "4 of 5" once three have answered.
+- **C. Fix only today's faults** and wait for a first real deployment.
+  Least to build, but a profile is what a company or site reads before it
+  joins.
+
+B was picked on 2026-12-09. It includes C's fixes.
+
+## Constraints from the repo
+
+- Only the owner changes the wording of what a site or company agrees to.
+  The owner gave the go-ahead for new wording on 2026-12-09. Every sentence
+  is in "New wording" below and is reported to the owner before any merge.
+- Each press records the version of the words shown. New words mean a new
+  version, an entry in the in-force list and a pinned test. A new Terms or
+  Privacy version needs a frozen page of the one it replaces
+  (`client/src/lib/legalAcceptance.ts`, the comment above `TERMS_VERSION`).
+- Consent follows the record: a thing is shown or counted only where the
+  press it rests on was made under words that say so (rules under "Which
+  words cover what").
+- Server contracts and Firestore field names stay as they are; new fields are
+  added beside them. No new collection.
+- Words: "deployment company", "job", "deployment", "meet". Never "pilot",
+  "vendor", "integrator", "OEM" on a page.
+
+## Data
+
+All new fields are optional and sit on documents that exist today.
+
+### Shared lists (new client lib files, read by client and server)
+
+`client/src/lib/ifItStops.ts`
+
+```ts
+type IfItStops = {
+  answer: "within_2_hours" | "same_working_day" | "next_working_day";
+  onSite: "same_working_day" | "next_working_day" | "within_3_working_days" | "remote_only";
+  pay: "not_for_stopped_days" | "unchanged";
+};
+```
+
+Sentences, joined in this order:
+
+| Field | Code | Sentence |
+|---|---|---|
+| answer | within_2_hours | A person answers within 2 hours on working days. |
+| | same_working_day | A person answers the same working day. |
+| | next_working_day | A person answers by the next working day. |
+| onSite | same_working_day | On site the same working day. |
+| | next_working_day | On site by the next working day. |
+| | within_3_working_days | On site within 3 working days. |
+| | remote_only | Fixed remotely; no visit is promised. |
+| pay | not_for_stopped_days | The site does not pay for days the robot is stopped. |
+| | unchanged | What the site pays does not change while the robot is stopped. |
+
+Any of the three may be left out; a part left out has no sentence, and an
+object with none is dropped. (No form error for a part left empty.)
+
+`client/src/lib/deploymentRecord.ts`
+
+- `STOPPED_ENDINGS`: `agreed_length` "It ran its agreed length";
+  `early` "It stopped early".
+- `STOPPED_EARLY_REASONS` (one list for both sides): `not_good_enough` "The
+  robot could not do the job well enough"; `broke_down` "It broke down too
+  often"; `site_conditions` "The site could not give the robot what it
+  needed"; `needs_changed` "The job or the site's needs changed"; `cost`
+  "Cost"; `safety` "A safety concern"; `other` "Something else". "Rather not
+  say" records no reason (the existing `RATHER_NOT_SAY_LABEL`).
+- `PROBLEM_KINDS`: `stopped` "The robot stopped"; `not_meeting_rule` "It is
+  not meeting the success rule"; `damage` "It damaged something"; `safety` "A
+  safety concern"; `site_conditions` "It is not getting what it needs here
+  (space, power, network, access)"; `other` "Something else".
+- `RISK_ASSESSMENT`: `own_staff` "Done before the robot runs, by the
+  company's own staff."; `outside_assessor` "Done before the robot runs, by
+  an outside assessor the company brings in."; `left_to_site` "Left to the
+  site."
+- `SUCCESS_RULE_ANSWERS`: `yes` "Yes"; `partly` "Partly"; `no` "No".
+- `MIN_ANSWERS_SHOWN = 3`, `REVIEW_REVEAL_DAYS = 14`.
+
+### Final terms
+
+`FinalTerms.ifItStops?: IfItStops` (`client/src/lib/finalTerms.ts`, and the
+allow-list in `sanitizeFinalTerms`; server validation in
+`server/utils/finalTerms.ts`). The company's form prefills it from its
+standing statement (below) and can change it per deployment. Shown as a row
+"If it stops" in `FinalTermsFacts`.
+
+### A company's standing statements
+
+`standsBehind?: { insurance?: { validTo: "YYYY-MM" }, riskAssessment?:
+RiskAssessment, ifItStops?: IfItStops, statementVersion, savedAtIso,
+savedByUid }` on the company's own record
+(`ROBOT_TEAM_ACCESS_COLLECTION/{companyId}`, the document approval and
+`companyMayOffer` read), so a company with no offer can state them and an
+applicant's card can show them.
+
+- Saved with its own press, `PUT /api/site-worlds/company-statements`, under
+  its own short statement (`company-statements-2026-12-09.1`, below). It is
+  not part of any offer: saving it re-sends no offer, changes no
+  `pilotOfferRevision`, no pending request and no "agree to meet as soon as
+  a site asks" setting. The offer statement stays at `.4`.
+- Shown only when `statementVersion` is one in force.
+- Insurance sentence: "Says it carries general liability insurance, valid to
+  June 2027." A `validTo` month that has passed reads as "Not stated".
+
+### Marks
+
+`markDeployment` (`server/utils/finalTerms.ts`) takes, with `robot_stopped`,
+an optional `ending` and, with `early`, an optional `stoppedReason`. Both
+are kept on the outcome record the mark writes, as two new fields
+(`OutcomeRecord.ending?`, `OutcomeRecord.stoppedReason?`); the existing
+`reason` keeps its type (`NotGoingAheadReason`) and its readers. `outcomesOf`
+keeps the two only on a `robot_stopped` record.
+
+The ending is asked only where both sides agreed the terms under the `.2`
+statements. There, pressing "Stopped" on the page offers the two endings and
+the press of an ending is the mark, so a page mark always has one; the
+emailed "Robot stopped" answer asks the same on its confirm page, as "Not
+going ahead" asks its reason today, and can be recorded without. Under `.1`
+terms, or with no agreed terms, "Stopped" is recorded exactly as today.
+
+How a stopped deployment reads, from each side's latest stopped mark:
+
+| What was recorded | Reads as |
+|---|---|
+| Every recorded ending is `agreed_length` | Finished as agreed |
+| Every recorded ending is `early` | Stopped early, then "The site recorded: …" and "The company recorded: …" for each side that gave a reason |
+| The two sides disagree, or no ending recorded | Stopped, then what each side recorded |
+
+A later "Doing the job" mark still wins, as today: a robot that stopped may
+start again.
+
+### Problems
+
+`problems?: Problem[]` on the introduction document
+(`inboundRequests/{jobId}/introductions/{companyId}`).
+
+```ts
+type Problem = { id: string; by: "site" | "company"; kind: ProblemKind; note?: string; // at most 300 characters
+  atIso: string; seenAtIso?: string; fixedAtIso?: string; fixedBy?: "site" | "company" };
+```
+
+- Either side can report once terms are agreed. At most 30 per deployment.
+- The other side can press "We're on it" (sets `seenAtIso`, once).
+- Either side can press "Mark as fixed" (once).
+- A report emails the other side once: what kind, the note, a link to the
+  job page. The two sides already hold each other's contact details, so the
+  note is not screened. "We're on it" and "fixed" send no email.
+- Problems are seen only by the two sides. No count of them is shown to
+  anyone else.
+
+### How it went (the end questions)
+
+`deploymentReviews?: { site?: { successRule: "yes" | "partly" | "no"; again:
+"yes" | "no"; atIso }, company?: { again: "yes" | "no"; atIso } }` and
+`reviewAskedAtIso?: { site?: string; company?: string }` on the introduction
+document.
+
+- Open to a side once terms are agreed and either side's latest mark is
+  `robot_stopped`, or the agreed end date has passed (`endDate`, else
+  `startDate` plus `weeks`).
+- Only where both sides agreed the terms under the `.2` statements.
+- One answer per side per deployment, not editable. Each answer records the
+  version of the words under the question (`statementVersion`).
+- `again` never leaves the server except inside a count.
+- One reveal rule for every answer: it is revealed once both sides have
+  answered, or 14 days after the first answer. Until then the company does
+  not see the site's `successRule` answer and no count takes either side's
+  answer in (a count that moved the moment one side answered would tell the
+  other side what was said).
+- One email per side per deployment, when the questions open and that side
+  has not answered: to the other side at once when a side marks "Stopped";
+  to both from the existing 15-minute sweep when the agreed end date passes.
+  Agreeing terms writes the job's due time (`OUTCOME_QUESTIONS_DUE_FIELD`)
+  for the agreed end, also when the 90-day question is already past, so the
+  sweep reads the job again then.
+- After a site withdraws its job nothing new is queued, as today (owner's
+  G-11): no email goes to either side, the site's presses are refused as its
+  marks are, and the questions still open on the company's page.
+
+### Site facts
+
+Four keys in `SITE_JOB_FACT_KEYS` (`client/src/lib/jobFacts.ts`), so they are
+never in the brief, the fit rule, the Pipeline or a public page, and cost no
+model call. Each also offers the list's existing "not sure" answer.
+
+| Key | Question | Choices |
+|---|---|---|
+| `floorSpace` | How much clear floor is there by the work? | `under_parking_space` Less than a parking space; `parking_space` About a parking space; `two_parking_spaces` About two parking spaces; `more` More than that |
+| `power` | What power is near the work? | `wall_outlet` Ordinary wall outlets; `higher_voltage` Higher-voltage power too (240-volt or three-phase); `none_near` None nearby |
+| `network` | Can a robot get on a network there? | `wifi_open` Wi-Fi a visitor's device can join; `wifi_it` Wi-Fi, but IT must approve each device; `wired_only` Wired only; `none` No network there |
+| `access` | How would a robot get in? | `ground_level` Ground-level door or dock, no steps; `ramp_or_lift` A ramp or a freight elevator; `stairs_only` Stairs only |
+
+Asked in "About your site" on the site's job page (`SiteFacts.tsx`), not
+during posting. Read by companies in the site block of the job.
+
+## Computed views
+
+### A company's record (`server/utils/companyProfiles.ts`)
+
+One block replaces today's two ("On Blueprint" and "Deployments agreed on
+Blueprint").
+
+| Number | From |
+|---|---|
+| Meetings agreed, Site visits | as today (`onBlueprintCounts`) |
+| Deployments agreed | agreements both sides pressed on Blueprint (today's "Deployments agreed on Blueprint" count). The count of sites' emailed "Deployment agreed" answers is no longer shown beside it: two numbers under one name |
+| Reached "Doing the job" | agreements with a `robot_working` mark |
+| Working past 90 days | latest mark `robot_working`, first such mark at least 90 days ago |
+| Finished as agreed, Stopped early | the table under "Marks" |
+| Success rule met: n of m | sites' revealed `successRule` answers that are `yes`, of those revealed; shown when m is 3 or more |
+| Sites would work with them again: n of m | sites' revealed `again` answers; shown when m is 3 or more |
+
+Each deployment in the list keeps today's line (kind, length, robots, month
+agreed) and gets one status: Agreed, Robots on site, Doing the job, Finished
+as agreed, Stopped early or Stopped, with each side's recorded reason under a
+stopped one. Test agreements stay out, as today.
+
+### A site's record, for a company reading its job (`server/utils/sitePoster.ts`, `server/utils/companyJobPage.ts`)
+
+Shown on a job whose site agreed to Terms 2026-12-09.1 or later on that job
+(`terms_acceptance.terms_version`, which moves up when an older job's site
+accepts the current statement). It counts the jobs of the same proven poster
+that are under those Terms too, each on its own agreement: listed, withdrawn
+and closed jobs alike, test jobs out, at most 60. On any other job the
+company sees today's line only (how many deployments the site has agreed).
+
+| Shown | From |
+|---|---|
+| Jobs posted | the counted jobs |
+| On Blueprint since (month, year) | the first counted job; shown only when every job of the poster is counted, so the month is never wrong |
+| Companies met | companies with a meeting on record on a counted job, not cancelled |
+| Site visits | visits recorded on counted jobs |
+| Deployments agreed | as today (`siteAgreedCount`) |
+| Doing the job now, Finished as agreed | as for a company, from agreements the site pressed under `.2` |
+| Companies would work with them again: n of m | companies' revealed `again` answers; shown when m is 3 or more |
+
+"Usually answers within …" is left out of this build. A site's only answer to
+an application is Accept; there is no site "no" and an application never
+ends, so the rule in `companyAnswerSpeed.ts` has nothing to read and a label
+from accepted applications alone would flatter a site that ignores most.
+
+One more line, for the company's own offer that fits the job: which of the
+things the offer asks the site for (`SITE_PROVIDES`: floor space, power,
+Wi-Fi, loading access) the site says it has, from the four new facts. It is
+read-only and never part of the fit rule. "Has" means: floor space is a
+parking space or more; power is wall outlets or higher voltage; network is
+either Wi-Fi answer; access is ground level or a ramp or lift. Anything
+unanswered or "not sure" reads "not sure".
+
+## Which words cover what
+
+| Shown or counted | Only where |
+|---|---|
+| A company's standing statements, on its page and cards | saved under the company-statements statement |
+| Marks, the statuses Agreed, Robots on site, Doing the job and Stopped, "Reached 'Doing the job'", "Working past 90 days", on a company's page | any listable agreement, as today (`.1` says "how it went") |
+| A deployment's ending and each side's reason, the end questions and every count made from them | both sides pressed under final-terms statements `.2` |
+| A site's record: jobs posted, since, companies met, site visits | the job being read, and each job counted, is under Terms 2026-12-09.1 or later |
+| A site's record: doing the job now, finished as agreed | also, the site pressed that agreement under `.2` (`.1` promised companies a count of deployments only) |
+| A site's count of deployments agreed | as today |
+| Problems | the two sides only |
+
+Terms 2026-12-09.1 does not ask companies to accept again
+(`LEGAL_VERSIONS_THAT_ASK_AGAIN` stays empty): it changes nothing a company
+may do with a job, and everything new that is shown about a company rests on
+a press it makes afterwards.
+
+## Emails
+
+- **Fewer calendar questions.** A 14, 45 or 90-day question is not sent to a
+  side when final terms are agreed on that introduction (the record takes
+  over), or when that side has recorded an answer or a mark since the
+  previous question's date (for day 14: since they agreed to meet).
+- **The 180-day question is removed** (`laterOutcomeQuestionOn`,
+  `BLUEPRINT_OUTCOME_QUESTION_DAY_180`, `DEPLOYMENT_UNDER_WAY_STATES` where
+  nothing else reads it). It was built, never switched on and never decided.
+  The end questions do its job.
+- **New:** "a problem was reported" to the other side; "how did it go?" once
+  per side per deployment.
+- No amount in any email. Follow the final-terms emails for form.
+
+## Pages
+
+The owner's note on the first mock: keep every data point; the fault is that
+every block looks the same. So these screens use six block types, each for
+one kind of content, inside the product's own colours and type. The mock is
+`docs/superpowers/specs/2026-12-09-profiles-mock-v2.html`; the owner is
+reading it, and its CSS is the reference for the build.
+
+1. **Identity band**: who the page is about. One per screen.
+2. **Blueprint's record**: numbers and events recorded from what both sides
+   pressed. A scoreboard with a "Recorded on Blueprint" tag; headline numbers
+   large, the rest smaller; status chips in clearly different colours.
+3. **Their own statement**: anything a side says about itself, with a "Their
+   own statement" tag and a different card treatment from the record.
+4. **Terms**: the offer and the agreed terms, as a document-like card.
+5. **Action**: one primary button per screen, in its own card.
+6. **Alert**: a reported problem, in its own colour.
+
+Each section has a plain heading and a one-line subtitle saying what it is.
+
+### Company profile (`client/src/components/site/CompanyProfile.tsx`, `CompanyPublicPage.tsx`)
+
+Identity band (name, website, "Approved by Blueprint", "Work email on this
+website's domain", jobs taken, states) · Track record on Blueprint (the
+record above, then the deployments list) · Insurance, safety and repairs
+(the three standing statements; "Not stated" where empty; note: "The
+company's own statements. Blueprint has not checked them.") · Robots (as
+today) · Past work (as today, with its own-claim note) · Their deployment
+offer (site view only, as today).
+
+On the site's offer and applicant cards, one line: "Insurance: stated to Jun
+2027 · If a robot stops: stated · Risk assessment: not stated".
+
+In the company's offer settings (`PilotOfferSettings.tsx`), one block
+"Insurance, safety and repairs" with the three inputs, its own statement and
+its own Save button, apart from the offers. In `CompanyHome.tsx`
+beside `BOOKING_NUDGE`, one line while any of the three is empty: "Sites see
+'Not stated' for insurance, risk assessment and repairs until you fill them
+in."
+
+### Site profile (top of the site block on `client/src/pages/CompanyJob.tsx`)
+
+Identity band ("A cold-storage warehouse in Columbus, OH" from the kind of
+place, city and state; "Poster's email verified"; "On Blueprint since …" when shown;
+the line "Name, street address and contact details are shared only when you
+both agree to meet.") · This site on Blueprint (the site's record) · The
+site (its own answers: the four new facts with people nearby, hours, may
+record, kind of place; "Not answered" where empty; the offer line) · How a
+decision gets made here (as today) · This site's other jobs (as today).
+
+### The deployment record (both job pages, once terms are agreed)
+
+It leads the company's entry on the site's job page (`SiteAnswer.tsx`,
+`CompanyEntries`) and the job on the company's page (`CompanyJob.tsx`).
+
+- **Where it stands**: Terms agreed, Robots on site, Doing the job, Stopped;
+  each with its date and who pressed it.
+- **What has happened**: marks, problems (kind, who reported, the note,
+  "said it is on it" with the time after the report, "marked fixed" with the
+  time after the report), in date order.
+- **Buttons**: the next mark (as today); "Report a problem".
+- **Report a problem** panel: "What happened? Press one." · the kinds · "A
+  note" (optional, up to 300 characters) · "Send to {other side}" · "This
+  goes to the other side by email and stays on this page. If someone is hurt
+  or in danger, call emergency services first."
+- **What you agreed**: `FinalTermsFacts` with "If it stops".
+- **How did it go?** (when open). The site: "Was the success rule met?" Yes ·
+  Partly · No; "Would you work with {company} again?" Yes · No; under them
+  the site's review words (below). The company: "Would you work with this
+  site again?" Yes · No; under it the company's review words.
+- The older deployment sheet (`PilotSheet.tsx`) is not shown once terms are
+  agreed, if everything on it is then shown by the record. If it holds
+  something the record does not, leave it and say what.
+
+## New wording (drafted for the owner; nothing here is live)
+
+Versions: Terms `2026-12-09.1`, Privacy Policy `2026-12-09.1` (the day it
+ships, per the comment above `TERMS_VERSION`), final-terms statements
+`final-terms-company-2026-12-09.2` and `final-terms-site-2026-12-09.2`, and
+three new short statements: `company-statements-2026-12-09.1`,
+`deployment-review-site-2026-12-09.1`, `deployment-review-company-2026-12-09.1`.
+The posting statement and the offer statement (`.4`) do not change.
+
+**Terms, section 1**, last paragraph, replacing its final sentence:
+
+> After a site and a company agree to meet, we ask both sides what happened,
+> up to three times (14, 45 and 90 days later), and record their answers on
+> the job. When they agree a deployment on Blueprint, each of them can mark
+> how it is going and report a problem on the job's page, which we send to
+> the other by email, and we ask each of them once how it went, when it
+> stops or its agreed length ends.
+
+**Terms, section 3**, a new item after the sentence about a site's other
+jobs:
+
+> A deployment company looking at one of your jobs also sees your record on
+> Blueprint, without your name or your address: how many jobs you have
+> posted and the month of the first, how many companies you have agreed to
+> meet, how many site visits and deployments followed and how those
+> deployments went, and, once three companies have answered, how many said
+> they would work with you again. The record counts the jobs you post under
+> these Terms or later ones, and a job you withdraw stays in the counts.
+
+**Terms, section 4**, the item on a published offer, from "If you publish it
+under the current offer statement" to "fits your offer.":
+
+> If you publish it under the current offer statement, we also list your
+> company on Blueprint for anyone to see: your name, your website and its
+> icon, the jobs you take, where you work, the robots you use and the past
+> work you enter, shown as your own claim, with your record on Blueprint: the
+> number of jobs on which you agreed to meet a site, the site visits and
+> deployments that followed, how each deployment went as you and the site
+> recorded it, and, once three sites have answered, how many said the
+> success rule was met and how many said they would work with you again.
+> What you state about insurance, risk assessment and what you do if a robot
+> stops is shown on your page and to a site with your offer or your
+> application, as your own statement. Your terms are shown only to a site
+> whose job fits your offer.
+
+**Privacy Policy.** "What we collect", after "…and keep their answers.":
+
+> When they agree a deployment on Blueprint, we keep the terms they agreed,
+> what each of them marks and reports about it, including any problem either
+> reports, and their answers about how it went.
+
+and, after "…and we fetch the icon from its website and keep a copy.": "A
+company may also state whether it carries liability insurance, who does the
+risk assessment and what it does if a robot stops." "How we use it", after
+"…and ask both sides afterwards what happened;":
+
+> to show a deployment company looking at a site's job that site's record on
+> Blueprint, without its name, and to show on a company's page its record on
+> Blueprint and what it states about itself;
+
+"After agreeing to meet", replacing its first sentence:
+
+> We ask the site and the deployment company what happened, up to three
+> times (14, 45 and 90 days after they agreed to meet), and record their
+> answers on the job. If you agree a deployment on Blueprint, each side can
+> mark how it is going and report a problem, which we send to the other side
+> by email, and we ask each side once how it went, when it stops or its
+> agreed length ends. We do not show the other side your answer to whether
+> you would work with them again on its own: their page shows only a count,
+> once three have answered.
+
+"Deployment companies" and "Sites" (the two role paragraphs) take the Terms
+section 4 list and the Terms section 3 sentence, in the policy's own voice.
+
+**Company statements (`company-statements-2026-12-09.1`)**, beside Save in
+"Insurance, safety and repairs":
+
+> By pressing Save, you state that these are true today. They are shown on
+> your company page for anyone to see, and to a site with your offer or your
+> application, as your own statement. Blueprint does not check them.
+
+**Review words, site (`deployment-review-site-2026-12-09.1`)**, under the
+site's two questions:
+
+> ${company} sees your answer about the success rule once it has answered
+> too, or after 14 days, and its page counts it. We do not show ${company}
+> your answer about working with it again on its own: its page shows only a
+> count, such as "4 of 5", once three sites have answered.
+
+**Review words, company (`deployment-review-company-2026-12-09.1`)**, under
+the company's question:
+
+> We do not show the site your answer on its own. Companies reading its
+> later jobs see only a count, such as "4 of 5", once three companies have
+> answered. You see the site's answer about the success rule once you have
+> answered, or after 14 days.
+
+**Final terms, company `.2`:**
+
+> By pressing Send final terms, you offer these terms to the site as your
+> own. Blueprint is not a party to them, does not check or guarantee them,
+> and takes no fee or percentage. Any payment goes directly between you and
+> the site. If the site agrees, Blueprint records it, and your Blueprint page
+> may list this deployment by kind of job, length, robots and how it went,
+> including whether it finished as agreed or stopped early and the reason
+> each of you recorded, never with the site's name, place or contact
+> details. When it stops or its agreed length ends, we ask each of you how it
+> went.
+
+**Final terms, site `.2`:**
+
+> By pressing Agree to these terms, you record that you agree these terms
+> with ${company}. They are ${company}'s own terms: Blueprint is not a party
+> to them, does not check or guarantee them, and charges nothing. Any payment
+> goes directly between you and ${company}. If you also sign a contract with
+> ${company}, that contract governs. ${company}'s Blueprint page may list
+> this deployment by kind of job, length, robots and how it went, including
+> whether it finished as agreed or stopped early and the reason each of you
+> recorded, never with your name, place or contact details, and companies
+> reading your later jobs see how many deployments you have agreed through
+> Blueprint and how they went, never with whom. When it stops or its agreed
+> length ends, we ask each of you how it went.
+
+## Checks
+
+- Tests first for every lib and server change (vitest), component tests for
+  each new block.
+- `npm run check`; `npx vitest run client/tests`; the server tests touched;
+  the pinned and guard tests (`finalTerms.pinned`, `recordedStatements.guard`,
+  `legalPages.pinned`, `legalAcceptance.*-current`, `meetWords.guard`,
+  `publicClaims.guard`, the money guards); `e2e/job-outcomes.spec.ts`,
+  `e2e/site-answer.spec.ts`, `e2e/privacy-pages.spec.ts` and any other spec
+  whose page changed; `npm run build`.
+- Before the Privacy version changes, read what the comments in
+  `legalAcceptance.ts` say the Pipeline needs for a new version
+  (`artisan_provider_choice.py`) and do what they say, or record that
+  nothing is needed.
+
+## After the build
+
+- A dated entry in `docs/decisions/owner-decisions.md` and the matching
+  sentences in `AGENTS.md`. Never inside a shared block of
+  `PLATFORM_CONTEXT.md`.
+- Commit and push to `claude/cool-hypatia-yq094u`. No pull request unless
+  the owner asks.
+
+## Left to the builder
+
+File and component boundaries, prop shapes, CSS class names, route paths for
+the new presses (beside the existing final-terms and deployment-mark
+routes), email subjects and bodies within the limits above, how the sweep
+reads the agreed end date, and test layout.
+
+## Calls made by the agent, not the owner
+
+- The record is a section of the existing job pages, not a new page.
+- Both sides' fixed-choice reasons are shown for a stopped deployment; there
+  is no free-text reply, because free text on a public page could name a
+  site.
+- A site's record rests on a Terms sentence, not on a longer posting
+  statement, so posting stays as short as it is.
+- "What you do if a robot stops" is one company-level statement, prefilled
+  into each final terms, not a term on each of the three offers.
+- Insurance is stated, not uploaded.
+- The 180-day question is deleted.
+- Left alone, though the audit listed them: text alerts, the home page
+  example's "6 views · 3 responses", the first look's robot list, the
+  optional application details.
+
+### After the builder check (2026-12-09)
+
+A reviewer read this document against the code. Two things it assumed were
+wrong (a job holds no Terms version fixed at posting; the site side holds no
+answer time for the answer-speed rule) and the rest are settled as follows,
+each on the cautious side where privacy is touched:
+
+- A company's standing statements are saved with their own press, under their
+  own statement, on the company's record. There is no offer statement `.5`.
+- A site's record reads the Terms version the site last agreed to on each
+  job, and counts only jobs under Terms 2026-12-09.1 or later. Withdrawn
+  jobs under those Terms still count, and the Terms sentence says so.
+- "Usually answers within …" for a site is left out.
+- The minimum of three stays. The promise under the question is worded as
+  what is true: an answer is never shown on its own. A unanimous count still
+  tells the counted side what each one said; the owner is told.
+- One number is called "Deployments agreed" on a company's page: agreements
+  both sides pressed on Blueprint.
+- A site's "Doing the job now" and "Finished as agreed" need the `.2` site
+  statement; `.1` promised companies only a count of deployments.
+- Terms 2026-12-09.1 does not ask companies to accept again.
+- Agreeing terms writes the sweep's due time for the agreed end. After a site
+  withdraws, nothing new is queued, as today.
+- "Stopped" asks for an ending only under `.2` terms. A "Robot stopped"
+  answer on a meeting with no agreed terms is an outcome answer, as today.
+- The ending and its reason are two new fields on the outcome record; the
+  existing `reason` field keeps its type.
+- Every end-question answer waits for the same reveal rule before any count
+  takes it in, and records the version of the words under the question.
