@@ -37,7 +37,6 @@ const CLAIM_FILES = [
   "client/src/lib/jobExamples.ts",
   "client/src/components/site/PublicParts.tsx",
   "client/src/components/site/SiteAnswer.tsx",
-  "client/src/components/site/JobCardAnswer.tsx",
   "client/src/components/site/TaskBrowse.tsx",
   "client/src/components/bare/Bare.tsx",
   "client/src/lib/jobCardAnswerConsent.ts",
