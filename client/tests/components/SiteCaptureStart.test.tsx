@@ -513,8 +513,24 @@ describe("the country comes only from the address picked", () => {
         siteLocationMetadata: { source: "typed", city: "Austin", state: "Texas", country: "US" } });
     });
 
+    // Google leaves "USA" off a place in the region asked for ("us"): a state's code at the end says it is in the US.
+    it("takes a full US address beside a Google suggestion that ends with a state's code", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Main Street, Springfield, IL 62701" } });
+      googleAnswers([{ label: "12 Main St, Springfield, IL", secondaryText: "Springfield, IL" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+      expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
+      expect(sentBody()).toMatchObject({ siteLocation: "12 Main Street, Springfield, IL 62701", captureRegion: "us",
+        siteLocationMetadata: { source: "typed", city: "Springfield", state: "Illinois", country: "US" } });
+    });
+
     it.each([
       ["Piazza Duomo 1, Trento, TN 38122", [{ label: "Piazza del Duomo, 1, 38122 Trento TN, Italy", secondaryText: "38122 Trento TN, Italy" }]],
+      ["Piazza Duomo 1, Trento, TN 38122", [{ label: "Piazza del Duomo, Trento, Province of Trento, Italy",
+        secondaryText: "Trento, Province of Trento, Italy" }]],
       ["12 Testfield Road, Austin, TX 78701", [{ label: "Testfield Road", secondaryText: "Austin" }, { label: "Testfield Depot" }]],
     ])("asks to choose %j beside Google suggestions not known to be in the US, and sends nothing", async (typed, suggestions) => {
       answerPosts();

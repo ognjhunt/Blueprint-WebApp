@@ -14,6 +14,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { getGoogleMapsApiKey } from "@/lib/client-env";
 import { NEARBY_RADIUS_METERS, US_LOCATION_BIAS, rankLocations, type LocationOrigin } from "@/lib/location-preferences";
 import { googlePlaceParts, photonPlaceParts, type PlaceParts, type SiteLocationParts } from "@/lib/placeParts";
+import { US_STATE_NAMES } from "@/lib/pilotOffers";
 
 interface Suggestion {
   label: string;
@@ -112,12 +113,21 @@ function loadGoogleMaps(key: string): Promise<boolean> {
 }
 
 /**
- * A Google suggestion's country, from its own text: "US" when its description or secondary text ends with "USA" or "United
- * States", else unknown (null). Google's predictions carry no country; the form takes a typed address only beside a
- * suggestion known to be in the United States, so unknown is never read as US.
+ * A Google suggestion's country, from its own text: "US" when any of its texts (its description, its secondary text)
+ * ends either with "USA" or "United States", or with a US state's two-letter code in capitals, alone or with its ZIP
+ * code ("Springfield, IL", "Springfield, IL 62701"). Both Google requests ask for region "us", and Google then leaves the
+ * country off a place in the United States and keeps it on a place anywhere else ("Trento, TN, Italy"), so a state's
+ * code at the end means a US place. Anything else is unknown (null): a state's full name ("Tbilisi, Georgia") or a code
+ * in lower case is not enough. Google's predictions carry no country of their own, and the form takes a typed address
+ * only beside a suggestion known to be in the United States, so unknown is never read as US.
  */
-function googleCountryCode(...texts: (string | null | undefined)[]): "US" | null {
-  return texts.some((text) => /(?:^|[\s,])(?:usa|united states)$/i.test((text ?? "").trim())) ? "US" : null;
+export function googleCountryCode(...texts: (string | null | undefined)[]): "US" | null {
+  return texts.some((raw) => {
+    const text = (raw ?? "").trim();
+    if (/(?:^|[\s,])(?:usa|united states)$/i.test(text)) return true;
+    const last = /(?:^|,)\s*([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?$/.exec(text);
+    return Boolean(last && US_STATE_NAMES[last[1]]);
+  }) ? "US" : null;
 }
 
 async function browserSuggestions(input: string, sessionToken: google.maps.places.AutocompleteSessionToken, origin: LocationOrigin | null): Promise<Suggestion[] | null> {

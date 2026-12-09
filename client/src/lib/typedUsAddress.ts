@@ -116,10 +116,13 @@ function readEnd(part: string): { lead: string; state: string | null; zip: strin
   return zip ? { lead: rest, state: null, zip } : null;
 }
 
-/** Names people type for a country that the region list misses or words otherwise; none is a US state's name. */
-const TYPED_COUNTRY_NAMES = ["UK", "U.K.", "England", "Scotland", "Wales", "Great Britain", "Britain", "Deutschland", "Holland",
-  "The Netherlands", "Korea", "Czech Republic", "Turkey", "Burma", "Myanmar", "Hong Kong", "Ivory Coast", "Italia", "España",
-  "Espana", "Brasil", "Macedonia", "Swaziland", "Palestine", "Congo", "UAE", "México"];
+/**
+ * Names people type for a country that the region list misses or words otherwise; none is a US state's name. Names of
+ * places whose postcodes are never five digits, which are also US towns ("Holland", "New Britain", "East Palestine"),
+ * are left off.
+ */
+const TYPED_COUNTRY_NAMES = ["UK", "U.K.", "Great Britain", "Deutschland", "The Netherlands", "Korea", "Czech Republic", "Turkey",
+  "Burma", "Myanmar", "Hong Kong", "Ivory Coast", "Italia", "España", "Espana", "Brasil", "Swaziland", "UAE", "México"];
 
 /**
  * The English names of the countries other than the United States, in lower case, from the ISO region codes

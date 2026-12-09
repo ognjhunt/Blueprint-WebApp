@@ -143,7 +143,7 @@ describe("a US state beside the ZIP code settles a typed address", () => {
 // region list misses, refuse a typed address with no state beside its ZIP code.
 describe("a named country in any form", () => {
   it.each(["San José, Costa Rica 10101", "Seoul, South Korea 04524", "Riyadh, Saudi Arabia 12345", "San Salvador, El Salvador 01101",
-    "Auckland New Zealand 10101", "Ankara, Turkey 06100", "Seoul, Korea 04524", "London, UK 10101", "Leeds, England 10101",
+    "Auckland New Zealand 10101", "Ankara, Turkey 06100", "Seoul, Korea 04524", "London, UK 10101", "London, UK 12345", "Berlin, Deutschland 10115",
     "Rome, Italia 10101"])("%j is never read", (typed) => {
     expect(typedUsAddress(typed)).toBeNull();
     expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull();
@@ -160,5 +160,14 @@ describe("a named country in any form", () => {
   it.each([["Piazza Duomo 1, Trento, TN 38122", "Tennessee"], ["Paris, France, TX 75001", "Texas"]])(
     "%j reads as a US place in the reader itself", (typed, state) => {
       expect(typedUsAddress(typed, { stateWithZip: true })).toMatchObject({ state, country: "US" });
+    });
+});
+
+// Fix round 2 (2026-12-09): names of places whose postcodes are never five digits are not on the fixed list, so US towns
+// that share them read again.
+describe("US towns that share a name with a place abroad", () => {
+  it.each([["New Britain 06051", "Connecticut"], ["12 Main St, Holland 49423", "Michigan"], ["East Palestine 44413", "Ohio"]])(
+    "%j reads as a US place in %s", (typed, state) => {
+      expect(typedUsAddress(typed)).toMatchObject({ source: "typed", state, country: "US" });
     });
 });
