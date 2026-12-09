@@ -341,7 +341,7 @@ export function askForReview(input: { requestId: string; companyId: string; side
 | `floorSpace` | How much clear floor is there by the work? | `under_parking_space`: Less than a parking space · `parking_space`: About a parking space · `two_parking_spaces`: About two parking spaces · `more`: More than that |
 | `power` | What power is near the work? | `wall_outlet`: Ordinary wall outlets · `higher_voltage`: Higher-voltage power too (240-volt or three-phase) · `none_near`: None nearby |
 | `network` | Can a robot get on a network there? | `wifi_open`: Wi-Fi a visitor's device can join · `wifi_it`: Wi-Fi, but IT must approve each device · `wired_only`: Wired only · `none`: No network there |
-| `access` | How would a robot get in? | `ground_level`: Ground-level door or dock, no steps · `ramp_or_lift`: A ramp or a freight elevator · `stairs_only`: Stairs only |
+| `conditions` | What is it like where the work is? | `ordinary`: An ordinary indoor room, dry · `cold`: Chilled or frozen · `wet`: Wet or washed down · `hot_dusty_outdoor`: Hot, dusty or outdoors |
 
   They are site facts only: not in the brief, the fit rule, a model prompt, a public page or anything sent to the Pipeline. They are asked in "About your site" on the site's job page, never during posting, and none is required.
 - Produces, `client/src/lib/siteFactsForOffer.ts`:
@@ -352,14 +352,14 @@ export type SiteHas = "has" | "has_not" | "not_sure";
 export function siteHasForOffer(siteProvides: readonly string[], facts: Record<string, unknown>): { item: string; label: string; has: SiteHas }[];
 ```
 
-  Mapping, by the `SITE_PROVIDES` codes in `client/src/lib/pilotOffers.ts` (read them; map the codes that mean floor space, power, Wi-Fi and loading access): floor space → `floorSpace` is `parking_space`, `two_parking_spaces` or `more`; power → `power` is `wall_outlet` or `higher_voltage`; Wi-Fi → `network` is `wifi_open` or `wifi_it`; loading access → `access` is `ground_level` or `ramp_or_lift`. Answered otherwise → `has_not`; unanswered or `unsure` → `not_sure`. An item of `SITE_PROVIDES` with no fact behind it is left out of the result. `label` is the item's existing label.
+  Mapping, by the `SITE_PROVIDES` codes in `client/src/lib/pilotOffers.ts` (read them; map the codes that mean floor space, power and Wi-Fi): floor space → `floorSpace` is `parking_space`, `two_parking_spaces` or `more`; power → `power` is `wall_outlet` or `higher_voltage`; Wi-Fi → `network` is `wifi_open` or `wifi_it`. Answered otherwise → `has_not`; unanswered or `unsure` → `not_sure`. An item of `SITE_PROVIDES` with no fact behind it is left out of the result. `label` is the item's existing label.
 - Produces: `aboutTheSite(requestId)` returns the four facts' labels with the site facts it returns today, for an approved company only, as today.
 
-- [ ] **Step 1: Failing tests.** `client/tests/siteFactsForOffer.test.ts`: with every mapped item asked and facts `{ floorSpace: "parking_space", power: "none_near", network: "unsure" }` the result has floor space `has`, power `has_not`, Wi-Fi `not_sure`, loading access `not_sure`; an unmapped item is absent; an empty `siteProvides` gives `[]`. `server/tests/job-facts-route.test.ts`: each new key saves with a listed code and with `unsure`, an unlisted code is refused as the route refuses one today; none of the four keys appears in what the brief, the public job page or the fit rule read (assert against the functions that build each, as the existing site facts are tested).
+- [ ] **Step 1: Failing tests.** `client/tests/siteFactsForOffer.test.ts`: with every mapped item asked and facts `{ floorSpace: "parking_space", power: "none_near", network: "unsure" }` the result has floor space `has`, power `has_not`, Wi-Fi `not_sure`, and no entry for loading access (no fact answers it); an unmapped item is absent; an empty `siteProvides` gives `[]`. `server/tests/job-facts-route.test.ts`: each new key saves with a listed code and with `unsure`, an unlisted code is refused as the route refuses one today; none of the four keys appears in what the brief, the public job page or the fit rule read (assert against the functions that build each, as the existing site facts are tested).
 - [ ] **Step 2:** Run; expect failures.
-- [ ] **Step 3:** Implement: the four facts in `jobFacts.ts`, their questions in `SiteFacts.tsx` in the order of the table (rendered as the existing site facts are), `siteFactsForOffer.ts`, and the labels in `aboutTheSite`.
+- [ ] **Step 3:** Implement: the four facts in `jobFacts.ts`, their questions in `SiteFacts.tsx` in the order of the table, as their own short group under the existing five (group heading `The space`, lead `4 quick taps. Companies see these with your job.`; all four shown, one tap each, a tap saves at once, exactly as the existing five work), `siteFactsForOffer.ts`, and the labels in `aboutTheSite`.
 - [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/siteFactsForOffer.test.ts server/tests/job-facts-route.test.ts` plus any existing jobFacts and SiteFacts tests; expect pass.
-- [ ] **Step 5:** Commit: `feat(site-facts): floor space, power, network and access`.
+- [ ] **Step 5:** Commit: `feat(site-facts): floor space, power, network and conditions`.
 
 ---
 
@@ -385,22 +385,38 @@ export const RISK_ASSESSMENT = [
   { code: "left_to_site", sentence: "Left to the site." },
 ] as const;
 export type RiskAssessment = (typeof RISK_ASSESSMENT)[number]["code"];
-export interface StandsBehind { insurance?: { validTo: string }; riskAssessment?: RiskAssessment; ifItStops?: IfItStops }
+export const REMOTE_OPERATION = [
+  { code: "none", sentence: "The robot runs on its own. No one operates it from off site." },
+  { code: "setup_only", sentence: "A person may operate it from off site during set-up only." },
+  { code: "when_stuck", sentence: "A person off site steps in when the robot is stuck." },
+  { code: "part_of_work", sentence: "A person off site operates it for part of the work." },
+] as const;
+export type RemoteOperation = (typeof REMOTE_OPERATION)[number]["code"];
+export const FOOTAGE = [
+  { code: "not_kept", sentence: "Camera footage is used only to run the robot and is not kept." },
+  { code: "kept_for_job", sentence: "Camera footage is kept to run and fix this deployment, and is not used for training." },
+  { code: "may_train", sentence: "Camera footage may be used to train the company's robots." },
+] as const;
+export type Footage = (typeof FOOTAGE)[number]["code"];
+export interface StandsBehind { insurance?: { validTo: string }; riskAssessment?: RiskAssessment; ifItStops?: IfItStops;
+  remoteOperation?: RemoteOperation; footage?: Footage }
 /** Known values only: `validTo` must be `YYYY-MM` with month 01-12. */
 export function sanitizeStandsBehind(value: unknown): StandsBehind;
 /** What may be shown now, from the stored record: `{}` unless its `statementVersion` is in force; an insurance month that has passed is dropped. */
 export function shownStandsBehind(stored: unknown, nowMs: number): StandsBehind;
 export const NOT_STATED = "Not stated";
-export const STANDS_BEHIND_HEADING = "Insurance, safety and repairs";
+export const STANDS_BEHIND_HEADING = "Insurance, safety, repairs and cameras";
 export const STANDS_BEHIND_NOTE = "The company's own statements. Blueprint has not checked them.";
-export const STANDS_BEHIND_NUDGE = "Sites see 'Not stated' for insurance, risk assessment and repairs until you fill them in.";
-/** Three rows, always in this order: Insurance, Risk assessment, If a robot stops. */
+export const STANDS_BEHIND_NUDGE = "Sites see 'Not stated' for insurance, safety, repairs and cameras until you fill them in.";
+/** Five rows, always in this order: Insurance, Risk assessment, If a robot stops, Remote operation, Camera footage. */
 export function standsBehindRows(shown: StandsBehind): { label: string; value: string; stated: boolean }[];
-/** One line for a card, e.g. "Insurance: stated to Jun 2027 · If a robot stops: stated · Risk assessment: not stated". */
+/** One line for a card: what is stated, then what is not, each in the rows' order and lower case, e.g.
+ *  "Stated: insurance (to Jun 2027), if a robot stops · Not stated: risk assessment, remote operation, camera footage".
+ *  A half with nothing in it is left out, with its separator. */
 export function standsBehindCardLine(shown: StandsBehind): string;
 ```
 
-  Insurance row value: `Says it carries general liability insurance, valid to June 2027.` (full month name, year). `validTo` `2027-06` is shown through 2027-06-30 UTC and dropped from `Date.UTC(2027, 6, 1)` on. Risk assessment row value: the sentence. "If a robot stops" row value: `ifItStopsText`. A row with nothing stated has value `NOT_STATED`, `stated: false`. Card line order is exactly as in the example; short month name.
+  Insurance row value: `Says it carries general liability insurance, valid to June 2027.` (full month name, year). `validTo` `2027-06` is shown through 2027-06-30 UTC and dropped from `Date.UTC(2027, 6, 1)` on. Risk assessment row value: the sentence. "If a robot stops" row value: `ifItStopsText`. "Remote operation" and "Camera footage" row values: the sentence. A row with nothing stated has value `NOT_STATED`, `stated: false`. The card line uses a short month name.
 - Produces, server (`server/utils/companyStatements.ts`), stored as `standsBehind` on the company's record `ROBOT_TEAM_ACCESS_COLLECTION/{companyId}` (the document `finalTermsCompany` in `server/routes/site-worlds.ts` resolves with `accessRecordId`):
 
 ```ts
@@ -413,11 +429,11 @@ export function companyStatementsOf(company: Record<string, unknown> | undefined
 - Routes in `server/routes/site-worlds.ts`, with the actor checks the `pilot-offer` routes use: `GET /api/site-worlds/company-statements` → `{ standsBehind, statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION }`; `PUT /api/site-worlds/company-statements` with strict body `{ statements, statementVersion }` → `{ standsBehind }`; `statement` → 409 with the reload message the offer route uses, `invalid` → 400.
 - Produces, payloads: `CompanyProfileView` and `CompanyCard` (in `client/src/lib/companyProfiles.ts`) gain `standsBehind: StandsBehind` (sanitized; `{}` when nothing may be shown); the site's offer profile and the applicant card payload gain the same field. The company's own final-terms view gains `ifItStopsDefault?: IfItStops` from its stored statements.
 
-- [ ] **Step 1: Failing lib tests** (`client/tests/standsBehind.test.ts`): `sanitizeStandsBehind({ insurance: { validTo: "2027-13" }, riskAssessment: "own_staff", x: 1 })` → `{ riskAssessment: "own_staff" }`; `shownStandsBehind({ insurance: { validTo: "2027-06" }, statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION }, Date.UTC(2027, 5, 30, 23, 59, 59, 999))` keeps insurance, and at `Date.UTC(2027, 6, 1)` drops it; an unknown or missing `statementVersion` → `{}`; `standsBehindRows({})` → three rows, all `NOT_STATED`, `stated: false`; rows for a full set give the three exact sentences; `standsBehindCardLine({ insurance: { validTo: "2027-06" }, ifItStops: { answer: "within_2_hours" } })` → `"Insurance: stated to Jun 2027 · If a robot stops: stated · Risk assessment: not stated"`. Pin the statement text and register its version in `client/tests/recordedStatements.guard.test.ts`.
+- [ ] **Step 1: Failing lib tests** (`client/tests/standsBehind.test.ts`): `sanitizeStandsBehind({ insurance: { validTo: "2027-13" }, riskAssessment: "own_staff", x: 1 })` → `{ riskAssessment: "own_staff" }`; `shownStandsBehind({ insurance: { validTo: "2027-06" }, statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION }, Date.UTC(2027, 5, 30, 23, 59, 59, 999))` keeps insurance, and at `Date.UTC(2027, 6, 1)` drops it; an unknown or missing `statementVersion` → `{}`; `sanitizeStandsBehind({ remoteOperation: "when_stuck", footage: "nope" })` → `{ remoteOperation: "when_stuck" }`; `standsBehindRows({})` → five rows, all `NOT_STATED`, `stated: false`; rows for a full set give the five exact sentences; `standsBehindCardLine({ insurance: { validTo: "2027-06" }, ifItStops: { answer: "within_2_hours" } })` → `"Stated: insurance (to Jun 2027), if a robot stops · Not stated: risk assessment, remote operation, camera footage"`; `standsBehindCardLine({})` → `"Not stated: insurance, risk assessment, if a robot stops, remote operation, camera footage"`. Pin the statement text and register its version in `client/tests/recordedStatements.guard.test.ts`.
 - [ ] **Step 2: Failing server tests** (`server/tests/company-statements.test.ts`): a save stores the sanitized set with version, time and uid on the company record and writes nothing to `pilotOffers`; a save under an unknown version → `statement`; a save by a company with no offer works; the public profile and card of a listed company carry `standsBehind`, and `{}` when the stored version is not in force or nothing is stored; the applicant card and the site's offer profile carry it; the company's final-terms view carries `ifItStopsDefault`.
 - [ ] **Step 3:** Run; expect failures.
 - [ ] **Step 4:** Implement the lib, the server util, the routes and the payload fields.
-- [ ] **Step 5:** `PilotOfferSettings.tsx`: one block headed `STANDS_BEHIND_HEADING`, apart from the offers, with: insurance (a checkbox "We carry general liability insurance" and a month input "Valid to"), risk assessment (three radio choices plus "Not stated"), "If a robot stops" (the three optional selects of Task 1), the statement text, and its own Save button. Nothing in it is required. `CompanyHome.tsx`: beside `BOOKING_NUDGE`, show `STANDS_BEHIND_NUDGE` linking to that block while any of the three rows is not stated. `FinalTerms.tsx`: the company's form starts "If it stops" from `ifItStopsDefault` when the form has no saved value of its own; the company can change it.
+- [ ] **Step 5:** `PilotOfferSettings.tsx`: one block headed `STANDS_BEHIND_HEADING`, apart from the offers, with: insurance (a checkbox "We carry general liability insurance" and a month input "Valid to"), risk assessment (three radio choices plus "Not stated"), "If a robot stops" (the three optional selects of Task 1, reused, not copied), remote operation (four radio choices plus "Not stated"), camera footage (three radio choices plus "Not stated"), the statement text, and its own Save button. Nothing in it is required. Once something is saved the block reads as the short list of rows with a "Change" button that opens the inputs again. `CompanyHome.tsx`: beside `BOOKING_NUDGE`, show `STANDS_BEHIND_NUDGE` linking to that block while any of the five rows is not stated. `FinalTerms.tsx`: the company's form starts "If it stops" from `ifItStopsDefault` when the form has no saved value of its own; the company can change it.
 - [ ] **Step 6:** `npm run check`; `npx vitest run client/tests/standsBehind.test.ts client/tests/recordedStatements.guard.test.ts server/tests/company-statements.test.ts server/tests/company-profiles.test.ts server/tests/pilot-offers.test.ts`; expect pass.
 - [ ] **Step 7:** Commit: `feat(companies): a company's own statements on insurance, safety and repairs`.
 
@@ -446,7 +462,7 @@ export const termsCoverSiteRecord = (version: unknown): boolean => typeof versio
 
 ```
 SITE_RECORD_SENTENCE =
-A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address: how many jobs you have posted and the month of the first, how many companies you have agreed to meet, how many site visits and deployments followed and how those deployments went, and, once three companies have answered, how many said they would work with you again. The record counts the jobs you post under these Terms or later ones, and a job you withdraw stays in the counts.
+A deployment company looking at one of your jobs also sees your record on Blueprint, without your name or your address: how many jobs you have posted and the month of the first, how many companies you have agreed to meet, how many site visits and deployments followed and how those deployments went, how quickly you usually look at a company's application, and, once three companies have answered, how many said they would work with you again. The record counts the jobs you post under these Terms or later ones, and a job you withdraw stays in the counts.
 ```
 
 - Exact changes to the live pages (the frozen pages keep the old text):
@@ -462,7 +478,7 @@ After a site and a company agree to meet, we ask both sides what happened, up to
   **Terms §4**, the item on a published offer: the part from `If you publish it under the current offer statement` through `Your terms are shown only to a site whose job fits your offer.` becomes (the sentences before and after it stay):
 
 ```
-If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, risk assessment and what you do if a robot stops is shown on your page and to a site with your offer or your application, as your own statement. Your terms are shown only to a site whose job fits your offer.
+If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, safety, repairs, remote operation and camera footage is shown on your page and to a site with your offer or your application, as your own statement. Your terms are shown only to a site whose job fits your offer.
 ```
 
   **Privacy, "What we collect":** directly after `After a site and a company agree to meet, we ask the site and the deployment company what happened, and keep their answers.` insert:
@@ -474,7 +490,13 @@ When they agree a deployment on Blueprint, we keep the terms they agreed, what e
   and directly after `and we fetch the icon from its website and keep a copy.` insert:
 
 ```
-A company may also state whether it carries liability insurance, who does the risk assessment and what it does if a robot stops.
+A company may also state whether it carries liability insurance, who does the risk assessment, what it does if a robot stops, whether a person operates the robot from off site and what it does with camera footage.
+```
+
+  and directly after `When you open a job from the link we email you, we record that you did, so we know the job is yours.` insert:
+
+```
+ We also record when a site first looks at a company's application.
 ```
 
   **Privacy, "How we use it":** directly after `and ask both sides afterwards what happened;` insert:
@@ -492,7 +514,7 @@ We ask the site and the deployment company what happened, up to three times (14,
   **Privacy, "Deployment companies" role paragraph:** the part `the robots you use and the past work you enter, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed.` becomes:
 
 ```
-the robots you use and the past work you enter, with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, risk assessment and what you do if a robot stops is shown on your page and to a site with your offer or your application, as your own statement.
+the robots you use and the past work you enter, with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed, how each deployment went as you and the site recorded it, and, once three sites have answered, how many said the success rule was met and how many said they would work with you again. What you state about insurance, safety, repairs, remote operation and camera footage is shown on your page and to a site with your offer or your application, as your own statement.
 ```
 
   **Privacy, "Sites" role paragraph:** append a space and `SITE_RECORD_SENTENCE`.
@@ -525,7 +547,7 @@ export type DeploymentStatus = "agreed" | "robots_on_site" | "doing_the_job" | "
 export const DEPLOYMENT_STATUS_LABELS: Readonly<Record<DeploymentStatus, string>> = { agreed: "Agreed", robots_on_site: "Robots on site",
   doing_the_job: "Doing the job", finished_as_agreed: "Finished as agreed", stopped_early: "Stopped early", stopped: "Stopped" };
 export interface CompanyRecord { meetings: number; visits: number; deployments: number; reachedWorking: number; workingPast90: number;
-  finishedAsAgreed: number; stoppedEarly: number; successRuleMet?: CountOf; wouldWorkAgain?: CountOf }
+  finishedAsAgreed: number; stoppedEarly: number; typicalDaysToWorking?: number; successRuleMet?: CountOf; wouldWorkAgain?: CountOf }
 export function sanitizeCompanyRecord(value: unknown): CompanyRecord;
 export const COMPANY_RECORD_HEADING = "Track record on Blueprint";
 export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides pressed. Blueprint has not checked how any deployment went.";
@@ -538,9 +560,10 @@ export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides presse
   - A deployment's current mark is chosen as today (a later "Doing the job" wins over an earlier "Stopped"). Status: no mark → `agreed`; `robot_on_site` → `robots_on_site`; `robot_working` → `doing_the_job`; `robot_stopped` → `stoppedReading` of each side's latest stopped record when the agreement passes `finalTermsShowsEnding`, else `stopped`.
   - `reachedWorking`: agreements with any `robot_working` mark by either side. `workingPast90`: current mark `robot_working` and the first `robot_working` mark at least 90 × 86 400 000 ms before now.
   - `finishedAsAgreed`, `stoppedEarly`: agreements whose status is that.
+  - `typicalDaysToWorking`: over agreements with a `robot_working` mark, the whole days from the time the site agreed the terms to the first `robot_working` mark (never below 0); the median (the lower middle one for an even count); present only when at least 3 agreements have it.
   - `successRuleMet`: over agreements passing `finalTermsShowsEnding` whose reviews are `reviewRevealed` and hold a site answer: `{ n: answers that are "yes", m: answers }`; present only when `m >= 3`. `wouldWorkAgain`: the same over the site's `again`; present only when `m >= 3`.
 
-- [ ] **Step 1: Failing tests.** `client/tests/companyRecord.test.ts`: `sanitizeCompanyRecord` of garbage gives zeros and no counts; a `successRuleMet` with `m: 2` is dropped; non-integers are dropped. `server/tests/company-profiles.test.ts`, with seeded agreements: a company with no agreements has all zeros and no counts, and its profile payload still carries today's fields unchanged; statuses for each of the six cases; a `.1` agreement that stopped has status `stopped` and `recorded: []` even when its outcome record carries an ending; `workingPast90` false at 90 days − 1 ms and true at 90 days; a later `robot_working` after a stop gives `doing_the_job`; two revealed site answers give no counts, three give `{ n, m: 3 }`; an unrevealed third answer is not counted; a test agreement changes nothing; the JSON of the public profile never contains `"again"`.
+- [ ] **Step 1: Failing tests.** `client/tests/companyRecord.test.ts`: `sanitizeCompanyRecord` of garbage gives zeros and no counts; a `successRuleMet` with `m: 2` is dropped; non-integers are dropped. `server/tests/company-profiles.test.ts`, with seeded agreements: a company with no agreements has all zeros and no counts, and its profile payload still carries today's fields unchanged; statuses for each of the six cases; a `.1` agreement that stopped has status `stopped` and `recorded: []` even when its outcome record carries an ending; `workingPast90` false at 90 days − 1 ms and true at 90 days; a later `robot_working` after a stop gives `doing_the_job`; two agreements that reached working give no `typicalDaysToWorking`, three with 10, 20 and 45 days give 20; two revealed site answers give no counts, three give `{ n, m: 3 }`; an unrevealed third answer is not counted; a test agreement changes nothing; the JSON of the public profile never contains `"again"`.
 - [ ] **Step 2:** Run; expect failures.
 - [ ] **Step 3:** Implement the types and sanitizers, the status and count computation in the server, and the two new fields on the history items.
 - [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/companyRecord.test.ts server/tests/company-profiles.test.ts server/tests/final-terms.test.ts`; expect pass.
@@ -562,7 +585,9 @@ export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides presse
 
 ```ts
 export interface SiteRecord { jobsPosted: number; sinceIso?: string; companiesMet: number; visits: number; deployments: number;
-  doingTheJobNow: number; finishedAsAgreed: number; wouldWorkAgain?: CountOf }
+  doingTheJobNow: number; finishedAsAgreed: number; looksWithin?: "day" | "three_days" | "week"; wouldWorkAgain?: CountOf }
+export const SITE_LOOKS_LINES = { day: "Usually looks at an application within a day", three_days: "Usually looks at an application within 3 days",
+  week: "Usually looks at an application within a week" } as const;
 export function sanitizeSiteRecord(value: unknown): SiteRecord | null;
 export const SITE_RECORD_HEADING = "This site on Blueprint";
 export const SITE_RECORD_NOTE = "Blueprint's record of what this site and the companies it met pressed. Blueprint has not checked how any deployment went.";
@@ -584,10 +609,11 @@ export function siteRecordFor(requestId: string, now?: () => Date): Promise<Site
   - `deployments`: `siteAgreedCount` exactly as the company's job page shows it today.
   - `doingTheJobNow`, `finishedAsAgreed`: over agreements on counted jobs whose site statement passes `finalTermsSiteShowsRecord`: current mark `robot_working`; and current mark `robot_stopped` with `stoppedReading` `finished_as_agreed` on an agreement passing `finalTermsShowsEnding`.
   - `wouldWorkAgain`: over agreements on counted jobs passing `finalTermsShowsEnding` whose reviews are `reviewRevealed` and hold a company answer: `{ n: "yes" answers, m: answers }`, present only when `m >= 3`.
-  - The result holds numbers and one month only: no name, address, email, job id or company id.
+  - `looksWithin`: a new stored time, `siteFirstSeenAtIso`, on the company's answer document for the job (the document that holds `firstAppliedAtIso`), written once, the first time the site's own job page payload (owner scope) carries that application; follow how `server/utils/companyJobViews.ts` stamps a company's first open. Over applications to counted jobs whose `firstAppliedAtIso` is within the last 90 days, when there are at least 3: an application was looked at within a window when the earlier of `siteFirstSeenAtIso` and the time the site accepted it is no more than the window after `firstAppliedAtIso`; the label is the shortest of a day (24 h), three days (72 h) and a week (168 h) within which at least half of them were looked at; none → no label. Use the thresholds of `server/utils/companyAnswerSpeed.ts`, and its `answerSpeedOf` itself if it takes these inputs unchanged.
+  - The result holds numbers, one month and one label only: no name, address, email, job id or company id.
 - Produces: the company's job page payload gains `siteRecord: SiteRecord | null`, and, for the reading company's own published offer that fits this job (when it has one), `siteHas: { item, label, has }[]` from `siteHasForOffer`; both only for an approved company that may open the job, as the page is guarded today.
 
-- [ ] **Step 1: Failing tests.** `client/tests/siteRecord.test.ts`: `sanitizeSiteRecord(null)` → null; a `wouldWorkAgain` with `m: 2` is dropped; a malformed `sinceIso` is dropped. `server/tests/site-record.test.ts`: a job under Terms `2026-12-08.1` → null; a covered job whose poster also has an older job counts 1 job and has no `sinceIso`; two covered jobs, one withdrawn, count 2 and have the earlier month as `sinceIso`; a cancelled introduction is not a company met; the same company met on two jobs counts once; a `.1` site agreement with a `robot_working` mark counts in `deployments` and not in `doingTheJobNow`; a `.2` one counts in both; two revealed company answers give no count, three give one, an unrevealed one is left out; a test job is never counted; `JSON.stringify` of the result contains none of the seeded site name, street address, email, job ids or company ids, and never `"again"`.
+- [ ] **Step 1: Failing tests.** `client/tests/siteRecord.test.ts`: `sanitizeSiteRecord(null)` → null; a `wouldWorkAgain` with `m: 2` is dropped; a malformed `sinceIso` is dropped. `server/tests/site-record.test.ts`: a job under Terms `2026-12-08.1` → null; a covered job whose poster also has an older job counts 1 job and has no `sinceIso`; two covered jobs, one withdrawn, count 2 and have the earlier month as `sinceIso`; a cancelled introduction is not a company met; the same company met on two jobs counts once; a `.1` site agreement with a `robot_working` mark counts in `deployments` and not in `doingTheJobNow`; a `.2` one counts in both; two revealed company answers give no count, three give one, an unrevealed one is left out; three applications in the last 90 days, two first seen within a day, give `looksWithin: "day"`, two give none, and an application never seen counts as not looked at; a second load of the site's page does not move `siteFirstSeenAtIso`; a test job is never counted; `JSON.stringify` of the result contains none of the seeded site name, street address, email, job ids or company ids, and never `"again"`.
 - [ ] **Step 2:** Run; expect failures.
 - [ ] **Step 3:** Implement the lib, `siteRecord.ts` and the two payload fields.
 - [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/siteRecord.test.ts server/tests/site-record.test.ts` and the existing tests of `sitePoster.ts` and `companyJobPage.ts`; expect pass.
@@ -622,10 +648,10 @@ export function AlertPanel(props: { children: React.ReactNode }): JSX.Element;  
 export function countText(count: CountOf | undefined): string | null;
 ```
 
-- Company profile, top to bottom: `IdentityBand` (name, website, the lines "Approved by Blueprint" and the domain line as today, jobs taken, states) · `HowToRead` · `SectionHeading` `COMPANY_RECORD_HEADING` with subtitle "What Blueprint recorded from what this company and sites pressed." then a `RecordPanel` with headline numbers Meetings agreed, Site visits, Deployments agreed, small numbers Reached "Doing the job", Working past 90 days, Finished as agreed, Stopped early, then "Success rule met" and "Sites would work with them again" as "n of m" when present, else the line "Shown once 3 sites have answered." under each, then the deployments list (today's line for each, with its `StatusChip` and its `recorded` lines), with `COMPANY_RECORD_NOTE` · `SectionHeading` `STANDS_BEHIND_HEADING` with subtitle "What this company says about itself." then an `OwnStatementCard` with the three rows and `STANDS_BEHIND_NOTE` · Robots (as today) · Past work in an `OwnStatementCard` with its existing own-claim note · the deployment offer in a `TermsSheet` (site view only, as today). This one block replaces today's "On Blueprint" and "Deployments agreed on Blueprint" blocks; every number those showed is still shown except the second "deployments" count (see the spec).
+- Company profile, top to bottom: `IdentityBand` (name, website, the lines "Approved by Blueprint" and the domain line as today, jobs taken, states) · `HowToRead` · `SectionHeading` `COMPANY_RECORD_HEADING` with subtitle "What Blueprint recorded from what this company and sites pressed." then a `RecordPanel` with headline numbers Meetings agreed, Site visits, Deployments agreed, small numbers Reached "Doing the job", Working past 90 days, Finished as agreed, Stopped early, the line "Typically working {N} days after terms are agreed" when `typicalDaysToWorking` is present, then "Success rule met" and "Sites would work with them again" as "n of m" when present, else the line "Shown once 3 sites have answered." under each, then the deployments list (today's line for each, with its `StatusChip` and its `recorded` lines), with `COMPANY_RECORD_NOTE` · `SectionHeading` `STANDS_BEHIND_HEADING` with subtitle "What this company says about itself." then an `OwnStatementCard` with the five rows and `STANDS_BEHIND_NOTE` · Robots (as today) · Past work in an `OwnStatementCard` with its existing own-claim note · the deployment offer in a `TermsSheet` (site view only, as today). This one block replaces today's "On Blueprint" and "Deployments agreed on Blueprint" blocks; every number those showed is still shown except the second "deployments" count (see the spec).
 - The site's offer card and applicant card each gain one line: `standsBehindCardLine(...)`.
 
-- [ ] **Step 1: Failing component tests.** `RecordBlocks.test.tsx`: each block renders its tag text ("Recorded on Blueprint", "Their own statement"), `StatusChip` shows the label for each of the six statuses, `countText({ n: 4, m: 5 })` is `"4 of 5"` and `countText(undefined)` is null. `CompanyProfileRecord.test.tsx`: a profile with a full record shows all nine numbers with their labels; a profile with no record fields at all (today's payload) renders without error, shows zeros and "Shown once 3 sites have answered." twice; a stopped-early deployment shows its chip and both recorded lines; an empty `standsBehind` shows "Not stated" three times; the page text never contains "pilot" or a "$".
+- [ ] **Step 1: Failing component tests.** `RecordBlocks.test.tsx`: each block renders its tag text ("Recorded on Blueprint", "Their own statement"), `StatusChip` shows the label for each of the six statuses, `countText({ n: 4, m: 5 })` is `"4 of 5"` and `countText(undefined)` is null. `CompanyProfileRecord.test.tsx`: a profile with a full record shows all nine numbers with their labels; a profile with no record fields at all (today's payload) renders without error, shows zeros and "Shown once 3 sites have answered." twice; a stopped-early deployment shows its chip and both recorded lines; an empty `standsBehind` shows "Not stated" five times; the page text never contains "pilot" or a "$".
 - [ ] **Step 2:** Run; expect failures.
 - [ ] **Step 3:** Build `RecordBlocks.tsx` and its CSS from the mock, then rebuild the company profile from the blocks, then add the card line.
 - [ ] **Step 4:** Look at it: start the app the way `e2e/job-companies.spec.ts` or the public company page's existing spec does (mocked API), open the company page at 1280 px and 390 px wide, save screenshots to `/tmp/claude-0/s/623084209874/scratchpad/built/company-profile-1280.png` and `…-390.png`, and compare them with the mock's first screen; fix what differs in hierarchy or overflows at 390 px.
@@ -645,7 +671,7 @@ export function countText(count: CountOf | undefined): string | null;
 **Interfaces:**
 - Consumes: the blocks of Task 11; `SiteRecord`, `SITE_RECORD_HEADING`, `SITE_RECORD_NOTE`, `SITE_IDENTITY_NOTE`, the payload fields `siteRecord` and `siteHas` (Task 10); the site facts labels from `aboutTheSite` (Task 6); `siteAgreedCount` line as today.
 - Produces: `SiteProfile` at the top of the site block of `CompanyJob.tsx`:
-  - `IdentityBand`: the title the page already uses for the site without its name (kind of place, city, state, as the page derives them today), the badge the page shows today for a poster whose email is proven, "On Blueprint since {Month YYYY}" when `sinceIso` is present, and `SITE_IDENTITY_NOTE`.
+  - `IdentityBand`: the title the page already uses for the site without its name (kind of place, city, state, as the page derives them today), the badge the page shows today for a poster whose email is proven, "On Blueprint since {Month YYYY}" when `sinceIso` is present, the `SITE_LOOKS_LINES` line when `looksWithin` is present, and `SITE_IDENTITY_NOTE`.
   - `SectionHeading` `SITE_RECORD_HEADING`, subtitle "What Blueprint recorded from what this site and companies pressed." then a `RecordPanel`: headline numbers Jobs posted, Companies met, Deployments agreed; small numbers Site visits, Doing the job now, Finished as agreed; "Companies would work with them again" as "n of m" or "Shown once 3 companies have answered."; `SITE_RECORD_NOTE`. When `siteRecord` is null, the panel is not rendered and today's line about deployments agreed stays where it is.
   - `SectionHeading` "The site", subtitle "The site's own answers." then an `OwnStatementCard`: the four new facts with the site facts shown today (people nearby, hours, may record, kind of place), "Not answered" where empty; then, when `siteHas` is not empty, the line "For your offer:" with each item as "{label}: has it", "{label}: does not have it" or "{label}: not sure".
   - "How a decision gets made here" and "This site's other jobs" stay as they are, below, each under a `SectionHeading`.

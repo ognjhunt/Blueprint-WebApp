@@ -167,8 +167,8 @@ standing statement (below) and can change it per deployment. Shown as a row
 ### A company's standing statements
 
 `standsBehind?: { insurance?: { validTo: "YYYY-MM" }, riskAssessment?:
-RiskAssessment, ifItStops?: IfItStops, statementVersion, savedAtIso,
-savedByUid }` on the company's own record
+RiskAssessment, ifItStops?: IfItStops, remoteOperation?: RemoteOperation,
+footage?: Footage, statementVersion, savedAtIso, savedByUid }` on the company's own record
 (`ROBOT_TEAM_ACCESS_COLLECTION/{companyId}`, the document approval and
 `companyMayOffer` read), so a company with no offer can state them and an
 applicant's card can show them.
@@ -268,7 +268,7 @@ model call. Each also offers the list's existing "not sure" answer.
 | `floorSpace` | How much clear floor is there by the work? | `under_parking_space` Less than a parking space; `parking_space` About a parking space; `two_parking_spaces` About two parking spaces; `more` More than that |
 | `power` | What power is near the work? | `wall_outlet` Ordinary wall outlets; `higher_voltage` Higher-voltage power too (240-volt or three-phase); `none_near` None nearby |
 | `network` | Can a robot get on a network there? | `wifi_open` Wi-Fi a visitor's device can join; `wifi_it` Wi-Fi, but IT must approve each device; `wired_only` Wired only; `none` No network there |
-| `access` | How would a robot get in? | `ground_level` Ground-level door or dock, no steps; `ramp_or_lift` A ramp or a freight elevator; `stairs_only` Stairs only |
+| `conditions` | What is it like where the work is? | `ordinary` An ordinary indoor room, dry; `cold` Chilled or frozen; `wet` Wet or washed down; `hot_dusty_outdoor` Hot, dusty or outdoors |
 
 Asked in "About your site" on the site's job page (`SiteFacts.tsx`), not
 during posting. Read by companies in the site block of the job.
@@ -321,10 +321,10 @@ from accepted applications alone would flatter a site that ignores most.
 
 One more line, for the company's own offer that fits the job: which of the
 things the offer asks the site for (`SITE_PROVIDES`: floor space, power,
-Wi-Fi, loading access) the site says it has, from the four new facts. It is
+Wi-Fi) the site says it has, from the new facts. It is
 read-only and never part of the fit rule. "Has" means: floor space is a
 parking space or more; power is wall outlets or higher voltage; network is
-either Wi-Fi answer; access is ground level or a ramp or lift. Anything
+either Wi-Fi answer. Anything
 unanswered or "not sure" reads "not sure".
 
 ## Which words cover what
@@ -457,8 +457,9 @@ jobs:
 > Blueprint, without your name or your address: how many jobs you have
 > posted and the month of the first, how many companies you have agreed to
 > meet, how many site visits and deployments followed and how those
-> deployments went, and, once three companies have answered, how many said
-> they would work with you again. The record counts the jobs you post under
+> deployments went, how quickly you usually look at a company's
+> application, and, once three companies have answered, how many said they
+> would work with you again. The record counts the jobs you post under
 > these Terms or later ones, and a job you withdraw stays in the counts.
 
 **Terms, section 4**, the item on a published offer, from "If you publish it
@@ -472,8 +473,8 @@ under the current offer statement" to "fits your offer.":
 > deployments that followed, how each deployment went as you and the site
 > recorded it, and, once three sites have answered, how many said the
 > success rule was met and how many said they would work with you again.
-> What you state about insurance, risk assessment and what you do if a robot
-> stops is shown on your page and to a site with your offer or your
+> What you state about insurance, safety, repairs, remote operation and
+> camera footage is shown on your page and to a site with your offer or your
 > application, as your own statement. Your terms are shown only to a site
 > whose job fits your offer.
 
@@ -485,7 +486,10 @@ under the current offer statement" to "fits your offer.":
 
 and, after "…and we fetch the icon from its website and keep a copy.": "A
 company may also state whether it carries liability insurance, who does the
-risk assessment and what it does if a robot stops." "How we use it", after
+risk assessment, what it does if a robot stops, whether a person operates
+the robot from off site and what it does with camera footage." And, after
+"…so we know the job is yours.": "We also record when a site first looks at
+a company's application." "How we use it", after
 "…and ask both sides afterwards what happened;":
 
 > to show a deployment company looking at a site's job that site's record on
@@ -630,3 +634,59 @@ each on the cautious side where privacy is touched:
   existing `reason` field keeps its type.
 - Every end-question answer waits for the same reveal rule before any count
   takes it in, and records the version of the words under the question.
+
+### After the owner's notes and the research (2026-12-09)
+
+The owner asked whether everything asked, shown and collected is what a
+deployment team and a site usually need before a visit or a meeting, and
+said the workflow must stay "as streamlined and least friction possible".
+A research pass read what the companies in
+`docs/reference/ai-robot-deployment-companies.md` ask and publish, and what
+buyer guides tell a site to ask (notes:
+`what_each_side_needs_before_meeting.md` in the session's research notes).
+What changed, at no more presses for a site:
+
+- **Site facts.** `access` ("How would a robot get in?") is replaced by
+  `conditions` ("What is it like where the work is?"). No source asks how a
+  robot gets in; Agility and Chef publish temperature and washdown limits.
+  Power (4 of 9 requirement pages), network (4 of 9) and floor space (2 and
+  a press report) stay. Still four taps, in their own short group "The
+  space", each saved as it is tapped. The offer line covers floor space,
+  power and Wi-Fi.
+- **Company statements.** Two more optional rows: remote operation and
+  camera footage. Five companies on the list use remote operators and only
+  one says what its cameras are used for; buyer guides tell sites to ask who
+  owns the data and whether it trains models; the site is already asked
+  whether a robot may record and whether recordings may train. The block is
+  headed "Insurance, safety, repairs and cameras".
+  - `REMOTE_OPERATION`: `none` "The robot runs on its own. No one operates it
+    from off site."; `setup_only` "A person may operate it from off site
+    during set-up only."; `when_stuck` "A person off site steps in when the
+    robot is stuck."; `part_of_work` "A person off site operates it for part
+    of the work."
+  - `FOOTAGE`: `not_kept` "Camera footage is used only to run the robot and
+    is not kept."; `kept_for_job` "Camera footage is kept to run and fix this
+    deployment, and is not used for training."; `may_train` "Camera footage
+    may be used to train the company's robots."
+- **A company's record** gains one counted number, asked of nobody:
+  "Typically working N days after terms are agreed" (the middle value, from
+  the agreement to the first "Doing the job" mark), shown once three
+  deployments have it. Seven companies on the list publish a time from
+  signing to working.
+- **A site's record** gains "Usually looks at an application within a day /
+  3 days / a week", from a time recorded when the site first sees each
+  application on its job page, by the company answer-speed rule (90 days, at
+  least 3 applications, at least half looked at in the window).
+- **Left as they are, with the finding reported to the owner:** no source
+  asks a site whether the job is approved and funded, the poster's part in
+  the decision, how many people do the job, who is nearby or what a mistake
+  costs. These were the owner's own decisions and stay; whether sites answer
+  them and companies read them is the thing to watch.
+- **Not added, offered to the owner as follow-ups:** minimum hours, deposit
+  and set-up fee as their own offer fields (today they fit only in the terms'
+  note or contract); who bears the loss if the robot is damaged; what happens
+  at the end of the term; uptime as a number.
+- **How it is built**, from the owner's note on friction: every new answer is
+  one tap from fixed choices; nothing is required; nothing is added at
+  posting or at sign-up; "If it stops" is prefilled; one main button shows
+  at a time; each screen is checked at phone width.
