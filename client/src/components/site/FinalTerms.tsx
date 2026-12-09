@@ -51,9 +51,14 @@ export type StoppedMark = { ending: StoppedEnding; stoppedReason?: StoppedEarlyR
  * the `.2` statements (`showsEnding`), "Stopped" asks "How did it end?" and the press of an ending is the mark; "It stopped
  * early" asks why, and a reason or "Rather not say" is the mark.
  */
-export function DeploymentMarks({ marks, company, reader, press, onChanged, showsEnding }: { marks: readonly DeploymentMark[]; company: string;
+export function DeploymentMarks({ marks, company, reader, press, onChanged, showsEnding, primary = null, listed = true }: {
+  marks: readonly DeploymentMark[]; company: string;
   reader: "site" | "company"; press: (state: DeploymentMarkState, date: string, stopped?: StoppedMark) => Promise<string | null>;
-  onChanged?: () => void; showsEnding?: boolean }) {
+  onChanged?: () => void; showsEnding?: boolean;
+  /** The mark drawn as the screen's one primary button (`DeploymentRecord`); the others stay quiet. */
+  primary?: DeploymentMarkState | null;
+  /** False where the page lists the marks elsewhere (the deployment record's "What has happened"). */
+  listed?: boolean }) {
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState<DeploymentMarkState | null>(null);
   const [error, setError] = useState("");
@@ -69,11 +74,12 @@ export function DeploymentMarks({ marks, company, reader, press, onChanged, show
     ? setAsking(asking ? null : "ending") : void mark(state);
   return <div className="final-terms-marks" role="group" aria-label={FINAL_TERMS_MARK_HEADING}>
     <h4>{FINAL_TERMS_MARK_HEADING}</h4>
-    {marks.length > 0 && <ul>{marks.map((mark, index) => <li key={`${mark.state}-${mark.atIso}-${index}`}>
+    {listed && marks.length > 0 && <ul>{marks.map((mark, index) => <li key={`${mark.state}-${mark.atIso}-${index}`}>
       {markWords(mark, company, reader)}, <time dateTime={mark.atIso}>{finalTermsDate(mark.atIso)}</time></li>)}</ul>}
     <label className="final-terms-date">Date <input type="date" value={date} max={today()} onChange={event => setDate(event.target.value)} /></label>
     <div className="final-terms-mark-buttons">
-      {DEPLOYMENT_MARK_STATES.map(state => <button key={state} type="button" className="site-job-progress-mark" disabled={busy !== null}
+      {DEPLOYMENT_MARK_STATES.map(state => <button key={state} type="button" className={state === primary ? "ms-button" : "site-job-progress-mark"}
+        disabled={busy !== null}
         aria-expanded={showsEnding && state === "robot_stopped" ? asking !== null : undefined}
         onClick={() => pressMark(state)}>{busy === state ? "Saving…" : DEPLOYMENT_MARK_LABELS[state]}</button>)}
     </div>
@@ -91,6 +97,21 @@ export function DeploymentMarks({ marks, company, reader, press, onChanged, show
     </div>}
     {error && <p role="alert">{error}</p>}
   </div>;
+}
+
+/**
+ * One press on the site's final-terms routes (`/api/site-task-brief/:token/final-terms/<path>`), authorized by the owner
+ * link: null when recorded, else the route's own words (or `FINAL_TERMS_FAILED`). The answer and mark routes say
+ * `ok: true`; the problem and review routes answer with the new view, so only a refusal (`ok: false`) or an error status fails.
+ */
+export async function postSiteFinalTerms(token: string, path: string, body: Record<string, unknown>): Promise<string | null> {
+  try {
+    const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/final-terms/${path}`, { method: "POST",
+      headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer", body: JSON.stringify(body) });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || result.ok === false) return typeof result?.error === "string" ? result.error : FINAL_TERMS_FAILED;
+    return null;
+  } catch { return FINAL_TERMS_FAILED; }
 }
 
 /** The lines under a version's terms: where it stands. */
@@ -111,8 +132,13 @@ export { VersionStatus };
  * terms" (with the site statement under it, recorded with its version), "Ask for a change" and "Not going ahead". After
  * agreeing, the marks of a running deployment. The same owner link authorizes them as the marks after a meeting.
  */
-export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, onChanged }: { token: string; alias: string; company: string;
-  finalTerms: SiteFinalTerms; marks: readonly DeploymentMark[]; onChanged?: () => void }) {
+export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, onChanged, recordShown = false }: { token: string; alias: string;
+  company: string; finalTerms: SiteFinalTerms; marks: readonly DeploymentMark[]; onChanged?: () => void;
+  /**
+   * The deployment record leads the entry (`SiteDeploymentRecord`): it holds the agreed terms and the marks, so this card
+   * shows only a version sent after them, and no marks.
+   */
+  recordShown?: boolean }) {
   const latest = latestFinalTerms(finalTerms.versions);
   const open = openFinalTerms(finalTerms.versions);
   const agreed = agreedFinalTerms(finalTerms.versions);
@@ -124,15 +150,7 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function post(path: string, body: Record<string, unknown>): Promise<string | null> {
-    try {
-      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/final-terms/${path}`, { method: "POST",
-        headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer", body: JSON.stringify(body) });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.ok !== true) return typeof result?.error === "string" ? result.error : FINAL_TERMS_FAILED;
-      return null;
-    } catch { return FINAL_TERMS_FAILED; }
-  }
+  const post = (path: string, body: Record<string, unknown>) => postSiteFinalTerms(token, path, body);
   async function answer(body: Record<string, unknown>) {
     if (busy || !open) return;
     setBusy(true); setError("");
@@ -142,7 +160,7 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
     setMode(null); setNote(""); setReason("");
     onChanged?.();
   }
-  if (!latest) return null;
+  if (!latest || (recordShown && agreed && latest.n === agreed.n)) return null;
   return <section className="final-terms-card" aria-label={`${company}'s final terms`} data-final-terms-open={open ? true : undefined}>
     <h3>{FINAL_TERMS_HEADING} from {company}</h3>
     {agreed && latest.n !== agreed.n && agreed.agreedAtIso && <p className="ms-field-hint">You agreed an earlier version on {finalTermsDate(agreed.agreedAtIso)}.</p>}
@@ -172,7 +190,7 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
       </div>}
     </div>}
     {error && <p role="alert">{error}</p>}
-    {agreed && <DeploymentMarks marks={marks} company={company} reader="site" onChanged={onChanged} showsEnding={finalTerms.showsEnding}
+    {agreed && !recordShown && <DeploymentMarks marks={marks} company={company} reader="site" onChanged={onChanged} showsEnding={finalTerms.showsEnding}
       press={(state, date, stopped) => post("mark", { alias, state, date, ...stopped })} />}
   </section>;
 }

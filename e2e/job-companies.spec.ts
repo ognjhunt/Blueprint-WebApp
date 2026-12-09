@@ -198,3 +198,130 @@ test("a signed-in company opens a job from the library, watches the video and an
   expect(answers).toEqual([{ state: "interested", inputs: "We palletize cartons like these today.", statementVersion: "company-response-2026-11-12" }]);
   expect(errors).toEqual([]);
 });
+
+/**
+ * The deployment record on both job pages (spec 2026-12-09, "The deployment record"), with a deployment that has marks, one
+ * open problem, one fixed problem and an open end question, at 1280 and 390 px. Every API the pages read is mocked; no request
+ * leaves the browser. Invented names only. With `DEPLOYMENT_RECORD_SHOTS` set to a folder, the pictures are saved there.
+ */
+const RECORD_SHOTS = process.env.DEPLOYMENT_RECORD_SHOTS;
+const SITE_TOKEN = "deployment-record-fixture";
+const RECORD_TERMS = { startDate: "2026-10-01", weeks: 8, robots: { count: 2, which: "Rover Arm 2" },
+  work: "Move totes from the end of the conveyor to the outbound carts, and park the full carts by the dock doors.",
+  successRule: "120 totes an hour, fewer than 1 in 200 dropped, across a full shift.", siteProvides: ["floor_space", "power", "wifi"],
+  sitePays: { kind: "nothing" }, afterPilot: "undecided",
+  ifItStops: { answer: "within_2_hours", onSite: "next_working_day", pay: "not_for_stopped_days" } };
+const RECORD_VIEW = {
+  versions: [{ n: 1, terms: RECORD_TERMS, sentAtIso: "2026-09-29T15:00:00.000Z", status: "agreed", agreedAtIso: "2026-10-02T09:00:00.000Z" }],
+  showsEnding: true,
+  problems: [
+    { id: "p-fixed", by: "site", kind: "stopped", note: "The gripper drops wet totes at the end of the line, about one in fifty after the cooler door opens.",
+      atIso: "2026-11-03T10:00:00.000Z", seenAtIso: "2026-11-03T10:40:00.000Z", fixedAtIso: "2026-11-04T08:00:00.000Z", fixedBy: "site" },
+    { id: "p-open", by: "company", kind: "site_conditions", note: "The Wi-Fi drops near dock door 4, so the robot stops to wait.",
+      atIso: "2026-11-20T14:00:00.000Z" },
+  ],
+  review: { open: true, answered: false },
+};
+const RECORD_MARKS = [
+  { by: "company", state: "robot_on_site", atIso: "2026-10-09T00:00:00.000Z" },
+  { by: "site", state: "robot_working", atIso: "2026-10-14T00:00:00.000Z" },
+];
+
+/** On a phone, the first screen as a phone shows it, then the page with the window as tall as the page (as `company-profile-record.spec.ts`). */
+async function captureRecord(page: Page, name: string, width: number) {
+  if (!RECORD_SHOTS) return;
+  if (width < 600) {
+    await page.screenshot({ path: `${RECORD_SHOTS}/${name}-${width}-first-screen.png` });
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: `${RECORD_SHOTS}/${name}-${width}.png` });
+    return;
+  }
+  await page.screenshot({ path: `${RECORD_SHOTS}/${name}-${width}.png`, fullPage: true });
+}
+
+async function checkRecord(page: Page) {
+  const record = page.locator(".rb-deployment");
+  await expect(record).toHaveCount(1);
+  await expect(record.getByRole("list", { name: "Where it stands" })).toBeVisible();
+  await expect(record.getByRole("region", { name: "Open problems" }).getByRole("alert")).toHaveCount(0);
+  await expect(record.getByRole("region", { name: "How did it go?" })).toBeVisible();
+  // One primary button: the open end question's Send.
+  await expect(record.locator("button.ms-button")).toHaveCount(1);
+  await expect(record.getByRole("region", { name: "How did it go?" }).locator("button.ms-button")).toHaveText("Send");
+  await expect(record).not.toContainText(/pilot|\$/i);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+test.describe("the deployment record", () => {
+  test.use({ deviceScaleFactor: 2, serviceWorkers: "block" });
+  for (const width of [1280, 390]) {
+    test(`on the site's job page and the company's job page, at ${width} px`, async ({ page }) => {
+      const errors = await blockOutside(page);
+      const { readyAnswer, serverOutlookFor } = await import("../client/tests/fixtures/siteAnswer");
+      const { projectSimulationProof } = await import("../client/src/lib/simulationProof");
+      const workflow = { schemaVersion: "job_marketplace.v1", revision: "fixture-revision", stage: "brief_agreed",
+        requirements: { purchaseReadiness: "unsure", jobFrequency: null, requiredOutput: null, installationBudget: null, ongoingBudget: null,
+          currentProcessCost: null, targetStartDate: null },
+        briefAgreed: true, optionsAssessed: false, reviewRequired: false, nextAction: "Blueprint is preparing your job.", actionOwner: "blueprint",
+        review: null, managedEvidence: [] };
+      const companies = { interested: true, entries: [{ kind: "answered", alias: "Company A", atIso: "2026-09-20T12:00:00.000Z",
+        state: "interested", canIntroduce: false, introducedAtIso: "2026-09-22T12:00:00.000Z",
+        company: { name: "Quillfield Robotics", contactName: "Avery Lin", email: "avery@quillfield-robots.example" },
+        finalTerms: { ...RECORD_VIEW, statementVersion: "final-terms-site-2026-12-09.2" }, deploymentMarks: RECORD_MARKS }] };
+      await page.route("**/api/**", async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const path = url.pathname;
+        if (!["127.0.0.1", "localhost"].includes(url.hostname)) return route.fulfill({ status: 204, body: "" });
+        if (path === "/api/csrf") return route.fulfill({ json: { csrfToken: "fixture" } });
+        if (path === "/api/analytics/ingest") return route.fulfill({ status: 204, body: "" });
+        if (path === `/api/job-workflow/owner/${SITE_TOKEN}`) return route.fulfill({ json: workflow });
+        if (path === `/api/self-capture/uploads/${SITE_TOKEN}/status`) return route.fulfill({ json: {
+          ok: true, state: "open", captureReceived: true, uploadState: "processing_ready", accepts: ["mov", "mp4"] } });
+        if (path === `/api/self-capture/uploads/${SITE_TOKEN}/withdrawal`) return route.fulfill({ json: { ok: true, withdrawn: false } });
+        if (path === `/api/site-task-brief/${SITE_TOKEN}`) return route.fulfill({ json: { ready: true, scope: "owner", account: null, brief: {
+          summary: readyAnswer.job.sentence, captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: null } } });
+        if (path === `/api/site-task-brief/${SITE_TOKEN}/status`) return route.fulfill({ json: {
+          scope: "owner", captureReceived: true, answer: { ...readyAnswer, introductionRequestedAtIso: null, jobCardListed: true,
+            sharing: { state: "visible", sharedAtIso: "2026-09-18T15:00:00.000Z" }, companies },
+          outlook: serverOutlookFor(readyAnswer, projectSimulationProof({ evaluation: [] as never, pick: null })),
+          status: { decision: "footage_received", headline: "We have your recording.", operatorAction: null, missingViews: [], nextUpdateIso: null } } });
+        if (path === `/api/site-task-brief/${SITE_TOKEN}/readiness`) return route.fulfill({ json: { ok: true, summary: null, report: null,
+          briefPath: null, tracker: { steps: [], meanwhile: null } } });
+        if (path === `/api/site-worlds/jobs/${JOB}`) return route.fulfill({ json: { item: {
+          schemaVersion: "company_job_page.v1", id: JOB, title: "Totes from the conveyor to carts", taskFamily: "Transport",
+          headline: "Move totes from the conveyor to carts", headlineFacts: ["Two shifts"], publishedAtIso: "2026-09-18T10:00:00.000Z",
+          sentence: "Move totes from the end of the conveyor to the outbound carts.", jobFacts: [], country: "United States",
+          fitSummary: [{ key: "hours", label: "Hours a day", value: "Two shifts", state: "stated" }],
+          simulationStatus: "The simulation is being built from the site's video.",
+          visitMustConfirm: ["How carts arrive, where they are staged and how full ones leave."],
+          aboutSite: ["The site's name, street address and contact details come only when you and the site agree to meet."],
+          video: { state: "none" }, simulation: { state: "not_finished" }, packetFacts: null, myAnswer: null,
+          responseStatement: { version: "company-response-2026-11-12", text: "The site is told your answer." },
+          finalTerms: { ...RECORD_VIEW, ownFleet: [], statementVersion: "final-terms-company-2026-12-09.2", marks: RECORD_MARKS } } } });
+        return route.fulfill({ status: 503, json: { error: "No live API calls in browser fixture" } });
+      });
+
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+      await page.goto(`/capture-upload/${SITE_TOKEN}?video=existing`);
+      const siteRecord = page.locator(".rb-deployment");
+      await expect(siteRecord).toBeVisible();
+      await expect(siteRecord.getByRole("region", { name: "Open problems" }).getByRole("button", { name: "We're on it" })).toBeVisible();
+      await expect(siteRecord.getByText("Marked fixed by you, 22 hours later.")).toBeVisible();
+      await checkRecord(page);
+      await siteRecord.scrollIntoViewIfNeeded();
+      await captureRecord(page, "deployment-site", width);
+
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+      await page.goto(`/jobs/${JOB}`);
+      const companyRecord = page.locator(".rb-deployment");
+      await expect(companyRecord).toBeVisible();
+      await expect(companyRecord.getByRole("region", { name: "Open problems" }).getByRole("button", { name: "We're on it" })).toHaveCount(0);
+      await expect(companyRecord.getByText("You said it is on it, 40 minutes later.")).toBeVisible();
+      await checkRecord(page);
+      await captureRecord(page, "deployment-company", width);
+      expect(errors).toEqual([]);
+    });
+  }
+});

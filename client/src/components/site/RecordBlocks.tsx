@@ -19,7 +19,7 @@ export const RECORD_TAG = "Recorded on Blueprint";
 export const OWN_STATEMENT_TAG = "Their own statement";
 export const HOW_TO_READ_LABEL = "How to read this page";
 
-type Heading = "h1" | "h2" | "h3";
+type Heading = "h1" | "h2" | "h3" | "h4";
 
 /** 1. Who the page is about: dark green, white type. `mark`: the company's icon beside the title. */
 export function IdentityBand({ title, lines, badges = [], children, mark, as: Title = "h1", titleId }: {

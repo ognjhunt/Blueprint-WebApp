@@ -146,8 +146,8 @@ export const REVIEW_COMPANY_STATEMENT = "We do not show your answer to the site 
 export interface SiteReview { successRule: SuccessRuleAnswer; again: AgainAnswer; atIso: string; statementVersion: string }
 export interface CompanyReview { again: AgainAnswer; atIso: string; statementVersion: string }
 export interface DeploymentReviews { site?: SiteReview; company?: CompanyReview }
-/** What one side's page gets. Never carries `again`. */
-export interface ReviewView { open: boolean; answered: boolean; siteSuccessRule?: SuccessRuleAnswer }
+/** What one side's page gets. Never carries `again`. `answeredAtIso`: when this side answered (its own answer's time only). */
+export interface ReviewView { open: boolean; answered: boolean; answeredAtIso?: string; siteSuccessRule?: SuccessRuleAnswer }
 /** `n` of `m` answered yes; shown only with `m >= MIN_ANSWERS_SHOWN`. */
 export interface CountOf { n: number; m: number }
 

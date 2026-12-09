@@ -51,12 +51,32 @@ export function finalTermsFromDraft(draft: FinalTermsDraft, ownFleet: CompanyFin
 }
 
 /**
+ * One press on the company's job routes (`/api/site-worlds/jobs/:jobId/<path>`), signed in: null when recorded, else the
+ * route's own words (or `FINAL_TERMS_FAILED`). The terms and mark routes say `ok: true`; the problem and review routes
+ * answer with the new view, so only a refusal (`ok: false`) or an error status fails.
+ */
+export async function postCompanyJob(user: User, jobId: string, path: string, body: unknown): Promise<string | null> {
+  try {
+    const response = await fetch(`/api/site-worlds/jobs/${encodeURIComponent(jobId)}/${path}`, { method: "POST", credentials: "include",
+      headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })), body: JSON.stringify(body) });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || result.ok === false) return typeof result?.error === "string" ? result.error : FINAL_TERMS_FAILED;
+    return null;
+  } catch { return FINAL_TERMS_FAILED; }
+}
+
+/**
  * "Final terms" on a company's job page, once it and the site agreed to meet (owner, 2026-12-08): the form (prefilled from
  * the job's title and success rule), the terms on record with where they stand, "Withdraw", and once agreed the marks of a
  * running deployment. Amounts are typed numbers, the company's own, labelled so; money goes between the two sides.
  */
-export function FinalTermsCompanySection({ user, jobId, title, successRule, data, onChanged }: { user: User; jobId: string; title: string;
-  successRule: string; data: CompanyFinalTerms; onChanged: () => void }) {
+export function FinalTermsCompanySection({ user, jobId, title, successRule, data, onChanged, recordShown = false }: { user: User; jobId: string;
+  title: string; successRule: string; data: CompanyFinalTerms; onChanged: () => void;
+  /**
+   * The deployment record leads the page (`CompanyDeploymentRecord`): it holds the agreed terms and the marks, so this
+   * section shows only a version sent after them, no marks, and "Send changed terms" as a quiet button.
+   */
+  recordShown?: boolean }) {
   const latest = latestFinalTerms(data.versions);
   const open = openFinalTerms(data.versions);
   const agreed = agreedFinalTerms(data.versions);
@@ -80,15 +100,9 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const set = <K extends keyof FinalTermsDraft>(key: K, value: FinalTermsDraft[K]) => setDraft(current => ({ ...current, [key]: value }));
-  async function post(path: string, body: unknown): Promise<string | null> {
-    try {
-      const response = await fetch(`/api/site-worlds/jobs/${encodeURIComponent(jobId)}/${path}`, { method: "POST", credentials: "include",
-        headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })), body: JSON.stringify(body) });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.ok !== true) return typeof result?.error === "string" ? result.error : FINAL_TERMS_FAILED;
-      return null;
-    } catch { return FINAL_TERMS_FAILED; }
-  }
+  const post = (path: string, body: unknown) => postCompanyJob(user, jobId, path, body);
+  // The agreed terms are the record's "What you agreed": not shown twice.
+  const inRecord = recordShown && agreed !== null && latest?.n === agreed.n;
   async function send() {
     if (busy) return;
     const terms = finalTermsFromDraft(draft, data.ownFleet);
@@ -110,10 +124,11 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
     <h2>{FINAL_TERMS_HEADING}</h2>
     {!latest && <p className="ms-field-hint">{FINAL_TERMS_COMPANY_LEAD}</p>}
     {latest && <>
-      <FinalTermsFacts terms={latest.terms} company="" reader="company" />
-      <VersionStatus version={latest} />
+      {!inRecord && <><FinalTermsFacts terms={latest.terms} company="" reader="company" />
+        <VersionStatus version={latest} /></>}
       {open && <button type="button" className="site-job-progress-mark" disabled={busy} onClick={() => void withdraw()}>{WITHDRAW_FINAL_TERMS_LABEL}</button>}
-      {!editing && <button type="button" className="ms-button" onClick={() => setEditing(true)}>{SEND_FINAL_TERMS_AGAIN_LABEL}</button>}
+      {!editing && <button type="button" className={recordShown ? "site-job-progress-mark" : "ms-button"} onClick={() => setEditing(true)}>
+        {SEND_FINAL_TERMS_AGAIN_LABEL}</button>}
     </>}
     {editing && <form className="final-terms-form" onSubmit={event => { event.preventDefault(); void send(); }}>
       <div className="final-terms-row">
@@ -163,7 +178,7 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
       </div>
     </form>}
     {message && <p role="alert">{message}</p>}
-    {agreed && <DeploymentMarks marks={data.marks} company="the company" reader="company" onChanged={onChanged} showsEnding={data.showsEnding}
+    {agreed && !recordShown && <DeploymentMarks marks={data.marks} company="the company" reader="company" onChanged={onChanged} showsEnding={data.showsEnding}
       press={async (state, date, stopped) => post("deployment-mark", { state, date, ...stopped })} />}
   </section>;
 }

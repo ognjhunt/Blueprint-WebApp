@@ -203,7 +203,7 @@ describe("what each side's page gets", () => {
     // The site answered only.
     await siteAnswer();
     const siteOnly = await views(END + 2);
-    expect(siteOnly.siteView).toEqual({ open: true, answered: true, siteSuccessRule: "partly" });
+    expect(siteOnly.siteView).toEqual({ open: true, answered: true, answeredAtIso: new Date(END + 1).toISOString(), siteSuccessRule: "partly" });
     expect(siteOnly.companyView).toEqual({ open: true, answered: false });
     // Fourteen days after the site's answer, the company sees it without answering.
     const later = await views(END + 1 + 14 * DAY);
@@ -212,8 +212,8 @@ describe("what each side's page gets", () => {
     // Both answered: revealed at once.
     await companyAnswer({}, at(END + 3));
     const both = await views(END + 3);
-    expect(both.companyView).toEqual({ open: true, answered: true, siteSuccessRule: "partly" });
-    expect(both.siteView).toEqual({ open: true, answered: true, siteSuccessRule: "partly" });
+    expect(both.companyView).toEqual({ open: true, answered: true, answeredAtIso: new Date(END + 3).toISOString(), siteSuccessRule: "partly" });
+    expect(both.siteView).toEqual({ open: true, answered: true, answeredAtIso: new Date(END + 1).toISOString(), siteSuccessRule: "partly" });
   });
 
   it("carry no review before terms are agreed", async () => {
@@ -355,12 +355,12 @@ describe("the two review routes", () => {
     const fromSite = await post(site, { alias: "A", successRule: "yes", again: "no", statementVersion: SITE_V });
     expect(fromSite.status).toBe(200);
     const siteText = await fromSite.text();
-    expect(JSON.parse(siteText)).toEqual({ review: { open: true, answered: true, siteSuccessRule: "yes" } });
+    expect(JSON.parse(siteText)).toEqual({ review: { open: true, answered: true, answeredAtIso: expect.any(String), siteSuccessRule: "yes" } });
     expect(siteText).not.toContain("again");
     const fromCompany = await post(company, { again: "yes", statementVersion: CO_V });
     expect(fromCompany.status).toBe(200);
     const companyText = await fromCompany.text();
-    expect(JSON.parse(companyText)).toEqual({ review: { open: true, answered: true, siteSuccessRule: "yes" } });
+    expect(JSON.parse(companyText)).toEqual({ review: { open: true, answered: true, answeredAtIso: expect.any(String), siteSuccessRule: "yes" } });
     expect(companyText).not.toContain("again");
     expect(intro().deploymentReviews.site.again).toBe("no");
   });

@@ -89,7 +89,9 @@ export function reviewViewFor(intro: Record<string, unknown>, side: Side, nowMs:
   const reviews = sanitizeDeploymentReviews(intro?.deploymentReviews);
   const rule = reviews.site?.successRule;
   const shown = side === "site" ? Boolean(reviews.site) : reviewRevealed(reviews, nowMs);
-  return { open: reviewOpen(intro, nowMs), answered: Boolean(reviews[side]), ...(rule && shown ? { siteSuccessRule: rule } : {}) };
+  const own = reviews[side];
+  return { open: reviewOpen(intro, nowMs), answered: Boolean(own), ...(own ? { answeredAtIso: own.atIso } : {}),
+    ...(rule && shown ? { siteSuccessRule: rule } : {}) };
 }
 
 /** One side's view as the introduction is now, for a route's answer. */
