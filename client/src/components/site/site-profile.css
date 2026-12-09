@@ -22,6 +22,9 @@
 .rb-numbers.sp-numbers, .bare-screen ul.rb-numbers.sp-numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sp-again { padding-top: 14px; border-top: 1px solid var(--rb-record-edge); }
 
+/* a row's mark, as At a glance shows it ("· Not a permission") */
+.sp-row-mark { color: var(--rb-muted); font-size: 14px; }
+
 /* the line for the company's own offer, inside the site's own card, under its answers */
 .sp-offer { display: grid; gap: 8px; padding: 12px 18px 14px; border-top: 1px dashed var(--rb-claim-rule); background: #fbfbf7; }
 .sp-offer-title, .bare-screen .sp-offer-title { margin: 0; color: var(--rb-claim-ink); font-size: 14px; font-weight: 600; }

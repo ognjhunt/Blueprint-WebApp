@@ -103,7 +103,8 @@ describe("the company's page for one job", () => {
     // The identity rule, now in the site profile's band in its words (spec 2026-12-09, "The site profile comes back").
     expect(screen.getByText("Name, street address and contact details are shared only when you both agree to meet.")).toBeInTheDocument();
     expect(screen.queryByText(/does not show/)).toBeNull();
-    // The page ends with the form: nothing of the job sits after it (owner, 2026-11-25: what sat below it was missed).
+    // The job's column and the form end the job's grid: nothing of the job sits after the form (owner, 2026-11-25: what sat
+    // below it was missed). The site profile follows the grid, outside it (spec 2026-12-09, "The site profile comes back").
     const respond = screen.getByRole("region", { name: "Your response" });
     for (const part of ["The video", "The object and how sure we are", "A visit must confirm"])
       expect(screen.getByRole("region", { name: part }).compareDocumentPosition(respond) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -456,7 +457,7 @@ describe("the company's page for one job", () => {
     expect(glance.getByText("Using recordings to improve its robot").nextElementSibling).toHaveTextContent("Not sure · Not a permission");
     expect(glance.queryByText("Recording at the work area")).toBeNull();
     const site = within(screen.getByRole("region", { name: "The site" }));
-    expect(site.getByText("Recording at the work area").nextElementSibling).toHaveTextContent(/^Yes, with faces and screens kept out$/);
+    expect(site.getByText("Recording at the work area").nextElementSibling).toHaveTextContent(/^Yes, with faces and screens kept out · Not a permission$/);
     expect(site.getByText("Kind of place").nextElementSibling).toHaveTextContent(/^Laundry$/);
     expect(screen.getAllByText(SITE_PERMISSION_HINT)).toHaveLength(1);
     expect(site.getByText(SITE_PERMISSION_HINT)).toBeInTheDocument();

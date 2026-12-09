@@ -88,17 +88,62 @@ describe("the site profile", () => {
     expect(panel).toHaveTextContent("Counted from what this site and the companies it met pressed on Blueprint.");
   });
 
-  it("shows every one of the site's answers it names, \"Not answered\" where the site gave none", () => {
+  it("says \"Not answered\" only where the site was asked: the four space facts of a job listed in full", () => {
     show({ fitSummary: [], aboutSite: [SITE_IDENTITY_RULE] });
     const site = siteSection();
-    for (const label of ["Clear floor by the work", "Power near the work", "Network", "Conditions at the work", "People near the work",
-      "Recording at the work area", "Kind of place"]) expect(answerOf(site, label), label).toHaveTextContent("Not answered");
-    // Hours a day is about the job: it stays in At a glance, not in the site's card.
-    expect(within(site).queryByText("Hours a day")).toBeNull();
+    for (const label of ["Clear floor by the work", "Power near the work", "Network", "Conditions at the work"])
+      expect(answerOf(site, label), label).toHaveTextContent("Not answered");
+    // The server sends no row for these until the site answers, and leaves some out on purpose: the page cannot know, so no row.
+    for (const label of ["People near the work", "Recording at the work area", "Kind of place", "Hours a day"])
+      expect(within(site).queryByText(label), label).toBeNull();
     expect(site).toHaveTextContent("The site's own answers.");
     expect(site).toHaveTextContent("Their own statement");
+    // No row at all for who decides: no card.
+    expect(screen.queryByRole("region", { name: "How a decision gets made here" })).toBeNull();
     // Without the kind of place, the title is the place.
     expect(screen.getByRole("heading", { name: "A site in Columbus, Ohio, United States" })).toBeInTheDocument();
+  });
+
+  it("names a row \"Not answered\" where the server named it not stated, \"Not sure\" where the site said so", () => {
+    show({ fitSummary: [{ key: "funding", label: "Approval", value: null, state: "not_stated" },
+      { key: "deciderRole", label: "Who you're talking to", value: null, state: "unsure" },
+      { key: "timing", label: "When", value: null, state: "not_stated" }] });
+    const decision = screen.getByRole("region", { name: "How a decision gets made here" });
+    expect(answerOf(decision, "Approval")).toHaveTextContent(/^Not answered$/);
+    expect(answerOf(decision, "Who you're talking to")).toHaveTextContent(/^Not sure$/);
+    expect(answerOf(decision, "When")).toHaveTextContent(/^Not answered$/);
+  });
+
+  it("with a start date and no \"When\" row, shows no \"When\" row", () => {
+    show({ fitSummary: [{ key: "funding", label: "Approval", value: "Yes, approved", state: "stated" },
+      { key: "deciderRole", label: "Who you're talking to", value: "I decide", state: "stated" },
+      { key: "dates", label: "Dates", value: "Start: March 2027", state: "stated" }] });
+    const decision = screen.getByRole("region", { name: "How a decision gets made here" });
+    expect(within(decision).queryByText("When")).toBeNull();
+    expect(decision).not.toHaveTextContent("Not answered");
+    expect(answerOf(decision, "Approval")).toHaveTextContent("Yes, approved");
+  });
+
+  it("on an older job listed as its card only, shows neither card and names nothing as not answered", () => {
+    show({ card: true, siteRecord: null, aboutSite: [SITE_IDENTITY_RULE] });
+    expect(screen.queryByRole("region", { name: "The site" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "How a decision gets made here" })).toBeNull();
+    expect(screen.queryByText("Not answered")).toBeNull();
+  });
+
+  it("keeps a page standing when siteHas is not a list, and with no place", () => {
+    show({ siteHas: null as never, place: null });
+    expect(screen.queryByText("For your offer:")).toBeNull();
+    expect(screen.getByRole("heading", { name: "A warehouse or distribution center" })).toBeInTheDocument();
+    show({ siteHas: "has" as never, place: null, fitSummary: [] });
+    expect(screen.getByRole("heading", { name: "A site" })).toBeInTheDocument();
+  });
+
+  it("says \"in the United States\" for the country alone, and leaves other places as they are", () => {
+    show({ place: "United States" });
+    expect(screen.getByRole("heading", { name: "A warehouse or distribution center in the United States" })).toBeInTheDocument();
+    show({ place: "Canada" });
+    expect(screen.getByRole("heading", { name: "A warehouse or distribution center in Canada" })).toBeInTheDocument();
   });
 
   it("shows the site's answers in its own card, the recording answer with the line that it is not a permission", () => {
@@ -108,7 +153,8 @@ describe("the site profile", () => {
     expect(answerOf(site, "Network")).toHaveTextContent("Not sure");
     expect(answerOf(site, "Conditions at the work")).toHaveTextContent("Chilled or frozen");
     expect(within(site).queryByText("Two shifts")).toBeNull();
-    expect(answerOf(site, "Recording at the work area")).toHaveTextContent("Yes");
+    // The row keeps its mark; the sentence is the card's note, once.
+    expect(answerOf(site, "Recording at the work area")).toHaveTextContent(/^Yes · Not a permission$/);
     expect(answerOf(site, "Kind of place")).toHaveTextContent("Warehouse or distribution center");
     expect(site).toHaveTextContent("The recording answers are the site's answer to a question, not a permission.");
     expect(site.querySelector(".rb-claim")).not.toBeNull();
@@ -257,6 +303,8 @@ describe("the company's job page says each fact once (polish round 1)", () => {
     await screen.findByLabelText("The site's answers");
     expect(glanceTerms()).toEqual(FULL_ROWS.map(row => row.label));
     expect(screen.queryByRole("region", { name: "The site" })).toBeNull();
-    expect(screen.getByText(/not a permission\. Any recording is agreed/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "How a decision gets made here" })).toBeNull();
+    expect(screen.queryByText("Not answered")).toBeNull();
+    expect(screen.getAllByText(/not a permission\. Any recording is agreed/)).toHaveLength(1);
   });
 });

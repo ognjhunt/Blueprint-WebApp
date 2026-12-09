@@ -3,7 +3,7 @@ import { Building2, CalendarDays, Check, CircleHelp, Clock, Lock, X } from "luci
 import { HowToRead, IdentityBand, OwnStatementCard, RecordNumber, RecordPanel, SectionHeading, countText, type BlockKind } from "@/components/site/RecordBlocks";
 import { siteAgreedCount } from "@/lib/finalTerms";
 import { JOB_FACT_SHORT_LABELS, SPACE_JOB_FACT_KEYS, type JobFactKey } from "@/lib/jobFacts";
-import { NOT_SURE, SITE_IDENTITY_RULE, SITE_PERMISSION_HINT, type FitSummaryRow } from "@/lib/companyJobPage";
+import { NOT_SURE, SITE_IDENTITY_RULE, SITE_PERMISSION_HINT, fitRowMarks, type FitSummaryRow } from "@/lib/companyJobPage";
 import { EMAIL_VERIFIED_WORDS } from "@/lib/jobValidated";
 import type { SiteHas } from "@/lib/siteFactsForOffer";
 import { SITE_IDENTITY_NOTE, SITE_LOOKS_LINES, SITE_RECORD_HEADING, SITE_RECORD_NOTE, sanitizeSiteRecord, type SiteRecord } from "@/lib/siteRecord";
@@ -67,16 +67,28 @@ function monthInWords(iso: string): string {
   return new Date(`${iso}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-/** "A warehouse or distribution center in Columbus, Ohio, United States", from the kind of place the site gave and the place. */
+/**
+ * "A warehouse or distribution center in Columbus, Ohio, United States", from the kind of place the site gave and the place;
+ * "... in the United States" for the country alone.
+ */
 function siteTitle(kind: string | null, place: string | null): string {
   const what = kind ? `A ${kind.toLowerCase()}` : "A site";
-  return place ? `${what} in ${place}` : what;
+  return place ? `${what} in ${place === "United States" ? "the United States" : place}` : what;
 }
 
-/** A row's answer in words: the site's, "Not sure", or "Not answered". */
-function answerOf(row: FitSummaryRow | undefined): { text: string; answered: boolean } {
-  if (row?.value) return { text: row.value, answered: true };
-  return row?.state === "unsure" ? { text: NOT_SURE, answered: true } : { text: NOT_ANSWERED, answered: false };
+type AnswerRow = { label: string; text: string; answered: boolean; marks: string[] };
+
+/**
+ * A row of the site's answers from the row the server sent: the site's answer with the row's marks ("Not a permission"),
+ * "Not sure", or "Not answered" only where the server named it not stated. No row sent, no row shown: the server leaves
+ * some out on purpose (no "When" beside a start date, a row whose words were screened out), so the page cannot know.
+ */
+function answerRowOf(key: JobFactKey, row: FitSummaryRow | undefined): AnswerRow[] {
+  if (!row) return [];
+  const label = JOB_FACT_SHORT_LABELS[key];
+  if (row.value) return [{ label, text: row.value, answered: true, marks: fitRowMarks(row) }];
+  if (row.state === "unsure") return [{ label, text: NOT_SURE, answered: true, marks: fitRowMarks(row) }];
+  return row.state === "not_stated" ? [{ label, text: NOT_ANSWERED, answered: false, marks: [] }] : [];
 }
 
 /** The site's answers about the space are today's lines "Label: answer"; any other line but the identity rule is kept for the band. */
@@ -92,9 +104,10 @@ function readAboutSite(lines: readonly string[]) {
   return { space, band };
 }
 
-function AnswerRows({ rows }: { rows: Array<{ label: string; text: string; answered: boolean }> }) {
+function AnswerRows({ rows }: { rows: AnswerRow[] }) {
   return <dl className="rb-claim-rows">{rows.map(row => <div key={row.label}>
-    <dt>{row.label}</dt><dd className={row.answered ? undefined : "rb-not-stated"}>{row.text}</dd></div>)}</dl>;
+    <dt>{row.label}</dt><dd className={row.answered ? undefined : "rb-not-stated"}>{row.text}
+      {row.marks.map(mark => <span key={mark} className="sp-row-mark">{mark}</span>)}</dd></div>)}</dl>;
 }
 
 function RecordSection({ record }: { record: SiteRecord }) {
@@ -119,21 +132,24 @@ function RecordSection({ record }: { record: SiteRecord }) {
  * Blueprint counted, only where the server counted one; the site's own answers sit apart in their own card, with the line
  * for the reading company's own offer; then who decides, and the site's other jobs.
  */
-export function SiteProfile({ place, emailVerified, fitSummary, aboutSite, siteAgreed, siteRecord, siteHas = [], card = false, otherJobs }: SiteProfileProps) {
+export function SiteProfile({ place, emailVerified, fitSummary, aboutSite, siteAgreed, siteRecord, siteHas, card = false, otherJobs }: SiteProfileProps) {
   const record = sanitizeSiteRecord(siteRecord);
   const rowOf = (key: JobFactKey) => fitSummary.find(row => row.key === key);
   const { space, band } = readAboutSite(aboutSite);
   const kindRow = rowOf("siteKind");
   const kind = kindRow?.state === "stated" && kindRow.value && kindRow.value !== "Other" ? kindRow.value : null;
-  const answers = ANSWER_KEYS.map(key => {
+  // On an older job listed as its card only the site's answers were not shared: no card, and nothing named as not answered.
+  // On a job listed in full, the four space facts were asked of it: one not in today's lines was not answered.
+  const answers: AnswerRow[] = card ? [] : ANSWER_KEYS.flatMap((key): AnswerRow[] => {
+    const label = JOB_FACT_SHORT_LABELS[key];
+    if (!(SPACE_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key)) return answerRowOf(key, rowOf(key));
     const spoken = space.get(key);
-    const answer = spoken ? { text: spoken, answered: true } : answerOf(rowOf(key));
-    return { label: JOB_FACT_SHORT_LABELS[key], ...answer };
+    return [spoken ? { label, text: spoken, answered: true, marks: [] } : { label, text: NOT_ANSWERED, answered: false, marks: [] }];
   });
   const recordingAnswered = siteProfileCarriesPermissionHint(fitSummary, card);
-  const decision = DECISION_KEYS.some(key => rowOf(key))
-    ? DECISION_KEYS.map(key => ({ label: JOB_FACT_SHORT_LABELS[key], ...answerOf(rowOf(key)) })) : [];
-  const offer = siteHas.filter(entry => typeof entry?.label === "string" && Object.hasOwn(SITE_HAS_WORDS, entry.has));
+  const decision = card ? [] : DECISION_KEYS.flatMap(key => answerRowOf(key, rowOf(key)));
+  const offer = (Array.isArray(siteHas) ? siteHas : [])
+    .filter(entry => typeof entry?.label === "string" && Object.hasOwn(SITE_HAS_WORDS, entry.has));
   const legend: BlockKind[] = record ? ["record", "claim"] : ["claim"];
   const lines = [
     ...(record?.sinceIso ? [{ icon: <CalendarDays size={15} aria-hidden="true" />, text: `On Blueprint since ${monthInWords(record.sinceIso)}` }] : []),
@@ -146,18 +162,18 @@ export function SiteProfile({ place, emailVerified, fitSummary, aboutSite, siteA
     <IdentityBand as="h2" titleId="sp-title" title={siteTitle(kind, place)}
       mark={<span className="sp-mark"><Building2 size={30} aria-hidden="true" /></span>}
       badges={emailVerified ? [EMAIL_VERIFIED_WORDS] : []}
-      lines={lines.length > 0 ? <>{lines.map(line => <span key={line.text} className="sp-band-line">{line.icon}{line.text}</span>)}</> : undefined}>
+      lines={lines.length > 0 ? <>{lines.map((line, index) => <span key={`${index}-${line.text}`} className="sp-band-line">{line.icon}{line.text}</span>)}</> : undefined}>
       <p className="sp-identity-note"><Lock size={14} aria-hidden="true" />{SITE_IDENTITY_NOTE}</p>
     </IdentityBand>
-    {(record || !card || decision.length > 0) && <HowToRead kinds={legend} />}
+    {(record || answers.length > 0 || decision.length > 0) && <HowToRead kinds={legend} />}
     {record && <RecordSection record={record} />}
-    {!card && <section className="sp-section" aria-labelledby="sp-site">
+    {(answers.length > 0 || offer.length > 0) && <section className="sp-section" aria-labelledby="sp-site">
       <SectionHeading id="sp-site" as="h3" title={SITE_ANSWERS_HEADING} subtitle={SITE_ANSWERS_SUBTITLE} />
       <OwnStatementCard note={recordingAnswered ? SITE_PERMISSION_HINT : undefined}>
-        <AnswerRows rows={answers} />
+        {answers.length > 0 && <AnswerRows rows={answers} />}
         {offer.length > 0 && <div className="sp-offer">
           <p className="sp-offer-title" aria-hidden="true">{FOR_YOUR_OFFER}</p>
-          <ul aria-label={FOR_YOUR_OFFER}>{offer.map(entry => <li key={entry.item} className={`sp-has-${entry.has}`}>
+          <ul aria-label={FOR_YOUR_OFFER}>{offer.map((entry, index) => <li key={`${index}-${entry.item}`} className={`sp-has-${entry.has}`}>
             {entry.has === "has" ? <Check size={14} aria-hidden="true" /> : entry.has === "has_not" ? <X size={14} aria-hidden="true" />
               : <CircleHelp size={14} aria-hidden="true" />}{`${entry.label}: ${SITE_HAS_WORDS[entry.has]}`}</li>)}</ul>
         </div>}
