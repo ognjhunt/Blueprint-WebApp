@@ -9,7 +9,8 @@
  *   the date, the introduction's "Deployment agreed" mark and the site's outcome answer, through `siteProgressMark`),
  *   "Ask for a change" (a note) or "Not going ahead" (the site's outcome answer, with a reason from the existing list).
  * - Once agreed, either side marks "Robots on site", "Doing the job" or "Stopped" with a date (`markDeployment`), recorded as
- *   that side's outcome answer in the existing states.
+ *   that side's outcome answer in the existing states, and either side may report a problem (`deploymentProblems.ts`); both
+ *   pass the same check (`agreedDeploymentIn`).
  * - An agreement is also kept as `deploymentAgreements/{job}_{company}` (server only): the kind of job, length, robots,
  *   the month, both statement versions and the proven poster's keys, so a company's public page and a site's count can be
  *   read with one query each, never anything of the site's words (`deploymentHistoryOf`, `siteAgreedCount`).
@@ -28,7 +29,7 @@ import type { FleetRobot, OfferJobType } from "../../client/src/lib/pilotOffers"
 import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION, stoppedFieldsOf } from "./jobOutcomeGate";
 import { aliasLetterOf, siteProgressMark } from "./jobIntroductions";
 import {
-  agreementListable, agreementShowsEnding, deploymentMarksOf, storedVersionsOf, viewOfVersion, type StoredFinalTermsVersion,
+  agreementListable, agreementShowsEnding, deploymentMarksOf, problemsShownOf, storedVersionsOf, viewOfVersion, type StoredFinalTermsVersion,
 } from "./finalTermsRecord";
 import type { StoppedEarlyReason, StoppedEnding } from "../../client/src/lib/deploymentRecord";
 import { latestOutcome } from "./jobOutcomes";
@@ -284,6 +285,27 @@ export function markTime(date: string | undefined, now: Date): string | null {
   return ms >= today ? now.toISOString() : `${date}T12:00:00.000Z`;
 }
 
+export type AgreedDeploymentRefusal = "not_met" | "withdrawn" | "not_agreed";
+export type AgreedDeployment = { ok: true; job: Data; intro: Data; introRef: FirebaseFirestore.DocumentReference; jobWithdrawn: boolean }
+  | { ok: false; reason: AgreedDeploymentRefusal };
+
+/**
+ * Whether one side may press on a running deployment (a mark, a problem), read inside `tx`: the meeting stands (`not_met`
+ * otherwise), the site's press is refused after it withdrew its job while the company's is not, as the outcome answers are
+ * (`withdrawn`), and terms were agreed on the introduction under any statement version (`not_agreed`). `jobWithdrawn` says
+ * whether the job is withdrawn, whichever side pressed.
+ */
+export async function agreedDeploymentIn(tx: Tx, input: { requestId: string; companyId: string; side: "site" | "company" }): Promise<AgreedDeployment> {
+  const jobRef = requireDb().collection("inboundRequests").doc(input.requestId);
+  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(input.companyId);
+  const [job, intro] = [(await tx.get(jobRef)).data(), (await tx.get(introRef)).data()];
+  if (!job || !intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
+  const jobWithdrawn = await withdrawn(job);
+  if (input.side === "site" && jobWithdrawn) return { ok: false, reason: "withdrawn" };
+  if (!storedVersionsOf(intro).some(version => version.status === "agreed")) return { ok: false, reason: "not_agreed" };
+  return { ok: true, job, intro, introRef, jobWithdrawn };
+}
+
 /**
  * One side's mark. With "Stopped", how it ended (`ending`, and after "early" a `stoppedReason`) is kept on the outcome
  * record only where both sides agreed the terms under the `.2` statements (`agreementShowsEnding`); otherwise, and on any
@@ -295,15 +317,11 @@ export async function markDeployment(input: { requestId: string; companyId: stri
   if (!isDeploymentMarkState(input.state)) return { ok: false, reason: "invalid" };
   const atIso = markTime(input.date, now());
   if (!atIso) return { ok: false, reason: "invalid" };
-  const jobRef = store.collection("inboundRequests").doc(input.requestId);
-  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(input.companyId);
   const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
   return store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
-    const [job, intro] = [(await tx.get(jobRef)).data(), (await tx.get(introRef)).data()];
-    if (!job || !intro || typeof intro.cancelledAtIso === "string") return { ok: false, reason: "not_met" };
-    // As the outcome answers are: the site's own answer is refused after it withdrew its job, the company's is not.
-    if (input.side === "site" && await withdrawn(job)) return { ok: false, reason: "withdrawn" };
-    if (!storedVersionsOf(intro).some(version => version.status === "agreed")) return { ok: false, reason: "not_agreed" };
+    const deployment = await agreedDeploymentIn(tx, input);
+    if (!deployment.ok) return deployment;
+    const { intro, introRef } = deployment;
     if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
     const ended = agreementShowsEnding(intro) ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
     const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, ...ended, source: "page" }];
@@ -329,8 +347,10 @@ export async function companyFinalTermsFor(requestId: string, companyId: string)
   if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
   const versions = storedVersionsOf(intro).map(viewOfVersion);
   const siteAgreed = await siteAgreedCount(job).catch(() => 0);
+  const problems = problemsShownOf(intro);
   return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
-    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro) }, ...(siteAgreed > 0 ? { siteAgreed } : {}) };
+    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}) },
+    ...(siteAgreed > 0 ? { siteAgreed } : {}) };
 }
 
 /* ----------------------------------------------------------------------------------- deployment history */

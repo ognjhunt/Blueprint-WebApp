@@ -20,7 +20,7 @@ import {
   PAYS_BY_ROBOT, type FleetRobot, type OfferJobType, type PilotSitePays, type SiteProvides,
 } from "./pilotOffers";
 import type { OutcomeState } from "./jobOutcomeStates";
-import type { StoppedEarlyReason, StoppedEnding } from "./deploymentRecord";
+import type { Problem, StoppedEarlyReason, StoppedEnding } from "./deploymentRecord";
 import { IF_IT_STOPS_LABEL, ifItStopsText, sanitizeIfItStops, type IfItStops } from "./ifItStops";
 
 /* --------------------------------------------------------------------------------------------- statements */
@@ -232,6 +232,8 @@ export interface SiteFinalTerms {
   statementVersion: string;
   /** Both sides agreed the terms under the `.2` statements: "Stopped" asks how it ended (`finalTermsShowsEnding`). */
   showsEnding?: boolean;
+  /** Problems either side reported, oldest first; present (maybe empty) once terms are agreed (`deploymentRecord.ts`). */
+  problems?: Problem[];
 }
 /** What the company's job page carries. */
 export interface CompanyFinalTerms {
@@ -243,6 +245,8 @@ export interface CompanyFinalTerms {
   marks: DeploymentMark[];
   /** Both sides agreed the terms under the `.2` statements: "Stopped" asks how it ended (`finalTermsShowsEnding`). */
   showsEnding?: boolean;
+  /** Problems either side reported, oldest first; present (maybe empty) once terms are agreed (`deploymentRecord.ts`). */
+  problems?: Problem[];
 }
 
 /** The newest version that is not withdrawn, or null. */

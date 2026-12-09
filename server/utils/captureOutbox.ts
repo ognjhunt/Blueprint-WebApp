@@ -143,6 +143,10 @@ export type OutboxKind =
   | "final_terms_site"
   /** Company: the site agreed to its final terms, asked for a change or is not going ahead (owner, 2026-12-08; `finalTerms.ts`). */
   | "final_terms_company"
+  /** Site: the company reported a problem on an agreed deployment; once per problem (spec 2026-12-09; `deploymentProblems.ts`). */
+  | "deployment_problem_site"
+  /** Company: the site reported a problem on an agreed deployment; once per problem (`deploymentProblems.ts`). */
+  | "deployment_problem_company"
   /** Site: a company proposed a site visit, or the visit was confirmed, changed or cancelled (owner, 2026-12-08; `siteVisit.ts`). */
   | "site_visit_site"
   /** Company: the site picked or suggested times, or the visit was confirmed, changed or cancelled (`siteVisit.ts`). */

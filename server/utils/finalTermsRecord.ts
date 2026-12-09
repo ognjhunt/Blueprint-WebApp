@@ -9,6 +9,7 @@ import {
   type DeploymentMark, type FinalTermsStatus, type FinalTermsVersionView, type SiteFinalTerms,
 } from "../../client/src/lib/finalTerms";
 import { isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
+import { sanitizeProblems, type Problem } from "../../client/src/lib/deploymentRecord";
 import { outcomesOf } from "./jobOutcomeGate";
 
 type Data = Record<string, any>;
@@ -57,10 +58,16 @@ export function agreementShowsEnding(intro: Data | null | undefined): boolean {
   return Boolean(agreed && finalTermsShowsEnding(agreed.companyStatementVersion, agreed.siteStatementVersion));
 }
 
+/** The problems reported on a deployment, oldest first, once terms are agreed (`[]` when none); undefined before. */
+export function problemsShownOf(intro: Data | null | undefined): Problem[] | undefined {
+  return storedVersionsOf(intro).some(version => version.status === "agreed") ? sanitizeProblems(intro?.problems) : undefined;
+}
+
 /** The versions the site's entry for this company carries, or undefined when none. */
 export function siteFinalTermsOf(intro: Data | null | undefined, statementVersion: string): SiteFinalTerms | undefined {
   const versions = storedVersionsOf(intro).filter(version => version.status !== "withdrawn").map(viewOfVersion);
-  return versions.length ? { versions, statementVersion, showsEnding: agreementShowsEnding(intro) } : undefined;
+  const problems = problemsShownOf(intro);
+  return versions.length ? { versions, statementVersion, showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}) } : undefined;
 }
 
 /** Both sides' marks of a running deployment, oldest first, from the introduction's outcome answers, each with its ending. */

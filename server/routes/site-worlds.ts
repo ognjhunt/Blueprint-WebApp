@@ -32,6 +32,7 @@ import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEME
   from "../../client/src/lib/pilotOffers";
 import { FINAL_TERMS_FAILED, FINAL_TERMS_INVALID } from "../../client/src/lib/finalTerms";
 import { STOPPED_EARLY_REASON_CODES, STOPPED_ENDING_CODES } from "../../client/src/lib/deploymentRecord";
+import { PROBLEM_INVALID, PROBLEM_REFUSED, pressProblemFor, problemBodyComplete, problemBodySchema, type ProblemRefusal } from "../utils/deploymentProblems";
 import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
@@ -376,6 +377,23 @@ router.post("/jobs/:taskId/deployment-mark", csrfProtection, verifyFirebaseToken
     if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason,
       error: result.reason === "invalid" ? "Pick a date that is not in the future." : FINAL_TERMS_REFUSALS[result.reason] ?? FINAL_TERMS_FAILED });
     return res.json({ ok: true, atIso: result.atIso });
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+
+/** Once agreed, the company reports a problem, says "We're on it" or marks one fixed (`deploymentProblems.ts`). */
+const COMPANY_PROBLEM_REFUSALS: Readonly<Record<Exclude<ProblemRefusal, "invalid">, string>> = { ...PROBLEM_REFUSED,
+  not_met: "You can report a problem once the site has agreed to meet you on this job.", withdrawn: "The site withdrew this job.",
+  not_agreed: "You can report a problem once the site has agreed the terms." };
+router.post("/jobs/:taskId/deployment-problem", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  const body = problemBodySchema.safeParse(req.body ?? {});
+  if (!body.success || !problemBodyComplete(body.data)) return res.status(400).json({ error: PROBLEM_INVALID });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const result = await pressProblemFor({ requestId: actor.taskId, companyId: actor.companyId, side: "company" }, body.data);
+    if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason,
+      error: result.reason === "invalid" ? PROBLEM_INVALID : COMPANY_PROBLEM_REFUSALS[result.reason] });
+    return res.json({ problems: result.problems });
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
 

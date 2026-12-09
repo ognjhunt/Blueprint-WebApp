@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  PROBLEM_KINDS, PROBLEM_NOTE_MAX, PROBLEM_REPORT_NOTE, PROBLEMS_MAX, sanitizeProblems,
   STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading,
 } from "@/lib/deploymentRecord";
 
@@ -59,5 +60,50 @@ describe("recordedLine", () => {
       expect(recordedLine(side, { ending: "agreed_length" }, "finished_as_agreed")).toBeNull();
       expect(recordedLine(side, { ending: "early", stoppedReason: "cost" }, "finished_as_agreed")).toBeNull();
     }
+  });
+});
+
+describe("problems", () => {
+  const good = { id: "p1", by: "company", kind: "stopped", note: "Arm froze at noon", atIso: "2026-12-10T10:00:00.000Z" };
+
+  it("hold the kinds, the limits and the sentence, word for word", () => {
+    expect(PROBLEM_KINDS.map(kind => [kind.code, kind.label])).toEqual([
+      ["stopped", "The robot stopped"],
+      ["not_meeting_rule", "It is not meeting the success rule"],
+      ["damage", "It damaged something"],
+      ["safety", "A safety concern"],
+      ["site_conditions", "It is not getting what it needs here (space, power, network, access)"],
+      ["other", "Something else"]]);
+    expect(PROBLEM_NOTE_MAX).toBe(300);
+    expect(PROBLEMS_MAX).toBe(30);
+    expect(PROBLEM_REPORT_NOTE).toBe("This goes to the other side by email and stays on this page. If someone is hurt or in danger, call emergency services first.");
+  });
+
+  it("keeps well-formed problems, oldest first, with their optional fields", () => {
+    const later = { id: "p2", by: "site", kind: "damage", atIso: "2026-12-11T10:00:00.000Z", seenAtIso: "2026-12-11T11:00:00.000Z",
+      fixedAtIso: "2026-12-12T10:00:00.000Z", fixedBy: "company" };
+    expect(sanitizeProblems([later, good])).toEqual([good, later]);
+  });
+
+  it("drops an entry with an unknown kind, an unknown side, no id or no atIso", () => {
+    const { atIso: _atIso, ...noTime } = good;
+    const { id: _id, ...noId } = good;
+    expect(sanitizeProblems([{ ...good, kind: "aliens" }, noTime, noId, { ...good, by: "visitor" }, null, "x", good])).toEqual([good]);
+  });
+
+  it("cuts nothing: a note over the limit drops the note and keeps the entry", () => {
+    const long = "x".repeat(PROBLEM_NOTE_MAX + 1);
+    expect(sanitizeProblems([{ ...good, note: long }])).toEqual([{ id: "p1", by: "company", kind: "stopped", atIso: good.atIso }]);
+    const full = "y".repeat(PROBLEM_NOTE_MAX);
+    expect(sanitizeProblems([{ ...good, note: full }])[0].note).toBe(full);
+  });
+
+  it("drops a malformed optional field and keeps the entry", () => {
+    expect(sanitizeProblems([{ ...good, seenAtIso: "soon", fixedAtIso: "2026-12-12T10:00:00.000Z", fixedBy: "nobody" }]))
+      .toEqual([good]);
+  });
+
+  it("returns [] for anything that is not an array, and never throws", () => {
+    for (const value of [undefined, null, {}, "problems", 3]) expect(sanitizeProblems(value)).toEqual([]);
   });
 });

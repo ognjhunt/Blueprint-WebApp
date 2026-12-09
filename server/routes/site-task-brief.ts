@@ -51,6 +51,7 @@ import { readSiteClarification, submitSiteClarification } from "../utils/siteTas
 import { z } from "zod";
 import { csrfProtection } from "../middleware/csrf";
 import { STOPPED_EARLY_REASON_CODES, STOPPED_ENDING_CODES } from "../../client/src/lib/deploymentRecord";
+import { PROBLEM_INVALID, PROBLEM_REFUSED, pressProblemFor, problemBodyComplete, problemBodySchema, type ProblemRefusal } from "../utils/deploymentProblems";
 
 import { logger } from "../logger";
 import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
@@ -547,6 +548,31 @@ router.post("/:token/final-terms/mark", csrfProtection, async (req, res) => {
         : "You have said you are not going ahead." });
   } catch (error) {
     logger.error({ error, requestId: verified.requestId }, "Could not record a deployment mark");
+    return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
+  }
+});
+
+const SITE_PROBLEM_REFUSALS: Readonly<Record<Exclude<ProblemRefusal, "invalid">, string>> = { ...PROBLEM_REFUSED,
+  not_met: "You can report a problem once you and this company have agreed to meet.",
+  not_agreed: "You can report a problem once you have agreed the terms.", withdrawn: "This job was withdrawn." };
+/** Once agreed, the site reports a problem, says "We're on it" or marks one fixed (`deploymentProblems.ts`); same owner-link rule. */
+router.post("/:token/final-terms/problem", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
+  if (verified.scope !== "owner") return res.status(403).json({ code: "final_terms_owner_required", error: "Open the owner's job link to mark this." });
+  const body = problemBodySchema.extend({ alias: z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/) }).strict().safeParse(req.body ?? {});
+  if (!body.success || !problemBodyComplete(body.data)) return res.status(400).json({ code: "final_terms_invalid", error: PROBLEM_INVALID });
+  try {
+    const { companyIdForAlias } = await import("../utils/finalTerms");
+    const companyId = await companyIdForAlias(verified.requestId, body.data.alias.replace(/^Company /, ""));
+    if (!companyId) return res.status(409).json({ ok: false, code: "final_terms_refused", reason: "not_met", error: SITE_PROBLEM_REFUSALS.not_met });
+    const result = await pressProblemFor({ requestId: verified.requestId, companyId, side: "site" }, body.data);
+    if (result.ok) return res.json({ problems: result.problems });
+    if (result.reason === "invalid") return res.status(400).json({ code: "final_terms_invalid", error: PROBLEM_INVALID });
+    return res.status(409).json({ ok: false, code: "final_terms_refused", reason: result.reason, error: SITE_PROBLEM_REFUSALS[result.reason] });
+  } catch (error) {
+    logger.error({ error, requestId: verified.requestId }, "Could not record a deployment problem");
     return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
   }
 });
