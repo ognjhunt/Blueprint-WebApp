@@ -835,3 +835,174 @@ answer only when that person presses.
 - Company pages used in the repo's tests are written for the purpose; real
   companies' pages are read once for a check outside the repo and not stored
   in it.
+
+## AI in the middle, and a door for agents (owner, 2026-12-09)
+
+The owner asked whether Blueprint uses AI "to the fullest extent of their
+capabilities as of Dec 2026 … from our goal of actually becoming the platofrm
+that we want", was shown the gaps, and said of four of them: "lets implement,
+enable and test all of these gaps". The four: other people's agents can read
+jobs but not act; nothing says why an offer fits or what to check on the
+visit; the middle of a deployment is typed by hand and nobody notices a
+stall; the owner presses for every company outside the known list with
+nothing prepared.
+
+Two rules decide each design. From the owner (2026-11-17): "utilize ai/agents
+where possible when logic or decisions are needed. Privacy, rights and money
+stay plain code that no model decision can move". And from this build: a
+model may point at words; it may not supply a fact. So a model is used only
+where judgment is needed and its output can be checked, and where a rule
+already knows the answer the rule is used, because it is exact and free.
+"Enable" means on by default in the code, each new model lane on unless its
+switch is set to exactly `off`, as the described-job lanes are. Nothing is
+live until the owner merges and deploys.
+
+### D. Why it fits, and what to check on the visit (plain code)
+
+- For a job and an offer the fit rule matches, a separate pure function says
+  which of the rule's checks passed and builds one line for each: the offer's
+  side in the words the offer card already uses, and the job's side in the
+  site's own words where the job holds them (a fact's stored source words),
+  else the label of its answer.
+- A company sees the site's words only where they are in the screened text
+  it already reads; otherwise the answer's label.
+- One more line may follow, the company's own claim: the newest of its
+  past-work lines for the same kind of job, word for word, shown only where
+  its past work is already public.
+- "What to check on the visit": each of the offer's limits whose job fact is
+  unanswered or "not sure", and each thing the offer asks the site to provide
+  that the site has not said it has, from a fixed list of lines.
+- No score, no rank, no "best", no count of matches. The fit rule itself is
+  untouched.
+- No model. The planner's check showed a model would only choose among at
+  most six of the company's own lines that code can already filter by kind
+  of job.
+
+### E. Final terms open filled in (plain code)
+
+- The company's final-terms form opens filled in from its own offer for that
+  job (weeks, robots, what the site provides, what follows), from the job
+  (the work, the success rule) and from its standing statements ("If it
+  stops").
+- Nothing about money is filled in, and the offer's pay line is not repeated
+  beside the field. A note says what was filled in and that what the site
+  pays is left to the company.
+- A version already sent wins over the offer.
+
+### F. Facts in a site's reply, offered back to the site (a model points)
+
+- When a site answers a company's question in words, one small model call
+  names, for each of the job's facts the site has not answered, the words of
+  the reply that state it. The readers that check the description's words
+  check these.
+- A fact found is not saved. The site's job page shows, under its reply, the
+  words and what they say, with one button, `Add to my job`. That press
+  stores the answer with its source. Until then no company sees it, and the
+  reply's words themselves are never shown to another company.
+- Stored apart (`reply_fact_offers` on the job, read only by the site's own
+  page), so nothing that reads the company's answer document can carry it.
+
+### G. Stalls after the meeting (plain timers)
+
+- Four waits are noticed by the existing sweep and nudged once each, to the
+  side whose move it is: no visit time planned 7 days after the meeting;
+  final terms unanswered by the site for 5 days; an agreed start date 3 days
+  past with nothing marked; a reported problem not acknowledged for 2 days.
+- Never twice for one wait, never for a withdrawn job, a meeting called off,
+  a job marked not going ahead or the internal test job, and each email is
+  checked again just before it is sent.
+- The owner's numbers page lists what is stuck after a meeting.
+- No model: a timer knows when a week has passed.
+
+### H. A brief for the owner's approval press (a model points)
+
+- For an application that is not approved automatically, a lane reads up to
+  four pages of the applicant's own website and fills six fixed lines, each
+  with the exact words and the address of the page they are on: what it
+  deploys; kinds of robot; whether the robots are run by a learned policy;
+  where it works; customers or sites it names (its own claim); signs it is
+  operating. A line whose words are not on that page reads `Not found on its
+  website`.
+- Beside them, what code already knows: the email-to-website tie, the
+  reference list, the existing check's verdict.
+- Staff only, stored apart from the company's record. The approve and
+  decline presses do not change. Nothing beyond the company's own site is
+  read.
+
+### I. A door for other people's AI agents
+
+- **Keys.** A signed-in, approved company creates up to five agent keys,
+  each with a name and one of three scopes it chooses: read jobs; read and
+  leave a draft answer; read and send answers. A key is shown once, kept
+  only as a hash, tied to the company's approval, and dead when revoked or
+  when the company's approval changes. The press is made under a statement,
+  recorded with its version, that says an application sent with the key is
+  the company's agreement to meet the site if the site asks.
+- **What a key reaches.** An allow-list of the text its company's own job
+  page already shows: the job's title and kind, the screened description,
+  the facts, the site block, the success rule, the fit lines, the response
+  statement and the company's own answer. Never the site's contact details
+  after a meeting, a video or thumbnail, a simulation link, visit details or
+  final terms. Never staff access.
+- **Consent follows the record.** A site's job is readable through a key
+  only when the Terms the site last agreed to on that job say a company may
+  use its own AI agent. Other jobs stay readable only on the public feed.
+- **Acting.** A draft is found by a person, filled into the answer form on
+  the job page, and sent by that person. An answer sent by a key goes
+  through the same checks, name screening, statement version and records as
+  a press on the page, is recorded as sent with that key, and shows the site
+  a tag. No key can agree terms, ask for or accept a meeting, propose a
+  visit, mark a deployment, answer the end questions or manage keys.
+- **Limits.** Requests per key and answers per key per day are capped. An
+  answer that changes nothing no longer starts the background model passes
+  (today it spends the site's job budget each time).
+- **MCP.** One endpoint over HTTP with public tools (search open jobs, read
+  a public job, list companies, prepare a job) and, with a key, the tools
+  for that key's scope.
+- **A site's agent** prepares a job as a link. The person opens it, finds
+  the posting page filled in, and presses "Post my job" under the statement
+  as today. Nothing is stored or emailed by the tool, and it never carries
+  an email address.
+
+### Wording added for these (drafted for the owner; not live)
+
+All of it is in Tasks 19 to 27 and in Task 8's list. The ones a person agrees
+to or that change a promise:
+
+- The agent-key statement (version `agent-key-2026-12-09.1`): `By pressing
+  Create key, you let software you run use Blueprint's agent interface as
+  your company. Anything sent with this key is sent by your company, as if
+  you had pressed it yourself, and an application sent with it is your
+  agreement to meet the site if the site asks. Your agent, and the AI
+  service it runs on, may use a job only as you may: to decide whether you
+  can do it. Keep the key secret, and revoke it if it may have been seen.`
+- Terms §3, for sites, after the sentence on what a company may do with a
+  job: `A deployment company may let its own AI agent read your job and
+  answer it. The agent, and the AI service it runs on, are held to the same
+  limits as the company, and an answer sent by an agent is marked for you as
+  sent by the company's AI agent.`
+- Terms §4, for companies: `You may let your own AI agent read jobs and
+  answer them for you with an agent key you create. Your agent is held to
+  the same limits as you, anything sent with your key is sent by you, and
+  the AI service your agent uses may process a job only to do that for you.`
+- Terms §5: `Do not attack, probe, overload or reverse engineer the Service,
+  or access it by automated means other than the public jobs feed and the
+  agent interface described on our AI agents page, within their limits.`
+
+### Calls made by the agent for these, not the owner
+
+- D and E use no model; G uses none. Said plainly to the owner.
+- An application may be sent by a key (the widest scope), because the owner
+  asked for agents that act and the company chooses the scope; the key
+  statement says what that means. The narrower reading (a key may only say
+  "not a fit" or ask a question, and an application is always a draft) is a
+  one-line change.
+- Agent reading follows the site's own Terms version, so jobs posted before
+  the new Terms are not readable by key. Opening every job to keys is a
+  one-line change, and the owner's to make.
+- The agent packet is text only.
+- F uses a model to point at the reply's words; a code-only reader would
+  offer wrong facts too often (any weight in a reply is not the item's).
+- H reads the applicant's own site only, never the wider web.
+- The offer's pay line is not shown beside the final-terms money field.
+- Stall waits of 7, 5, 3 and 2 days.
