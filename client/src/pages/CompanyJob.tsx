@@ -1,6 +1,7 @@
 import { SiteVisitCompanySection } from "@/components/site/SiteVisitCompany";
 import { FinalTermsCompanySection } from "@/components/site/FinalTermsCompany";
-import { agreedFinalTerms, siteAgreedCount } from "@/lib/finalTerms";
+import { agreedFinalTerms } from "@/lib/finalTerms";
+import { SiteProfile } from "@/components/site/SiteProfile";
 import { CompanyDeploymentRecord } from "@/components/site/DeploymentRecord";
 import { typedEstimate } from "@/lib/typedEstimate";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -416,9 +417,6 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       onChanged={refreshTickets} />}
     {/* The job in one standard shape, Blueprint's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
     {isJobSummaryFields(page.summaryLine) && page.sentence && <SummaryLine fields={page.summaryLine} label={SUMMARY_LINE_LABEL} />}
-    {(page.aboutSite.length > 0 || (page.siteAgreed ?? 0) > 0) && <ul className="company-job-about" aria-label="About the site">
-      {page.aboutSite.map(line => <li key={line}>{line}</li>)}
-      {(page.siteAgreed ?? 0) > 0 && <li>{siteAgreedCount(page.siteAgreed!)}</li>}</ul>}
     <div className="company-job-actions">
       {/* Once introduced there is nothing to apply for (C-2): the button leads to what the response section says. */}
       {user && <a className="ms-button" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}<ArrowDown size={16} aria-hidden="true" /></a>}
@@ -453,6 +451,12 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {user && page.finalTerms && <FinalTermsCompanySection user={user} jobId={page.id} title={title} successRule={page.successRule ?? ""}
       data={page.finalTerms} onChanged={refreshTickets} recordShown={deploymentAgreed} />}
 
+    {/* The site profile (spec 2026-12-09, "The site profile comes back"): who the site is without its name, its record on
+        Blueprint where one was counted, its own answers, who decides, and its other jobs; after the buttons and the
+        company's own steps, so "Apply or respond" stays on a phone's first screen. */}
+    <SiteProfile place={page.country} emailVerified={sanitizeValidatedFacts(page.validated)?.emailVerified === true}
+      fitSummary={page.fitSummary} aboutSite={page.aboutSite} siteAgreed={page.siteAgreed} siteRecord={page.siteRecord}
+      siteHas={page.siteHas} card={page.card === true} otherJobs={page.moreFromSite && <MoreFromThisSite more={page.moreFromSite} />} />
     <div className="company-job-grid">
       <div className="company-job-overview">
         <section aria-label="The job">
@@ -513,7 +517,6 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
       {user && <CompanyAnswerForm key={page.id} jobId={page.id} user={user} page={page} />}
     </div>
-    {page.moreFromSite && <MoreFromThisSite more={page.moreFromSite} />}
   </div>;
 }
 
@@ -526,7 +529,7 @@ function MoreFromThisSite({ more }: { more: MoreFromSite }) {
   const split = siteHereElsewhereLine(more.here, more.elsewhere);
   const seeAll = more.others > more.jobs.length || more.capped;
   return <section className="company-site-jobs" aria-label={MORE_FROM_SITE_LABEL}>
-    <h2><Building2 size={18} aria-hidden="true" />{siteOtherJobsLine(more.others, more.capped === true)}</h2>
+    <h4><Building2 size={18} aria-hidden="true" />{siteOtherJobsLine(more.others, more.capped === true)}</h4>
     {split && <p className="company-site-jobs-split">{split}</p>}
     <ul className="company-site-jobs-list">{more.jobs.map(job => {
       const title = job.headline || jobTitleForDisplay(job.taskFamily);

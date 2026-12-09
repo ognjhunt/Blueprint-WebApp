@@ -19,7 +19,7 @@ async function getAvailablePort() {
 }
 
 const port = await getAvailablePort();
-const specs = ["e2e/job-companies.spec.ts", "e2e/admin-owner-tools.spec.ts"];
+const specs = ["e2e/job-companies.spec.ts", "e2e/company-job-site-profile.spec.ts", "e2e/admin-owner-tools.spec.ts"];
 
 const child = spawn(
   "npx",

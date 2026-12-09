@@ -1,0 +1,47 @@
+/*
+ * The site profile at the top of the site block of the company's job page (`SiteProfile.tsx`), from the block types in
+ * `record-blocks.css`, unchanged: only the spacing of the stack, the band's mark and lines, four record numbers of equal
+ * weight in place of three, and the line for the company's own offer inside the site's own card.
+ */
+.sp { display: grid; gap: 28px; min-width: 0; margin: 22px 0 24px; }
+.sp-section { display: grid; gap: 12px; min-width: 0; }
+.sp .rb-record { margin-top: 16px; }
+
+/* the band sits under the job's own title on its page, so its title is a step smaller than that one */
+.sp .rb-band .rb-band-title, .bare-screen .sp .rb-band .rb-band-title { font-size: clamp(22px, 2.6vw, 28px); }
+/* the band: a plain building in place of a company's mark; since, how quickly it looks, and today's lines */
+.sp-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 14px; background: var(--rb-on-green);
+  color: var(--rb-green); }
+.sp-band-line { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.sp-band-line svg { flex: none; color: #a9d3b3; }
+.sp-identity-note, .bare-screen .sp-identity-note { display: flex; align-items: flex-start; gap: 7px; margin: 2px 0 0; color: var(--rb-on-green-muted);
+  font-size: 14px; line-height: 1.45; }
+.sp-identity-note svg { flex: none; margin-top: 3px; }
+
+/* the record: four numbers of equal weight, then the count of companies' answers */
+.rb-numbers.sp-numbers, .bare-screen ul.rb-numbers.sp-numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sp-again { padding-top: 14px; border-top: 1px solid var(--rb-record-edge); }
+
+/* the line for the company's own offer, inside the site's own card, under its answers */
+.sp-offer { display: grid; gap: 8px; padding: 12px 18px 14px; border-top: 1px dashed var(--rb-claim-rule); background: #fbfbf7; }
+.sp-offer-title, .bare-screen .sp-offer-title { margin: 0; color: var(--rb-claim-ink); font-size: 14px; font-weight: 600; }
+.sp-offer ul, .bare-screen .sp-offer ul { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
+.sp-offer li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 9px; border-radius: 999px; font-size: 13.5px;
+  font-weight: 600; line-height: 1.4; }
+.sp-offer li svg { flex: none; }
+.sp-has-has { background: #dcebdc; color: #285c3d; }
+.sp-has-has_not { background: #f4e0d8; color: #823828; }
+.sp-has-not_sure { background: #ecebe4; color: #4a4d44; }
+
+/* the site's other jobs, under their section heading: the count line is a heading below it */
+.sp .company-site-jobs { margin-top: 0; }
+.sp .company-site-jobs h4, .bare-screen .sp .company-site-jobs h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px;
+  font-weight: 650; line-height: 1.3; }
+.sp .company-site-jobs h4 svg { flex: none; color: var(--ms-green); }
+
+@media (max-width: 640px) {
+  .sp { gap: 24px; }
+  .sp-mark { width: 52px; height: 52px; border-radius: 12px; }
+  .rb-numbers.sp-numbers, .bare-screen ul.rb-numbers.sp-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-offer { padding: 12px 14px; }
+}

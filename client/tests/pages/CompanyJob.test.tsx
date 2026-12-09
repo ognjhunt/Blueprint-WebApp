@@ -78,7 +78,8 @@ describe("the company's page for one job", () => {
     expect(glance.getByText("Times an hour").nextElementSibling).toHaveTextContent("Not stated · Blueprint's estimate is below");
     expect(glance.getByText("When").nextElementSibling).toHaveTextContent("Not sure");
     expect(glance.getByText("Object").nextElementSibling).toHaveTextContent("cartons (from the video)");
-    expect(screen.getByText(/United States/)).toBeInTheDocument();
+    // In the job's header (the site profile's band names the place too).
+    expect(screen.getByText(/United States/, { selector: ".opportunity-meta span" })).toBeInTheDocument();
     const video = screen.getByLabelText("The site's video, without sound") as HTMLVideoElement;
     expect(video.getAttribute("src")).toBe("/api/company-media/jobs/job-1/video.mp4?x=1");
     expect(video.getAttribute("controlsList")).toContain("nodownload");
@@ -97,7 +98,8 @@ describe("the company's page for one job", () => {
     // What a first visit must still confirm for this kind of job, and the site's identity rule.
     expect(within(screen.getByRole("list", { name: "What a visit must confirm" }))
       .getByText("How pallets arrive, where they are staged and how full ones leave.")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "About the site" })).getByText(/come only when you and the site agree to meet/)).toBeInTheDocument();
+    // The identity rule, now in the site profile's band in its words (spec 2026-12-09, "The site profile comes back").
+    expect(screen.getByText("Name, street address and contact details are shared only when you both agree to meet.")).toBeInTheDocument();
     expect(screen.queryByText(/does not show/)).toBeNull();
     // The page ends with the form: nothing of the job sits after it (owner, 2026-11-25: what sat below it was missed).
     const respond = screen.getByRole("region", { name: "Your response" });
@@ -448,7 +450,8 @@ describe("the company's page for one job", () => {
     const glance = within(await screen.findByLabelText("The site's answers"));
     expect(glance.getByText("Recording at the work area").nextElementSibling).toHaveTextContent("Yes, with faces and screens kept out · Not a permission");
     expect(glance.getByText("Kind of place").nextElementSibling).toHaveTextContent(/^Laundry$/);
-    expect(screen.getByText(SITE_PERMISSION_HINT)).toBeInTheDocument();
+    // Under At a glance, and again under the same answer in the site profile's card.
+    expect(screen.getByText(SITE_PERMISSION_HINT, { selector: ".ms-field-hint" })).toBeInTheDocument();
   });
 
   it("leaves the skipped line and the unchecked-answers note out when there is nothing to say", async () => {
