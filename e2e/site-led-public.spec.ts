@@ -29,13 +29,16 @@ test("on a small phone both entry points are visible before scrolling", async ({
   // The header's "Post a job" and the hero's (2026-12-06 redesign); the header's is checked here.
   const start = page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Post a job", exact: true });
   await expect(page.locator("main").getByRole("link", { name: "Post a job", exact: true }).first()).toBeInViewport({ ratio: 1 });
-  const companies = page.getByRole("link", { name: "Find jobs", exact: true });
+  // A company's way in on the first screen: the hero's "I deploy robots" (the header's Find jobs is not on a phone,
+  // 2026-12-09; it is in the footer).
+  const companies = page.locator("main").getByRole("link", { name: "I deploy robots", exact: true }).first();
   await expect(start).toBeInViewport({ ratio: 1 });
   await expect(companies).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await start.click();
   await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
+  await page.goto("/");
   await companies.click();
   // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Apply to see jobs", to the application, and
   // "Already approved? Sign in"; the sample job comes after them, before the application.
