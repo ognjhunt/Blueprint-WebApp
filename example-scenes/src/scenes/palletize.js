@@ -106,6 +106,7 @@ export async function createPalletize({ canvas, backdrop = 'site', quality = 'pa
   const holder = new THREE.Group(); holder.position.copy(base.armMount); holder.rotation.set(-H, 0, 0); holder.add(arm.root);
   arm.root.rotation.z = Math.PI; // cable exit toward -x (the mast side)
   stage.robotRoot.add(holder); stage.robotRoot.updateMatrixWorld(true);
+  if (arm.cable) arm.cable.mesh.userData.deforms = true; // the shared cable run rewrites its tube vertices every frame
 
   // ---- conveyor, end stop, photo-eye, sealer
   const conv = rollerConveyor({ x0: C.x0, x1: C.x1, z: C.z, width: C.width, top: C.top });

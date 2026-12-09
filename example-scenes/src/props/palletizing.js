@@ -257,9 +257,9 @@ export function wrappedLoad({ seed = 1, layers = 5, box = [0.4, 0.25, 0.3], cols
     const ring = new THREE.CatmullRomCurve3([[-LX / 2, LZ / 2], [LX / 2, LZ / 2], [LX / 2, -LZ / 2], [-LX / 2, -LZ / 2]].map(([x, z]) => new THREE.Vector3(x * 1.012, y0 - 0.03, z * 1.012)), true, 'catmullrom', 0.05);
     g.add(mesh(new THREE.TubeGeometry(ring, 80, 0.007, 6, true), filmBandMat(), { cast: false }));
     if (tail) { // a loose tail of film hanging at one corner
-      const tg = new THREE.PlaneGeometry(0.14, 0.32, 4, 8), tp = tg.attributes.position;
-      for (let i = 0; i < tp.count; i++) { const yy = tp.getY(i), xx = tp.getX(i); tp.setZ(i, 0.02 * Math.sin(yy * 14 + xx * 20) + 0.03 * (0.16 - yy)); tp.setX(i, xx * (0.6 + (yy + 0.16) * 1.5)); }
-      tg.computeVertexNormals(); const t = mesh(new THREE.BoxGeometry(1, 1, 1), f, { cast: false }); t.geometry = tg;
+      const tg = new THREE.BoxGeometry(0.14, 0.32, 0.0005, 4, 8, 1), tp = tg.attributes.position;
+      for (let i = 0; i < tp.count; i++) { const yy = tp.getY(i), xx = tp.getX(i); tp.setZ(i, tp.getZ(i) + 0.02 * Math.sin(yy * 14 + xx * 20) + 0.03 * (0.16 - yy)); tp.setX(i, xx * (0.6 + (yy + 0.16) * 1.5)); }
+      tg.computeVertexNormals(); const t = mesh(tg, f, { cast: false });
       place(t, LX / 2 + 0.01, top - 0.45, LZ / 2 - 0.1, 0, H * 0.9, 0.05); g.add(t);
     }
   }
