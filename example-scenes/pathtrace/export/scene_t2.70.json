@@ -1,0 +1,87 @@
+{
+ "camInfo": {
+  "position": [
+   0.8873820617804922,
+   2.6374303343526,
+   2.2610882950056075
+  ],
+  "quaternion": [
+   -0.2644983814236337,
+   0.16074260499250434,
+   0.04476132022788381,
+   0.9498414843414444
+  ],
+  "fov": 27,
+  "aspect": 1.6222222222222222,
+  "near": 0.05,
+  "far": 60,
+  "focus": 2.7693443345025224,
+  "focusPoint": [
+   0,
+   0.965,
+   0.24
+  ]
+ },
+ "outline": [
+  {
+   "name": "top_0_DirectionalLight",
+   "type": "DirectionalLight",
+   "visible": true,
+   "kids": 0
+  },
+  {
+   "name": "top_1_Object3D",
+   "type": "Object3D",
+   "visible": true,
+   "kids": 0
+  },
+  {
+   "name": "top_2_SpotLight",
+   "type": "SpotLight",
+   "visible": true,
+   "kids": 0
+  },
+  {
+   "name": "top_3_Object3D",
+   "type": "Object3D",
+   "visible": true,
+   "kids": 0
+  },
+  {
+   "name": "floor",
+   "type": "Mesh",
+   "visible": true,
+   "kids": 0
+  },
+  {
+   "name": "top_5_Group",
+   "type": "Group",
+   "visible": true,
+   "kids": 243
+  },
+  {
+   "name": "top_6_Group",
+   "type": "Group",
+   "visible": false,
+   "kids": 3
+  },
+  {
+   "name": "props",
+   "type": "Group",
+   "visible": true,
+   "kids": 15
+  },
+  {
+   "name": "robotRoot",
+   "type": "Group",
+   "visible": true,
+   "kids": 3
+  },
+  {
+   "name": "shotcam",
+   "type": "PerspectiveCamera",
+   "visible": true,
+   "kids": 0
+  }
+ ]
+}

@@ -1,0 +1,34 @@
+/**
+ * Places. A place is a module exporting `async create(ctx, options)` that returns an Environment:
+ *
+ *   {
+ *     name, group,            // THREE.Group with everything static in the place
+ *     lights,                 // array of lights; exactly one may have userData.key = true and
+ *                             //   userData.dir (unit Vector3 toward the light): the core makes it cast shadows
+ *     envMap, envIntensity, envRotation,   // PMREM texture for image-based light
+ *     background, backgroundIntensity, exposure,
+ *     floorY,                 // height of the floor (0)
+ *     layout,                 // where things can go: { cell:{x:[a,b], z:[a,b]}, ...place-specific }
+ *     update?(t),             // optional, pure function of t
+ *   }
+ *
+ * ctx = { renderer, assets, quality, cache } (cache is shared by all places of one stage).
+ * To add a place: write src/environments/<name>.js and add one line to PLACES below.
+ */
+import * as warehouse from './warehouse.js';
+import * as studio from './studio.js';
+import * as photo from './photo.js';
+
+export const PLACES = {
+  warehouse: (ctx, o) => warehouse.create(ctx, o),
+  studio: (ctx, o) => studio.create(ctx, o),
+  'photo-warehouse': (ctx, o) => photo.create(ctx, { hdri: 'empty_warehouse_01_1k.hdr', plate: 'empty_warehouse_01_6k.jpg', height: 1.7, radius: 40, rotation: 1.9, keyDir: [-0.55, 0.75, 0.35], ...o }),
+};
+
+export async function createEnvironment(name, ctx, options = {}) {
+  const f = PLACES[name];
+  if (!f) throw new Error(`unknown place "${name}" (known: ${Object.keys(PLACES).join(', ')})`);
+  const env = await f(ctx, options);
+  env.name = name;
+  return env;
+}

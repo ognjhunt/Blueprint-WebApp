@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Realistic example scenes: throwaway comparison</title>
+<meta name="claude:search" content="A throwaway comparison page for the home page's example-job card. It sets today's flat line drawing beside a live, code-built 3D scene of a two-arm robot packing station (real UR5e arms with two-finger grippers picking bottles and jars into a carton on a conveyor in a small warehouse) and placeholder slots for original humanoid scenes. Cards sit on a paper-coloured page with deep green type, with a larger orbitable view and a site or studio backdrop switch below.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
+<style>
+  :root { --paper: #f6f5ef; --green: #1f3a2e; --ink: #22302a; --muted: #5d6a63; --line: #e2e0d6; --card: #fbfaf6; --art: #e8ece4; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1560px; margin: 0 auto; padding: 40px 32px 64px; }
+  header h1 { font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -0.02em; line-height: 1.1; margin: 0 0 10px; color: var(--green); font-weight: 600; }
+  header p { margin: 0 0 28px; color: var(--muted); font-size: 16px; }
+  #panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  @media (min-width: 900px) { #panels { grid-template-columns: repeat(2, 1fr); gap: 24px; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(31,58,46,.04), 0 8px 24px rgba(31,58,46,.05); transition: box-shadow .2s, border-color .2s; }
+  .card.live { cursor: pointer; }
+  .card.selected { border-color: #9fb3a6; box-shadow: 0 0 0 2px rgba(31,58,46,.18), 0 8px 24px rgba(31,58,46,.06); }
+  .art { position: relative; aspect-ratio: 16 / 10; background: var(--art); overflow: hidden; }
+  .art canvas, .art img, .art video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+  .art .tag { position: absolute; z-index: 2; top: 14px; left: 16px; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; color: var(--green); background: rgba(246,245,239,.86); padding: 5px 9px; border-radius: 7px; backdrop-filter: blur(4px); }
+  .art .pp { position: absolute; z-index: 2; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: rgba(251,250,246,.92); color: var(--green); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .art .pp:disabled { opacity: .45; cursor: default; }
+  .art .pp:focus-visible, .card:focus-visible, .seg button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .art .status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+  .art.placeholder { background-color: var(--art); background-image: linear-gradient(rgba(31,58,46,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(31,58,46,.06) 1px, transparent 1px); background-size: 24px 24px; }
+  .ph { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; color: var(--muted); }
+  .ph span { font-weight: 600; color: var(--green); }
+  .caption { padding: 14px 18px 16px; }
+  .caption h2 { font-size: 17px; margin: 0 0 2px; color: var(--green); font-weight: 600; }
+  .caption p { margin: 0; color: var(--muted); font-size: 14px; }
+  #large { margin-top: 36px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .bar h2 { margin: 0; font-size: 20px; color: var(--green); font-weight: 600; }
+  .controls { display: flex; gap: 10px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: transparent; padding: 8px 14px; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--green); color: var(--paper); }
+  #large-pp { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--green); display: grid; place-items: center; cursor: pointer; }
+  #large-frame { max-width: calc(80vh * 1.6); margin: 0 auto; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: var(--card); }
+  #large-art { aspect-ratio: 16 / 10; cursor: grab; touch-action: pan-y; }
+  #large-art:active { cursor: grabbing; }
+  .hint { color: var(--muted); font-size: 13px; margin: 10px 2px 0; }
+  #hardware a { color: var(--green); }
+  #hardware { color: var(--ink); font-size: 14px; line-height: 1.5; margin: 6px 2px 0; max-width: 980px; }
+  body.shot { margin: 0; overflow: hidden; background: #000; }
+  body.shot canvas { display: block; }
+  body.shot main { display: none; }
+  @media (max-width: 600px) { main { padding: 24px 16px 48px; } #panels { grid-template-columns: 1fr; } .bar { flex-direction: column; align-items: flex-start; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Could the example card look like a real deployment?</h1>
+    <p>Every scene here is an invented example. No real site, company or result is shown.</p>
+  </header>
+  <section id="panels" aria-label="Example scenes"></section>
+  <section id="large" aria-label="Larger view">
+    <div class="bar">
+      <h2 id="large-title">Real arms</h2>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Backdrop">
+          <button type="button" data-backdrop="site" aria-pressed="true">Site</button>
+          <button type="button" data-backdrop="studio" aria-pressed="false">Studio</button>
+        </div>
+        <button type="button" id="large-pp" aria-label="Pause"></button>
+      </div>
+    </div>
+    <div id="large-frame"><div id="large-art" class="art"></div></div>
+    <p class="hint">Drag to look around a little; the view springs back.</p>
+    <p id="hardware"></p>
+  </section>
+</main>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

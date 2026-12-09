@@ -1,0 +1,26 @@
+// Records the loop frame by frame (setTime -> screenshot) and encodes H.264.
+// Usage: node tools/record.mjs <scene> <out.mp4> [fps=30] [w=1280] [h=800]
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { start } from './serve.mjs';
+const [scene = 'arms', out = 'dist/clips/arms.mp4', fps = '30', w = '1280', h = '800'] = process.argv.slice(2);
+const tmp = `assets_src/frames_${scene}`; fs.mkdirSync(tmp, { recursive: true });
+const srv = await start(process.cwd() + '/dist', 8760);
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: Number(w), height: Number(h) } });
+await page.goto(`http://127.0.0.1:8760/index.html?shot&scene=${scene}&w=${w}&h=${h}&quality=high&backdrop=site`);
+await page.waitForFunction('window.__ready === true', null, { timeout: 600000 });
+const LOOP = await page.evaluate(() => window.__scene.LOOP);
+const N = Math.round(LOOP * Number(fps));
+for (let i = 0; i < N; i++) {
+  const f = `${tmp}/f${String(i).padStart(4, '0')}.png`;
+  if (fs.existsSync(f)) continue;
+  await page.evaluate((t) => window.__frame(t), (i / N) * LOOP);
+  await page.screenshot({ path: f });
+  if (i % 30 === 0) console.log('frame', i, '/', N);
+}
+await browser.close(); srv.close();
+fs.mkdirSync('dist/clips', { recursive: true });
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', fps, '-i', `${tmp}/f%04d.png`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' });
+console.log('wrote', out, fs.statSync(out).size, 'bytes,', N, 'frames');

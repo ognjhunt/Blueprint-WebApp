@@ -1,0 +1,12 @@
+{
+  "name": "spike-realistic-examples",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "gltfpack": "^1.3.0"
+  }
+}
