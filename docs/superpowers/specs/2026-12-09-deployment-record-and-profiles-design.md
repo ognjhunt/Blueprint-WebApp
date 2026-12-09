@@ -1045,7 +1045,8 @@ a model.
 ### K. A typed US address (plain code)
 
 - A typed address is taken without a pick when it gives a US state and a ZIP
-  code that agree, the suggestions offered are not all outside the US, and
+  code that agree, at least one suggestion offered is known to be in the
+  US (unknown does not count: the check fails closed), and
   the text did not change while it was being looked up. Otherwise the site
   is asked, as today, to choose from the list, and the message now names the
   other way: add the state and ZIP code.
