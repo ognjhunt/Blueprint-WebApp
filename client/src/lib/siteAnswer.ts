@@ -143,7 +143,7 @@ export const FIRST_LOOK_SOURCE = "From published specifications and where it has
 /** The same lines as an approved deployment company reads them on the card, with the full note in the card's details. */
 export const JOB_CARD_LIMITS = "A first look on paper, not a test at the site. It checks only picking up and putting down. It does not certify performance or safety.";
 
-/** The job card's lead for a company (`JobCardAnswer`), which the job summary repeats. */
+/** The job card's lead for a company, which the job summary repeats. */
 export const JOB_CARD_PICK_LABEL = "The robot most likely to fit";
 export const JOB_CARD_CLOSEST_LABEL = "The closest robot";
 export const JOB_CARD_NO_CLEAR_FIT = "No robot clearly fits.";
