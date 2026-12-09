@@ -5,7 +5,14 @@ import { z } from "zod";
 
 import { stableJson } from "./taskCandidateContract";
 import { parseVerifiedCaptureQaPublication } from "./captureQaContract";
-import type { CaptureDownloadGrant } from "./storage-provider";
+
+export type CaptureDownloadGrant = {
+  provider: "backblaze" | "firebase";
+  url: string;
+  authorizationToken: string;
+  expiresAtIso: string;
+  generation?: string;
+};
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
