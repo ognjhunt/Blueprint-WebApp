@@ -1078,7 +1078,7 @@ function SourceLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 /** "about 3–4.9 kg" → "up to 4.9 kg": the top of the range a passed check needs. */
-export const liftUpTo = (need: string) => need.replace(/^about /, "up to ").replace(/^up to ([\d.]+)–/, "up to ");
+const liftUpTo = (need: string) => need.replace(/^about /, "up to ").replace(/^up to ([\d.]+)–/, "up to ");
 
 /** One check as a row: the job's side and the robot's, the very figures of its sentence, with the robot's source. */
 function checkRow(check: AnswerCheck, robot: AnswerRobot) {

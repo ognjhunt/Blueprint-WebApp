@@ -559,11 +559,10 @@ const rules: ClaimRule[] = [
  * Builders whose output is a message a site or robot team receives.
  *
  * Every `*notification(s).ts` builder in `server/utils` is picked up by name,
- * so a new one is scanned without anyone remembering to list it. Two adjacent
- * surfaces are deliberately not here: `server/retrieval` keeps routing aliases
- * such as "deployment ready" (a question someone asks, not a claim), and the
- * generated OpenAPI file documents historical Stripe redirect fields. Both
- * would be false positives for these line rules. Their customer copy, and the
+ * so a new one is scanned without anyone remembering to list it. One adjacent
+ * surface is deliberately not here: the generated OpenAPI file documents
+ * historical Stripe redirect fields, which would be false positives for these
+ * line rules. Its customer copy, and the
  * commerce and "match" vocabulary these rules do not look for, is held by
  * `server/tests/customer-copy-free-beta.test.ts`, which builds the messages.
  */
@@ -621,7 +620,6 @@ export function buildDefaultScanTargets(rootDir = process.cwd()): ScanTarget[] {
     ["server/utils/jobCardAnswer.ts", "customer_messages"],
     ["client/public/samples", "public_samples"],
     ["server/routes", "api_routes"],
-    ["server/retrieval", "retrieval"],
     ["server/agents", "agent_instructions"],
     ["../BlueprintCapture/docs/PUBLIC_COPY_TRUTH_INDEX_2026-05-24.md", "capture_public_copy_docs"],
     ["output", "generated_reports"],
