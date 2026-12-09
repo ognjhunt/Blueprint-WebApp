@@ -478,7 +478,8 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
 
   let reachedWorking = 0, workingPast90 = 0;
   const daysToWorking: number[] = [];
-  const answers = { successRule: { n: 0, m: 0 }, again: { n: 0, m: 0 } };
+  // One answer per site (the agreement's first poster key, else the job): its earliest revealed answer.
+  const bySite = new Map<string, { successRule: string; again: string; atMs: number }>();
   for (const { row, intro, marks, status } of live) {
     const firstWorking = marks.find(mark => mark.state === "robot_working");
     if (firstWorking) {
@@ -495,10 +496,17 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
     if (!finalTermsShowsEnding(row.data.companyStatementVersion, row.data.siteStatementVersion)) continue;
     const reviews = sanitizeDeploymentReviews(intro.deploymentReviews);
     if (!reviews.site || !reviewRevealed(reviews, nowMs)) continue;
-    answers.successRule.m += 1; answers.again.m += 1;
-    if (reviews.site.successRule === "yes") answers.successRule.n += 1;
-    if (reviews.site.again === "yes") answers.again.n += 1;
+    const posterKey = Array.isArray(row.data.posterKeys) && typeof row.data.posterKeys[0] === "string" && row.data.posterKeys[0]
+      ? `poster:${row.data.posterKeys[0]}` : `job:${String(row.data.requestId)}`;
+    const atMs = Date.parse(reviews.site.atIso), held = bySite.get(posterKey);
+    if (!held || atMs < held.atMs) bySite.set(posterKey, { successRule: reviews.site.successRule, again: reviews.site.again, atMs });
   }
+  // "Success rule met" over every site; "Sites would work with them again" only over whole groups of `MIN_ANSWERS_SHOWN` sites,
+  // oldest answers first, so one site's answer never moves the count by itself.
+  const sites = [...bySite.values()].sort((a, b) => a.atMs - b.atMs);
+  const grouped = sites.slice(0, sites.length - (sites.length % MIN_ANSWERS_SHOWN));
+  const answers = { successRule: { n: sites.filter(site => site.successRule === "yes").length, m: sites.length },
+    again: { n: grouped.filter(site => site.again === "yes").length, m: grouped.length } };
   daysToWorking.sort((a, b) => a - b);
   const counts: DeploymentCounts = { deployments: live.length, reachedWorking, workingPast90,
     finishedAsAgreed: live.filter(entry => entry.status === "finished_as_agreed").length,

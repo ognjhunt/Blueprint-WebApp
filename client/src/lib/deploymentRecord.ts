@@ -142,7 +142,7 @@ export const REVIEW_SITE_STATEMENT_VERSION = "deployment-review-site-2026-12-09.
 /** Under the site's two questions, with the company's name. */
 export const reviewSiteStatement = (company: string): string =>
   `${company} sees your answer about the success rule once it has answered too, or after 14 days, and its page counts it. `
-  + `We do not show ${company} your answer about working with it again on its own: its page shows only a count, such as "4 of 5", `
+  + `We do not show ${company} your answer about working with it again on its own: its page shows only a count, such as "4 of 6", `
   + "once three sites have answered.";
 export const REVIEW_COMPANY_STATEMENT_VERSION = "deployment-review-company-2026-12-09.1";
 /** Under the company's one question. */

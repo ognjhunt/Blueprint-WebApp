@@ -134,7 +134,7 @@ describe("the end questions", () => {
     expect(REVIEW_COMPANY_STATEMENT_VERSION).toBe("deployment-review-company-2026-12-09.1");
     expect(reviewSiteStatement("Robo Co")).toBe("Robo Co sees your answer about the success rule once it has answered too, or after 14 days, "
       + "and its page counts it. We do not show Robo Co your answer about working with it again on its own: its page shows only a count, "
-      + "such as \"4 of 5\", once three sites have answered.");
+      + "such as \"4 of 6\", once three sites have answered.");
     expect(REVIEW_COMPANY_STATEMENT).toBe("We do not show your answer to the site or to anyone else. You see the site's answer about the success rule once you "
       + "have answered, or after 14 days.");
   });

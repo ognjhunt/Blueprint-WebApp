@@ -728,10 +728,11 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
   const ZEROS = { meetings: 0, visits: 0, deployments: 0, reachedWorking: 0, workingPast90: 0, finishedAsAgreed: 0, stoppedEarly: 0 };
   type Mark = { by: "site" | "company"; state: "robot_on_site" | "robot_working" | "robot_stopped"; atIso: string; ending?: string; stoppedReason?: string };
   /** One agreement of North's, both sides' marks on its introduction; `weeks` names it in the history. */
-  function seedDeployment(weeks: number, input: { terms?: ".1" | ".2"; agreedAtIso?: string; marks?: Mark[]; reviews?: unknown; test?: boolean } = {}) {
+  function seedDeployment(weeks: number, input: { terms?: ".1" | ".2"; agreedAtIso?: string; marks?: Mark[]; reviews?: unknown; test?: boolean;
+    posterKeys?: string[] } = {}) {
     const requestId = `req-record-${weeks}`, companyId = sha(NORTH.email), two = input.terms !== ".1";
     state.docs.set(`deploymentAgreements/${requestId}_${companyId}`, { schemaVersion: 1, requestId, companyId, kind: "palletizing", weeks, robots: 1,
-      agreedAtIso: input.agreedAtIso ?? ago(300 - weeks), termsVersion: 1, posterKeys: [], test: input.test ?? false,
+      agreedAtIso: input.agreedAtIso ?? ago(300 - weeks), termsVersion: 1, posterKeys: input.posterKeys ?? [], test: input.test ?? false,
       companyStatementVersion: two ? FINAL_TERMS_COMPANY_STATEMENT_2_VERSION : FINAL_TERMS_COMPANY_STATEMENT_VERSION,
       siteStatementVersion: two ? FINAL_TERMS_SITE_STATEMENT_2_VERSION : FINAL_TERMS_SITE_STATEMENT_VERSION });
     state.docs.set(`inboundRequests/${requestId}/introductions/${companyId}`, { schemaVersion: 1, alias: "Company A",
@@ -824,6 +825,43 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     record = (await read()).record;
     expect(record.successRuleMet).toEqual({ n: 2, m: 3 });
     expect(record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+  });
+
+  it("counts sites, not answers: one answer per site, its earliest revealed one", async () => {
+    // One site (one poster key) with three answered deployments, and no other site: no count.
+    for (const weeks of [1, 2, 3]) seedDeployment(weeks, { posterKeys: ["poster-1", "poster-x"], reviews: answers("yes", "yes", ago(40 - weeks)) });
+    let record = (await read()).record;
+    expect(record).not.toHaveProperty("successRuleMet");
+    expect(record).not.toHaveProperty("wouldWorkAgain");
+    // Three sites: both counts "of 3". The first site's earliest answer (weeks 1) stands for it.
+    seedDeployment(4, { posterKeys: ["poster-2"], reviews: answers("no", "no", ago(30)) });
+    seedDeployment(5, { reviews: answers("partly", "yes", ago(29)) });
+    record = (await read()).record;
+    expect(record.successRuleMet).toEqual({ n: 1, m: 3 });
+    expect(record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+    // A fourth site: the success rule "of 4", working with them again still "of 3".
+    seedDeployment(6, { posterKeys: ["poster-4"], reviews: answers("yes", "no", ago(20)) });
+    record = (await read()).record;
+    expect(record.successRuleMet).toEqual({ n: 2, m: 4 });
+    expect(record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+    // A site's second deployment's answer changes neither count.
+    seedDeployment(7, { posterKeys: ["poster-4"], reviews: answers("no", "yes", ago(10)) });
+    expect((await read()).record).toMatchObject({ successRuleMet: { n: 2, m: 4 }, wouldWorkAgain: { n: 2, m: 3 } });
+  });
+
+  it("moves Sites would work with them again only three sites at a time, oldest answers first", async () => {
+    // The sites answered in this order (oldest first): yes, yes, no, then (later) no, no, yes.
+    const again = ["yes", "yes", "no", "no", "no", "yes"] as const;
+    // Each agreement is newer than the one before, so the page reads them newest first: the opposite of the answer order.
+    const seedSite = (i: number) => seedDeployment(i + 1, { agreedAtIso: ago(200 - i), reviews: answers("yes", again[i], ago(60 - i)) });
+    for (const i of [0, 1, 2]) seedSite(i);
+    expect((await read()).record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+    seedSite(3);
+    expect((await read()).record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+    seedSite(4);
+    expect((await read()).record).toMatchObject({ wouldWorkAgain: { n: 2, m: 3 }, successRuleMet: { n: 5, m: 5 } });
+    seedSite(5);
+    expect((await read()).record.wouldWorkAgain).toEqual({ n: 3, m: 6 });
   });
 
   it("an unlisted company's header carries no record, on the server and after the page's sanitizer", async () => {
