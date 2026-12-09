@@ -12,7 +12,6 @@ import { jobBriefLessonTask } from "./job-brief-lesson";
 import { jobSummaryLineTask } from "./job-summary-line";
 import { jobSummaryReviewTask } from "./job-summary-review";
 import { siteCompanyResearchTask } from "./site-company-research";
-import { companyOfferDraftTask } from "./company-offer-draft";
 
 export const taskDefinitions = {
   site_video_evidence: siteVideoEvidenceTask,
@@ -28,7 +27,6 @@ export const taskDefinitions = {
   job_summary_line: jobSummaryLineTask,
   job_summary_review: jobSummaryReviewTask,
   site_company_research: siteCompanyResearchTask,
-  company_offer_draft: companyOfferDraftTask,
 } satisfies Record<AgentTaskKind, StructuredTaskDefinition<any, any>>;
 
 export function getTaskDefinition<TInput = unknown, TOutput = unknown>(

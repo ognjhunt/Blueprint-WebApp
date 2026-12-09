@@ -54,10 +54,7 @@ export type AgentTaskKind =
   | "job_summary_review"
   /** Notes what the public home page of the company a site's work email names says about it, for Blueprint's private
    * use only (tasks/site-company-research.ts, owner 2026-12-01). */
-  | "site_company_research"
-  /** Points at the words on a deployment company's own public website that its offer's kinds, robots, heaviest item and
-   * places rest on, at the company's own press (tasks/company-offer-draft.ts, owner 2026-12-09). */
-  | "company_offer_draft";
+  | "site_company_research";
 
 export type AgentRunStatus =
   | "queued"

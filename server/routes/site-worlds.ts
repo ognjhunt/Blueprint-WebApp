@@ -283,31 +283,6 @@ router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
   } catch { return res.status(503).json({ error: "Your deployment offer could not be saved just now. Try again." }); }
 });
 
-/** The draft's body: only which of the company's offers it is for, as the `PUT` names it. Never a website or anything else. */
-const pilotOfferDraftInputSchema = z.object({ offerIndex: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() }).strict();
-
-/**
- * "Draft my offer from our website" (spec 2026-12-09, part C): the website on the company's own record, read and checked
- * word for word (`offerDraft.ts`), for an offer slot that has nothing saved yet. The same guards as the `PUT`, in the same
- * order. Saves nothing but the day's count: the offer is saved only by the company's own publish press.
- */
-router.post("/pilot-offer/draft", csrfProtection, verifyFirebaseToken, async (req, res) => {
-  res.set("Cache-Control", "private, no-store");
-  const input = pilotOfferDraftInputSchema.safeParse(req.body ?? {});
-  if (!input.success) {
-    const { OFFER_INDEX_REFUSED } = await import("../utils/pilotOffers");
-    return res.status(400).json({ error: OFFER_INDEX_REFUSED });
-  }
-  try {
-    const company = await pilotOfferCompany(res);
-    if (!company) return;
-    if (await readPilotOffer(company.companyId, input.data.offerIndex ?? 1)) return res.status(409).json({ code: "has_offer" });
-    const { draftOfferFromWebsite, offerDraftResponse } = await import("../utils/offerDraft");
-    const result = await draftOfferFromWebsite({ companyId: company.companyId, website: company.access.website });
-    return result.ok ? res.json({ draft: offerDraftResponse(result.draft) }) : res.json({ draft: null, reason: result.reason });
-  } catch { return res.status(503).json({ draft: null, reason: "no_model" }); }
-});
-
 /**
  * The company's own standing statements (spec 2026-12-09; `companyStatements.ts`): on its own record, said with its own
  * press under its own statement, apart from its offers. The same account checks as the offer routes; a company with no

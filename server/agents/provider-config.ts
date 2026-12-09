@@ -38,7 +38,6 @@ const TASK_MODEL_SUFFIXES: Partial<Record<AgentTaskKind, string>> = {
   job_summary_line: "JOB_SUMMARY_LINE_MODEL",
   job_summary_review: "JOB_SUMMARY_REVIEW_MODEL",
   site_company_research: "SITE_COMPANY_RESEARCH_MODEL",
-  company_offer_draft: "COMPANY_OFFER_DRAFT_MODEL",
 };
 
 /**
@@ -171,8 +170,6 @@ const TASK_REASONING_EFFORT: Partial<Record<AgentTaskKind, OpenAiReasoningEffort
   job_summary_review: "low",
   // One home page and a few quoted fields: the small tier at low effort, as the company website check.
   site_company_research: "low",
-  // Up to three of a company's own pages and a few quoted items: the small tier at low effort, as the company website check.
-  company_offer_draft: "low",
 };
 
 /**
@@ -192,7 +189,6 @@ const TASK_OPENAI_FIXED_DEFAULTS: Partial<Record<AgentTaskKind, { model: string 
   job_summary_line: { model: "gpt-6-luna" },
   job_summary_review: { model: "gpt-6-luna" },
   site_company_research: { model: "gpt-6-luna" },
-  company_offer_draft: { model: "gpt-6-luna" },
 };
 
 function normalizeEffort(value: string | undefined | null): OpenAiReasoningEffort | null {
@@ -542,8 +538,6 @@ const TASK_DEFAULT_PROVIDER: Partial<Record<AgentTaskKind, StructuredProvider>> 
   job_summary_review: "openai_responses",
   // The public home page of the company a site's work email names, at the small tier (gpt-6-luna by default).
   site_company_research: "openai_responses",
-  // A deployment company's own public pages, at its own press, at the small tier (gpt-6-luna by default).
-  company_offer_draft: "openai_responses",
 };
 
 /**
