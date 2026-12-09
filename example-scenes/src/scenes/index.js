@@ -16,12 +16,14 @@
  */
 import { createPackOrders, HARDWARE as packHardware } from './pack-orders.js';
 import { createRigsDemo } from './rigs-demo.js';
+import { createHospitalCarts, HARDWARE as hospitalCartsHardware } from './hospital-carts.js';
 
 export const SCENES = [
   {
     id: 'pack-orders', aliases: ['arms'], title: 'Pack orders into cartons', place: 'Warehouse packing station',
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
+  { id: 'hospital-carts', title: 'Move a supply cart into its bay', place: 'Hospital service corridor', robot: 'Wheeled humanoid', factory: createHospitalCarts, clip: 'clips/hospital-carts.mp4', still: 5.6, hardware: hospitalCartsHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
