@@ -68,13 +68,13 @@ export function robotInSentence(kind: RobotKind): string {
 
 /**
  * An answer as a sentence says it, in its own unit: the rate as "60 to 300 times an hour", a busiest rate as
- * "3 items a minute", every other label in lower case. Null for no answer or "Not sure".
+ * "at the busiest, 3 items a minute", every other label in lower case. Null for no answer or "Not sure".
  */
 function answerInSentence(key: JobFactKey, code: unknown): string | null {
   if (typeof code !== "string" || code === "unsure") return null;
   if (key === "peakPerMinute") {
     const perMinute = jobFactNumber("peakPerMinute", code);
-    return perMinute === null ? null : `${perMinute} ${perMinute === 1 ? "item" : "items"} a minute`;
+    return perMinute === null ? null : `at the busiest, ${perMinute} ${perMinute === 1 ? "item" : "items"} a minute`;
   }
   const label = jobFactLabel(key, code);
   if (!label) return null;
@@ -124,6 +124,14 @@ export function fitPassedFacts(offer: PilotOfferBody, job: PilotFitJob, offerRob
     return false;
   });
 }
+
+/**
+ * The answer behind each thing an offer asks for, and the answers that mean the site has none of it ("None nearby", "No
+ * network there"). Any other answer short of the offer ("Less than a parking space", "Wired only") is said as the answer.
+ */
+const PROVIDE_ANSWERS: Readonly<Record<string, { key: JobFactKey; none: readonly string[] }>> = {
+  floor_space: { key: "floorSpace", none: [] }, power: { key: "power", none: ["none_near"] }, wifi: { key: "network", none: ["none"] },
+};
 
 /** One line of "Why it fits", or null when the job's side cannot be said. */
 function whyLine(fact: PilotFitFact, reader: FitReader, offer: PilotOfferBody, job: PilotFitJob, offerRobots: readonly RobotKind[],
@@ -191,9 +199,14 @@ export function fitLinesFor(input: { reader: FitReader; offer: PilotOfferBody; j
   for (const entry of siteHasForOffer(offer.terms.siteProvides, (job.facts ?? {}) as Record<string, unknown>)) {
     if (entry.has === "has") continue;
     const head = site ? `${entry.label}: they ask you to provide it` : `${entry.label}: your offer asks the site for it`;
-    // The site said it does not have it: said so. Not sure, or no answer: the sentence for an open point.
-    if (entry.has === "has_not") checks.push(site ? `${head}, and you said you do not have it.` : `${head}, and the site said it does not have it.`);
-    else checks.push(site ? `${head}.` : `${head}, and the site has not said it has it.`);
+    // The site said it has none: said so. Less than asked: its own answer. Not sure, or no answer: the sentence for an open point.
+    if (entry.has === "has_not") {
+      const asked = PROVIDE_ANSWERS[entry.item];
+      const code = asked ? (job.facts as Record<string, unknown> | undefined)?.[asked.key] : undefined;
+      const answer = asked && typeof code === "string" && !asked.none.includes(code) ? answerInSentence(asked.key, code) : null;
+      if (answer) checks.push(site ? `${head}, and you said: ${answer}.` : `${head}, and the site said: ${answer}.`);
+      else checks.push(site ? `${head}, and you said you do not have it.` : `${head}, and the site said it does not have it.`);
+    } else checks.push(site ? `${head}.` : `${head}, and the site has not said it has it.`);
   }
   const pastWork = site && input.pastWorkPublic === true ? pastWorkLine(job, input.pastWork ?? []) : null;
   if (!why.length && !checks.length && !pastWork) return null;

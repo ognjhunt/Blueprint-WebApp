@@ -98,7 +98,7 @@ describe("why an offer fits, and what to check on the visit", () => {
       "The size of the largest item: they take items up to 60 cm (2 ft) on the longest side, and your job does not say.",
       "How many hours a day the job runs: they take jobs that run at least one shift a day, and your job does not say.",
       "How often the job is done: they take jobs done at least 60 times an hour, and your job does not say.",
-      "Floor space: they ask you to provide it, and you said you do not have it.",
+      "Floor space: they ask you to provide it, and you said: less than a parking space.",
       "Wi-Fi: they ask you to provide it.",
     ]);
     expect(lines("company", job, offer)!.checks).toEqual([
@@ -106,7 +106,7 @@ describe("why an offer fits, and what to check on the visit", () => {
       "The size of the largest item: your offer takes items up to 60 cm (2 ft) on the longest side, and the site has not said.",
       "How many hours a day the job runs: your offer takes jobs that run at least one shift a day, and the site has not said.",
       "How often the job is done: your offer takes jobs done at least 60 times an hour, and the site has not said.",
-      "Floor space: your offer asks the site for it, and the site said it does not have it.",
+      "Floor space: your offer asks the site for it, and the site said: less than a parking space.",
       "Wi-Fi: your offer asks the site for it, and the site has not said it has it.",
     ]);
   });
@@ -122,9 +122,9 @@ describe("why an offer fits, and what to check on the visit", () => {
 
   it("says a rate given per minute in its own unit, beside the offer's hourly limit", () => {
     const job: PilotFitJob = { ...JOB, facts: facts({ maxLoadedWeightKg: "20", size: "under_30cm", hours: "two_shifts", peakPerMinute: "3" }) };
-    expect(lines("site", job)!.why).toContain("They take jobs done at least 60 times an hour. You answered: 3 items a minute.");
+    expect(lines("site", job)!.why).toContain("They take jobs done at least 60 times an hour. You answered: at the busiest, 3 items a minute.");
     const one: PilotFitJob = { ...JOB, facts: facts({ maxLoadedWeightKg: "20", size: "under_30cm", hours: "two_shifts", peakPerMinute: "1" }) };
-    expect(lines("company", one)!.why).toContain("Your offer takes jobs done at least 60 times an hour. The site answered: 1 item a minute.");
+    expect(lines("company", one)!.why).toContain("Your offer takes jobs done at least 60 times an hour. The site answered: at the busiest, 1 item a minute.");
   });
 
   it("names every kind of robot in lower case with its article", () => {
@@ -154,6 +154,26 @@ describe("why an offer fits, and what to check on the visit", () => {
     expect(lines("site", withPower("none_near"), offer)!.checks).toEqual(["Power: they ask you to provide it, and you said you do not have it."]);
     expect(lines("company", withPower("none_near"), offer)!.checks)
       .toEqual(["Power: your offer asks the site for it, and the site said it does not have it."]);
+  });
+
+  it("says \"does not have it\" only for an answer of none, and the site's own answer for every other answer short of it", () => {
+    const offer: PilotOfferBody = { ...OFFER, terms: { ...OFFER.terms, siteProvides: ["floor_space", "power", "wifi"] } };
+    const withSpace = (answers: Record<string, string>): PilotFitJob =>
+      ({ ...JOB, facts: facts({ ...JOB.facts, floorSpace: "more", power: "wall_outlet", network: "wifi_open", ...answers }) });
+    const cases: [Record<string, string>, string, string][] = [
+      [{ floorSpace: "under_parking_space" }, "Floor space: they ask you to provide it, and you said: less than a parking space.",
+        "Floor space: your offer asks the site for it, and the site said: less than a parking space."],
+      [{ power: "none_near" }, "Power: they ask you to provide it, and you said you do not have it.",
+        "Power: your offer asks the site for it, and the site said it does not have it."],
+      [{ network: "none" }, "Wi-Fi: they ask you to provide it, and you said you do not have it.",
+        "Wi-Fi: your offer asks the site for it, and the site said it does not have it."],
+      [{ network: "wired_only" }, "Wi-Fi: they ask you to provide it, and you said: wired only.",
+        "Wi-Fi: your offer asks the site for it, and the site said: wired only."],
+    ];
+    for (const [answers, site, company] of cases) {
+      expect(lines("site", withSpace(answers), offer)!.checks).toEqual([site]);
+      expect(lines("company", withSpace(answers), offer)!.checks).toEqual([company]);
+    }
   });
 
   it("is null when the offer does not fit, or when there is nothing to show", () => {
