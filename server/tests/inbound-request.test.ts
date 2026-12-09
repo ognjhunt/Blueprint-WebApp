@@ -868,7 +868,7 @@ describe("inbound request route", () => {
   // 2026-12-01.1, and a form opened before it records the 2026-12-01.1 pair it showed, which still counts. Since Terms
   // 2026-12-08.1 ("Free for sites and for deployment companies.") a start under it records Terms 2026-12-08.1 beside
   // Privacy 2026-12-01.1, and a form opened before it records the 2026-12-01.2 pair it showed, which still counts. Since
-  // 2026-12-09.1 (the deployment record and the profiles, the AI speed-ups and an agent key) a start under it records both
+  // 2026-12-09.1 (the deployment record and the profiles) a start under it records both
   // as 2026-12-09.1, and a form opened before it records Terms 2026-12-08.1 beside Privacy 2026-12-01.1, which still counts.
   it.each([
     ["the current form", { termsVersion: DEPLOYMENT_RECORD_VERSION, privacyVersion: DEPLOYMENT_RECORD_VERSION }, [DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION]],

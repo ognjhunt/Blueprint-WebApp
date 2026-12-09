@@ -309,7 +309,9 @@ router.put("/company-statements", csrfProtection, verifyFirebaseToken, async (re
       statementVersion: input.data.statementVersion });
     if (!saved.ok) return saved.reason === "statement" ? res.status(409).json({ error: COMPANY_STATEMENTS_RELOAD })
       : res.status(400).json({ error: COMPANY_STATEMENTS_UNREADABLE });
-    return res.json({ standsBehind: saved.standsBehind });
+    // The same time-filtered view as the GET (an insurance month already past is not shown as stated).
+    return res.json({ standsBehind: companyStatementsOf({ standsBehind: { ...saved.standsBehind, statementVersion: input.data.statementVersion } },
+      Date.now()) });
   } catch { return res.status(503).json({ error: COMPANY_STATEMENTS_FAILED }); }
 });
 

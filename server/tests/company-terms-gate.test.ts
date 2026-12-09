@@ -534,7 +534,7 @@ describe("the 2026-12-08.1 Terms ask no approved company to agree again", () => 
 
 describe("the 2026-12-09.1 Terms and Privacy ask no approved company to agree again", () => {
   // Owner, 2026-12-09: Terms and Privacy 2026-12-09.1 carry the words for a site's record, a company's record and its own
-  // statements, a deployment followed on Blueprint, the AI speed-ups and an agent key. They change nothing a company may
+  // statements, and a deployment followed on Blueprint. They change nothing a company may
   // do with a job (`COMPANY_USE_SENTENCE` stays word for word), and everything new shown about a company rests on a press
   // it makes afterwards, so `LEGAL_VERSIONS_THAT_ASK_AGAIN` stays empty and every acceptance that let a company see jobs
   // before still does.

@@ -184,6 +184,15 @@ describe("saving", () => {
     expect(Object.keys(companyDoc(NORTH).standsBehind).sort()).toEqual(["savedAtIso", "savedByUid", "statementVersion"]);
   });
 
+  it("answers a save with the same view as the read: an insurance month already past is not shown as stated", async () => {
+    const past = { ...FULL, insurance: { validTo: "2020-01" } };
+    const saved = await putStatements(NORTH, past);
+    expect(saved.status, saved.raw).toBe(200);
+    const read = await call("GET", "/api/site-worlds/company-statements", undefined, signIn(NORTH));
+    expect(read.body.standsBehind).not.toHaveProperty("insurance");
+    expect(saved.body).toEqual({ standsBehind: read.body.standsBehind });
+  });
+
   it("does not touch, re-send or re-hash a published offer", async () => {
     expect((await putOffer(NORTH)).status).toBe(200);
     const before = structuredClone(offerDoc(NORTH));
