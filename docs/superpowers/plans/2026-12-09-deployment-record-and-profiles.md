@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Record an agreed deployment from start to end on both sides' job pages (terms with "If it stops", marks with an ending, problems, two end questions), and build a company profile and a site profile from that record, in six visibly different block types. Then three AI speed-ups that never trade accuracy for speed (Tasks 15 to 18): draft a company's offer from its own website, read three site facts from the description's own words, and try likely answers for the space against plain taps. Then the four AI gaps the owner named (Tasks 19 to 27): why an offer fits and what to check on the visit; final terms that open filled in, facts in a site's reply offered back to it, and one nudge for each wait after the meeting; a brief for the owner's approval press; and a door for other people's AI agents (keys, an interface, an MCP endpoint).
+**Goal:** Record an agreed deployment from start to end on both sides' job pages (terms with "If it stops", marks with an ending, problems, two end questions), and build a company profile and a site profile from that record, in six visibly different block types. Then three AI speed-ups that never trade accuracy for speed (Tasks 15 to 18): draft a company's offer from its own website, read three site facts from the description's own words, and try likely answers for the space against plain taps. Then the four AI gaps the owner named (Tasks 19 to 27): why an offer fits and what to check on the visit; final terms that open filled in, facts in a site's reply offered back to it, and one nudge for each wait after the meeting; a brief for the owner's approval press; and a door for other people's AI agents (keys, an interface, an MCP endpoint). Last, two friction changes the owner approved (Tasks 28 and 29): the questions that matter for the offers that fit shown open with the rest folded, and a typed US address taken without a pick.
 
 **Architecture:** New optional fields on documents that exist today (the introduction, the agreement's terms, the company's record); no new collection, page or route family, except where Tasks 23 to 27 say so (the application brief and the agent keys each have their own collection; the agent interface has its own router and one public page). Shared lists and pure rules live in `client/src/lib/*` and are read by both client and server. Every new thing shown rests on a press made under words that say so ("Which words cover what" in the spec), so each computed view filters by statement or Terms version.
 
@@ -29,6 +29,7 @@
 - A fact read from a site's reply (Task 21) is offered to the site only and stored only by the site's press; the reply's words reach no other company.
 - A new model lane (Tasks 15, 21, 23) is on unless its switch is set to exactly `off`, has its row in `provider-privacy.ts`, and with no provider key shows nothing, stores nothing and gives no error to a site or a company.
 - The application brief (Task 23) is for staff only: in no payload a company or a site can read.
+- Tasks 28 and 29 remove no question and add no required field. A job is never sent as a US job from a typed address that names another country.
 - Tests first: write the failing test, see it fail, then implement. Lib tests go in `client/tests/<name>.test.ts`, component tests in `client/tests/<Name>.test.tsx`, server tests in `server/tests/<name>.test.ts`.
 - Before each commit: `npm run check` (exit 0) and the vitest files named in the task.
 - Commit on the current branch (`claude/cool-hypatia-yq094u`); do not push, do not open a pull request. End every commit message with exactly these two lines, and put no model name anywhere else (not in code, comments, tests or the message body):
@@ -50,6 +51,8 @@ Claude-Session: https://claude.ai/code/session_01VxbcMMj4y8oC1mSKPkJhbN
 8. **Keys.** An unknown, malformed, revoked or other-company key gets 401 or 404 with no job data; the scope is checked on every route and every MCP tool; a change to the company's approval kills its keys; no existing signed-in route accepts a key. (Tests in Tasks 24, 25, 26.)
 9. **One email per wait.** A stall is nudged once, never for a withdrawn job, a meeting called off or the test job, and a queued email whose wait has ended is dropped before it is sent. (Tests in Task 22.)
 10. **What only one reader may see.** The agent packet, the reply-fact offers and the application brief each appear in no payload but the one their task names. (Tests in Tasks 21, 23, 25.)
+11. **Folded, not lost.** An answer, a skip or a half-typed number in a folded question survives closing and reopening, and the two question blocks do not overwrite each other's skips. (Tests in Task 28.)
+12. **A typed address outside the US.** "Paris, France 75001" and a bare ZIP code with suggestions showing are never posted as a US job. (Tests in Task 29.)
 
 ---
 
@@ -829,7 +832,7 @@ export function countText(count: CountOf | undefined): string | null;
 
 ### Task 14: The decisions log, the guides, and every check
 
-**Runs last, after Tasks 15 to 27.**
+**Runs last, after Tasks 15 to 29.**
 
 **Spec sections:** "Checks", "After the build".
 
@@ -839,11 +842,12 @@ export function countText(count: CountOf | undefined): string | null;
 **Interfaces:**
 - Consumes: everything above.
 
-- [ ] **Step 1:** Add, at the top of `docs/decisions/owner-decisions.md`, an entry `## 2026-12-09: the deployment record and a profile for each side (owner)` in the file's form: the owner's two quotes from the top of the spec; bullets for what was built; a bullet that every new sentence of wording is the agent's draft, reported to the owner, and not live until the owner accepts it; a bullet listing the calls under "After the builder check" in the spec as the agent's, not the owner's; a "Code:" line naming the new files. A second entry, `## 2026-12-09: AI speed-ups that never trade accuracy for speed (owner)`, in the same form: the owner's two quotes from the top of the spec's "AI speed-ups" section; one bullet each for the offer draft, the three readings and the likely-answers trial, saying what a model may and may not do in each; a bullet that the trial's two groups are read on the numbers page and that the button goes if sites keep guesses unread; the agent's calls from that section; a "Code:" line. A third entry, `## 2026-12-09: AI in the middle, and a door for agents (owner)`, in the same form: the owner's two quotes from the top of the spec's section of that name; one bullet for each of parts D to I, saying where a model is used and where plain code is, and why; a bullet naming the earlier "Options for later, not built" lines this builds (applying by agent; a job prepared by an agent), without editing the earlier entries; the agent's calls from that section; a "Code:" line.
+- [ ] **Step 1:** Add, at the top of `docs/decisions/owner-decisions.md`, an entry `## 2026-12-09: the deployment record and a profile for each side (owner)` in the file's form: the owner's two quotes from the top of the spec; bullets for what was built; a bullet that every new sentence of wording is the agent's draft, reported to the owner, and not live until the owner accepts it; a bullet listing the calls under "After the builder check" in the spec as the agent's, not the owner's; a "Code:" line naming the new files. A second entry, `## 2026-12-09: AI speed-ups that never trade accuracy for speed (owner)`, in the same form: the owner's two quotes from the top of the spec's "AI speed-ups" section; one bullet each for the offer draft, the three readings and the likely-answers trial, saying what a model may and may not do in each; a bullet that the trial's two groups are read on the numbers page and that the button goes if sites keep guesses unread; the agent's calls from that section; a "Code:" line. A third entry, `## 2026-12-09: AI in the middle, and a door for agents (owner)`, in the same form: the owner's two quotes from the top of the spec's section of that name; one bullet for each of parts D to I, saying where a model is used and where plain code is, and why; a bullet naming the earlier "Options for later, not built" lines this builds (applying by agent; a job prepared by an agent), without editing the earlier entries; the agent's calls from that section; a "Code:" line. A fourth entry, `## 2026-12-09: less to answer, and a typed address (owner)`: the owner's words from the top of the spec's section of that name; a bullet for J that names the 2026-12-07 line it amends (on the job page the business questions are "always asked, one at a time, after the fit questions") and says what stands (the taps after posting; at most three fit taps); a bullet for K that names the 2026-12-02 line it amends (a typed address is "taken when no provider answers") and the other-country check; the counts from Step 5b; the agent's calls from that section; a "Code:" line.
 - [ ] **Step 2:** In the root `AGENTS.md`, correct only sentences this build made wrong (for example what a company's page shows, the outcome questions, the statement versions), each in one plain sentence dated `(owner, 2026-12-09)`. Do not add a rule, a gate or a checklist. Do not edit inside a shared block of `PLATFORM_CONTEXT.md`. Where a guide says the model never gives a value, keep the sentence and add, once, that a likely answer is a guess only the site sees and becomes an answer only by its press, and that a company's offer can be drafted from its own website for it to check. Where a guide lists the model lanes or what they may spend, add the new lanes (`company_offer_draft`, `reply_facts_read`, `company_application_brief`) in the list's own form. Where a guide says applying or posting by agent is not built, say in one sentence what is built now: agent keys a company creates, the agent interface and its MCP endpoint, and a job an agent prepares as a link for a person to post.
 - [ ] **Step 3:** Run `npm run check`, `npm run -s claims:guard`, `npm run -s doctrine:verify`, `npx vitest run` (the whole suite) and `npm run build`. Fix what this branch broke; report anything that already failed on commit `68f4738` as such, with the command that shows it.
-- [ ] **Step 4:** Run `npx playwright test e2e/job-outcomes.spec.ts e2e/site-answer.spec.ts e2e/job-companies.spec.ts e2e/privacy-pages.spec.ts --trace off`; update a spec only where the page it reads changed as the spec says, never to hide a failure. Run any other spec whose page changed.
+- [ ] **Step 4:** Run `npx playwright test e2e/job-outcomes.spec.ts e2e/site-answer.spec.ts e2e/job-companies.spec.ts e2e/privacy-pages.spec.ts --trace off`; update a spec only where the page it reads changed as the spec says, never to hide a failure. Run any other spec whose page changed. Tasks 28 and 29 changed `e2e/site-answer-journey.spec.ts`, `e2e/site-answer-stress-flows.spec.ts`, `e2e/site-journey-adaptive-questions.spec.ts`, `e2e/description-first-intake.spec.ts` and `e2e/contact.spec.ts`: run those too.
 - [ ] **Step 5:** `grep -rniE "\bpilot\b" ` over the client files this branch added or changed and confirm no new page text says "pilot" (identifiers and existing code names such as `PilotSheet` are not page text).
+- [ ] **Step 5b:** Count again, from the code as built, what a person must do in each flow (a site posts a job; a site agrees to meet; a company gets in; a company applies; a company publishes an offer; a company sends its offer): required fields, optional fields, presses, and any wait on a person at Blueprint. Check each of those screens at 390 px and 1280 px where a browser can be run without the real database. Put the counts beside the 2026-12-07 counts of `docs/strategy/friction-review-2026-12/README.md` in a short section added at the end of that file, dated, saying what is measured from code and what was seen in a browser.
 - [ ] **Step 6:** Commit: `docs: log the deployment record and profiles; update specs`.
 
 ---
@@ -1407,3 +1411,91 @@ export const SENT_BY_AGENT_TAG = "Sent by the company's AI agent";
 - [ ] **Step 2:** Run; expect failures. Implement.
 - [ ] **Step 3:** `npm run check`; `npx vitest run client/tests/Agents.test.tsx client/tests/publicClaims.guard.test.ts` and the money and meet-words guards; expect pass.
 - [ ] **Step 4:** Commit: `docs(agents): a page and llms.txt that say how agents use Blueprint`.
+
+---
+
+### Task 28: The questions that matter, open; the rest folded
+
+**Spec section:** "Less to answer, and a typed address", part J.
+
+**Files:**
+- Create: `client/src/lib/questionsThatMatter.ts`, `client/src/components/site/JobQuestions.tsx`, `client/tests/lib/questionsThatMatter.test.ts`, `client/tests/components/JobQuestions.test.tsx`
+- Modify: `client/src/components/site/JobFacts.tsx` (props `questions`, `lead`, `testId`; `writeSkipped` merges with what is stored), `client/src/components/site/SiteFacts.tsx` (props `only`, `exclude`), `client/src/pages/SelfCaptureUpload.tsx` (both places that render `JobFacts` and `SiteFacts`: the described-job path and the video-job path; the `QuickTaps` props), `client/src/components/site/DescribedJob.tsx` (`QuickTaps` gains `offers`; its frozen fit list), `client/src/lib/jobFacts.ts` (the new strings), `e2e/site-answer-journey.spec.ts`, `e2e/site-answer-stress-flows.spec.ts`, `e2e/site-journey-adaptive-questions.spec.ts` (open the fold before walking the business and brief questions)
+- Test: `client/tests/lib/adaptiveTaps.test.ts`, `client/tests/components/DescribedJob.test.tsx`, `client/tests/components/SiteFacts.test.tsx`, `client/tests/siteFactsForOffer.test.ts`, `client/tests/pages/SelfCaptureUpload.test.tsx`, `client/tests/pages/SelfCaptureUpload.actFirst.test.tsx`
+
+**Interfaces:**
+- Consumes: `SitePilotOffer` (`unknown`, `offer.terms.siteProvides`, `notAFit`, `request`), already on the site's page from `companyStatus.pilotOffers`; `fitQuestionKeys`, `factKnown`, `FIT_FACT_GROUPS`, `TAPS_MAX`, `jobPageQuestions`, `TapAnswers` (`client/src/lib/adaptiveTaps.ts`); `siteHasForOffer` (Task 6); `SPACE_JOB_FACT_KEYS`; Task 17's likely answers in `SiteFacts`, if that task has landed.
+- Produces, `client/src/lib/questionsThatMatter.ts` (pure):
+
+```ts
+export type MatterOffer = Pick<SitePilotOffer, "unknown" | "offer" | "notAFit" | "request">;
+/**
+ * The questions the offers that fit are waiting on, most offers first, at most `max`.
+ * `fromOffers` is false when no live offer is waiting on anything: the keys are then the first unanswered fit questions, as today.
+ */
+export function questionsThatMatter(input: {
+  offers: readonly MatterOffer[] | null | undefined;
+  fitKeys: readonly JobFactKey[];   // fitQuestionKeys(...) for this job
+  answers: TapAnswers;
+  max?: number;                     // default TAPS_MAX
+  space?: boolean;                  // default true; the taps after posting pass false
+}): { keys: JobFactKey[]; fromOffers: boolean };
+```
+
+  Rules: a live offer is one that is not `notAFit` and whose request, if any, is not declined, ended or refused. A fit question is a candidate when it is in `fitKeys` and not `factKnown`; its count is the live offers whose `unknown` holds that question's fit fact. With `space`, `floorSpace`, `power` and `network` are candidates when the site has given no answer at all (a "Not sure" is an answer); the count is the live offers for which `siteHasForOffer` reports that item `not_sure`. Keep counts above zero; sort by count, highest first; ties in `fitKeys` order, then `SPACE_JOB_FACT_KEYS` order; cut at `max`. Never a fit key the job's kind does not ask; never the place, the robot or the kind of job. With nothing kept: `fitKeys` not known, cut at `max`, `fromOffers: false`.
+- Produces, in `client/src/lib/jobFacts.ts`:
+
+```ts
+export const MATTER_LEAD_OFFERS = "The offers that fit your job could not check these yet.";
+export const moreQuestionsSummary = (n: number): string => n === 1 ? "1 more question, optional" : `${n} more questions, optional`;
+export const MORE_QUESTIONS_ANSWERED = "Your other answers";
+```
+
+- Produces, `client/src/components/site/JobQuestions.tsx`: the one component both paths of the job page render where they render `JobFacts` and `SiteFacts` today.
+  - Open: `JobFacts` (same heading, same `data-testid="job-facts"`, still the first element the wrapper renders, with no element wrapped around it) asking only the fit questions in `keys`, one at a time; then `SiteFacts` with `only` set to the space questions in `keys`, when there are any. `MATTER_LEAD_OFFERS` shows above them only when `fromOffers` is true.
+  - Folded: one `<details>` whose `<summary>` is `moreQuestionsSummary(n)` (`n` = questions inside not yet answered) or `MORE_QUESTIONS_ANSWERED` when none is left; inside, a second `JobFacts` (`testId="job-facts-more"`) with every other question of `jobPageQuestions()` in its order, then `SiteFacts` with `exclude` set to what is shown open, under its existing guard and headings.
+  - The list of open questions is worked out once per mount, and again only when the set of fitting offers changes, so a save does not reorder the page under the site's finger. The fold stays mounted when closed and opens by itself while a save inside it is running or an error shows there.
+  - With nothing to ask open, only the fold shows.
+- `JobFacts.tsx`: `writeSkipped` reads what is stored, adds to it and writes the union, so two blocks do not overwrite each other's skips.
+- The taps after posting: `QuickTaps` takes `offers` and, when `questionsThatMatter({ ..., space: false })` returns `fromOffers: true`, uses its keys as the fit questions; otherwise today's list. `TAPS_MAX`, the business screen, the brief's questions and "Skip for now" do not change.
+
+- [ ] **Step 1: Failing lib tests** (`client/tests/lib/questionsThatMatter.test.ts`): no offers gives today's first three unknown fit keys and `fromOffers: false`; two offers unknown on hours and one on weight gives `["hours", "weight"]` first; a Cleaning job never returns size or weight; an answered fact, a "Not sure" and a weight that is only partly under a limit are never returned; the place, the robot and the kind of job are never returned; an offer that asks the site for power, with no power answer, returns `power`; with `space: false` it does not; a `notAFit` offer and a declined request are ignored; `max` is respected.
+- [ ] **Step 2: Failing component tests** (`client/tests/components/JobQuestions.test.tsx`): with offers, the lead shows and the open block asks the questions that matter; the business questions, the brief's questions and the rest of the site questions are inside a closed `<details>` whose summary gives the count; opening it, answering one, closing and reopening keeps the answer; a skip in one block survives a skip in the other; with no offers the lead is absent and the first three fit questions are open; with nothing left open only the fold shows, and with nothing left at all its summary is `MORE_QUESTIONS_ANSWERED`. `SiteFacts.test.tsx`: `only` and `exclude` each show the right questions. `DescribedJob.test.tsx`: with offers the taps ask the question that matters first, still at most three, and the business screen is unchanged; with no offers every existing case passes untouched.
+- [ ] **Step 3: Page tests:** in `SelfCaptureUpload.test.tsx` and `SelfCaptureUpload.actFirst.test.tsx` the existing assertions that `job-facts` directly follows the applicants (or the responses) still pass without being edited; add one that the fold follows `job-facts`.
+- [ ] **Step 4:** Run; expect failures. Implement. Update the three e2e specs so they open the fold before walking the questions inside it; do not change what they assert about the answers.
+- [ ] **Step 5:** `npm run check`; `npx vitest run client/tests/lib/questionsThatMatter.test.ts client/tests/lib/adaptiveTaps.test.ts client/tests/components/JobQuestions.test.tsx client/tests/components/DescribedJob.test.tsx client/tests/components/SiteFacts.test.tsx client/tests/siteFactsForOffer.test.ts client/tests/pages/SelfCaptureUpload.test.tsx client/tests/pages/SelfCaptureUpload.actFirst.test.tsx`; expect pass. Check the job page at 390 px and 1280 px if a browser can be run without the real database; say so in the report if not.
+- [ ] **Step 6:** Commit: `feat(job-page): ask what the fitting offers need, fold the rest`.
+
+---
+
+### Task 29: A typed US address without a pick
+
+**Spec section:** "Less to answer, and a typed address", part K.
+
+**Files:**
+- Modify: `client/src/lib/typedUsAddress.ts`, `client/src/components/site/LocationAutocomplete.tsx` (what `settle()` returns), `client/src/components/site/SiteCaptureStart.tsx` (the message and the three conditions in `onSubmit`; the comments that describe the rule), `server/utils/typedPlaceState.ts` only if it has its own copy of the reader, `e2e/description-first-intake.spec.ts`, `e2e/contact.spec.ts` (the message's text, where a spec holds it as a literal)
+- Test: `client/tests/lib/typedUsAddress.test.ts`, `client/tests/components/SiteCaptureStart.test.tsx`, `server/tests/typed-place-state.test.ts`
+
+**Interfaces:**
+- Consumes: `typedUsAddress(typed)` and its ZIP-to-state table; `settle()` and its three outcomes (`picked`, `choose`, `unanswered`); the server's own reading of a typed address (`typedPlaceMetadata`), which stays as it is.
+- Produces:
+
+```ts
+// client/src/lib/typedUsAddress.ts
+/** `stateWithZip`: also require a state typed beside the ZIP code. A typed address that names a country other than the United States is null with or without the option. */
+export function typedUsAddress(typed: unknown, options?: { stateWithZip?: boolean }): TypedUsPlace | null;
+// client/src/components/site/LocationAutocomplete.tsx, the `choose` outcome of settle()
+{ kind: "choose"; changed?: true; countries?: string[] }   // `changed`: the text changed during the lookup; `countries`: the suggestions' country codes
+// client/src/components/site/SiteCaptureStart.tsx
+export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list, or add its state and ZIP code.";
+```
+
+- The rule in `onSubmit`: with `unanswered`, `typedUsAddress(text)` as today. With `choose`: the typed address is taken when `changed` is not set, the suggestions are not all from countries other than the US, and `typedUsAddress(text, { stateWithZip: true })` reads it; the list is closed and the job is posted with the same typed-address fields an unanswered lookup sends today. Otherwise `PLACE_CHOOSE_FROM_LIST`, as today. `PLACE_NOT_FOUND` does not change.
+- The other-country check: a part of the typed address (split on commas), or the last word before the ZIP code, that is the English name of a country other than the United States refuses the address. Build the names from `Intl.DisplayNames` over the ISO region codes, less every name that is also a US state's name (Georgia), compared whole and without case.
+- The server keeps reading a typed address itself and stores what it does today. Nothing new is stored, and a company sees no more than today: city and state.
+
+- [ ] **Step 1: Failing lib tests:** `typedUsAddress("12 Testfield Road, Austin, TX 78701", { stateWithZip: true })` reads Austin, Texas; `("12 Main St 78701", { stateWithZip: true })` is null and without the option reads as today; `"Paris, France 75001"`, `"Berlin, Germany 10115"` and `"Madrid, Spain 28013"` are null with and without the option; `"Atlanta, Georgia 30303"` still reads; a state that disagrees with its ZIP code is null, as today.
+- [ ] **Step 2: Failing form tests** (`client/tests/components/SiteCaptureStart.test.tsx`): with suggestions showing, "12 Testfield Road, Austin, TX 78701" posts on the first press with the region `us` and the typed-address fields, and no message shows; with suggestions, "12 Main St 78701", "Berlin 10115", "Paris, France 75001" and "Austin, TX" are each asked to choose and nothing is sent; with only non-US suggestions, "5 Pine St, Seattle, WA 98101" is asked to choose; text edited during the lookup is not taken; every existing case in the file passes (they import the message constant).
+- [ ] **Step 3:** Run; expect failures. Implement. Update the literal message in the two e2e specs.
+- [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/lib/typedUsAddress.test.ts client/tests/components/SiteCaptureStart.test.tsx server/tests/typed-place-state.test.ts`; expect pass.
+- [ ] **Step 5:** Commit: `feat(posting): take a typed US address with its state and ZIP code`.

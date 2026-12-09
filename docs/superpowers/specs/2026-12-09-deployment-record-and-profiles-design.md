@@ -1006,3 +1006,68 @@ to or that change a promise:
 - H reads the applicant's own site only, never the wider web.
 - The offer's pay line is not shown beside the final-terms money field.
 - Stall waits of 7, 5, 3 and 2 days.
+
+## Less to answer, and a typed address (owner, 2026-12-09)
+
+The owner asked whether posting a job and answering one are "as simple as
+possible/as easy/streamlined as any service", was shown the counts from the
+code (three fields and one or two presses to post; then up to about 10
+optional taps after posting and about 23 optional questions on the job page;
+a typed address refused until one is picked from the list) and the options,
+and said: "yes lets do 1, 2 and 3". Option 1 is the AI speed-ups above and a
+recount of every flow at phone and desktop width (Task 14). Options 2 and 3
+are J and K below. Neither removes a question, adds a required field or uses
+a model.
+
+### J. The questions that matter, open; the rest folded (plain code)
+
+- The questions that matter are the ones the deployment offers that fit the
+  job could not check: a limit an offer has that the job has not answered
+  (weight, rate, hours, size), and a thing an offer asks the site to provide
+  that the site has not said it has (floor space, power, Wi-Fi). The place,
+  the kind of robot and the kind of job are never asked this way: no tap
+  answers them.
+- At most three, the one most offers are waiting on first. With no fitting
+  offer: the first three unanswered fit questions, as today.
+- On the job page these are open, under one line that says why. Every other
+  question (the business questions, the brief's own, the rest about the site
+  and the space) is under one line that says how many there are and that
+  they are optional. Nothing is removed, and an answer, a skip or a
+  half-typed number in a folded question is not lost.
+- In the taps after posting only the order of the fit questions changes:
+  still at most three, and the business screen and the brief's two questions
+  are untouched.
+- This amends the 2026-12-07 line that on the job page the business
+  questions are "always asked, one at a time, after the fit questions". They
+  are still asked in the taps after posting; on the job page they are one
+  press away.
+
+### K. A typed US address (plain code)
+
+- A typed address is taken without a pick when it gives a US state and a ZIP
+  code that agree, the suggestions offered are not all outside the US, and
+  the text did not change while it was being looked up. Otherwise the site
+  is asked, as today, to choose from the list, and the message now names the
+  other way: add the state and ZIP code.
+- The server reads a typed address itself, as it does today. A company still
+  sees only the city and state, never the street or the ZIP code.
+- Found while mapping this: with no address provider answering, "Paris,
+  France 75001" is read today as a US address, because 75001 is a ZIP code
+  in Texas, and the job would be listed as a US job with "France" as its
+  city. A typed address that names another country is now refused on both
+  paths. This protects the rule that only a US site's job is listed.
+- This amends the 2026-12-02 line that a typed address is "taken when no
+  provider answers".
+
+### Calls made by the agent for these, not the owner
+
+- Three questions open, the taps' own cap.
+- The five business questions are folded on the job page with the rest. The
+  owner approved "only the few questions that matter for the offers that
+  fit, with the rest folded away"; keeping the business questions open after
+  the ones that matter is a small change and the owner's to make.
+- The taps after posting are only reordered.
+- With suggestions showing, a ZIP code alone is not enough: a state must be
+  typed beside it and agree with it.
+- The other-country check is a fix to today's rule, made here because this
+  task changes the same reader.
