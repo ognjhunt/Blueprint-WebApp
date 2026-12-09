@@ -474,6 +474,19 @@ describe("the country comes only from the address picked", () => {
       expect(postsTo("/api/inbound-request")).toHaveLength(0);
     });
 
+    // A foreign address typed in US form: Trento, Italy, where "TN" and 381xx agree as Tennessee. Only the suggestions,
+    // all Italian, tell it apart.
+    it("asks to choose an address typed in US form when every suggestion is in another country", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Piazza Duomo 1, Trento, TN 38122" } });
+      answerPlaces([{ name: "Piazza Duomo", type: "street", city: "Trento", state: "Trentino-Alto Adige", countrycode: "IT" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+
     it("does not take text edited while it was looked up", async () => {
       answerPosts();
       await renderReady(<SiteCaptureStart />);

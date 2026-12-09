@@ -105,3 +105,36 @@ describe("a typed address with its state beside the ZIP code", () => {
     expect(typedUsAddress("12 Peachtree St, Atlanta, Georgia 30303")).toEqual({ source: "typed", city: "Atlanta", state: "Georgia", country: "US" });
   });
 });
+
+// Coordinator's ruling, 2026-12-09: a US state beside its ZIP code, agreeing with it, settles a typed address as a US one,
+// and the words before the ZIP code are not tested for country names. A country after the ZIP code still refuses; with
+// no state beside the ZIP code the country check stands.
+describe("a US state beside the ZIP code settles a typed address", () => {
+  it.each([
+    ["Albuquerque, New Mexico 87102", "New Mexico"], ["Newark, New Jersey 07102", "New Jersey"], ["Mexico, MO 65265", "Missouri"],
+    ["Lebanon, PA 17042", "Pennsylvania"], ["Jamaica, NY 11435", "New York"], ["Peru, IN 46970", "Indiana"],
+    ["Cuba, NY 14727", "New York"], ["Poland, OH 44514", "Ohio"], ["Denmark, WI 54208", "Wisconsin"],
+    ["Jordan, MN 55352", "Minnesota"], ["Mexico MO 65265", "Missouri"], ["Lebanon PA 17042", "Pennsylvania"],
+  ])("%j reads as a US place in %s, with and without the option", (typed, state) => {
+    expect(typedUsAddress(typed)).toMatchObject({ source: "typed", state, country: "US" });
+    expect(typedUsAddress(typed, { stateWithZip: true })).toMatchObject({ source: "typed", state, country: "US" });
+  });
+
+  it("reads a city a country is named for in a full address", () => {
+    expect(typedUsAddress("90-01 Sutphin Blvd, Jamaica, NY 11435", { stateWithZip: true }))
+      .toEqual({ source: "typed", city: "Jamaica", state: "New York", country: "US" });
+    expect(typedUsAddress("100 Gold Ave SW, Albuquerque, New Mexico 87102"))
+      .toEqual({ source: "typed", city: "Albuquerque", state: "New Mexico", country: "US" });
+  });
+
+  it.each(["123 Main St, San Diego, CA 92101, Mexico", "123 Main St, San Diego, CA 92101 Mexico", "Paris, France 75001",
+    "Berlin, Germany 10115", "Madrid, Spain 28013", "Lima, Peru 15001", "Jamaica 11435"])("%j is never read", (typed) => {
+    expect(typedUsAddress(typed)).toBeNull();
+    expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull();
+  });
+
+  it("keeps a United States after the ZIP code", () => {
+    expect(typedUsAddress("Mexico, MO 65265, USA")).toMatchObject({ state: "Missouri", country: "US" });
+    expect(typedUsAddress("Albuquerque, New Mexico 87102, United States", { stateWithZip: true })).toMatchObject({ state: "New Mexico" });
+  });
+});

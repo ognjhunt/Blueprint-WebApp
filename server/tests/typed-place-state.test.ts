@@ -63,6 +63,7 @@ describe("the stored place for a US address typed when no provider answered", ()
       expect(typedPlaceMetadata({ source: "typed", city: "France", state: "Texas", country: "US" }, typed)).toBeNull();
     }
     expect(typedPlaceMetadata({ source: "typed" }, "Atlanta, Georgia 30303")).toMatchObject({ state: "Georgia", country: "US" });
+    expect(typedPlaceMetadata({ source: "typed" }, "Albuquerque, New Mexico 87102")).toMatchObject({ state: "New Mexico", country: "US" });
   });
 
   it("leaves a picked place, and no place, as they are", () => {

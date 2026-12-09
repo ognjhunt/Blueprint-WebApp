@@ -23,8 +23,10 @@
  * Owner, 2026-12-09: a typed address is also taken with suggestions showing, without a pick, when a state is typed beside
  * its ZIP code and agrees with it (`stateWithZip`): there a ZIP code alone is not enough. A typed address that names a
  * country other than the United States, as a whole comma-separated part or as the last word before the ZIP code
- * ("Paris, France 75001", where 75001 is a ZIP code in Texas), is never read as a US address, with or without the option:
- * jobs are listed only from sites inside the United States.
+ * ("Paris, France 75001", where 75001 is a ZIP code in Texas), is never read as a US address when no state is typed beside
+ * the ZIP code, with or without the option: jobs are listed only from sites inside the United States. A state beside the
+ * ZIP code that agrees with it settles the address as a US one ("Mexico, MO 65265"); a country after the ZIP code always
+ * refuses it.
  */
 import { US_STATE_NAMES } from "./pilotOffers";
 import type { SiteLocationParts } from "./placeParts";
@@ -140,22 +142,25 @@ const OTHER_COUNTRY_NAMES: ReadonlySet<string> = (() => {
 export function typedUsAddress(typed: unknown, options?: { stateWithZip?: boolean }): TypedUsPlace | null {
   if (typeof typed !== "string" || typed.length > 300) return null;
   const parts = typed.split(",").map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
-  // A part that is another country's name ("Paris, France, 75001"; "Paris 75001, France").
-  if (parts.some((part) => OTHER_COUNTRY_NAMES.has(part.toLowerCase()))) return null;
   if (parts.length > 1 && COUNTRY_PART.test(parts[parts.length - 1])) parts.pop();
   const last = (parts[parts.length - 1] ?? "").replace(COUNTRY_AFTER, "").replace(/\bD\.\s?C\.?$/i, "DC").replace(/\.+$/, "").trim();
   if (!last || COUNTRY_PART.test(last)) return null;
   // A postcode before its city, after the first part ("Via Roma 1, 20121 Milano MI"): not how a US address is written.
   if (parts.slice(1).some((part) => /^\d{4,5}\s+\p{L}/u.test(part))) return null;
-  // The last word before the ZIP code another country's name ("Paris, France 75001").
-  const beforeZip = (ZIP_AT_END.exec(last)?.[1] ?? "").trim().split(" ").pop() ?? "";
-  if (OTHER_COUNTRY_NAMES.has(beforeZip.toLowerCase())) return null;
   const end = readEnd(last);
   // A ZIP code in a state, and any state typed beside it the same one: a state's name or code alone also names places
   // outside the United States.
   if (!end?.zip || (options?.stateWithZip && !end.state)) return null;
   const code = zipState(end.zip);
   if (!code || (end.state && end.state !== code)) return null;
+  // With no state beside the ZIP code, a part that is another country's name ("Paris 75001, France"), or the last word
+  // before the ZIP code ("Paris, France 75001"), refuses it. A state that agrees with the ZIP code settles the address as
+  // a US one, so a city named for a country reads ("Mexico, MO 65265", "Albuquerque, New Mexico 87102"). A country after
+  // the ZIP code ("..., CA 92101, Mexico") leaves no ZIP code at the end, so it is never read.
+  if (!end.state) {
+    const beforeZip = (ZIP_AT_END.exec(last)?.[1] ?? "").trim().split(" ").pop() ?? "";
+    if (parts.some((part) => OTHER_COUNTRY_NAMES.has(part.toLowerCase())) || OTHER_COUNTRY_NAMES.has(beforeZip.toLowerCase())) return null;
+  }
   const state = US_STATE_NAMES[code];
   if (!state) return null;
   // The city, only where a full address puts it, after a street part: in the last part ("12 Main St, Austin TX 78701") or
