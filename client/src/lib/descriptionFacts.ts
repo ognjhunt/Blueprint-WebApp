@@ -28,8 +28,8 @@
  * - people: a count of people, workers, staff, operators or employees who do the job, in the people bands. Never a count
  *   of something else (cartons, robots, shifts), a bound, a rate or people who are only nearby;
  * - power, network and conditions (spec 2026-12-09, "AI speed-ups" A): exactly one of the fact's phrase lists in the words
- *   (higher voltage wins over an ordinary outlet said beside it). Plain "Wi-Fi", plain "no Wi-Fi", "hot" and "frozen" are
- *   in no list. A fact's own negative phrases ("no outlet near", "no network") are its value, not a negation
+ *   (higher voltage wins over an ordinary outlet said beside it). Plain "Wi-Fi", plain "no Wi-Fi", "hot", "frozen", and
+ *   "cooler", "walk-in", "outdoor" or "dusty" said of a thing are in no list. A fact's own negative phrases ("no outlet near", "no network") are its value, not a negation
  *   (`OWN_NEGATIONS`); a site fact said as still to come ("once", "will") is not read. Floor space is never read.
  *
  * The four business facts are stored only as the site's answer on `job_facts`: never written into the brief's rows, title
@@ -423,46 +423,63 @@ const site = (source: string, flags = "iu") => new RegExp(source, flags);
 /** Both somewhere in the words, in either order. */
 const together = (first: string, second: string) => site(String.raw`^(?=.*${first})(?=.*${second})`);
 
-const VOLTS = (figures: string) => String.raw`(?<![\p{L}\p{N}.,])(?:${figures})\s*v(?![\p{L}\p{N}])`;
+/** A figure of volts: "120 V", "120V", "120 volts", "120 volt", "120-volt". */
+const VOLTS = (figures: string) => String.raw`(?<![\p{L}\p{N}.,])(?:${figures})(?:\s*v|(?:\s+|\s*-\s*)volts?)(?![\p{L}\p{N}])`;
 const NEAR_WORD = anyOf("near", "nearby", "close", "at", "by");
-const NONE_NEAR = String.raw`${anyOf("no outlet", "no outlets", "no power", "no electricity")}(?=.*${NEAR_WORD})`;
+/**
+ * No power near the work: "no power" or "no electricity" with a near-word as the very next word ("no power tools near the
+ * line" is about tools), or "no outlet(s)" or "no power outlet(s)" with one anywhere after it in the words.
+ */
+const NONE_NEAR = String.raw`(?:${anyOf("no power", "no electricity")}(?=\s+${NEAR_WORD})`
+  + String.raw`|${anyOf("no outlet", "no outlets", "no power outlet", "no power outlets")}(?=.*${NEAR_WORD}))`;
 const POWER: ReadonlyArray<[RegExp, string]> = [
   [site(VOLTS("110|115|120")), "wall_outlet"],
   [site(anyOf(...["standard", "regular", "ordinary", "normal", "wall", "household"].flatMap(kind => [`${kind} outlet`, `${kind} outlets`]))), "wall_outlet"],
   [site(VOLTS("208|220|230|240|277|400|480")), "higher_voltage"],
-  [site(anyOf("three-phase", "3-phase")), "higher_voltage"],
+  [site(anyOf("three-phase", "3-phase", "three phase", "3 phase")), "higher_voltage"],
   [site(NONE_NEAR), "none_near"],
 ];
 
 const NO_WIFI = anyOf("no WIFI");
-const WIRED = String.raw`(?<!(?<![\p{L}\p{N}])no\s+)${anyOf("wired", "ethernet")}`;
+/** Wi-Fi and Ethernet both said absent in one phrase: no network at all, never "wired only". */
+const NO_WIFI_OR_ETHERNET = anyOf("no WIFI or ethernet", "no ethernet or WIFI");
+/** Wired or Ethernet said as there: not after "no" ("no Ethernet") nor after "no Wi-Fi or" ("no Wi-Fi or Ethernet"). */
+const WIRED = String.raw`(?<!(?<![\p{L}\p{N}])no\s+(?:wi\s*-?\s*fi\s+(?:or|and|nor)\s+)?)${anyOf("wired", "ethernet")}`;
 const NO_WIRED = anyOf("no wired", "no ethernet");
 const NETWORK: ReadonlyArray<[RegExp, string]> = [
-  [site(anyOf("guest WIFI", "open WIFI", "public WIFI", "visitor WIFI")), "wifi_open"],
+  [site(anyOf("guest WIFI", "open WIFI", "public WIFI", "visitor WIFI", "guest network", "visitor network")), "wifi_open"],
   [together(anyOf("WIFI"), anyOf("IT-managed", "IT must approve", "IT approval", "corporate", "secured", "device approval")), "wifi_it"],
   [site(anyOf("wired only", "only wired", "ethernet only", "only ethernet")), "wired_only"],
   [together(NO_WIFI, WIRED), "wired_only"],
   [site(anyOf("no network", "no internet", "no connectivity")), "none"],
+  [site(NO_WIFI_OR_ETHERNET), "none"],
   [together(NO_WIFI, NO_WIRED), "none"],
 ];
 
+/** "freezer" naming a thing ("freezer bags", "freezer meals") is no room. */
+const FREEZER_THINGS = ["bag", "bags", "pack", "packs", "paper", "tape", "label", "labels", "box", "boxes", "meal", "meals", "food", "foods"];
+const FREEZER = String.raw`${anyOf("freezer", "freezers")}(?!\s+(?:${FREEZER_THINGS.join("|")})(?![\p{L}\p{N}]))`;
+const OUTDOOR_PLACES = ["yard", "dock", "lot", "area", "space", "site", "storage", "loading", "platform", "pad", "deck"];
+const DUSTY_PLACES = ["area", "floor", "room", "warehouse", "yard", "shop", "environment", "conditions", "air"];
 const CONDITIONS: ReadonlyArray<[RegExp, string]> = [
-  [site(anyOf("freezer", "cooler", "cold room", "cold storage", "walk-in")), "cold"],
+  [site(FREEZER), "cold"],
+  [site(anyOf("cold room", "cold rooms", "cold storage", "walk-in cooler", "walk-in coolers", "walk-in fridge", "walk-in refrigerator")), "cold"],
   [site(anyOf(...["refrigerated", "chilled"].flatMap(kind => ["room", "area", "warehouse", "dock", "space"].map(place => `${kind} ${place}`)))), "cold"],
-  [site(anyOf("wash-down", "washdown", "washed down", "hosed", "wet floor", "wet floors", "wet area")), "wet"],
-  [site(anyOf("outdoor", "outdoors", "open-air", "in the yard", "dusty")), "hot_dusty_outdoor"],
-  [site(anyOf("climate-controlled", "air-conditioned", "room temperature", "ambient temperature", "ambient warehouse", "ambient room",
-    "ambient storage")), "ordinary"],
+  [site(anyOf("wash-down", "washdown", "wash down", "washed down", "hosed", "wet floor", "wet floors", "wet area")), "wet"],
+  [site(anyOf("outdoors", "open-air", "open air", "in the yard", ...OUTDOOR_PLACES.map(place => `outdoor ${place}`),
+    ...DUSTY_PLACES.map(place => `dusty ${place}`), ...["is", "are", "gets", "get"].map(verb => `${verb} dusty`))), "hot_dusty_outdoor"],
+  [site(anyOf("climate-controlled", "air-conditioned", "air conditioned", "room temperature", "ambient temperature", "ambient warehouse",
+    "ambient room", "ambient storage")), "ordinary"],
 ];
 
 /**
  * The negative phrases that are themselves a value of a fact: "no outlet near the table" (`none_near`), "no Wi-Fi, only
- * wired" (`wired_only`), "no network" (`none`). Set aside before the words or the clause are tested for a negation, and only
- * these: every other negation, hedge, past or question still blocks. The other facts have none.
+ * wired" (`wired_only`), "no network" or "no Wi-Fi or Ethernet" (`none`). Set aside before the words or the clause are
+ * tested for a negation, and only these: every other negation, hedge, past or question still blocks. The other facts have none.
  */
 export const OWN_NEGATIONS: Partial<Record<DescriptionFact, RegExp>> = {
   power: site(NONE_NEAR, "giu"),
-  network: site([anyOf("no network", "no internet", "no connectivity"), NO_WIRED,
+  network: site([NO_WIFI_OR_ETHERNET, anyOf("no network", "no internet", "no connectivity"), NO_WIRED,
     String.raw`${NO_WIFI}(?=.*${anyOf("wired", "ethernet")})`, String.raw`(?<=${anyOf("wired", "ethernet")}.*)${NO_WIFI}`].join("|"), "giu"),
 };
 

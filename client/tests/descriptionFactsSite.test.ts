@@ -51,7 +51,6 @@ describe("the three site facts read from a description", () => {
     ["network", "IT will put it on the corporate Wi-Fi once security approves"],
     ["conditions", "Hot kitchen line near the fryers"],
     ["conditions", "Pack frozen meals into cases"],
-    ["conditions", "a wash-down cooler"],
     ["power", "Is there a 240 V outlet?"],
     ["power", "We don't know if there is no outlet near the line"],
   ])("reads nothing for %s from %j", (fact, words) => {
@@ -88,5 +87,77 @@ describe("the three site facts read from a description", () => {
     expect(merged).toEqual({ power: "higher_voltage", fromDescription: { power: "The cell has 480 V three-phase" }, updatedAtIso: now });
     // Where the site sees today's readings ("We read"), it appears as the others do.
     expect(descriptionReadsOf(merged)).toEqual(reads);
+  });
+});
+
+// Pre-review fix (owner: "i wouldnt want to ever reduce accuracy"): a phrase that can mean two things reads nothing, and a
+// few other spellings of phrases already in the table read as those phrases do.
+describe("the site facts' table: two meanings read nothing, other spellings read the same", () => {
+  it.each<[DescriptionFact, string]>([
+    // 1. "cooler" and "walk-in" alone, and "freezer" naming a thing, are no room.
+    ["conditions", "it is cooler by the door"],
+    ["conditions", "the water cooler"],
+    ["conditions", "walk-in customers"],
+    ["conditions", "pack freezer bags into cartons"],
+    ["conditions", "totes come out of the cooler"],
+    // 2. "outdoor" and "dusty" said of a thing.
+    ["conditions", "boxes of outdoor furniture"],
+    ["conditions", "outdoor gear"],
+    ["conditions", "dusty boxes"],
+    ["conditions", "dusty and heavy cartons"],
+    // 3. "no power" naming a thing that is not power.
+    ["power", "no power cords at all"],
+    ["power", "no power tools near the line"],
+    ["power", "no power strips by the table"],
+  ])("reads nothing for %s from %j", (fact, words) => {
+    expect(read(fact, words)).toBeNull();
+    expect(read(fact, words, `We pack cartons. ${words}.`)).toBeNull();
+  });
+
+  it.each<[DescriptionFact, string, string]>([
+    ["conditions", "in the walk-in cooler", "cold"],
+    ["conditions", "in our blast freezer", "cold"],
+    ["conditions", "a walk-in freezer", "cold"],
+    ["conditions", "the walk-in fridge", "cold"],
+    ["conditions", "the walk-in refrigerator", "cold"],
+    ["conditions", "the outdoor dock yard, dusty in summer", "hot_dusty_outdoor"],
+    ["conditions", "the robot works outdoors", "hot_dusty_outdoor"],
+    ["conditions", "the shop gets dusty", "hot_dusty_outdoor"],
+    ["conditions", "a dusty warehouse", "hot_dusty_outdoor"],
+    ["power", "There is no outlet near the packing table", "none_near"],
+    ["power", "no power at the dock", "none_near"],
+    ["power", "no power outlets by the table", "none_near"],
+    ["power", "no electricity near the yard", "none_near"],
+    // 5. Volts and phases in their other spellings.
+    ["power", "120 volts at the table", "wall_outlet"],
+    ["power", "a 120 volt outlet", "wall_outlet"],
+    ["power", "a 120-volt outlet", "wall_outlet"],
+    ["power", "240 volts at the cell", "higher_voltage"],
+    ["power", "a 240-volt drop", "higher_voltage"],
+    ["power", "a 480 volt line", "higher_voltage"],
+    ["power", "three phase at the cell", "higher_voltage"],
+    ["power", "3 phase at the cell", "higher_voltage"],
+    // 6.
+    ["conditions", "an open air dock", "hot_dusty_outdoor"],
+    ["conditions", "an air conditioned room", "ordinary"],
+    ["conditions", "we wash down the line", "wet"],
+    ["conditions", "between the freezers", "cold"],
+    ["conditions", "in the cold rooms", "cold"],
+    ["conditions", "in the walk-in coolers", "cold"],
+    // 7.
+    ["network", "a guest network we can share", "wifi_open"],
+    ["network", "the visitor network", "wifi_open"],
+    // 4. "no Wi-Fi or Ethernet" is no network at all, never wired only.
+    ["network", "No Wi-Fi or Ethernet at the dock", "none"],
+    ["network", "no Wi-Fi and no Ethernet", "none"],
+    ["network", "no Ethernet or Wi-Fi at the dock", "none"],
+    ["network", "No Wi-Fi on the floor, only wired Ethernet", "wired_only"],
+  ])("reads %s from %j as %s", (fact, quote, code) => {
+    expect(read(fact, quote)).toBe(code);
+    expect(read(fact, quote, `We pack cartons. ${quote}.`)).toBe(code);
+  });
+
+  it("reads a wash-down cooler as wet only: \"cooler\" alone is no longer a cold room", () => {
+    expect(read("conditions", "a wash-down cooler")).toBe("wet");
   });
 });
