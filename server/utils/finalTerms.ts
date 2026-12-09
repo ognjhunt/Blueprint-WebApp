@@ -78,7 +78,8 @@ export function finalTermsCompanyEmail(input: { answer: SiteTermsAnswer; jobUrl:
     ? ["The site agreed to your final terms", "The site agreed to your final terms. Blueprint recorded it."]
     : input.answer === "change"
       ? ["The site asked for a change to your final terms", "The site asked for a change to your final terms."
-        + (input.note ? `\n\nIts note:\n${input.note}` : "")]
+        // On the label's own line, white space collapsed, in quotes: never its own paragraph, so never a button.
+        + (input.note ? `\n\nIts note: "${input.note.replace(/\s+/g, " ").trim()}"` : "")]
       : ["The site is not going ahead", "The site said it is not going ahead with your final terms."
         + (input.reason ? ` Reason: ${NOT_GOING_AHEAD_REASON_LABELS[input.reason]}.` : "")];
   return { subject, body: `${line}\n\nOpen the job:\n${input.jobUrl}` };

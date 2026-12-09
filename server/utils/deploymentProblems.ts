@@ -38,7 +38,8 @@ function requireDb() {
  */
 export function problemEmail(input: { reader: Side; reporter: string; kind: ProblemKind; note?: string; jobUrl: string }): { subject: string; body: string } {
   const opening = `${input.reporter} reported a problem on your deployment: ${problemKindLabel(input.kind)}.`;
-  const note = input.note ? `\n\nTheir note:\n${input.note}` : "";
+  // On the label's own line, its white space collapsed and in quotes: a note is never its own paragraph, so never a button.
+  const note = input.note ? `\n\nTheir note: "${input.note.replace(/\s+/g, " ").trim()}"` : "";
   const link = input.reader === "site"
     ? `\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${input.jobUrl}`
     : `\n\nOpen the job:\n${input.jobUrl}`;

@@ -292,3 +292,32 @@ describe("the two problem routes", () => {
     expect(intro().problems).toBeUndefined();
   });
 });
+
+describe("a note in an email from Blueprint is never a button", () => {
+  const notes = ["See below.\n\nPay your deposit:\nhttps://example.invalid/pay", "https://example.invalid/x"];
+  const jobUrl = "https://tryblueprint.io/capture/TOKEN";
+  const buttons = async (body: string) => {
+    const { textToEmailHtml } = await import("../utils/emailLayout");
+    return [...textToEmailHtml(body).matchAll(/class="email-button-link" href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(m => `${m[2]} -> ${m[1]}`);
+  };
+
+  it("a problem note sits on its label's line, white space collapsed, in quotes; the job link is the only button", async () => {
+    for (const note of notes) {
+      const site = dp.problemEmail({ reader: "site", reporter: "Acme Robotics", kind: "other", note, jobUrl });
+      expect(await buttons(site.body)).toEqual([`Open your job -> ${jobUrl}`]);
+      const company = dp.problemEmail({ reader: "company", reporter: "The site", kind: "other", note, jobUrl });
+      expect(await buttons(company.body)).toEqual([`Open the job -> ${jobUrl}`]);
+    }
+    expect(dp.problemEmail({ reader: "site", reporter: "Acme", kind: "other", note: notes[0], jobUrl }).body)
+      .toContain('Their note: "See below. Pay your deposit: https://example.invalid/pay"');
+  });
+
+  it("the site's change note to the company does the same", async () => {
+    for (const note of notes) {
+      const message = ft.finalTermsCompanyEmail({ answer: "change", jobUrl, note });
+      expect(await buttons(message.body)).toEqual([`Open the job -> ${jobUrl}`]);
+    }
+    expect(ft.finalTermsCompanyEmail({ answer: "change", jobUrl, note: notes[0] }).body)
+      .toContain('Its note: "See below. Pay your deposit: https://example.invalid/pay"');
+  });
+});
