@@ -28,9 +28,9 @@ function stockLevel(g, lv, r, { floorLevel = false }) {
         place(c, x + w / 2 + r.range(-0.02, 0.02), lv.y + s * h, lv.z1 - 0.06 - d / 2 + r.range(-0.05, 0.03), 0, r.range(-0.06, 0.06), 0); g.add(c);
       }
       x += w + r.range(0.02, 0.14);
-    } else if (k < 0.82) { // a stack of divided totes, lying long side along the beam
+    } else if (k < 0.72) { // a stack of divided totes, lying long side along the beam
       const n = 1 + Math.floor(r() * (floorLevel ? 4 : 3));
-      const st = toteStack({ n, color: r() < 0.7 ? TOTE_PLASTIC.lightBlue : TOTE_PLASTIC.grey, seed: Math.floor(r() * 1e4), topGoods: r() < 0.6 ? 0.6 : 0, mixed: r() < 0.3 });
+      const st = toteStack({ n, color: r() < 0.45 ? TOTE_PLASTIC.lightBlue : r() < 0.6 ? TOTE_PLASTIC.grey : TOTE_PLASTIC.darkGrey, seed: Math.floor(r() * 1e4), topGoods: r() < 0.6 ? 0.6 : 0, mixed: r() < 0.3 });
       place(st, x + 0.32, lv.y, lv.z1 - 0.25, 0, r.range(-0.04, 0.04), 0); g.add(st);
       x += 0.66;
     } else if (k < 0.88 && !floorLevel) {

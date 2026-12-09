@@ -28,16 +28,17 @@ const sm = (x) => x * x * (3 - 2 * x);
 const SIZE = { x: DIVIDED_TOTE.w, y: DIVIDED_TOTE.h, z: DIVIDED_TOTE.d }; // carried with the long side across the body
 const HOLD = { handY: 0.08, handZ: -0.009, handOut: 0.003, handPitch: -1.0, grip: 0.5 }; // fingers through the end hand-holds
 const SLOT = 0.62; // tote pitch on the flow lane
-const LANE = { x1: 0.33, x0: -2.75, z: 0.4, width: 0.46, top: 0.75, slope: 0.03 };
+const GAP = 0.16; // extra space the escapement keeps behind the pick slot
+const LANE = { x1: 0.33, x0: -2.75, z: 0.47, width: 0.46, top: 0.75, slope: 0.03 };
 const PICK_X = 0;
 const B = { x: 0.45, z: 0 }; // place stance: a quarter turn left and two short steps
 const YAW_B = Math.PI / 2;
 const PLACE_OUT = 0.4; // tote centre ahead of the pelvis at the set-down (near wall 0.2 m out)
-const BELT = { x: B.x + PLACE_OUT, top: 0.8, width: 0.5, z0: 0.62, z1: -6.6, step: 1.6, tunnelZ: -4.4 };
+const BELT = { x: B.x + PLACE_OUT + 0.025, top: 0.8, width: 0.5, z0: 0.62, z1: -6.6, step: 1.6, tunnelZ: -4.4 };
 // roller / drum radii chosen so one index turns them a whole number of times (seamless loop)
 const LANE_RR = SLOT / (2 * Math.PI * 5);
 const DRUM_R = BELT.step / (2 * Math.PI * 6), RETURN_R = BELT.step / (2 * Math.PI * 10);
-const TM = { bend0: 0.15, bend1: 0.95, close0: 0.95, close1: 1.4, lift0: 1.4, lift1: 2.4, down0: 4.85, down1: 5.85, open1: 6.25, rise1: 7.0, relax1: 7.2 };
+const TM = { bend0: 0.3, bend1: 0.95, close0: 0.95, close1: 1.4, lift0: 1.4, lift1: 2.4, down0: 4.85, down1: 5.85, open1: 6.25, rise1: 7.0, retract1: 7.0, relax0: 7.5, relax1: 8.3 };
 const BELT_T = [7.05, 10.75], QUEUE_T = [9.1, 10.25];
 const BEND = { pick: { crouch: 0.2, lean: 0.24 }, place: { crouch: 0.13, lean: 0.13 } };
 
@@ -58,6 +59,12 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
   { const xc = (LANE.x0 + LANE.x1) / 2 - 0.05, ry = (x) => 0.36 + 0.01 + LANE_RR + (x - xc) * LANE.slope;
     [-2.35, -1.7, -1.06].forEach((x, i) => { const e = dividedTote({ color: i === 1 ? TOTE_PLASTIC.grey : TOTE_PLASTIC.lightBlue, seed: 70 + i, goods: false, dividers: i !== 2 }); place(e, x, ry(x), LANE.z + 0.03, 0, 0, Math.atan(LANE.slope)); statics.add(e); }); }
 
+  // escapement: a pop-up stop blade that holds the first waiting tote GAP behind the pick slot
+  const ESC_X = PICK_X - SIZE.x / 2 - GAP - 0.012;
+  const esc = new THREE.Group(); esc.userData.dynamic = true; place(esc, ESC_X, lane.laneY(ESC_X) - 0.012, LANE.z, 0, 0, -Math.atan(LANE.slope)); stage.content.add(esc);
+  const escBlade = new THREE.Group(); esc.add(escBlade);
+  escBlade.add(place(mesh(rbox(0.01, 0.07, 0.3, 0.002, 1), colorMaterial(0xd6a925, { roughness: 0.5, wear: 0.6, seed: 14 })), 0, 0.035, 0));
+  esc.add(place(mesh(rbox(0.05, 0.04, 0.34, 0.004, 1), colorMaterial(0x3d4246, { roughness: 0.5, metalness: 0.3 })), 0.01, -0.03, 0)); // actuator housing under the rollers
   const belt = beltLine({ x: BELT.x, z0: BELT.z0, z1: BELT.z1, width: BELT.width, top: BELT.top, seed: 2, drumR: DRUM_R, returnR: RETURN_R });
   stage.content.add(belt.group);
   const tun = scanTunnel({ width: BELT.width, beltTop: BELT.top, ih: 0.34, length: 1.0 }); place(tun.group, BELT.x, 0, BELT.tunnelZ); stage.content.add(tun.group);
@@ -124,9 +131,10 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
   const path = [
     { t: 0, x: 0, z: 0, yaw: 0 },
     { t: 1.95, x: 0, z: 0, yaw: 0 },
+    { t: 3.2, x: B.x * 0.35, z: B.z - 0.08, yaw: YAW_B * 0.5 }, // turning, the hip keeps clear of the lane's end
     { t: 4.45, x: B.x, z: B.z, yaw: YAW_B },
     { t: 6.95, x: B.x, z: B.z, yaw: YAW_B },
-    { t: 8.2, x: B.x * 0.55, z: B.z - 0.12, yaw: YAW_B * 0.45 },
+    { t: 8.2, x: B.x * 0.4, z: B.z - 0.13, yaw: YAW_B * 0.45 },
     { t: 9.35, x: 0, z: 0, yaw: 0 },
     { t: LOOP, x: 0, z: 0, yaw: 0 },
   ];
@@ -144,6 +152,8 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
     return bot.carry(p, SIZE, { ...HOLD, quaternion: q });
   }
 
+  /** hands hanging a little back at the sides (clear of the lane's front edge), k 0..1 from the plain hang */
+  function tuckArms(k) { for (const [S, sg] of [['L', 1], ['R', -1]]) { bot.setJoint(`shoulder_${S}`, -0.1 + 0.16 * k, sg * 0.12, sg * 0.17); bot.setJoint(`elbow_${S}`, -0.32 + 0.1 * k, 0, 0); } }
   const beltMove = (t) => sm(ph(t, BELT_T[0], BELT_T[1]));
   const queueMove = (t) => sm(ph(t, QUEUE_T[0], QUEUE_T[1]));
   const reach = { misses: 0, frames: 0 };
@@ -154,11 +164,15 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
     const relaxCrouch = BEND.pick.crouch * kb + BEND.place.crouch * kr, relaxLean = BEND.pick.lean * kb + BEND.place.lean * kr;
     if (t < TM.close1) {
       bot.walk(t, path, { ...GAIT, crouch: t < TM.bend1 ? relaxCrouch : BEND.pick.crouch, lean: t < TM.bend1 ? relaxLean : BEND.pick.lean });
+      tuckArms(1);
       const relaxed = grabArms();
       const open = 1 - sm(ph(t, TM.close0, TM.close1));
-      const res = bot.carry(PICK, SIZE, { ...HOLD, open, quaternion: laneQ });
+      // hands come up and over first, then down outside the tote's ends (a straight line above the lane)
+      const kB = sm(ph(t, 0.5, TM.bend1));
+      const approach = PICK.clone().add(V3(0, 0.15 * (1 - kB), -0.1 * (1 - kB)));
+      const res = bot.carry(approach, SIZE, { ...HOLD, open, quaternion: laneQ });
       if (t > TM.bend1) { reach.frames++; if (!res.reached) reach.misses++; }
-      blendArms(relaxed, grabArms(), sm(ph(t, TM.bend0 + 0.05, TM.bend1)));
+      blendArms(relaxed, grabArms(), sm(ph(t, 0.05, 0.6)));
       boxPose = { position: PICK, quaternion: laneQ };
     } else if (t < TM.lift1) {
       boxPose = liftMove(t, 1 - ph(t, TM.lift0, TM.lift1), PICK, laneQ, BEND.pick, { clearance: 0.075 });
@@ -168,11 +182,18 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
     } else if (t < TM.down1) {
       boxPose = liftMove(t, ph(t, TM.down0, TM.down1), PLACE, placeQ, BEND.place, { clearance: 0.06 });
     } else {
-      bot.walk(t, path, { ...GAIT, crouch: t < TM.open1 ? BEND.place.crouch : relaxCrouch, lean: t < TM.open1 ? BEND.place.lean : relaxLean });
+      // walking back with the arms hanging still (no swing: the lane and the belt are close at hand height)
+      bot.walk(t, path, { ...GAIT, crouch: t < TM.open1 ? BEND.place.crouch : relaxCrouch, lean: t < TM.open1 ? BEND.place.lean : relaxLean, arms: false });
+      bot.relaxArms(0);
+      tuckArms(sm(ph(t, TM.relax0, TM.relax1)));
       const relaxed = grabArms();
-      const res = bot.carry(PLACE, SIZE, { ...HOLD, open: sm(ph(t, TM.down1, TM.open1)), quaternion: placeQ });
+      // open, then draw the hands up and back toward the body (clear of the belt) before they drop
+      const kq = sm(ph(t, TM.open1, TM.retract1));
+      const held = bot.carryPose(SIZE, { gap: -0.12, dy: -0.12 });
+      const handsAt = PLACE.clone().add(V3(0, 0.06 * Math.sin(Math.PI * Math.min(1, kq * 1.6)) + 0.03 * kq, 0)).lerp(held.position.clone().add(V3(0, 0.03, 0)), kq);
+      const res = bot.carry(handsAt, SIZE, { ...HOLD, open: sm(ph(t, TM.down1, TM.open1)), quaternion: placeQ.clone().slerp(held.quaternion, kq) });
       if (t < TM.open1) { reach.frames++; if (!res.reached) reach.misses++; }
-      blendArms(grabArms(), relaxed, sm(ph(t, TM.open1 + 0.05, TM.relax1)));
+      blendArms(grabArms(), relaxed, sm(ph(t, TM.relax0, TM.relax1)));
       boxPose = null;
     }
     if (boxPose && boxPose.reached === false && t >= TM.close1) reach.misses++;
@@ -200,7 +221,8 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
     if (boxPose) { carried.position.copy(boxPose.position); carried.quaternion.copy(boxPose.quaternion); }
     else { carried.position.copy(PLACE).add(V3(0, 0, -BELT.step * bm)); carried.quaternion.copy(placeQ); }
     queue.forEach((q, i) => {
-      const x = PICK_X - SLOT * (i + 1) + SLOT * qm;
+      // the escapement holds the first waiting tote back by GAP, so a hand fits between the totes
+      const x = PICK_X - SLOT * i - (SLOT + GAP) + (i === 0 ? SLOT + GAP : SLOT) * qm;
       q.position.copy(laneCentre(x)); q.quaternion.copy(laneQ);
       q.visible = x - SIZE.x / 2 > LANE.x0 + 0.02;
     });
@@ -209,6 +231,9 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
       q.visible = q.position.z > BELT.tunnelZ - 0.5;
     });
     lane.setRoll(SLOT * qm);
+    // blade drops before the release and pops up once the released tote has passed and before the next arrives
+    const down = sm(ph(t, QUEUE_T[0] - 0.2, QUEUE_T[0])) * (1 - sm(clamp01((qm - 0.8) / 0.12)));
+    escBlade.rotation.z = -1.35 * down;
     belt.setTravel(BELT.step * bm);
     // flap curtain: opens as a tote passes the entry
     let k = 0;
@@ -230,7 +255,16 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
       reach.misses = 0; reach.frames = 0;
       const sole = (S, f) => J[`ankle_${S}`].localToWorld(V3(0, -FOOT.ankleY, f));
       const hold = DIVIDED_TOTE.hold;
-      const fingerMeshes = [];
+      const fingerMeshes = [], robotMeshes = []; bot.root.traverse((o) => { if (o.isMesh) robotMeshes.push(o); });
+      res.clash = { maxMm: 0, at: null };
+      const solids = [
+        { name: 'laneRollers', min: [LANE.x0, lane.laneY(LANE.x1) - 0.07, LANE.z - LANE.width / 2 - 0.005], max: [LANE.x1, lane.laneY(0) + 0.002, LANE.z + LANE.width / 2 + 0.035] },
+        { name: 'laneGuide', min: [LANE.x0 + 0.1, lane.laneY(0) + 0.03, LANE.z - LANE.width / 2 - 0.033], max: [LANE.x1 - 0.1, lane.laneY(0) + 0.07, LANE.z - LANE.width / 2 - 0.027] },
+        { name: 'stopBar', min: [LANE.x1 - 0.015, lane.laneY(LANE.x1) - 0.03, LANE.z - LANE.width / 2 + 0.06], max: [LANE.x1 + 0.025, lane.laneY(LANE.x1) + 0.032, LANE.z + LANE.width / 2 - 0.06] },
+        { name: 'laneLegs', min: [LANE.x0, 0, LANE.z - LANE.width / 2 - 0.01], max: [LANE.x1, 0.7, LANE.z - LANE.width / 2 + 0.03] },
+        { name: 'belt', min: [BELT.x - BELT.width / 2 - 0.02, BELT.top - 0.14, BELT.z1], max: [BELT.x + BELT.width / 2 + 0.02, BELT.top + 0.002, BELT.z0] },
+        { name: 'beltGuide', min: [BELT.x - BELT.width / 2 - 0.012, BELT.top + 0.02, BELT.z1], max: [BELT.x - BELT.width / 2 - 0.008, BELT.top + 0.063, BELT.z0 - 0.15] },
+      ];
       for (const S of ['L', 'R']) J[`hand_${S}`].traverse((o) => { if (!o.isMesh) return; let p = o, f = false; while (p && p !== J[`hand_${S}`]) { if (/^(index|middle|ring|little)_/.test(p.name)) f = true; p = p.parent; } if (f) fingerMeshes.push(o); });
       for (let i = 0; i <= Math.round(LOOP * fps); i++) {
         const t = i / fps; stage.setTime(t); stage.scene.updateMatrixWorld(true);
@@ -267,6 +301,22 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
           if (through) res.finger.throughOpening++;
           if (worst * 1000 > res.finger.inWallMaxMm) { res.finger.inWallMaxMm = worst * 1000; res.finger.at = t.toFixed(2); }
         }
+        // robot vs the lane cart and the belt (axis-aligned boxes of their solid parts)
+        if (i % 2 === 0) {
+          const v = new THREE.Vector3();
+          for (const o of robotMeshes) {
+            const pos = o.geometry.attributes.position;
+            for (let j = 0; j < pos.count; j += 7) {
+              v.fromBufferAttribute(pos, j).applyMatrix4(o.matrixWorld);
+              for (const b of solids) {
+                if (v.x > b.min[0] && v.x < b.max[0] && v.y > b.min[1] && v.y < b.max[1] && v.z > b.min[2] && v.z < b.max[2]) {
+                  const d = Math.min(v.x - b.min[0], b.max[0] - v.x, v.y - b.min[1], b.max[1] - v.y, v.z - b.min[2], b.max[2] - v.z);
+                  if (d * 1000 > res.clash.maxMm) { res.clash.maxMm = +(d * 1000).toFixed(1); let q = o; while (q && !q.name) q = q.parent; res.clash.at = `${b.name}@${t.toFixed(2)}:${q?.name}`; }
+                }
+              }
+            }
+          }
+        }
         if (t > TM.lift1 && t < TM.down0) {
           const up = V3(0, 1, 0).applyQuaternion(J.chest.getWorldQuaternion(new THREE.Quaternion()));
           res.torsoTiltMaxDeg = Math.max(res.torsoTiltMaxDeg, Math.acos(Math.min(1, up.y)) * 57.2958);
@@ -284,7 +334,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
         stage.setTime(t); stage.scene.updateMatrixWorld(true);
         const joints = Object.keys(J).filter((n) => J[n].isObject3D).map((n) => J[n].matrixWorld.clone());
         const totes = [carried, ...queue, ...onBelt].filter((o) => o.visible).map((o) => o.matrixWorld.clone());
-        const parts = []; for (const root of [belt.group, tun.group, lane.group]) root.traverse((o) => { if (o.userData.dynamic || o.parent?.userData.dynamic) parts.push(o); });
+        const parts = []; for (const root of [belt.group, tun.group, lane.group, esc]) root.traverse((o) => { if (o.userData.dynamic || o.parent?.userData.dynamic) parts.push(o); });
         const inst = []; lane.rollers.updateMatrixWorld(); for (let i = 0; i < lane.rollers.count; i++) { const m = new THREE.Matrix4(); lane.rollers.getMatrixAt(i, m); inst.push(m); }
         return { joints, totes, parts: parts.map((o) => o.matrixWorld.clone()), inst, cam: stage.camera.matrixWorld.clone() };
       };

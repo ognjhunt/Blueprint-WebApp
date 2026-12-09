@@ -224,8 +224,8 @@ export function flowLaneCart({ x0 = -2.0, x1 = 0.3, z = 0.56, width = 0.46, top 
     lane.add(place(mesh(rbox(len - 0.1, 0.03, 0.004, 0.001, 1), guideM), -0.03, 0.05, s * (width / 2 + 0.03)));
     for (let x = -len / 2 + 0.2; x < len / 2; x += 0.6) lane.add(place(mesh(rbox(0.02, 0.05, 0.03, 0.002, 1), guideM), x, 0.03, s * (width / 2 + 0.016)));
   }
-  // stop bar at the pick end, standing 45 mm over the rollers
-  lane.add(place(mesh(rbox(0.03, 0.09, width + 0.04, 0.004, 1), colorMaterial(0xd6a925, { roughness: 0.5, wear: 0.7, seed: 3 })), len / 2 + 0.005, 0.03, 0));
+  // stop bar at the pick end, standing about 30 mm over the rollers
+  lane.add(place(mesh(rbox(0.03, 0.08, width - 0.12, 0.004, 1), colorMaterial(0xd6a925, { roughness: 0.5, wear: 0.7, seed: 3 })), len / 2 + 0.005, 0.01 + rr, 0));
   const rollerGeo = new THREE.CylinderGeometry(rr, rr, width - 0.008, 18, 1).rotateX(H);
   const pitch = 0.1, n = Math.floor((len - 0.06) / pitch), xs = [];
   const rollers = new THREE.InstancedMesh(rollerGeo, m.roller, n); rollers.castShadow = rollers.receiveShadow = true; rollers.userData.dynamic = true;
