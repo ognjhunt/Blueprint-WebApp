@@ -765,6 +765,66 @@ describe("Ask for a video", () => {
     for (const planted of SITE_PLANTED) expect(added[0].body.toLowerCase()).not.toContain(planted.toLowerCase());
   });
 
+  // Carried from the deleted stress lane D notices spec (qa-d-notices, 2026-12-09): a company that asked and then lost its
+  // approval or its Terms is not told "The site added a video"; the one still approved is, once. Both checks: when the
+  // email is queued (the immediate call and the sweep) and when it is dispatched.
+  const losses: Array<[string, Record<string, unknown>]> = [
+    ["its approval is withdrawn", { status: "declined" }],
+    ["its Terms acceptance is gone", { termsAcceptedByUid: null }],
+    ["its Terms are out of date", { termsAcceptance: { ...currentTermsAcceptance(), terms_version: "2026-01-01.1" } }],
+  ];
+  const southKey = `robotTeamAccess/${sha(SOUTH.email)}`;
+  async function bothAsk() {
+    patchJob(proven());
+    expect((await askVideo(NORTH)).status).toBe(200);
+    expect((await askVideo(SOUTH)).status).toBe(200);
+    expect(jobDoc().video_ask).toMatchObject({ askers: 2, video_added_notice_owed: true });
+  }
+  async function sentVideoAdded() {
+    const { sendEmail } = await import("../utils/email");
+    vi.mocked(sendEmail).mockClear();
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    await deliverOutbox({ limit: 50 });
+    return vi.mocked(sendEmail).mock.calls.map(call => call[0] as { to: unknown; subject: string })
+      .filter(mail => mail.subject === "The site added a video").map(mail => [mail.to].flat()[0]);
+  }
+
+  it.each(losses)("is not queued for a company that asked and then %s, by the call or the sweep", async (_how, loss) => {
+    await bothAsk();
+    state.docs.set(southKey, { ...SOUTH, ...loss });
+    addVideo();
+    const { sweepVideoAddedNotices, resetVideoAddedSweepForTests } = await import("../utils/videoAsks");
+    resetVideoAddedSweepForTests();
+    expect(await sweepVideoAddedNotices()).toBe(1);
+    expect(await sweepVideoAddedNotices()).toBe(0);
+    expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 0 });
+    expect(outbox().filter(row => row.kind === "company_video_added").map(row => row.to)).toEqual([NORTH.email]);
+    expect(jobDoc().video_ask).toMatchObject({ video_added_notice_owed: false });
+    expect(await sentVideoAdded()).toEqual([NORTH.email]);
+    // South comes back: the notice is no longer owed, so nothing more is queued.
+    state.docs.set(southKey, SOUTH);
+    resetVideoAddedSweepForTests();
+    expect(await sweepVideoAddedNotices()).toBe(0);
+    expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 0 });
+    // (A sent row's address is cleared, so read the company from its key.)
+    expect(outbox().filter(row => row.kind === "company_video_added").map(row => row.key.split(":").pop()))
+      .toEqual([sha(NORTH.email)]);
+  });
+
+  it.each(losses)("is not sent to a company whose email was queued and which then %s", async (_how, loss) => {
+    await bothAsk();
+    addVideo();
+    expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 2 });
+    state.docs.set(southKey, { ...SOUTH, ...loss });
+    const rows = outbox().filter(row => row.kind === "company_video_added");
+    const rowOf = (email: string) => rows.find(row => row.to === email)!;
+    const current = (row: Record<string, any>) => videoAskNoticeIsCurrent({ kind: row.kind, requestId: ID, idempotencyKey: row.key });
+    expect(await current(rowOf(NORTH.email))).toBe(true);
+    expect(await current(rowOf(SOUTH.email))).toBe(false);
+    expect(await sentVideoAdded()).toEqual([NORTH.email]);
+    expect(outbox().find(row => row.key === rowOf(SOUTH.email).key)?.status).toBe("cancelled");
+  });
+
   it("the site's email is not sent once its video is saved, while its clip is still being made (stress test lane D, 2026-11-29)", async () => {
     patchJob(proven());
     expect((await askVideo(NORTH)).status).toBe(200);

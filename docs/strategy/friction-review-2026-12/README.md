@@ -861,8 +861,9 @@ companies; union, safety-review or IT-review timings.
     85 s, 4 tests (paths A, B and C).
 - The evidence stayed in the session's scratch folder, not in the
   repository: each step as a JSON line, the outbox rows with link tokens
-  masked, and screenshots at 390 and 1280 px. The commands above produce
-  it again. It is cited here by log and step:
+  masked, and screenshots at 390 and 1280 px. The walks, their runner
+  and the stress-lane configs were removed on 2026-12-09 (owner's choice),
+  so the commands above no longer run. It is cited here by log and step:
   - `walk.log:<line>` for the site walk;
   - `offer.jsonl`, `job.jsonl` and `apply.jsonl` for the company walk;
   - paths A, B and C for the new walk.

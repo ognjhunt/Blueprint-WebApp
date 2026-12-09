@@ -3,8 +3,7 @@
  * Every email kind of the describe-first workflow, built the way the server builds it (stress test lane G, 2026-11-29):
  * the site's and the company's emails read for the word "pilot", a price, a phone number, a link off the app's own
  * origin, and, before an introduction, anything of the other side. Each site detail and company detail is planted, so a
- * builder that started to carry one would be caught here, whatever its words. The drivers in
- * `e2e/qa-stress/qa-g-emails.spec.ts` read the same rows from the outbox on the journey harness.
+ * builder that started to carry one would be caught here, whatever its words.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withoutLinkTokens } from "./helpers/readableText";
