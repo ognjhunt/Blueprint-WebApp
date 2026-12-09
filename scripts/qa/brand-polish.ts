@@ -190,7 +190,7 @@ export function collectBannedCopyHits(text: string): string[] {
 }
 
 // Several of these paths are legacy entry points that now 301 (see
-// server/index.ts's legacyPublicRedirects) to a current primary page before
+// server/utils/legacyPublicRedirects.ts) to a current primary page before
 // the SPA ever renders the original route's component. Each entry's
 // expectedHeading/canonicalPath/requiredCtas describe the page the route
 // actually lands on today, not the original path's own (often-removed)

@@ -87,18 +87,8 @@ const NotFound = lazyRoute(() => import("../pages/NotFound"));
 // ProtectedRoute effect deps don't churn).
 const ADMIN_ROLES: AccessRole[] = ["admin", "ops"];
 
-const HomeRedirect = () => <MarketingRedirect to="/" />;
-
-const HowItWorksRedirect = () => <MarketingRedirect to="/#how-it-works" />;
-
-// Retired proof/docs pages land on the method section in one hop, not via /proof.
-const ProofRedirect = () => <MarketingRedirect to="/#how-it-works" />;
-
-// Help goes to the site start page: sites are the primary audience, and the
-// server's 301 for /help sends the same place.
-const HelpRedirect = () => <MarketingRedirect to="/post" />;
-
-const SitesRedirect = () => <MarketingRedirect to="/jobs" />;
+// Old addresses whose target is computed, or that stay client-only (sign-in and sign-up entry points); every static
+// old address is in `minimalMarketingRedirects`, which the server answers with a 301.
 
 // Operator alerts link a job at /admin/leads/:requestId, and /ops was the old operator home; both open the job console.
 const LeadToJobConsole = ({ params }: { params?: { requestId?: string } }) => (
@@ -123,79 +113,11 @@ const ContactRedirect = () => {
   );
 };
 
-
-// Legacy redirects
-const LegacyPilotExchangeRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacyPilotExchangeGuideRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacyPartnersRedirect = () => (
-  <MarketingRedirect to="/contact/robot-team" />
-);
-
-const LegacyEnvironmentsRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacySiteLibraryDetailRedirect = ({
-  params: _params,
-}: {
-  params?: { slug?: string };
-}) => <MarketingRedirect to="/jobs" />;
-
-const LegacySiteWorldsRedirect = () => <MarketingRedirect to="/jobs" />;
-
-const LegacyReadinessPackRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacySolutionsRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacyQualifiedOpportunitiesRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacyForRobotIntegratorsRedirect = () => (
-  <MarketingRedirect to="/jobs" />
-);
-
-const LegacyForSiteOperatorsRedirect = () => (
-  <MarketingRedirect to="/post" />
-);
-
-const LegacyHostedReviewRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacyProofStoryRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
-);
-
-const LegacyBookExactSiteReviewRedirect = () => (
-  <MarketingRedirect to="/contact/robot-team?persona=robot-team&buyerType=robot_team&interest=task-evaluation-run&source=book-exact-site-review" />
-);
-
-const LegacyOfferRedirect = () => (
-  <MarketingRedirect to="/questions" />
-);
-
-const LegacyBlogRedirect = () => (
-  <MarketingRedirect to="/" />
-);
-
 const LegacyLoginRedirect = () => (
   <MarketingRedirect to="/sign-in" />
 );
 
 const BuyerAppRedirect = () => <MarketingRedirect to="/app" />;
-
-const SiteOperatorCaptureRedirect = () => <MarketingRedirect to="/post" />;
 
 const BusinessSignupRedirect = () => <MarketingRedirect to="/signup/business" />;
 
@@ -205,10 +127,6 @@ const RobotTeamSignupRedirect = () => (
 
 const SiteOperatorSignupRedirect = () => (
   <MarketingRedirect to="/signup/business?buyerType=site_operator&source=signup-route" />
-);
-
-const LegacyDocsRedirect = () => (
-  <MarketingRedirect to="/#how-it-works" />
 );
 
 export const appRoutes: AppRoute[] = [
@@ -224,13 +142,7 @@ export const appRoutes: AppRoute[] = [
   { path: "/beta", layout: "public", component: Beta },
   { path: "/companies", layout: "public", component: Companies },
   { path: "/companies/:slug", layout: "public", component: CompanyPublicPage },
-  // The capturer network, its app and Blueprint filming visits are retired
-  // (2026-11-11): sites film their own tasks. Old entry points go to the site
-  // start page.
-  { path: "/launch-map", layout: "public", component: SiteOperatorCaptureRedirect },
-
   // The site's own capture link and claim.
-  { path: "/capture", layout: "public", component: SiteOperatorCaptureRedirect },
   // The link in a dispatch email. Bare shell and no nav: whoever opens this was
   // sent here to do one thing, and has no account to navigate with.
   { path: "/capture-upload/:token", layout: "public", shell: "bare", component: SelfCaptureUpload },
@@ -240,77 +152,16 @@ export const appRoutes: AppRoute[] = [
   { path: "/partners/application/:token", layout: "public", shell: "bare", component: CompanyApplicationStatus },
   { path: "/job-outcome/thanks", layout: "public", shell: "bare", component: JobOutcomeThanks },
   { path: "/claim/:token", layout: "public", shell: "bare", component: ClaimSite },
-  { path: "/capture-app", layout: "public", shell: "bare", component: SiteOperatorCaptureRedirect },
-  { path: "/capture-app/account", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/capture-app/launch-access", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/capture-jobs", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/capture-network", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/capturer", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/capturers", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/capturer-access", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/become-a-capturer", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/for-capturers", layout: "public", component: SiteOperatorCaptureRedirect },
-  { path: "/earn", layout: "public", component: SiteOperatorCaptureRedirect },
 
   // City landing aliases stay request-first instead of implying open city coverage.
   { path: "/city/:citySlug", layout: "public", component: ContactRedirect },
 
-  // Legacy world-model catalog/detail URLs: the job library page is gone (2026-11-12).
-  { path: "/world-models", layout: "public", component: SitesRedirect },
-  { path: "/world-models/:slug", layout: "public", component: LegacySiteLibraryDetailRedirect },
-  { path: "/world-models/:slug/start", layout: "public", component: LegacySiteLibraryDetailRedirect },
-  { path: "/world-models/:slug/workspace", layout: "public", component: LegacySiteLibraryDetailRedirect },
-
-  // Legacy site-worlds redirects
-  { path: "/site-worlds", layout: "public", component: LegacySiteWorldsRedirect },
-  { path: "/site-worlds/:slug", layout: "public", component: LegacySiteLibraryDetailRedirect },
-  { path: "/site-worlds/:slug/start", layout: "public", component: LegacySiteLibraryDetailRedirect },
-  { path: "/site-worlds/:slug/workspace", layout: "public", component: LegacySiteLibraryDetailRedirect },
-
-  // Persona pages
-  { path: "/for-robot-integrators", layout: "public", component: LegacyForRobotIntegratorsRedirect },
-
   // Core pages
-  { path: "/product", layout: "public", component: HowItWorksRedirect },
-  { path: "/readiness", layout: "public", component: HowItWorksRedirect },
-  { path: "/readiness-pack", layout: "public", component: LegacyReadinessPackRedirect },
-  { path: "/agents", layout: "public", component: ContactRedirect },
-  { path: "/policy-shortlist", layout: "public", component: LegacyOfferRedirect },
-  { path: "/robot-match", layout: "public", component: LegacyOfferRedirect },
-  { path: "/policy-improvement-run", layout: "public", component: LegacyOfferRedirect },
-  { path: "/post-training-data-package", layout: "public", component: LegacyOfferRedirect },
-  { path: "/post-training-policy-improvement-package", layout: "public", component: LegacyOfferRedirect },
-  { path: "/data-packages", layout: "public", component: LegacyOfferRedirect },
-  { path: "/sample-evaluation", layout: "public", component: LegacyProofStoryRedirect },
-  { path: "/sample-deliverables", layout: "public", component: ProofRedirect },
-  { path: "/case-studies", layout: "public", component: LegacyProofStoryRedirect },
   { path: "/contact", layout: "public", component: ContactRedirect },
   { path: "/contact/robot-team", layout: "public", component: Contact },
   // The company's page for one job (package E, E3): signed-in, approved companies only; the server decides.
   { path: "/jobs/:jobId", layout: "public", shell: "bare", component: JobRoute },
   { path: "/contact/site-operator", layout: "public", component: Contact },
-  { path: "/help", layout: "public", component: HelpRedirect },
-  { path: "/help/contact", layout: "public", component: HelpRedirect },
-  { path: "/help/category/:categorySlug", layout: "public", component: HelpRedirect },
-  { path: "/help/article/:articleSlug", layout: "public", component: HelpRedirect },
-  { path: "/exact-site-hosted-review", layout: "public", component: LegacyHostedReviewRedirect },
-  { path: "/book-exact-site-review", layout: "public", component: LegacyBookExactSiteReviewRedirect },
-  { path: "/docs", layout: "public", component: LegacyDocsRedirect },
-  { path: "/updates", layout: "public", component: HomeRedirect },
-  { path: "/blog", layout: "public", component: LegacyBlogRedirect },
-  { path: "/careers", layout: "public", component: ContactRedirect },
-
-  // Legacy redirects for removed pages
-  { path: "/solutions", layout: "public", component: LegacySolutionsRedirect },
-  { path: "/quality-standard", layout: "public", component: LegacyReadinessPackRedirect },
-  { path: "/qualified-opportunities", layout: "public", component: LegacyQualifiedOpportunitiesRedirect },
-  { path: "/qualified-opportunities-guide", layout: "public", component: LegacyQualifiedOpportunitiesRedirect },
-
-  // Legacy redirects
-  { path: "/pilot-exchange", layout: "public", component: LegacyPilotExchangeRedirect },
-  { path: "/pilot-exchange-guide", layout: "public", component: LegacyPilotExchangeGuideRedirect },
-  { path: "/environments", layout: "public", component: LegacyEnvironmentsRedirect },
-  { path: "/marketplace", layout: "public", component: SitesRedirect },
 
   // Auth & account
   { path: "/portal", layout: "public", shell: "bare", component: LegacyLoginRedirect },
@@ -320,7 +171,6 @@ export const appRoutes: AppRoute[] = [
   { path: "/signup/business", layout: "public", shell: "bare", component: BusinessSignUpFlow },
   { path: "/signup/robot-team", layout: "public", shell: "bare", component: RobotTeamSignupRedirect },
   { path: "/signup/site-operator", layout: "public", shell: "bare", component: SiteOperatorSignupRedirect },
-  { path: "/signup/capturer", layout: "public", shell: "bare", component: SiteOperatorCaptureRedirect },
   { path: "/onboarding", layout: "protected", shell: "bare", component: OnboardingChecklist },
   { path: "/forgot-password", layout: "public", shell: "bare", component: ForgotPassword },
   { path: "/privacy", layout: "public", component: Privacy },

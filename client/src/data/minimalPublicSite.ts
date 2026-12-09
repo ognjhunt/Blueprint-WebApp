@@ -1,4 +1,8 @@
-/** One small public website; existing account, capture, and result URLs remain supported. */
+/**
+ * One small public website; existing account, capture, and result URLs remain supported. Every static old address
+ * and where it lands: the server answers each with a 301 that carries the query string (`server/utils/
+ * legacyPublicRedirects.ts`), and the client router sends a person reaching one inside the app to the same place.
+ */
 export const minimalMarketingRedirects: Record<string, string> = {
   "/pricing": "/questions",
   "/for-site-operators": "/post",
@@ -67,6 +71,66 @@ export const minimalMarketingRedirects: Record<string, string> = {
   "/refunds": "/terms",
   // The 2026-12-06 redesign: /partners showed the same page as /jobs; it is now an address that lands there.
   "/partners": "/jobs",
+  // Older addresses the server and the client router once listed apart (merged 2026-12-09).
+  "/product": "/",
+  "/readiness": "/",
+  "/readiness-pack": "/",
+  "/quality-standard": "/",
+  "/for-robot-integrators": "/jobs",
+  "/world-models": "/jobs",
+  "/world-models/:slug": "/jobs",
+  "/world-models/:slug/start": "/jobs",
+  "/world-models/:slug/workspace": "/jobs",
+  "/agents": "/contact/robot-team?persona=robot-team&source=server-redirect",
+  // The capturer network and its app pages are retired for now: sites film
+  // their own tasks. Every old entry point lands on the site start page.
+  "/capture": "/post",
+  "/capture-app": "/post",
+  "/capture-app/account": "/post",
+  "/capture-app/launch-access": "/post",
+  "/signup/capturer": "/post",
+  "/capture-jobs": "/post",
+  "/capture-network": "/post",
+  "/capturer": "/post",
+  "/capturers": "/post",
+  "/capturer-access": "/post",
+  "/become-a-capturer": "/post",
+  "/for-capturers": "/post",
+  "/earn": "/post",
+  "/sample-deliverables": "/#how-it-works",
+  "/launch-map": "/post",
+  "/updates": "/",
+  "/careers": "/contact/robot-team?persona=robot-team&source=server-redirect",
+  // Help lands on the site start page (sites are the primary audience).
+  "/help": "/post",
+  "/help/contact": "/post",
+  "/help/category/:categorySlug": "/post",
+  "/help/article/:articleSlug": "/post",
+  // Every legacy target is a final destination: one 301, never a chain
+  // through another legacy path such as /proof or /pricing.
+  "/pilot-exchange": "/#how-it-works",
+  "/pilot-exchange-guide": "/#how-it-works",
+  "/qualified-opportunities": "/#how-it-works",
+  "/qualified-opportunities-guide": "/#how-it-works",
+  "/solutions": "/",
+  "/docs": "/#how-it-works",
+  "/exact-site-hosted-review": "/",
+  "/sample-evaluation": "/#how-it-works",
+  "/case-studies": "/#how-it-works",
+  "/book-exact-site-review": "/contact/robot-team?persona=robot-team&buyerType=robot_team&interest=task-evaluation-run&path=task-evaluation-run&requestedOutputs=Task%20Evaluation%20Run&source=book-exact-site-review",
+  "/policy-shortlist": "/questions",
+  "/robot-match": "/questions",
+  "/policy-improvement-run": "/questions",
+  "/post-training-data-package": "/questions",
+  "/post-training-policy-improvement-package": "/questions",
+  "/data-packages": "/questions",
+  "/blog": "/",
+  "/environments": "/#how-it-works",
+  "/marketplace": "/jobs",
+  "/site-worlds": "/jobs",
+  "/site-worlds/:slug": "/jobs",
+  "/site-worlds/:slug/start": "/jobs",
+  "/site-worlds/:slug/workspace": "/jobs",
 };
 
 /**

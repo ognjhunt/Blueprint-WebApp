@@ -134,8 +134,9 @@ describe("canvasSurfaceFor", () => {
   // flashes the wrong colour.
   it("agrees with the shell every route actually renders", () => {
     const routes = parseRoutes();
-    // A sanity floor that the parser still finds the table: 99 routes after the last removal round (2026-11-12).
-    expect(routes.length).toBeGreaterThan(90);
+    // A sanity floor that the parser still finds the table: 45 routes once the static old addresses moved into
+    // `minimalMarketingRedirects` (2026-12-09).
+    expect(routes.length).toBeGreaterThan(40);
 
     const mismatches = routes
       .map((route) => ({ route, expected: renderedSurface(route) }))
