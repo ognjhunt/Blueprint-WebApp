@@ -16,12 +16,14 @@
  */
 import { createPackOrders, HARDWARE as packHardware } from './pack-orders.js';
 import { createRigsDemo } from './rigs-demo.js';
+import { createPalletize, HARDWARE as palletizeHardware } from './palletize.js';
 
 export const SCENES = [
   {
     id: 'pack-orders', aliases: ['arms'], title: 'Pack orders into cartons', place: 'Warehouse packing station',
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
+  { id: 'palletize', title: 'Stack cases on a pallet at the end of a packaging line', place: 'Plant end of line', robot: 'Arm with a suction tool on a mobile base', factory: createPalletize, clip: 'clips/palletize.mp4', still: 3.3, hardware: palletizeHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
