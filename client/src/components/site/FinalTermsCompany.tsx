@@ -10,7 +10,7 @@ import { typedEstimate } from "@/lib/typedEstimate";
 import {
   FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_LEAD, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_INVALID,
   FINAL_TERMS_ROBOT_NAME_MAX, FINAL_TERMS_ROBOTS_MAX, FINAL_TERMS_ROBOTS_MIN, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_URL_MAX, SEND_FINAL_TERMS_AGAIN_LABEL,
-  SEND_FINAL_TERMS_LABEL, WITHDRAW_FINAL_TERMS_LABEL, acceptedContractUrl, latestFinalTerms, openFinalTerms, sanitizeFinalTerms, agreedFinalTerms,
+  SEND_FINAL_TERMS_LABEL, WITHDRAW_FINAL_TERMS_LABEL, acceptedContractUrl, finalTermsStatementShown, latestFinalTerms, openFinalTerms, sanitizeFinalTerms, agreedFinalTerms,
   type CompanyFinalTerms, type FinalTerms,
 } from "@/lib/finalTerms";
 import type { IfItStops } from "@/lib/ifItStops";
@@ -82,7 +82,8 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
   const agreed = agreedFinalTerms(data.versions);
   const pricedFleet = data.ownFleet.some(robot => robot.rates);
   // The words shown are the words of the version sent: the one the page was given, or the current one.
-  const statementVersion = FINAL_TERMS_COMPANY_STATEMENT_TEXTS[data.statementVersion] ? data.statementVersion : FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION;
+  const given = finalTermsStatementShown(data);
+  const statementVersion = FINAL_TERMS_COMPANY_STATEMENT_TEXTS[given] ? given : FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION;
   const [editing, setEditing] = useState(!latest);
   const [draft, setDraft] = useState<FinalTermsDraft>(() => {
     const base = latest?.terms;

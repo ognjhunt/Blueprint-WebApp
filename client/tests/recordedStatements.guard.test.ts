@@ -342,9 +342,13 @@ describe("recorded statements keep their exact text under their version", () => 
     expect([...FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-site-2026-12-08.1", "final-terms-site-2026-12-09.2"]);
     expect([FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION])
       .toEqual(["final-terms-company-2026-12-09.2", "final-terms-site-2026-12-09.2"]);
-    // The server hands each form the current version; each form shows the words of the version it sends.
-    expect(sourceText("server/utils/finalTerms.ts")).toMatch(/statementVersion: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,/);
-    expect(sourceText("server/utils/jobCompanies.ts")).toMatch(/statementVersion \?\? FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION\)/);
+    // The server keeps `statementVersion` at `.1` for a page loaded before the release and hands the new script the current
+    // version in `statementVersionNow` (the site's: the one that pairs with the open version's); each form shows the words of
+    // the version it sends.
+    expect(sourceText("server/utils/finalTerms.ts")).toMatch(/statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION,/);
+    expect(sourceText("server/utils/finalTerms.ts")).toMatch(/statementVersionNow: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,/);
+    expect(sourceText("server/utils/finalTermsRecord.ts")).toMatch(/statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION,/);
+    expect(sourceText("server/utils/finalTermsRecord.ts")).toMatch(/statementVersionNow \?\? finalTermsSiteStatementVersionFor\(open\?\.companyStatementVersion\)/);
     const company = sourceText("client/src/components/site/FinalTermsCompany.tsx");
     expect(company).toMatch(/post\("final-terms", \{ terms, statementVersion \}\)/);
     expect(company).toMatch(/id="final-terms-company-statement">\{FINAL_TERMS_COMPANY_STATEMENT_TEXTS\[statementVersion\]\}<\/p>/);

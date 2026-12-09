@@ -36,7 +36,6 @@
  */
 import { siteFinalTermsOf, deploymentMarksOf } from "./finalTermsRecord";
 import { jobVisitZone, siteVisitForSite, visitRulesOf } from "./siteVisit";
-import { FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
@@ -576,12 +575,14 @@ function progressOf(intro: Data): { visitAtIso?: string; pilotAtIso?: string } |
   return Object.keys(progress).length ? progress : null;
 }
 
-/** The final terms the site's entry carries: only on an introduction that stands, with the statement the press records. */
-const finalTermsShown = (intro: Data, statementVersion: string | undefined) =>
-  siteFinalTermsOf(intro, statementVersion ?? FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION);
+/**
+ * The final terms the site's entry carries: only on an introduction that stands, with the statement the press records (the
+ * one that pairs with the open version's company statement, unless the caller names one; `siteFinalTermsOf`).
+ */
+const finalTermsShown = (intro: Data, statementVersion: string | undefined) => siteFinalTermsOf(intro, statementVersion);
 
 export function projectSiteCompanyActivity(input: {
-  /** The site statement version for a press on final terms (default: the current one). */
+  /** The site statement version a press on final terms shows and records (default: the one that pairs with the open version's). */
   finalTermsStatementVersion?: string; aliases: Record<string, string>;
   sends: ReadonlyArray<Data>; responses: ReadonlyArray<{ id: string; data: Data }>;
   startedAtIso?: string | null;

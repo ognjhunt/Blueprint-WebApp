@@ -5,7 +5,7 @@ import {
   AGREE_FINAL_TERMS_LABEL, ASK_FOR_CHANGE_LABEL, DEPLOYMENT_MARK_LABELS, DEPLOYMENT_MARK_STATES, FINAL_TERMS_AGREED_LINE,
   FINAL_TERMS_CHANGE_ASKED_LINE, FINAL_TERMS_DECLINED_LINE, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_MARK_HEADING,
   FINAL_TERMS_SENT_LINE, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_WITHDRAWN_LINE, NOT_GOING_AHEAD_LABEL, agreedFinalTerms, deploymentsAgreedCount,
-  FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsDate, finalTermsFacts, finalTermsSiteStatementFor, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
+  FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsDate, finalTermsFacts, finalTermsSiteStatementFor, finalTermsStatementShown, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
   type DeploymentMarkState, type DeploymentsAgreed, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
 } from "@/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASONS, NOT_GOING_AHEAD_REASON_LABELS, RATHER_NOT_SAY_LABEL } from "@/lib/jobOutcomeStates";
@@ -143,8 +143,8 @@ export function SiteFinalTermsCard({ token, alias, company, finalTerms, marks, o
   const open = openFinalTerms(finalTerms.versions);
   const agreed = agreedFinalTerms(finalTerms.versions);
   // The words shown are the words of the version sent: the one the page was given, or the current one.
-  const statementVersion = finalTermsSiteStatementFor(finalTerms.statementVersion, company) !== null ? finalTerms.statementVersion
-    : FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION;
+  const given = finalTermsStatementShown(finalTerms);
+  const statementVersion = finalTermsSiteStatementFor(given, company) !== null ? given : FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION;
   const [mode, setMode] = useState<"change" | "decline" | null>(null);
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");

@@ -133,7 +133,7 @@ describe("If it stops, and the .2 statements", () => {
     expect(siteView()[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
     const company = await companyView();
     expect(company.versions[0].terms.ifItStops).toEqual({ answer: "same_working_day" });
-    expect(company.statementVersion).toBe(C2);
+    expect(company.statementVersionNow).toBe(C2);
     expect(JSON.stringify(outbox())).not.toMatch(/answers the same working day/);
   });
 
@@ -168,6 +168,51 @@ describe("If it stops, and the .2 statements", () => {
     expect(await answer(1, { kind: "agree", statementVersion: S2 })).toEqual({ ok: true, answer: "agreed" });
     expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyStatementVersion: "final-terms-company-2026-12-08.1", siteStatementVersion: S2 });
     expect((await ft.deploymentHistoryOf(CO)).count).toBe(1);
+  });
+});
+
+describe("the statement each side is shown and records (a page opened before the release, and terms sent under .1)", () => {
+  const C1 = lib.FINAL_TERMS_COMPANY_STATEMENT_VERSION, C2 = lib.FINAL_TERMS_COMPANY_STATEMENT_2_VERSION;
+  const S1 = lib.FINAL_TERMS_SITE_STATEMENT_VERSION, S2 = lib.FINAL_TERMS_SITE_STATEMENT_2_VERSION;
+  const sendUnder = (statementVersion: string) => ft.sendFinalTerms({ requestId: REQ, companyId: CO, terms: GOOD, statementVersion }, () => NOW);
+  const sitePage = async () => {
+    const { projectSiteCompanyActivity } = await import("../utils/jobCompanies");
+    const activity = projectSiteCompanyActivity({ aliases: { [CO]: "A" }, sends: [],
+      responses: [{ id: CO, data: { state: "interested", updatedAtIso: "2026-12-01T10:00:00.000Z", recordedBy: "company", company: "Robo Co" } }],
+      introductions: [{ id: CO, data: intro() }] } as never);
+    return (activity.entries.find(entry => entry.kind === "answered") as { finalTerms?: { statementVersion: string; statementVersionNow?: string } }).finalTerms!;
+  };
+
+  for (const [companyVersion, siteVersion] of [[C1, S1], [C2, S2]] as const) {
+    it(`an open version sent under ${companyVersion} gives the site ${siteVersion} to show, and a press under it is stored as such`, async () => {
+      seed();
+      await sendUnder(companyVersion);
+      const shown = await sitePage();
+      // The field the script that is live today echoes stays at .1; the new script reads the new field.
+      expect(shown).toMatchObject({ statementVersion: S1, statementVersionNow: siteVersion });
+      expect(rec.siteFinalTermsOf(intro())).toMatchObject({ statementVersion: S1, statementVersionNow: siteVersion });
+      expect(await answer(1, { kind: "agree", statementVersion: shown.statementVersionNow })).toEqual({ ok: true, answer: "agreed" });
+      expect(rec.storedVersionsOf(intro())[0]).toMatchObject({ companyStatementVersion: companyVersion, siteStatementVersion: siteVersion });
+      expect(state.docs.get(AGREEMENT_KEY)).toMatchObject({ companyStatementVersion: companyVersion, siteStatementVersion: siteVersion });
+    });
+  }
+
+  it("a site press that echoes statementVersion, as a page opened before the release does, is stored under .1", async () => {
+    seed();
+    await sendUnder(C2);
+    const shown = await sitePage();
+    expect(await answer(1, { kind: "agree", statementVersion: shown.statementVersion })).toEqual({ ok: true, answer: "agreed" });
+    expect(rec.storedVersionsOf(intro())[0]).toMatchObject({ companyStatementVersion: C2, siteStatementVersion: S1 });
+  });
+
+  it("the company's payload keeps statementVersion at .1 and names the current .2 in statementVersionNow; each press is stored as sent", async () => {
+    seed();
+    const company = (await ft.companyFinalTermsFor(REQ, CO)).finalTerms!;
+    expect(company).toMatchObject({ statementVersion: C1, statementVersionNow: C2 });
+    expect(await sendUnder(company.statementVersion)).toEqual({ ok: true, n: 1 });
+    expect(rec.storedVersionsOf(intro())[0].companyStatementVersion).toBe(C1);
+    expect(await sendUnder(company.statementVersionNow!)).toEqual({ ok: true, n: 2 });
+    expect(rec.storedVersionsOf(intro()).pop()!.companyStatementVersion).toBe(C2);
   });
 });
 

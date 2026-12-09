@@ -79,6 +79,20 @@ export function finalTermsSiteStatementFor(version: string, company: string): st
   return Object.prototype.hasOwnProperty.call(FINAL_TERMS_SITE_STATEMENTS, version) ? FINAL_TERMS_SITE_STATEMENTS[version](company) : null;
 }
 
+/**
+ * The site statement that pairs with the company statement a version was sent under: terms sent under the company's `.1`
+ * are answered under the site's `.1`, and under `.2` (or anything newer) under the site's current one.
+ */
+export const finalTermsSiteStatementVersionFor = (companyVersion: unknown): string =>
+  companyVersion === FINAL_TERMS_COMPANY_STATEMENT_VERSION ? FINAL_TERMS_SITE_STATEMENT_VERSION : FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION;
+
+/**
+ * The statement a page shows and its press sends: `statementVersionNow` when the server gives it, else `statementVersion`.
+ * `statementVersion` stays at each side's `.1`, the words a page loaded before `statementVersionNow` existed shows.
+ */
+export const finalTermsStatementShown = (data: { statementVersion: string; statementVersionNow?: string }): string =>
+  data.statementVersionNow ?? data.statementVersion;
+
 export const isFinalTermsCompanyStatementVersion = (value: unknown): value is string =>
   typeof value === "string" && (FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE as readonly string[]).includes(value);
 export const isFinalTermsSiteStatementVersion = (value: unknown): value is string =>
@@ -226,8 +240,10 @@ export interface FinalTermsVersionView {
 /** What the site's entry for a company carries (`SiteCompanyEntry.finalTerms`): newest version last. */
 export interface SiteFinalTerms {
   versions: FinalTermsVersionView[];
-  /** The site's statement version true now, so the press records it. */
+  /** Always the site's `.1`: the id a page loaded before `statementVersionNow` existed echoes under the `.1` words it shows. */
   statementVersion: string;
+  /** The site statement the page shows and its press records: the one that pairs with the open version's company statement. */
+  statementVersionNow?: string;
   /** Both sides agreed the terms under the `.2` statements: "Stopped" asks how it ended (`finalTermsShowsEnding`). */
   showsEnding?: boolean;
   /** Problems either side reported, oldest first; present (maybe empty) once terms are agreed (`deploymentRecord.ts`). */
@@ -240,7 +256,10 @@ export interface CompanyFinalTerms {
   versions: FinalTermsVersionView[];
   /** The company's own published fleet, to pick robots from. */
   ownFleet: FleetRobot[];
+  /** Always the company's `.1`: the id a page loaded before `statementVersionNow` existed echoes under the `.1` words it shows. */
   statementVersion: string;
+  /** The company statement the page shows and its press records: the current one. */
+  statementVersionNow?: string;
   /** Marks made by either side, newest last. */
   marks: DeploymentMark[];
   /** Both sides agreed the terms under the `.2` statements: "Stopped" asks how it ended (`finalTermsShowsEnding`). */

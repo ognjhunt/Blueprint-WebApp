@@ -20,7 +20,7 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
-  FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
+  FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
   finalTermsShowsEnding, isFinalTermsCompanyStatementVersion, isFinalTermsSiteStatementVersion, isoDateMs, sanitizeFinalTerms, type CompanyFinalTerms,
   type DeploymentHistory, type DeploymentHistoryItem, type DeploymentMark, type DeploymentStatus, type DeploymentsAgreed, type DeploymentMarkState, type FinalTerms,
 } from "../../client/src/lib/finalTerms";
@@ -376,7 +376,9 @@ export async function companyFinalTermsFor(requestId: string, companyId: string,
   const review = reviewShownOf(intro, "company", nowMs);
   // The company's own "If a robot stops" statement, for its form to start from (spec 2026-12-09; `companyStatements.ts`).
   const ifItStopsDefault = companyStatementsOf(company, nowMs).ifItStops;
-  return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
+  return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION,
+    // `statementVersion` stays at `.1` for a page loaded before this release, which shows the `.1` words and echoes it.
+    statementVersionNow: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
     marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}), ...(review ? { review } : {}),
     ...(ifItStopsDefault ? { ifItStopsDefault } : {}) },
     ...(siteAgreed > 0 ? { siteAgreed } : {}) };
