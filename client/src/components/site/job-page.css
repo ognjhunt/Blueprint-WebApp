@@ -330,5 +330,10 @@
 .bare-screen .jp-more-questions > summary:focus-visible { outline: 2px solid var(--bare-green, #203d2e); outline-offset: 3px; }
 .bare-screen .jp-more-questions > .jp-section:first-of-type { margin-top: var(--jp-3); }
 .bare-screen .jp-facts-card > .jp-facts-lead { margin: 0 0 var(--jp-4); font-size: 14px; line-height: 1.45; }
-/* The same line above the site questions when no fit question is open: it stands where the section would start. */
-.bare-screen .jp-facts-lead { margin: var(--jp-6) 0 0; }
+.bare-screen .jp-more-questions > summary[aria-disabled="true"] { cursor: progress; }
+/* The fold's number Save, quiet: one full green button on the screen at a time. */
+.bare-screen .jp-facts-card .jp-quiet-save { display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  padding: 10px 20px; border: 1px solid var(--bare-green, #203d2e); border-radius: 3px; background: #fff; color: var(--bare-green, #203d2e);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.bare-screen .jp-facts-card .jp-quiet-save:hover { background: #f2f6f0; }
+.bare-screen .jp-facts-card .jp-quiet-save:disabled { cursor: progress; opacity: .7; }

@@ -76,7 +76,7 @@ const answersOf = (facts: unknown): Answers => slotAnswersOf(facts) as Answers;
  * from the site's description ("We read", `WeRead`), to change or remove.
  */
 export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, startDate = false, questions: pick, lead = null,
-  testId = "job-facts", weRead = true, onStatus }: {
+  testId = "job-facts", weRead = true, onStatus, heading = JOB_FACTS_HEADING, quietSave = false }: {
   token: string; facts?: Partial<JobFactsValue> | null; onSaved?: (facts: JobFactsValue) => void; taskFamily?: string;
   reading?: JobReading | null; brief?: SiteJobBrief | null;
   /** The job has a start date (owner, 2026-12-08; `jobDates.ts`): it answers "when", so that question is not asked. */
@@ -93,6 +93,10 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
   weRead?: boolean;
   /** Whether a save is running or failed, for the fold this block may sit in. */
   onStatus?: (status: "idle" | "saving" | "saved" | "error") => void;
+  /** The block's heading: the fold's copy has its own, so no heading is on the page twice. */
+  heading?: string;
+  /** A Save in the quiet style, for a block in the fold: one full green button on the screen at a time. */
+  quietSave?: boolean;
 }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
   // The answers as stored, with what was read from the description (for "We read").
@@ -201,7 +205,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
   // The heading in the job page's section style, and the question, its answers and the progress in one card, so the
   // block reads as one unit (owner, 2026-12-01: "Spacing in a few quick questions can be better too").
   return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid={testId}>
-    <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{JOB_FACTS_HEADING}</h2>
+    <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{heading}</h2>
     <div className="jp-card jp-facts-card">
     {lead && <p className="ms-field-hint jp-facts-lead">{lead}</p>}
     {/* What the job's brief read from the site's description: the site's answers, to change or remove in place. */}
@@ -223,7 +227,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
         {catalogKey === "maxLoadedWeightKg" && <label>Unit<select name="unit" defaultValue={typedJobFactNumber(catalogKey, answers[catalogKey])?.unit ?? "lb"}>
           <option value="lb">lb</option><option value="kg">kg</option>
         </select></label>}
-        <button type="submit" className="ms-button" disabled={status === "saving"}>Save</button>
+        <button type="submit" className={quietSave ? "jp-quiet-save" : "ms-button"} disabled={status === "saving"}>Save</button>
       </form>}
       <div className="site-job-fact-choices">
         {choices.map(choice => {

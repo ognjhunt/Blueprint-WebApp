@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { JobQuestions } from "@/components/site/JobQuestions";
-import { MATTER_LEAD_OFFERS, MORE_QUESTIONS_ANSWERED, moreQuestionsSummary } from "@/lib/jobFacts";
+import { JOB_FACTS_HEADING, JOB_FACTS_MORE_HEADING, MATTER_LEAD_OFFERS, MORE_QUESTIONS_ANSWERED, SITE_FACTS_HEADING, SITE_FACTS_MORE_HEADING,
+  moreQuestionsSummary } from "@/lib/jobFacts";
 import type { MatterOffer } from "@/lib/questionsThatMatter";
 import type { PilotFitFact, PilotOfferBody, SiteProvides } from "@/lib/pilotOffers";
 
@@ -41,7 +42,7 @@ describe("JobQuestions", () => {
     expect(question("job-facts")).toBe("How many hours a day does this job run?");
     expect(within(open).getByText("1 of 2")).toBeVisible();
     // Power, which one offer asks the site for, is open too; the other space and site questions are not.
-    const site = screen.getAllByTestId("site-facts");
+    const site = [screen.getByTestId("site-facts"), screen.getByTestId("site-facts-more")];
     expect(within(site[0]).getAllByRole("group").map(group => group.querySelector(".site-job-fact-question")?.textContent))
       .toEqual(["What power is near the work?"]);
     // The fold: closed, a summary that is not a button, and inside it the rest.
@@ -99,8 +100,8 @@ describe("JobQuestions", () => {
     expect(question("job-facts")).toBe("How heavy is the heaviest loaded item?");
     expect(within(screen.getByTestId("job-facts")).getByText("1 of 3")).toBeVisible();
     // No space question open: the whole site block is in the fold.
-    expect(screen.getAllByTestId("site-facts")).toHaveLength(1);
-    expect(fold()).toContainElement(screen.getByTestId("site-facts"));
+    expect(screen.queryByTestId("site-facts")).toBeNull();
+    expect(fold()).toContainElement(screen.getByTestId("site-facts-more"));
     expect(question("job-facts-more")).toBe("When would you want this?");
   });
 
@@ -126,7 +127,7 @@ describe("JobQuestions", () => {
     })));
     render(<JobQuestions token="tok" taskFamily="Palletizing" offers={TWO} />);
     toggle(true);
-    const site = within(fold()).getByTestId("site-facts");
+    const site = within(fold()).getByTestId("site-facts-more");
     fireEvent.click(within(within(site).getByRole("group", { name: "What kind of place is it?" })).getByRole("button", { name: "Laundry" }));
     toggle(false);
     await waitFor(() => expect(fold().open).toBe(true));
@@ -144,5 +145,76 @@ describe("JobQuestions", () => {
     expect(within(screen.getByTestId("job-facts")).getByText("2 of 2")).toBeVisible();
     view.rerender(<JobQuestions token="tok" taskFamily="Palletizing" offers={[offer(["rate"])]} facts={{ hours: "one_shift" }} />);
     expect(question("job-facts")).toBe("How many items arrive per minute at the busiest time?");
+  });
+
+  // Review of 2026-12-09, polish round: with the fold open no heading, region name or test id is there twice.
+  it("names the fold's blocks apart from the open ones, with no region or test id twice", () => {
+    vi.stubGlobal("fetch", savingServer());
+    const { container } = render(<JobQuestions token="tok" taskFamily="Palletizing" offers={TWO} />);
+    toggle(true);
+    const regions = screen.getAllByRole("region").map(region => region.getAttribute("aria-labelledby"))
+      .map(id => document.getElementById(id!)?.textContent);
+    expect(regions).toEqual([JOB_FACTS_HEADING, SITE_FACTS_HEADING, JOB_FACTS_MORE_HEADING, SITE_FACTS_MORE_HEADING, "The space"]);
+    expect(new Set(regions).size).toBe(regions.length);
+    const headings = screen.getAllByRole("heading").map(heading => heading.textContent);
+    expect(new Set(headings).size).toBe(headings.length);
+    const ids = [...container.querySelectorAll("[data-testid]")].map(node => node.getAttribute("data-testid"));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("keeps one full green button: the fold's Save is the quiet style", () => {
+    vi.stubGlobal("fetch", savingServer());
+    // The weight open and the rate first in the fold: both asked with a typed number and a Save.
+    render(<JobQuestions token="tok" taskFamily="Palletizing" offers={[offer(["weight"])]} />);
+    toggle(true);
+    const open = within(screen.getByTestId("job-facts")).getByRole("button", { name: "Save" });
+    const folded = within(screen.getByTestId("job-facts-more")).getByRole("button", { name: "Save" });
+    expect(open).toHaveClass("ms-button");
+    expect(folded).not.toHaveClass("ms-button");
+    expect(folded).toHaveClass("jp-quiet-save");
+  });
+
+  it("works the lead and the open list out again when an offer turns Not a fit or its request is declined", () => {
+    vi.stubGlobal("fetch", savingServer());
+    const fit = { maxLoadedWeightKg: "20", peakPerMinute: "10" };
+    const view = render(<JobQuestions token="tok" taskFamily="Palletizing" facts={fit} offers={[{ ...offer(["hours"]), offerRef: "a" }]} />);
+    expect(screen.getByText(MATTER_LEAD_OFFERS)).toBeVisible();
+    view.rerender(<JobQuestions token="tok" taskFamily="Palletizing" facts={fit} offers={[{ ...offer(["hours"]), offerRef: "a", notAFit: {} }]} />);
+    expect(screen.queryByText(MATTER_LEAD_OFFERS)).toBeNull();
+    view.rerender(<JobQuestions token="tok" taskFamily="Palletizing" facts={fit} offers={[{ ...offer(["hours"]), offerRef: "a" }]} />);
+    expect(screen.getByText(MATTER_LEAD_OFFERS)).toBeVisible();
+    view.rerender(<JobQuestions token="tok" taskFamily="Palletizing" facts={fit} offers={[{ ...offer(["hours"]), offerRef: "a",
+      request: { state: "declined", requestedAtIso: "2026-12-01T00:00:00.000Z" } }]} />);
+    expect(screen.queryByText(MATTER_LEAD_OFFERS)).toBeNull();
+    // With no offer waiting, the hours are still asked open, as before offers.
+    expect(question("job-facts")).toBe("How many hours a day does this job run?");
+  });
+
+  it("puts the lead inside the site block when only space questions are open", () => {
+    vi.stubGlobal("fetch", savingServer());
+    const fit = { maxLoadedWeightKg: "20", peakPerMinute: "10", hours: "one_shift" };
+    render(<JobQuestions token="tok" taskFamily="Palletizing" facts={fit} offers={[offer([], ["power"])]} />);
+    expect(screen.queryByTestId("job-facts")).toBeNull();
+    const site = screen.getByTestId("site-facts");
+    expect(within(site).getByText(MATTER_LEAD_OFFERS)).toBeVisible();
+    // The heading comes first, then the lead.
+    expect(within(site).getByRole("heading", { name: SITE_FACTS_HEADING }).compareDocumentPosition(within(site).getByText(MATTER_LEAD_OFFERS))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText(MATTER_LEAD_OFFERS)).toHaveLength(1);
+  });
+
+  it("marks the fold's summary aria-disabled while a save in it runs", async () => {
+    let finish: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => {
+      finish = () => resolve(new Response(JSON.stringify({ ok: true, jobFacts: { siteKind: "laundry", updatedAtIso: "2026-12-09T10:00:00.000Z" } }), { status: 200 }));
+    })));
+    render(<JobQuestions token="tok" taskFamily="Palletizing" offers={TWO} />);
+    expect(summary()).not.toHaveAttribute("aria-disabled");
+    toggle(true);
+    const site = within(fold()).getByTestId("site-facts-more");
+    fireEvent.click(within(within(site).getByRole("group", { name: "What kind of place is it?" })).getByRole("button", { name: "Laundry" }));
+    await waitFor(() => expect(summary()).toHaveAttribute("aria-disabled", "true"));
+    await act(async () => { finish?.(); });
+    await waitFor(() => expect(summary()).not.toHaveAttribute("aria-disabled"));
   });
 });

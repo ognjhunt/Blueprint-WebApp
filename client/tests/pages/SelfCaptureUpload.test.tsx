@@ -1751,7 +1751,7 @@ describe("the site's answer leads its job page", () => {
     const more = screen.getByTestId("job-questions-more");
     expect(facts.nextElementSibling).toBe(more);
     expect(more.tagName).toBe("DETAILS");
-    expect(within(more).getByTestId("site-facts")).toBeInTheDocument();
+    expect(within(more).getByTestId("site-facts-more")).toBeInTheDocument();
   });
 
   // Owner, 2026-11-28 (pilot offers, spec addendum A7): the quick questions do not wait for the first look. A saved video is

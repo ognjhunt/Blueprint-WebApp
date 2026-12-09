@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { JobFacts } from "@/components/site/JobFacts";
 import { SiteFacts, type SaveStatus } from "@/components/site/SiteFacts";
 import {
-  MATTER_LEAD_OFFERS, MORE_QUESTIONS_ANSWERED, SITE_JOB_FACT_KEYS, isSpaceJobFactKey, moreQuestionsSummary, sanitizeJobFacts,
+  JOB_FACTS_MORE_HEADING, MATTER_LEAD_OFFERS, MORE_QUESTIONS_ANSWERED, SITE_FACTS_MORE_HEADING, SITE_JOB_FACT_KEYS, isSpaceJobFactKey, moreQuestionsSummary, sanitizeJobFacts,
   type JobFactKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
 import type { SiteJobBrief } from "@/lib/jobBrief";
@@ -44,8 +44,10 @@ export function JobQuestions({ token, facts, onSaved, taskFamily, reading = null
   const answers = slotAnswersOf(current);
   const named = reading ?? brief?.reading ?? null;
 
-  // The open list: at mount, and again only when the set of fitting offers changes.
-  const offersKey = JSON.stringify((offers ?? []).map((offer, index) => offer.offerRef ?? String(index)).sort());
+  // The open list: at mount, and again only when the set of fitting offers changes, or one of them stops waiting (it turns
+  // Not a fit, or its request is declined, ended or refused), so the lead never says an offer waits when none does.
+  const offersKey = JSON.stringify((offers ?? []).map((offer, index) =>
+    `${offer.offerRef ?? String(index)}:${offer.notAFit ? "not_a_fit" : offer.request?.state ?? ""}`).sort());
   const work = () => askJob || askSite ? questionsThatMatter({ offers,
     fitKeys: askJob ? fitQuestionKeys({ taskFamily, reading: named, brief, answers }) : [], answers, space: askSite })
     : { keys: [], fromOffers: false };
@@ -86,18 +88,17 @@ export function JobQuestions({ token, facts, onSaved, taskFamily, reading = null
   const fitOpen = askJob && openFit.length > 0;
   return <>
     {fitOpen && <JobFacts {...jobProps} questions={openInOrder} lead={lead} />}
-    {!fitOpen && lead && openSpace.length > 0 && <p className="ms-field-hint jp-facts-lead">{lead}</p>}
-    {askSite && openSpace.length > 0 && <SiteFacts {...shared} only={openSpace} />}
+    {askSite && openSpace.length > 0 && <SiteFacts {...shared} only={openSpace} lead={fitOpen ? null : lead} />}
     {(inFold.length > 0 || siteInFold.length > 0) && <details className="jp-more-questions" data-testid="job-questions-more"
       open={foldOpen} onToggle={event => {
         const next = event.currentTarget.open;
         setFoldOpen(next || saving);
         if (!next && saving) event.currentTarget.open = true;
       }}>
-      <summary className="jp-more-questions-summary">{left > 0 ? moreQuestionsSummary(left) : MORE_QUESTIONS_ANSWERED}</summary>
+      <summary className="jp-more-questions-summary" aria-disabled={saving || undefined}>{left > 0 ? moreQuestionsSummary(left) : MORE_QUESTIONS_ANSWERED}</summary>
       {inFold.length > 0 && <JobFacts {...jobProps} questions={asked => asked.filter(question => !isOpen(question))} testId="job-facts-more"
-        weRead={!fitOpen} onStatus={status => setBusy(was => ({ ...was, job: status }))} />}
-      {siteInFold.length > 0 && <SiteFacts {...shared} exclude={openSpace}
+        heading={JOB_FACTS_MORE_HEADING} quietSave weRead={!fitOpen} onStatus={status => setBusy(was => ({ ...was, job: status }))} />}
+      {siteInFold.length > 0 && <SiteFacts {...shared} exclude={openSpace} heading={SITE_FACTS_MORE_HEADING} testId="site-facts-more"
         onStatus={status => setBusy(was => ({ ...was, site: status }))} />}
     </details>}
   </>;

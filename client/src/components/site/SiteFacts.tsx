@@ -29,7 +29,7 @@ const answersOf = (facts: unknown): Answers => {
  * place that companies see it with the city and state. Under them, the four about the space (`SPACE_JOB_FACT_KEYS`, spec
  * 2026-12-09) in a short group of their own, headed "The space", working the same way; its lead says companies see them.
  */
-export function SiteFacts({ token, facts, onSaved, only, exclude, onStatus }: {
+export function SiteFacts({ token, facts, onSaved, only, exclude, onStatus, heading = SITE_FACTS_HEADING, testId = "site-facts", lead = null }: {
   token: string; facts?: unknown; onSaved?: (facts: JobFactsValue) => void;
   /**
    * The job page's questions (spec 2026-12-09, part J; `JobQuestions`): `only` shows just these questions, `exclude` every
@@ -38,6 +38,10 @@ export function SiteFacts({ token, facts, onSaved, only, exclude, onStatus }: {
   only?: readonly JobFactKey[]; exclude?: readonly JobFactKey[];
   /** Whether a save is running or failed, for the fold this block may sit in (`JobQuestions`). */
   onStatus?: (status: SaveStatus) => void;
+  /** The block's heading and test id: the fold's copy has its own, so neither is on the page twice. */
+  heading?: string; testId?: string;
+  /** One line at the top of the block, saying why these are asked (`JobQuestions`, when only space questions are open). */
+  lead?: string | null;
 }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
   const [status, setStatus] = useState<SaveStatus>("idle");
@@ -86,12 +90,15 @@ export function SiteFacts({ token, facts, onSaved, only, exclude, onStatus }: {
     </div>
   </div>;
 
-  return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid="site-facts">
-    <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{SITE_FACTS_HEADING}</h2>
+  return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid={testId}>
+    <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{heading}</h2>
     <div className="jp-card jp-facts-card">
+      {lead && <p className="ms-field-hint jp-facts-lead">{lead}</p>}
       <p className="ms-field-hint">{SITE_FACTS_LEAD}</p>
       {five.map(question)}
-      {space.length > 0 && <section aria-labelledby={`${groupId}-space`} className="site-facts-space">
+      {/* Space questions alone (the open block of `JobQuestions`) need no sub-heading: "The space" heads the fold's copy. */}
+      {space.length > 0 && five.length === 0 && space.map(question)}
+      {space.length > 0 && five.length > 0 && <section aria-labelledby={`${groupId}-space`} className="site-facts-space">
         <h3 id={`${groupId}-space`} className="site-facts-space-heading">{SPACE_FACTS_HEADING}</h3>
         {space.length === SPACE_JOB_FACT_KEYS.length && <p className="ms-field-hint">{SPACE_FACTS_LEAD}</p>}
         {space.map(question)}

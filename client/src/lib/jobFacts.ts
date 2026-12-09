@@ -26,6 +26,9 @@ export const SPACE_FACTS_LEAD = "4 quick taps. Companies see these with your job
 export const MATTER_LEAD_OFFERS = "The offers that fit your job could not check these yet.";
 export const moreQuestionsSummary = (n: number): string => n === 1 ? "1 more question, optional" : `${n} more questions, optional`;
 export const MORE_QUESTIONS_ANSWERED = "Your other answers";
+/** The headings of the two blocks inside the fold, so no heading on the page is there twice. */
+export const JOB_FACTS_MORE_HEADING = "More about the job";
+export const SITE_FACTS_MORE_HEADING = "More about your site";
 /** The one nudge, added to the site's email when a company answers "Need more details" (E1). */
 export const JOB_FACTS_NUDGE = "A few quick answers on your job page may be all they need.";
 

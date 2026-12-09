@@ -90,8 +90,9 @@ describe("SiteFacts", () => {
     let block = screen.getByRole("region", { name: "About your site" });
     expect(within(block).getAllByRole("group").map(group => group.querySelector(".site-job-fact-question")?.textContent))
       .toEqual(["What power is near the work?", "Can a robot get on a network there?"]);
-    expect(within(block).getByRole("region", { name: "The space" })).toBeVisible();
-    // The count of four is not said over two.
+    // Space questions alone come without the sub-heading (the fold's copy carries "The space"), and the count of four is
+    // not said over two.
+    expect(within(block).queryByRole("region", { name: "The space" })).toBeNull();
     expect(within(block).queryByText("4 quick taps. Companies see these with your job.")).toBeNull();
     only.unmount();
     render(<SiteFacts token="tok" exclude={["power"]} />);
