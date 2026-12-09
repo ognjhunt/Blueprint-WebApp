@@ -10,7 +10,6 @@ import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
 import { SITE_IDENTITY_RULE } from "@/lib/companyJobPage";
 
-const PENDING = "Shown once 3 companies have answered.";
 const FULL_RECORD = { jobsPosted: 3, sinceIso: "2026-12", companiesMet: 4, visits: 2, deployments: 1, looksWithin: "three_days",
   wouldWorkAgain: { n: 4, m: 6 } };
 const ALL_ROWS = [
@@ -55,7 +54,6 @@ describe("the site profile", () => {
     // Four numbers of equal weight.
     expect(record.querySelectorAll(".rb-number-headline")).toHaveLength(4);
     expect(record).toHaveTextContent("Counted from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.");
-    expect(record).not.toHaveTextContent(PENDING);
     expect(record).not.toHaveTextContent(/Doing the job now|Finished as agreed/);
     // Deployments agreed is said once, in the panel.
     expect(screen.queryByText(/This site has agreed \d+ deployments? through Blueprint/)).toBeNull();
@@ -79,13 +77,15 @@ describe("the site profile", () => {
     expect(screen.getByText("This site has agreed 1 deployment through Blueprint")).toBeInTheDocument();
   });
 
-  it("without the count of answers says when it will be shown", () => {
+  it("without the count of answers shows no work-again row and promises none", () => {
     const { wouldWorkAgain: _left, ...record } = FULL_RECORD;
     show({ siteRecord: record });
     const panel = recordSection()!;
-    expect(panel).toHaveTextContent("Companies would work with them again");
-    expect(panel).toHaveTextContent(PENDING);
+    expect(panel.querySelectorAll(".rb-number-headline")).toHaveLength(4);
+    expect(panel).not.toHaveTextContent("Companies would work with them again");
+    expect(panel).not.toHaveTextContent(/Shown once|have answered/);
     expect(panel).not.toHaveTextContent(/\d+ of \d+/);
+    expect(panel).toHaveTextContent("Counted from what this site and the companies it met pressed on Blueprint.");
   });
 
   it("shows every one of the site's answers it names, \"Not answered\" where the site gave none", () => {

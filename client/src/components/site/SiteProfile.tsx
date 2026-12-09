@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Building2, CalendarDays, Check, CircleHelp, Clock, Lock, X } from "lucide-react";
 import { HowToRead, IdentityBand, OwnStatementCard, RecordNumber, RecordPanel, SectionHeading, countText, type BlockKind } from "@/components/site/RecordBlocks";
-import { MIN_ANSWERS_SHOWN } from "@/lib/deploymentRecord";
 import { siteAgreedCount } from "@/lib/finalTerms";
 import { JOB_FACT_SHORT_LABELS, SPACE_JOB_FACT_KEYS, type JobFactKey } from "@/lib/jobFacts";
 import { NOT_SURE, SITE_IDENTITY_RULE, SITE_PERMISSION_HINT, type FitSummaryRow } from "@/lib/companyJobPage";
@@ -22,7 +21,6 @@ export const NOT_ANSWERED = "Not answered";
 export const FOR_YOUR_OFFER = "For your offer:";
 export const SITE_RECORD_LABELS = { jobsPosted: "Jobs posted", companiesMet: "Companies met", visits: "Site visits",
   deployments: "Deployments agreed", wouldWorkAgain: "Companies would work with them again" } as const;
-export const SITE_ANSWERS_PENDING = `Shown once ${MIN_ANSWERS_SHOWN} companies have answered.`;
 const SITE_HAS_WORDS: Readonly<Record<SiteHas, string>> = { has: "has it", has_not: "does not have it", not_sure: "not sure" };
 
 /** The site's answers the card names: the four about the space, then those about the place that At a glance showed. */
@@ -108,11 +106,8 @@ function RecordSection({ record }: { record: SiteRecord }) {
         {(["jobsPosted", "companiesMet", "visits", "deployments"] as const).map(key =>
           <li key={key}><RecordNumber value={String(record[key])} label={SITE_RECORD_LABELS[key]} /></li>)}
       </ul>
-      <div className="sp-again">
-        {again ? <RecordNumber value={again} label={SITE_RECORD_LABELS.wouldWorkAgain} size="small" />
-          : <div className="rb-number rb-number-small rb-number-pending"><span className="rb-label">{SITE_RECORD_LABELS.wouldWorkAgain}</span>
-            <span className="rb-pending">{SITE_ANSWERS_PENDING}</span></div>}
-      </div>
+      {/* Only with a count the server sent; without one, no row and no promise of one (this build's server sends none). */}
+      {again && <div className="sp-again"><RecordNumber value={again} label={SITE_RECORD_LABELS.wouldWorkAgain} size="small" /></div>}
     </RecordPanel>
   </section>;
 }

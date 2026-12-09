@@ -11,8 +11,8 @@ const SHOTS = process.env.SITE_PROFILE_SHOTS;
 
 test.use({ deviceScaleFactor: 2, serviceWorkers: "block" });
 
-const RECORD = { jobsPosted: 12, sinceIso: "2026-08", companiesMet: 14, visits: 6, deployments: 3, looksWithin: "three_days",
-  wouldWorkAgain: { n: 4, m: 6 } };
+// No `wouldWorkAgain`: this build's server does not send the count.
+const RECORD = { jobsPosted: 12, sinceIso: "2026-08", companiesMet: 14, visits: 6, deployments: 3, looksWithin: "three_days" };
 const ITEM = {
   schemaVersion: "company_job_page.v1", id: JOB, title: "Totes from the conveyor to carts", taskFamily: "Transport",
   headline: "Move totes from the conveyor to carts", headlineFacts: ["Two shifts"], publishedAtIso: "2026-12-01T10:00:00.000Z",
@@ -86,9 +86,8 @@ for (const width of [1280, 390]) {
     const profile = page.locator(".sp");
     await expect(profile.getByRole("heading", { name: "A warehouse or distribution center in Columbus, Ohio, United States" })).toBeVisible();
     const record = profile.getByRole("region", { name: "This site on Blueprint" });
-    for (const label of ["Jobs posted", "Companies met", "Site visits", "Deployments agreed", "Companies would work with them again"])
-      await expect(record).toContainText(label);
-    await expect(record).toContainText("4 of 6");
+    for (const label of ["Jobs posted", "Companies met", "Site visits", "Deployments agreed"]) await expect(record).toContainText(label);
+    await expect(record).not.toContainText(/would work with them again|Shown once/);
     await expect(profile).toContainText("On Blueprint since August 2026");
     await expect(profile.getByRole("list", { name: "For your offer:" }).getByRole("listitem")).toHaveCount(3);
     await expect(profile.getByRole("region", { name: "This site's other jobs" })).toContainText("Stack cases onto pallets");
