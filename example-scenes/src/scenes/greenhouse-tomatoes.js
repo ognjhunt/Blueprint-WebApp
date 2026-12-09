@@ -197,7 +197,7 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
   for (const P of [...plansL, ...plansR]) for (const l of P.leaves) {
     const pts = leafSamples(l, P.lod);
     if (pts.some((p) => p.distanceTo(camPos) < 0.45)) { l.removed = true; continue; } // not in the lens
-    if (pts.some((p) => sight.some(([a, b]) => segDist(p, a, b).d < 0.09))) { l.removed = true; continue; } // not across the view of the work
+    if (l !== overLeaf && pts.some((p) => sight.some(([a, b]) => segDist(p, a, b).d < 0.09))) { l.removed = true; continue; } // not across the view of the work
     if (!pts.some((p) => box.containsPoint(p))) continue;
     let worstArm = 1, worstTool = 1;
     for (const s of samples) for (let k = 0; k < s.length - 1; k++) for (const p of pts) {
