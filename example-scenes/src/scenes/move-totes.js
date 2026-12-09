@@ -13,7 +13,7 @@ import { createHumanoid } from '../humanoid/index.js';
 import { colorMaterial, closedCarton, flatPack, cardboardScrap, scatter } from '../props/index.js';
 import { rng } from '../stage/rng.js';
 import {
-  dividedTote, toteStack, TOTE_PLASTIC, DIVIDED_TOTE, flowLaneCart, beltLine, autonomousCart, fiducialTag, guardRail, photoEye, scanTunnel,
+  dividedTote, toteStack, bagGeometry, TOTE_PLASTIC, DIVIDED_TOTE, flowLaneCart, beltLine, autonomousCart, fiducialTag, guardRail, photoEye, scanTunnel,
 } from '../props/transfer.js';
 
 export const LOOP = 11.0;
@@ -103,7 +103,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
   }
   // a dropped polybag by the lane cart's leg
   const bag = new THREE.Group(); place(bag, -0.55, 0.0, 0.78, 0, 0.6, 0); statics.add(bag);
-  bag.add(place(mesh(rbox(0.16, 0.025, 0.13, 0.01, 3), new THREE.MeshPhysicalMaterial({ color: 0xe6e9eb, roughness: 0.3, clearcoat: 0.8 })), 0, 0.0125, 0));
+  bag.add(place(mesh(bagGeometry(0.2, 0.03, 0.15, 5), new THREE.MeshPhysicalMaterial({ color: 0x5f6468, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3 })), 0, 0.012, 0, 0.05, 0, -0.04));
   bakeStatic(statics);
 
   // ---------------------------------------------------------------- moving totes (all alike: the chain swaps at the seam)
@@ -134,7 +134,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
     { t: 3.2, x: B.x * 0.35, z: B.z - 0.08, yaw: YAW_B * 0.5 }, // turning, the hip keeps clear of the lane's end
     { t: 4.45, x: B.x, z: B.z, yaw: YAW_B },
     { t: 6.95, x: B.x, z: B.z, yaw: YAW_B },
-    { t: 8.2, x: B.x * 0.4, z: B.z - 0.13, yaw: YAW_B * 0.45 },
+    { t: 8.2, x: B.x * 0.4, z: B.z - 0.18, yaw: YAW_B * 0.45 },
     { t: 9.35, x: 0, z: 0, yaw: 0 },
     { t: LOOP, x: 0, z: 0, yaw: 0 },
   ];
@@ -189,9 +189,9 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
       const relaxed = grabArms();
       // open, then draw the hands up and back toward the body (clear of the belt) before they drop
       const kq = sm(ph(t, TM.open1, TM.retract1));
-      const held = bot.carryPose(SIZE, { gap: -0.12, dy: -0.12 });
-      const handsAt = PLACE.clone().add(V3(0, 0.06 * Math.sin(Math.PI * Math.min(1, kq * 1.6)) + 0.03 * kq, 0)).lerp(held.position.clone().add(V3(0, 0.03, 0)), kq);
-      const res = bot.carry(handsAt, SIZE, { ...HOLD, open: sm(ph(t, TM.down1, TM.open1)), quaternion: placeQ.clone().slerp(held.quaternion, kq) });
+      const held = bot.carryPose(SIZE, { gap: -0.1, dy: -0.24 });
+      const handsAt = PLACE.clone().add(V3(0, 0.04 * Math.sin(Math.PI * Math.min(1, kq * 1.6)), 0)).lerp(held.position, kq);
+      const res = bot.carry(handsAt, { ...SIZE, x: SIZE.x - 0.16 * kq }, { ...HOLD, open: sm(ph(t, TM.down1, TM.open1)), quaternion: placeQ.clone().slerp(held.quaternion, kq) });
       if (t < TM.open1) { reach.frames++; if (!res.reached) reach.misses++; }
       blendArms(grabArms(), relaxed, sm(ph(t, TM.relax0, TM.relax1)));
       boxPose = null;

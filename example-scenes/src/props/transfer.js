@@ -91,7 +91,7 @@ const BAG = {
 const bagMats = () => memo('bagMats', () => Object.fromEntries(Object.entries(BAG).map(([k, f]) => { const m = f(); m.name = 'bag:' + k; return [k, m]; })));
 
 /** A soft polybag: a flattened, slightly pillowed rounded box, sagging corners (geometry built once per seed). */
-function bagGeometry(w, h, d, seed) {
+export function bagGeometry(w, h, d, seed) {
   const g = rbox(w, h, d, Math.min(h * 0.48, 0.02), 3), p = g.attributes.position, r = rng(seed);
   const k1 = r.range(-0.5, 0.5), k2 = r.range(-0.5, 0.5);
   for (let i = 0; i < p.count; i++) {
