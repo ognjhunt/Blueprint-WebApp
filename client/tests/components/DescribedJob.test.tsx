@@ -139,6 +139,27 @@ describe("a described job's own pieces", () => {
     expect(sent[2]).toContain(JSON.parse(sent[2]).code);
   });
 
+  // Spec 2026-12-09, part J: with offers that fit, the taps ask first what most of them wait on; still at most three, and the
+  // business screen is unchanged.
+  it("asks first what the offers that fit wait on, still at most three, with the business screen unchanged", async () => {
+    const terms = { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: ["power"], earliestStart: "within_month", afterPilot: "undecided" };
+    const offer = (unknown: string[]) => ({ unknown, offer: { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: null, minHours: "two_shifts",
+      states: "all_us" }, terms } }) as never;
+    const known = { perHour: "60_300", updatedAtIso: "2026-12-09T10:00:00.000Z" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true,
+      jobFacts: { ...known, hours: "one_shift", updatedAtIso: "2026-12-09T10:00:05.000Z" } }), { status: 200 })));
+    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={null} offers={[offer(["hours"]), offer(["hours", "weight"])]} onDone={() => undefined} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("How many hours a day does this job run?");
+    // The two the offers wait on, then the business screen: power is never a tap.
+    expect(screen.getByText("1 of 3")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "One shift" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("How heavy is the heaviest loaded item?"));
+    fireEvent.click(screen.getByRole("button", { name: "Not sure" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("A few more questions"));
+    expect(screen.getAllByRole("group")).toHaveLength(5);
+    expect(screen.getAllByRole("button", { name: "Next" })).toHaveLength(1);
+  });
+
   it("puts focus on the next question after a tap, so a keyboard or screen reader stays on the step (stress test, 2026-11-29)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () =>
       new Response(JSON.stringify({ ok: true, jobFacts: { weight: "5_15kg", updatedAtIso: "2026-11-29T10:00:00.000Z" } }), { status: 200 })));

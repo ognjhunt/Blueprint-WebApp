@@ -19,6 +19,16 @@ export const SITE_FACTS_LEAD = "Optional, one tap each. Companies see your answe
 /** The short group of the four about the space (`SPACE_JOB_FACT_KEYS`), under the five in the same block (spec 2026-12-09). */
 export const SPACE_FACTS_HEADING = "The space";
 export const SPACE_FACTS_LEAD = "4 quick taps. Companies see these with your job.";
+/**
+ * The job page's questions (spec 2026-12-09, part J; `JobQuestions`): the line over the questions the offers that fit are
+ * waiting on, shown open, and the one quiet line every other optional question is folded under.
+ */
+export const MATTER_LEAD_OFFERS = "The offers that fit your job could not check these yet.";
+export const moreQuestionsSummary = (n: number): string => n === 1 ? "1 more question, optional" : `${n} more questions, optional`;
+export const MORE_QUESTIONS_ANSWERED = "Your other answers";
+/** The headings of the two blocks inside the fold, so no heading on the page is there twice. */
+export const JOB_FACTS_MORE_HEADING = "More about the job";
+export const SITE_FACTS_MORE_HEADING = "More about your site";
 /** The one nudge, added to the site's email when a company answers "Need more details" (E1). */
 export const JOB_FACTS_NUDGE = "A few quick answers on your job page may be all they need.";
 

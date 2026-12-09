@@ -42,6 +42,7 @@ import {
   type TapQuestion, type TapSlot,
 } from "@/lib/adaptiveTaps";
 import { descriptionReadsOf } from "@/lib/descriptionFacts";
+import { questionsThatMatter, type MatterOffer } from "@/lib/questionsThatMatter";
 import { WeRead } from "@/components/site/WeRead";
 import { YOUR_PUBLIC_PAGE_HEADING, YOUR_PUBLIC_PAGE_LINE } from "@/lib/publicJobs";
 import { SITE_START_CONSENT_DESCRIBED_V10 } from "@/lib/siteStartConsent";
@@ -141,23 +142,31 @@ const readFactsOf = (facts: JobFactsValue | null): string[] =>
  * While it may land the step reads the job's questions quickly (`GET /api/job-facts/:token/questions`) for what it read
  * from the description: those answers show as "We read" and their questions leave the step.
  */
-export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief = null, briefPending = false, reading = null, startDate = false }: {
+export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief = null, briefPending = false, reading = null, startDate = false,
+  offers = null }: {
   token: string; taskFamily: string | undefined; facts: unknown; onDone: (answered: JobFactsValue | null) => void;
   brief?: SiteJobBrief | null; briefPending?: boolean; reading?: JobReading | null;
   /** The job has a start date (owner, 2026-12-08): it answers "when", so that row is not on the business screen. */
-  startDate?: boolean }) {
+  startDate?: boolean;
+  /**
+   * The deployment offers that fit the job (spec 2026-12-09, part J): when they wait on fit questions, those are asked
+   * first, the one most offers wait on first (`questionsThatMatter`); otherwise the fit order. Still at most three.
+   */
+  offers?: readonly MatterOffer[] | null }) {
   const [brief, setBrief] = useState<SiteJobBrief | null>(givenBrief);
   const [polling, setPolling] = useState(briefPending);
   // The stored answers, newest first: a read older than the last answer saved never replaces it.
   const latest = useRef<JobFactsValue | null>(sanitizeJobFacts(facts));
   const [stored, setStored] = useState<JobFactsValue | null>(latest.current);
   const [answers, setAnswers] = useState<Record<string, string>>(() => slotAnswersOf(facts));
-  // The fit questions still unknown when the step opened, in the fit order. The list only gets shorter: a fact read from
-  // the description since (`read`) leaves it, and a question answered here stays in it, so the count holds still.
+  // The fit questions still unknown when the step opened, in the fit order, or those the offers that fit wait on, most
+  // offers first. Taken once: the list only gets shorter: a fact read from the description since (`read`) leaves it, and a
+  // question answered here stays in it, so the count holds still.
   const [initial] = useState(() => {
     const before = slotAnswersOf(facts);
-    const keys = fitQuestionKeys({ taskFamily, reading: reading ?? givenBrief?.reading ?? null, brief: givenBrief, answers: before })
-      .filter(key => !factKnown(key, before));
+    const fitKeys = fitQuestionKeys({ taskFamily, reading: reading ?? givenBrief?.reading ?? null, brief: givenBrief, answers: before });
+    const matter = questionsThatMatter({ offers, fitKeys, answers: before, space: false });
+    const keys = matter.fromOffers ? matter.keys : fitKeys.filter(key => !factKnown(key, before));
     return { keys, business: postingBusinessTapKeys(before, startDate), briefTaps: givenBrief ? postingBriefTapQuestions(givenBrief, before, keys) : [] };
   });
   const open = initial.keys;

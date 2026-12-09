@@ -171,7 +171,9 @@ test("at most three fit taps, then the business screen, then the brief's own; wh
   // "Yes, labels out" was tapped there). Nothing is asked twice: when and people on a job were answered in the taps.
   const page = jobs.pallet.page;
   await page.getByRole("button", { name: "See my job", exact: true }).click();
-  const facts = page.getByRole("region", { name: "A few quick questions help companies answer" });
+  // Every fit question is answered, so the job page's questions are all inside the fold (spec 2026-12-09, part J).
+  await page.getByTestId("job-questions-more").locator("summary").click({ timeout: 30_000 });
+  const facts = page.getByTestId("job-facts-more");
   await expect(facts.getByTestId("we-read")).toContainText("Heaviest loaded item: 40 lb", { timeout: 30_000 });
   await expect(facts.getByTestId("we-read")).toContainText("up to 40 lb");
   await expect(facts.getByText(DECISION[0])).toBeVisible();
