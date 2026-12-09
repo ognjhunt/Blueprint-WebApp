@@ -22,7 +22,7 @@ const FULL = { ...BASE,
   ],
   onBlueprint: { introductions: 14, visits: 9, deployments: 4 },
   record: { meetings: 14, visits: 9, deployments: 6, reachedWorking: 5, workingPast90: 3, finishedAsAgreed: 1, stoppedEarly: 1,
-    typicalDaysToWorking: 12, successRuleMet: { n: 4, m: 5 }, wouldWorkAgain: { n: 4, m: 5 } },
+    typicalDaysToWorking: 12, successRuleMet: { n: 4, m: 5 }, wouldWorkAgain: { n: 2, m: 3 } },
   deployments: { count: 3, items: [
     { ...ITEM, kind: "transport", agreedMonth: "2026-10", status: "doing_the_job",
       latestMark: { by: "site", state: "robot_working", atIso: "2026-10-20T00:00:00.000Z" } },
@@ -80,6 +80,7 @@ for (const width of [390, 1280]) {
     await expect(record).toContainText("Recorded on Blueprint");
     await expect(record).toContainText("Typically working 12 days after terms are agreed");
     await expect(record).toContainText("4 of 5");
+    await expect(record).toContainText("2 of 3");
     await expect(record).not.toContainText("Shown once 3 sites have answered.");
     await expect(page.getByRole("region", { name: "Insurance, safety, repairs and cameras" })).not.toContainText("Not stated");
     await expect(page.getByRole("complementary", { name: "Next step" }).getByRole("link")).toHaveCount(1);

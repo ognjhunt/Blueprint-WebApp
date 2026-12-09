@@ -6,6 +6,8 @@
 
 **Scope cut (owner, 2026-12-09):** "only exactly what is needed to solve our core problem/niche at first". Tasks 10, 12, 17 and 20 to 27 are parked: they stay in this plan as designed and are not built. Built: Tasks 1 to 9, 11, 13, 15, 16, 18 (only what tests 15 and 16), 19, 28, 29, and 14 last. Order from here: 29, 16, 15, 18, 19, 28, 11, 13, 14.
 
+**Taken up again (owner, 2026-12-09, after the first merge): Tasks 10 and 12, the site profile,** with the new Task 30 before them; see "The site profile comes back" in the spec, which overrides the older sections. Order for the second merge: 30, 10, 12, then 15, 19, 28, 16, 18.
+
 **Architecture:** New optional fields on documents that exist today (the introduction, the agreement's terms, the company's record); no new collection, page or route family, except where Tasks 23 to 27 say so (the application brief and the agent keys each have their own collection; the agent interface has its own router and one public page). Shared lists and pure rules live in `client/src/lib/*` and are read by both client and server. Every new thing shown rests on a press made under words that say so ("Which words cover what" in the spec), so each computed view filters by statement or Terms version.
 
 **Tech Stack:** TypeScript, React, Express, Firestore (admin SDK), zod, vitest, Playwright.
@@ -15,7 +17,7 @@
 ## Global Constraints
 
 - Read `AGENTS.md` at the repo root and the `AGENTS.md` nearest the files you touch before editing.
-- Parked (owner, 2026-12-09): Tasks 10, 12, 17, 20, 21, 22, 23, 24, 25, 26 and 27 are not built. Build nothing for a parked task: no stub, no switch, no model lane, no sentence in the Terms or the Privacy Policy. A line below, or in Review Focus, that names only a parked task binds nothing until the owner takes that task up again.
+- Parked (owner, 2026-12-09): Tasks 17, 20, 21, 22, 23, 24, 25, 26 and 27 are not built (Tasks 10 and 12 were parked and are taken up again, with Task 30). Build nothing for a parked task: no stub, no switch, no model lane, no sentence in the Terms or the Privacy Policy. A line below, or in Review Focus, that names only a parked task binds nothing until the owner takes that task up again.
 - Hard stops: privacy, rights, money. A site's name, street address and contact details appear in no new payload, page or email. No price or amount in any new page, label or email.
 - No gate: nothing in this build stops a company applying, a site asking to meet, or terms being sent. No new required form field.
 - Words on a page or in an email: "deployment company", "job", "job packet", "deployment", "meet". Never "pilot", "vendor", "integrator", "OEM".
@@ -44,8 +46,8 @@ Claude-Session: https://claude.ai/code/session_01VxbcMMj4y8oC1mSKPkJhbN
 
 ## Review Focus
 
-1. **Old data.** An introduction, agreement, offer or company record with none of the new fields renders and counts exactly as today: no crash, no "undefined", no empty new block. (Tests in Tasks 1, 2, 9, 13; Task 10 is parked.)
-2. **Answers stay private.** `again`, and a `successRule` answer not yet revealed, appear in no payload to the other side and no public payload; a count with fewer than 3 answers is absent, not zero. (Tests in Tasks 5, 9; Task 10 is parked.)
+1. **Old data.** An introduction, agreement, offer or company record with none of the new fields renders and counts exactly as today: no crash, no "undefined", no empty new block. (Tests in Tasks 1, 2, 9, 10, 13.)
+2. **Answers stay private.** `again`, and a `successRule` answer not yet revealed, appear in no payload to the other side and no public payload; a count with fewer than 3 answers is absent, not zero. (Tests in Tasks 5, 9, 10.)
 3. **Double presses and caps.** A second end-question answer is refused and the first kept; "Mark as fixed" twice changes nothing; the 31st problem is refused; the reporter cannot press "We're on it" on its own report. (Tests in Tasks 3, 5.)
 4. **A withdrawn job.** The site's presses are refused, the company's still work, and no new email is queued to either side. (Tests in Tasks 3, 5.)
 5. **Date edges.** The agreed end is `endDate`, else `startDate` plus `weeks` × 7 days, at the end of that day in UTC; "Working past 90 days" turns true at exactly 90 days; a stated insurance month expires at the first millisecond of the next month; exactly 3 answers shows a count. (Tests in Tasks 5, 7, 9.)
@@ -737,7 +739,16 @@ export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides presse
 ---
 
 ### Task 10: A site's record (server and types)
-**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
+**Taken up again (owner, 2026-12-09): "yes build the site profile page in the second merge". Spec section "The site profile comes back" is binding and overrides the older spec sections. This block overrides the text below wherever they differ.**
+
+- `SiteRecord` has no `doingTheJobNow` and no `finishedAsAgreed`; the rule line about them is dropped, and `finalTermsSiteShowsRecord` is not built or used.
+- `termsCoverSiteRecord` comes from Task 30 (true for `2026-12-10.1`, false for `2026-12-09.1` and anything older); the test that reads "a job under Terms `2026-12-08.1` → null" also covers `2026-12-09.1`.
+- `wouldWorkAgain`: only company answers whose stored `statementVersion` passes `reviewCompanyCounted` (Task 30), on counted jobs, revealed (`reviewRevealed`). One answer per company: its first revealed answer (`reviewRevealedAtMs`). Ordered by reveal time and counted only in whole groups of three companies (3, 6, 9, ...); answers past the last whole group wait. This mirrors what `companyDeploymentsOf` (`server/utils/finalTerms.ts`) does with sites' answers for a company's page: read it first, and share its helper rather than copy it if it can take both. Tests: two counted answers give no count; three give `m: 3`; four still give `m: 3`; a second answer from the same company on another job changes nothing; an answer stored under `deployment-review-company-2026-12-09.1` is never counted.
+- `deployments` is the number `loadCompanyJobPage` already puts in `siteAgreed`; reuse the function that computes it.
+- `SITE_RECORD_NOTE` is `Counted from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.`
+- The place in the identity band comes from what the page payload carries today (`companyPlaceOf`: a typed address gives the state only). Compute no place anew.
+- `server/utils/siteRecord.ts` imports helpers from `server/utils/introductionRecord.ts` where they live there, and adds no static import cycle: `python3 /tmp/claude-0/s/623084209874/scratchpad/final/import-cycles.py .` must still report 5 cyclic components.
+- A failed write of `siteFirstSeenAtIso` never fails the site's page; a failed read behind the record gives `siteRecord: null`, never a zero that was not counted.
 
 **Spec sections:** "A site's record, for a company reading its job", "Which words cover what".
 
@@ -827,7 +838,13 @@ export function countText(count: CountOf | undefined): string | null;
 ---
 
 ### Task 12: The site profile on the company's job page
-**PARKED (owner, 2026-12-09): not built. The task stays here as designed; see "Scope cut" in the spec.**
+**Taken up again (owner, 2026-12-09). Spec section "The site profile comes back" is binding. This block overrides the text below wherever they differ.**
+
+- The record panel shows four numbers of equal weight: Jobs posted, Companies met, Site visits, Deployments agreed. There is no "Doing the job now" and no "Finished as agreed".
+- The owner's note on the first mock binds this screen: different kinds of content must look different. Use the blocks in `client/src/components/site/RecordBlocks.tsx` and `record-blocks.css` as the company profile (`CompanyProfile.tsx`) does; add no new block type.
+- The title and place are what the page shows today (a typed address gives the state only).
+- Step 4's pictures go to `/tmp/claude-0/s/623084209874/scratchpad/built/site-profile-1280.png` and `site-profile-390.png`, taken at deviceScaleFactor 2 from a browser spec with a fixture the page's own sanitizers accept (see `e2e/company-profile-record.spec.ts` for how the company page's pictures were taken). Add one browser spec for the company's job page with a full site record and one with `siteRecord: null`.
+- Nothing the page shows today is removed; with `siteRecord: null` the page reads as it does today, apart from the new layout of the site's own answers.
 
 **Spec section:** "Site profile". **Visual reference:** the mock's second screen.
 
@@ -1561,3 +1578,55 @@ export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list, or add
 - [ ] **Step 3:** Run; expect failures. Implement. Update the literal message in the two e2e specs.
 - [ ] **Step 4:** `npm run check`; `npx vitest run client/tests/lib/typedUsAddress.test.ts client/tests/components/SiteCaptureStart.test.tsx server/tests/typed-place-state.test.ts`; expect pass.
 - [ ] **Step 5:** Commit: `feat(posting): take a typed US address with its state and ZIP code`.
+
+---
+
+### Task 30: Terms and Privacy Policy 2026-12-10.1, and the words that let a company's answer be counted
+
+**Spec section:** "The site profile comes back" (binding; its "Wording" part is the text to copy byte for byte).
+
+**Files:**
+- Modify: `client/src/lib/legalAcceptance.ts`, `client/src/pages/Terms.tsx`, `client/src/pages/Privacy.tsx`, `client/src/components/site/LegalVersionNotes.tsx`, the router file that registers the frozen legal pages, the frozen-page slots (each kept page moves one slot, byte for byte, as the comment above `TERMS_VERSION` describes for 2026-12-09.1), `client/src/lib/deploymentRecord.ts`, `server/utils/deploymentReviews.ts` only if the version check needs it, `server/agents/provider-privacy.ts` (it follows the Privacy pages to their slots)
+- Create: the frozen page of Terms `2026-12-09.1` and of Privacy `2026-12-09.1`
+- Test: `client/tests/legalPages.pinned.test.ts`, `client/tests/legalAcceptance.terms-current.test.ts`, `client/tests/legalAcceptance.privacy-current.test.ts`, `server/tests/company-terms-gate.test.ts`, `e2e/privacy-pages.spec.ts`, the pinned test of the review statements, and any guard test that fails (`meetWords.guard`, `publicClaims.guard`, `recordedStatements.guard`, `client/tests/money`)
+
+**How:** the commit that made 2026-12-09.1 is the model. Find it with `git log --oneline -- client/src/lib/legalAcceptance.ts` and follow every step the comment above `TERMS_VERSION` lists (the version chain, `LEGAL_PAGE_DIGEST_VERSIONS`, `PRIVACY_VERSIONS_CURRENT_WITH_TERMS`, `TERMS_VERSIONS_CURRENT`, the frozen copy of the replaced version byte for byte, the dated note in `LegalVersionNotes.tsx`, the pinned tests, `e2e/privacy-pages.spec.ts`).
+
+**Interfaces:**
+- Produces, in `legalAcceptance.ts`:
+
+```ts
+/** The id of the 2026-12-10 Terms and Privacy Policy (a site's record is shown to a company reading its job), and the one place it is written in code and tests. */
+export const SITE_RECORD_VERSION = "2026-12-10.1";
+export const TERMS_VERSION = SITE_RECORD_VERSION;
+export const PRIVACY_VERSION = SITE_RECORD_VERSION;
+/** The Terms versions whose words say a site's record is shown to a company reading its job. A later version joins the list while it keeps the sentence. */
+export const TERMS_VERSIONS_WITH_SITE_RECORD: readonly string[] = [SITE_RECORD_VERSION];
+export const termsCoverSiteRecord = (version: unknown): boolean => typeof version === "string" && TERMS_VERSIONS_WITH_SITE_RECORD.includes(version);
+```
+
+  Effective at once, as 2026-12-09.1 was; no email is sent by code. `LEGAL_VERSIONS_THAT_ASK_AGAIN` stays empty, and the version's entry in the comment block says why: it changes nothing a company may do with a job, and what it newly shows about a site rests on the site's own agreement to these Terms on each job counted. Every acceptance that counts today still counts. The entry also says, as the 2026-12-09.1 entry does, that whether the version is material and whether to email is the owner's decision, and what the Pipeline does with a version it does not list.
+- Produces, exported from `client/src/pages/Privacy.tsx` beside `OTHER_JOBS_SENTENCE`: `SITE_RECORD_SENTENCE`, the Terms section 3 sentence in the spec's "Wording" part. **Terms section 3:** a new item `SITE_RECORD_SENTENCE` directly after `OTHER_JOBS_SENTENCE`. **Privacy, "Sites" role paragraph:** append a space and `SITE_RECORD_SENTENCE`.
+- **Privacy, "What we collect":** directly after `When you open a job from the link we email you, we record that you did, so we know the job is yours.` insert ` We also record when a site first looks at a company's application.`
+- **Privacy, "How we use it":** ` to show on a company's page its record on Blueprint and what it states about itself;` becomes ` to show a deployment company looking at a site's job that site's record on Blueprint, without its name, and to show on a company's page its record on Blueprint and what it states about itself;`
+- **Privacy, "After agreeing to meet":** the sentence that begins `We do not show the other side your answer to whether you would work with them again on its own:` becomes the one in the spec's "Wording" part.
+- The guards against "first look" in the Privacy Policy (`client/tests/pages/privacy-promise-consistency.test.ts`, `e2e/privacy-pages.spec.ts`) must let ` We also record when a site first looks at a company's application.` through and nothing else new; see how they read at the commit that first added that sentence (`git log -S"first looks at a company's application" --oneline`).
+- Produces, in `client/src/lib/deploymentRecord.ts` (the `2026-12-09.1` id and its text stay byte for byte, kept under their own names for the answers already stored under them, the way `finalTerms.ts` keeps its `.1` texts beside `.2`):
+
+```ts
+export const REVIEW_COMPANY_STATEMENT_VERSION = "deployment-review-company-2026-12-10.1";   // the current one: shown, sent and required
+export const REVIEW_COMPANY_STATEMENT = `We do not show the site your answer on its own. Companies reading this site's jobs see only a count, such as "4 of 6", once three companies have answered. You see the site's answer about the success rule once you have answered, or after 14 days.`;
+/** The versions of the company's end-question words under which its answer may be counted on a site's record. */
+export const REVIEW_COMPANY_VERSIONS_COUNTED: readonly string[] = [REVIEW_COMPANY_STATEMENT_VERSION];
+export const reviewCompanyCounted = (version: unknown): boolean => typeof version === "string" && REVIEW_COMPANY_VERSIONS_COUNTED.includes(version);
+```
+
+  The server keeps requiring the current version on a press (a page loaded before the release is told to reload, as today). An answer already stored under `2026-12-09.1` still reads, still reveals the site's answer to the company as today, and is never counted.
+- The dated note in `LegalVersionNotes.tsx` and the past-versions lists say Terms and Privacy 2026-12-09.1 were replaced on December 10, in the words the earlier notes use.
+
+- [ ] **Step 1: Failing tests.** The pinned and current-version tests expect `2026-12-10.1`; the new frozen pages' digests equal the pages they freeze; `termsCoverSiteRecord("2026-12-10.1")` true, `("2026-12-09.1")` and `("2026-12-08.1")` false; `reviewCompanyCounted` true for the new id and false for `deployment-review-company-2026-12-09.1`; the `2026-12-09.1` review text is unchanged; a company press under the old id is refused with the existing "wording has changed" message and under the new id is stored with it; the live Terms hold `SITE_RECORD_SENTENCE` once and the frozen 2026-12-09.1 pages do not.
+- [ ] **Step 2:** Run; expect failures. Implement.
+- [ ] **Step 3:** `npm run check`; `npx vitest run client/tests` and the server tests named above; `e2e/privacy-pages.spec.ts`; expect pass.
+- [ ] **Step 4:** In the report: every sentence added or changed on a page, verbatim; and whether the version change by itself makes any code send an email to anybody (it must not; change nothing about that, only report it).
+- [ ] **Step 5:** Commit: `feat(legal): Terms and Privacy Policy 2026-12-10.1, a site's record shown to companies`.
+

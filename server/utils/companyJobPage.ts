@@ -55,6 +55,7 @@ import { usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { companySimulationStatus, simulationBuildUntilEpoch } from "./simulationRequest";
 import { companyValidatedFacts } from "./jobValidated";
 import { companyJobTitle } from "./companyJobTitle";
+import { storedCityOf } from "./typedPlaceState";
 
 /**
  * The company still stands approved as a deployment company (never a technology partner: the site agreed to share its
@@ -159,7 +160,7 @@ async function placeField(stored: unknown): Promise<string | null> {
  */
 export async function jobCityState(record: Record<string, any>): Promise<{ city: string | null; state: string | null } | null> {
   const metadata = record.request?.siteLocationMetadata;
-  const [city, state] = await Promise.all([placeField(metadata?.city), placeField(metadata?.state)]);
+  const [city, state] = await Promise.all([placeField(storedCityOf(metadata)), placeField(metadata?.state)]);
   return city || state ? { city, state } : null;
 }
 
@@ -177,7 +178,7 @@ export async function companyPlaceOf(record: Record<string, any>,
   const metadata = record.request?.siteLocationMetadata;
   const state = await placeField(metadata?.state);
   if (!state) return country;
-  const city = level === "city" ? await placeField(metadata?.city) : null;
+  const city = level === "city" ? await placeField(storedCityOf(metadata)) : null;
   return city ? `${city}, ${state}, ${country}` : `${state}, ${country}`;
 }
 
