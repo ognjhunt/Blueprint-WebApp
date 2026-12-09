@@ -10,7 +10,7 @@ generated artifacts, runtime state and history are not confused.
 - `VISION.md`, `WORLD_MODEL_STRATEGY_CONTEXT.md`: their shared blocks, read with the frame above.
 - `DEPLOYMENT.md`: deployment path, runtime stack and required env.
 - `package.json`: the command registry.
-- `docs/architecture/capture-upload-sessions.md`, `docs/architecture/autonomous-scene-intake.md`: upload, consent and Pipeline intake boundaries.
+- `docs/architecture/autonomous-scene-intake.md`: upload, consent and Pipeline intake boundaries.
 - `docs/company/`, `docs/onboarding/`: handbook and onboarding drafts; legal, HR and payroll terms stay drafts until counsel/PEO review.
 
 ## Wording people agreed to

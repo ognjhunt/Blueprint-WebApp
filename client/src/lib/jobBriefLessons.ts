@@ -10,7 +10,7 @@
  * their identity passes and their hold on the job's cap, are `server/utils/jobBriefLessons.ts`.
  */
 import { JOB_BRIEF_QUESTION_MAX, jobBriefWordsRefused } from "./jobBrief";
-import { JOB_FACT_QUESTIONS, READER_JOB_KINDS, isJobFactKey, type JobFactKey, type ReaderJobKind } from "./jobFacts";
+import { JOB_FACT_QUESTIONS, isJobFactKey, type JobFactKey, type ReaderJobKind } from "./jobFacts";
 
 export const JOB_BRIEF_LESSONS_SCHEMA_VERSION = "job_brief_lessons.v1";
 

@@ -8,9 +8,10 @@
  * it is written. Only the text a reader sees is read (`scripts/qa/visible-text.ts`); what counts as a price is
  * `scripts/qa/price-statements.ts`.
  *
- * A figure that is not Blueprint's price (a cited market number, the site's own budget, the Terms' liability cap) is
- * allowed below by file, rule and sentence, with its reason, and each allowance must still match something, so none
- * outlives the sentence it was written for. The built emails are checked in `server/tests/money-emails-no-price.test.ts`.
+ * A figure or word that is not Blueprint's price (the site's own budget, a deployment company's own way of charging,
+ * the Terms' liability cap) is allowed below by file, rule and sentence, with its reason, and each allowance must still
+ * match something, so none outlives the sentence it was written for. The built emails are checked in
+ * `server/tests/money-emails-no-price.test.ts`.
  */
 import fs from "node:fs";
 import path from "node:path";

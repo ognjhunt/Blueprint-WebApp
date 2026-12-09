@@ -301,7 +301,7 @@ export function assessReadiness(input: ReadinessInput): ReadinessVerdict {
 /**
  * Whether it is worth spending on a reconstruction.
  *
- * The check reconstruction never had. `startWorldReconstruction` refused
+ * The check reconstruction never had. The earlier reconstruction start refused
  * unusable footage and footage that contradicted the site, and never asked
  * whether the resulting scene could be sold — so a site whose gates were blank
  * got a scene nothing could ever offer to a robot team. Paid for, and unsellable.
