@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   JOB_FACT_CHOICES, JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, JOB_FACT_WHY, KIND_JOB_FACT_KEYS, NOT_SURE_LABEL,
-  DESCRIPTION_READ_KEYS, SITE_JOB_FACT_KEYS, SITE_READ_KEYS, SPACE_JOB_FACT_KEYS, isJobFactCode, isSpaceJobFactKey, jobFactKeysFor, jobFactsInWords, siteJobFactRows,
+  DESCRIPTION_READ_KEYS, SITE_JOB_FACT_KEYS, SPACE_JOB_FACT_KEYS, isJobFactCode, isSpaceJobFactKey, jobFactKeysFor, jobFactsInWords, siteJobFactRows,
 } from "@/lib/jobFacts";
 import { jobPageQuestions, postingTapKeys } from "@/lib/adaptiveTaps";
 import { NOT_A_PERMISSION, SITE_PERMISSION_HINT, cardKeyFacts, fitRowMarks, fitRowsHoldPermissionAnswers, fitSummary } from "@/lib/companyJobPage";
@@ -126,27 +126,17 @@ describe("the four about the space", () => {
     expect(isJobFactCode("power", "wifi_open")).toBe(false);
   });
 
-  it("are site facts only: never in the kinds' catalog or the job's own questions; floor space is never read from the description", () => {
+  it("are site facts only: never in the kinds' catalog, the description reads or the job's own questions", () => {
     for (const key of SPACE_JOB_FACT_KEYS) {
       expect(SITE_JOB_FACT_KEYS).toContain(key);
       expect(KIND_JOB_FACT_KEYS).not.toContain(key);
-      // Spec 2026-12-09, "AI speed-ups" A: power, network and conditions are read from the description; floor space never.
-      expect((DESCRIPTION_READ_KEYS as readonly string[]).includes(key)).toBe((SITE_READ_KEYS as readonly string[]).includes(key));
+      expect(DESCRIPTION_READ_KEYS as readonly string[]).not.toContain(key);
       for (const family of [undefined, "Palletizing", "Cleaning", "Transport", "Other"]) {
         expect(postingTapKeys({ taskFamily: family, answers: {} })).not.toContain(key);
         expect(jobFactKeysFor(family, null)).not.toContain(key);
         expect(jobPageQuestions({ taskFamily: family, answers: {}, applied: true }).map(question => question.slot)).not.toContain(key);
       }
     }
-    expect(SITE_READ_KEYS).toEqual(["power", "network", "conditions"]);
-    expect(DESCRIPTION_READ_KEYS as readonly string[]).not.toContain("floorSpace");
-  });
-
-  it("read from the description stay out of the brief's input: its catalog and the site's answers it is shown", () => {
-    // The brief's catalog and the answers it is shown are built from the kinds' catalog (`server/utils/jobBrief.ts`).
-    for (const key of SITE_READ_KEYS) expect(KIND_JOB_FACT_KEYS).not.toContain(key);
-    expect(KIND_JOB_FACT_KEYS.length + SITE_JOB_FACT_KEYS.length + 4).toBe(JOB_FACT_KEYS.length);
-    expect(JOB_FACT_KEYS.length).toBe(32);
   });
 
   it("are read by a company in words, and in the site block rather than the job's rows, so never twice", () => {

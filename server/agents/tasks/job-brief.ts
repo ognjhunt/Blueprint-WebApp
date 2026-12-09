@@ -42,9 +42,7 @@ import type { JobBriefLessonForBrief } from "../../../client/src/lib/jobBriefLes
  * the site's part in the decision, how many people do the job) (`job_facts_read`): the model names words, never a value;
  * plain code keeps a value only when the words are in the description and the value parses from them
  * (`readDescriptionFacts` in `client/src/lib/descriptionFacts.ts`), and the site is not asked it. The four business facts
- * are never rows of the brief: the fixed taps ask them, and a value read is stored only as the site's answer. The same goes
- * for three facts about the space (spec 2026-12-09, "AI speed-ups" A: power, network and conditions), read only from the
- * description's own words and never in the brief's input, rows or questions. The lessons are not in
+ * are never rows of the brief: the fixed taps ask them, and a value read is stored only as the site's answer. The lessons are not in
  * the digest: a brief already written is not written again when the lessons change; the next brief written reads them.
  * The stored run keeps a digest of the site's text, never the text.
  */
@@ -92,10 +90,6 @@ Also return job_facts_read: for each of these facts that the description itself 
 - "funding": whether the job is approved to go ahead ("the budget is approved", "planned for next year's budget", "not approved yet").
 - "decider": the site's own part in the decision ("I decide", "I recommend", "gathering options").
 - "people": how many people do the job today ("two people", "3 workers a shift"); never a count of cartons, robots or shifts.
-- "power": the power near the work ("240 V at the cell").
-- "network": the network a robot could join where the work is ("guest Wi-Fi").
-- "conditions": what it is like where the work is: cold, wet, outdoors or an ordinary room ("in our freezer").
-Read these three only from the description's own words; never make one a row or a question.
 A fact you return in job_facts_read is answered: never ask it in a row.
 
 lessons lists what deployment companies looking at earlier jobs of this kind asked, or why they said those jobs were not a fit, with how many companies did. Prefer rows that answer them: a site_answer, video_estimate or site_sentence row when the evidence already answers one, else an ask_site row that asks it. A lesson that does not apply to this job, or that the rules below forbid asking, stays out. When reading.kind is null, each lesson names the kind of job it was learnt on: use only those of the kind you give as job_kind.

@@ -168,8 +168,7 @@ describe("the four about the space", () => {
     expect(KIND_JOB_FACT_KEYS).toEqual(["weight", "size", "perHour", "hours", "timing", "peakPerMinute", "maxLoadedWeightKg",
       "palletPattern", "incomingLoads", "pickupHandoff", "packPresentation", "itemsPerCase", "machineAccess", "machineCycleSeconds",
       "inspectionTarget", "route", "routeObstacles", "variation", "areaChange"]);
-    // Floor space is never read from the description; power, network and conditions are (spec 2026-12-09, "AI speed-ups" A).
-    expect(Object.keys(SPACE).filter(key => (DESCRIPTION_READ_KEYS as readonly string[]).includes(key))).toEqual(["power", "network", "conditions"]);
+    for (const key of Object.keys(SPACE)) expect(DESCRIPTION_READ_KEYS as readonly string[]).not.toContain(key);
     const { publicFactsOf } = await import("../utils/publicJobPages");
     expect(publicFactsOf({ job_facts: { ...SPACE, updatedAtIso: "2026-12-09T10:00:00.000Z" } })).toEqual([]);
     expect(publicFactsOf({ job_facts: { ...SPACE, hours: "one_shift", updatedAtIso: "2026-12-09T10:00:00.000Z" } }))

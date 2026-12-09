@@ -26,14 +26,7 @@
  *   ("if approved", "once approved") or two different answers blocks it;
  * - decider: "I decide", "I recommend" (or a manager decides), or gathering options; anything hedged is not read;
  * - people: a count of people, workers, staff, operators or employees who do the job, in the people bands. Never a count
- *   of something else (cartons, robots, shifts), a bound, a rate or people who are only nearby;
- * - power, network and conditions (spec 2026-12-09, "AI speed-ups" A): exactly one of the fact's phrase lists in the words
- *   (higher voltage wins over an ordinary outlet said beside it). Plain "Wi-Fi", plain "no Wi-Fi", "hot", "frozen", and
- *   "cooler", "walk-in", "outdoor" or "dusty" said of a thing are in no list. A fact's own negative phrases ("no outlet near", "no network") are its value, not a negation
- *   (`OWN_NEGATIONS`); a site fact said as wanted, needed, still to come, somewhere else, removed or blocked is not read;
- *   a phrase said of a thing or of another place ("freezer aisle", "next to the freezer", "240 V welders") counts for
- *   nothing; and a reading is kept only when the whole description mentions no other code of that fact
- *   (`siteFactAgrees`). Floor space is never read.
+ *   of something else (cartons, robots, shifts), a bound, a rate or people who are only nearby.
  *
  * The four business facts are stored only as the site's answer on `job_facts`: never written into the brief's rows, title
  * or summary, and never sent to the Pipeline.
@@ -49,14 +42,12 @@ import {
 } from "./jobFacts";
 
 /** The facts the brief may read from the description, by the names its answer uses. */
-export const DESCRIPTION_FACTS = ["weight", "size", "rate", "hours", "pickup", "timing", "funding", "decider", "people",
-  "power", "network", "conditions"] as const;
+export const DESCRIPTION_FACTS = ["weight", "size", "rate", "hours", "pickup", "timing", "funding", "decider", "people"] as const;
 export type DescriptionFact = (typeof DESCRIPTION_FACTS)[number];
 /** The catalog question each fact is stored as the answer to. */
 export const DESCRIPTION_FACT_KEY: Readonly<Record<DescriptionFact, DescriptionReadKey>> = {
   weight: "maxLoadedWeightKg", size: "size", rate: "perHour", hours: "hours", pickup: "pickupHandoff",
   timing: "timing", funding: "funding", decider: "deciderRole", people: "peopleOnJob",
-  power: "power", network: "network", conditions: "conditions",
 };
 
 /** One fact read from the description: the catalog question, the code stored as its answer, and the words it was read from. */
@@ -413,228 +404,9 @@ export function peopleFromWords(words: string): string | null {
   return bands.length && bands.every(band => band !== null && band === bands[0]) ? bands[0] : null;
 }
 
-/* ------------------------------------------------------------------------ three of the four about the space */
-
-/**
- * One phrase of a site fact's table, case and spacing ignored, never part of a longer word or number: a space in it is any
- * run of spaces, a hyphen may have spaces around it, and "Wi-Fi" is also written "WiFi" or "wifi".
- */
-const sitePhrase = (words: string) => words.trim().split(/\s+/).map(word => word.split("-").map(part => part === "WIFI" ? String.raw`wi\s*-?\s*fi`
-  : part).join(String.raw`\s*-\s*`)).join(String.raw`\s+`);
-const anyOf = (...phrases: string[]) => String.raw`(?<![\p{L}\p{N}])(?:${phrases.map(sitePhrase).join("|")})(?![\p{L}\p{N}])`;
-const site = (source: string, flags = "iu") => new RegExp(source, flags);
-/** Both somewhere in the words, in either order. */
-const together = (first: string, second: string) => site(String.raw`^(?=.*${first})(?=.*${second})`);
-/** Not directly followed by one of these words. */
-const notBefore = (...words: string[]) => String.raw`(?!\s+(?:${words.join("|")})(?![\p{L}\p{N}]))`;
-
-/**
- * Each table has two forms. The first reads the quoted words: a phrase counts only where it says the site fact itself.
- * The second, `…_MENTIONS`, finds the table's phrases anywhere in the whole description, wherever and however they are
- * said (negated, hedged, about a thing): a reading is kept only when the description mentions no other code of that fact
- * (`siteFactAgrees`). Both only ever read less.
- */
-
-/** A figure of volts: "120 V", "120V", "120 volts", "120 volt", "120-volt". */
-const VOLTS_SAID = (figures: string) => String.raw`(?<![\p{L}\p{N}.,])(?:${figures})(?:\s*v|(?:\s+|\s*-\s*)volts?)(?![\p{L}\p{N}])`;
-/** A volt figure that names a product ("240 V welders", "120 V extension cords") says nothing of the site's power. */
-const VOLT_PRODUCTS = ["welders?", "tools?", "battery", "batteries", "cords?", "cables?", "chargers?", "motors?", "drills?", "lights?", "bulbs?",
-  "appliances?", "extension"];
-const VOLTS = (figures: string) => VOLTS_SAID(figures) + notBefore(...VOLT_PRODUCTS);
-const LOW_VOLTS = "110|115|120", HIGH_VOLTS = "208|220|230|240|277|400|480";
-const OUTLET_KINDS = ["standard", "regular", "ordinary", "normal", "wall", "household"].flatMap(kind => [`${kind} outlet`, `${kind} outlets`]);
-const PHASES = ["three-phase", "3-phase", "three phase", "3 phase"];
-/** "outlet covers" are a thing, not an outlet. */
-const NOT_COVERS = notBefore("covers?");
-const NEAR_WORD = anyOf("near", "nearby", "close", "at", "by");
-/**
- * No power near the work: "no power" or "no electricity" with a near-word as the very next word ("no power tools near the
- * line" is about tools), or "no outlet(s)" or "no power outlet(s)" with one anywhere after it in the words.
- */
-const NONE_NEAR = String.raw`(?:${anyOf("no power", "no electricity")}(?=\s+${NEAR_WORD})`
-  + String.raw`|${anyOf("no outlet", "no outlets", "no power outlet", "no power outlets")}${NOT_COVERS}(?=.*${NEAR_WORD}))`;
-const POWER: ReadonlyArray<[RegExp, string]> = [
-  [site(VOLTS(LOW_VOLTS)), "wall_outlet"],
-  [site(anyOf(...OUTLET_KINDS) + NOT_COVERS), "wall_outlet"],
-  [site(VOLTS(HIGH_VOLTS)), "higher_voltage"],
-  [site(anyOf(...PHASES)), "higher_voltage"],
-  [site(NONE_NEAR), "none_near"],
-];
-const POWER_MENTIONS: ReadonlyArray<[RegExp, string]> = [
-  [site(VOLTS_SAID(LOW_VOLTS)), "wall_outlet"],
-  [site(anyOf(...OUTLET_KINDS)), "wall_outlet"],
-  [site(VOLTS_SAID(HIGH_VOLTS)), "higher_voltage"],
-  [site(anyOf(...PHASES)), "higher_voltage"],
-  [site(anyOf("no outlet", "no outlets", "no power", "no electricity")), "none_near"],
-];
-
-/**
- * "No network" and the like count only before the end of the clause, punctuation or a place or joining word: "no network
- * there" is no network, "no network issues" is not.
- */
-const SAID_ALONE = String.raw`(?=\s*$|\s*[^\p{L}\p{N}\s]|\s+(?:at|in|on|near|by|there|here|anywhere|or|and|only)(?![\p{L}\p{N}]))`;
-const NO_WIFI_ANY = anyOf("no WIFI");
-const NO_WIFI = NO_WIFI_ANY + SAID_ALONE;
-/** Wi-Fi and Ethernet both said absent in one phrase: no network at all, never "wired only". */
-const NO_WIFI_OR_ETHERNET_ANY = anyOf("no WIFI or ethernet", "no ethernet or WIFI");
-const NO_WIFI_OR_ETHERNET = NO_WIFI_OR_ETHERNET_ANY + SAID_ALONE;
-/** Wired or Ethernet said as there: not after "no" ("no Ethernet") nor after "no Wi-Fi or" ("no Wi-Fi or Ethernet"). */
-const WIRED = String.raw`(?<!(?<![\p{L}\p{N}])no\s+(?:wi\s*-?\s*fi\s+(?:or|and|nor)\s+)?)${anyOf("wired", "ethernet")}`;
-const NO_WIRED_ANY = anyOf("no wired", "no ethernet");
-const NO_WIRED = NO_WIRED_ANY + SAID_ALONE;
-const NO_NETWORK_ANY = anyOf("no network", "no internet", "no connectivity");
-const NO_NETWORK = NO_NETWORK_ANY + SAID_ALONE;
-const OPEN_WIFI = anyOf("guest WIFI", "open WIFI", "public WIFI", "visitor WIFI", "guest network", "visitor network");
-const IT_APPROVES = anyOf("IT-managed", "IT must approve", "IT approval", "device approval");
-/** "corporate" and "secured" say IT-approved Wi-Fi only right before it ("corporate Wi-Fi"), never of an office or a cage. */
-const IT_WIFI = anyOf("corporate WIFI", "secured WIFI");
-const IT_NETWORK = anyOf("corporate network", "secured network");
-const WIRED_ONLY = anyOf("wired only", "only wired", "ethernet only", "only ethernet");
-const NETWORK: ReadonlyArray<[RegExp, string]> = [
-  [site(OPEN_WIFI), "wifi_open"],
-  [together(anyOf("WIFI"), IT_APPROVES), "wifi_it"],
-  [site(IT_WIFI), "wifi_it"],
-  [together(anyOf("WIFI"), IT_NETWORK), "wifi_it"],
-  [site(WIRED_ONLY), "wired_only"],
-  [together(NO_WIFI, WIRED), "wired_only"],
-  [site(NO_NETWORK), "none"],
-  [site(NO_WIFI_OR_ETHERNET), "none"],
-  [together(NO_WIFI, NO_WIRED), "none"],
-];
-const NETWORK_MENTIONS: ReadonlyArray<[RegExp, string]> = [
-  [site(OPEN_WIFI), "wifi_open"],
-  [site(`${IT_APPROVES}|${IT_WIFI}|${IT_NETWORK}`), "wifi_it"],
-  [site(WIRED_ONLY), "wired_only"],
-  [together(NO_WIFI_ANY, WIRED), "wired_only"],
-  [site(NO_NETWORK_ANY), "none"],
-  [site(NO_WIFI_OR_ETHERNET_ANY), "none"],
-  [together(NO_WIFI_ANY, NO_WIRED_ANY), "none"],
-];
-
-const PLACE_WORDS = ["room", "area", "warehouse", "dock", "space"];
-/**
- * A cold place named to say where something else is ("next to the freezer", "out of the blast freezer") or what a thing
- * is ("the freezer aisle", "cold storage boxes", "freezer-safe"): not the work area.
- */
-const COLD_BESIDE = String.raw`(?<!(?<![\p{L}\p{N}])(?:next\s+to|beside|near|by|from|out\s+of|outside|behind|past)\s+`
-  + String.raw`(?:(?:the|a|an|our|their|its|this|that|your)\s+)?(?:[\p{L}-]+\s+)?)`;
-const COLD_THING = notBefore("section", "aisle", "tunnel", "door", "doors", "company")
-  + String.raw`(?!\s+(?:boxes|bins|totes)(?![\p{L}\p{N}])${notBefore(...PLACE_WORDS)})` + String.raw`(?!\s*-\s*\p{L})`;
-/** "freezer" naming a thing ("freezer bags", "freezer meals", "freezer pops") is no room. */
-const FREEZER_THINGS = ["bag", "bags", "pack", "packs", "paper", "tape", "label", "labels", "box", "boxes", "meal", "meals", "food", "foods",
-  "pops", "pop", "burn", "wrap"];
-const FREEZERS = ["freezer", "freezers"];
-const COLD_ROOMS = ["cold room", "cold rooms", "cold storage", "walk-in cooler", "walk-in coolers", "walk-in fridge", "walk-in refrigerator"];
-const CHILLED_PLACES = ["refrigerated", "chilled"].flatMap(kind => PLACE_WORDS.map(place => `${kind} ${place}`));
-const WET = ["wash-down", "washdown", "wash down", "washed down", "hosed", "wet area"];
-const WET_FLOORS = ["wet floor", "wet floors"];
-const OUTDOOR_PLACES = ["yard", "dock", "lot", "area", "space", "site", "storage", "loading", "platform", "pad", "deck"];
-const DUSTY_PLACES = ["area", "floor", "room", "warehouse", "yard", "shop", "environment", "conditions", "air"];
-const OUTSIDE = ["outdoors", "in the yard", ...OUTDOOR_PLACES.map(place => `outdoor ${place}`), ...DUSTY_PLACES.map(place => `dusty ${place}`),
-  ...["is", "are", "gets", "get"].map(verb => `${verb} dusty`)];
-const OPEN_AIR = ["open-air", "open air"];
-const CLIMATE_PLACES = ["room", "warehouse", "area", "space", "building", "facility", "storage"];
-const ORDINARY = ["air-conditioned", "air conditioned", "room temperature", "ambient temperature", "ambient warehouse", "ambient room",
-  "ambient storage"];
-const CONDITIONS: ReadonlyArray<[RegExp, string]> = [
-  [site(COLD_BESIDE + anyOf(...FREEZERS) + notBefore(...FREEZER_THINGS) + COLD_THING), "cold"],
-  [site(COLD_BESIDE + anyOf(...COLD_ROOMS) + COLD_THING), "cold"],
-  [site(anyOf(...CHILLED_PLACES)), "cold"],
-  [site(anyOf(...WET)), "wet"],
-  [site(anyOf(...WET_FLOORS) + notBefore("signs?")), "wet"],
-  [site(anyOf(...OUTSIDE)), "hot_dusty_outdoor"],
-  [site(anyOf(...OPEN_AIR) + notBefore("markets?")), "hot_dusty_outdoor"],
-  [site(anyOf(...CLIMATE_PLACES.map(place => `climate-controlled ${place}`), ...ORDINARY)), "ordinary"],
-];
-/** Also a hint of cold the table does not read ("cooler", "walk-in"): anywhere in the description, only cold may be read. */
-const CONDITIONS_MENTIONS: ReadonlyArray<[RegExp, string]> = [
-  [site(anyOf(...FREEZERS, ...COLD_ROOMS, ...CHILLED_PLACES, "cooler", "coolers", "walk-in", "walk-ins")), "cold"],
-  [site(anyOf(...WET, ...WET_FLOORS)), "wet"],
-  [site(anyOf(...OUTSIDE, ...OPEN_AIR)), "hot_dusty_outdoor"],
-  [site(anyOf("climate-controlled", ...ORDINARY)), "ordinary"],
-];
-
-/**
- * The negative phrases that are themselves a value of a fact: "no outlet near the table" (`none_near`), "no Wi-Fi, only
- * wired" (`wired_only`), "no network" or "no Wi-Fi or Ethernet" (`none`). Set aside before the words or the clause are
- * tested for a negation, and only these: every other negation, hedge, past or question still blocks. The other facts have none.
- */
-export const OWN_NEGATIONS: Partial<Record<DescriptionFact, RegExp>> = {
-  power: site(NONE_NEAR, "giu"),
-  network: site([NO_WIFI_OR_ETHERNET, NO_NETWORK, NO_WIRED,
-    String.raw`${NO_WIFI}(?=.*${anyOf("wired", "ethernet")})`, String.raw`(?<=${anyOf("wired", "ethernet")}.*)${NO_WIFI}`].join("|"), "giu"),
-};
-
-/**
- * A site fact said as not there today: still to come ("IT will put it on the Wi-Fi once security approves"), wanted or
- * needed ("the robot needs 240 V", "we'd like guest Wi-Fi"), somewhere else ("next door", "only in the lobby"), or none,
- * removed, blocked or disabled. Not read.
- */
-const NOT_THERE_YET = new RegExp([
-  String.raw`\b(?:once|until|will|going to|plan(?:s|ned|ning)? to|soon|next (?:year|month|week|quarter))\b|['’]ll\b`,
-  String.raw`\b(?:needs?|needed|requires?|required|wants?|wanted|would like|should|would|must have|has to be|have to be|to be run|to be added|to be installed)\b|['’]d like\b`,
-  String.raw`\b(?:next door|elsewhere|in the other building|across the street|across the yard|only in the lobby|only in the office)\b`,
-  String.raw`\b(?:none|being removed|removed|blocked|disabled)\b`,
-].join("|"), "i");
-const SITE_FACTS: ReadonlySet<DescriptionFact> = new Set(["power", "network", "conditions"]);
-
-/** Whether the words say a site fact as a maybe, a past, a question, a negation or not there today, its own negations aside. */
-function siteFactUnsure(fact: DescriptionFact, words: string): boolean {
-  const own = OWN_NEGATIONS[fact];
-  const rest = own ? words.replace(own, m => " ".repeat(m.length)) : words;
-  return NEGATED.test(rest) || unsure(rest, { extraHedge: NOT_THERE_YET });
-}
-
-/** The codes a table gives the words; for power, higher voltage wins over an ordinary outlet said beside it. */
-function siteCodes(fact: DescriptionFact, words: string, mentions: boolean): Set<string> {
-  const table = fact === "power" ? (mentions ? POWER_MENTIONS : POWER) : fact === "network" ? (mentions ? NETWORK_MENTIONS : NETWORK)
-    : mentions ? CONDITIONS_MENTIONS : CONDITIONS;
-  const found = new Set(table.filter(([pattern]) => pattern.test(words)).map(([, code]) => code));
-  if (fact === "power" && found.has("higher_voltage")) found.delete("wall_outlet");
-  return found;
-}
-const onlySiteCode = (fact: DescriptionFact, words: string) => {
-  const found = siteCodes(fact, words, false);
-  return found.size === 1 ? [...found][0] : null;
-};
-
-/**
- * Whether the whole description agrees with a site fact read from its quote: it mentions no other code of that fact
- * anywhere (another clause, another sentence), and an outdoor reading has no "inside", "indoor" or "indoors" in the
- * sentence it is in ("The dock is outdoors but the robot works inside").
- */
-function siteFactAgrees(fact: DescriptionFact, code: string, quote: string, description: string): boolean {
-  const mentioned = siteCodes(fact, oneLine(description), true);
-  if ([...mentioned].some(other => other !== code)) return false;
-  if (code === "hot_dusty_outdoor") {
-    const sentences = description.split(/[.!?]+(?=\s|$)|\r?\n/).filter(sentence => quoteInDescription(quote, sentence));
-    if ((sentences.length ? sentences : [description]).some(sentence => /\b(?:inside|indoors?)\b/i.test(sentence))) return false;
-  }
-  return true;
-}
-
-/** The power near the work: higher voltage wins over an ordinary outlet said beside it; null for anything else or two answers. */
-export function powerFromWords(words: string): string | null {
-  if (siteFactUnsure("power", words)) return null;
-  return onlySiteCode("power", words);
-}
-
-/** The network a robot can get on: open Wi-Fi, IT-approved Wi-Fi, wired only or none; null for plain "Wi-Fi" or "no Wi-Fi". */
-export function networkFromWords(words: string): string | null {
-  if (siteFactUnsure("network", words)) return null;
-  return onlySiteCode("network", words);
-}
-
-/** What it is like where the work is: cold, wet, hot, dusty or outdoors, or an ordinary room; null for "hot" or "frozen". */
-export function conditionsFromWords(words: string): string | null {
-  if (siteFactUnsure("conditions", words)) return null;
-  return onlySiteCode("conditions", words);
-}
-
 const READERS: Readonly<Record<DescriptionFact, (words: string) => string | null>> = {
   weight: weightFromWords, size: sizeFromWords, rate: rateFromWords, hours: hoursFromWords, pickup: pickupFromWords,
   timing: timingFromWords, funding: fundingFromWords, decider: deciderFromWords, people: peopleFromWords,
-  power: powerFromWords, network: networkFromWords, conditions: conditionsFromWords,
 };
 
 /* -------------------------------------------------------------------------------------------- the brief's answer */
@@ -670,17 +442,7 @@ export function clauseGuards(fact: DescriptionFact, quote: string, description: 
       }
       rest = clause.replace(NOT_A_FIGURE, m => " ".repeat(m.length));
     }
-    const own = OWN_NEGATIONS[fact];
-    if (own) {
-      // A fact's own negation ("no outlet near the table") is its value, not a negation: set aside, but only within the
-      // quote. One beside it ("120 V outlets and no power at the dock") still says something else, so it still blocks.
-      for (const match of clause.matchAll(own)) {
-        const [lo, hi] = [match.index!, match.index! + match[0].length];
-        if (lo >= quoteAt && hi <= quoteAt + needle.length) rest = rest.slice(0, lo) + " ".repeat(hi - lo) + rest.slice(hi);
-      }
-    }
-    const extraHedge = fact === "funding" ? FUNDING_ENDED : SITE_FACTS.has(fact) ? NOT_THERE_YET : undefined;
-    if (NEGATED.test(rest) || unsure(rest, { extraHedge })) return true;
+    if (NEGATED.test(rest) || unsure(rest, { extraHedge: fact === "funding" ? FUNDING_ENDED : undefined })) return true;
     if (fact === "weight") {
       // A total is not the heaviest item: the quote is, or sits next to, the words "total", "combined" or "in all".
       const before = clause.slice(0, quoteAt), after = clause.slice(quoteAt + needle.length);
@@ -710,10 +472,7 @@ export function readDescriptionFacts(raw: unknown, description: string): Descrip
     if (words.length < 2 || words.length > DESCRIPTION_QUOTE_MAX || !quoteInDescription(words, description)) continue;
     const key = DESCRIPTION_FACT_KEY[fact as DescriptionFact];
     const code = READERS[fact as DescriptionFact](words);
-    if (!code || !isJobFactCode(key, code) || clauseGuards(fact as DescriptionFact, words, description)) continue;
-    // A site fact is kept only when the whole description agrees with it (fix round 1, 2026-12-09).
-    if (SITE_FACTS.has(fact as DescriptionFact) && !siteFactAgrees(fact as DescriptionFact, code, words, description)) continue;
-    reads.push({ key, code, quote: words });
+    if (code && isJobFactCode(key, code) && !clauseGuards(fact as DescriptionFact, words, description)) reads.push({ key, code, quote: words });
   }
   return reads;
 }
