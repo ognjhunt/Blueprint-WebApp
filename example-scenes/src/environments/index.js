@@ -20,12 +20,14 @@ import * as studio from './studio.js';
 import * as photo from './photo.js';
 import * as plantEndOfLine from './plant-end-of-line.js';
 import * as warehouseTransfer from './warehouse-transfer.js';
+import * as pharmacy from './pharmacy.js';
 
 export const PLACES = {
   warehouse: (ctx, o) => warehouse.create(ctx, o),
   studio: (ctx, o) => studio.create(ctx, o),
   'plant-end-of-line': (ctx, o) => plantEndOfLine.create(ctx, o),
   'warehouse-transfer': (ctx, o) => warehouseTransfer.create(ctx, o),
+  pharmacy: (ctx, o) => pharmacy.create(ctx, o),
   'photo-warehouse': (ctx, o) => photo.create(ctx, { hdri: 'empty_warehouse_01_1k.hdr', plate: 'empty_warehouse_01_6k.jpg', height: 1.7, radius: 40, rotation: 1.9, keyDir: [-0.55, 0.75, 0.35], plateGain: 1.45, ...o }),
 };
 

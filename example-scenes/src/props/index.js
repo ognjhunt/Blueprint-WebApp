@@ -20,3 +20,4 @@ export * from './equipment.js';
 export * from './wear.js';
 export * from './palletizing.js';
 export * from './transfer.js';
+export * from './pharmacy.js';

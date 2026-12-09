@@ -18,6 +18,7 @@ import { createPackOrders, HARDWARE as packHardware } from './pack-orders.js';
 import { createRigsDemo } from './rigs-demo.js';
 import { createPalletize, HARDWARE as palletizeHardware } from './palletize.js';
 import { createMoveTotes, HARDWARE as moveTotesHardware } from './move-totes.js';
+import { createPharmacy, HARDWARE as pharmacyHardware } from './pharmacy.js';
 
 export const SCENES = [
   {
@@ -26,6 +27,7 @@ export const SCENES = [
   },
   { id: 'palletize', title: 'Stack cases on a pallet at the end of a packaging line', place: 'Plant end of line', robot: 'Arm with a suction tool on a mobile base', factory: createPalletize, clip: 'clips/palletize.mp4', still: 3.3, hardware: palletizeHardware },
   { id: 'move-totes', title: 'Move totes from a cart lane onto a conveyor', place: 'Warehouse tote transfer point', robot: 'Legged humanoid', factory: createMoveTotes, clip: 'clips/move-totes.mp4', still: 1.6, hardware: moveTotesHardware },
+  { id: 'pharmacy', title: 'Pick a medicine box for a pickup order', place: 'Pharmacy back room', robot: 'Wheeled humanoid with two arms and a lift', factory: createPharmacy, clip: 'clips/pharmacy.mp4', still: 3.8, hardware: pharmacyHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
