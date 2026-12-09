@@ -80,11 +80,11 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
   LC uniboot plugs, patch cords, hook-and-loop straps, link lights, raised-floor tiles (drawn in code), cable trays,
   light fittings, cooling units, a step stool and a crash cart. Port labels are bars and dots; nothing is readable.
 - `clips/greenhouse-tomatoes.mp4`: a frame-by-frame preview recording of the "Pick ripe tomato trusses" scene. The glasshouse, the tomato plants, trusses, leaves, crates, pipe rail, gutters, the trolley and the harvesting tool in it are modelled in code (`src/props/greenhouse.js`, `src/props/harvest-trolley.js`, `src/environments/glasshouse.js`).
-- Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
-  cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
-  conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
-  prints are blank, using plain colour fields and barcode-style stripes. No brand, logo or readable name is used.
 - `clips/portion-food.mp4`: a frame-by-frame recording of the "Portion food into meal trays" scene. Its food-plant room, arm
   covers, clamshell scoop, stainless frames, modular belt, meal trays, hotel pans, rice and vegetables, speed racks,
   sink, hose reel and the rest are modelled in code (`src/environments/food-plant.js`, `src/props/food-plant.js`,
   `src/scenes/portion-food.js`). No brand, logo or readable name is used.
+- Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
+  cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
+  conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
+  prints are blank, using plain colour fields and barcode-style stripes. No brand, logo or readable name is used.
