@@ -150,6 +150,18 @@
 .pilot-terms-grid .pilot-provides-label { color: var(--jp-label); font-size: 12.5px; font-weight: 500; }
 .pilot-terms-grid .pilot-provides li { padding: 4px 10px; border: 1px solid var(--jp-divider); background: #fff; font-size: 13px; }
 .jp-offer .pilot-unknown { margin: 0; }
+/* Why it fits and what to check on the visit (spec 2026-12-09, part D): two short lists under the terms, a green tick for
+   what passed and a question mark for what is open, with the company's own past-work claim in its dashed block between. */
+.pilot-fit-lines { display: grid; gap: var(--jp-3, 12px); }
+.pilot-fit-group { display: grid; gap: 4px; }
+.pilot-fit-heading, .bare-screen p.pilot-fit-heading { margin: 0; color: var(--jp-label, #5a5d55); font-size: 12.5px; font-weight: 600; }
+.pilot-fit-why, .pilot-fit-checks, .bare-screen ul.pilot-fit-why, .bare-screen ul.pilot-fit-checks { display: grid; gap: 2px; margin: 0;
+  padding: 0; list-style: none; }
+.pilot-fit-why li, .pilot-fit-checks li { display: flex; align-items: flex-start; gap: 6px; font-size: 13.5px; line-height: 1.4; }
+.pilot-fit-why li svg { flex: none; margin-top: 2px; color: #2f6b47; }
+.pilot-fit-checks li { color: #6b5a22; }
+.pilot-fit-checks li svg { flex: none; margin-top: 2px; }
+.pilot-fit-claim, .bare-screen p.pilot-fit-claim { margin: 0; padding: 10px 14px 12px; font-size: 13.5px; line-height: 1.45; }
 /* The footer: where the request stands, or the button with the sentence beside it, under a hairline across the card. */
 .jp-offer-foot { display: grid; gap: var(--jp-3); margin: 0 -20px; padding: var(--jp-4) 20px 0; border-top: 1px solid var(--jp-divider); }
 .bare-screen .jp-offer-foot .pilot-status { margin: 0; }

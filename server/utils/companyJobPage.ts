@@ -612,6 +612,10 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const pilotOfferFit = reader.internalTestCompany || pilot || isInternalTestJob(record) ? null
     : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
+  // Why its offer fits and what to check on the visit (spec 2026-12-09, part D): the site's words only as this page sends them.
+  const fitLines = reader.internalTestCompany || isInternalTestJob(record) ? null
+    : await import("./pilotOffers").then(({ companyFitLinesFor }) => companyFitLinesFor(requestId, viewer.companyId, record, taskFamily, sentence))
+      .catch(error => { logger.warn({ error, requestId }, "Could not say why the company's offer fits"); return null; });
   // The site's other listed jobs (owner, 2026-11-28): counts and small cards, linked only by the same proven poster and
   // only from jobs this company could open by itself (`sitePoster.ts`). Never for an internal test job or company.
   // With them, read together: the site's record (spec 2026-12-09, "The site profile comes back"; `siteRecord.ts`), null where
@@ -689,6 +693,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     ...(pilot ? { pilotRequest: pilot.request } : {}),
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),
+    ...(fitLines ? { fitLines } : {}),
     ...(moreFromSite ? { moreFromSite } : {}),
     // The "Validated" line, as on the job's Find jobs card (owner-approved, 2026-11-30).
     validated: companyValidatedFacts(record, { described: false, taskFamily, reading, video: true }),
@@ -816,6 +821,10 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const pilotOfferFit = pilot || isInternalTestJob(record) ? null
     : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
+  // Why its offer fits and what to check on the visit (spec 2026-12-09, part D): the site's words only as this page sends them.
+  const fitLines = isInternalTestJob(record) ? null
+    : await import("./pilotOffers").then(({ companyFitLinesFor }) => companyFitLinesFor(requestId, viewer.companyId, record, taskFamily, sentence))
+      .catch(error => { logger.warn({ error, requestId }, "Could not say why the company's offer fits"); return null; });
   // With them, read together: the site's record and the offer line, as on a video job's page; none on a card (its site
   // agreed to the card alone).
   const [moreFromSite, { siteRecord, siteHas }] = await Promise.all([isInternalTestJob(record) || card ? undefined
@@ -878,6 +887,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     ...(pilot ? { pilotRequest: pilot.request } : {}),
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),
+    ...(fitLines ? { fitLines } : {}),
     ...(moreFromSite ? { moreFromSite } : {}),
     ...(card ? {} : { validated: companyValidatedFacts(record, { described: true, taskFamily, reading: null, video: videoSaved }) }),
   };

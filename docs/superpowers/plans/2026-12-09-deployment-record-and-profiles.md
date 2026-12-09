@@ -739,6 +739,7 @@ export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides presse
 ---
 
 ### Task 10: A site's record (server and types)
+**As built:** no "would work with them again" count (the server computes and sends none and reads no company's answer; the type's optional field stays), and no `siteFirstSeenAtIso` (the looks line reads `siteSeenAtIso` or the introduction's `requestedAtIso`, whichever is earlier); see the spec's "As built, 2026-12-09" note and `3ef6980`.
 **Taken up again (owner, 2026-12-09): "yes build the site profile page in the second merge". Spec section "The site profile comes back" is binding and overrides the older spec sections. This block overrides the text below wherever they differ.**
 
 - `SiteRecord` has no `doingTheJobNow` and no `finishedAsAgreed`; the rule line about them is dropped, and `finalTermsSiteShowsRecord` is not built or used.
@@ -838,6 +839,7 @@ export function countText(count: CountOf | undefined): string | null;
 ---
 
 ### Task 12: The site profile on the company's job page
+**As built:** the profile comes after the job and "Your response" (header, buttons and the company's own steps, the job, then the site); each fact shows once ("At a glance" keeps the job's facts; when, approval, who you're talking to, recording, people near the work and kind of place are in the profile's cards); no work-again row and no "Shown once 3 companies have answered." line, since the server sends no count (`fc08b2e`).
 **Taken up again (owner, 2026-12-09). Spec section "The site profile comes back" is binding. This block overrides the text below wherever they differ.**
 
 - The record panel shows four numbers of equal weight: Jobs posted, Companies met, Site visits, Deployments agreed. There is no "Doing the job now" and no "Finished as agreed".
@@ -1174,10 +1176,12 @@ export function sanitizeFitLines(raw: unknown): FitLines | undefined;
 
 | Fact | Site reads | Company reads |
 |---|---|---|
-| kind of job | `They take {offer} jobs. Yours is one.` | `Your offer takes {offer} jobs. This is one.` |
+| kind of job | `They take jobs like yours: {kind}.` | `Your offer takes jobs like this one: {kind}.` |
 | weight, size, hours, rate | `They take {offer}.` then, with source words, ` You said: “{quote}”`; else ` You answered: {answer}.` | `Your offer takes {offer}.` then ` The site said: “{quote}”` or ` The site answered: {answer}.` |
 | region | `They work in {offer}, where your job is.` | `Your offer covers {offer}, where this job is.` |
-| robot | `They use {offer}, a kind you asked for.` | `Your offer uses {offer}, a kind the site asked for.` |
+| robot | `They use {robot}, a kind of robot you asked for.` | `Your offer uses {robot}, a kind of robot the site asked for.` |
+
+  **As built (`client/src/lib/offerFitLines.ts` at `35a6c18`; task 19's fix rounds).** The table shows the sentences as built. `{kind}` is only the job's own kind (`pilotJobTypeOf`), first letter in lower case, never the offer's other kinds. `{robot}` is the first kind of robot the offer uses that the site asked for, with its article ("a humanoid", "an arm on a mobile base"; the kind "other" reads "a robot of another kind"). `{answer}` is the answer's label with its first letter in lower case; a rate reads "{answer} times an hour", and a busiest rate per minute reads "at the busiest, {n} item(s) a minute". The checks below are as designed, with three additions: a weight range only partly under the limit reads site `{name}: they take {offer}, and you said {answer}.`, company `{name}: your offer takes {offer}, and the site said {answer}.`; a thing the offer asks for where the site's answer means none ("None nearby" for power, "No network there" for Wi-Fi) reads site `{label}: they ask you to provide it, and you said you do not have it.`, company `{label}: your offer asks the site for it, and the site said it does not have it.`; any other answer short of the offer ("Less than a parking space", "Wired only") reads site `{label}: they ask you to provide it, and you said: {answer}.`, company `{label}: your offer asks the site for it, and the site said: {answer}.` No lines on a card that is declined or Not a fit; with checks shown, the card's "Not checked yet" leaves out weight, size, hours and rate.
 
   A check, for a limit whose fact is in `fit.unknown` (weight, size, hours, rate only): site `{name}: they take {offer}, and your job does not say.`; company `{name}: your offer takes {offer}, and the site has not said.`, where `{name}` is `The weight of the heaviest item`, `The size of the largest item`, `How many hours a day the job runs` or `How often the job is done`. For a thing the offer asks the site to provide that `siteHasForOffer` reports as `not_sure` or `has_not`: site `{label}: they ask you to provide it.`; company `{label}: your offer asks the site for it, and the site has not said it has it.`, `{label}` being the label `siteHasForOffer` returns.
   Past work, for the site only: `They say they have done this before: “{line}” ({year}). Their own claim; Blueprint has not checked it.` It is the entry with the newest year whose `kind` is the job's type (`pilotJobTypeOf`); absent when there is none or `pastWorkPublic` is not true (true only where `pilotOfferStatementLists` holds for the company's offer statement). A company is never sent a past-work line.

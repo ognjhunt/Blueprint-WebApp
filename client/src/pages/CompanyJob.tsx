@@ -51,6 +51,7 @@ import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_
   pilotOfferSentLine, pilotRequestAskedLine } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
+import { FitLinesBlock } from "@/components/site/FitLines";
 import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
 import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
 import { JOB_CARD_ONLY_LINE } from "@/lib/olderJobCard";
@@ -673,6 +674,7 @@ function PilotRequestBanner({ user, page, onChanged }: { user: User; page: Compa
     {!page.pilotSheet && terms && <>
       {!sent && request?.requestedAtIso && <p className="ms-field-hint">{pilotRequestAskedLine(request.requestedAtIso)}</p>}
       <PilotTerms terms={terms} reader="company" label="Your terms" />
+      <FitLinesBlock lines={page.fitLines} pastWork={false} />
     </>}
     {note && <p className="ms-field-hint">{note}</p>}
     {status && <p className={`pilot-status pilot-status-${request!.state}`} role="status">

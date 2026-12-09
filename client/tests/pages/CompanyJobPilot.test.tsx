@@ -422,3 +422,30 @@ describe("the company's pilot offer form", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// Spec 2026-12-09, "AI in the middle", part D: why the company's offer fits, and what to check on the visit, beside its terms.
+describe("why the company's offer fits, beside its terms", () => {
+  const FIT_LINES = { why: ["Your offer covers Texas, where this job is."],
+    checks: ["Power: your offer asks the site for it, and the site has not said it has it."] };
+  it("shows both short lists under the terms, with no button of their own and no past-work line", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms: TERMS },
+      fitLines: { ...FIT_LINES, pastWork: "Never shown to a company." } as never }) }) });
+    render(<CompanyJob />);
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    expect(within(within(banner).getByRole("list", { name: "Why it fits" })).getAllByRole("listitem").map(li => li.textContent))
+      .toEqual(FIT_LINES.why);
+    expect(within(within(banner).getByRole("list", { name: "What to check on the visit" })).getAllByRole("listitem").map(li => li.textContent))
+      .toEqual(FIT_LINES.checks);
+    expect(within(banner).getAllByRole("button").map(button => button.textContent)).toEqual(["Send my offer"]);
+    expect(within(banner).queryByText("Never shown to a company.")).toBeNull();
+    expect(banner.textContent).not.toMatch(/\b(best|score|rank)\b|%/i);
+  });
+
+  it("shows nothing of them when the page carries none", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms: TERMS } }) }) });
+    render(<CompanyJob />);
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    expect(within(banner).queryByText("Why it fits")).toBeNull();
+    expect(within(banner).queryByText("What to check on the visit")).toBeNull();
+  });
+});

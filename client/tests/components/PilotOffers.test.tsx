@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PilotOffers } from "@/components/site/PilotOffers";
+import { ApplicantOffer, PilotOffers } from "@/components/site/PilotOffers";
 import type { SitePilotOffer, SitePilotOffers } from "@/lib/pilotOffers";
 import { PILOT_SHEET_FOOTER } from "@/lib/pilotOffers";
 import { SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
@@ -322,5 +322,88 @@ describe("the site's pilot offers", () => {
     expect(screen.queryByText("Cost to you")).toBeNull();
     expect(within(sheet).getByText(PILOT_SHEET_FOOTER)).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("Agreed to meet on Nov 28, 2026. Contact details are under Applicants.");
+  });
+});
+
+// Spec 2026-12-09, "AI in the middle", part D: why an offer fits, and what to check on the visit, under its terms.
+describe("why an offer fits, and what to check on the visit", () => {
+  const FIT_LINES = { why: ["They take jobs like yours: palletizing.", "They work in Texas, where your job is."],
+    checks: ["Floor space: they ask you to provide it."],
+    pastWork: "They say they have done this before: “Palletized drinks at a bottler” (2025). Their own claim; Blueprint has not checked it." };
+
+  it("lists them under the offer's terms, with the company's own claim in its own statement block", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ fitLines: FIT_LINES })])} />);
+    const card = screen.getAllByRole("listitem").find(item => item.classList.contains("pilot-offer"))!;
+    const why = within(card).getByRole("list", { name: "Why it fits" });
+    expect(within(why).getAllByRole("listitem").map(li => li.textContent)).toEqual(FIT_LINES.why);
+    const checks = within(card).getByRole("list", { name: "What to check on the visit" });
+    expect(within(checks).getAllByRole("listitem").map(li => li.textContent)).toEqual(FIT_LINES.checks);
+    const claim = within(card).getByText(FIT_LINES.pastWork);
+    expect(claim.closest(".rb-claim")).not.toBeNull();
+    expect(within(claim.closest(".rb-claim") as HTMLElement).getByText("Their own statement")).toBeVisible();
+    // Under the terms: the terms come first in the card.
+    const terms = within(card).getByRole("group", { name: "North Robotics's terms" });
+    expect(terms.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Nothing that opens or folds, and no button of their own.
+    expect(card.querySelector("details")).toBeNull();
+    expect(within(card).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics", "Ask to meet"]);
+  });
+
+  it("shows nothing new for an offer that carries no lines", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    expect(screen.queryByText("Why it fits")).toBeNull();
+    expect(screen.queryByText("What to check on the visit")).toBeNull();
+    expect(document.querySelector(".pilot-fit-lines")).toBeNull();
+  });
+
+  it("lists them in the card under Applicants that carries the offer", () => {
+    const sent = offer({ fitLines: FIT_LINES, request: { state: "offered", offeredAtIso: "2026-11-28T10:00:00.000Z", origin: "company" } });
+    render(<ApplicantOffer token="tok" pilot={pilot([sent])} offer={sent} met={false} />);
+    expect(within(screen.getByRole("list", { name: "Why it fits" })).getAllByRole("listitem").map(li => li.textContent)).toEqual(FIT_LINES.why);
+    expect(screen.getByRole("list", { name: "What to check on the visit" })).toBeVisible();
+    expect(screen.getByText(FIT_LINES.pastWork)).toBeVisible();
+  });
+});
+
+// Fix round 1 (2026-12-09): nothing said twice on a card, and no "Why it fits" beside the company's own "not a fit".
+describe("the offer card's open points, said once", () => {
+  const CHECKS = { why: ["They work in Texas, where your job is."],
+    checks: ["The weight of the heaviest item: they take up to 25 kg, and your job does not say."] };
+  const notChecked = (card: HTMLElement) => within(card).queryByRole("list", { name: "Not checked yet" });
+  const cardOf = () => screen.getAllByRole("listitem").find(item => item.classList.contains("pilot-offer"))!;
+
+  it("leaves out of Not checked yet a limit its visit checks already name, and keeps what they do not cover", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["job_type", "weight"], fitLines: CHECKS })])} />);
+    const card = cardOf();
+    expect(within(notChecked(card)!).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Kind of job not read yet. Takes palletizing."]);
+    expect(card.textContent).not.toContain("Weight not given.");
+    expect(within(card).getByRole("list", { name: "What to check on the visit" })).toHaveTextContent("The weight of the heaviest item");
+  });
+
+  it("shows no Not checked yet when the visit checks cover all of it", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"], fitLines: CHECKS })])} />);
+    expect(notChecked(cardOf())).toBeNull();
+  });
+
+  it("keeps Not checked yet exactly as before on a card without lines", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["job_type", "weight"] })])} />);
+    expect(within(notChecked(cardOf())!).getAllByRole("listitem").map(li => li.textContent))
+      .toEqual(["Kind of job not read yet. Takes palletizing.", "Weight not given. Takes up to 25 kg."]);
+  });
+
+  it("shows no lines on a card whose company said Not a fit, and keeps its Not checked yet whole", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"], fitLines: CHECKS, notAFit: {} })])} />);
+    const card = cardOf();
+    expect(within(card).queryByRole("list", { name: "Why it fits" })).toBeNull();
+    expect(within(card).queryByRole("list", { name: "What to check on the visit" })).toBeNull();
+    expect(within(notChecked(card)!).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Weight not given. Takes up to 25 kg."]);
+  });
+
+  it("does the same in the card under Applicants", () => {
+    const sent = offer({ unknown: ["job_type", "weight"], fitLines: CHECKS,
+      request: { state: "offered", offeredAtIso: "2026-11-28T10:00:00.000Z", origin: "company" } });
+    render(<ApplicantOffer token="tok" pilot={pilot([sent])} offer={sent} met={false} />);
+    expect(within(screen.getByRole("list", { name: "Not checked yet" })).getAllByRole("listitem").map(li => li.textContent))
+      .toEqual(["Kind of job not read yet. Takes palletizing."]);
   });
 });
