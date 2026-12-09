@@ -3,8 +3,8 @@
  * profile comes back"; the shape and the words in `client/src/lib/siteRecord.ts`).
  *
  * - Only once the Terms that describe it are in force (`legalEffectiveAtMs(SITE_RECORD_VERSION)`), only where the job being
- *   read was posted under such Terms (`termsCoverSiteRecord`, read from the Terms version the job records,
- *   `terms_acceptance.terms_version`), and never on an internal test job.
+ *   read was posted under such Terms (`termsCoverSiteRecord`, on any Terms version the job records: `terms_acceptance` or
+ *   one kept in `terms_acceptance_earlier`, so a job once covered stays covered), and never on an internal test job.
  * - Counted jobs: the jobs of the same proven poster (`provenPosterKeys`, the key rule of `loadListedSiteGroup`) that were
  *   posted to companies (the automatic send began: `company_auto_send`), listed, withdrawn and closed alike, each itself
  *   under such Terms, internal test jobs out, at most `SITE_GROUP_SCAN_CAP` read; the job being read always counts. A draft
@@ -12,35 +12,34 @@
  *   counted.
  * - Companies met (an introduction that stands, each company once), the site visits the site marked, deployments agreed
  *   exactly as the company's job page counts them today (`siteAgreedCount`).
- * - "Would work with them again": the companies' answers under words that say a site's record counts them
- *   (`reviewCompanyCounted`), on deployments agreed under the `.2` statements, once revealed; one per company, its first,
- *   counted only in whole groups of three (`firstRevealedPerKey`, `againInWholeGroups`, as a company's page counts sites'
- *   answers). An answer is placed at the later of its reveal and the moment its job first came under covering Terms
- *   (`coveredSinceMs`), so a job that joins the counted set late brings its answers in at the end, never into a group
- *   already shown. None when the job scan was cut at its cap: the set of jobs read is not stable there.
+ * - No "would work with them again" count in this build (re-review R-C1, 2026-12-09): the set of jobs counted can grow when
+ *   a poster's keys join two sets of jobs, and a count of answers could then let one company work out another's. This
+ *   module reads no company's answer to the end questions.
  * - "Usually looks at an application within …" (`looksWithinOf`): from the site's first look at an application
- *   (`siteSeenAtIso`, written once by `siteSawApplication.ts`) or its acceptance, whichever is earlier. Nothing is written
+ *   (`siteSeenAtIso`, written once by `siteSawApplication.ts`) or its acceptance, whichever is earlier. A never-seen
+ *   application is left out when it arrived before its job first came under covering Terms (`coveredSinceMs`; no mark was
+ *   set for it then) or when its job is withdrawn or closed (the site's page records no look there). Nothing is written
  *   here.
  *
  * The result holds numbers, one month and one label only: no name, address, email, job id or company id, and never one
  * company's answer. A read that fails gives no record (null), never a zero that was not counted. The record is the same
- * for every reader, so it is kept per job for `SITE_RECORD_KEPT_MS` (`sharedRead`); a failed read is not kept.
+ * for every reader, so it is kept per job for `SITE_RECORD_KEPT_MS`, then dropped on the next read of any job; a failed
+ * read is not kept.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { SITE_RECORD_VERSION, legalEffectiveAtMs, termsCoverSiteRecord } from "../../client/src/lib/legalAcceptance";
 import { INTRODUCIBLE_RESPONSE_STATES } from "../../client/src/lib/companyResponses";
-import { reviewCompanyCounted, reviewRevealed, reviewRevealedAtMs, sanitizeDeploymentReviews, MIN_ANSWERS_SHOWN } from "../../client/src/lib/deploymentRecord";
-import { finalTermsShowsEnding } from "../../client/src/lib/finalTerms";
 import { siteHasForOffer, type SiteHas } from "../../client/src/lib/siteFactsForOffer";
 import type { SiteLooksWithin, SiteRecord } from "../../client/src/lib/siteRecord";
 import { isInternalTestJob } from "./internalTestJob";
-import { INTRODUCTIONS_SUBCOLLECTION, againInWholeGroups, firstRevealedPerKey } from "./introductionRecord";
+import { INTRODUCTIONS_SUBCOLLECTION } from "./introductionRecord";
 import { SITE_GROUP_SCAN_CAP, jobsWithKey, provenPosterKeys } from "./sitePoster";
 import { ANSWER_SPEED_MIN_ANSWERED, ANSWER_SPEED_MIN_SHARE, ANSWER_SPEED_STEPS, ANSWER_SPEED_WINDOW_DAYS } from "./companyAnswerSpeed";
-import { DEPLOYMENT_AGREEMENTS_COLLECTION, agreementId, siteAgreedCount } from "./finalTerms";
-import { agreementListable } from "./finalTermsRecord";
-import { sharedRead, type SharedRead } from "./sharedRead";
+import { siteAgreedCount } from "./finalTerms";
+import { forgetWithSharedReads } from "./sharedRead";
+import { closedBySite } from "./teamJobAccess";
+import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 
 type Data = Record<string, any>;
 
@@ -66,8 +65,17 @@ function timeMs(value: unknown): number {
   if (typeof stored?.toDate === "function") return stored.toDate().getTime();
   return typeof value === "string" ? Date.parse(value) : NaN;
 }
+/** Every Terms acceptance the job records: the current one and each earlier one kept (`terms_acceptance_earlier`, which only grows). */
+function acceptancesOf(record: Data): Data[] {
+  const earlier = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
+  return [record.terms_acceptance, ...earlier].filter(item => item && typeof item === "object");
+}
+/** The job was posted under Terms that cover the site's record, now or at any earlier acceptance: once covered, it stays. */
 const jobCovered = (record: Data | null | undefined): boolean =>
-  Boolean(record) && !isInternalTestJob(record) && termsCoverSiteRecord(record!.terms_acceptance?.terms_version);
+  Boolean(record) && !isInternalTestJob(record) && acceptancesOf(record!).some(item => termsCoverSiteRecord(item.terms_version));
+/** The site withdrew or closed the job (as `finalTerms.ts` `withdrawn` and the listing's own close read it). */
+const jobEnded = (record: Data): boolean => Boolean(record.capture_withdrawal) || projectWebsiteCaptureRights(record).consent_revoked
+  || closedBySite(record) || record.workspace_task?.archived === true;
 /** The job was posted to companies: the automatic send began on it. */
 const jobPosted = (record: Data): boolean => Boolean(record[AUTO_SEND_FANOUT_FIELD]) || typeof record[AUTO_SEND_FIELD]?.sentAtIso === "string";
 
@@ -77,9 +85,7 @@ const jobPosted = (record: Data): boolean => Boolean(record[AUTO_SEND_FANOUT_FIE
  * acceptance never moves it. NaN when one of them has no readable time.
  */
 export function coveredSinceMs(record: Data): number {
-  const earlier = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
-  const times = [record.terms_acceptance, ...earlier].filter(item => item && termsCoverSiteRecord(item.terms_version))
-    .map(item => timeMs(item.accepted_at));
+  const times = acceptancesOf(record).filter(item => termsCoverSiteRecord(item.terms_version)).map(item => timeMs(item.accepted_at));
   return times.length && times.every(Number.isFinite) ? Math.min(...times) : NaN;
 }
 
@@ -150,36 +156,18 @@ async function countSiteRecord(requestId: string, nowMs: number): Promise<SiteRe
     const jobRef = store.collection(JOBS).doc(job.id);
     const [introductions, responses] = await Promise.all([jobRef.collection(INTRODUCTIONS_SUBCOLLECTION).limit(READ_LIMIT).get(),
       jobRef.collection(RESPONSES).limit(READ_LIMIT).get()]);
-    return { id: job.id, coveredSinceMs: coveredSinceMs(job.record),
+    return { id: job.id, coveredSinceMs: coveredSinceMs(job.record), ended: jobEnded(job.record),
       introductions: introductions.docs.map(doc => ({ companyId: doc.id, data: doc.data() as Data })),
       responses: responses.docs.map(doc => ({ companyId: doc.id, data: doc.data() as Data })) };
   })), siteAgreedCount(record)]);
 
   const met = new Set<string>();
   let visits = 0;
-  const answered: Array<{ jobId: string; companyId: string; again: string; atMs: number }> = [];
   for (const job of perJob) for (const { companyId, data } of job.introductions) {
     if (!COMPANY_ID.test(companyId) || typeof data.cancelledAtIso === "string") continue;
     met.add(companyId);
     if (Number.isFinite(timeMs(data.progress?.visitAtIso))) visits += 1;
-    // A job whose covering acceptance has no readable time: its answers are not counted.
-    if (!found.complete || !Number.isFinite(job.coveredSinceMs)) continue;
-    const reviews = sanitizeDeploymentReviews(data.deploymentReviews);
-    if (!reviews.company || !reviewCompanyCounted(reviews.company.statementVersion) || !reviewRevealed(reviews, nowMs)) continue;
-    const revealedMs = reviewRevealedAtMs(reviews, "company") ?? Infinity;
-    // A job that came under covering Terms after the answer was revealed brings it in at that moment, at the end.
-    answered.push({ jobId: job.id, companyId, again: reviews.company.again, atMs: Math.max(revealedMs, job.coveredSinceMs) });
   }
-  // Only answers on deployments agreed under the `.2` statements, where the end questions are asked.
-  const agreements = await Promise.all(answered.map(answer =>
-    store.collection(DEPLOYMENT_AGREEMENTS_COLLECTION).doc(agreementId(answer.jobId, answer.companyId)).get().then(snap => snap.data())));
-  const companies = firstRevealedPerKey(answered.flatMap((answer, index) => {
-    const agreement = agreements[index];
-    return agreement && agreementListable(agreement)
-      && finalTermsShowsEnding(agreement.companyStatementVersion, agreement.siteStatementVersion)
-      ? [[answer.companyId, { again: answer.again, atMs: answer.atMs }] as const] : [];
-  }));
-  const again = againInWholeGroups(companies);
 
   const since = nowMs - ANSWER_SPEED_WINDOW_DAYS * 24 * HOUR_MS;
   const applications: ApplicationLook[] = [];
@@ -189,6 +177,9 @@ async function countSiteRecord(requestId: string, nowMs: number): Promise<SiteRe
       const appliedMs = timeMs(data.firstAppliedAtIso);
       if (!COMPANY_ID.test(companyId) || !Number.isFinite(appliedMs) || appliedMs < since || appliedMs > nowMs) continue;
       const looked = [timeMs(data[SITE_SEEN_FIELD]), acceptedMs.get(companyId) ?? NaN].filter(Number.isFinite);
+      // Never seen, on a job the site's page records no look for: from before the job was covered (no mark was set for it;
+      // an unreadable cover time counts as that), or on a job withdrawn or closed. Left out, not counted as not looked at.
+      if (!looked.length && (job.ended || !(appliedMs >= job.coveredSinceMs))) continue;
       applications.push({ delayMs: looked.length ? Math.min(...looked) - appliedMs : null, waitingMs: nowMs - appliedMs,
         open: INTRODUCIBLE_RESPONSE_STATES.includes(data.state) });
     }
@@ -198,11 +189,29 @@ async function countSiteRecord(requestId: string, nowMs: number): Promise<SiteRe
   return { jobsPosted: counted.length,
     ...(Number.isFinite(sinceMs) ? { sinceIso: new Date(sinceMs).toISOString().slice(0, 7) } : {}),
     companiesMet: met.size, visits, deployments,
-    ...(looksWithin ? { looksWithin } : {}),
-    ...(again.m >= MIN_ANSWERS_SHOWN ? { wouldWorkAgain: again } : {}) };
+    ...(looksWithin ? { looksWithin } : {}) };
 }
 
-const kept = new Map<string, { read: SharedRead<SiteRecord | null>; nowMs: number }>();
+/** One job's record as counted, for every reader, from `atMs`; a read in flight is shared. */
+const kept = new Map<string, { atMs: number; value: Promise<SiteRecord | null> }>();
+forgetWithSharedReads(() => kept.clear());
+
+/** How many jobs' records are kept now (for tests). */
+export function siteRecordsKept(): number {
+  return kept.size;
+}
+
+/** The kept record of this job while younger than `SITE_RECORD_KEPT_MS`, else a new count; every older one is dropped first. */
+function keptRecord(requestId: string, nowMs: number): Promise<SiteRecord | null> {
+  for (const [id, entry] of kept) if (nowMs - entry.atMs >= SITE_RECORD_KEPT_MS || nowMs < entry.atMs) kept.delete(id);
+  const current = kept.get(requestId);
+  if (current) return current.value;
+  const entry = { atMs: nowMs, value: Promise.resolve().then(() => countSiteRecord(requestId, nowMs)) };
+  kept.set(requestId, entry);
+  // A failed read is not kept: the next reader counts again. Each reader still gets the failure.
+  entry.value.catch(() => { if (kept.get(requestId) === entry) kept.delete(requestId); });
+  return entry.value;
+}
 
 /** The record of the site that posted this job, for an approved company reading it; null when the job's own Terms do not cover it. */
 export async function siteRecordFor(requestId: string, now: () => Date = () => new Date()): Promise<SiteRecord | null> {
@@ -210,16 +219,8 @@ export async function siteRecordFor(requestId: string, now: () => Date = () => n
   const nowMs = now().getTime();
   // Nothing the 2026-12-10.1 Terms describe is shown before they take effect.
   if (nowMs < legalEffectiveAtMs(SITE_RECORD_VERSION)) return null;
-  let entry = kept.get(requestId);
-  if (!entry) {
-    const created: { read: SharedRead<SiteRecord | null>; nowMs: number } = { nowMs, read: null as never };
-    created.read = sharedRead(() => countSiteRecord(requestId, created.nowMs), SITE_RECORD_KEPT_MS);
-    kept.set(requestId, created);
-    entry = created;
-  }
-  entry.nowMs = nowMs;
   try {
-    return await entry.read.get(nowMs);
+    return await keptRecord(requestId, nowMs);
   } catch (error) {
     logger.warn({ error, requestId }, "A site's record could not be counted; the company's page shows none");
     return null;

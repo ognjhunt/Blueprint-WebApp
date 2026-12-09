@@ -10,12 +10,13 @@
  * - the record rests on the Terms each job was posted under (2026-12-10.1 or later): a job under older Terms has none, an
  *   older job of the same poster is not counted and takes away the month, and an internal test job is never counted;
  * - companies met, site visits and deployments agreed (as the company's job page counts them today);
- * - "would work with them again": counted company answers only, one per company, first revealed first, whole groups of three;
- * - a job that joins the counted set late never moves a group already shown (its answers join at the end);
+ * - no "would work with them again" count in this build, whatever answers exist (re-review R-C1);
+ * - a job once covered stays covered, whatever acceptance it records later (R-I1);
  * - "Usually looks at an application within …" from the site's first look (`siteSeenAtIso`, `siteSawApplication.ts`) or
- *   its acceptance, counting only applications the site could have looked at by then;
+ *   its acceptance, counting only applications the site could have looked at by then (never-seen ones from before the job
+ *   was covered, or on a job withdrawn or closed, left out);
  * - "Jobs posted" counts only jobs that were posted to companies; nothing is shown before the Terms take effect;
- * - a read that fails gives no record, never a zero; the record is kept per job for ten minutes.
+ * - a read that fails gives no record, never a zero; the record is kept per job for ten minutes, and dropped after.
  */
 import express from "express";
 import { createHash } from "node:crypto";
@@ -27,7 +28,7 @@ import { modelPassFindsNothing } from "./helpers/freeTextScreening";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION,
   FINAL_TERMS_SITE_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
-import { REVIEW_COMPANY_STATEMENT_2026_12_09_VERSION, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION } from "../../client/src/lib/deploymentRecord";
+import { REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION } from "../../client/src/lib/deploymentRecord";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -172,8 +173,7 @@ describe("what leaves the server", () => {
       application("job-secret-1", id, ago(20), { siteSeenAtIso: ago(20, 3_600_000) });
     }
     const record = await recordFor("job-secret-1");
-    expect(record).toEqual({ jobsPosted: 2, sinceIso: "2026-12", companiesMet: 4, visits: 1, deployments: 3, looksWithin: "day",
-      wouldWorkAgain: { n: 1, m: 3 } });
+    expect(record).toEqual({ jobsPosted: 2, sinceIso: "2026-12", companiesMet: 4, visits: 1, deployments: 3, looksWithin: "day" });
     const text = JSON.stringify(record);
     for (const value of [...PRIVATE, "job-secret"]) expect(text).not.toContain(value);
     // And in the company's page payload, beside everything else it already says, read at the same moment.
@@ -250,107 +250,80 @@ describe("companies met, visits and deployments", () => {
   });
 });
 
-describe("would work with them again", () => {
-  it("is absent with two answers, 3 with three, still 3 with four", async () => {
-    seedJob("job-1");
-    deployment("job-1", NORTH, { again: "yes", answeredDaysAgo: 40 });
-    deployment("job-1", SOUTH, { again: "no", answeredDaysAgo: 39 });
-    expect(await recordFor("job-1")).not.toHaveProperty("wouldWorkAgain");
-    deployment("job-1", EAST, { again: "yes", answeredDaysAgo: 38 });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 2, m: 3 });
-    deployment("job-1", WEST, { again: "yes", answeredDaysAgo: 37 });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 2, m: 3 });
-  });
+describe("no would-work-again count in this build", () => {
+  /** A job posted with no video (v7), its poster's email proven, under 2026-12-10.1 and sent to companies. */
+  async function seedDescribedJob(id: string) {
+    const [{ buildJobSharedListing }, { posterEmailKey }] = await Promise.all([import("../utils/jobSharedListing"), import("../utils/sitePoster")]);
+    const at = "2026-12-15T10:00:00.000Z";
+    state.docs.set(`inboundRequests/${id}`, { requestId: id, contact: { email: SITE_EMAIL, company: SITE_NAME }, contactEmail: SITE_EMAIL,
+      account_owner_uid: UID, createdAt: at, terms_acceptance: terms("2026-12-10.1"),
+      request: { buyerType: "site_operator", capture_mode: "self_capture", capture_region: "us", siteName: SITE_NAME, siteLocation: STREET,
+        siteLocationMetadata: PLACE, description_authority: { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: at },
+        consent_attestation: null },
+      public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: at, descriptionStatementVersion: "2026-11-29.v7" }),
+      poster_email_key: posterEmailKey(SITE_EMAIL), poster_email_proof: { key: posterEmailKey(SITE_EMAIL), proven_at_iso: at },
+      company_auto_send: { schemaVersion: 1, sentAtIso: at, count: 6 } });
+    state.docs.set(`siteTaskBriefs/${id}`, { requestId: id, summary: "Stack cartons onto the pallet", confirmedAtIso: null });
+  }
 
-  it("takes one answer per company, its first revealed, and leaves out an answer not yet revealed", async () => {
+  it("never gives it, with six revealed, counted answers, and neither page payload says it", async () => {
     seedJob("job-1");
-    seedJob("job-2");
-    deployment("job-1", NORTH, { again: "yes", answeredDaysAgo: 40 });
-    deployment("job-1", SOUTH, { again: "no", answeredDaysAgo: 39 });
-    // A second answer of North's, on another job: nothing changes.
-    deployment("job-2", NORTH, { again: "no", answeredDaysAgo: 20 });
-    // East answered 3 days ago and the site has not: not revealed yet.
-    deployment("job-1", EAST, { again: "yes", answeredDaysAgo: 3, siteAnswered: false });
-    expect(await recordFor("job-1")).not.toHaveProperty("wouldWorkAgain");
-    // Revealed once 14 days have passed.
-    deployment("job-1", EAST, { again: "yes", answeredDaysAgo: 15, siteAnswered: false });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 2, m: 3 });
-  });
-
-  it("never counts an answer given under the 2026-12-09.1 words, or on terms agreed under `.1`", async () => {
-    seedJob("job-1");
-    deployment("job-1", NORTH, { again: "yes" });
-    deployment("job-1", SOUTH, { again: "yes" });
-    deployment("job-1", EAST, { again: "yes", statementVersion: REVIEW_COMPANY_STATEMENT_2026_12_09_VERSION });
-    deployment("job-1", WEST, { again: "yes", terms: ".1" });
-    expect(await recordFor("job-1")).not.toHaveProperty("wouldWorkAgain");
-    deployment("job-1", UPPER, { again: "no" });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+    await seedDescribedJob("job-described");
+    for (const [index, id] of [NORTH, SOUTH, EAST, WEST, UPPER, LOWER].entries())
+      deployment(index % 2 ? "job-1" : "job-described", id, { again: index % 3 ? "yes" : "no", answeredDaysAgo: 40 - index });
+    for (const id of ["job-1", "job-described"]) {
+      const record = await recordFor(id);
+      expect(record).toMatchObject({ jobsPosted: 2, deployments: expect.any(Number) });
+      expect(record).not.toHaveProperty("wouldWorkAgain");
+    }
+    // Each read by a company with no deployment on that job, so nothing of its own answer is on the page.
+    const video = await pageOf("job-1", NORTH);
+    const described = await pageOf("job-described", SOUTH);
+    expect(video?.siteRecord).toMatchObject({ jobsPosted: 2 });
+    expect(described?.siteRecord).toMatchObject({ jobsPosted: 2 });
+    for (const page of [video, described]) {
+      const text = JSON.stringify(page);
+      expect(text).not.toContain("wouldWorkAgain");
+      expect(text.toLowerCase()).not.toContain("again");
+    }
   });
 });
 
-describe("a job that joins the counted set late", () => {
-  /** Job `id`'s Terms move up to 2026-12-10.1 at `atIso`, the earlier acceptance kept, as `jobSharedListing.ts` writes it. */
-  function acceptedAgain(id: string, atIso: string, version = "2026-12-10.1") {
+describe("a job once covered stays covered", () => {
+  /** Job `id` records a new acceptance under `version` at `atIso`, the earlier one kept, as `jobSharedListing.ts` writes it. */
+  function acceptedAgain(id: string, atIso: string, version: string) {
     const record = job(id);
     state.docs.set(`inboundRequests/${id}`, { ...record, terms_acceptance: { ...terms(version), accepted_at: atIso },
       terms_acceptance_earlier: [...(record.terms_acceptance_earlier ?? []), record.terms_acceptance] });
   }
 
-  it("never moves the group already shown: its earlier-revealed answer joins at the end and waits", async () => {
-    seedJob("job-1");
-    seedJob("job-old", { terms: "2026-12-09.1", createdAt: "2026-11-20T10:00:00.000Z" });
-    deployment("job-1", NORTH, { again: "yes", answeredDaysAgo: 40 });
-    deployment("job-1", SOUTH, { again: "no", answeredDaysAgo: 39 });
-    deployment("job-1", EAST, { again: "no", answeredDaysAgo: 38 });
-    // West answered about the older job, revealed before any of them.
-    deployment("job-old", WEST, { again: "yes", answeredDaysAgo: 50 });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 1, m: 3 });
-    // The older job comes under the new Terms a day ago (a video added under v8, say): the shown group stays.
-    acceptedAgain("job-old", ago(1));
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 1, m: 3 });
-    // Its answer is the fourth and waits for a whole group; two more make six.
-    deployment("job-1", UPPER, { again: "no", answeredDaysAgo: 0.5 });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 1, m: 3 });
-    deployment("job-1", LOWER, { again: "no", answeredDaysAgo: 0.4 });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 2, m: 6 });
-  });
-
-  it("keeps a job's place when its acceptance is renewed later", async () => {
+  it("still shows its record and is still counted when its current acceptance is 2026-12-09.1", async () => {
     seedJob("job-1");
     seedJob("job-2");
-    for (const id of ["job-1", "job-2"]) state.docs.set(`inboundRequests/${id}`, { ...job(id), terms_acceptance: { ...terms("2026-12-10.1"), accepted_at: ago(100) } });
-    deployment("job-2", EAST, { again: "no", answeredDaysAgo: 40 });
-    deployment("job-1", NORTH, { again: "yes", answeredDaysAgo: 30 });
-    deployment("job-1", SOUTH, { again: "no", answeredDaysAgo: 29 });
-    deployment("job-1", WEST, { again: "yes", answeredDaysAgo: 20 });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 1, m: 3 });
-    acceptedAgain("job-2", ago(1));
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 1, m: 3 });
+    intro("job-2", NORTH, { progress: { visitAtIso: ago(5) } });
+    const before = await recordFor("job-1");
+    expect(before).toMatchObject({ jobsPosted: 2, companiesMet: 1, visits: 1 });
+    // A video added from a tab loaded before the release: the page sent no versions.
+    acceptedAgain("job-2", ago(1), "2026-12-09.1");
+    expect(job("job-2").terms_acceptance.terms_version).toBe("2026-12-09.1");
+    expect(await recordFor("job-1")).toEqual(before);
+    expect(await recordFor("job-2")).toEqual(before);
   });
 
-  it("counts no answer on a job whose covering acceptance has no readable time", async () => {
+  it("is not counted when no acceptance it ever recorded covers the record", async () => {
     seedJob("job-1");
-    seedJob("job-2");
-    state.docs.set("inboundRequests/job-2", { ...job("job-2"), terms_acceptance: { ...terms("2026-12-10.1"), accepted_at: "SERVER_TIMESTAMP" } });
-    deployment("job-1", NORTH, { again: "yes", answeredDaysAgo: 30 });
-    deployment("job-1", SOUTH, { again: "no", answeredDaysAgo: 29 });
-    deployment("job-2", EAST, { again: "no", answeredDaysAgo: 28 });
-    expect(await recordFor("job-1")).toMatchObject({ jobsPosted: 2 });
-    expect(await recordFor("job-1")).not.toHaveProperty("wouldWorkAgain");
+    seedJob("job-2", { terms: "2026-12-09.1" });
+    acceptedAgain("job-2", ago(1), "2026-12-09.1");
+    expect(await recordFor("job-1")).toMatchObject({ jobsPosted: 1 });
+    expect(await recordFor("job-2")).toBeNull();
   });
 
-  it("gives no count when the poster has more jobs than one scan reads", async () => {
+  it("gives no month when the poster has more jobs than one scan reads", async () => {
     seedJob("job-1");
-    deployment("job-1", NORTH, { again: "yes", answeredDaysAgo: 40 });
-    deployment("job-1", SOUTH, { again: "no", answeredDaysAgo: 39 });
-    deployment("job-1", EAST, { again: "no", answeredDaysAgo: 38 });
-    expect((await recordFor("job-1"))?.wouldWorkAgain).toEqual({ n: 1, m: 3 });
     const { SITE_GROUP_SCAN_CAP } = await import("../utils/sitePoster");
     for (let index = 0; index < SITE_GROUP_SCAN_CAP; index += 1) seedJob(`job-more-${index}`);
     const record = await recordFor("job-1");
     expect(record).toMatchObject({ jobsPosted: SITE_GROUP_SCAN_CAP });
-    expect(record).not.toHaveProperty("wouldWorkAgain");
     expect(record).not.toHaveProperty("sinceIso");
   });
 });
@@ -420,6 +393,46 @@ describe("how quickly the site looks at an application", () => {
     expect(await recordFor("job-1")).toMatchObject({ looksWithin: "three_days" });
   });
 
+  it("leaves out a never-seen application that arrived before its job first came under covering Terms", async () => {
+    seedJob("job-1");
+    state.docs.set("inboundRequests/job-1", { ...job("job-1"), terms_acceptance: { ...terms("2026-12-10.1"), accepted_at: ago(25) } });
+    application("job-1", NORTH, ago(20), { siteSeenAtIso: ago(20, HOUR) });
+    application("job-1", SOUTH, ago(15), { siteSeenAtIso: ago(15, HOUR) });
+    application("job-1", EAST, ago(10), { siteSeenAtIso: ago(10, 50 * HOUR) });
+    // Two open, never stamped, from before the job was covered (no mark was set then): left out. Counted, a day would be 2 of 5.
+    application("job-1", WEST, ago(40));
+    application("job-1", UPPER, ago(30));
+    expect(await recordFor("job-1")).toMatchObject({ looksWithin: "day" });
+    // One after it is counted as not looked at: a day is 2 of 4.
+    application("job-1", LOWER, ago(24));
+    expect(await recordFor("job-1")).toMatchObject({ looksWithin: "day" });
+    application("job-1", WEST, ago(23));
+    expect(await recordFor("job-1")).toMatchObject({ looksWithin: "three_days" });
+  });
+
+  it("leaves out a never-seen application on a job that is withdrawn or closed", async () => {
+    for (const [id, extra] of [["job-withdrawn", { capture_withdrawal: { requested_at_iso: ago(9) } }],
+      ["job-closed", { website_run_closures: { [`walkthrough-job-closed`]: { closed_at_iso: ago(9) } } }],
+      ["job-archived", { workspace_task: { archived: true } }]] as const) {
+      state.docs.clear();
+      for (const [index, tag] of ["north", "south", "east", "west", "upper", "lower"].entries())
+        state.docs.set(`robotTeamAccess/${COMPANIES[index]}`, company(`contact@${tag}.example.com`));
+      seedJob("job-open");
+      seedJob(id, { extra });
+      application("job-open", NORTH, ago(30), { siteSeenAtIso: ago(30, HOUR) });
+      application("job-open", SOUTH, ago(20), { siteSeenAtIso: ago(20, HOUR) });
+      application("job-open", EAST, ago(15), { siteSeenAtIso: ago(15, 50 * HOUR) });
+      // Open answers on the ended job the site can no longer act on: left out. Counted, a day would be 2 of 5.
+      application(id, WEST, ago(10));
+      application(id, UPPER, ago(10));
+      expect(await recordFor("job-open"), id).toMatchObject({ jobsPosted: 2, looksWithin: "day" });
+      // The same two on the open job count as not looked at.
+      application("job-open", WEST, ago(10));
+      application("job-open", UPPER, ago(10));
+      expect(await recordFor("job-open"), id).toMatchObject({ looksWithin: "three_days" });
+    }
+  });
+
   it("writes nothing on the site's own page read", async () => {
     seedJob("job-1", { extra: { company_aliases: { [NORTH]: "A" } } });
     application("job-1", NORTH, ago(1));
@@ -455,6 +468,20 @@ describe("when the record is shown, and for how long it is kept", () => {
     intro("job-1", NORTH);
     expect(await siteRecordFor("job-1", () => new Date(NOW_MS + 9 * 60_000))).toMatchObject({ companiesMet: 0 });
     expect(await siteRecordFor("job-1", () => new Date(NOW_MS + 11 * 60_000))).toMatchObject({ companiesMet: 1 });
+  });
+  it("drops a kept record once it is older than ten minutes, on the next read of any job", async () => {
+    const [{ siteRecordFor, siteRecordsKept }, { forgetSharedReads }] = await Promise.all([import("../utils/siteRecord"), import("../utils/sharedRead")]);
+    forgetSharedReads();
+    expect(siteRecordsKept()).toBe(0);
+    seedJob("job-1");
+    seedJob("job-2", { uid: "uid-someone-else" });
+    await siteRecordFor("job-1", NOW);
+    await siteRecordFor("job-2", () => new Date(NOW_MS + 5 * 60_000));
+    expect(siteRecordsKept()).toBe(2);
+    await siteRecordFor("job-2", () => new Date(NOW_MS + 11 * 60_000));
+    expect(siteRecordsKept()).toBe(1);
+    await siteRecordFor("job-2", () => new Date(NOW_MS + 30 * 60_000));
+    expect(siteRecordsKept()).toBe(1);
   });
 });
 

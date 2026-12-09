@@ -103,7 +103,7 @@ describe("the desktop reflecting the phone from server state", () => {
     );
     // The token is the one carried in the capture URL, query string stripped.
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/site-task-brief/signed.token.value/status"),
+      expect.stringContaining("/api/site-task-brief/signed.token.value/status?view=progress"),
       expect.objectContaining({signal: expect.any(AbortSignal)}),
     );
   });

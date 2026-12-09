@@ -2019,7 +2019,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       void import("../utils/siteOfferNotice").then(({ recordSiteOfferNoticeSeen }) => recordSiteOfferNoticeSeen(payload.requestId, request.answerSource))
         .catch(() => undefined);
     // And its applications: the same read tells each company that applied that the site saw it (`siteSawApplication.ts`).
-    if (payload.scope === "owner" && request && !request.captureRights.consent_revoked)
+    // Not the start form's progress poll (`?view=progress`, `CaptureLiveStatus.tsx`): it shows no applications.
+    if (payload.scope === "owner" && request && !request.captureRights.consent_revoked && req.query.view !== "progress")
       void import("../utils/siteSawApplication").then(({ recordSiteSawApplications }) => recordSiteSawApplications(payload.requestId, request.answerSource))
         .catch(() => undefined);
     // A job link authenticates the same job after a video update. Current

@@ -71,7 +71,8 @@ export function CaptureLiveStatus({
       controller = new AbortController();
       timeout = window.setTimeout(() => controller?.abort(), 15000);
       try {
-        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token!)}/status`, {signal: controller.signal});
+        // `view=progress`: this screen shows no applications, so the read is not "the site saw your application".
+        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token!)}/status?view=progress`, {signal: controller.signal});
         if (response.ok) {
           const data = (await response.json()) as { status?: LiveStatus; captureReceived?: boolean; siteAdvisory?: SiteAdvisory | null; scope?: "owner" | "film" };
           if (alive && data?.captureReceived === true) onCaptureReceived?.();
