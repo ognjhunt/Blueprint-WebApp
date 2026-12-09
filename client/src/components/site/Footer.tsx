@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { COMPANY } from "@/data/company";
 import { openCookieSettings } from "@/components/CookieConsent";
 import { footerLinks, useCompaniesListed } from "./navigation";
@@ -7,9 +8,10 @@ import { footerLinks, useCompaniesListed } from "./navigation";
  * (`MinimalSiteLayout`), from the same model (`navigation.ts`), launch copy 2026-11-20.
  */
 export function Footer() {
-  const companiesListed = useCompaniesListed();
+  const footer = useRef<HTMLElement>(null);
+  const companiesListed = useCompaniesListed(footer);
   return (
-    <footer className="border-t border-runway-line bg-runway-deep text-runway-text">
+    <footer ref={footer} className="border-t border-runway-line bg-runway-deep text-runway-text">
       <div className="mx-auto flex max-w-[92rem] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-8 text-sm sm:px-8 lg:px-10">
         <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {footerLinks(companiesListed).map((link) => (

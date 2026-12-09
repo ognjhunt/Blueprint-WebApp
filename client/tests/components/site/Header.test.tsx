@@ -87,8 +87,14 @@ describe("Footer", () => {
 });
 
 // Spec 10: the list of deployment companies is linked from the footer (not the header), and only while it lists one
-// (2026-12-09): the footer asks the list's own read once a page, after the page is drawn.
+// (2026-12-09): the footer asks the list's own read once a page, when it comes near the screen.
 describe("Footer link to the companies list", () => {
+  // The footer is in view at once.
+  beforeEach(() => vi.stubGlobal("IntersectionObserver", class {
+    constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+    observe() { this.callback([{ isIntersecting: true }]); }
+    disconnect() {}
+  }));
   afterEach(() => vi.unstubAllGlobals());
 
   it("appears once the list has a company", async () => {
@@ -100,6 +106,18 @@ describe("Footer link to the companies list", () => {
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
     expect(await footer.findByRole("link", { name: "Deployment companies" })).toHaveAttribute("href", "/companies");
     expect(fetchMock).toHaveBeenCalledWith("/api/public/companies");
+  });
+
+  it("asks nothing while the footer is not near the screen", async () => {
+    vi.resetModules();
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { Footer: FreshFooter } = await import("@/components/site/Footer");
+    render(<FreshFooter />);
+    await Promise.resolve();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Deployment companies" })).toBeNull();
   });
 
   it("stays away while the list is empty or cannot be read", async () => {

@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from "react";
+import { useRef, type PropsWithChildren } from "react";
 import { COMPANY } from "@/data/company";
 import { openCookieSettings } from "@/components/CookieConsent";
 import { useOptionalAuth } from "@/contexts/AuthContext";
@@ -10,7 +10,8 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
   const [howItWorks, findJobs] = primaryNavLinks(signedIn);
-  const companiesListed = useCompaniesListed();
+  const footer = useRef<HTMLElement>(null);
+  const companiesListed = useCompaniesListed(footer);
   // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there.
   const onPostingForm = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
   return (
@@ -30,7 +31,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
         </nav>
       </header>
       <main id="main-content">{children}</main>
-      <footer className="bare-site-foot">
+      <footer className="bare-site-foot" ref={footer}>
         <nav aria-label="Footer navigation" style={{ display: "contents" }}>
           {footerLinks(companiesListed).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
           <button type="button" onClick={openCookieSettings}>Cookie settings</button>

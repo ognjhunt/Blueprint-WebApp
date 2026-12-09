@@ -1,7 +1,7 @@
 // The public chrome's links, in one place, so both layouts say the same thing: the paper `MinimalSiteLayout` (every
 // public page) and the Runway `Header`/`Footer` (staff operations pages, and a moment on a redirect). Launch copy,
 // 2026-11-20: one name per link, "Find jobs" for the company job list and "Your account" for the signed-in link.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { FIND_JOBS, FIND_JOBS_PATH, POST_JOB, POST_PATH, QUESTIONS_PATH } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 
@@ -40,21 +40,29 @@ export function footerLinks(companiesListed: boolean): NavLink[] {
 
 let companiesListed: Promise<boolean> | null = null;
 /**
- * Whether `/companies` lists at least one company, from the list's own read (`/api/public/companies`, its `total`),
- * asked once per page load after the page is drawn. False until it answers, and when it fails: the link then waits for
- * the next page. It is a footer link, so nothing above the footer moves when it appears.
+ * Whether `/companies` lists at least one company, from the list's own read (`/api/public/companies`, its `total`). It is
+ * asked once per page load, when the footer (`footer`) comes within a screen of view, so it never competes with the
+ * page's first paint or its own requests. False until it answers, and when it fails or the browser cannot tell when the
+ * footer is near: the link then waits for the next page. It is a footer link, so nothing above the footer moves when it
+ * appears.
  */
-export function useCompaniesListed(): boolean {
+export function useCompaniesListed(footer: RefObject<HTMLElement | null>): boolean {
   const [listed, setListed] = useState(false);
   useEffect(() => {
+    const element = footer.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
     let live = true;
-    companiesListed ??= Promise.resolve()
-      .then(() => fetch("/api/public/companies"))
-      .then(response => response?.ok ? response.json() : null)
-      .then(body => typeof body?.total === "number" && body.total > 0)
-      .catch(() => false);
-    void companiesListed.then(value => { if (live) setListed(value); });
-    return () => { live = false; };
-  }, []);
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      companiesListed ??= fetch("/api/public/companies")
+        .then(response => response.ok ? response.json() : null)
+        .then(body => typeof body?.total === "number" && body.total > 0)
+        .catch(() => false);
+      void companiesListed.then(value => { if (live) setListed(value); });
+    }, { rootMargin: "100% 0px" });
+    observer.observe(element);
+    return () => { live = false; observer.disconnect(); };
+  }, [footer]);
   return listed;
 }
