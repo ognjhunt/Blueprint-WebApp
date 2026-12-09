@@ -7,6 +7,8 @@ import {
 
 export const SITE_FACTS_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
 export const SITE_FACTS_SAVED = "Saved";
+/** Under a question whose answer was read from the site's description (spec 2026-12-09, "AI speed-ups" A), before its words. */
+export const SITE_FACTS_READ_FROM = "Read from your description:";
 
 type SiteKey = (typeof SITE_JOB_FACT_KEYS)[number];
 type Answers = Partial<Record<SiteKey, string>>;
@@ -16,6 +18,13 @@ const answersOf = (facts: unknown): Answers => {
   const answers: Answers = {};
   for (const key of SITE_JOB_FACT_KEYS) if (clean?.[key]) answers[key] = clean[key] as string;
   return answers;
+};
+/** The words each answer read from the description was read from (`fromDescription`); gone once the site taps its own. */
+const sourcesOf = (facts: unknown): Answers => {
+  const from = (sanitizeJobFacts(facts)?.fromDescription ?? {}) as Record<string, string>;
+  const sources: Answers = {};
+  for (const key of SITE_JOB_FACT_KEYS) if (from[key]) sources[key] = from[key];
+  return sources;
 };
 
 /**
@@ -27,6 +36,8 @@ const answersOf = (facts: unknown): Answers => {
  * companies see the answers with the job; the recording questions say an answer is not a permission, and the kind of
  * place that companies see it with the city and state. Under them, the four about the space (`SPACE_JOB_FACT_KEYS`, spec
  * 2026-12-09) in a short group of their own, headed "The space", working the same way; its lead says companies see them.
+ * An answer read from the site's description (power, network, conditions: spec 2026-12-09, "AI speed-ups" A) shows as
+ * pressed, with the words it was read from under its question; a tap on another choice saves it as any tap does.
  */
 export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: unknown; onSaved?: (facts: JobFactsValue) => void }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
@@ -35,6 +46,9 @@ export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: un
   // A fresh read of the job (the page polls) replaces the answers only when the stored value changed.
   const factsKey = JSON.stringify(answersOf(facts));
   useEffect(() => { setAnswers(JSON.parse(factsKey) as Answers); }, [factsKey]);
+  const [sources, setSources] = useState<Answers>(() => sourcesOf(facts));
+  const sourcesKey = JSON.stringify(sourcesOf(facts));
+  useEffect(() => { setSources(JSON.parse(sourcesKey) as Answers); }, [sourcesKey]);
 
   // A save in flight, read synchronously: two presses in the same tick send one request.
   const saving = useRef(false);
@@ -51,6 +65,7 @@ export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: un
       if (!response.ok || result?.ok !== true) throw new Error("not saved");
       const stored = sanitizeJobFacts(result.jobFacts);
       setAnswers(stored ? answersOf(stored) : { ...answers, [key]: code });
+      setSources(stored ? sourcesOf(stored) : { ...sources, [key]: undefined });
       if (stored) onSaved?.(stored);
       setStatus("saved");
     } catch {
@@ -65,6 +80,7 @@ export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: un
     aria-describedby={JOB_FACT_WHY[key] ? `${groupId}-${key}-why` : undefined} className="site-facts-question">
     <p id={`${groupId}-${key}`} className="site-job-fact-question">{JOB_FACT_QUESTIONS[key]}</p>
     {JOB_FACT_WHY[key] && <p id={`${groupId}-${key}-why`} className="ms-field-hint site-job-fact-why">{JOB_FACT_WHY[key]}</p>}
+    {sources[key] && <p className="ms-field-hint site-job-fact-hint">{`${SITE_FACTS_READ_FROM} "${sources[key]}"`}</p>}
     <div className="site-job-fact-choices">
       {JOB_FACT_CHOICES[key].map(choice => <button key={choice.code} type="button" className="site-job-fact-choice"
         aria-pressed={answers[key] === choice.code} aria-disabled={status === "saving" || undefined}

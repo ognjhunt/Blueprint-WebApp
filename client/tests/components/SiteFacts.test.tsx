@@ -83,4 +83,24 @@ describe("SiteFacts", () => {
     expect(await within(network).findByRole("button", { name: "Not sure", pressed: true })).toBeVisible();
     expect(JSON.parse(String((fetchMock.mock.calls[1] as unknown as Call)[1].body))).toEqual({ key: "network", code: "unsure" });
   });
+
+  // Spec 2026-12-09, "AI speed-ups" A: an answer read from the description shows its words under its question.
+  it("shows an answer read from the description with its words and its choice pressed; a tap on another saves that one", async () => {
+    // The route drops the marker once the site taps an answer of its own (`withAnswer`).
+    const fetchMock = savingServer({ power: "higher_voltage" });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SiteFacts token="tok" facts={{ power: "higher_voltage", conditions: "cold", fromDescription: { power: "240 V at the cell" },
+      updatedAtIso: "2026-12-09T10:00:00.000Z" }} />);
+    const power = screen.getByRole("group", { name: "What power is near the work?" });
+    expect(within(power).getByText("Read from your description: \"240 V at the cell\"")).toBeVisible();
+    expect(within(power).getByRole("button", { name: "Higher-voltage power too (240-volt or three-phase)" })).toHaveAttribute("aria-pressed", "true");
+    // A tapped answer has no such line.
+    const conditions = screen.getByRole("group", { name: "What is it like where the work is?" });
+    expect(within(conditions).queryByText(/Read from your description/)).toBeNull();
+    expect(screen.getAllByText(/Read from your description/)).toHaveLength(1);
+    fireEvent.click(within(power).getByRole("button", { name: "Ordinary wall outlets" }));
+    expect(await within(power).findByRole("button", { name: "Ordinary wall outlets", pressed: true })).toBeVisible();
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as Call)[1].body))).toEqual({ key: "power", code: "wall_outlet" });
+    expect(within(power).queryByText(/Read from your description/)).toBeNull();
+  });
 });

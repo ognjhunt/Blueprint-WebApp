@@ -84,10 +84,17 @@ export const isBusinessJobFactKey = (key: JobFactKey) => (BUSINESS_JOB_FACT_KEYS
  * The catalog questions whose answer the job's brief may read from the site's own description (owner, 2026-12-02 and
  * 2026-12-07; `client/src/lib/descriptionFacts.ts`): the heaviest item, the size, how often, the hours (what deployment-offer
  * matching reads, `pilotOfferFit.ts`), where the load is picked up, and the four business questions
- * (`BUSINESS_JOB_FACT_KEYS`). Stored as the site's answer with the words it was read from
- * (`fromDescription`); the site sees it as "We read" and can change or remove it.
+ * (`BUSINESS_JOB_FACT_KEYS`), and three of the four about the space (`SITE_READ_KEYS`). Stored as the site's answer with
+ * the words it was read from (`fromDescription`); the site sees it as "We read" and can change or remove it.
  */
-export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff", ...BUSINESS_JOB_FACT_KEYS.filter(key => key !== BUDGET_JOB_FACT_KEY)] as const satisfies readonly JobFactKey[];
+/**
+ * Three of the four about the space read from the site's own description (spec 2026-12-09, "AI speed-ups" A): power,
+ * network and conditions. Never floor space: a description gives a room's size, not the clear floor by the work. Site
+ * facts still: never in the kinds' catalog (`KIND_JOB_FACT_KEYS`), so never in the brief's input or its digest.
+ */
+export const SITE_READ_KEYS = ["power", "network", "conditions"] as const satisfies readonly JobFactKey[];
+export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff", ...BUSINESS_JOB_FACT_KEYS.filter(key => key !== BUDGET_JOB_FACT_KEY),
+  ...SITE_READ_KEYS] as const satisfies readonly JobFactKey[];
 export type DescriptionReadKey = (typeof DESCRIPTION_READ_KEYS)[number];
 /** The longest words an answer is read from (the brief's quote limit). */
 export const DESCRIPTION_QUOTE_MAX = 200;
