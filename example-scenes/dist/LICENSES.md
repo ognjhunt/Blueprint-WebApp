@@ -37,6 +37,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 |---|---|---|---|---|
 | `assets/empty_warehouse_01_1k.hdr` | Empty Warehouse 01 (HDRI, 1k): light for every backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/empty_warehouse_01_6k.jpg` | Empty Warehouse 01, the tonemapped 8k JPG from Poly Haven (`.../HDRIs/extra/Tonemapped JPG/empty_warehouse_01.jpg`), resized to 6144 x 3072: the visible plate of the Photo backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
+| `assets/hospital_room_1k.hdr` | Hospital Room (HDRI, 1k): light for the food-plant place (scene "portion-food") | Oliksiy Yakovlyev | https://polyhaven.com/a/hospital_room | CC0 1.0 |
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
 
 ## Code
@@ -53,3 +54,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
   prints are blank, using plain colour fields and barcode-style stripes. No brand, logo or readable name is used.
+- `clips/portion-food.mp4`: a frame-by-frame recording of the "Portion food into meal trays" scene. Its food-plant room, arm
+  covers, clamshell scoop, stainless frames, modular belt, meal trays, hotel pans, rice and vegetables, speed racks,
+  sink, hose reel and the rest are modelled in code (`src/environments/food-plant.js`, `src/props/food-plant.js`,
+  `src/scenes/portion-food.js`). No brand, logo or readable name is used.

@@ -17,7 +17,7 @@ import { rng } from '../stage/rng.js';
 import { createArm, downPose } from '../rigs/index.js';
 import { colorMaterial } from '../props/index.js';
 import {
-  stainless, FOOD, RECIPES, mealTray, TRAY, trayCompartments, foodBed, lumpyMound, filledPan, hotelPan, panLid, pieceInstances, noise2, caster,
+  stainless, probeThermometer, FOOD, RECIPES, mealTray, TRAY, trayCompartments, foodBed, lumpyMound, filledPan, hotelPan, panLid, pieceInstances, noise2, caster,
 } from '../props/food-plant.js';
 
 export const LOOP = 11.0;
@@ -311,7 +311,7 @@ function buildBeltFrame() {
 export async function createPortionFood({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'food-plant', loop: LOOP,
-    camera: { pos: [0.4, 1.1, 0.52], target: [-0.04, 0.975, -0.14], fov: 42, focus: [0.0, 1.0, -0.04], drift: 0.6 },
+    camera: { pos: [0.34, 1.27, 0.5], target: [-0.03, 0.95, -0.12], fov: 42, focus: [0.0, 1.0, -0.04], drift: 0.6 },
     shadow: { centre: [-0.5, 0.9, -0.3], size: 2.8 },
   });
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -354,6 +354,7 @@ export async function createPortionFood({ canvas, backdrop = 'site', quality = '
     place(active, st.X, PAN.y, PAN.z); stage.content.add(active);
     const spare = filledPan({ recipe: st.recipe, level: 0.074, hollows: [{ x: -0.15, z: 0.02, len: 0.05, r: 0.045, depth: 0.014 }], seed: st.recipe === 'rice' ? 31 : 41, rimGrains: 5, fill: 0.85 });
     place(spare, st.X + 0.56, PAN.y, PAN.z); stage.content.add(spare);
+    const th = probeThermometer(); place(th, st.X + 0.56 + 0.12, PAN.y + 0.03, PAN.z - 0.05, 0.35, 0.4, -0.25); stage.content.add(th);
   }
   const lid = panLid(); place(lid, STATIONS[1].X - 0.12, 0.268, PAN.z, 0, 0.04, 0); statics.add(lid);
   for (let i = 0; i < 3; i++) { const p = hotelPan({ kind: 'dull' }); place(p, STATIONS[0].X + 0.3 + i * 0.003, 0.266 + i * 0.03, PAN.z, 0, i * 0.02, 0); statics.add(p); }
@@ -383,14 +384,14 @@ export async function createPortionFood({ canvas, backdrop = 'site', quality = '
     const fr = rng(st.id === 'main' ? 71 : 72), Rc = RECIPES[st.recipe];
     for (let i = 0; i < 7; i++) {
       const pc = Rc.pieces[i % Rc.pieces.length], gm = pieceInstances([{ kind: pc.kind, matrix: new THREE.Matrix4() }], Rc); stage.content.add(gm);
-      falling.push({ obj: gm, dt: fr.range(0.05, 0.55), off: [fr.range(-0.03, 0.03), fr.pick([-1, 1]) * fr.range(0.035, 0.05), fr.range(-0.01, 0.005)], spin: fr.range(-9, 9) });
+      falling.push({ obj: gm, dt: fr.range(0.05, 0.55), off: [fr.pick([-1, 1]) * fr.range(0.035, 0.05), fr.range(-0.03, 0.03), fr.range(-0.01, 0.005)], spin: fr.range(-9, 9) });
     }
     rigs.push({ st, arm, solver, path, wps, jaw, scoop, clump, falling, c0 });
     arms[st.id === 'main' ? 'right' : 'left'] = arm;
   }
 
   // joint tracks: solve the Cartesian path at 120 Hz (warm-started), first sample from many seeds
-  const HZ = 120, NS = Math.round(LOOP * HZ), qd = downPose(new THREE.Vector3(), 0).q;
+  const HZ = 120, NS = Math.round(LOOP * HZ), qd = downPose(new THREE.Vector3(), H).q;
   for (const rg of rigs) {
     const p0 = new THREE.Vector3(...rg.path(0)), cands = [];
     for (const a0 of [-2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.1]) for (const a1 of [-0.7, -1.4, -2.2]) for (const a2 of [1.4, -1.4]) for (const a3 of [-1.6, 1.6]) {
@@ -419,7 +420,7 @@ export async function createPortionFood({ canvas, backdrop = 'site', quality = '
   // trays: tray, vegetables (near compartment), rice (far compartment); two variants alternate along the line
   const variants = [0, 1].map((vi) => {
     const fa = { ...COMP.a, rc: 0.012 }, fb = { ...COMP.b, rc: 0.01 };
-    const rice = foodBed({ recipe: 'rice', footprint: fa, height: lumpyMound({ footprint: fa, peak: 0.036 + vi * 0.004, clumps: 9, seed: 100 + vi, edge: 0.007, floor: 0.0016, offset: [vi ? 0.006 : -0.005, 0.004] }), seed: 110 + vi, res: 0.004 });
+    const rice = foodBed({ recipe: 'rice', footprint: fa, height: lumpyMound({ footprint: fa, peak: 0.04 + vi * 0.004, clumps: 9, seed: 100 + vi, edge: 0.003, soft: 0.9, size: [0.45, 0.75], floor: 0.0016, offset: [vi ? 0.006 : -0.005, 0.004] }), seed: 110 + vi, res: 0.004 });
     const veg = foodBed({ recipe: 'veg', footprint: fb, height: lumpyMound({ footprint: fb, peak: 0.032 + vi * 0.003, clumps: 7, seed: 120 + vi, edge: 0.006, floor: 0.0016 }), seed: 130 + vi, res: 0.004 });
     const sr = rng(140 + vi), spill = [];
     for (let i = 0; i < 3; i++) spill.push({ kind: 'grain', matrix: new THREE.Matrix4().compose(new THREE.Vector3(sr.range(-0.07, 0.07), TRAY.h + 0.0007, sr.pick([-1, 1]) * sr.range(0.093, 0.099)), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, sr() * 6, 0)), new THREE.Vector3(1, 0.8, 1)) });

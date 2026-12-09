@@ -26,13 +26,13 @@ export function stainless(kind = 'brushed') {
 }
 /** Food materials: rice, rice base, vegetables. */
 export const FOOD = {
-  rice: () => cachedMat('rice', () => new THREE.MeshPhysicalMaterial({ name: 'rice', color: 0xefe9dc, roughness: 0.42, sheen: 0.3, sheenColor: new THREE.Color(0xffffff), clearcoat: 0.25, clearcoatRoughness: 0.5 })),
+  rice: () => cachedMat('rice', () => new THREE.MeshPhysicalMaterial({ name: 'rice', color: 0xece6d8, roughness: 0.5, sheen: 0.2, sheenColor: new THREE.Color(0xffffff), clearcoat: 0.1, clearcoatRoughness: 0.5 })),
   riceBase: () => cachedMat('riceBase', () => new THREE.MeshStandardMaterial({ name: 'riceBase', color: 0xe6e0d0, roughness: 0.55 })),
   carrot: () => cachedMat('carrot', () => new THREE.MeshPhysicalMaterial({ name: 'carrot', color: 0xd9671a, roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.35 })),
   pea: () => cachedMat('pea', () => new THREE.MeshPhysicalMaterial({ name: 'pea', color: 0x5d9a2c, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.3 })),
   corn: () => cachedMat('corn', () => new THREE.MeshPhysicalMaterial({ name: 'corn', color: 0xe9b62c, roughness: 0.36, clearcoat: 0.45, clearcoatRoughness: 0.3 })),
   bean: () => cachedMat('bean', () => new THREE.MeshPhysicalMaterial({ name: 'bean', color: 0x46782a, roughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.35 })),
-  vegBase: () => cachedMat('vegBase', () => new THREE.MeshStandardMaterial({ name: 'vegBase', color: 0x7a6a2a, roughness: 0.45 })),
+  vegBase: () => cachedMat('vegBase', () => new THREE.MeshStandardMaterial({ name: 'vegBase', color: 0x55561f, roughness: 0.45 })),
 };
 /** Black polypropylene for meal trays. */
 export const trayPlastic = () => cachedMat('trayPP', () => new THREE.MeshPhysicalMaterial({ name: 'trayPP', color: 0x1b1c1e, roughness: 0.34, clearcoat: 0.3, clearcoatRoughness: 0.25 }));
@@ -170,7 +170,7 @@ const PIECE_GEOS = {
 export const RECIPES = {
   rice: { base: 'riceBase', pieces: [{ kind: 'grain', mat: 'rice', share: 1, jitter: 0.18, tilt: 0.5 }], density: 46000 },
   veg: {
-    base: 'vegBase', density: 15000,
+    base: 'vegBase', density: 21000,
     pieces: [{ kind: 'pea', mat: 'pea', share: 0.34, jitter: 0.12, tilt: 3 }, { kind: 'carrot', mat: 'carrot', share: 0.3, jitter: 0.2, tilt: 3 },
       { kind: 'corn', mat: 'corn', share: 0.24, jitter: 0.15, tilt: 3 }, { kind: 'bean', mat: 'bean', share: 0.12, jitter: 0.2, tilt: 0.5 }],
   },
@@ -200,7 +200,7 @@ export function pieceInstances(list, recipe) {
  * @param {number} [o.fill]   share of the full piece density to place (0..1)
  * Returns a Group; group.userData.height is the surface function.
  */
-export function foodBed({ recipe = 'rice', footprint, height, seed = 1, res = 0.006, fill = 1 }) {
+export function foodBed({ recipe = 'rice', footprint, height, seed = 1, res = 0.006, fill = 1, margin = recipe === 'veg' ? 0.0045 : 0.002 }) {
   const R = RECIPES[recipe], r = rng(seed), g = new THREE.Group();
   const { hw, hd, rc } = footprint, cx = footprint.cx || 0, cz = footprint.cz || 0;
   const inside = (x, z) => { const ax = Math.abs(x - cx) - (hw - rc), az = Math.abs(z - cz) - (hd - rc); return ax <= 0 || az <= 0 ? Math.abs(x - cx) <= hw && Math.abs(z - cz) <= hd : Math.hypot(ax, az) <= rc; };
@@ -222,7 +222,7 @@ export function foodBed({ recipe = 'rice', footprint, height, seed = 1, res = 0.
     const n = Math.round(count * pc.share);
     for (let k = 0, tries = 0; k < n && tries < n * 4; tries++) {
       const x = cx + r.range(-hw, hw), z = cz + r.range(-hd, hd);
-      if (!inside(x, z)) continue;
+      if (!inside(x, z) || !inside(x + Math.sign(x - cx) * margin, z + Math.sign(z - cz) * margin)) continue;
       k++;
       const sc = 1 + r.range(-pc.jitter, pc.jitter);
       e.set(r.range(-pc.tilt, pc.tilt) * 0.6, r() * Math.PI * 2, r.range(-pc.tilt, pc.tilt) * 0.6, 'YXZ'); q.setFromEuler(e);
@@ -411,7 +411,7 @@ export function clipboard() {
 export function gownOnHook({ color = 0x86b3da, seed = 1 } = {}) {
   const geo = cachedGeo('gown:' + seed, () => {
     const r = rng(seed), pts = [];
-    for (let i = 0; i <= 16; i++) { const v = i / 16; pts.push(new THREE.Vector2(0.02 + 0.2 * Math.sin(Math.min(1, v * 2.2) * H) + 0.05 * v, -v * 1.05)); }
+    for (let i = 0; i <= 16; i++) { const v = i / 16; pts.push(new THREE.Vector2(0.03 + 0.17 * Math.sin(Math.min(1, v * 9) * H) + 0.07 * v, -v * 1.05)); }
     const g = new THREE.LatheGeometry(pts, 48), p = g.attributes.position, ph = r() * 6;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), v = -y / 1.05;
@@ -423,6 +423,9 @@ export function gownOnHook({ color = 0x86b3da, seed = 1 } = {}) {
   const g = new THREE.Group();
   const m = mesh(geo, cachedMat('gown' + color, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.85, sheen: 0.6, sheenColor: new THREE.Color(0xffffff), side: THREE.DoubleSide })));
   m.position.y = -0.01; g.add(m);
+  for (const sd of [-1, 1]) { // sleeves hanging from the shoulders, flattened against the body
+    const sl = mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.55, 16, 1, true).scale(1, 1, 0.45), m.material); place(sl, sd * 0.2, -0.36, 0.09, 0, 0, sd * 0.12); g.add(sl);
+  }
   g.add(place(mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.05, 10), stainless('brushed')), 0, 0, 0.025, H, 0, 0));
   return g;
 }
@@ -493,5 +496,15 @@ export function puddle({ seed = 1, size = 0.3, stretch = 1.6, dried = true } = {
     const rg = new THREE.ShapeGeometry(ring, 2); rg.rotateX(H); rg.scale(1, 1, -1);
     const d = mesh(rg, cachedMat('driedMark', () => new THREE.MeshStandardMaterial({ name: 'driedMark', color: 0xb3b5b4, roughness: 0.85 })), { cast: false }); d.position.y = 0.0006; g.add(d);
   }
+  return g;
+}
+
+/** Probe thermometer (stainless stem, grey head with a dark blank display), origin at the stem tip. */
+export function probeThermometer({ stem = 0.13 } = {}) {
+  const g = new THREE.Group(), ss = stainless('satin');
+  g.add(place(mesh(new THREE.CylinderGeometry(0.0018, 0.0012, stem, 10), ss), 0, stem / 2, 0));
+  const head = new THREE.Group(); head.position.y = stem + 0.012; g.add(head);
+  head.add(mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.022, 28), colorMaterial(0x9aa0a4, { roughness: 0.45, wear: 0.4, seed: 13 })));
+  head.add(place(mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.002, 24), new THREE.MeshPhysicalMaterial({ color: 0x1d2224, roughness: 0.1, clearcoat: 1 })), 0, 0.0115, 0));
   return g;
 }
