@@ -38,6 +38,9 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 | `assets/empty_warehouse_01_1k.hdr` | Empty Warehouse 01 (HDRI, 1k): light for every backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/empty_warehouse_01_6k.jpg` | Empty Warehouse 01, the tonemapped 8k JPG from Poly Haven (`.../HDRIs/extra/Tonemapped JPG/empty_warehouse_01.jpg`), resized to 6144 x 3072: the visible plate of the Photo backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
+| `assets/storeroom_1k.hdr` | Storeroom (HDRI, 1k): light for the "Fold towels and linens" scene | Greg Zaal | https://polyhaven.com/a/storeroom | CC0 1.0 |
+| `assets/concrete_floor_painted_diff_1k.jpg`, `assets/concrete_floor_painted_nor_gl_1k.jpg`, `assets/concrete_floor_painted_rough_1k.jpg` | Concrete Floor Painted (1k): laundry room floor, colour shifted to grey in code | Rob Tuytel | https://polyhaven.com/a/concrete_floor_painted | CC0 1.0 |
+| `assets/curly_teddy_natural_nor_gl_1k.jpg` | Curly Teddy Natural (1k normal map only): tiled small as the terry loop surface of the towels | Rico Cilliers | https://polyhaven.com/a/curly_teddy_natural | CC0 1.0 |
 
 ## Code
 
@@ -49,6 +52,9 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 
 - `today.png`: a crop of the current home page card's line drawing (Blueprint's own art).
 - `clips/arms.mp4`: a frame-by-frame recording of the "Pack orders into cartons" scene.
+- `clips/fold-towels.mp4`: a frame-by-frame recording of the "Fold towels and linens" scene. Its towels, canvas cart,
+  dryers, wire rack, detergent drum, drain, clock, light battens, column stand and table are modelled in code
+  (`src/props/towel.js`, `src/props/laundry.js`, `src/environments/laundry-room.js`, `src/scenes/fold-towels.js`).
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
