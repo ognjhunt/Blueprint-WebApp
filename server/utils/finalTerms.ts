@@ -17,7 +17,7 @@
  *
  * No money moves through Blueprint: no payment record is written, no figure is emailed, no price is Blueprint's.
  */
-import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
   FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
@@ -29,7 +29,7 @@ import type { FleetRobot, OfferJobType } from "../../client/src/lib/pilotOffers"
 import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION, stoppedFieldsOf } from "./jobOutcomeGate";
 import { aliasLetterOf, siteProgressMark } from "./jobIntroductions";
 import {
-  agreementListable, agreementShowsEnding, deploymentMarksOf, problemsShownOf, reviewShownOf, storedVersionsOf, viewOfVersion,
+  agreementListable, agreementShowsEnding, currentRunOf, currentStopOf, deploymentMarksOf, problemsShownOf, reviewShownOf, storedVersionsOf, viewOfVersion,
   type StoredFinalTermsVersion,
 } from "./finalTermsRecord";
 import {
@@ -337,7 +337,24 @@ export async function markDeployment(input: { requestId: string; companyId: stri
     const showsEnding = agreementShowsEnding(intro);
     const ended = showsEnding ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
     const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, ...ended, source: "page" }];
-    tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) });
+    const update: Data = { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) };
+    // "Doing the job" after a stop closes the end questions (`currentStopOf`): a side asked and not answered is asked again
+    // at the next stop or at the agreed end, so the sweep reads the job again by then. A side that answered keeps its answer.
+    if (input.state === "robot_working" && currentStopOf(deploymentMarksOf(intro)).length
+      && !currentStopOf(deploymentMarksOf({ outcomes })).length) {
+      const asked = intro.reviewAskedAtIso && typeof intro.reviewAskedAtIso === "object" ? intro.reviewAskedAtIso as Data : {};
+      const answered = sanitizeDeploymentReviews(intro.deploymentReviews);
+      const kept = Object.fromEntries(Object.entries(asked).filter(([side]) => answered[side as "site" | "company"]));
+      if (Object.keys(kept).length !== Object.keys(asked).length) {
+        // The whole map is written (an update replaces it), or the field is removed when no ask is kept.
+        update.reviewAskedAtIso = Object.keys(kept).length ? kept : admin.firestore.FieldValue.delete();
+        const { agreedEndOf } = await import("./deploymentReviews");
+        const endMs = agreedEndOf(intro);
+        if (endMs !== null) tx.update(store.collection("inboundRequests").doc(input.requestId),
+          { [OUTCOME_QUESTIONS_DUE_FIELD]: earlierDue(deployment.job[OUTCOME_QUESTIONS_DUE_FIELD], endMs, now().getTime()) });
+      }
+    }
+    tx.update(introRef, update);
     asksOtherSide = showsEnding && input.state === "robot_stopped";
     return { ok: true, atIso };
   });
@@ -400,8 +417,10 @@ export function deploymentStatusOf(agreement: Data, marks: readonly DeploymentMa
   if (current.state === "robot_working") return { status: "doing_the_job", recorded: [] };
   // How it ended and each side's reason only where both sides pressed under the `.2` statements.
   if (!finalTermsShowsEnding(agreement.companyStatementVersion, agreement.siteStatementVersion)) return { status: "stopped", recorded: [] };
+  // Each side's latest "Stopped" mark of the current stop only: a reason recorded at a stop before a resume is not read.
+  const stop = currentStopOf(marks);
   const latestStop = (side: "site" | "company"): StoppedRecord | null => {
-    const mark = marks.filter(item => item.by === side && item.state === "robot_stopped").pop();
+    const mark = stop.filter(item => item.by === side).pop();
     return mark ? { ...(mark.ending ? { ending: mark.ending } : {}), ...(mark.stoppedReason ? { stoppedReason: mark.stoppedReason } : {}) } : null;
   };
   const site = latestStop("site"), company = latestStop("company");

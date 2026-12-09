@@ -640,9 +640,12 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         && await import("./siteVisit").then(({ siteVisitEmailIsCurrent }) => siteVisitEmailIsCurrent(entry, tx));
       const currentVideoAskNotice = !siteVideoAlreadySaved
         && await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
+      // "How did the deployment go?" and a problem's email (`deploymentReviews.ts`): not after the job is withdrawn; the ask
+      // not after that side answered or the questions closed.
+      const currentDeploymentEmail = await import("./deploymentReviews").then(({ deploymentEmailIsCurrent }) => deploymentEmailIsCurrent(entry, tx));
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
         || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
-        || !currentOfferNotice || !currentApplicationSeen || !currentVideoAskNotice) {
+        || !currentOfferNotice || !currentApplicationSeen || !currentVideoAskNotice || !currentDeploymentEmail) {
         // An introduction that may no longer go ahead is cancelled as a whole (G3): the other email, the record and its
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);

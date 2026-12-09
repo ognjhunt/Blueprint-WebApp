@@ -93,6 +93,24 @@ export function deploymentMarksOf(intro: Data | null | undefined): DeploymentMar
     .sort((a, b) => Date.parse(a.atIso) - Date.parse(b.atIso));
 }
 
+/**
+ * "The current stop": the marks after the last mark, of either side, that is not "Stopped" (oldest first, as
+ * `deploymentMarksOf` gives them). Empty while the latest mark is not "Stopped"; a stop before a resume is never in it.
+ */
+export function currentStopOf(marks: readonly DeploymentMark[]): DeploymentMark[] {
+  let at = marks.length;
+  while (at > 0 && marks[at - 1].state === "robot_stopped") at -= 1;
+  return marks.slice(at);
+}
+
+/** The current run: the marks before the current stop and after the "Stopped" mark before them (the marks since the last resume). */
+export function currentRunOf(marks: readonly DeploymentMark[]): DeploymentMark[] {
+  const end = marks.length - currentStopOf(marks).length;
+  let at = end;
+  while (at > 0 && marks[at - 1].state !== "robot_stopped") at -= 1;
+  return marks.slice(at, end);
+}
+
 /** Whether the stored agreement record may be listed or counted: both sides' words say so, and it is no test. */
 export const agreementListable = (agreement: Data): boolean => agreement.test !== true
   && finalTermsListable(agreement.companyStatementVersion, agreement.siteStatementVersion);

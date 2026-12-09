@@ -302,6 +302,109 @@ describe("How did the deployment go? (the email)", () => {
   });
 });
 
+describe("after a stop and a resume, only the current stop is read", () => {
+  const AGREEMENT_KEY = `deploymentAgreements/${REQ}_${CO}`;
+  const mark = (side: "site" | "company", state: "robot_working" | "robot_stopped", iso: string, extra: Record<string, unknown> = {}) =>
+    ft.markDeployment({ requestId: REQ, companyId: CO, side, state, ...extra } as any, () => new Date(iso));
+  const status = () => ft.deploymentStatusOf(state.docs.get(AGREEMENT_KEY) as Record<string, unknown>, rec.deploymentMarksOf(intro()));
+
+  it("(A) the site stops, the company presses Doing the job: the questions close and the status is Doing the job", async () => {
+    await agreed();
+    expect((await stop("site")).ok).toBe(true);
+    expect(dr.reviewOpen(intro(), Date.parse("2026-12-20T10:00:00.000Z"))).toBe(true);
+    expect((await mark("company", "robot_working", "2026-12-21T10:00:00.000Z")).ok).toBe(true);
+    expect(dr.reviewOpen(intro(), Date.parse("2026-12-21T10:00:00.000Z"))).toBe(false);
+    expect(dr.reviewViewFor(intro(), "company", Date.parse("2026-12-21T10:00:00.000Z")).open).toBe(false);
+    expect(status()).toEqual({ status: "doing_the_job", recorded: [] });
+    expect((await companyAnswer({}, at(Date.parse("2026-12-21T11:00:00.000Z"))))).toEqual({ ok: false, reason: "not_open" });
+  });
+
+  it("(B) then the company alone stops with It ran its agreed length: the site's reason from the first stop is not read", async () => {
+    await agreed();
+    await mark("site", "robot_stopped", "2026-12-20T10:00:00.000Z", { ending: "early", stoppedReason: "broke_down" });
+    await mark("company", "robot_working", "2026-12-21T10:00:00.000Z");
+    await mark("company", "robot_stopped", "2026-12-28T10:00:00.000Z", { ending: "agreed_length" });
+    expect(JSON.stringify(status())).not.toContain("The site recorded");
+    expect(JSON.stringify(status())).not.toContain("broke down");
+  });
+
+  it("(C) stop, ask, resume, stop again: a second ask is queued under a different key and nothing throws", async () => {
+    await agreed();
+    await mark("company", "robot_stopped", "2026-12-20T10:00:00.000Z", { ending: "early" });
+    expect(reviewMail()).toHaveLength(1);
+    await mark("company", "robot_working", "2026-12-21T10:00:00.000Z");
+    expect(intro().reviewAskedAtIso ?? {}).not.toHaveProperty("site");
+    await mark("company", "robot_stopped", "2026-12-28T10:00:00.000Z", { ending: "early" });
+    const mail = reviewMail();
+    expect(mail.map(row => row.kind)).toEqual(["deployment_review_site", "deployment_review_site"]);
+    expect(new Set(mail.map(row => row.id)).size).toBe(2);
+    expect(intro().reviewAskedAtIso).toEqual({ site: "2026-12-28T10:00:00.000Z" });
+    expect(logged.warn).toEqual([]);
+    // The sweep at the agreed end asks the company, which was never asked, and nothing else; nothing throws there either.
+    await sweepOutcomeQuestions({ now: new Date(END + 1) });
+    expect(reviewMail().map(row => row.kind).sort()).toEqual(["deployment_review_company", "deployment_review_site", "deployment_review_site"]);
+    expect(logged.warn).toEqual([]);
+  });
+
+  it("a side asked and not answered is asked again at the agreed end after a resume, even when the job's due time had gone", async () => {
+    await agreed();
+    await mark("company", "robot_stopped", "2026-12-20T10:00:00.000Z", { ending: "early" });
+    await dr.askForReview({ requestId: REQ, companyId: CO, side: "company" }, at(Date.parse("2026-12-20T11:00:00.000Z")));
+    expect(reviewMail()).toHaveLength(2);
+    state.docs.set(JOB_KEY, { ...job(), [OUTCOME_QUESTIONS_DUE_FIELD]: null });
+    await mark("site", "robot_working", "2026-12-21T10:00:00.000Z");
+    expect(job()[OUTCOME_QUESTIONS_DUE_FIELD]).toBe(END);
+    await sweepOutcomeQuestions({ now: new Date(END + 1) });
+    expect(reviewMail()).toHaveLength(4);
+  });
+
+  it("(D) a side that answered during the first stop keeps its answer and is not asked again", async () => {
+    await agreed();
+    await mark("company", "robot_stopped", "2026-12-20T10:00:00.000Z", { ending: "early" });
+    expect((await siteAnswer({}, at(Date.parse("2026-12-20T12:00:00.000Z")))).ok).toBe(true);
+    await mark("company", "robot_working", "2026-12-21T10:00:00.000Z");
+    expect(intro().reviewAskedAtIso).toEqual({ site: "2026-12-20T10:00:00.000Z" });
+    await mark("company", "robot_stopped", "2026-12-28T10:00:00.000Z", { ending: "early" });
+    await sweepOutcomeQuestions({ now: new Date(END + 1) });
+    expect(reviewMail().map(row => row.kind).sort()).toEqual(["deployment_review_company", "deployment_review_site"]);
+    expect(intro().deploymentReviews.site).toMatchObject({ successRule: "partly", atIso: "2026-12-20T12:00:00.000Z" });
+  });
+
+  it("(E) a queued ask is not sent after the side answered, after the questions closed, or after the job is withdrawn", async () => {
+    const { PROBLEM_SITE_EMAIL_KIND } = await import("../utils/deploymentProblems");
+    const queued = async () => {
+      await agreed();
+      await mark("company", "robot_stopped", "2026-12-20T10:00:00.000Z", { ending: "early" });
+      const [row] = reviewMail();
+      expect(await dr.deploymentEmailIsCurrent(row)).toBe(true);
+      return row;
+    };
+    let row = await queued();
+    await siteAnswer({}, at(Date.parse("2026-12-20T12:00:00.000Z")));
+    expect(await dr.deploymentEmailIsCurrent(row)).toBe(false);
+    row = await queued();
+    await mark("company", "robot_working", "2026-12-21T10:00:00.000Z");
+    expect(await dr.deploymentEmailIsCurrent(row)).toBe(false);
+    row = await queued();
+    withdraw();
+    expect(await dr.deploymentEmailIsCurrent(row)).toBe(false);
+    // A problem's email: not after the job is withdrawn; every other kind is left to its own checks.
+    await agreed();
+    const problem = { kind: PROBLEM_SITE_EMAIL_KIND, requestId: REQ, idempotencyKey: `${PROBLEM_SITE_EMAIL_KIND}:${REQ}:${CO}:p1` };
+    expect(await dr.deploymentEmailIsCurrent(problem)).toBe(true);
+    withdraw();
+    expect(await dr.deploymentEmailIsCurrent(problem)).toBe(false);
+    expect(await dr.deploymentEmailIsCurrent({ kind: "final_terms_site", requestId: REQ, idempotencyKey: "x" })).toBe(true);
+  });
+
+  it("the outbox runs the check before it sends", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../utils/captureOutbox.ts", import.meta.url), "utf8");
+    expect(source).toMatch(/deploymentEmailIsCurrent\(entry, tx\)/);
+    expect(source).toMatch(/\|\| !currentDeploymentEmail/);
+  });
+});
+
 describe("the sweep reads the job again at the agreed end", () => {
   it("agreeing .2 terms on day 100 after the meeting sets the job's due time to the agreed end", async () => {
     seed({ requestedAtIso: new Date(NOW.getTime() - 100 * DAY).toISOString() });

@@ -24,8 +24,8 @@ import {
   reviewRevealed, sanitizeDeploymentReviews, type AgainAnswer, type ReviewView, type SuccessRuleAnswer,
 } from "../../client/src/lib/deploymentRecord";
 import { finalTermsShowsEnding } from "../../client/src/lib/finalTerms";
-import { storedVersionsOf } from "./finalTermsRecord";
-import { INTRODUCTIONS_SUBCOLLECTION, outcomesOf } from "./jobOutcomeGate";
+import { currentStopOf, deploymentMarksOf, storedVersionsOf } from "./finalTermsRecord";
+import { INTRODUCTIONS_SUBCOLLECTION } from "./jobOutcomeGate";
 
 type Data = Record<string, any>;
 type Side = "site" | "company";
@@ -52,18 +52,15 @@ export function agreedEndOf(intro: Data | null | undefined): number | null {
   return agreed && finalTermsShowsEnding(agreed.companyStatementVersion, agreed.siteStatementVersion) ? agreedEndMs(agreed.terms) : null;
 }
 
-/** Terms agreed under `.2` on both sides, the meeting stands, and either side's latest mark is `robot_stopped` or the agreed end has passed. */
+/**
+ * Terms agreed under `.2` on both sides, the meeting stands, and the latest mark of either side is `robot_stopped` (the
+ * current stop, `currentStopOf`: a later mark of either side that is not "Stopped" closes them) or the agreed end has passed.
+ */
 export function reviewOpen(intro: Record<string, unknown>, nowMs: number): boolean {
   if (!intro || typeof intro.cancelledAtIso === "string") return false;
   const agreed = latestAgreed(intro);
   if (!agreed || !finalTermsShowsEnding(agreed.companyStatementVersion, agreed.siteStatementVersion)) return false;
-  const latest: Partial<Record<Side, { state: string; atMs: number }>> = {};
-  // Recorded in order; a later entry wins a tie on time (as `latestOutcome` reads them).
-  for (const record of outcomesOf(intro as never)) {
-    const atMs = Date.parse(record.atIso), held = latest[record.by];
-    if (!held || atMs >= held.atMs) latest[record.by] = { state: record.state, atMs };
-  }
-  if (latest.site?.state === "robot_stopped" || latest.company?.state === "robot_stopped") return true;
+  if (currentStopOf(deploymentMarksOf(intro)).length) return true;
   const end = agreedEndMs(agreed.terms);
   return end !== null && nowMs > end;
 }
@@ -172,12 +169,37 @@ export async function askForReview(input: { requestId: string; companyId: string
     const other = input.side === "site" ? String(company.company ?? "").trim() || "the deployment company" : "the site";
     const message = reviewEmail({ reader: input.side, other, title, jobUrl });
     const kind = input.side === "site" ? REVIEW_SITE_EMAIL_KIND : REVIEW_COMPANY_EMAIL_KIND;
-    const key = `${kind}:${input.requestId}:${input.companyId}`;
+    // The ask's time is in the key: after a resume a side is asked again (`markDeployment`), and that ask is its own row.
+    const key = `${kind}:${input.requestId}:${input.companyId}:${at.getTime()}`;
     const asked = intro.reviewAskedAtIso && typeof intro.reviewAskedAtIso === "object" ? intro.reviewAskedAtIso : {};
     tx.update(introRef, { reviewAskedAtIso: { ...asked, [input.side]: at.toISOString() } });
     tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key), buildOutboxEntry({ idempotencyKey: key, requestId: input.requestId,
       kind, to, subject: message.subject, body: message.body }));
   });
+}
+
+/**
+ * The outbox's check before it sends a row (`captureOutbox.ts`): true for every other kind. "How did the deployment go?"
+ * goes only while the job is not withdrawn, that side has not answered and the questions are still open; a problem's
+ * email only while the job is not withdrawn.
+ */
+export async function deploymentEmailIsCurrent(entry: { kind: string; requestId: string; idempotencyKey?: string },
+  tx?: FirebaseFirestore.Transaction, nowMs = Date.now()): Promise<boolean> {
+  const { PROBLEM_COMPANY_EMAIL_KIND, PROBLEM_SITE_EMAIL_KIND } = await import("./deploymentProblems");
+  const side: Side | null = entry.kind === REVIEW_SITE_EMAIL_KIND ? "site" : entry.kind === REVIEW_COMPANY_EMAIL_KIND ? "company" : null;
+  const problem = entry.kind === PROBLEM_SITE_EMAIL_KIND || entry.kind === PROBLEM_COMPANY_EMAIL_KIND;
+  if (!side && !problem) return true;
+  const prefix = `${entry.kind}:${entry.requestId}:`;
+  const companyId = entry.idempotencyKey?.startsWith(prefix) ? entry.idempotencyKey.slice(prefix.length).split(":")[0] : "";
+  if (!companyId) return false;
+  const jobRef = requireDb().collection("inboundRequests").doc(entry.requestId);
+  const read = (ref: FirebaseFirestore.DocumentReference) => tx ? tx.get(ref) : ref.get();
+  const job = (await read(jobRef)).data();
+  const { withdrawn } = await import("./finalTerms");
+  if (!job || await withdrawn(job)) return false;
+  if (!side) return true;
+  const intro = (await read(jobRef.collection(INTRODUCTIONS_SUBCOLLECTION).doc(companyId))).data();
+  return Boolean(intro) && !sanitizeDeploymentReviews(intro!.deploymentReviews)[side] && reviewOpen(intro!, nowMs);
 }
 
 /* ------------------------------------------------------------------------------------------------ routes */
