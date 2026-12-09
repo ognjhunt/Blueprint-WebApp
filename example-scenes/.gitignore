@@ -1,0 +1,14 @@
+# The repo root ignores every folder named dist; this page's dist/ is source here.
+!dist/
+dist/js/
+node_modules/
+shots/
+assets_src/
+pathtrace/.venv/
+pathtrace/out/
+pathtrace/webroot/
+pathtrace/assets/hdri/
+pathtrace/assets/tex/
+pathtrace/export/*.glb
+pathtrace/export/*bundle*
+pathtrace/export/seq_*/

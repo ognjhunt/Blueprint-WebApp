@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { start } from '../../tools/serve.mjs';
 const [t = '2.7', out = 'scene_t2.70.glb'] = process.argv.slice(2);
 const port = 8950 + Math.floor(Math.random() * 40);
-const srv = await start('/home/user/spike-realistic-examples', port);
+const srv = await start('/home/user/spike-realistic-examples/pathtrace/webroot', port);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1460, height: 900 } });
 page.on('console', (m) => console.log('page:', m.type(), m.text()));

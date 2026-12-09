@@ -1,0 +1,21 @@
+# Downloaded assets (pathtrace spike)
+
+All from Poly Haven, licence CC0 1.0 (public domain dedication, https://polyhaven.com/license). No attribution required; authors listed as a courtesy.
+
+| Asset | File(s) | URL | Author(s) | Licence |
+|---|---|---|---|---|
+| HDRI Empty Warehouse 01 (4k) | assets/hdri/empty_warehouse_01_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/empty_warehouse_01_4k.hdr | Sergej Majboroda | CC0 |
+| HDRI Autoshop 01 (4k), tested, not used in finals | assets/hdri/autoshop_01_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/autoshop_01_4k.hdr | Oliksiy Yakovlyev | CC0 |
+| HDRI Machine Shop 02 (4k), tested, not used in finals | assets/hdri/machine_shop_02_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/machine_shop_02_4k.hdr | Sergej Majboroda | CC0 |
+| Texture Hangar Concrete Floor (2k: diff, nor_gl, rough) | assets/tex/hangar_concrete_floor/ | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hangar_concrete_floor/ | Dimitrios Savva | CC0 |
+| Texture Concrete Floor Worn 001 (2k), downloaded, not used | assets/tex/concrete_floor_worn_001/ | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_worn_001/ | Dimitrios Savva, Rico Cilliers | CC0 |
+| Texture Weathered PVC Tank (2k), used for tote plastic roughness/normal | assets/tex/weathered_pvc_tank/ | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/weathered_pvc_tank/ | Amal Kumar | CC0 |
+| Texture Painted Metal Shutter (2k), used for conveyor frame paint | assets/tex/painted_metal_shutter/ | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_metal_shutter/ | Charlotte Baglioni, Dario Barresi, Rico Cilliers | CC0 |
+| Texture Blue Metal Plate (2k), downloaded, not used | assets/tex/blue_metal_plate/ | https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/blue_metal_plate/ | Poly Haven | CC0 |
+| HDRI tonemapped previews (JPG, used only to choose; in scratch, not kept) | n/a | https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/<id>.jpg | various | CC0 |
+
+Software: `bpy` 5.3.1 from PyPI (Blender as a Python module, GPL-2.0-or-later; used as a tool, nothing of it is shipped in the images). Pillow from PyPI (MIT-CMU).
+
+Not downloaded, reused from the existing spike by path (see ../dist/LICENSES.md): UR5e and Robotiq 2F-85 meshes (makers' ROS 2 description repositories, BSD-3-Clause; the marks-flattened conversion `dist/assets/ur5e.glb` and `robotiq_2f85.glb`, snapshotted into `webroot/dist/assets/`), `empty_warehouse_01_1k.hdr` and `smooth_concrete_floor_*_1k.jpg` (Poly Haven, CC0).
+
+Poly Haven has no corrugated cardboard, brushed aluminium or clean moulded-plastic scans; those materials are procedural in `blender/render.py`.

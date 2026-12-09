@@ -1,0 +1,20 @@
+/**
+ * Prop library. Every builder returns a THREE.Object3D (or {group, ...}) with its origin at the floor
+ * or base centre, metres, +Y up, front toward +z. Builders take one options object; `seed` makes any
+ * variation repeatable and `wear` (0..1) adds scuffs and dust through the roughness map.
+ *
+ *   containers: tote, stackBin, binContents, plastic, PLASTIC, TOTE_SIZES
+ *   cartons:    openCarton, closedCarton, flatPack, cardboardScrap
+ *   products:   ITEM, makeItem, itemInstances, fillTote, productBox
+ *   shelving:   wireShelf, palletRack, wireFinish
+ *   conveyors:  rollerConveyor, beltConveyor           (setTravel(d) is a pure function of d)
+ *   equipment:  pallet, palletLoad, wireCart, labelPrinter, tapeRoll, tapeGun
+ *   wear:       colorMaterial, worn, wearMap, scatter  (seeded placement)
+ */
+export * from './containers.js';
+export * from './cartons.js';
+export * from './products.js';
+export * from './shelving.js';
+export * from './conveyors.js';
+export * from './equipment.js';
+export * from './wear.js';

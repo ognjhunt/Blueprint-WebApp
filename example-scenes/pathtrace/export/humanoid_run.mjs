@@ -1,0 +1,15 @@
+import { chromium } from '../../node_modules/playwright/index.mjs';
+import fs from 'node:fs';
+import { start } from '../../tools/serve.mjs';
+const opt = JSON.parse(process.argv[2] || '{}'), out = process.argv[3] || 'humanoid.glb';
+const port = 8990 + Math.floor(Math.random() * 9);
+const srv = await start('/home/user/spike-realistic-examples/pathtrace/webroot', port);
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage();
+page.on('pageerror', (e) => console.log('pageerror:', e.message));
+await page.goto(`http://127.0.0.1:${port}/pathtrace/export/humanoid.html`);
+await page.waitForFunction('window.__ready === true', null, { timeout: 60000 });
+const r = await page.evaluate((o) => window.__export(o), opt);
+fs.writeFileSync(out, Buffer.from(r.b64, 'base64'));
+console.log(JSON.stringify({ stance: r.stance, rR: r.rR, rL: r.rL, mats: r.mats }));
+await browser.close(); srv.close();

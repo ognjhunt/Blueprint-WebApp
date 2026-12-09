@@ -1,20 +1,12 @@
-// Page wiring: a list of panels (image, live scene or placeholder) and a larger view of the selected live scene.
+// Page wiring: one card per scene in the registry (plus today's image), and a larger view of the selected scene.
 // Wall-clock time lives here only; scenes are stepped with setTime(t).
-import { createArmsScene } from './scenes/arms.js';
+import { SCENES, findScene } from './scenes/index.js';
 
-/**
- * Panels, in order. A live scene is a factory: async ({canvas, backdrop, quality, assets}) =>
- * { LOOP, hardware, setTime(t), render(), setSize(w,h,dpr), setBackdrop(name), setOrbit(yaw,pitch), compile() }.
- * To add a scene, set `factory` (and `clip` for the no-WebGL fallback) on its entry.
- */
+/** Cards, in order: today's image first, then every registered scene. */
 export const PANELS = [
   { id: 'today', title: 'Today', note: 'The current card’s line drawing.', image: 'today.png' },
-  { id: 'arms', title: 'Real arms', note: 'Two-arm packing station, live 3D.', factory: createArmsScene, clip: 'clips/arms.mp4', still: 3.3,
-    hardwareLine: 'Real hardware shown: two Universal Robots UR5e arms with Robotiq 2F-85 grippers. Arm and gripper meshes come from the makers\u2019 public ROS 2 description repositories (BSD-3-Clause); environment light and floor texture from Poly Haven (CC0). The station, cameras, totes, cartons, conveyor, products and building are modelled in code. Full list: LICENSES.md.' },
-  { id: 'humanoid', title: 'Unbranded humanoid', note: 'Original humanoid, coming next.', factory: null },
-  { id: 'wheeled', title: 'Unbranded wheeled humanoid', note: 'Same upper body on a wheeled base, coming next.', factory: null },
+  ...SCENES.filter((S) => !S.hidden).map((S) => ({ ...S, note: S.place, sub: S.robot, hardwareLine: S.hardware })),
 ];
-window.BLUEPRINT_PANELS = PANELS; // lets a later module register a factory before boot
 
 const params = new URLSearchParams(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,7 +17,8 @@ const hasWebGL = (() => { try { const c = document.createElement('canvas'); retu
 async function shotMode() {
   if (params.has('look')) globalThis.__LOOK = JSON.parse(params.get('look'));
   document.body.className = 'shot';
-  const P = PANELS.find((p) => p.id === (params.get('scene') || 'arms'));
+  const P = findScene(params.get('scene') || SCENES[0].id);
+  if (!P) throw new Error('unknown scene ' + params.get('scene'));
   const canvas = document.createElement('canvas'); document.body.append(canvas);
   const w = Number(params.get('w') || 1460), h = Number(params.get('h') || 900), dpr = Number(params.get('dpr') || 1);
   canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
@@ -113,7 +106,7 @@ function page() {
     const art = el('div', 'art'); card.append(art);
     art.append(el('span', 'tag', 'Example job'));
     const btn = el('button', 'pp'); btn.type = 'button';
-    const caption = el('div', 'caption', `<h2>${P.title}</h2><p>${P.note}</p>`); card.append(caption);
+    const caption = el('div', 'caption', `<h2>${P.title}</h2><p>${P.note}</p>${P.sub ? `<p class="robot">${P.sub}</p>` : ''}`); card.append(caption);
     row.append(card);
     if (P.image) {
       const img = el('img'); img.src = P.image; img.alt = 'Line drawing of a figure carrying a parcel from a shelf to a cart.'; art.prepend(img);
@@ -126,9 +119,6 @@ function page() {
       card.classList.add('live'); card.tabIndex = 0;
       const sel = () => select(P.id); card.addEventListener('click', sel); card.addEventListener('keydown', (e) => { if (e.key === 'Enter') sel(); });
       v.card = card;
-    } else {
-      art.classList.add('placeholder'); art.append(el('div', 'ph', '<span>Scene slot</span><small>A scene module drops in here.</small>'));
-      btn.disabled = true; btn.innerHTML = ICON_PLAY; btn.setAttribute('aria-label', 'Not available yet'); art.append(btn);
     }
   }
 

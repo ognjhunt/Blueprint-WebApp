@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createMaterials } from './materials.js';
 import * as P from './parts.js';
 import { buildWheeledBase } from './wheeled.js';
-import { planSteps, feetAt, samplePath, pathFromWaypoints, wrap as wrapAngle } from './gait.js';
+import { planSteps, feetAt, samplePath, pathFromWaypoints, wrap as wrapAngle, FOOT, solePoint } from './gait.js';
 
 const PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -346,7 +346,7 @@ export function createHumanoid(options = {}) {
   const LT = D.thigh, LS = D.shin;
   const feet = { L: { pos: V(0.1, D.ankleY, 0.0), yaw: 0.07 }, R: { pos: V(-0.1, D.ankleY, 0.0), yaw: -0.07 } };
   /** Solve one leg so its ankle sits at pos (root-local) with the sole flat (yaw footYaw). Returns {reached, error}. */
-  function solveLeg(S, worldPos, footYaw = 0) {
+  function solveLeg(S, worldPos, footYaw = 0, footPitch = 0) {
     const hip = J[`hip_${S}`], knee = J[`knee_${S}`], ankle = J[`ankle_${S}`];
     root.updateMatrixWorld(true);
     const v = root.localToWorld(worldPos.clone()).applyMatrix4(_m.copy(J.pelvis.matrixWorld).invert()).sub(hip.position);
@@ -365,6 +365,7 @@ export function createHumanoid(options = {}) {
     const qk = knee.getWorldQuaternion(new THREE.Quaternion());
     const qr = root.getWorldQuaternion(new THREE.Quaternion());
     const qf = qr.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), footYaw));
+    if (footPitch) qf.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), footPitch)); // heel up > 0
     _e.setFromQuaternion(qk.invert().multiply(qf), 'XZY');
     ankle.rotation.set(_e.x, _e.y, _e.z); clampJoint(ankle.name);
     root.updateMatrixWorld(true);
@@ -431,44 +432,63 @@ export function createHumanoid(options = {}) {
     const plan = planSteps(path, options);
     const F = feetAt(plan, t);
     const w = F.w;
-    const crouchW = THREE.MathUtils.clamp((options.crouch ?? 0) + 0.12 * w, 0, 1);
-    const kappa = 0.26 + crouchW * 1.15;
-    const pitch = 0.07 + crouchW * 0.32;
-    const dLeg = Math.sqrt(LT * LT + LS * LS + 2 * LT * LS * Math.cos(kappa));
-    // pelvis over the feet: midpoint, shifted toward the stance foot while the other swings
+    const cr = THREE.MathUtils.clamp(options.crouch ?? 0, 0, 1);
     const L = F.L, R = F.R;
-    let px = (L.x + R.x) / 2, pz = (L.z + R.z) / 2, sway = 0, swingSign = 0, swingPhase = 0;
-    for (const [S, o] of [['L', R], ['R', L]]) {
-      if (!F[S].contact) {
-        const k = 0.3 * Math.sin(PI * F[S].phase);
-        px += (o.x - px) * k; pz += (o.z - pz) * k;
-        swingSign = S === 'L' ? 1 : -1; swingPhase = F[S].phase; sway = k;
-      }
-    }
-    const yaw = (L.yaw + R.yaw) / 2 + wrapAngle(R.yaw - L.yaw) * 0; // toe-outs cancel
     const yawMid = L.yaw + wrapAngle(R.yaw - L.yaw) / 2;
+    const fx = Math.sin(yawMid), fz = Math.cos(yawMid), lx = fz, lz = -fx; // forward, left
+    const mx = (L.x + R.x) / 2, mz = (L.z + R.z) / 2;
+    const fwdOf = (p) => (p.x - mx) * fx + (p.z - mz) * fz;
+    const latOf = (p) => (p.x - mx) * lx + (p.z - mz) * lz;
+    // lateral: lean over the stance foot (and onto the first stance foot before the first step)
+    const lat = (options.sway ?? 0.7) * (F.sway.L * latOf(L) + F.sway.R * latOf(R));
+    // fore-aft: the body moves along the path at its own pace, kept over the loaded feet. The target is
+    // averaged over +-0.15 s (still a pure function of t) so it never lurches when a foot loads or unloads.
+    let ax = 0, az = 0, aw = 0, lo = 0, hi = 0;
+    for (let i = -4; i <= 4; i++) {
+      const tau = t + i * 0.0375, wt = 5 - Math.abs(i);
+      const G = i === 0 ? F : feetAt(plan, tau);
+      const gy = G.L.yaw + wrapAngle(G.R.yaw - G.L.yaw) / 2, gfx = Math.sin(gy), gfz = Math.cos(gy);
+      const gmx = (G.L.x + G.R.x) / 2, gmz = (G.L.z + G.R.z) / 2;
+      const P = samplePath(path, tau);
+      let f = (P.x - gmx) * gfx + (P.z - gmz) * gfz, l = Infinity, h = -Infinity;
+      for (const S of ['L', 'R']) {
+        // a foot counts fully once it carries half the weight, and fades out as it unloads
+        const m = Math.min(1, 2 * G.load[S]), ff = (G[S].x - gmx) * gfx + (G[S].z - gmz) * gfz;
+        l = Math.min(l, ff + FOOT.heel * 0.5 + 0.25 * (1 - m)); h = Math.max(h, ff + FOOT.toe * 0.6 - 0.25 * (1 - m));
+      }
+      f = THREE.MathUtils.clamp(f, Math.min(l, h), Math.max(l, h));
+      if (i === 0) { lo = l; hi = h; }
+      ax += (gmx + gfx * f) * wt; az += (gmz + gfz * f) * wt; aw += wt;
+    }
+    let fa = fwdOf({ x: ax / aw, z: az / aw });
+    fa -= 0.012 + cr * 0.11; // hips back as the body bends
+    const px = mx + fx * fa + lx * lat, pz = mz + fz * fa + lz * lat;
+    // counter-rotation: pelvis yaws with the swinging leg, the chest the other way
+    let swingSign = 0, swingPhase = 0, armAmt = 0;
+    for (const S of ['L', 'R']) if (!F[S].contact) { swingSign = S === 'L' ? 1 : -1; swingPhase = F[S].phase; armAmt = THREE.MathUtils.clamp(F[S].travel / 0.5, -0.4, 1); }
     const wobble = 0.035 * w * Math.sin(PI * swingPhase) * swingSign;
-    const back = -(0.018 + crouchW * 0.11);
-    const fx = Math.sin(yawMid), fz = Math.cos(yawMid);
-    px += fx * back; pz += fz * back;
-    // height: low enough that neither leg straightens past the chosen knee bend
+    const pitch = 0.05 + cr * 0.32;
+    const qp = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yawMid + wobble, 0, J.pelvis.rotation.order));
+    // height: the loaded leg keeps its knee at about 19 deg (more when crouching); an unloaded leg may
+    // straighten to ~10 deg (options.kneeMin). The foot roll (heel up behind, heel strike in front) supplies the reach.
     let py = Infinity;
     for (const [S, s] of [['L', 1], ['R', -1]]) {
-      const hx = px + Math.cos(yawMid) * s * D.hipX - fx * D.hipDown * Math.sin(pitch);
-      const hz = pz - Math.sin(yawMid) * s * D.hipX - fz * D.hipDown * Math.sin(pitch);
-      const dh = Math.hypot(hx - F[S].x, hz - F[S].z);
-      const ay = D.ankleY + F[S].lift;
-      py = Math.min(py, ay + Math.sqrt(Math.max(1e-4, dLeg * dLeg - dh * dh)) + D.hipDown * Math.cos(pitch));
+      const lam = F.load[S], kFree = options.kneeMin ?? 0.17;
+      const kap = cr * 1.15 + (1 - w) * 0.26 + w * (kFree + (0.33 - kFree) * lam);
+      const dLeg = Math.sqrt(LT * LT + LS * LS + 2 * LT * LS * Math.cos(kap));
+      const h = V(s * D.hipX, -D.hipDown, 0).applyQuaternion(qp);
+      const a = F[S].ankle;
+      const dh = Math.hypot(px + h.x - a.x, pz + h.z - a.z);
+      py = Math.min(py, a.y + Math.sqrt(Math.max(1e-4, dLeg * dLeg - dh * dh)) - h.y);
     }
-    py -= 0.008 * w * Math.sin(PI * swingPhase);
     J.pelvis.position.set(px, py, pz);
-    J.pelvis.rotation.set(pitch, yawMid + wobble, 0);
-    void yaw;
-    for (const [S] of [['L'], ['R']]) solveLeg(S, V(F[S].x, D.ankleY + F[S].lift, F[S].z), F[S].yaw);
-    J.waist.rotation.set((options.lean ?? 0) + 0.05 * w, (options.torsoYaw ?? 0) - wobble * 0.9, 0);
+    J.pelvis.quaternion.copy(qp);
+    for (const S of ['L', 'R']) { const a = F[S].ankle; solveLeg(S, V(a.x, a.y, a.z), F[S].yaw, F[S].pitch); }
+    // torso stays upright: undo the pelvis tilt, keep the requested lean
+    J.waist.rotation.set((options.lean ?? 0) - pitch * 0.6 * (1 - cr), (options.torsoYaw ?? 0) - wobble * 0.9, 0);
     clampJoint('waist');
-    if (options.arms !== false) relaxArms(w * Math.sin(PI * swingPhase) * swingSign * 0.9);
-    return { feet: { L: { ...L }, R: { ...R } }, contacts: { L: L.contact, R: R.contact }, w, pelvis: J.pelvis.position.clone() };
+    if (options.arms !== false) relaxArms(w * Math.sin(PI * swingPhase) * swingSign * 0.9 * armAmt); // arms swing with forward steps, hardly on turns or back steps
+    return { feet: { L: { ...L }, R: { ...R } }, contacts: { L: L.contact, R: R.contact }, w, load: F.load, pelvis: J.pelvis.position.clone(), debug: { fa, lo, hi, lat, py } };
   }
 
   // --------------------------------------------------------- two-hand carry
@@ -478,20 +498,26 @@ export function createHumanoid(options = {}) {
     const f = V(0, 0, 1).applyQuaternion(J.pelvis.getWorldQuaternion(new THREE.Quaternion()));
     return new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.atan2(f.x, f.z));
   }
-  /** where a box of `size` is held when carried: level, in front of the chest, turning with the body */
+  /**
+   * where a box of `size` is held when carried: level, close to the body, turning with it. The near wall
+   * sits `gap` (default 0.12 m) ahead of the chest axis, a few cm off the belly; the box centre `dy`
+   * (default -0.15 m) below the chest joint, so its top edge is between navel and lower chest and the
+   * forearms are about level with the upper arms hanging.
+   */
   function carryPose(size = { x: 0.4, y: 0.25, z: 0.6 }, opts = {}) {
     const sz = Array.isArray(size) ? { x: size[0], y: size[1], z: size[2] } : size;
     const q = bodyYawQuat();
     root.updateMatrixWorld(true);
     const c = J.chest.getWorldPosition(new THREE.Vector3());
-    const p = c.add(V(0, opts.dy ?? -0.3, (opts.gap ?? 0.17) + sz.z / 2).applyQuaternion(q));
+    const p = c.add(V(0, opts.dy ?? -0.15, (opts.gap ?? 0.12) + sz.z / 2).applyQuaternion(q));
     return { position: p, quaternion: q };
   }
   /**
    * carry(centre, size, opts): both palms flat on the two long sides of a box (size.x across the body),
-   * fingers wrapped under its bottom edge. centre: world position of the box centre, or null to hold it
-   * at carryPose(). opts: quaternion (box orientation, default level and facing with the body),
-   * open 0..1 (hands spread off the walls, for approach and release), grip (finger wrap, default 0.6).
+   * fingers pointing forward and down, wrapped on the wall. centre: world position of the box centre, or
+   * null to hold it at carryPose(). opts: quaternion (box orientation, default level and facing with the
+   * body), open 0..1 (hands spread off the walls, for approach and release), grip (finger wrap, default
+   * 0.6), handY / handZ (grip point on the wall, box frame, from the centre; defaults 0.03 / -0.05).
    * Returns the box pose { position, quaternion, reached } for the scene to attach the box to.
    */
   function carry(centre, size = { x: 0.4, y: 0.25, z: 0.6 }, opts = {}) {
@@ -502,12 +528,13 @@ export function createHumanoid(options = {}) {
     const open = opts.open ?? 0;
     for (const [S, s] of [['L', 1], ['R', -1]]) {
       // palm on the outside of the wall, grip point just inside the palm surface
-      const local = V(s * (sz.x / 2 + 0.017 - 0.03 + 0.07 * open), -sz.y / 2 + 0.07, -sz.z * 0.16);
+      const local = V(s * (sz.x / 2 + (opts.handOut ?? 0.01) + 0.07 * open), opts.handY ?? 0.03, opts.handZ ?? -0.05);
       const target = local.applyQuaternion(q).add(pose.position);
-      const hq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, 0, 0)));
-      const r = reachTo(S, target, hq, V(s * 0.9, -0.7, -0.5).applyQuaternion(q));
+      // fingers forward and ~35 deg down, palm toward the box, thumb up on the wall
+      const hq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(opts.handPitch ?? -0.95, 0, 0)));
+      const r = reachTo(S, target, hq, V(s * 0.35, -1, -0.25).applyQuaternion(q));
       ok = ok && r.reached;
-      setGrip(S, (opts.grip ?? 0.6) * (1 - open), 'wrap');
+      setGrip(S, (opts.grip ?? 0.35) * (1 - open), 'wrap');
     }
     return { position: pose.position, quaternion: q, reached: ok };
   }
@@ -529,18 +556,25 @@ export function createHumanoid(options = {}) {
   /**
    * pickUpFrom(height, amount, size, opts) / setDownAt(...): amount 0 = box held at carryPose,
    * 1 = box resting on a surface at `height` (its bottom). Knees, hips and waist share the bend.
+   * The box first rises straight up by opts.clearance (default 0.12 m: a 3 cm lip plus 9 cm) during the
+   * first opts.clearFrac (0.4) of the move, then travels to the held pose; setDown runs the same path
+   * backwards (over the surface, then straight down). clearance 0 gives a straight blend.
    * Pass opts.walk = {t, path, options} to combine with walk(); otherwise it stands (setStance).
    * opts.boxPosition fixes where the box sits on the surface (world). opts.open/grip pass to carry.
    */
   function pickUpFrom(height, amount = 1, size = { x: 0.4, y: 0.25, z: 0.6 }, opts = {}) {
     const sz = Array.isArray(size) ? { x: size[0], y: size[1], z: size[2] } : size;
-    const a = THREE.MathUtils.clamp(amount, 0, 1), e = a * a * (3 - 2 * a);
+    const a = THREE.MathUtils.clamp(amount, 0, 1), u = 1 - a;
+    const ez = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    const clear = opts.clearance ?? 0.12, c = clear > 0 ? (opts.clearFrac ?? 0.4) : 0;
+    const rise = c ? ez(u / c) : 0, travel = c ? ez((u - c) / (1 - c)) : ez(u);
+    const e = 1 - ez(u); // how much of the bend is still in
     const b = bendFor(height);
     if (opts.walk) walk(opts.walk.t, opts.walk.path, { ...opts.walk.options, crouch: b.crouch * e, lean: b.lean * e, arms: false });
     else { setStance(b.crouch * e); J.waist.rotation.set(b.lean * e, opts.torsoYaw ?? 0, 0); clampJoint('waist'); }
     const held = carryPose(sz, opts), rest = surfacePose(height, sz, opts);
-    const p = held.position.clone().lerp(rest.position, e);
-    const q = held.quaternion.clone().slerp(rest.quaternion, e);
+    const p = rest.position.clone().add(V(0, clear * rise, 0)).lerp(held.position, travel);
+    const q = rest.quaternion.clone().slerp(held.quaternion, travel);
     return carry(p, sz, { ...opts, quaternion: q });
   }
   const setDownAt = pickUpFrom;
@@ -550,7 +584,7 @@ export function createHumanoid(options = {}) {
   let tris = 0;
   root.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
 
-  const api = { root, height, base: wheeled ? 'wheels' : 'legs', joints: J, limits: lim, reachTo, setGrip, lookAt, setTorso, idle, setJoint, restPose, setStance, setFeet, relaxArms, walk: wheeled ? undefined : walk, planSteps, pathFromWaypoints, samplePath, carry, carryPose, pickUpFrom, setDownAt, bendFor, solveLeg: wheeled ? undefined : solveLeg, triangles: tris };
+  const api = { root, height, base: wheeled ? 'wheels' : 'legs', joints: J, limits: lim, reachTo, setGrip, lookAt, setTorso, idle, setJoint, restPose, setStance, setFeet, relaxArms, walk: wheeled ? undefined : walk, planSteps, feetAt: (path, t, opts = {}) => feetAt(planSteps(path, opts), t), pathFromWaypoints, samplePath, carry, carryPose, pickUpFrom, setDownAt, bendFor, solveLeg: wheeled ? undefined : solveLeg, triangles: tris };
   if (wheeled) Object.assign(api, { setLift: lower.setLift, setBasePose: lower.setBasePose, drive: lower.drive, getLift: lower.getLift });
   return api;
 }

@@ -1,12 +1,13 @@
 // Samples the loop and reports: min distance between the two arms' link segments, tool speeds,
 // lowest gripper height over the conveyor/totes, and loop seam continuity.
 import { chromium } from 'playwright';
-import { start } from './serve.mjs';
-const srv = await start(process.cwd() + '/dist', 8790);
+import { start, DIST } from './serve.mjs';
+const SCENE = process.argv[2] || 'pack-orders';
+const srv = await start(DIST, 8790);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 page.on('console', (m) => { if (m.text().startsWith('IK')) console.log(m.text()); });
-await page.goto('http://127.0.0.1:8790/index.html?shot&scene=arms&w=320&h=200&quality=panel');
+await page.goto(`http://127.0.0.1:8790/index.html?shot&scene=${SCENE}&w=320&h=200&quality=panel`);
 await page.waitForFunction('window.__ready === true', null, { timeout: 600000 });
 const res = await page.evaluate(() => {
   const s = window.__scene, A = s.arms, L = s.LOOP;

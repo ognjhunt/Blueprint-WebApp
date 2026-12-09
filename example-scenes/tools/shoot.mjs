@@ -2,12 +2,12 @@
 // node tools/shoot.mjs <scene> <outdir> <w>x<h> <t1,t2,...> [backdrop] [quality] [extra query]
 import { chromium } from 'playwright';
 import fs from 'node:fs';
-import { start } from './serve.mjs';
-const [scene = 'arms', out = 'shots/arms', size = '1460x900', ts = '0,1.4,2.8,4.1,5.5,6.9,8.2,9.6', backdrop = 'site', quality = 'high', extra = ''] = process.argv.slice(2);
+import { start, DIST } from './serve.mjs';
+const [scene = 'pack-orders', out = 'shots/pack-orders', size = '1460x900', ts = '0,1.4,2.8,4.1,5.5,6.9,8.2,9.6', backdrop = 'site', quality = 'high', extra = ''] = process.argv.slice(2);
 const [w, h] = size.split('x').map(Number);
 fs.mkdirSync(out, { recursive: true });
 const port = 8800 + Math.floor(Math.random() * 100);
-const srv = await start(process.cwd() + '/dist', port);
+const srv = await start(DIST, port);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: w, height: h } });
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' || m.text().startsWith('IK') || m.text().startsWith('DBG')) console.log('page:', m.text()); });

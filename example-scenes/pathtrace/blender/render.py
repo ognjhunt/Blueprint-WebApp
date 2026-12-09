@@ -34,6 +34,12 @@ ap.add_argument('--look', default='AgX - Medium High Contrast')
 ap.add_argument('--bounces', type=int, default=8)
 ap.add_argument('--save-blend', action='store_true')
 ap.add_argument('--lamp-w', type=float, default=300.0)
+ap.add_argument('--border', default='')
+ap.add_argument('--denoise', type=int, default=1)
+ap.add_argument('--seed', type=int, default=0)
+ap.add_argument('--diffuse-bounces', type=int, default=4)
+ap.add_argument('--glossy-bounces', type=int, default=4)
+ap.add_argument('--log', default='timings.log')
 ap.add_argument('--threads', type=int, default=4)
 args = ap.parse_args()
 W, H = map(int, args.res.split('x'))
@@ -43,6 +49,7 @@ sc = bpy.context.scene
 t0 = time.time()
 bpy.ops.import_scene.gltf(filepath=args.glb)
 print('import', round(time.time() - t0, 1), 's')
+T_START = t0
 O = bpy.data.objects
 
 # ------------------------------------------------------------------ helpers
@@ -340,6 +347,7 @@ if args.version in ('B', 'H'):
     e2 = nt.nodes.new('ShaderNodeTexEnvironment'); e2.image = env.image; nt.links.new(mp2.outputs['Vector'], e2.inputs['Vector'])
     em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = args.hdri_strength
     nt.links.new(e2.outputs['Color'], em.inputs['Color']); nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    dm.cycles.emission_sampling = 'NONE'  # camera-only backdrop: never sample it as a light
     dome.data.materials.append(dm)
     for k in ('visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_volume_scatter', 'visible_shadow'):
         setattr(dome, k, False)
@@ -378,13 +386,17 @@ r.threads_mode = 'FIXED'; r.threads = args.threads
 cy_ = sc.cycles
 cy_.device = 'CPU'; cy_.samples = args.samples; cy_.use_adaptive_sampling = True; cy_.adaptive_threshold = args.noise
 cy_.adaptive_min_samples = 0
-cy_.use_denoising = True; cy_.denoiser = 'OPENIMAGEDENOISE'; cy_.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
+cy_.use_denoising = bool(args.denoise); cy_.denoiser = 'OPENIMAGEDENOISE'; cy_.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
 cy_.denoising_prefilter = 'ACCURATE'
-cy_.max_bounces = args.bounces; cy_.diffuse_bounces = min(4, args.bounces); cy_.glossy_bounces = min(4, args.bounces)
+cy_.max_bounces = args.bounces; cy_.diffuse_bounces = args.diffuse_bounces; cy_.glossy_bounces = args.glossy_bounces; cy_.seed = args.seed
 cy_.transmission_bounces = 8; cy_.transparent_max_bounces = 8
 cy_.caustics_reflective = False; cy_.caustics_refractive = False; cy_.blur_glossy = 1.0
 cy_.sample_clamp_indirect = 10.0
 r.film_transparent = False
+if args.border:
+    bx0, bx1, by0, by1 = map(float, args.border.split(','))
+    r.use_border = True; r.use_crop_to_border = True
+    r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = bx0, bx1, by0, by1
 sc.view_settings.view_transform = 'AgX'
 try: sc.view_settings.look = args.look
 except Exception as e: print('look', e)
@@ -397,6 +409,7 @@ if args.save_blend:
 t1 = time.time()
 bpy.ops.render.render(write_still=True)
 dt = time.time() - t1
+total = time.time() - T_START
 print(f'RENDER_SECONDS {dt:.1f} {W}x{H} samples={args.samples} thr={args.noise}')
-with open(os.path.join(ROOT, 'out', 'timings.log'), 'a') as f:
-    f.write(f'{os.path.basename(args.out)}\t{W}x{H}\tsamples={args.samples}\tthr={args.noise}\tbounces={args.bounces}\t{dt:.1f}s\n')
+with open(os.path.join(ROOT, 'out', args.log), 'a') as f:
+    f.write(f'{os.path.basename(args.out)}\t{W}x{H}\tsamples={args.samples}\tthr={args.noise}\tbounces={args.bounces}\tthreads={args.threads}\trender={dt:.1f}s\ttotal={total:.1f}s\n')

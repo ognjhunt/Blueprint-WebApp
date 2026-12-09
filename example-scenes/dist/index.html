@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Realistic example scenes: throwaway comparison</title>
-<meta name="claude:search" content="A throwaway comparison page for the home page's example-job card. It sets today's flat line drawing beside a live, code-built 3D scene of a two-arm robot packing station (real UR5e arms with two-finger grippers picking bottles and jars into a carton on a conveyor in a small warehouse) and placeholder slots for original humanoid scenes. Cards sit on a paper-coloured page with deep green type, with a larger orbitable view and a site or studio backdrop switch below.">
+<title>Realistic example scenes: comparison</title>
+<meta name="claude:search" content="A comparison page for the home page's example-job card. It sets today's flat line drawing beside live, code-built 3D scenes of robots at work, one per kind of place, laid out as a wrapping grid of cards. The first scene is a two-arm packing station (real UR5e arms with two-finger grippers picking bottles and jars into a carton on a conveyor in a warehouse). Cards sit on a paper-coloured page with deep green type, with a larger orbitable view of the selected scene and a site, studio or photo backdrop switch below.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
@@ -14,8 +14,8 @@
   main { max-width: 1560px; margin: 0 auto; padding: 40px 32px 64px; }
   header h1 { font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -0.02em; line-height: 1.1; margin: 0 0 10px; color: var(--green); font-weight: 600; }
   header p { margin: 0 0 28px; color: var(--muted); font-size: 16px; }
-  #panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-  @media (min-width: 900px) { #panels { grid-template-columns: repeat(2, 1fr); gap: 24px; } }
+  #panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+  @media (min-width: 900px) { #panels { gap: 24px; } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(31,58,46,.04), 0 8px 24px rgba(31,58,46,.05); transition: box-shadow .2s, border-color .2s; }
   .card.live { cursor: pointer; }
   .card.selected { border-color: #9fb3a6; box-shadow: 0 0 0 2px rgba(31,58,46,.18), 0 8px 24px rgba(31,58,46,.06); }
@@ -32,6 +32,7 @@
   .caption { padding: 14px 18px 16px; }
   .caption h2 { font-size: 17px; margin: 0 0 2px; color: var(--green); font-weight: 600; }
   .caption p { margin: 0; color: var(--muted); font-size: 14px; }
+  .caption .robot { margin-top: 2px; font-size: 13px; }
   #large { margin-top: 36px; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   .bar h2 { margin: 0; font-size: 20px; color: var(--green); font-weight: 600; }
@@ -61,11 +62,12 @@
   <section id="panels" aria-label="Example scenes"></section>
   <section id="large" aria-label="Larger view">
     <div class="bar">
-      <h2 id="large-title">Real arms</h2>
+      <h2 id="large-title"></h2>
       <div class="controls">
         <div class="seg" role="group" aria-label="Backdrop">
           <button type="button" data-backdrop="site" aria-pressed="true">Site</button>
           <button type="button" data-backdrop="studio" aria-pressed="false">Studio</button>
+          <button type="button" data-backdrop="photo" aria-pressed="false">Photo</button>
         </div>
         <button type="button" id="large-pp" aria-label="Pause"></button>
       </div>
