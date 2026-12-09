@@ -7,6 +7,10 @@ on `claude/jolly-albattani-e90733`
 ([ognjhunt/Blueprint-WebApp#1505](https://github.com/ognjhunt/Blueprint-WebApp/pull/1505)), each with a test that
 fails before it and passes after. What was not exercised is in `not-covered.md`: it stays "not tested".
 
+The stress lanes, the matrix and the WebKit config this report names (`e2e/qa-stress/`, `playwright.qa-*.config.ts`,
+`scripts/qa/run-qa-stress-lanes.sh`) were removed on 2026-12-09 by the owner's choice; five lanes were kept to move into the core
+journey. The report stays as the record of that run.
+
 | File | What it holds |
 | --- | --- |
 | `findings.md` | Every finding, privacy, rights and money first, with its status |
