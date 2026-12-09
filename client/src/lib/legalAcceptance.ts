@@ -1339,7 +1339,8 @@ export const START_FORM_VERSIONS_BEFORE_SENT: ShownLegalVersions = { terms_versi
  * The versions a job page showed at the latest before its two Terms-bearing presses sent the versions they show (the
  * described-job agreement, `POST /api/site-task-brief/:token/description-consent`, and the recording statement,
  * `POST /api/self-capture/uploads/:token/recording-consent`; Task 30 review, Important 2). A press that sends none comes
- * from a page loaded before 2026-12-10.1 was released, so it is recorded under 2026-12-09.1, never 2026-12-10.1.
+ * from a page loaded before 2026-12-10.1 was released, so it showed 2026-12-09.1 or an earlier version; it is recorded
+ * under 2026-12-09.1, never 2026-12-10.1.
  */
 export const JOB_PAGE_VERSIONS_BEFORE_SENT: ShownLegalVersions = { terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION };
 

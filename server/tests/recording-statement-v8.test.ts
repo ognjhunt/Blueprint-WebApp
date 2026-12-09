@@ -108,8 +108,10 @@ describe("agreeing to v8 on a described job records the Terms and Privacy accept
       description_authority: grant("2026-11-29.v7", { recorded_at_iso: POSTED }) },
     public_task_listing: buildJobSharedListing({ taskStatement: "Move totes", atIso: POSTED, descriptionStatementVersion: "2026-11-29.v7" }),
     terms_acceptance: postedTerms, ...extra });
+  // The page showed the current Terms and Privacy Policy, and sent them with the press.
   const press = (record: Record<string, any>, statementVersion: string) => recordingConsentWrite({ record, statementVersion, atIso: AT,
-    taskStatement: "Move totes", hasCurrentGrant: false, canGrantInitial: true, revoked: false });
+    taskStatement: "Move totes", hasCurrentGrant: false, canGrantInitial: true, revoked: false,
+    shown: { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION } });
 
   it("says so in its sentence, as v6's does", () => {
     for (const sentence of [RECORDING_RIGHTS_STATEMENT_V8, RECORDING_RIGHTS_STATEMENT_V6]) expect(sentence).toMatch(/, you agree to our Terms and Privacy Policy /);
@@ -127,6 +129,16 @@ describe("agreeing to v8 on a described job records the Terms and Privacy accept
     // With no acceptance on the job there is nothing earlier to keep.
     const none = press(described({ terms_acceptance: undefined }), V8);
     expect(none.outcome === "held" ? null : none.listing).toEqual({ terms_acceptance: expect.objectContaining({ terms_version: TERMS_VERSION, accepted_at: AT }) });
+  });
+
+  it("records 2026-12-09.1, never the newest version, for a press that sends no versions (a page loaded before 2026-12-10.1)", async () => {
+    const { describedConsentWrite } = await import("../utils/jobSharedListing");
+    const bare = recordingConsentWrite({ record: described(), statementVersion: V8, atIso: AT, taskStatement: "Move totes",
+      hasCurrentGrant: false, canGrantInitial: true, revoked: false });
+    expect(bare.outcome === "held" ? null : bare.listing?.terms_acceptance).toMatchObject({ terms_version: "2026-12-09.1", privacy_version: "2026-12-09.1" });
+    const job = { request: { buyerType: "site_operator", capture_region: "us", consent_attestation: null }, terms_acceptance: postedTerms };
+    expect(describedConsentWrite({ record: job, atIso: AT, taskStatement: "Move totes" })?.terms_acceptance)
+      .toMatchObject({ terms_version: "2026-12-09.1", privacy_version: "2026-12-09.1" });
   });
 
   // Finding D-07 (owner, 2026-11-29): v6 begins "By sending, you agree to our Terms and Privacy Policy" too, and it is the
