@@ -796,8 +796,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // US address (`typedUsAddress`) is taken as typed, sent with the country, the state and, in a full address, the city,
     // source "typed" (overriding the rule of 2026-12-01 for these cases alone): when no provider could answer for it, one
     // that ends with a ZIP code in a state (owner, 2026-12-02); with suggestions for it, one with a state typed beside a
-    // ZIP code that agrees, when the suggestions are not all outside the US and the text did not change while it was
-    // looked up (owner, 2026-12-09). A typed address that names another country is never taken. Anything else typed with
+    // ZIP code that agrees, when at least one suggestion is known to be in the US (unknown is not US) and the text did not
+    // change while it was looked up (owner, 2026-12-09). A typed address that names another country is never taken. Anything else typed with
     // suggestions is chosen from the list ("Perth, WA" and "12 Main St 78701" still are).
     const pickedHere = Boolean(regionPlace) && regionPlace!.trim() === typedPlace;
     const chosenByHand = regionManuallySet && Boolean(region);
@@ -811,7 +811,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       if (!active.current) return;
     }
     const typedUs = settled?.kind === "unanswered" ? typedUsAddress(typedPlace)
-      : settled?.kind === "choose" && !settled.changed && !(settled.countries?.length && !settled.countries.includes("US"))
+      : settled?.kind === "choose" && !settled.changed && settled.countries?.includes("US")
         ? typedUsAddress(typedPlace, { stateWithZip: true }) : null;
     const placeToChoose = settled?.kind === "choose" && !typedUs;
     const placeNotFound = settled?.kind === "unanswered" && !typedUs;

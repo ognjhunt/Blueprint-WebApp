@@ -41,8 +41,8 @@ export interface ChosenPlace {
 
 /**
  * What the field holds when the form is sent (`settle`): nothing; a place the person picked (a suggestion or "Use my
- * location"); typed text with suggestions to choose from (`countries`: the suggestions' country codes, where the provider
- * gave one), or typed on while it was looked up (`changed`); or typed text no provider could answer for (Google and
+ * location"); typed text with suggestions to choose from (`countries`: the suggestions' known country codes; Google's only
+ * from its text, `googleCountryCode`), or typed on while it was looked up (`changed`); or typed text no provider could answer for (Google and
  * Photon both failed or found nothing). The form decides from these whether to take a typed US address (owner,
  * 2026-12-02 and 2026-12-09).
  */
@@ -111,6 +111,15 @@ function loadGoogleMaps(key: string): Promise<boolean> {
   return googleMapsLoad;
 }
 
+/**
+ * A Google suggestion's country, from its own text: "US" when its description or secondary text ends with "USA" or "United
+ * States", else unknown (null). Google's predictions carry no country; the form takes a typed address only beside a
+ * suggestion known to be in the United States, so unknown is never read as US.
+ */
+function googleCountryCode(...texts: (string | null | undefined)[]): "US" | null {
+  return texts.some((text) => /(?:^|[\s,])(?:usa|united states)$/i.test((text ?? "").trim())) ? "US" : null;
+}
+
 async function browserSuggestions(input: string, sessionToken: google.maps.places.AutocompleteSessionToken, origin: LocationOrigin | null): Promise<Suggestion[] | null> {
   const places = googlePlaces();
   if (!places?.AutocompleteSuggestion) return null;
@@ -124,7 +133,7 @@ async function browserSuggestions(input: string, sessionToken: google.maps.place
     mainText: placePrediction.mainText?.toString(),
     secondaryText: placePrediction.secondaryText?.toString(),
     distanceMeters: placePrediction.distanceMeters,
-    countryCode: null,
+    countryCode: googleCountryCode(placePrediction.text.toString(), placePrediction.secondaryText?.toString()),
     googlePrediction: placePrediction,
   }] : []).slice(0, 5) ?? null;
 }
@@ -211,7 +220,7 @@ async function googleSuggestions(
       if (!response.ok) return null;
       const data = await response.json() as { suggestions?: Omit<Suggestion, "countryCode">[] };
       return Array.isArray(data.suggestions)
-        ? data.suggestions.map((suggestion) => ({ ...suggestion, countryCode: null })).slice(0, 5)
+        ? data.suggestions.map((suggestion) => ({ ...suggestion, countryCode: googleCountryCode(suggestion.label, suggestion.secondaryText) })).slice(0, 5)
         : null;
     })(), 1500, null);
     return result;
@@ -395,6 +404,7 @@ export function LocationAutocomplete(props: {
       setActive(-1);
       // Closed until the form asks for them (`showSuggestions`): a typed US address the form takes needs no list.
       setOpen(false);
+      // The known codes only: a suggestion whose country is unknown is never counted as in the United States.
       const countries = results.flatMap((result) => result.countryCode ? [result.countryCode] : []);
       return { kind: "choose", ...(countries.length ? { countries } : {}) };
     }

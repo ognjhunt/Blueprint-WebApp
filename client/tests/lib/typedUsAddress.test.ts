@@ -138,3 +138,27 @@ describe("a US state beside the ZIP code settles a typed address", () => {
     expect(typedUsAddress("Albuquerque, New Mexico 87102, United States", { stateWithZip: true })).toMatchObject({ state: "New Mexico" });
   });
 });
+
+// Fix round 1 (2026-12-09): a country's name of several words before the ZIP code, and the names people type that the
+// region list misses, refuse a typed address with no state beside its ZIP code.
+describe("a named country in any form", () => {
+  it.each(["San José, Costa Rica 10101", "Seoul, South Korea 04524", "Riyadh, Saudi Arabia 12345", "San Salvador, El Salvador 01101",
+    "Auckland New Zealand 10101", "Ankara, Turkey 06100", "Seoul, Korea 04524", "London, UK 10101", "Leeds, England 10101",
+    "Rome, Italia 10101"])("%j is never read", (typed) => {
+    expect(typedUsAddress(typed)).toBeNull();
+    expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull();
+  });
+
+  it.each([["Albuquerque, New Mexico 87102", "New Mexico"], ["Newark, New Jersey 07102", "New Jersey"],
+    ["Lebanon, PA 17042", "Pennsylvania"]])("%j still reads", (typed, state) => {
+    expect(typedUsAddress(typed)).toMatchObject({ state, country: "US" });
+    expect(typedUsAddress(typed, { stateWithZip: true })).toMatchObject({ state, country: "US" });
+  });
+
+  // What the reader still takes, pinned so it is visible: a state beside a ZIP code that agrees settles an address. With
+  // suggestions showing, the form takes it only beside a suggestion known to be in the United States.
+  it.each([["Piazza Duomo 1, Trento, TN 38122", "Tennessee"], ["Paris, France, TX 75001", "Texas"]])(
+    "%j reads as a US place in the reader itself", (typed, state) => {
+      expect(typedUsAddress(typed, { stateWithZip: true })).toMatchObject({ state, country: "US" });
+    });
+});

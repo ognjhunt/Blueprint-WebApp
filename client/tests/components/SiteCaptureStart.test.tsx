@@ -487,6 +487,57 @@ describe("the country comes only from the address picked", () => {
       expect(postsTo("/api/inbound-request")).toHaveLength(0);
     });
 
+    // Fix round 1: the check fails closed. A typed address is taken only beside a suggestion known to be in the United
+    // States: Photon's code "US", or Google's text ending "USA" or "United States". Unknown is not US.
+    function googleAnswers(suggestions: { label: string; secondaryText?: string }[]) {
+      places.answer = (url) => url.startsWith("/api/location-autocomplete")
+        ? { ok: true, json: async () => ({ suggestions: suggestions.map((suggestion, index) => ({ placeId: `fixture-${index}`,
+          mainText: suggestion.label.split(", ")[0], ...suggestion })) }) }
+        : url.startsWith("https://photon.komoot.io/") ? photon([]) : null;
+    }
+
+    it.each([
+      ["Google's text ending with USA", [{ label: "12 Testfield Rd, Austin, TX 78701, USA", secondaryText: "Austin, TX 78701, USA" }]],
+      ["a mix that includes one known US suggestion", [{ label: "Testfield Road, Toronto, ON, Canada" }, { label: "Testfield Lane" },
+        { label: "12 Testfield Rd, Austin, TX, United States" }]],
+    ])("takes a full US address beside %s", async (_case, suggestions) => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX 78701" } });
+      googleAnswers(suggestions);
+      fireEvent.submit(screen.getByRole("form"));
+      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+      expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
+      expect(sentBody()).toMatchObject({ captureRegion: "us",
+        siteLocationMetadata: { source: "typed", city: "Austin", state: "Texas", country: "US" } });
+    });
+
+    it.each([
+      ["Piazza Duomo 1, Trento, TN 38122", [{ label: "Piazza del Duomo, 1, 38122 Trento TN, Italy", secondaryText: "38122 Trento TN, Italy" }]],
+      ["12 Testfield Road, Austin, TX 78701", [{ label: "Testfield Road", secondaryText: "Austin" }, { label: "Testfield Depot" }]],
+    ])("asks to choose %j beside Google suggestions not known to be in the US, and sends nothing", async (typed, suggestions) => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: typed } });
+      googleAnswers(suggestions);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+
+    it("asks to choose a full US address when the suggestions carry no country at all", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX 78701" } });
+      answerPlaces([{ name: "Testfield Road", type: "street", city: "Austin", state: "Texas" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+
     it("does not take text edited while it was looked up", async () => {
       answerPosts();
       await renderReady(<SiteCaptureStart />);

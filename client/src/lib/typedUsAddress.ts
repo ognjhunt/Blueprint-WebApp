@@ -22,7 +22,7 @@
  *
  * Owner, 2026-12-09: a typed address is also taken with suggestions showing, without a pick, when a state is typed beside
  * its ZIP code and agrees with it (`stateWithZip`): there a ZIP code alone is not enough. A typed address that names a
- * country other than the United States, as a whole comma-separated part or as the last word before the ZIP code
+ * country other than the United States, as a whole comma-separated part or as the last words before the ZIP code
  * ("Paris, France 75001", where 75001 is a ZIP code in Texas), is never read as a US address when no state is typed beside
  * the ZIP code, with or without the option: jobs are listed only from sites inside the United States. A state beside the
  * ZIP code that agrees with it settles the address as a US one ("Mexico, MO 65265"); a country after the ZIP code always
@@ -116,22 +116,32 @@ function readEnd(part: string): { lead: string; state: string | null; zip: strin
   return zip ? { lead: rest, state: null, zip } : null;
 }
 
+/** Names people type for a country that the region list misses or words otherwise; none is a US state's name. */
+const TYPED_COUNTRY_NAMES = ["UK", "U.K.", "England", "Scotland", "Wales", "Great Britain", "Britain", "Deutschland", "Holland",
+  "The Netherlands", "Korea", "Czech Republic", "Turkey", "Burma", "Myanmar", "Hong Kong", "Ivory Coast", "Italia", "España",
+  "Espana", "Brasil", "Macedonia", "Swaziland", "Palestine", "Congo", "UAE", "México"];
+
 /**
  * The English names of the countries other than the United States, in lower case, from the ISO region codes
- * (`Intl.DisplayNames`), less every name that is also a US state's ("Georgia").
+ * (`Intl.DisplayNames`), less every name that is also a US state's ("Georgia"), and the names people type
+ * (`TYPED_COUNTRY_NAMES`). A runtime without a working `Intl.DisplayNames` gives the typed names only.
  */
 const OTHER_COUNTRY_NAMES: ReadonlySet<string> = (() => {
   const names = new Set<string>();
-  if (typeof Intl === "undefined" || typeof Intl.DisplayNames !== "function") return names;
-  const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
-  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  for (const first of letters) for (const second of letters) {
-    const code = first + second;
-    if (code === "US") continue;
-    const name = regions.of(code);
-    if (name && name !== code) names.add(name.toLowerCase());
+  try {
+    const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    for (const first of letters) for (const second of letters) {
+      const code = first + second;
+      if (code === "US") continue;
+      const name = regions.of(code);
+      if (name && name !== code) names.add(name.toLowerCase());
+    }
+  } catch {
+    names.clear();
   }
   for (const state of Object.values(US_STATE_NAMES)) names.delete(state.toLowerCase());
+  for (const name of TYPED_COUNTRY_NAMES) names.add(name.toLowerCase());
   return names;
 })();
 
@@ -153,13 +163,15 @@ export function typedUsAddress(typed: unknown, options?: { stateWithZip?: boolea
   if (!end?.zip || (options?.stateWithZip && !end.state)) return null;
   const code = zipState(end.zip);
   if (!code || (end.state && end.state !== code)) return null;
-  // With no state beside the ZIP code, a part that is another country's name ("Paris 75001, France"), or the last word
-  // before the ZIP code ("Paris, France 75001"), refuses it. A state that agrees with the ZIP code settles the address as
-  // a US one, so a city named for a country reads ("Mexico, MO 65265", "Albuquerque, New Mexico 87102"). A country after
-  // the ZIP code ("..., CA 92101, Mexico") leaves no ZIP code at the end, so it is never read.
+  // With no state beside the ZIP code, a part that is another country's name ("Paris 75001, France"), or any run of the
+  // last words before the ZIP code ("Paris, France 75001", "San José, Costa Rica 10101"), refuses it. A state that agrees
+  // with the ZIP code settles the address as a US one, so a city named for a country reads ("Mexico, MO 65265",
+  // "Albuquerque, New Mexico 87102"). A country after the ZIP code ("..., CA 92101, Mexico") leaves no ZIP code at the
+  // end, so it is never read.
   if (!end.state) {
-    const beforeZip = (ZIP_AT_END.exec(last)?.[1] ?? "").trim().split(" ").pop() ?? "";
-    if (parts.some((part) => OTHER_COUNTRY_NAMES.has(part.toLowerCase())) || OTHER_COUNTRY_NAMES.has(beforeZip.toLowerCase())) return null;
+    const words = (ZIP_AT_END.exec(last)?.[1] ?? "").trim().split(" ").filter(Boolean);
+    const runs = words.map((_, from) => words.slice(from).join(" "));
+    if ([...parts, ...runs].some((text) => OTHER_COUNTRY_NAMES.has(text.toLowerCase()))) return null;
   }
   const state = US_STATE_NAMES[code];
   if (!state) return null;
