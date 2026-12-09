@@ -10,6 +10,7 @@ import { registerRoutes } from "./routes";
 import { privateWorkLogPath } from "./utils/blueprintWorkLogPrivacy";
 import { startOutboxPump } from "./utils/captureOutbox";
 import { setupVite, serveStatic } from "./vite";
+import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { refuseUpgrades } from "./utils/websocketUpgrades";
 import { createRequestBodyDeadline } from "./utils/requestBodyDeadline";
 import { attachRequestMeta, logger, generateTraceId, logSecurityEvent } from "./logger";
@@ -538,6 +539,8 @@ app.use((req, res, next) => {
       return res.redirect(301, `${targetPath}${separator}${query}${targetHash ? `#${targetHash}` : ""}`);
     });
   });
+
+  redirectRemovedPublicAssets(app);
 
   // Browser CI exercises the built client without Vite dependency-discovery
   // reloads resetting in-progress forms. API routes retain the test environment.

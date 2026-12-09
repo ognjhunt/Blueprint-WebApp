@@ -310,8 +310,6 @@ file against the same default before sending it) and
   check whatever the number of runs, and need no index. For the first day and
   an hour after the counters start (`agentSpendWindows/counting_since`), the
   recent runs are read as before too and the larger of the two counts.
-- Optional analytics mirror:
-  `BLUEPRINT_ANALYTICS_INGEST_ENABLED=1`
 - Optional per-lane model overrides:
   `OPENAI_ROBOT_FIT_RANKING_MODEL`,
   `OPENAI_SITE_TASK_FOLLOW_UP_MODEL`,
@@ -333,7 +331,7 @@ file against the same default before sending it) and
     a second authority record
   - `BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED=true` on the Render worker so a crash between the durable Firestore write and signed Pipeline POST is recovered
   - `TASK_EVALUATION_LAUNCH_FORWARD_MAX_ATTEMPTS=20` bounds intake-transport retries; these are idempotent queue deliveries and never authorize a paid GPU retry
-  - optional `BLUEPRINT_POLICY_CANARY_NOTIFICATION_EMAIL_ALLOWLIST` is a comma-separated server-only list of internal policy-canary notification recipients. Only authenticated admin/ops users may select these overrides; ordinary team members remain restricted to their authenticated account email. `BLUEPRINT_HUMAN_REPLY_APPROVED_EMAIL` is also admitted for admin/ops when explicitly configured.
+  - optional `BLUEPRINT_POLICY_CANARY_NOTIFICATION_EMAIL_ALLOWLIST` is a comma-separated server-only list of internal policy-canary notification recipients. Only authenticated admin/ops users may select these overrides; ordinary team members remain restricted to their authenticated account email.
   - when a Pipeline catalog URL is available, the server fetches and validates Pipeline's public `/api/live-pipeline/task-evaluation-launch-profiles` descriptor catalog as the live authority; `TASK_EVALUATION_LAUNCH_PROFILES_URL` is an optional explicit catalog endpoint override, and `TASK_EVALUATION_LAUNCH_PROFILES_JSON` is used only as an offline fallback when no Pipeline catalog URL can be resolved
   - launch receipts and supervision callbacks use the same canonical
     `ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN`; no separate launch callback secret
@@ -387,18 +385,13 @@ REDIS_URL=rediss://default:<token>@active-phoenix-39183.upstash.io:6379
 ```
 
 ### Error Tracking
-- Optional: `VITE_SENTRY_DSN`
 - Optional: `VITE_ENABLE_ERROR_TRACKING_SMOKE_TEST=true`
 
 ### Growth Ops
-- Optional PostHog client vars:
+- Optional PostHog client var:
   `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN`
-  `VITE_PUBLIC_POSTHOG_HOST`
-- Optional GA4 override:
-  `VITE_GA_MEASUREMENT_ID`
-  `VITE_FIREBASE_MEASUREMENT_ID` as the documented fallback alias when the GA-specific key is not set
-- Optional first-party growth event mirror:
-  `BLUEPRINT_ANALYTICS_INGEST_ENABLED=1`
+- Optional Firebase measurement id:
+  `VITE_FIREBASE_MEASUREMENT_ID`
 - Optional Resend email delivery:
   `RESEND_API_KEY`
   `RESEND_FROM_EMAIL`
@@ -475,7 +468,6 @@ replace that inbox.
 - In production, public world-model pages should surface pipeline-backed site worlds only. Static fixture cards are for non-production and explicit demo mode.
 - Live hosted-session state now prefers Redis when `REDIS_URL` is configured, then falls back to in-process memory, with Firestore acting as async mirroring/trail storage.
 - Marketplace search and checkout now fail toward live `marketplace_items` inventory in production instead of silently relying on static sample content.
-- Growth telemetry can now mirror experiment exposures, page views, and campaign events into Firestore when `BLUEPRINT_ANALYTICS_INGEST_ENABLED=1`, which gives Paperclip and the analytics agent a first-party event stream even before PostHog/GA4 are fully live.
 - Legacy manual deployment scripts were removed; deployment should always run through project scripts.
 - `client/public/robots.txt` must exist at build time and be served in production.
 - `npm run alpha:preflight` is historical paid-alpha tooling, not the free-beta Render promotion gate. Use the exact-SHA CI/deploy workflow and its live version/readiness checks; preserve existing automation holds.
