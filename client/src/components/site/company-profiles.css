@@ -9,26 +9,9 @@
 /* ------------------------------------------------------------------ the page */
 .cp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; color: var(--ms-ink); }
 .cp-main { display: grid; gap: 36px; min-width: 0; }
-.cp-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
-.cp-head .company-mark { border-radius: 14px; box-shadow: 0 0 0 1px rgba(34, 37, 30, .08); }
-.cp-id { display: grid; gap: 4px; min-width: 0; }
-.cp-id h1, .cp-id h2, .bare-screen .cp-id h2 { margin: 0; color: var(--ms-green); font-size: clamp(26px, 3.4vw, 38px); font-weight: 650;
-  letter-spacing: -.035em; line-height: 1.1; overflow-wrap: anywhere; }
 /* Every target here is at least 24 x 24 px (stress test H-26). */
 .cp-website { display: inline-flex; align-items: center; gap: 5px; width: fit-content; min-height: 24px; color: var(--ms-muted); font-size: 15px;
   text-decoration: underline; text-underline-offset: 3px; }
-.cp-checked, .bare-screen .cp-checked { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1px 6px;
-  margin: 2px 0 0; color: var(--cp-green-ink); font-size: 13.5px; font-weight: 600; }
-.cp-checked svg { flex: none; }
-.cp-checked-more { grid-column: 2; color: var(--ms-muted); font-weight: 450; }
-
-.cp-stats { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, 1.4fr); margin: 0;
-  border-block: 1px solid var(--cp-rule); }
-.cp-stat { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 14px 18px; }
-.cp-stat + .cp-stat { border-left: 1px solid var(--cp-rule); }
-.cp-stat:first-child { padding-left: 0; }
-.cp-stat dt { color: var(--ms-muted); font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
-.cp-stat dd { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
 .cp-where { display: flex; align-items: flex-start; gap: 6px; }
 .cp-where svg { flex: none; margin-top: 2px; color: #7c9785; }
 
@@ -112,10 +95,6 @@
 }
 @media (max-width: 640px) {
   .rb-claim-body .cp-work, .bare-screen .rb-claim-body ul.cp-work { padding: 12px 14px; }
-  .cp-stats { grid-template-columns: minmax(0, 1fr); }
-  .cp-stat { padding: 12px 0; }
-  .cp-stat + .cp-stat { border-left: 0; border-top: 1px solid var(--cp-rule); }
-  .cp-head .company-mark { width: 56px !important; height: 56px !important; }
   .cp-kinds, .bare-screen ul.cp-kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
   .cp-kinds li { font-size: 12.5px; line-height: 1.25; }
   .cp-work > li { grid-template-rows: none; grid-template-columns: 92px minmax(0, 1fr); }
@@ -141,7 +120,6 @@
 .cp-loading, .cp-load-failed, .bare-screen .cp-loading, .bare-screen .cp-load-failed { margin: 0; color: var(--ms-muted); font-size: 14px; }
 .cp-drawer .cp-action { position: sticky; bottom: 0; z-index: 2; margin: 0 -28px; padding: 14px 28px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid #d8dad0; border-radius: 0; background: var(--ms-paper, #f6f5ef); box-shadow: 0 -6px 18px rgba(34, 37, 30, .06); }
-.cp-drawer .cp-stat:first-child { padding-left: 0; }
 .cp-drawer .cp-action .rb-action { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 @media (max-width: 640px) {
   .cp-drawer { padding: 0 16px; }

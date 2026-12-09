@@ -264,9 +264,9 @@ export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | nul
   const counts = raw.onBlueprint;
   return { ...base, listed: true, kinds: kindsOf(raw.kinds), states: statesOf(raw.states) ?? "all_us",
     robots: sanitizeOfferRobots(raw.robots), pastWork: sanitizePastWork(raw.pastWork),
-    onBlueprint: counts && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
-      ? { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments }
-      : { introductions: 0, visits: 0, deployments: 0 },
+    // Only counts that were sent whole: a missing or malformed "On Blueprint" is left out, never read as zeros (spec 2026-12-09).
+    ...(counts && typeof counts === "object" && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
+      ? { onBlueprint: { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments } } : {}),
     ...(sanitizeDeploymentHistory(raw.deployments) ? { deployments: sanitizeDeploymentHistory(raw.deployments)! } : {}),
     ...(record ? { record } : {}) };
 }

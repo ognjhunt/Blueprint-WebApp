@@ -79,4 +79,17 @@ describe("what the pages show", () => {
     expect(statesShort(["OH", "MI", "IN", "PA"])).toBe("Ohio, Michigan +2");
     expect(statesShort("all_us")).toBe("Every US state");
   });
+
+  // Never a zero that was not counted (spec 2026-12-09): a missing or malformed "On Blueprint" is left out, not read as zeros.
+  it("leaves out \"On Blueprint\" unless all three counts are whole numbers of zero or more", () => {
+    const listed = { name: "N", listed: true };
+    for (const onBlueprint of [undefined, "3", { introductions: 1, visits: -1, deployments: 0 }, { introductions: 1, visits: "2", deployments: 0 },
+      { introductions: 1.5, visits: 0, deployments: 0 }, { introductions: 1, visits: 0 }]) {
+      expect(sanitizeCompanyProfile({ ...listed, ...(onBlueprint === undefined ? {} : { onBlueprint }) }), JSON.stringify(onBlueprint))
+        .not.toHaveProperty("onBlueprint");
+    }
+    // Counted zeros stay zeros.
+    expect(sanitizeCompanyProfile({ ...listed, onBlueprint: { introductions: 0, visits: 0, deployments: 0 } })?.onBlueprint)
+      .toEqual({ introductions: 0, visits: 0, deployments: 0 });
+  });
 });

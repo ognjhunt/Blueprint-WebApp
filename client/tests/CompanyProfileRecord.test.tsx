@@ -61,6 +61,31 @@ describe("the company's record on its page", () => {
     expect(record).not.toHaveTextContent("undefined");
   });
 
+  it("a listed profile with no record and no \"On Blueprint\" (or a malformed one) shows no track record and no zero", () => {
+    const { onBlueprint: _omit, ...withoutCounts } = BASE;
+    void _omit;
+    for (const raw of [withoutCounts, { ...withoutCounts, onBlueprint: "3" }, { ...withoutCounts, onBlueprint: { introductions: -1, visits: 0, deployments: 0 } }]) {
+      const { container, unmount } = show(profileOf({ ...raw, standsBehind: {} }));
+      expect(screen.queryByRole("region", { name: "Track record on Blueprint" })).toBeNull();
+      expect(screen.queryByText("Recorded on Blueprint", { selector: ".rb-seal" })).toBeNull();
+      expect(container.querySelector(".rb-value")).toBeNull();
+      expect(container.textContent).not.toMatch(/\b0\b/);
+      unmount();
+    }
+  });
+
+  it("a record without typicalDaysToWorking shows no typical-days line, and the rest as before", () => {
+    const { typicalDaysToWorking: _omit, ...record } = FULL_RECORD;
+    void _omit;
+    show(profileOf({ ...BASE, record, deployments: DEPLOYMENTS, standsBehind: {} }));
+    const section = recordSection();
+    expect(section).not.toHaveTextContent("Typically working");
+    expect(valueOf(section, "Meetings agreed")).toHaveTextContent("14");
+    expect(valueOf(section, "Stopped early")).toHaveTextContent("1");
+    expect(valueOf(section, "Success rule met")).toHaveTextContent("4 of 5");
+    expect(within(section).getByRole("list", { name: "Deployments agreed on Blueprint" }).querySelectorAll(":scope > li")).toHaveLength(3);
+  });
+
   it("a record of zeros shows the zeros, and \"Shown once 3 sites have answered.\" under each of the two counts", () => {
     show(profileOf({ ...BASE, onBlueprint: { introductions: 0, visits: 0, deployments: 0 }, record: { meetings: 0, visits: 0, deployments: 0,
       reachedWorking: 0, workingPast90: 0, finishedAsAgreed: 0, stoppedEarly: 0 }, deployments: { count: 0, items: [] }, standsBehind: {} }));

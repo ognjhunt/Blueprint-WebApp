@@ -65,7 +65,8 @@ function TrackRecord({ record, counts, history, company, Sub }: { record?: Compa
   history?: DeploymentHistory; company: string; Sub: "h2" | "h3" }) {
   const headline = record ? [record.meetings, record.visits, record.deployments]
     : counts ? [counts.introductions, counts.visits, counts.deployments] : null;
-  if (!headline && !history) return null;
+  // Nothing counted and no deployment to list: no panel at all.
+  if (!headline && !history?.items.length) return null;
   // Without the record, the meetings and visits are "On Blueprint"'s, and the deployments as sites marked them.
   const note = record ? COMPANY_RECORD_NOTE : history ? `${ON_BLUEPRINT_NOTE} ${COMPANY_RECORD_NOTE}` : ON_BLUEPRINT_NOTE;
   return <section className="cp-section" aria-labelledby="cp-record">
