@@ -9,6 +9,34 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-09: six changes to the public pages after a phone comparison (owner)
+
+The owner compared tryblueprint.io on an iPhone with a more finished-looking
+site and agreed to six changes, each removing, fixing or re-using something;
+the details are the agent's call. What was done:
+
+1. **What read as unfinished.** The example card keeps one height as it
+   rotates (its three panels share one grid cell); the brand's mark and name
+   are drawn inline, so they are in the first paint (`BrandLogo.tsx`); the
+   illustration on /sign-in fits its band on a phone, so its pause button
+   shows; the footer links "Deployment companies" only while /companies lists
+   at least one company, asked once a page when the footer comes near the
+   screen.
+2. **The example card.** The site's job page shows no count of views or
+   responses (2026-12-01), so the card's "6 views · 3 responses" went; its
+   tags take the job page's look. The aliases stay.
+3. **How it works on the home page** shows the site's three steps; a
+   deployment company's three are on Find jobs, beside its application.
+4. **The header.** One row on a phone: the brand, Sign in or Your account,
+   and "Post a job". "How it works" left the header; Find jobs stays in it
+   from 641 px up and is in the footer at every width.
+5. **Pictures.** The example tiles show the line drawing of their kind of job
+   that Find jobs uses, in place of the Lucide icons; the three cards on
+   privacy, approval and cost lost their icons and are a plain list on
+   hairlines.
+6. **Spacing.** One gap above every section's rule on the public pages, the
+   first after the hero, the closing band and the footer included.
+
 ## 2026-12-09: the deployment record and a profile for each side (owner)
 
 The owner: "lets do B recorded facts - go ahead and implement it in FULL from
