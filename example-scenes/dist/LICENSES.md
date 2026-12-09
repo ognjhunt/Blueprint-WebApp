@@ -43,6 +43,9 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
 | `assets/gear_store_1k.hdr` | Gear Store (HDRI, 1k): light for the pharmacy back room (scene `pharmacy`) | Dimitrios Savva (photography), Jarod Guest (processing) | https://polyhaven.com/a/gear_store | CC0 1.0 |
 | `assets/wood_floor_diff_1k.jpg`, `assets/wood_floor_nor_gl_1k.jpg`, `assets/wood_floor_rough_1k.jpg` | Wood Floor (1k): the wood-look vinyl floor of the pharmacy back room, lightened in code | Dimitrios Savva | https://polyhaven.com/a/wood_floor | CC0 1.0 |
+| `assets/storeroom_1k.hdr` | Storeroom (HDRI, 1k): light for the "Fold towels and linens" scene | Greg Zaal | https://polyhaven.com/a/storeroom | CC0 1.0 |
+| `assets/concrete_floor_painted_diff_1k.jpg`, `assets/concrete_floor_painted_nor_gl_1k.jpg`, `assets/concrete_floor_painted_rough_1k.jpg` | Concrete Floor Painted (1k): laundry room floor, colour shifted to grey in code | Rob Tuytel | https://polyhaven.com/a/concrete_floor_painted | CC0 1.0 |
+| `assets/curly_teddy_natural_nor_gl_1k.jpg` | Curly Teddy Natural (1k normal map only): tiled small as the terry loop surface of the towels | Rico Cilliers | https://polyhaven.com/a/curly_teddy_natural | CC0 1.0 |
 
 ## Code
 
@@ -62,6 +65,9 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
   corridor (sheet vinyl, skirting, bumper rails, corner guards, doors, ceiling grid and LED panels, supply room, side
   passage), the wire supply cart, supplies, sanitiser dispenser, pin board, wet-floor sign, linen hamper and
   extinguisher are modelled in code with procedural canvas textures; notices and labels are plain colour blocks.
+- `clips/fold-towels.mp4`: a frame-by-frame recording of the "Fold towels and linens" scene. Its towels, canvas cart,
+  dryers, wire rack, detergent drum, drain, clock, light battens, column stand and table are modelled in code
+  (`src/props/towel.js`, `src/props/laundry.js`, `src/environments/laundry-room.js`, `src/scenes/fold-towels.js`).
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product

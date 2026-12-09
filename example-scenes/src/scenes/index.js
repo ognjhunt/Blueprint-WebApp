@@ -20,6 +20,7 @@ import { createPalletize, HARDWARE as palletizeHardware } from './palletize.js';
 import { createMoveTotes, HARDWARE as moveTotesHardware } from './move-totes.js';
 import { createPharmacy, HARDWARE as pharmacyHardware } from './pharmacy.js';
 import { createHospitalCarts, HARDWARE as hospitalCartsHardware } from './hospital-carts.js';
+import { createFoldTowels, HARDWARE as foldHardware } from './fold-towels.js';
 
 export const SCENES = [
   {
@@ -31,6 +32,7 @@ export const SCENES = [
   { id: 'pharmacy', title: 'Pick a medicine box for a pickup order', place: 'Pharmacy back room', robot: 'Wheeled humanoid with two arms and a lift', factory: createPharmacy, clip: 'clips/pharmacy.mp4', still: 3.8, hardware: pharmacyHardware },
   { id: 'grocery-restock', title: 'Restock the dairy shelves overnight', place: 'Grocery store at night', robot: 'Wheeled humanoid with two hands', factory: async (o) => (await import('./grocery-restock.js')).createGroceryRestock(o), clip: 'clips/grocery-restock.mp4', still: 3.4, hardware: 'Robot shown: a generic wheeled humanoid modelled in code, not a real product. Environment light and floor texture from Poly Haven (CC0). The store, dairy case, freezers, crates, dolly and products are modelled in code. Full list: LICENSES.md.' },
   { id: 'hospital-carts', title: 'Move a supply cart into its bay', place: 'Hospital service corridor', robot: 'Wheeled humanoid', factory: createHospitalCarts, clip: 'clips/hospital-carts.mp4', still: 5.6, hardware: hospitalCartsHardware },
+  { id: 'fold-towels', title: 'Fold towels and linens', place: 'Hotel laundry room', robot: 'Two fixed arms with parallel grippers on a column stand', factory: createFoldTowels, clip: 'clips/fold-towels.mp4', still: 1.3, hardware: foldHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
