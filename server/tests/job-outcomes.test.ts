@@ -792,13 +792,29 @@ describe("fewer calendar questions", () => {
   });
 
   it("plans no pass for an introduction whose every remaining question is skipped by agreed terms", () => {
-    const agreed = { requestedAtIso: startIso, outcomes: [], ...TERMS_2() };
+    // `.1` terms: no end questions, so nothing is left to plan (`.2` terms plan their agreed end, below).
+    const agreed = { requestedAtIso: startIso, outcomes: [], ...TERMS_1() };
     expect(nextOutcomeQuestionDueAtMs([agreed], at(1).getTime())).toBeNull();
     expect(nextOutcomeQuestionDueAtMs([agreed, { requestedAtIso: startIso, outcomes: [] }], at(15).getTime())).toBe(at(45).getTime());
     // A day a side's record already skips is not planned for that side; the other side's still is.
     expect(nextOutcomeQuestionDueAtMs([withOutcomes({ by: "site", state: "met", day: 20 }, { by: "company", state: "met", day: 21 })],
       at(21).getTime())).toBe(at(90).getTime());
     expect(nextOutcomeQuestionDueAtMs([withOutcomes({ by: "site", state: "met", day: 20 })], at(21).getTime())).toBe(at(45).getTime());
+  });
+
+  it("plans the agreed end of .2 terms while a side has neither answered nor been asked the end questions", () => {
+    // TERMS_2 ends on 2026-09-20; the end questions are planned for the end of that day.
+    const END = Date.parse("2026-09-20T23:59:59.999Z");
+    const agreed = { requestedAtIso: startIso, outcomes: [], ...TERMS_2() };
+    expect(nextOutcomeQuestionDueAtMs([agreed], at(1).getTime())).toBe(END);
+    expect(nextOutcomeQuestionDueAtMs([agreed, { requestedAtIso: startIso, outcomes: [] }], at(15).getTime())).toBe(at(45).getTime());
+    expect(nextOutcomeQuestionDueAtMs([agreed], at(46).getTime())).toBe(END);
+    // Once past, or once both sides were asked or answered, or the meeting was cancelled, it is not planned.
+    expect(nextOutcomeQuestionDueAtMs([agreed], END)).toBeNull();
+    expect(nextOutcomeQuestionDueAtMs([{ ...agreed, reviewAskedAtIso: { site: at(30).toISOString() } }], at(1).getTime())).toBe(END);
+    expect(nextOutcomeQuestionDueAtMs([{ ...agreed, reviewAskedAtIso: { site: at(30).toISOString() }, deploymentReviews: { company:
+      { again: "yes", atIso: at(31).toISOString(), statementVersion: "deployment-review-company-2026-12-09.1" } } }], at(1).getTime())).toBeNull();
+    expect(nextOutcomeQuestionDueAtMs([{ ...agreed, cancelledAtIso: at(12).toISOString() }], at(1).getTime())).toBeNull();
   });
 
   it("the sweep skips a side that recorded something, never sends it late, and the outbox drops a question answered after it was queued", async () => {
@@ -808,7 +824,8 @@ describe("fewer calendar questions", () => {
     // The site marks its page on day 20.
     seedIntro("req-1", "co-1", { outcomes: [{ by: "site", state: "met", atIso: at(20).toISOString() }] });
     for (const day of [45, 46, 90, 120]) await sweepOutcomeQuestions({ now: at(day) });
-    expect(outbox().map(row => row.id).sort()).toEqual([
+    // req-2's `.2` terms ended on day 50: its end questions (`deploymentReviews.ts`) are not calendar questions.
+    expect(outbox().filter(row => row.kind === "job_outcome_question").map(row => row.id).sort()).toEqual([
       "job-outcome-question:req-1:co-1:company:d14", "job-outcome-question:req-1:co-1:company:d45",
       "job-outcome-question:req-1:co-1:company:d90", "job-outcome-question:req-1:co-1:site:d14",
       "job-outcome-question:req-1:co-1:site:d90"]);

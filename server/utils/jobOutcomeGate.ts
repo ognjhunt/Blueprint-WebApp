@@ -23,6 +23,7 @@ import { FINAL_OUTCOME_STATES, isNotGoingAheadReason, isOutcomeState, type NotGo
   type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
 import { isStoppedEarlyReason, isStoppedEnding, type StoppedEarlyReason, type StoppedEnding } from "../../client/src/lib/deploymentRecord";
 import { isApprovedDeploymentCompanyRecord } from "./companyTerms";
+import { reviewDueAtMs } from "./deploymentReviews";
 import { storedVersionsOf } from "./finalTermsRecord";
 import { isInternalTestPair } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
@@ -129,12 +130,15 @@ export function dueOutcomeQuestionDay(introduction: IntroductionLike | null | un
 
 /**
  * The next moment after `afterMs` that one of these introductions is owed a question: the next of its 14, 45 and 90 days
- * for each side still asked that applies as the introduction is now. Null when none is left. The sweep reads a job again
- * only then (`OUTCOME_QUESTIONS_DUE_FIELD`).
+ * for each side still asked that applies as the introduction is now, or the agreed end of `.2` terms while a side has
+ * neither answered nor been asked the end questions (`reviewDueAtMs`, `deploymentReviews.ts`). Null when none is left.
+ * The sweep reads a job again only then (`OUTCOME_QUESTIONS_DUE_FIELD`).
  */
 export function nextOutcomeQuestionDueAtMs(introductions: ReadonlyArray<IntroductionLike | null | undefined>, afterMs: number): number | null {
   let next: number | null = null;
   for (const introduction of introductions) {
+    const endMs = reviewDueAtMs(introduction as Record<string, unknown> | null | undefined);
+    if (endMs !== null && endMs > afterMs && (next === null || endMs < next)) next = endMs;
     const startMs = introductionStartMs(introduction);
     if (!Number.isFinite(startMs)) continue;
     for (const side of ["site", "company"] as const) {

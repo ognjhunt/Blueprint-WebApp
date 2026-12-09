@@ -9,7 +9,8 @@ import {
   type DeploymentMark, type FinalTermsStatus, type FinalTermsVersionView, type SiteFinalTerms,
 } from "../../client/src/lib/finalTerms";
 import { isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
-import { sanitizeProblems, type Problem } from "../../client/src/lib/deploymentRecord";
+import { sanitizeProblems, type Problem, type ReviewView } from "../../client/src/lib/deploymentRecord";
+import { reviewViewFor } from "./deploymentReviews";
 import { outcomesOf } from "./jobOutcomeGate";
 
 type Data = Record<string, any>;
@@ -63,11 +64,18 @@ export function problemsShownOf(intro: Data | null | undefined): Problem[] | und
   return storedVersionsOf(intro).some(version => version.status === "agreed") ? sanitizeProblems(intro?.problems) : undefined;
 }
 
+/** The end questions as one side's page reads them, once terms are agreed (never the `again` answer); undefined before. */
+export function reviewShownOf(intro: Data | null | undefined, side: "site" | "company", nowMs: number): ReviewView | undefined {
+  return intro && storedVersionsOf(intro).some(version => version.status === "agreed") ? reviewViewFor(intro, side, nowMs) : undefined;
+}
+
 /** The versions the site's entry for this company carries, or undefined when none. */
-export function siteFinalTermsOf(intro: Data | null | undefined, statementVersion: string): SiteFinalTerms | undefined {
+export function siteFinalTermsOf(intro: Data | null | undefined, statementVersion: string, nowMs = Date.now()): SiteFinalTerms | undefined {
   const versions = storedVersionsOf(intro).filter(version => version.status !== "withdrawn").map(viewOfVersion);
   const problems = problemsShownOf(intro);
-  return versions.length ? { versions, statementVersion, showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}) } : undefined;
+  const review = reviewShownOf(intro, "site", nowMs);
+  return versions.length ? { versions, statementVersion, showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}),
+    ...(review ? { review } : {}) } : undefined;
 }
 
 /** Both sides' marks of a running deployment, oldest first, from the introduction's outcome answers, each with its ending. */

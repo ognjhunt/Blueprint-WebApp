@@ -45,6 +45,7 @@ import {
   type OutcomeRecord,
 } from "./jobOutcomeGate";
 import { agreementShowsEnding } from "./finalTermsRecord";
+import { askForReview, reviewAwaiting, reviewDueAtMs } from "./deploymentReviews";
 import { isInternalTestInbox, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { createJobOutcomeToken, verifyJobOutcomeToken, type OutcomeSide } from "./jobOutcomeToken";
@@ -216,12 +217,16 @@ async function queueJobOutcomeQuestions(requestId: string, record: Record<string
     const data = doc.data() as IntroductionLike;
     // Each side's own date: one side's final answer never ends the other's questions.
     const dueFor = (side: OutcomeSide): OutcomeQuestionDay | null => dueOutcomeQuestionDay(data, nowMs, side);
-    if (dueFor("site") === null && dueFor("company") === null) continue;
+    // The end questions of `.2` terms whose agreed end has passed, to each side not yet asked or answered (`deploymentReviews.ts`).
+    const endMs = reviewDueAtMs(data as Record<string, unknown>);
+    const reviewSides = endMs !== null && nowMs > endMs ? (["site", "company"] as const).filter(side => reviewAwaiting(data as Record<string, unknown>, side)) : [];
+    if (dueFor("site") === null && dueFor("company") === null && !reviewSides.length) continue;
     try {
       // On an internal test job, only its introduction to the internal test company is asked about (read per introduction).
       const company = record && isInternalTestJob(record)
         ? (await store.collection("robotTeamAccess").doc(doc.id).get()).data() as Record<string, unknown> | undefined : undefined;
       if (!introductionTakesOutcomeQuestions(record, doc.id, company)) continue;
+      for (const side of reviewSides) await askForReview({ requestId, companyId: doc.id, side }, () => new Date(nowMs));
       // The company's own question here; the site's, one per round per job, below (X-3).
       summary.queued += await queueOwedQuestions(requestId, doc.id, data, record!, side => side === "company" ? dueFor(side) : null, nowMs);
       const siteDay = dueFor("site");

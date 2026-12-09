@@ -52,6 +52,7 @@ import { z } from "zod";
 import { csrfProtection } from "../middleware/csrf";
 import { STOPPED_EARLY_REASON_CODES, STOPPED_ENDING_CODES } from "../../client/src/lib/deploymentRecord";
 import { PROBLEM_INVALID, PROBLEM_REFUSED, pressProblemFor, problemBodyComplete, problemBodySchema, type ProblemRefusal } from "../utils/deploymentProblems";
+import { REVIEW_INVALID, REVIEW_REFUSED, siteReviewBodySchema, type ReviewRefusal } from "../utils/deploymentReviews";
 
 import { logger } from "../logger";
 import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
@@ -573,6 +574,31 @@ router.post("/:token/final-terms/problem", csrfProtection, async (req, res) => {
     return res.status(409).json({ ok: false, code: "final_terms_refused", reason: result.reason, error: SITE_PROBLEM_REFUSALS[result.reason] });
   } catch (error) {
     logger.error({ error, requestId: verified.requestId }, "Could not record a deployment problem");
+    return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
+  }
+});
+
+const SITE_REVIEW_REFUSALS: Readonly<Record<Exclude<ReviewRefusal, "invalid">, string>> = { ...REVIEW_REFUSED,
+  not_met: "You can answer once you and this company have agreed to meet.", withdrawn: "This job was withdrawn." };
+/** The end questions, once the deployment stopped or its agreed end passed (`deploymentReviews.ts`); same owner-link rule. */
+router.post("/:token/final-terms/review", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
+  if (verified.scope !== "owner") return res.status(403).json({ code: "final_terms_owner_required", error: "Open the owner's job link to answer this." });
+  const body = siteReviewBodySchema.extend({ alias: z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/) }).strict().safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ code: "deployment_review_invalid", error: REVIEW_INVALID });
+  try {
+    const [{ companyIdForAlias }, { recordReview, reviewViewOf }] = await Promise.all([import("../utils/finalTerms"), import("../utils/deploymentReviews")]);
+    const companyId = await companyIdForAlias(verified.requestId, body.data.alias.replace(/^Company /, ""));
+    if (!companyId) return res.status(409).json({ ok: false, code: "deployment_review_refused", reason: "not_met", error: SITE_REVIEW_REFUSALS.not_met });
+    const target = { requestId: verified.requestId, companyId, side: "site" as const };
+    const result = await recordReview({ ...target, successRule: body.data.successRule, again: body.data.again, statementVersion: body.data.statementVersion });
+    if (result.ok) return res.json({ review: await reviewViewOf(target) });
+    if (result.reason === "invalid") return res.status(400).json({ code: "deployment_review_invalid", error: REVIEW_INVALID });
+    return res.status(409).json({ ok: false, code: "deployment_review_refused", reason: result.reason, error: SITE_REVIEW_REFUSALS[result.reason] });
+  } catch (error) {
+    logger.error({ error, requestId: verified.requestId }, "Could not record the site's answer to the end questions");
     return res.status(503).json({ ok: false, code: "final_terms_unavailable", error: "That could not be saved. Please try again." });
   }
 });

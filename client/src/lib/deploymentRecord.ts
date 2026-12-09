@@ -6,6 +6,10 @@
  * (`STOPPED_EARLY_REASONS`); "Rather not say" records no reason (`RATHER_NOT_SAY_LABEL`). Each side's latest stopped
  * mark is read together (`stoppedReading`), and what a side recorded is a line under the deployment (`recordedLine`).
  */
+import { isoDateMs } from "./finalTerms";
+
+const DAY_MS = 86_400_000;
+
 export const STOPPED_ENDINGS = [
   { code: "agreed_length", label: "It ran its agreed length" },
   { code: "early", label: "It stopped early" },
@@ -109,4 +113,75 @@ export function sanitizeProblems(value: unknown): Problem[] {
       ...(fixedAtIso && isSide(raw.fixedBy) ? { fixedAtIso, fixedBy: raw.fixedBy } : {}) });
   }
   return out.sort((a, b) => Date.parse(a.atIso) - Date.parse(b.atIso));
+}
+
+/* ------------------------------------------------------------------------------------------- the end questions */
+
+/**
+ * How it went (spec 2026-12-09, "How it went"): once a deployment agreed under the `.2` statements stops or reaches its
+ * agreed end, the site answers whether the success rule was met and whether it would work with the company again; the
+ * company answers whether it would work with the site again. Kept as `deploymentReviews` on the introduction, one answer
+ * per side, never edited, each with the version of the words under its questions. `again` never leaves the server except
+ * inside a count of at least `MIN_ANSWERS_SHOWN` answers (`CountOf`); a page gets only a `ReviewView`.
+ */
+export const SUCCESS_RULE_ANSWERS = [{ code: "yes", label: "Yes" }, { code: "partly", label: "Partly" }, { code: "no", label: "No" }] as const;
+export type SuccessRuleAnswer = "yes" | "partly" | "no";
+export type AgainAnswer = "yes" | "no";
+/** A count of `again` answers is shown only once this many have answered. */
+export const MIN_ANSWERS_SHOWN = 3;
+/** An answer is revealed once both sides answered, or this many days after the first answer. */
+export const REVIEW_REVEAL_DAYS = 14;
+
+export const REVIEW_SITE_STATEMENT_VERSION = "deployment-review-site-2026-12-09.1";
+/** Under the site's two questions, with the company's name. */
+export const reviewSiteStatement = (company: string): string =>
+  `${company} sees your answer about the success rule once it has answered too, or after 14 days, and its page counts it. `
+  + `We do not show ${company} your answer about working with it again on its own: its page shows only a count, such as "4 of 5", `
+  + "once three sites have answered.";
+export const REVIEW_COMPANY_STATEMENT_VERSION = "deployment-review-company-2026-12-09.1";
+/** Under the company's one question. */
+export const REVIEW_COMPANY_STATEMENT = "We do not show the site your answer on its own. Companies reading its later jobs see only a count, "
+  + "such as \"4 of 5\", once three companies have answered. You see the site's answer about the success rule once you have answered, "
+  + "or after 14 days.";
+
+export interface SiteReview { successRule: SuccessRuleAnswer; again: AgainAnswer; atIso: string; statementVersion: string }
+export interface CompanyReview { again: AgainAnswer; atIso: string; statementVersion: string }
+export interface DeploymentReviews { site?: SiteReview; company?: CompanyReview }
+/** What one side's page gets. Never carries `again`. */
+export interface ReviewView { open: boolean; answered: boolean; siteSuccessRule?: SuccessRuleAnswer }
+/** `n` of `m` answered yes; shown only with `m >= MIN_ANSWERS_SHOWN`. */
+export interface CountOf { n: number; m: number }
+
+export const isSuccessRuleAnswer = (value: unknown): value is SuccessRuleAnswer => SUCCESS_RULE_ANSWERS.some(item => item.code === value);
+export const isAgainAnswer = (value: unknown): value is AgainAnswer => value === "yes" || value === "no";
+
+/** Well-formed answers only; never throws. An answer with an unknown value, no time or no statement version is dropped. */
+export function sanitizeDeploymentReviews(value: unknown): DeploymentReviews {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const raw = value as Record<string, any>;
+  const common = (item: any): { again: AgainAnswer; atIso: string; statementVersion: string } | null => {
+    if (!item || typeof item !== "object") return null;
+    const atIso = instantOf(item.atIso);
+    return isAgainAnswer(item.again) && atIso && typeof item.statementVersion === "string" && item.statementVersion
+      ? { again: item.again, atIso, statementVersion: item.statementVersion } : null;
+  };
+  const site = common(raw.site), company = common(raw.company);
+  return { ...(site && isSuccessRuleAnswer(raw.site.successRule) ? { site: { successRule: raw.site.successRule, ...site } } : {}),
+    ...(company ? { company } : {}) };
+}
+
+/** Both sides answered, or 14 days have passed since the first answer. False when nobody answered. */
+export function reviewRevealed(reviews: DeploymentReviews, nowMs: number): boolean {
+  const times = [reviews.site, reviews.company].flatMap(answer => answer ? [Date.parse(answer.atIso)] : []);
+  if (!times.length) return false;
+  return times.length === 2 || nowMs >= Math.min(...times) + REVIEW_REVEAL_DAYS * DAY_MS;
+}
+
+/** The agreed end: the end of `endDate` (UTC), else the end of the day `weeks` x 7 days after `startDate`; null when neither can be worked out. */
+export function agreedEndMs(terms: { startDate?: string; endDate?: string; weeks?: number }): number | null {
+  const end = isoDateMs(terms.endDate);
+  if (end !== null) return end + DAY_MS - 1;
+  const start = isoDateMs(terms.startDate);
+  if (start === null || typeof terms.weeks !== "number" || !Number.isInteger(terms.weeks) || terms.weeks < 1) return null;
+  return start + terms.weeks * 7 * DAY_MS + DAY_MS - 1;
 }

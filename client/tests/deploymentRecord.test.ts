@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  MIN_ANSWERS_SHOWN, REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_REVEAL_DAYS, REVIEW_SITE_STATEMENT_VERSION,
+  SUCCESS_RULE_ANSWERS, agreedEndMs, reviewRevealed, reviewSiteStatement, sanitizeDeploymentReviews,
   PROBLEM_KINDS, PROBLEM_NOTE_MAX, PROBLEM_REPORT_NOTE, PROBLEMS_MAX, sanitizeProblems,
   STOPPED_EARLY_REASONS, STOPPED_ENDINGS, isStoppedEarlyReason, isStoppedEnding, recordedLine, stoppedReading,
 } from "@/lib/deploymentRecord";
@@ -105,5 +107,63 @@ describe("problems", () => {
 
   it("returns [] for anything that is not an array, and never throws", () => {
     for (const value of [undefined, null, {}, "problems", 3]) expect(sanitizeProblems(value)).toEqual([]);
+  });
+});
+
+/* The end questions (spec 2026-12-09, "How it went"). */
+describe("the end questions", () => {
+  const T = Date.parse("2026-12-20T10:00:00.000Z");
+  const DAY = 86_400_000;
+  const site = { successRule: "partly", again: "yes", atIso: new Date(T).toISOString(), statementVersion: REVIEW_SITE_STATEMENT_VERSION } as const;
+  const company = { again: "no", atIso: new Date(T + DAY).toISOString(), statementVersion: REVIEW_COMPANY_STATEMENT_VERSION } as const;
+
+  it("hold the answers, the thresholds and both statements, word for word", () => {
+    expect(SUCCESS_RULE_ANSWERS).toEqual([{ code: "yes", label: "Yes" }, { code: "partly", label: "Partly" }, { code: "no", label: "No" }]);
+    expect(MIN_ANSWERS_SHOWN).toBe(3);
+    expect(REVIEW_REVEAL_DAYS).toBe(14);
+    expect(REVIEW_SITE_STATEMENT_VERSION).toBe("deployment-review-site-2026-12-09.1");
+    expect(REVIEW_COMPANY_STATEMENT_VERSION).toBe("deployment-review-company-2026-12-09.1");
+    expect(reviewSiteStatement("Robo Co")).toBe("Robo Co sees your answer about the success rule once it has answered too, or after 14 days, "
+      + "and its page counts it. We do not show Robo Co your answer about working with it again on its own: its page shows only a count, "
+      + "such as \"4 of 5\", once three sites have answered.");
+    expect(REVIEW_COMPANY_STATEMENT).toBe("We do not show the site your answer on its own. Companies reading its later jobs see only a count, "
+      + "such as \"4 of 5\", once three companies have answered. You see the site's answer about the success rule once you have answered, "
+      + "or after 14 days.");
+  });
+
+  it("reveal nothing when nobody answered", () => {
+    expect(reviewRevealed({}, T)).toBe(false);
+    expect(reviewRevealed({}, T + 400 * DAY)).toBe(false);
+  });
+
+  it("reveal 14 days after the first answer, not a millisecond before", () => {
+    expect(reviewRevealed({ site }, T)).toBe(false);
+    expect(reviewRevealed({ site }, T + 14 * DAY - 1)).toBe(false);
+    expect(reviewRevealed({ site }, T + 14 * DAY)).toBe(true);
+    expect(reviewRevealed({ company }, T + DAY + 14 * DAY - 1)).toBe(false);
+    expect(reviewRevealed({ company }, T + DAY + 14 * DAY)).toBe(true);
+  });
+
+  it("reveal at once when both sides answered", () => {
+    expect(reviewRevealed({ site, company }, T + DAY)).toBe(true);
+  });
+
+  it("work out the agreed end from the end date, else the start and the weeks", () => {
+    expect(agreedEndMs({ endDate: "2026-12-31" })).toBe(Date.parse("2026-12-31T23:59:59.999Z"));
+    expect(agreedEndMs({ startDate: "2026-12-01", endDate: "2026-12-31" })).toBe(Date.parse("2026-12-31T23:59:59.999Z"));
+    expect(agreedEndMs({ startDate: "2026-12-01", weeks: 2 })).toBe(Date.parse("2026-12-15T23:59:59.999Z"));
+    expect(agreedEndMs({ weeks: 2 })).toBeNull();
+    expect(agreedEndMs({})).toBeNull();
+    expect(agreedEndMs({ startDate: "2026-12-01" })).toBeNull();
+    expect(agreedEndMs({ endDate: "soon" })).toBeNull();
+  });
+
+  it("keep well-formed answers only", () => {
+    expect(sanitizeDeploymentReviews({ site, company })).toEqual({ site, company });
+    expect(sanitizeDeploymentReviews({ site: { ...site, successRule: "maybe" }, company: { ...company, again: "perhaps" } })).toEqual({});
+    expect(sanitizeDeploymentReviews({ site: { ...site, atIso: "soon" }, company: { ...company, statementVersion: 3 } })).toEqual({});
+    const { successRule: _rule, ...noRule } = site;
+    expect(sanitizeDeploymentReviews({ site: noRule, company: { ...company, extra: "x" } })).toEqual({ company });
+    for (const value of [undefined, null, [], "x", 3]) expect(sanitizeDeploymentReviews(value)).toEqual({});
   });
 });

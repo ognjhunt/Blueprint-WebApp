@@ -21,7 +21,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
   FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_MAX_VERSIONS, finalTermsWeeks, isDeploymentMarkState,
-  isFinalTermsCompanyStatementVersion, isFinalTermsSiteStatementVersion, isoDateMs, sanitizeFinalTerms, type CompanyFinalTerms,
+  finalTermsShowsEnding, isFinalTermsCompanyStatementVersion, isFinalTermsSiteStatementVersion, isoDateMs, sanitizeFinalTerms, type CompanyFinalTerms,
   type DeploymentHistory, type DeploymentHistoryItem, type DeploymentsAgreed, type DeploymentMarkState, type FinalTerms,
 } from "../../client/src/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASON_LABELS, isNotGoingAheadReason, type NotGoingAheadReason } from "../../client/src/lib/jobOutcomeStates";
@@ -29,9 +29,11 @@ import type { FleetRobot, OfferJobType } from "../../client/src/lib/pilotOffers"
 import { INTRODUCTIONS_SUBCOLLECTION as INTRODUCTIONS_COLLECTION, stoppedFieldsOf } from "./jobOutcomeGate";
 import { aliasLetterOf, siteProgressMark } from "./jobIntroductions";
 import {
-  agreementListable, agreementShowsEnding, deploymentMarksOf, problemsShownOf, storedVersionsOf, viewOfVersion, type StoredFinalTermsVersion,
+  agreementListable, agreementShowsEnding, deploymentMarksOf, problemsShownOf, reviewShownOf, storedVersionsOf, viewOfVersion,
+  type StoredFinalTermsVersion,
 } from "./finalTermsRecord";
-import type { StoppedEarlyReason, StoppedEnding } from "../../client/src/lib/deploymentRecord";
+import { agreedEndMs, type StoppedEarlyReason, type StoppedEnding } from "../../client/src/lib/deploymentRecord";
+import { earlierDue, OUTCOME_QUESTIONS_DUE_FIELD } from "./dueSweep";
 import { latestOutcome } from "./jobOutcomes";
 import { publishedOffersOf } from "./companyOffers";
 
@@ -245,6 +247,9 @@ export async function answerFinalTerms(input: { requestId: string; alias: string
       const { progress, outcomes } = await siteProgressMark(intro, "pilot", true, now, { atIso, alwaysAnswer: true });
       update = { ...patch({ ...at, status: "agreed", agreedAtIso: atIso, siteStatementVersion: answer.statementVersion }),
         progress: { ...progress, updatedAtIso: atIso, markedBy: "site" }, outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes!) };
+      // The end questions of `.2` terms: the sweep reads the job again by the agreed end, also after day 90 (`deploymentReviews.ts`).
+      const endMs = finalTermsShowsEnding(at.companyStatementVersion, answer.statementVersion) ? agreedEndMs(at.terms) : null;
+      if (endMs !== null) tx.update(jobRef, { [OUTCOME_QUESTIONS_DUE_FIELD]: earlierDue(record[OUTCOME_QUESTIONS_DUE_FIELD], endMs, Date.parse(atIso)) });
       if (!isInternalTestJob(record)) tx.set(agreementRef, { schemaVersion: 1, requestId: input.requestId, companyId, kind,
         weeks: finalTermsWeeks(at.terms), robots: at.terms.robots.count, agreedAtIso: atIso, termsVersion: at.n,
         companyStatementVersion: at.companyStatementVersion, siteStatementVersion: answer.statementVersion,
@@ -318,16 +323,29 @@ export async function markDeployment(input: { requestId: string; companyId: stri
   const atIso = markTime(input.date, now());
   if (!atIso) return { ok: false, reason: "invalid" };
   const { LATEST_OUTCOME_FIELD, latestBySide } = await import("./jobOutcomes");
-  return store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
+  let asksOtherSide = false;
+  const result = await store.runTransaction(async (tx): Promise<MarkDeploymentResult> => {
     const deployment = await agreedDeploymentIn(tx, input);
     if (!deployment.ok) return deployment;
     const { intro, introRef } = deployment;
     if (latestOutcome(intro)[input.side]?.state === "not_going_ahead") return { ok: false, reason: "closed" };
-    const ended = agreementShowsEnding(intro) ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
+    const showsEnding = agreementShowsEnding(intro);
+    const ended = showsEnding ? stoppedFieldsOf({ state: input.state, ending: input.ending, stoppedReason: input.stoppedReason }) : {};
     const outcomes = [...(Array.isArray(intro.outcomes) ? intro.outcomes : []), { by: input.side, state: input.state, atIso, ...ended, source: "page" }];
     tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) });
+    asksOtherSide = showsEnding && input.state === "robot_stopped";
     return { ok: true, atIso };
   });
+  // "Stopped" under `.2` terms opens the end questions: the other side is asked at once, once (`deploymentReviews.ts`).
+  if (result.ok && asksOtherSide) {
+    try {
+      const { askForReview } = await import("./deploymentReviews");
+      await askForReview({ requestId: input.requestId, companyId: input.companyId, side: input.side === "site" ? "company" : "site" }, now);
+    } catch (error) {
+      logger.warn({ error, requestId: input.requestId }, "Could not ask the other side how the deployment went; the sweep asks at the agreed end");
+    }
+  }
+  return result;
 }
 
 /* ------------------------------------------------------------------------------------- the company's page */
@@ -339,7 +357,7 @@ export function ownFleetOf(stored: Data | undefined): FleetRobot[] {
 }
 
 /** What the company's job page adds when this company met the site on the job; undefined before. */
-export async function companyFinalTermsFor(requestId: string, companyId: string): Promise<{ finalTerms?: CompanyFinalTerms; siteAgreed?: number }> {
+export async function companyFinalTermsFor(requestId: string, companyId: string, nowMs = Date.now()): Promise<{ finalTerms?: CompanyFinalTerms; siteAgreed?: number }> {
   const store = requireDb();
   const jobRef = store.collection("inboundRequests").doc(requestId);
   const [intro, job, offers] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()),
@@ -348,8 +366,9 @@ export async function companyFinalTermsFor(requestId: string, companyId: string)
   const versions = storedVersionsOf(intro).map(viewOfVersion);
   const siteAgreed = await siteAgreedCount(job).catch(() => 0);
   const problems = problemsShownOf(intro);
+  const review = reviewShownOf(intro, "company", nowMs);
   return { finalTerms: { versions, ownFleet: ownFleetOf(offers), statementVersion: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,
-    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}) },
+    marks: deploymentMarksOf(intro), showsEnding: agreementShowsEnding(intro), ...(problems ? { problems } : {}), ...(review ? { review } : {}) },
     ...(siteAgreed > 0 ? { siteAgreed } : {}) };
 }
 

@@ -147,6 +147,11 @@ export type OutboxKind =
   | "deployment_problem_site"
   /** Company: the site reported a problem on an agreed deployment; once per problem (`deploymentProblems.ts`). */
   | "deployment_problem_company"
+  /** Site: "How did the deployment go?" once the deployment stopped or its agreed end passed; once per deployment
+   * (spec 2026-12-09; `deploymentReviews.ts`). */
+  | "deployment_review_site"
+  /** Company: "How did the deployment go?"; once per deployment (`deploymentReviews.ts`). */
+  | "deployment_review_company"
   /** Site: a company proposed a site visit, or the visit was confirmed, changed or cancelled (owner, 2026-12-08; `siteVisit.ts`). */
   | "site_visit_site"
   /** Company: the site picked or suggested times, or the visit was confirmed, changed or cancelled (`siteVisit.ts`). */

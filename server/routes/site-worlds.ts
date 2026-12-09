@@ -33,6 +33,7 @@ import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEME
 import { FINAL_TERMS_FAILED, FINAL_TERMS_INVALID } from "../../client/src/lib/finalTerms";
 import { STOPPED_EARLY_REASON_CODES, STOPPED_ENDING_CODES } from "../../client/src/lib/deploymentRecord";
 import { PROBLEM_INVALID, PROBLEM_REFUSED, pressProblemFor, problemBodyComplete, problemBodySchema, type ProblemRefusal } from "../utils/deploymentProblems";
+import { REVIEW_INVALID, REVIEW_REFUSED, companyReviewBodySchema, type ReviewRefusal } from "../utils/deploymentReviews";
 import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
@@ -394,6 +395,24 @@ router.post("/jobs/:taskId/deployment-problem", csrfProtection, verifyFirebaseTo
     if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason,
       error: result.reason === "invalid" ? PROBLEM_INVALID : COMPANY_PROBLEM_REFUSALS[result.reason] });
     return res.json({ problems: result.problems });
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+
+/** The end questions, once the deployment stopped or its agreed end passed (`deploymentReviews.ts`). */
+const COMPANY_REVIEW_REFUSALS: Readonly<Record<Exclude<ReviewRefusal, "invalid">, string>> = { ...REVIEW_REFUSED,
+  not_met: "You can answer once the site has agreed to meet you on this job.", withdrawn: "The site withdrew this job." };
+router.post("/jobs/:taskId/deployment-review", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  const body = companyReviewBodySchema.safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ code: "deployment_review_invalid", error: REVIEW_INVALID });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const { recordReview, reviewViewOf } = await import("../utils/deploymentReviews");
+    const target = { requestId: actor.taskId, companyId: actor.companyId, side: "company" as const };
+    const result = await recordReview({ ...target, again: body.data.again, statementVersion: body.data.statementVersion });
+    if (result.ok) return res.json({ review: await reviewViewOf(target) });
+    if (result.reason === "invalid") return res.status(400).json({ code: "deployment_review_invalid", error: REVIEW_INVALID });
+    return res.status(409).json({ code: "deployment_review_refused", reason: result.reason, error: COMPANY_REVIEW_REFUSALS[result.reason] });
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
 
