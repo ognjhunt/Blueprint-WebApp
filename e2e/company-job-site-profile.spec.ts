@@ -93,6 +93,14 @@ for (const width of [1280, 390]) {
     await expect(profile.getByRole("list", { name: "For your offer:" }).getByRole("listitem")).toHaveCount(3);
     await expect(profile.getByRole("region", { name: "This site's other jobs" })).toContainText("Stack cases onto pallets");
     await expect(page.getByText("This site has agreed 3 deployments through Blueprint")).toHaveCount(0);
+    // The job and the response come first, then the site (polish round 1); each answer once.
+    const order = await page.evaluate(() => {
+      const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top;
+      return { grid: top(".company-job-grid"), profile: top(".sp") };
+    });
+    expect(order.grid).toBeLessThan(order.profile);
+    await expect(page.getByText("Staff work alongside", { exact: true })).toHaveCount(1);
+    await expect(page.getByText(/not a permission\. Any recording is agreed/)).toHaveCount(1);
     await expect(page.locator("body")).not.toContainText(/pilot|\$/i);
     await noSidewaysScroll(page);
     await capture(page, "site-profile", width);

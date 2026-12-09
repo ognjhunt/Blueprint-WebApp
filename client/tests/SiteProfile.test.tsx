@@ -92,7 +92,9 @@ describe("the site profile", () => {
     show({ fitSummary: [], aboutSite: [SITE_IDENTITY_RULE] });
     const site = siteSection();
     for (const label of ["Clear floor by the work", "Power near the work", "Network", "Conditions at the work", "People near the work",
-      "Hours a day", "Recording at the work area", "Kind of place"]) expect(answerOf(site, label), label).toHaveTextContent("Not answered");
+      "Recording at the work area", "Kind of place"]) expect(answerOf(site, label), label).toHaveTextContent("Not answered");
+    // Hours a day is about the job: it stays in At a glance, not in the site's card.
+    expect(within(site).queryByText("Hours a day")).toBeNull();
     expect(site).toHaveTextContent("The site's own answers.");
     expect(site).toHaveTextContent("Their own statement");
     // Without the kind of place, the title is the place.
@@ -105,7 +107,7 @@ describe("the site profile", () => {
     expect(answerOf(site, "Clear floor by the work")).toHaveTextContent("About two parking spaces");
     expect(answerOf(site, "Network")).toHaveTextContent("Not sure");
     expect(answerOf(site, "Conditions at the work")).toHaveTextContent("Chilled or frozen");
-    expect(answerOf(site, "Hours a day")).toHaveTextContent("Two shifts");
+    expect(within(site).queryByText("Two shifts")).toBeNull();
     expect(answerOf(site, "Recording at the work area")).toHaveTextContent("Yes");
     expect(answerOf(site, "Kind of place")).toHaveTextContent("Warehouse or distribution center");
     expect(site).toHaveTextContent("The recording answers are the site's answer to a question, not a permission.");
@@ -153,19 +155,19 @@ vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, st
 vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }), Link: ({ href, children }: { href: string; children: unknown }) =>
   <a href={href}>{children as never}</a> }));
 
+const PAGE: CompanyJobPage = { schemaVersion: "company_job_page.v1", id: "job-1", title: "Carton palletizing opportunity",
+  taskFamily: "Pallet handling", headline: "Stack cartons on pallets", headlineFacts: [], fitSummary: ALL_ROWS, simulationStatus: null,
+  visitMustConfirm: [], aboutSite: BASE.aboutSite, publishedAtIso: "2026-11-28T09:00:00.000Z", sentence: "Stack cartons onto the pallet.",
+  jobFacts: [], country: "Columbus, Ohio, United States", video: { state: "none" }, described: true, videoAsk: { askedAtIso: null },
+  simulation: { state: "not_finished" }, simulationDownload: { state: "not_finished" }, myAnswer: null, packetFacts: null,
+  responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
+  validated: { emailVerified: true, answered: 5, video: false }, siteAgreed: 1, siteRecord: FULL_RECORD as CompanyJobPage["siteRecord"],
+  moreFromSite: { siteRef: "s-1", others: 1, here: 1, elsewhere: 0, jobs: [{ id: "job-2", headline: "Wrap pallets", taskFamily: "Pallet handling",
+    thumbnailUrl: null, place: "Columbus, Ohio, United States" }] } as unknown as CompanyJobPage["moreFromSite"] };
+
 describe("the site profile on the company's job page", () => {
   const fetchMock = vi.fn();
   beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
-  const PAGE: CompanyJobPage = { schemaVersion: "company_job_page.v1", id: "job-1", title: "Carton palletizing opportunity",
-    taskFamily: "Pallet handling", headline: "Stack cartons on pallets", headlineFacts: [], fitSummary: ALL_ROWS, simulationStatus: null,
-    visitMustConfirm: [], aboutSite: BASE.aboutSite, publishedAtIso: "2026-11-28T09:00:00.000Z", sentence: "Stack cartons onto the pallet.",
-    jobFacts: [], country: "Columbus, Ohio, United States", video: { state: "none" }, described: true, videoAsk: { askedAtIso: null },
-    simulation: { state: "not_finished" }, simulationDownload: { state: "not_finished" }, myAnswer: null, packetFacts: null,
-    responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
-    validated: { emailVerified: true, answered: 5, video: false }, siteAgreed: 1, siteRecord: FULL_RECORD as CompanyJobPage["siteRecord"],
-    moreFromSite: { siteRef: "s-1", others: 1, here: 1, elsewhere: 0, jobs: [{ id: "job-2", headline: "Wrap pallets", taskFamily: "Pallet handling",
-      thumbnailUrl: null, place: "Columbus, Ohio, United States" }] } as unknown as CompanyJobPage["moreFromSite"] };
-
   it("leads the site block, with the other jobs inside it and the old list gone", async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: PAGE }) });
     const { default: CompanyJob } = await import("@/pages/CompanyJob");
@@ -185,5 +187,76 @@ describe("the site profile on the company's job page", () => {
     expect(await screen.findByText("This site has agreed 1 deployment through Blueprint")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "This site on Blueprint" })).toBeNull();
     expect(screen.getByRole("region", { name: "The site" })).toBeInTheDocument();
+  });
+});
+
+describe("the company's job page says each fact once (polish round 1)", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
+  const FULL_ROWS = [
+    { key: "weight", label: "Weight", value: "5 to 15 kg (11 to 33 lb)", state: "stated" },
+    { key: "hours", label: "Hours a day", value: "Two shifts", state: "stated" },
+    { key: "peopleOnJob", label: "People on the job", value: "2 to 3", state: "stated" },
+    { key: "timing", label: "When", value: "Within three months", state: "stated" },
+    { key: "funding", label: "Approval", value: "Yes, approved", state: "stated" },
+    { key: "deciderRole", label: "Who you're talking to", value: "I decide", state: "stated" },
+    { key: "recording", label: "Recording at the work area", value: "Yes, with faces and screens kept out", state: "stated" },
+    { key: "training", label: "Using recordings to improve its robot", value: "Only for the robot working here", state: "stated" },
+    { key: "peopleNear", label: "People near the work", value: "Staff work alongside", state: "stated" },
+    { key: "mistakeCost", label: "A mistake means", value: "Product is wasted", state: "stated" },
+    { key: "siteKind", label: "Kind of place", value: "Warehouse or distribution center", state: "stated" },
+  ] as CompanyJobPage["fitSummary"];
+  const SPACE = { "Clear floor by the work": "About two parking spaces", "Power near the work": "Ordinary wall outlets",
+    "Network": "Wi-Fi a visitor's device can join", "Conditions at the work": "Chilled or frozen" };
+  const FULL: CompanyJobPage = { ...PAGE, headlineFacts: [], validated: undefined, fitSummary: FULL_ROWS,
+    aboutSite: [SITE_IDENTITY_RULE, ...Object.entries(SPACE).map(([label, value]) => `${label}: ${value}`)] };
+  const exactlyOnce = (text: string) => expect(screen.getAllByText(text, { exact: true }), text).toHaveLength(1);
+  const glanceTerms = () => within(screen.getByLabelText("The site's answers")).getAllByRole("term").map(term => term.textContent);
+
+  it("shows every answer the page showed before exactly once, each label once", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: FULL }) });
+    const { default: CompanyJob } = await import("@/pages/CompanyJob");
+    render(<CompanyJob />);
+    await screen.findByRole("region", { name: "The site" });
+    for (const row of FULL_ROWS) { exactlyOnce(row.label); exactlyOnce(row.value!); }
+    for (const [label, value] of Object.entries(SPACE)) { exactlyOnce(label); exactlyOnce(value); }
+    // At a glance keeps the job's facts and the two answers the profile does not show.
+    expect(glanceTerms()).toEqual(["Weight", "Hours a day", "People on the job", "Using recordings to improve its robot", "A mistake means"]);
+    // The permission sentence once, with the Recording row; the unchecked-answers line stays, as At a glance still holds site answers.
+    expect(screen.getAllByText(/not a permission\. Any recording is agreed/)).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "The site" })).toHaveTextContent("The recording answers are the site's answer to a question");
+    expect(screen.getByText("The site's own answers. Blueprint has not checked them.")).toBeInTheDocument();
+  });
+
+  it("drops the unchecked-answers line under At a glance when it holds no answer of the site's", async () => {
+    // Only the object, read from the video, is left for At a glance: no answer of the site's.
+    const rows = [{ key: "object", label: "Object", value: "cartons", state: "from_video" },
+      ...FULL_ROWS.filter(row => !["weight", "hours", "peopleOnJob", "training", "mistakeCost"].includes(row.key))] as CompanyJobPage["fitSummary"];
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: { ...FULL, fitSummary: rows } }) });
+    const { default: CompanyJob } = await import("@/pages/CompanyJob");
+    render(<CompanyJob />);
+    await screen.findByRole("region", { name: "The site" });
+    expect(glanceTerms()).toEqual(["Object"]);
+    expect(screen.queryByText("The site's own answers. Blueprint has not checked them.")).toBeNull();
+    expect(screen.getAllByText(/not a permission\. Any recording is agreed/)).toHaveLength(1);
+  });
+
+  it("puts the job and the response before the site profile", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: FULL }) });
+    const { default: CompanyJob } = await import("@/pages/CompanyJob");
+    render(<CompanyJob />);
+    const site = await screen.findByRole("region", { name: "The site" });
+    for (const name of ["The job", "Your response"])
+      expect(screen.getByRole("region", { name }).compareDocumentPosition(site) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("on an older job listed as its card only, leaves At a glance as today", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: { ...FULL, card: true, siteRecord: null } }) });
+    const { default: CompanyJob } = await import("@/pages/CompanyJob");
+    render(<CompanyJob />);
+    await screen.findByLabelText("The site's answers");
+    expect(glanceTerms()).toEqual(FULL_ROWS.map(row => row.label));
+    expect(screen.queryByRole("region", { name: "The site" })).toBeNull();
+    expect(screen.getByText(/not a permission\. Any recording is agreed/)).toBeInTheDocument();
   });
 });

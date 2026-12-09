@@ -25,10 +25,25 @@ export const SITE_RECORD_LABELS = { jobsPosted: "Jobs posted", companiesMet: "Co
 export const SITE_ANSWERS_PENDING = `Shown once ${MIN_ANSWERS_SHOWN} companies have answered.`;
 const SITE_HAS_WORDS: Readonly<Record<SiteHas, string>> = { has: "has it", has_not: "does not have it", not_sure: "not sure" };
 
-/** The site's answers the card names: the four about the space, then those the page already showed. */
-const ANSWER_KEYS = [...SPACE_JOB_FACT_KEYS, "peopleNear", "hours", "recording", "siteKind"] as const satisfies readonly JobFactKey[];
-/** Who decides and when, as "At a glance" has them. */
+/** The site's answers the card names: the four about the space, then those about the place that At a glance showed. */
+const ANSWER_KEYS = [...SPACE_JOB_FACT_KEYS, "peopleNear", "recording", "siteKind"] as const satisfies readonly JobFactKey[];
+/** Who decides and when, which At a glance showed. */
 const DECISION_KEYS = ["funding", "deciderRole", "timing"] as const satisfies readonly JobFactKey[];
+/** The At a glance rows the profile's two cards show instead, so the page says each once. */
+const PROFILE_ROW_KEYS: readonly string[] = [...ANSWER_KEYS, ...DECISION_KEYS];
+
+/**
+ * The "At a glance" rows beside the profile: the job's own facts, without the rows the profile's cards show. On an older
+ * job listed as its card only the profile shows no cards, so At a glance stays as it was.
+ */
+export function glanceRowsBesideProfile<Row extends { key: string }>(rows: readonly Row[], card: boolean): Row[] {
+  return card ? [...rows] : rows.filter(row => !PROFILE_ROW_KEYS.includes(row.key));
+}
+
+/** The profile's card shows the site's recording answer, with the sentence that it is not a permission as its note. */
+export function siteProfileCarriesPermissionHint(rows: readonly FitSummaryRow[], card: boolean): boolean {
+  return !card && rows.some(row => row.key === "recording" && (Boolean(row.value) || row.state === "unsure"));
+}
 
 export interface SiteProfileProps {
   /** The place as the page shows it today (`country`: the country, or the state or city and state before it). */
@@ -120,7 +135,7 @@ export function SiteProfile({ place, emailVerified, fitSummary, aboutSite, siteA
     const answer = spoken ? { text: spoken, answered: true } : answerOf(rowOf(key));
     return { label: JOB_FACT_SHORT_LABELS[key], ...answer };
   });
-  const recordingAnswered = answers.find(row => row.label === JOB_FACT_SHORT_LABELS.recording)?.answered === true;
+  const recordingAnswered = siteProfileCarriesPermissionHint(fitSummary, card);
   const decision = DECISION_KEYS.some(key => rowOf(key))
     ? DECISION_KEYS.map(key => ({ label: JOB_FACT_SHORT_LABELS[key], ...answerOf(rowOf(key)) })) : [];
   const offer = siteHas.filter(entry => typeof entry?.label === "string" && Object.hasOwn(SITE_HAS_WORDS, entry.has));

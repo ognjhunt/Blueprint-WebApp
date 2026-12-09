@@ -76,7 +76,9 @@ describe("the company's page for one job", () => {
     const glance = within(screen.getByLabelText("The site's answers"));
     expect(glance.getByText("Weight").nextElementSibling).toHaveTextContent("5 to 15 kg (11 to 33 lb)");
     expect(glance.getByText("Times an hour").nextElementSibling).toHaveTextContent("Not stated · Blueprint's estimate is below");
-    expect(glance.getByText("When").nextElementSibling).toHaveTextContent("Not sure");
+    // "When" is the site's answer about deciding: in the site profile, said once (spec 2026-12-09, polish round 1).
+    expect(glance.queryByText("When")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "How a decision gets made here" })).getByText("When").nextElementSibling).toHaveTextContent("Not sure");
     expect(glance.getByText("Object").nextElementSibling).toHaveTextContent("cartons (from the video)");
     // In the job's header (the site profile's band names the place too).
     expect(screen.getByText(/United States/, { selector: ".opportunity-meta span" })).toBeInTheDocument();
@@ -435,7 +437,8 @@ describe("the company's page for one job", () => {
       { key: "timing", label: "When", value: null, state: "unsure" }] }) }) });
     render(<CompanyJob />);
     const glance = within(await screen.findByLabelText("The site's answers"));
-    expect(glance.getAllByRole("term").map(term => term.textContent)).toEqual(["Object", "Times an hour", "When"]);
+    // "When" is shown in the site profile, not here.
+    expect(glance.getAllByRole("term").map(term => term.textContent)).toEqual(["Object", "Times an hour"]);
     expect(glance.getByText(/Pickup · Hours a day/).closest("p")).toHaveTextContent("Not stated yet: Pickup · Hours a day");
   });
 
@@ -448,10 +451,15 @@ describe("the company's page for one job", () => {
       { key: "siteKind", label: "Kind of place", value: "Laundry", state: "stated" }] }) }) });
     render(<CompanyJob />);
     const glance = within(await screen.findByLabelText("The site's answers"));
-    expect(glance.getByText("Recording at the work area").nextElementSibling).toHaveTextContent("Yes, with faces and screens kept out · Not a permission");
-    expect(glance.getByText("Kind of place").nextElementSibling).toHaveTextContent(/^Laundry$/);
-    // Under At a glance, and again under the same answer in the site profile's card.
-    expect(screen.getByText(SITE_PERMISSION_HINT, { selector: ".ms-field-hint" })).toBeInTheDocument();
+    // The training answer stays in At a glance with its mark; the recording answer and the kind of place are in the site
+    // profile's card, whose note is the sentence, said once on the page (spec 2026-12-09, polish round 1).
+    expect(glance.getByText("Using recordings to improve its robot").nextElementSibling).toHaveTextContent("Not sure · Not a permission");
+    expect(glance.queryByText("Recording at the work area")).toBeNull();
+    const site = within(screen.getByRole("region", { name: "The site" }));
+    expect(site.getByText("Recording at the work area").nextElementSibling).toHaveTextContent(/^Yes, with faces and screens kept out$/);
+    expect(site.getByText("Kind of place").nextElementSibling).toHaveTextContent(/^Laundry$/);
+    expect(screen.getAllByText(SITE_PERMISSION_HINT)).toHaveLength(1);
+    expect(site.getByText(SITE_PERMISSION_HINT)).toBeInTheDocument();
   });
 
   it("leaves the skipped line and the unchecked-answers note out when there is nothing to say", async () => {

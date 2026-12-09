@@ -1,7 +1,7 @@
 import { SiteVisitCompanySection } from "@/components/site/SiteVisitCompany";
 import { FinalTermsCompanySection } from "@/components/site/FinalTermsCompany";
 import { agreedFinalTerms } from "@/lib/finalTerms";
-import { SiteProfile } from "@/components/site/SiteProfile";
+import { SiteProfile, glanceRowsBesideProfile, siteProfileCarriesPermissionHint } from "@/components/site/SiteProfile";
 import { CompanyDeploymentRecord } from "@/components/site/DeploymentRecord";
 import { typedEstimate } from "@/lib/typedEstimate";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -393,6 +393,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const postedOn = sanitizeValidatedFacts(page.validated) ? null : postedOnInWords(page.publishedAtIso);
   const canAskForSimulation = Boolean(user) && !simulationReady && page.simulationRequest?.state === "can_ask";
   const deploymentAgreed = Boolean(user && page.finalTerms && agreedFinalTerms(page.finalTerms.versions));
+  // At a glance is about the job: the site profile below shows the site's answers about the place and who decides, once.
+  const glanceRows = glanceRowsBesideProfile(page.fitSummary, page.card === true);
   // One column of what the job is, beside the form; the page ends with the form (owner, 2026-11-25: the cards that sat
   // below the form were missed, and took more room than they were worth).
   return <div className="bare-screen company-job company-job-ready" role="region" aria-label="Job">
@@ -451,12 +453,6 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {user && page.finalTerms && <FinalTermsCompanySection user={user} jobId={page.id} title={title} successRule={page.successRule ?? ""}
       data={page.finalTerms} onChanged={refreshTickets} recordShown={deploymentAgreed} />}
 
-    {/* The site profile (spec 2026-12-09, "The site profile comes back"): who the site is without its name, its record on
-        Blueprint where one was counted, its own answers, who decides, and its other jobs; after the buttons and the
-        company's own steps, so "Apply or respond" stays on a phone's first screen. */}
-    <SiteProfile place={page.country} emailVerified={sanitizeValidatedFacts(page.validated)?.emailVerified === true}
-      fitSummary={page.fitSummary} aboutSite={page.aboutSite} siteAgreed={page.siteAgreed} siteRecord={page.siteRecord}
-      siteHas={page.siteHas} card={page.card === true} otherJobs={page.moreFromSite && <MoreFromThisSite more={page.moreFromSite} />} />
     <div className="company-job-grid">
       <div className="company-job-overview">
         <section aria-label="The job">
@@ -470,10 +466,10 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
         <section aria-label="At a glance">
           <h2>{JOB_PAGE_HEADINGS.glance}</h2>
-          <FitSummary rows={page.fitSummary} />
-          {fitRowsHoldSiteAnswers(page.fitSummary) && <p className="ms-field-hint">{SITE_ANSWERS_HINT}</p>}
+          <FitSummary rows={glanceRows} />
+          {fitRowsHoldSiteAnswers(glanceRows) && <p className="ms-field-hint">{SITE_ANSWERS_HINT}</p>}
           {/* Beside the site's recording answers: an answer to a question, never a permission. */}
-          {fitRowsHoldPermissionAnswers(page.fitSummary) && <p className="ms-field-hint" role="note">{SITE_PERMISSION_HINT}</p>}
+          {fitRowsHoldPermissionAnswers(glanceRows) && !siteProfileCarriesPermissionHint(page.fitSummary, page.card === true) && <p className="ms-field-hint" role="note">{SITE_PERMISSION_HINT}</p>}
         </section>
 
         {/* The Pipeline's facts about the object, only once there are some (or while they are being checked). */}
@@ -517,6 +513,12 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
       {user && <CompanyAnswerForm key={page.id} jobId={page.id} user={user} page={page} />}
     </div>
+    {/* The site profile (spec 2026-12-09, "The site profile comes back"): who the site is without its name, its record on
+        Blueprint where one was counted, its own answers, who decides, and its other jobs; after the job and the
+        response, so a company reads the job first. */}
+    <SiteProfile place={page.country} emailVerified={sanitizeValidatedFacts(page.validated)?.emailVerified === true}
+      fitSummary={page.fitSummary} aboutSite={page.aboutSite} siteAgreed={page.siteAgreed} siteRecord={page.siteRecord}
+      siteHas={page.siteHas} card={page.card === true} otherJobs={page.moreFromSite && <MoreFromThisSite more={page.moreFromSite} />} />
   </div>;
 }
 
