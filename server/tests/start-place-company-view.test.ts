@@ -140,6 +140,30 @@ describe("the place a company is shown, from the start route's stored record", (
     }
   });
 
+  // Typed jobs stored before the city was dropped at the start route can still hold a name where the city stands; on
+  // reading, a typed place gives no city to a company, to a model provider or to the match run. A picked place is unchanged.
+  it("a city already stored for a typed place is not read by a company, a model provider or the match run", async () => {
+    const { encryptLocationMetadata } = await import("../utils/field-encryption");
+    const { jobCityState } = await import("../utils/companyJobPage");
+    const { toSiteRequirement } = await import("../utils/siteMatchRun");
+    const { stored: base } = await storedJob(startBody(`place-typed-old-${crypto.randomUUID()}`, "Austin, TX, USA",
+      { source: "google_places", city: "Austin", state: "Texas", country: "US" }));
+    const withPlace = async (metadata: Record<string, unknown>) => ({ ...base, request: { ...base.request,
+      siteLocationMetadata: await encryptLocationMetadata(metadata as any) } });
+    const typed = { source: "typed", city: "Acme Robotics", state: "California", country: "US" };
+    const oldTyped = await withPlace(typed);
+    expect(await placeShown(oldTyped)).toBe("California, United States");
+    expect(await jobCityState(oldTyped)).toEqual({ city: null, state: "California" });
+    const typedRequest = { ...base, request: { ...base.request, siteLocationMetadata: typed } } as any;
+    expect(toSiteRequirement(typedRequest).location).toMatchObject({ city: null, state: "California", country: "US" });
+
+    const picked = { source: "google_places", city: "San Jose", state: "California", country: "US" };
+    expect(await placeShown(await withPlace(picked))).toBe("San Jose, California, United States");
+    expect(await jobCityState(await withPlace(picked))).toEqual({ city: "San Jose", state: "California" });
+    const pickedRequest = { ...base, request: { ...base.request, siteLocationMetadata: picked } } as any;
+    expect(toSiteRequirement(pickedRequest).location).toMatchObject({ city: "San Jose", state: "California", country: "US" });
+  });
+
   it("a picked place's extra parts sent by a hand-made request still reach a company only as city and state", async () => {
     const requestId = `place-extra-${crypto.randomUUID()}`;
     const { stored } = await storedJob(startBody(requestId, "Austin, TX, USA", { source: "google_places", city: "Austin",

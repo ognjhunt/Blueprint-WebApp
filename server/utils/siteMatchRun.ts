@@ -31,6 +31,7 @@ import {
 } from "../../client/src/lib/robotMatch";
 import { logger } from "../logger";
 import type { InboundRequest } from "../types/inbound-request";
+import { storedCityOf } from "./typedPlaceState";
 import { listMatchableRobotTeams, toMatchCandidate } from "./robotTeamRegistry";
 import { gateAnswersOnFile } from "./gateAnswersOnFile";
 import { sceneScreenGateEnded } from "./sceneScreenGate";
@@ -58,7 +59,7 @@ export function toSiteRequirement(request: InboundRequest): SiteRequirement {
       // A stored record holds the location encrypted; read that as unknown
       // rather than handing the matcher an object it would try to split.
       label: typeof request.request.siteLocation === "string" ? request.request.siteLocation || null : null,
-      city: request.request.siteLocationMetadata?.city ?? null,
+      city: storedCityOf(request.request.siteLocationMetadata),
       state: request.request.siteLocationMetadata?.state ?? null,
       country: request.request.siteLocationMetadata?.country
         || (request.request.capture_region === "us" ? "US" : null),
