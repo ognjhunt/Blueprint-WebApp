@@ -24,8 +24,7 @@ import {
   reviewRevealed, sanitizeDeploymentReviews, type AgainAnswer, type ReviewView, type SuccessRuleAnswer,
 } from "../../client/src/lib/deploymentRecord";
 import { finalTermsShowsEnding } from "../../client/src/lib/finalTerms";
-import { currentStopOf, deploymentMarksOf, storedVersionsOf } from "./finalTermsRecord";
-import { INTRODUCTIONS_SUBCOLLECTION } from "./jobOutcomeGate";
+import { currentStopOf, deploymentMarksOf, INTRODUCTIONS_SUBCOLLECTION, storedVersionsOf } from "./introductionRecord";
 
 type Data = Record<string, any>;
 type Side = "site" | "company";
