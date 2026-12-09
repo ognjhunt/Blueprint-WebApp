@@ -37,7 +37,7 @@ import type { FitSummaryRow } from "./companyJobPage";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
 import { isDescriptionOfferJobType, type DescriptionOfferJobType } from "./pilotOffers";
 import {
-  BUSINESS_JOB_FACT_KEYS, CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, READER_JOB_KINDS,
+  BUSINESS_JOB_FACT_KEYS, CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, READER_JOB_KINDS,
   isBusinessJobFactKey, isJobFactKey, isSiteJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, type JobFactKey,
   type JobFacts, type ReaderJobKind,
 } from "./jobFacts";
@@ -581,9 +581,6 @@ export function jobBriefQuestions(brief: StoredJobBrief): JobBriefQuestion[] {
         ...(row.follow_up.why ? { why: row.follow_up.why } : {}),
         on: row.follow_up.when.map(choice => row.choices.indexOf(choice)).filter(index => index >= 0) } } : {}) }] : []);
 }
-
-/** "Not sure", offered with every one of the brief's own questions. */
-export const JOB_BRIEF_NOT_SURE = NOT_SURE_LABEL;
 
 /**
  * The brief's questions as the site's job page receives them: a short version to key the walk by, the questions, and for

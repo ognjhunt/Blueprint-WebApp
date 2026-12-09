@@ -544,8 +544,3 @@ export const taskVideoField = {
     "Film the work, not the worker. Hands and objects are what a robot team needs to see. Do not send footage of identifiable people without their agreement — and because this is a link rather than an upload, you keep custody and can revoke access at any time.",
 } as const;
 
-export const qualifyingIntakeNote = {
-  claim: "These questions are the screen, not a survey.",
-  detail:
-    "Six of them can end a submission, and we would rather end it here than on a call. What you answer maps to our four conditions — a fixed scene, a bounded task, known objects, and a clear window with no untrained people in the space. We ask about your room and do the mapping ourselves.",
-} as const;

@@ -27,7 +27,7 @@ export const siteDecisionFiles = new Set([
 export function releaseScope(files) {
   if (!files.length) return 'full';
   if (files.some(file => siteDecisionFiles.has(file))) return 'full';
-  const content = /^(client\/src\/data\/(deploymentMarket|qualifyingEnvironments)\.ts|client\/src\/lib\/captureGroundedLanguage\.ts)$/;
+  const content = /^(client\/src\/data\/qualifyingEnvironments\.ts|client\/src\/lib\/captureGroundedLanguage\.ts)$/;
   if (files.every(file => content.test(file))) return 'content';
   // Backend/helper releases get their dependency-related tests plus the fixed
   // safety floor. Route composition, UI, rules, migrations, dependencies,

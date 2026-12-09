@@ -163,30 +163,3 @@ export function compareBand(
   return clears ? "clears" : "short";
 }
 
-/**
- * Say what happened, in the operator's own bands rather than a number.
- *
- * "ruled out on payload: site needs 10–25 kg, team tops out at 2–10 kg" is
- * something a person can act on and a reviewer can check. A similarity score is
- * neither.
- */
-export function describeComparison(
-  scale: BandScale,
-  requirement: string | null | undefined,
-  capability: string | null | undefined,
-  labelFor: (scaleId: string, value: string) => string,
-): string {
-  const comparison = compareBand(scale, requirement, capability);
-  if (comparison === "unknown") {
-    if (!requirement || scale.unknowns?.includes(requirement)) {
-      return `${scale.label}: the site has not given a figure`;
-    }
-    return `${scale.label}: no figure on record for this team`;
-  }
-
-  const needs = labelFor(scale.id, requirement as string);
-  const has = labelFor(scale.id, capability as string);
-  return comparison === "clears"
-    ? `${scale.label}: needs ${needs}, team has ${has}`
-    : `${scale.label}: needs ${needs}, team has ${has}`;
-}

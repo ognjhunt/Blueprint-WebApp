@@ -130,21 +130,16 @@ const ROOT_DOCTRINE_FILES = new Set([
   "VISION.md",
   "PLATFORM_CONTEXT.md",
   "WORLD_MODEL_STRATEGY_CONTEXT.md",
-  "AUTONOMOUS_ORG.md",
   "CLAUDE.md",
   "client/src/AGENTS.md",
   "server/AGENTS.md",
   "scripts/AGENTS.md",
-  ".agents/product-marketing.md",
   "docs/onboarding/ai-agent-onboarding-runbook.md",
   "docs/architecture/ai-onboarding-map.md",
   "docs/architecture/source-of-truth-map.md",
   "docs/beta/README.md",
   "docs/beta/SITE_OPERATOR_BETA_GUIDE.md",
-  "docs/ai-tooling-adoption-implementation-2026-04-07.md",
   "docs/ai-skills-governance-2026-04-07.md",
-  "knowledge/compiled/docs-synthesis/core-system-framing.md",
-  "knowledge/compiled/playbooks/platform-doctrine.md",
   "scripts/qa/brand-polish.ts",
 ]);
 
@@ -596,21 +591,16 @@ export function buildDefaultScanTargets(rootDir = process.cwd()): ScanTarget[] {
     ["VISION.md", "root_doctrine"],
     ["PLATFORM_CONTEXT.md", "root_doctrine"],
     ["WORLD_MODEL_STRATEGY_CONTEXT.md", "root_doctrine"],
-    ["AUTONOMOUS_ORG.md", "root_doctrine"],
     ["CLAUDE.md", "root_doctrine"],
     ["client/src/AGENTS.md", "root_doctrine"],
     ["server/AGENTS.md", "root_doctrine"],
     ["scripts/AGENTS.md", "root_doctrine"],
-    [".agents/product-marketing.md", "root_doctrine"],
     ["docs/onboarding/ai-agent-onboarding-runbook.md", "root_doctrine"],
     ["docs/architecture/ai-onboarding-map.md", "root_doctrine"],
     ["docs/architecture/source-of-truth-map.md", "root_doctrine"],
     ["docs/beta/README.md", "root_doctrine"],
     ["docs/beta/SITE_OPERATOR_BETA_GUIDE.md", "root_doctrine"],
-    ["docs/ai-tooling-adoption-implementation-2026-04-07.md", "root_doctrine"],
     ["docs/ai-skills-governance-2026-04-07.md", "root_doctrine"],
-    ["knowledge/compiled/docs-synthesis/core-system-framing.md", "root_doctrine"],
-    ["knowledge/compiled/playbooks/platform-doctrine.md", "root_doctrine"],
     ["scripts/qa/brand-polish.ts", "root_doctrine"],
     ["client/src/pages", "webapp_pages"],
     ["client/src/components", "webapp_components"],
@@ -634,8 +624,6 @@ export function buildDefaultScanTargets(rootDir = process.cwd()): ScanTarget[] {
     ["server/retrieval", "retrieval"],
     ["server/agents", "agent_instructions"],
     ["../BlueprintCapture/docs/PUBLIC_COPY_TRUTH_INDEX_2026-05-24.md", "capture_public_copy_docs"],
-    ["knowledge/reports", "notion_ready_markdown"],
-    ["knowledge/compiled", "notion_ready_markdown"],
     ["output", "generated_reports"],
     ...customerMessageTargets(rootDir),
   ] as const;
@@ -939,7 +927,6 @@ Without --target, scans the default cross-source surfaces:
 - Capture public-copy truth index
 - GTM scripts and playbooks
 - generated reports under output/
-- Notion-ready markdown under knowledge/
 - site and robot-team message builders (server/utils/*notification*.ts)
 - llms.txt and llms-full.txt
 

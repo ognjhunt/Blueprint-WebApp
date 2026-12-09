@@ -34,8 +34,8 @@ import type { RobotEmbodiment } from "../../client/src/types/robotEmbodiment";
  *
  * - `measured`      — Blueprint ran the evaluation. Beats anything claimed.
  * - `self_reported` — the team's own intake answer. Theirs to stand behind.
- * - `published`     — a primary source we can cite, in the sense `deploymentMarket.ts`
- *                     uses the word: a named document, not a vibe.
+ * - `published`     — a primary source we can cite: a third party stated it in a
+ *                     named public document, reproducible by opening the link.
  * - `inferred`      — a model's reading of public material. Useful for
  *                     prioritising outreach, never quotable to a site.
  */

@@ -333,8 +333,3 @@ export const robotProseFields: readonly { id: string; question: string; hint: st
   },
 ];
 
-export const robotIntakeNote = {
-  claim: "We are not screening your robot.",
-  detail:
-    "These four questions are about whether a deployment could actually happen — hardware that exists, engineers who are free, a timeline, and deployment and support coverage. What your system can do belongs in the envelope below, where it gets matched rather than judged.",
-} as const;

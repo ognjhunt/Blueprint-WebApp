@@ -117,8 +117,7 @@ Redis outages fail open: rate limiting lets requests through within ~750 ms
    the job closes", and requires legal review and applicable notice/authorization
    before a proposed seven-year period can apply to new recordings. Neither a
    banner nor later account acceptance retroactively extends existing footage.
-   Follow `docs/launch-readiness/2026-10-16-retention-and-recording-counsel-review.md`
-   for the concrete review and cohort-remediation packet. Still open from the earlier
+   Still open from the earlier
    notice: confirm the deployed Pipeline strips sound before its own Gemini
    video upload (its `scene_semantics.py` now uploads through
    `audio_free_upload_copy`; check that build is the one running), and have

@@ -30,7 +30,7 @@ Do not use git history to decide what to build or how to word anything.
 - Firebase/Firestore, Stripe, Render, Redis, GitHub, provider APIs and app logs own their live domains.
 - Capture truth comes from the uploaded video and its provenance and rights records, not generated summaries.
 - Generated outputs are support artifacts only.
-- The Paperclip org is retired (`AUTONOMOUS_ORG.md`). No Paperclip role approves anything.
+- The Paperclip org is retired. No Paperclip role approves anything.
 
 ## Safe Start
 

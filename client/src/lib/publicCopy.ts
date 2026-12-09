@@ -47,7 +47,6 @@ export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could 
 export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
 export const FREE_FOR_BOTH = "Free for sites and for deployment companies. No account needed to post.";
-export const FOR_DEPLOYMENT_COMPANIES = "For deployment companies";
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, a sample job, the application. */
 export const FIND_JOBS = "Find jobs";
 /**

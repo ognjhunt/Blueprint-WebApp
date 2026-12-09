@@ -344,8 +344,8 @@ effects.
 ## Two Truths
 
 - Don't make things up: no invented figures, customers, results, durations or
-  readiness. Public figures carry their source
-  (`client/src/data/deploymentMarket.ts`).
+  readiness. Public figures carry their source (for example
+  `client/src/data/simulationAccuracy.ts`, `client/src/data/jobKindToday.ts`).
 - Simulation results are bounded estimates; they never certify physical
   performance or safety.
 
