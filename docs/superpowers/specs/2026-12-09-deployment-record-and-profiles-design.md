@@ -690,3 +690,148 @@ What changed, at no more presses for a site:
   one tap from fixed choices; nothing is required; nothing is added at
   posting or at sign-up; "If it stops" is prefilled; one main button shows
   at a time; each screen is checked at phone width.
+
+## AI speed-ups (owner, 2026-12-09)
+
+The owner: "is there any way we can use AI/LLMs to make this overall process
+more swift/much quicker? … i wouldnt want to ever reduce accuracy, but i also
+want to make getting all this sensitive/necessary info in as streamlined a way
+possible", then, on the order C, A, B: "yes lets do and implement and then test
+these".
+
+One principle carries all three, taken from the description facts the product
+already reads: **a model may point at words; it may not supply a fact.** Plain
+code keeps a reading only when the quoted words are in the text and the value
+parses from those words alone. Where a model does guess (B), the guess is kept
+apart from the answers, is shown only to the person it is about, and becomes an
+answer only when that person presses.
+
+### C. Draft a company's offer from its website
+
+- Where: the company's offer page (`PilotOfferSettings.tsx`), for an offer
+  that has not been saved yet. One button, `Draft my offer from our website`.
+- One press: the server reads the public website on the company's record (the
+  home page and up to two more pages of the same domain that the home page
+  links to and whose address names robots, products, solutions, the platform
+  or the technology), through the fetch guard the company check already uses.
+  One model call (a new lane, small tier, low effort) names, for each thing it
+  can support, the listed choice and the exact words on the page it rests on.
+- Plain code keeps an item only when its words are in the fetched text and the
+  item checks against those words: a kind of job needs one of that kind's own
+  words in the quote; a robot's name must be in its quote; a payload is parsed
+  from the quote; a place is read from state names or "nationwide" in the
+  quote. A quote that carries an amount of money is dropped whatever it was
+  quoted for.
+- Drafted: kinds of job, robots (name, and kind where the words say it), the
+  heaviest item it handles, where it works.
+- Never drafted, and absent from the draft's type: any amount, what the site
+  pays, rates, minimums, weeks, what the site provides, earliest start, what
+  follows, past work, the booking link, and the company's own statements
+  (insurance, safety, repairs, remote operation, cameras).
+- The draft only fills the form. Each drafted line shows its source words.
+  Nothing is stored (but the daily count) and nothing is published until the
+  company presses its existing publish button under its existing statement.
+- Limits: twice a day per company, thirty a day in all, counted just before
+  the model call, closed when the count cannot be read.
+- The offer form starts with "the site pays nothing" until the company sets
+  it. A draft makes a one-press publish more likely, so the page says, beside
+  the draft note, that what the site pays is never drafted.
+
+### A. Read three site facts from the description
+
+- `power`, `network` and `conditions` join the facts read in the job brief's
+  one model call, the same way: the model names the words; a reader per fact
+  keeps a code only when exactly one of that fact's phrase lists matches the
+  words. "Higher-voltage power too" wins when the words state both an ordinary
+  outlet and a higher voltage, as its label says.
+- Nothing is read where two answers are possible: plain "Wi-Fi" (open or
+  IT-approved), plain "no Wi-Fi" (wired or nothing), "hot" (a kitchen is not
+  outdoors), "frozen" said of the goods and not of the room.
+- `floorSpace` is never read. Descriptions give a room's size, not the clear
+  floor by the work, and "parking space" in a description is as likely to be
+  the job as the measure.
+- The clause guard today rejects any clause with "no", "not" or "never", so
+  "no outlet near the table" could never be read. Each fact may name the
+  negative phrases that are themselves its value; the guard sets those aside
+  before it looks for a negation. Funding's "not approved yet" is blocked by
+  the same guard today; that is left as it is and reported to the owner.
+- A read fact is stored as the site's answer with its source words, as today's
+  read facts are. The site sees it wherever it sees today's readings, and on
+  the job page under the question: `Read from your description: "…"`, the
+  choice shown as pressed, one tap to change it.
+- The three stay out of the brief's rows, questions and input, the fit rule
+  and the public page, and out of the list the brief's digest covers, so no
+  existing job's brief runs again.
+
+### B. Likely answers for "The space", tried against plain taps
+
+- In the same model call the model may give, for each of the four facts of
+  "The space", the listed choice it judges most likely for a job like this
+  one, or nothing. Code keeps a guess only when it is one of that fact's
+  listed codes, is not "not sure", and the fact has no answer.
+- Each job is put in one of two groups by a fixed function of its id: `plain`
+  (the four questions as plain taps) or `likely`. The guess is stored for both
+  groups in its own field, `site_facts_trial`, never in `job_facts`. Only a
+  `likely` job's own site is ever sent it.
+- A `likely` job's site sees, above the four questions, its guesses written
+  out in words, `Our guess for a job like yours. Nothing is saved until you
+  press.`, and one button, `These look right`, which saves the guesses shown
+  as the site's answers. In each question the guessed choice comes first with
+  a `Likely` tag; a tap on any choice saves it as today. The server saves a
+  guess only when the pair the page sends equals the stored guess and the
+  fact is still unanswered.
+- A guess never reaches a company, the fit rule, the brief, a public page or
+  the Pipeline.
+- The owner's numbers page shows the two groups side by side: jobs, jobs that
+  saw the questions, answers per job and how each was given, and, for
+  `likely`, guesses kept and changed; for `plain`, how often the site's own
+  tap equals the guess it never saw. That last number is the check on the
+  first: if sites keep far more guesses than they would have chosen unshown,
+  they are pressing without reading, and the button should go.
+- Known limit: an answer saved by the button looks to a company like any
+  other answer.
+
+### Testing
+
+- Unit and component tests prove the rule for each: whatever the model
+  returns, only checkable words come through; a guess is in no payload but
+  the site's own; a draft writes nothing.
+- An evaluation script runs a fixed set (ten job descriptions; five company
+  pages written for the purpose) through the real checking code with recorded
+  model answers, good and hostile, and prints what was kept against what was
+  expected. With `--live` it calls the model instead; that needs provider
+  keys and the owner's word, and is not run in the build.
+- B's comparison needs real sites; the numbers page is its test.
+
+### Wording added for these (drafted for the owner; not live)
+
+- Offer page: `Draft my offer from our website` · `We read your public
+  website and fill in what it states. Nothing is saved or shown to anyone
+  until you publish.` · `Drafted from your website. Check each line.` ·
+  `What the site pays is never drafted. Set it yourself before you publish.`
+  · `From your website:` · and one sentence per failure (in Task 15).
+- Job page: `Read from your description:` · `Likely` · `Our guess for a job
+  like yours. Nothing is saved until you press.` · `These look right`.
+- Terms §4, after `We fetch the icon from your website and keep a copy.`:
+  `If you ask us to, we read your public website to draft your offer for you
+  to check; nothing is published until you publish it.`
+- Privacy, "How we use it": `to read answers to our questions about the site
+  out of the words a site wrote, and to suggest likely answers for the site
+  to keep or change;` and `to read a deployment company's public website,
+  when it asks us to, to draft its offer for it to check;`
+- Privacy, "What we collect": `When we suggest answers to a site, we record
+  which it kept and which it changed.`
+- Privacy, the OpenAI row: `reading a deployment company's website when it
+  applies` becomes `reading a deployment company's website when it applies or
+  asks us to draft its offer`.
+
+### Calls made by the agent for these, not the owner
+
+- Floor space is not read from the description (accuracy over coverage).
+- The draft reads up to three pages of the company's own site, not one.
+- Two groups, not three; the hidden guess is kept for the plain group so the
+  two can be compared honestly.
+- Funding's blocked "not approved yet" reading is reported, not changed.
+- Company pages used in the repo's tests are written for the purpose; real
+  companies' pages are read once for a check outside the repo and not stored
+  in it.
