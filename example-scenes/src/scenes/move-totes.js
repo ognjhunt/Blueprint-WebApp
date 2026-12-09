@@ -105,6 +105,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
   const bag = new THREE.Group(); place(bag, -0.55, 0.0, 0.78, 0, 0.6, 0); statics.add(bag);
   bag.add(place(mesh(bagGeometry(0.2, 0.03, 0.15, 5), new THREE.MeshPhysicalMaterial({ color: 0x5f6468, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3 })), 0, 0.012, 0, 0.05, 0, -0.04));
   bakeStatic(statics);
+  for (const g of [lane.group, belt.group, tun.group]) bakeStatic(g); // their turning parts are flagged dynamic and stay separate
 
   // ---------------------------------------------------------------- moving totes (all alike: the chain swaps at the seam)
   const chainTote = (i) => { const g = new THREE.Group(); const t = dividedTote({ color: TOTE_PLASTIC.lightBlue, seed: 7, goods: { seed: 7, fill: 1, endMax: 0.14 } }); t.position.y = -SIZE.y / 2; g.add(t); g.name = 'tote' + i; dyn.add(g); return g; };

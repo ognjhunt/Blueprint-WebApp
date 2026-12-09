@@ -30,7 +30,7 @@ function stockLevel(g, lv, r, { floorLevel = false }) {
       x += w + r.range(0.02, 0.14);
     } else if (k < 0.72) { // a stack of divided totes, lying long side along the beam
       const n = 1 + Math.floor(r() * (floorLevel ? 4 : 3));
-      const st = toteStack({ n, color: r() < 0.45 ? TOTE_PLASTIC.lightBlue : r() < 0.6 ? TOTE_PLASTIC.grey : TOTE_PLASTIC.darkGrey, seed: Math.floor(r() * 1e4), topGoods: r() < 0.6 ? 0.6 : 0, mixed: r() < 0.3 });
+      const st = toteStack({ n, color: r() < 0.45 ? TOTE_PLASTIC.lightBlue : r() < 0.6 ? TOTE_PLASTIC.grey : TOTE_PLASTIC.darkGrey, seed: Math.floor(r() * 1e4), topGoods: r() < 0.6 ? 0.6 : 0, mixed: r() < 0.3, low: true });
       place(st, x + 0.32, lv.y, lv.z1 - 0.25, 0, r.range(-0.04, 0.04), 0); g.add(st);
       x += 0.66;
     } else if (k < 0.88 && !floorLevel) {
@@ -91,7 +91,7 @@ export async function create(ctx, o = {}) {
   g.add(line2.group);
   const rl = guardRail({ x0: -3.2, x1: 0.9, posts: 1.37, seed: 4 }); place(rl, 3.05, 0, 0, 0, -Math.PI / 2, 0); g.add(rl);
   for (const [z, s] of [[0.25, 3], [-1.15, 5], [-2.4, 7]]) {
-    const t = dividedTote({ seed: s, goods: { seed: 100 + s, fill: 0.75 } }); place(t, 2.55 + (s % 3 - 1) * 0.01, 0.8, z, 0, Math.PI / 2 + (s - 5) * 0.01, 0); g.add(t);
+    const t = dividedTote({ seed: s, goods: { seed: 100 + s, fill: 0.75 }, low: s > 3 }); place(t, 2.55 + (s % 3 - 1) * 0.01, 0.8, z, 0, Math.PI / 2 + (s - 5) * 0.01, 0); g.add(t);
   }
   const tg = fiducialTag({ size: 0.12, seed: 77 }); place(tg, 2.55 - 0.258, 0.69, -0.6, 0, -Math.PI / 2, 0); g.add(tg);
 
@@ -104,7 +104,7 @@ export async function create(ctx, o = {}) {
   const p1 = palletLoad({ cols: 2, rows: 2, layers: 3, box: [0.56, 0.36, 0.38], seed: 5, wrap: true }); place(p1, 4.9, 0, -0.8, 0, 0.08, 0); g.add(p1);
   for (let i = 0; i < 4; i++) { const p = pallet({ seed: 9 + i }); place(p, -4.6 + r.range(-0.03, 0.03), i * 0.144, -0.9 + r.range(-0.03, 0.03), 0, -0.05 + r.range(-0.05, 0.05), 0); g.add(p); }
   const stacks = [[-2.25, -0.35, 5, 0.6], [-2.25 + 0.02, 0.1, 4, 0], [-2.9, -0.15, 6, 0], [3.7, 1.2, 3, 0.8], [3.75, 0.7, 5, 0], [-0.55, -2.55, 4, 0.5]];
-  stacks.forEach(([x, z, n, goods], i) => { const s = toteStack({ n, seed: 50 + i, topGoods: goods, mixed: i % 2 === 1 }); place(s, x, 0, z, 0, r.range(-0.08, 0.08) + (i === 2 ? Math.PI / 2 : 0), 0); g.add(s); });
+  stacks.forEach(([x, z, n, goods], i) => { const s = toteStack({ n, seed: 50 + i, topGoods: goods, mixed: i % 2 === 1, low: i !== 1 && i !== 3 }); place(s, x, 0, z, 0, r.range(-0.08, 0.08) + (i === 2 ? Math.PI / 2 : 0), 0); g.add(s); });
   const flip = dividedTote({ seed: 3, goods: false, dividers: false }); place(flip, -1.95, 0.25, 0.85, Math.PI, 0.3, 0); g.add(flip);
 
   // walls, windows, ceiling, dock doors, high-bay lights

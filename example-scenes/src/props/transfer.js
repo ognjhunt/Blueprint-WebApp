@@ -67,6 +67,24 @@ function dividedToteGeometry() {
     return merge(P);
   });
 }
+/** Far version (racking, background stacks): plain walls, rim and a few ribs; dark patches for the hand-holds. */
+function dividedToteLow() {
+  return memo('dividedToteLow', () => {
+    const T = DIVIDED_TOTE, t = 0.004, bw = T.body.w, bd = T.body.d, h = T.h, B = (w, hh, d, x, y, z) => new THREE.BoxGeometry(w, hh, d).translate(x, y, z);
+    const P = [B(bw, 0.006, bd, 0, 0.012, 0)];
+    for (const s of [-1, 1]) { P.push(B(bw, h, t, 0, h / 2, s * (bd / 2 - t / 2))); P.push(B(t, h, bd, s * (bw / 2 - t / 2), h / 2, 0)); }
+    for (const s of [-1, 1]) { P.push(B(T.w, 0.022, 0.006, 0, h - 0.011, s * (T.d / 2 - 0.003))); P.push(B(0.006, 0.022, T.d, s * (T.w / 2 - 0.003), h - 0.011, 0)); }
+    for (const s of [-1, 1]) for (let i = -3; i <= 3; i += 2) P.push(B(0.004, h - 0.04, 0.008, i * 0.075, (h - 0.04) / 2 + 0.014, s * (bd / 2 + 0.004)));
+    return merge(P);
+  });
+}
+function dividedToteLowHolds() {
+  return memo('dividedToteLowHolds', () => {
+    const T = DIVIDED_TOTE, P = [];
+    for (const s of [-1, 1]) P.push(new THREE.BoxGeometry(0.001, T.hold.y1 - T.hold.y0, T.hold.w).translate(s * (T.body.w / 2 + 0.0008), (T.hold.y0 + T.hold.y1) / 2, 0));
+    return merge(P);
+  });
+}
 function dividerGeometry() {
   return memo('toteDividers', () => {
     const T = DIVIDED_TOTE, dh = T.dividerH - 0.017, y = 0.017 + dh / 2, iw = T.body.w - 2 * T.wall - 0.002, id = T.body.d - 2 * T.wall - 0.002;
@@ -108,8 +126,8 @@ export function bagGeometry(w, h, d, seed) {
  * goods in the two end cell columns (bottom frame), so fingers through the hand-holds have room.
  * Returns a Group of merged meshes (one per material). fill 0..1 is how full the cells are.
  */
-export function toteGoods({ seed = 1, fill = 0.7, endMax = 1 } = {}) {
-  return memo(`goods:${seed}:${fill}:${endMax}`, () => {
+export function toteGoods({ seed = 1, fill = 0.7, endMax = 1, low = false } = {}) {
+  return memo(`goods:${seed}:${fill}:${endMax}:${low}`, () => {
     const r = rng(seed * 31 + 7), mats = bagMats(), by = new Map();
     const add = (k, g) => { if (!by.has(k)) by.set(k, []); by.get(k).push(g); };
     const floor = 0.017;
@@ -123,7 +141,8 @@ export function toteGoods({ seed = 1, fill = 0.7, endMax = 1 } = {}) {
         const cap = Math.min(DIVIDED_TOTE.h - 0.03, cx !== 0 ? endMax : 1); // goods stay under the rim (end cells: under endMax)
         if (cap - y < 0.028) break;
         const w = r.range(0.13, 0.158), d = r.range(0.12, 0.16), hh = Math.min(cap - y, kind === 'kraft' ? r.range(0.05, 0.08) : r.range(0.035, 0.085));
-        const geo = kind === 'kraft' ? rbox(Math.min(w, 0.15), hh, Math.min(d, 0.14), 0.002, 1) : bagGeometry(w, hh, d, Math.floor(r() * 1e6));
+        const bseed = Math.floor(r() * 1e6);
+        const geo = kind === 'kraft' || low ? (low ? new THREE.BoxGeometry(Math.min(w, 0.15), hh, Math.min(d, 0.14)) : rbox(Math.min(w, 0.15), hh, Math.min(d, 0.14), 0.002, 1)) : bagGeometry(w, hh, d, bseed);
         const ry = r.range(-0.18, 0.18), tilt = r.range(-0.08, 0.08);
         const M = new THREE.Matrix4().compose(new THREE.Vector3(cx + r.range(-0.007, 0.007), y + hh / 2, cz + r.range(-0.007, 0.007)), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, ry, -tilt * 0.6)), new THREE.Vector3(1, 1, 1));
         add(kind, geo.clone().applyMatrix4(M));
@@ -144,22 +163,23 @@ export function toteGoods({ seed = 1, fill = 0.7, endMax = 1 } = {}) {
  * Divided tote (600 x 400 x 250) with hand-holds in the short walls. Origin at the bottom centre,
  * long side along x. color: hex; goods: false or {seed, fill}; dividers: true/false.
  */
-export function dividedTote({ color = TOTE_PLASTIC.lightBlue, wear = 0.35, seed = 1, goods = { seed: 1, fill: 0.7 }, dividers = true } = {}) {
+export function dividedTote({ color = TOTE_PLASTIC.lightBlue, wear = 0.35, seed = 1, goods = { seed: 1, fill: 0.7 }, dividers = true, low = false } = {}) {
   const g = new THREE.Group(), mat = plastic(color, { wear, seed: seed % 5 + 1 });
-  g.add(mesh(dividedToteGeometry(), mat));
+  g.add(mesh(low ? dividedToteLow() : dividedToteGeometry(), mat));
+  if (low) g.add(mesh(dividedToteLowHolds(), colorMaterial(0x1d2124, { roughness: 0.8 }), { cast: false }));
   if (dividers) g.add(mesh(dividerGeometry(), mat));
-  if (goods) g.add(toteGoods(goods));
+  if (goods) g.add(toteGoods({ ...goods, low }));
   g.userData.size = { w: DIVIDED_TOTE.w, d: DIVIDED_TOTE.d, h: DIVIDED_TOTE.h };
   return g;
 }
 
 /** A leaning, not-quite-neat stack of divided totes; the top one may hold goods. */
-export function toteStack({ n = 4, color = TOTE_PLASTIC.lightBlue, seed = 1, topGoods = 0.5, mixed = false } = {}) {
+export function toteStack({ n = 4, color = TOTE_PLASTIC.lightBlue, seed = 1, topGoods = 0.5, mixed = false, low = false } = {}) {
   const g = new THREE.Group(), r = rng(seed);
   for (let i = 0; i < n; i++) {
     const col = mixed && r() < 0.3 ? TOTE_PLASTIC.grey : color;
     const top = i === n - 1;
-    const t = dividedTote({ color: col, seed: seed * 10 + i, goods: top && topGoods > 0 ? { seed: seed * 10 + i, fill: topGoods } : false, dividers: top || r() < 0.3 });
+    const t = dividedTote({ color: col, seed: seed * 10 + i, goods: top && topGoods > 0 ? { seed: seed * 10 + i, fill: topGoods } : false, dividers: top || (!low && r() < 0.3), low });
     place(t, r.range(-0.012, 0.012), i * (DIVIDED_TOTE.h - 0.004), r.range(-0.01, 0.01), 0, r.range(-0.035, 0.035), 0);
     g.add(t);
   }
