@@ -175,15 +175,33 @@ describe("the end questions", () => {
     expect(reviewRevealed({ site, company }, T + DAY)).toBe(true);
   });
 
-  it("give the reveal time by the same rule: the later answer when both answered, else the first plus 14 days", () => {
-    expect(reviewRevealedAtMs({})).toBeNull();
-    expect(reviewRevealedAtMs({ site })).toBe(T + 14 * DAY);
-    expect(reviewRevealedAtMs({ company })).toBe(T + DAY + 14 * DAY);
-    expect(reviewRevealedAtMs({ site, company })).toBe(T + DAY);
-    for (const reviews of [{ site }, { company }, { site, company }]) {
-      const at = reviewRevealedAtMs(reviews)!;
-      expect(reviewRevealed(reviews, at)).toBe(true);
-      if (Object.keys(reviews).length === 1) expect(reviewRevealed(reviews, at - 1)).toBe(false);
+  it("give a side's reveal time: the first moment its answer exists and the answers are revealed", () => {
+    const at = (days: number) => new Date(T + days * DAY).toISOString();
+    const siteAt = (days: number) => ({ ...site, atIso: at(days) }), companyAt = (days: number) => ({ ...company, atIso: at(days) });
+    for (const [side, other] of [["site", "company"], ["company", "site"]] as const) {
+      const pair = (own: number | null, theirs: number | null) => ({
+        ...(own === null ? {} : { [side]: side === "site" ? siteAt(own) : companyAt(own) }),
+        ...(theirs === null ? {} : { [other]: other === "site" ? siteAt(theirs) : companyAt(theirs) }) });
+      // A passed reveal time never moves: a late answer from the other side leaves it at day 14.
+      expect(reviewRevealedAtMs(pair(0, null), side), side).toBe(T + 14 * DAY);
+      expect(reviewRevealedAtMs(pair(0, 30), side), side).toBe(T + 14 * DAY);
+      expect(reviewRevealedAtMs(pair(0, 3), side), side).toBe(T + 3 * DAY);
+      // An answer is never revealed before it exists.
+      expect(reviewRevealedAtMs(pair(30, 0), side), side).toBe(T + 30 * DAY);
+      expect(reviewRevealedAtMs(pair(3, 0), side), side).toBe(T + 3 * DAY);
+      expect(reviewRevealedAtMs(pair(null, 0), side), side).toBeNull();
+      expect(reviewRevealedAtMs({}, side), side).toBeNull();
+      // The first moment the side's answer exists and `reviewRevealed` is true.
+      for (const [own, theirs] of [[0, null], [0, 30], [0, 3], [30, 0], [3, 0], [0, 14], [14, 0], [5, 5]] as const) {
+        const reviews = pair(own, theirs), revealedAt = reviewRevealedAtMs(reviews, side)!;
+        // The answers as they stood at a moment: only those given by then.
+        const asOf = (ms: number) => Object.fromEntries(Object.entries(reviews).filter(([, answer]) => Date.parse(answer.atIso) <= ms));
+        const label = `${side} ${own} ${theirs}`;
+        expect(asOf(revealedAt)[side], label).toBeDefined();
+        expect(reviewRevealed(asOf(revealedAt), revealedAt), label).toBe(true);
+        const before = asOf(revealedAt - 1);
+        expect(Boolean(before[side]) && reviewRevealed(before, revealedAt - 1), label).toBe(false);
+      }
     }
   });
 

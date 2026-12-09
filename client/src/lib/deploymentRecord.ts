@@ -193,13 +193,16 @@ export function reviewRevealed(reviews: DeploymentReviews, nowMs: number): boole
 }
 
 /**
- * When the answers were revealed, by the rule of `reviewRevealed`: the later answer's time when both sides answered,
- * else the first answer's time plus `REVIEW_REVEAL_DAYS`; null when neither side answered.
+ * When one side's answer was revealed: the first moment that answer exists and `reviewRevealed` is true. That is its own
+ * time, or later: the other side's answer time, or its own time plus `REVIEW_REVEAL_DAYS`, whichever is earlier. Null
+ * when that side has not answered. A reveal time, once passed, never moves: a later answer from the other side does not
+ * change it, and an answer is never placed before it existed.
  */
-export function reviewRevealedAtMs(reviews: DeploymentReviews): number | null {
-  const times = [reviews.site, reviews.company].flatMap(answer => answer ? [Date.parse(answer.atIso)] : []);
-  if (!times.length) return null;
-  return times.length === 2 ? Math.max(...times) : times[0] + REVIEW_REVEAL_DAYS * DAY_MS;
+export function reviewRevealedAtMs(reviews: DeploymentReviews, side: "site" | "company"): number | null {
+  const mine = reviews[side], theirs = reviews[side === "site" ? "company" : "site"];
+  if (!mine) return null;
+  const own = Date.parse(mine.atIso), other = theirs ? Date.parse(theirs.atIso) : Infinity;
+  return Math.max(own, Math.min(other, own + REVIEW_REVEAL_DAYS * DAY_MS));
 }
 
 /** The agreed end: the end of `endDate` (UTC), else the end of the day `weeks` x 7 days after `startDate`; null when neither can be worked out. */
