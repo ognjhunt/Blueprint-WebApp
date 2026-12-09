@@ -43,11 +43,13 @@ const HANDLE = { up: 0.1, pull: 0.6 };    // grasp point above the lever pivot; 
 
 // hand frame: fingers forward (+z), thumb up, palm toward the midline
 const Q_FWD = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+// left hand at rest: palm down just above the worktop, thumb toward the midline
+const Q_REST_L = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2).multiply(Q_FWD);
 
 export async function createCafeCups({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'cafe-counter', loop: LOOP,
-    camera: { pos: [2.35, 1.52, 0.5], target: [-0.15, 1.08, -0.3], fov: 25, focus: [0.03, 1.05, -0.17], drift: 0.5 },
+    camera: { pos: [2.35, 1.46, 0.5], target: [-0.24, 1.1, -0.36], fov: 26, focus: [0.03, 1.05, -0.17], drift: 0.5 },
     shadow: { centre: [0, 1.0, -0.4], size: 1.8 },
   });
   const m = cafeMaterials();
@@ -65,7 +67,7 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
   const throat = new THREE.Mesh(new THREE.RingGeometry(0.03, disp.radius - 0.018, 40).rotateX(-Math.PI / 2), m.black); throat.position.set(L.disp.x, TOP + 0.0008, L.disp.z); statics.add(throat);
   disp.stack.position.set(L.disp.x, TOP, L.disp.z); stage.content.add(disp.stack);
   const rack = lidRack({ seed: 3 }); place(rack, L.rack.x, TOP, L.rack.z, 0, L.rack.yaw, 0); statics.add(rack);
-  const towel = barTowel({ seed: 2 }); place(towel, 0.43, TOP, -0.2, 0, 0.4, 0); statics.add(towel);
+  const towel = barTowel({ seed: 2 }); place(towel, 0.55, TOP, 0.02, 0, 0.4, 0); statics.add(towel);
   const sleeves = sleeveStack({ n: 14 }); place(sleeves, 0.08, TOP, 0.17, 0, -0.15, 0); statics.add(sleeves);
   const jug = milkPitcher(); place(jug, 0.36, TOP, 0.05, 0, 2.2, 0); statics.add(jug);
   for (const [x, z, r, b] of [[-0.12, -0.05, 0.03, 0.8], [-0.02, 0.06, 0.047, 0.6], [0.32, -0.08, 0.029, 0.9], [-0.6, -0.02, 0.046, 0.7]]) { const s = ringStain({ r, broken: b }); s.position.set(x, TOP + s.position.y, z); statics.add(s); }
@@ -118,7 +120,7 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
   const theta = (t) => { t = wrap(t, LOOP); if (t < T.pull0 || t > T.back1) return 0; if (t < T.pull1) return HANDLE.pull * minJerk((t - T.pull0) / (T.pull1 - T.pull0)); if (t < T.back0) return HANDLE.pull; return HANDLE.pull * (1 - minJerk((t - T.back0) / (T.back1 - T.back0))); };
   const knob = (th) => pivotW.clone().add(V(0.0175 + HANDLE_R - 0.03, HANDLE.up * Math.cos(th), -HANDLE.up * Math.sin(th)));
   const knob0 = knob(0);
-  const PL = { rest: V(0.25, 0.94, -0.5), pre: knob0.clone().add(V(0.045, 0.01, -0.045)), grasp: knob0 };
+  const PL = { rest: V(0.4, TOP + 0.014, -0.27), pre: knob0.clone().add(V(0.045, 0.01, -0.045)), grasp: knob0 };
   const kL = [
     { t: 0.0, q: PL.rest, stop: true }, { t: 3.1, q: PL.rest, stop: true }, { t: 4.4, q: PL.pre, stop: true }, { t: 4.75, q: PL.grasp, stop: true },
     { t: T.pull0, q: PL.grasp, stop: true }, { t: T.back1, q: PL.grasp, stop: true }, { t: 8.15, q: PL.grasp, stop: true }, { t: 8.5, q: PL.pre, stop: true }, { t: 10.0, q: PL.rest, stop: true },
@@ -126,7 +128,8 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
   const trackL = cyclicTrack(kL.map((k) => ({ ...k, q: k.q.toArray() })), LOOP);
   const relaxR = cyclicMoves([{ t0: 0.6, t1: 1.2, to: 0.0 }, { t0: 10.45, t1: 10.95, to: 0.22 }], LOOP);
   const closeR = cyclicMoves([{ t0: 1.75, t1: E.take, to: 1 }, { t0: E.release, t1: E.open1, to: 0 }], LOOP);
-  const relaxL = cyclicMoves([{ t0: 3.6, t1: 4.3, to: 0.0 }, { t0: 8.6, t1: 9.4, to: 0.22 }], LOOP);
+  const relaxL = cyclicMoves([{ t0: 3.6, t1: 4.3, to: 0.0 }, { t0: 9.0, t1: 9.9, to: 0.12 }], LOOP);
+  const palmDownL = cyclicMoves([{ t0: 3.1, t1: 4.2, to: 0 }, { t0: 8.5, t1: 9.9, to: 1 }], LOOP);
   const closeL = cyclicMoves([{ t0: 4.75, t1: 5.1, to: 1 }, { t0: T.back1, t1: 8.1, to: 0 }], LOOP);
   // finger and thumb poses that close onto the cup wall and onto the tap handle (hand frame)
   const fitR = fitWrap(bot, 'R', { ax: 0.03 + GRIP.dx, ay: -0.112, radius: GRIP.rOut, thumbAngle: 1.25, thumbZ: 0.018 });
@@ -168,7 +171,7 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
     const aR = handYawR(tw);
     tmp.fromArray(trackR(tw, arr)).add(V(0, GRIP.h, 0)).sub(palmToAxis(aR));
     qR.setFromAxisAngle(V(0, 1, 0), aR).multiply(Q_FWD);
-    errors.R = bot.reachTo('R', tmp, qR, V(-0.6, -0.5, -0.4)).error;
+    errors.R = bot.reachTo('R', tmp, qR, V(-0.5, -0.8, -0.35)).error;
     errors.Rang = bot.joints.wrist_R.getWorldQuaternion(qTmp).angleTo(qR);
     bot.setGrip('R', relaxR(tw), 'wrap'); applyWrap(bot, 'R', fitR, closeR(tw));
     // left hand: on the handle it follows the lever arc and turns with it
@@ -176,7 +179,8 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
     if (tw >= T.pull0 && tw <= T.back1) tmpL.copy(knob(th)); else tmpL.fromArray(trackL(tw, arr));
     rx.setFromAxisAngle(V(1, 0, 0), -th * (tw >= T.pull0 && tw <= T.back1 ? 1 : 0));
     qL.copy(rx).multiply(Q_FWD);
-    errors.L = bot.reachTo('L', tmpL, qL, V(0.6, -0.5, -0.4)).error;
+    qL.slerp(Q_REST_L, palmDownL(tw));
+    errors.L = bot.reachTo('L', tmpL, qL, V(0.5, -0.8, -0.35)).error;
     errors.Lang = bot.joints.wrist_L.getWorldQuaternion(qTmp).angleTo(qL);
     bot.setGrip('L', relaxL(tw), 'wrap'); applyWrap(bot, 'L', fitL, closeL(tw));
     bot.lookAt(tmp.fromArray(look(tw, arr)));

@@ -595,3 +595,48 @@ export function sleeveStack({ n = 12 } = {}) {
   g.add(place(mesh(rbox(0.15, 0.0022 * n, 0.055, 0.002), m.kraft), 0, 0.0011 * n, 0));
   return g;
 }
+
+/** Bar stool: round wood seat, four splayed black steel legs and a foot ring. Origin at the floor. */
+export function barStool({ h = 0.68, seed = 1 } = {}) {
+  const m = cafeMaterials(), g = new THREE.Group(), r = rng(seed);
+  const wood = colorMaterial(0x7a5434, { roughness: 0.5, wear: 0.6, seed: 40 + seed });
+  g.add(place(mesh(new THREE.CylinderGeometry(0.17, 0.165, 0.035, 36), wood), 0, h - 0.0175, 0));
+  g.add(place(mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 24), m.black), 0, h - 0.045, 0));
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4, top = new THREE.Vector3(Math.cos(a) * 0.09, h - 0.05, Math.sin(a) * 0.09), bot = new THREE.Vector3(Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2);
+    const len = top.distanceTo(bot), leg = mesh(new THREE.CylinderGeometry(0.011, 0.011, len, 10), m.black);
+    leg.position.copy(top).add(bot).multiplyScalar(0.5); leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(bot).normalize()); g.add(leg);
+    g.add(place(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 12), m.rubber), bot.x, 0.006, bot.z));
+  }
+  const ring = mesh(new THREE.TorusGeometry(0.168, 0.008, 8, 40), m.black); ring.rotation.x = H; ring.position.y = 0.25; g.add(ring);
+  g.rotation.y = r() * 6;
+  return g;
+}
+
+/**
+ * Window for a side wall: steel frame with mullions, deep sill and an emissive pane standing for daylight
+ * (a fixture: userData.fixture = true). Origin at the bottom centre of the opening; faces +z.
+ */
+export function cafeWindow({ w = 1.4, h = 1.5, cols = 3, rows = 2 } = {}) {
+  const m = cafeMaterials(), g = new THREE.Group();
+  const frame = colorMaterial(0x1f2321, { roughness: 0.45, metalness: 0.4 });
+  const pane = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xdde6ee, emissiveIntensity: 2.2, roughness: 1 });
+  const p = mesh(new THREE.PlaneGeometry(w, h), pane, { cast: false, receive: false }); p.position.set(0, h / 2, -0.05); p.userData.fixture = true; p.name = 'window-daylight'; g.add(p);
+  for (let i = 0; i <= cols; i++) g.add(place(mesh(rbox(0.04, h + 0.04, 0.06, 0.004), frame), -w / 2 + i * w / cols, h / 2, -0.02));
+  for (let j = 0; j <= rows; j++) g.add(place(mesh(rbox(w + 0.04, 0.04, 0.06, 0.004), frame), 0, j * h / rows, -0.02));
+  g.add(place(mesh(rbox(w + 0.12, 0.03, 0.2, 0.004), colorMaterial(0xcfc6b4, { roughness: 0.7 })), 0, -0.015, 0.06));
+  return g;
+}
+
+/** Framed print of colour blocks (no image, no words). Origin at the centre of the back; faces +z. */
+export function framedPrint({ w = 0.5, h = 0.65, seed = 3 } = {}) {
+  const g = new THREE.Group(), r = rng(seed);
+  g.add(place(mesh(rbox(w, h, 0.025, 0.004), colorMaterial(0x2a2520, { roughness: 0.5 })), 0, 0, 0.0125));
+  g.add(place(mesh(rbox(w - 0.05, h - 0.05, 0.004, 0.001), colorMaterial(0xece6d8, { roughness: 0.9 })), 0, 0, 0.026));
+  const cols = [0xb8603a, 0x2f4a3e, 0xd9b45a, 0x8aa39a];
+  for (let i = 0; i < 4; i++) {
+    const bw = r.range(0.08, 0.2), bh = r.range(0.08, 0.25);
+    g.add(place(mesh(rbox(bw, bh, 0.002, 0.0008, 1), colorMaterial(cols[i], { roughness: 0.85 })), r.range(-w / 2 + 0.06 + bw / 2, w / 2 - 0.06 - bw / 2), r.range(-h / 2 + 0.06 + bh / 2, h / 2 - 0.06 - bh / 2), 0.0285 + i * 0.0006));
+  }
+  return g;
+}

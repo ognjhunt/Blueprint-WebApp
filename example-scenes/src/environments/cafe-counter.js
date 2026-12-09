@@ -8,7 +8,7 @@ import { rng } from '../stage/rng.js';
 import { colorMaterial, wearMap } from '../props/index.js';
 import {
   cafeMaterials, espressoMachine, grinder, milkPitcher, storeJar, tin, syrupBottle, mug, pottedPlant, tipJar,
-  napkinDispenser, posTablet, pastryCase, pendantLamp, menuBoard, barSink, paperCup, ringStain, spill,
+  napkinDispenser, posTablet, pastryCase, pendantLamp, menuBoard, barSink, paperCup, ringStain, spill, barStool, cafeWindow, framedPrint,
 } from '../props/cafe.js';
 import { keyLight, envFromHDR, loadTexture, cached } from './common.js';
 
@@ -69,7 +69,11 @@ export async function create(ctx, o = {}) {
   const floor = mesh(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), floorMat, { cast: false }); floor.position.set(0, 0, 0.9); floor.name = 'floor'; g.add(floor);
   const plaster = colorMaterial(0xd9cdb8, { roughness: 0.92, wear: 0.3, seed: 14 }), plasterSide = colorMaterial(0x6f7d70, { roughness: 0.9, wear: 0.3, seed: 15 });
   g.add(place(mesh(new THREE.PlaneGeometry(4.8, C.ceiling), plaster, { cast: false }), 0, C.ceiling / 2, C.wallZ));
-  g.add(place(mesh(new THREE.PlaneGeometry(6, C.ceiling), plasterSide, { cast: false }), -2.4, C.ceiling / 2, 0.9, 0, Math.PI / 2, 0));
+  // left wall in pieces around a window opening (z 0.25..1.75, y 0.95..2.4)
+  for (const [z0, z1, y0, y1] of [[-2.1, 0.25, 0, C.ceiling], [1.75, 3.9, 0, C.ceiling], [0.25, 1.75, 0, 0.95], [0.25, 1.75, 2.4, C.ceiling]]) {
+    g.add(place(mesh(new THREE.PlaneGeometry(z1 - z0, y1 - y0), plasterSide, { cast: false }), -2.4, (y0 + y1) / 2, (z0 + z1) / 2, 0, Math.PI / 2, 0));
+  }
+  for (const [z, w] of [[0.25, 0.12], [1.75, 0.12]]) g.add(place(mesh(new THREE.BoxGeometry(0.12, 1.45, 0.01), plasterSide), -2.46, 1.675, z));
   g.add(place(mesh(new THREE.PlaneGeometry(6, C.ceiling), plaster, { cast: false }), 2.4, C.ceiling / 2, 0.9, 0, -Math.PI / 2, 0));
   g.add(place(mesh(new THREE.PlaneGeometry(4.8, C.ceiling), plaster, { cast: false }), 0, C.ceiling / 2, 3.9, 0, Math.PI, 0));
   g.add(place(mesh(new THREE.PlaneGeometry(4.8, 6), colorMaterial(0x2a2a28, { roughness: 0.9 }), { cast: false }), 0, C.ceiling, 0.9, Math.PI / 2, 0, 0));
@@ -142,9 +146,16 @@ export async function create(ctx, o = {}) {
   // end of counter, customer side: pastry case; far end: till, napkins, tip jar
   const pc = pastryCase({ seed: 6 }); place(pc, C.pastry.x, C.top, C.pastry.z); g.add(pc);
   const pos = posTablet(); place(pos, -1.38, C.top, 0.12, 0, 0.5, 0); g.add(pos);
-  const nap = napkinDispenser(); place(nap, 0.8, C.top, 0.17, 0, -0.2, 0); g.add(nap);
+  const nap = napkinDispenser(); place(nap, 1.05, C.top, 0.2, 0, -0.2, 0); g.add(nap);
   const tj = tipJar(); place(tj, 0.62, C.top, 0.21); g.add(tj);
   for (const [xx, zz, rr] of [[-1.05, 0.05, 0.031], [0.55, 0.16, 0.034], [-0.7, 0.22, 0.03]]) { const s = ringStain({ r: rr, broken: 0.55 + r() * 0.4 }); s.position.x = xx; s.position.z = zz; s.position.y += C.top; g.add(s); }
+
+  // ---- customer side: stools at the counter, a window and a print on the side wall
+  for (const [xx, zz, sd] of [[-0.75, 0.66, 1], [0.05, 0.7, 2], [0.85, 0.64, 3]]) { const st = barStool({ seed: sd }); st.position.set(xx, 0, zz); g.add(st); }
+  const win = cafeWindow({ w: 1.5, h: 1.45 }); place(win, -2.4, 0.95, 1.0, 0, Math.PI / 2, 0); g.add(win);
+  const pr = pottedPlant({ seed: 7, trail: 0.2 }); place(pr, -2.3, 0.95, 0.55); g.add(pr);
+  const fp = framedPrint({ seed: 5 }); place(fp, -2.4, 1.65, -0.75, 0, Math.PI / 2, 0); g.add(fp);
+  const fp2 = framedPrint({ w: 0.35, h: 0.45, seed: 8 }); place(fp2, -2.4, 1.55, -0.2, 0, Math.PI / 2, 0); g.add(fp2);
 
   // ---- pendant lamps over the front counter (emissive fixtures)
   for (const xx of [-0.85, 0.05, 0.95]) { const p = pendantLamp({ drop: C.ceiling - 2.0 - 0.12, r: 0.15 }); p.position.set(xx, 2.0, 0.0); g.add(p); }
