@@ -103,6 +103,7 @@ for (const width of [1280, 390]) {
     const card = page.locator("li.pilot-offer").first();
     await expect(card).toBeVisible();
     await expect(card.getByRole("list", { name: "Why it fits" }).getByRole("listitem")).toHaveText(site.why);
+    await expect(card.getByRole("list", { name: "Why it fits" }).getByRole("listitem").first()).toHaveText("They take jobs like yours: moving things between places.");
     await expect(card.getByRole("list", { name: "What to check on the visit" }).getByRole("listitem")).toHaveText(site.checks);
     await expect(card.getByText(site.pastWork!)).toBeVisible();
     // The weight is a visit check, so only the state stays under "Not checked yet".
@@ -122,6 +123,7 @@ test("the company's offer section says why it fits and what to check, at 1280 px
   const section = page.getByRole("region", { name: "Your deployment offer" });
   await expect(section).toBeVisible();
   await expect(section.getByRole("list", { name: "Why it fits" }).getByRole("listitem")).toHaveText(company.why);
+  await expect(section.getByRole("list", { name: "Why it fits" }).getByRole("listitem").first()).toHaveText("Your offer takes jobs like this one: moving things between places.");
   await expect(section.getByRole("list", { name: "What to check on the visit" }).getByRole("listitem")).toHaveText(company.checks);
   await expect(section).not.toContainText("They say they have done this before");
   await section.scrollIntoViewIfNeeded();

@@ -36,7 +36,7 @@ describe("why an offer fits, and what to check on the visit", () => {
 
   it("gives the site every line of the table, byte for byte, with its own words where the job holds them", () => {
     expect(lines("site")).toEqual({ why: [
-      "They take palletizing jobs. Yours is one.",
+      "They take jobs like yours: palletizing.",
       "They take up to 25 kg. You said: “cases up to 20 kg”",
       "They take items up to 60 cm (2 ft) on the longest side. You answered: under 30 cm (1 ft).",
       "They take jobs that run at least one shift a day. You said: “two shifts a day”",
@@ -46,9 +46,16 @@ describe("why an offer fits, and what to check on the visit", () => {
     ], checks: [] });
   });
 
+  it("names only the job's own kind, not the offer's other kinds", () => {
+    const offer: PilotOfferBody = { ...OFFER, kinds: ["transport", "palletizing", "other"] };
+    const job: PilotFitJob = { ...JOB, kind: "transport", taskFamily: "Transport" };
+    expect(lines("site", job, offer).why[0]).toBe("They take jobs like yours: moving things between places.");
+    expect(lines("company", job, offer).why[0]).toBe("Your offer takes jobs like this one: moving things between places.");
+  });
+
   it("gives the company every line of the table, byte for byte, quoting the site only where its screened text holds the words", () => {
     expect(lines("company")).toEqual({ why: [
-      "Your offer takes palletizing jobs. This is one.",
+      "Your offer takes jobs like this one: palletizing.",
       "Your offer takes up to 25 kg. The site said: “cases up to 20 kg”",
       "Your offer takes items up to 60 cm (2 ft) on the longest side. The site answered: under 30 cm (1 ft).",
       "Your offer takes jobs that run at least one shift a day. The site said: “two shifts a day”",

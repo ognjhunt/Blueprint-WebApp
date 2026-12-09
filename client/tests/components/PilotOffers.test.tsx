@@ -327,7 +327,7 @@ describe("the site's pilot offers", () => {
 
 // Spec 2026-12-09, "AI in the middle", part D: why an offer fits, and what to check on the visit, under its terms.
 describe("why an offer fits, and what to check on the visit", () => {
-  const FIT_LINES = { why: ["They take palletizing jobs. Yours is one.", "They work in Texas, where your job is."],
+  const FIT_LINES = { why: ["They take jobs like yours: palletizing.", "They work in Texas, where your job is."],
     checks: ["Floor space: they ask you to provide it."],
     pastWork: "They say they have done this before: “Palletized drinks at a bottler” (2025). Their own claim; Blueprint has not checked it." };
 

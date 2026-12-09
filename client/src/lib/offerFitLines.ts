@@ -14,7 +14,7 @@ import { jobFactLabel, jobFactNumber, type JobFactKey } from "./jobFacts";
 import { pilotJobTypeOf, type PilotFit, type PilotFitJob } from "./pilotOfferFit";
 import {
   PILOT_FIT_FACTS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_RATE_LIMIT_LABELS, PILOT_SIZE_LIMIT_LABELS, kg,
-  listInWords, statesInWords, type PilotFitFact, type PilotOfferBody,
+  statesInWords, type PilotFitFact, type PilotOfferBody,
 } from "./pilotOffers";
 import { quoteInDescription } from "./descriptionFacts";
 import { siteHasForOffer } from "./siteFactsForOffer";
@@ -55,10 +55,6 @@ function limitInWords(offer: PilotOfferBody, fact: LimitFact): string {
     case "rate": return `jobs done ${PILOT_RATE_LIMIT_LABELS[offer.limits.minRate!]}`;
   }
 }
-
-/** A kind of job as the card names it, lower case, without a trailing "jobs" ("Other hands-on jobs" reads "other hands-on"). */
-const kindInWords = (offer: PilotOfferBody) =>
-  listInWords(offer.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind].toLowerCase().replace(/ jobs$/, "")));
 
 /** A label placed inside a sentence: its first letter in lower case ("Under 30 cm (1 ft)" reads "under 30 cm (1 ft)"). */
 const inSentence = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
@@ -143,7 +139,13 @@ function whyLine(fact: PilotFitFact, reader: FitReader, offer: PilotOfferBody, j
     return `${head} ${site ? "You answered" : "The site answered"}: ${side.answer}.`;
   }
   switch (fact) {
-    case "job_type": return site ? `They take ${kindInWords(offer)} jobs. Yours is one.` : `Your offer takes ${kindInWords(offer)} jobs. This is one.`;
+    case "job_type": {
+      // Only the kind this job is, never the offer's other kinds.
+      const type = pilotJobTypeOf(job.kind, job.taskFamily, job.descriptionKind ?? null);
+      if (type === null) return null;
+      const kind = inSentence(PILOT_OFFER_JOB_TYPE_LABELS[type]);
+      return site ? `They take jobs like yours: ${kind}.` : `Your offer takes jobs like this one: ${kind}.`;
+    }
     case "region": return site ? `They work in ${statesInWords(offer.limits.states)}, where your job is.`
       : `Your offer covers ${statesInWords(offer.limits.states)}, where this job is.`;
     case "robot": {
