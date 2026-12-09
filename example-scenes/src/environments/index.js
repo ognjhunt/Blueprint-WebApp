@@ -28,6 +28,7 @@ export const PLACES = {
   'plant-end-of-line': (ctx, o) => plantEndOfLine.create(ctx, o),
   'warehouse-transfer': (ctx, o) => warehouseTransfer.create(ctx, o),
   pharmacy: (ctx, o) => pharmacy.create(ctx, o),
+  'grocery-night': async (ctx, o) => (await import('./grocery-night.js')).create(ctx, o),
   'photo-warehouse': (ctx, o) => photo.create(ctx, { hdri: 'empty_warehouse_01_1k.hdr', plate: 'empty_warehouse_01_6k.jpg', height: 1.7, radius: 40, rotation: 1.9, keyDir: [-0.55, 0.75, 0.35], plateGain: 1.45, ...o }),
 };
 

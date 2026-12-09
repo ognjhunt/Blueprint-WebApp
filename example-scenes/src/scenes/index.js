@@ -28,6 +28,7 @@ export const SCENES = [
   { id: 'palletize', title: 'Stack cases on a pallet at the end of a packaging line', place: 'Plant end of line', robot: 'Arm with a suction tool on a mobile base', factory: createPalletize, clip: 'clips/palletize.mp4', still: 3.3, hardware: palletizeHardware },
   { id: 'move-totes', title: 'Move totes from a cart lane onto a conveyor', place: 'Warehouse tote transfer point', robot: 'Legged humanoid', factory: createMoveTotes, clip: 'clips/move-totes.mp4', still: 1.6, hardware: moveTotesHardware },
   { id: 'pharmacy', title: 'Pick a medicine box for a pickup order', place: 'Pharmacy back room', robot: 'Wheeled humanoid with two arms and a lift', factory: createPharmacy, clip: 'clips/pharmacy.mp4', still: 3.8, hardware: pharmacyHardware },
+  { id: 'grocery-restock', title: 'Restock the dairy shelves overnight', place: 'Grocery store at night', robot: 'Wheeled humanoid with two hands', factory: async (o) => (await import('./grocery-restock.js')).createGroceryRestock(o), clip: 'clips/grocery-restock.mp4', still: 3.4, hardware: 'Robot shown: a generic wheeled humanoid modelled in code, not a real product. Environment light and floor texture from Poly Haven (CC0). The store, dairy case, freezers, crates, dolly and products are modelled in code. Full list: LICENSES.md.' },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
