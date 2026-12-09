@@ -413,6 +413,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     setKind(kind ?? null);
     setFromLink(true);
     setLinkOffer(null);
+    // The redraw replaces every field: the one the person is in keeps the focus, or what they type next goes nowhere
+    // (CI, 2026-12-09: an address typed as the saved copy's check finished never reached the redrawn field).
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.id && formRef.current?.contains(focused)) refocus.current = focused.id;
     setResetVersion(value => value + 1);
     void retain(next);
     return true;
