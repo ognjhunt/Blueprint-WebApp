@@ -343,6 +343,11 @@ export { usdInWords };
 
 /* ------------------------------------------------------------------------------------- deployment history */
 
+/** A deployment's status on a company's page (spec 2026-12-09); the labels are `DEPLOYMENT_STATUS_LABELS` in `companyProfiles.ts`. */
+export const DEPLOYMENT_STATUSES = ["agreed", "robots_on_site", "doing_the_job", "finished_as_agreed", "stopped_early", "stopped"] as const;
+export type DeploymentStatus = (typeof DEPLOYMENT_STATUSES)[number];
+export const isDeploymentStatus = (value: unknown): value is DeploymentStatus => (DEPLOYMENT_STATUSES as readonly unknown[]).includes(value);
+
 /** One deployment agreed on Blueprint, as a company's public page lists it: never anything of the site. */
 export interface DeploymentHistoryItem {
   kind: OfferJobType | null;
@@ -351,6 +356,10 @@ export interface DeploymentHistoryItem {
   /** YYYY-MM. */
   agreedMonth: string;
   latestMark?: DeploymentMark;
+  /** From both sides' marks (spec 2026-12-09, "A company's record"). */
+  status: DeploymentStatus;
+  /** What each side recorded under a stopped deployment (`recordedLine`), site first; empty unless both sides pressed under `.2`. */
+  recorded: string[];
 }
 export interface DeploymentHistory { count: number; items: DeploymentHistoryItem[] }
 
@@ -370,8 +379,12 @@ export function sanitizeDeploymentHistory(value: unknown): DeploymentHistory | n
     const mark = item.latestMark;
     const latestMark = mark && (mark.by === "site" || mark.by === "company") && isDeploymentMarkState(mark.state) && typeof mark.atIso === "string"
       ? { by: mark.by, state: mark.state, atIso: mark.atIso } as DeploymentMark : null;
+    // A payload from before the status was sent reads it from its latest mark, as that mark alone says it.
+    const status: DeploymentStatus = isDeploymentStatus(item.status) ? item.status : !latestMark ? "agreed"
+      : latestMark.state === "robot_on_site" ? "robots_on_site" : latestMark.state === "robot_working" ? "doing_the_job" : "stopped";
+    const recorded = Array.isArray(item.recorded) ? item.recorded.filter((line: unknown): line is string => typeof line === "string") : [];
     return [{ kind: typeof item.kind === "string" ? item.kind as OfferJobType : null, weeks: item.weeks, robots: item.robots,
-      agreedMonth: item.agreedMonth, ...(latestMark ? { latestMark } : {}) }];
+      agreedMonth: item.agreedMonth, ...(latestMark ? { latestMark } : {}), status, recorded }];
   });
   return { count: raw.count, items };
 }

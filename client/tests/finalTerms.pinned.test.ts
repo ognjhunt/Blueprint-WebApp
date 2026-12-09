@@ -159,6 +159,6 @@ describe("what a card says of the terms", () => {
     expect(sanitizeDeploymentHistory({ count: 2, items: [{ kind: "palletizing", weeks: 6, robots: 2, agreedMonth: "2026-12", siteName: "Acme",
       latestMark: { by: "site", state: "robot_working", atIso: "2026-12-20T00:00:00.000Z" } }, { weeks: "x" }] }))
       .toEqual({ count: 2, items: [{ kind: "palletizing", weeks: 6, robots: 2, agreedMonth: "2026-12",
-        latestMark: { by: "site", state: "robot_working", atIso: "2026-12-20T00:00:00.000Z" } }] });
+        latestMark: { by: "site", state: "robot_working", atIso: "2026-12-20T00:00:00.000Z" }, status: "doing_the_job", recorded: [] }] });
   });
 });

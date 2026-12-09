@@ -348,6 +348,8 @@ describe("deployment history and the site's count", () => {
     expect(history.count).toBe(1);
     expect(history.items[0]).toMatchObject({ weeks: 4, robots: 2, agreedMonth: "2026-12" });
     expect(history.items[0].latestMark).toBeTruthy();
+    // Its status from the marks (spec 2026-12-09); no recorded line before it stops.
+    expect(history.items[0]).toMatchObject({ status: "robots_on_site", recorded: [] });
     expect(JSON.stringify(history)).not.toMatch(/Secret|siteside|uid-1|req-1/);
     expect((await ft.deploymentHistoryOf("co-other")).count).toBe(0);
   });

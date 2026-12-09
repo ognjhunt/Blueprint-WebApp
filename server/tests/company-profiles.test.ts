@@ -24,6 +24,9 @@ import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4,
   PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
+import { FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION,
+  FINAL_TERMS_SITE_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
+import { REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION } from "../../client/src/lib/deploymentRecord";
 import { PROFILE_REFUSAL_SENTENCES, PAST_WORK_NOT_CHECKED, PAST_WORK_TOO_MANY, PAST_WORK_YEAR_REFUSED, ROBOTS_REFUSED } from "../../client/src/lib/companyProfiles";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -85,6 +88,7 @@ const { payloadPriceFindings, priceFindings } = await import("../../scripts/qa/p
 const { pilotRequestEmailIsCurrent, pilotRequestEmailKey } = await import("../utils/pilotOffers");
 const { companyStateOf } = await import("../utils/companyJobPage");
 const { savedWalkthrough } = await import("../utils/siteWalkthrough");
+const { companyRecordOf } = await import("../utils/companyProfiles");
 const { resetFreeTextScreeningForTests, useFreeTextRedactor, PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY } = await import("../utils/freeTextScreening");
 
 /**
@@ -222,6 +226,8 @@ function expectNoContact(raw: string, record: { email: string; name: string }) {
   for (const hidden of [record.email, record.name, sha(record.email), "bookingUrl", "calendly", "@"]) expect(raw).not.toContain(hidden);
   expect(raw).not.toMatch(/\b\d{3}[ .-]?\d{3}[ .-]?\d{4}\b/);
 }
+/** A company's record with nothing on it (spec 2026-12-09). */
+const NO_RECORD = { meetings: 0, visits: 0, deployments: 0, reachedWorking: 0, workingPast90: 0, finishedAsAgreed: 0, stoppedEarly: 0 };
 const TERM_KEYS = /"(?:terms|weeks|sitePays|siteProvides|earliestStart|afterPilot|low|high)"/;
 
 describe("a company under the shipped offer statement (.1)", () => {
@@ -240,7 +246,7 @@ describe("a company under the shipped offer statement (.1)", () => {
     const profile = await siteProfile(offer.offerRef);
     expect(profile.status, profile.raw).toBe(200);
     expect(profile.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: false,
-      standsBehind: {} });
+      standsBehind: {}, record: NO_RECORD });
     expectNoContact(profile.raw, NORTH);
   });
 
@@ -314,7 +320,7 @@ describe("a company under .2", () => {
     expect(page.status, page.raw).toBe(200);
     expect(page.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: true,
       kinds: OFFER.kinds, states: ["TX"], robots: ROBOTS, pastWork: WORK, standsBehind: {}, onBlueprint: { introductions: 0, visits: 0, deployments: 0 },
-      deployments: { count: 0, items: [] } });
+      deployments: { count: 0, items: [] }, record: NO_RECORD });
     for (const raw of [listed.raw, page.raw]) {
       expectNoContact(raw.replace(/https:\/\/north\.example[^"]*/g, ""), NORTH);
       expect(raw).not.toMatch(TERM_KEYS);
@@ -710,5 +716,137 @@ describe("the offer's robots as terms, never on a public page (an option for the
     const shown = (await sitePilot())!.offers;
     expect(shown).toHaveLength(2);
     expect(shown.map(row => row.unknown)).toEqual([[], []]);
+  });
+});
+
+describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
+  const DAY = 86_400_000;
+  const NOW_MS = Date.parse("2027-06-01T00:00:00.000Z");
+  const ago = (days: number, ms = 0) => new Date(NOW_MS - days * DAY + ms).toISOString();
+  const ZEROS = { meetings: 0, visits: 0, deployments: 0, reachedWorking: 0, workingPast90: 0, finishedAsAgreed: 0, stoppedEarly: 0 };
+  type Mark = { by: "site" | "company"; state: "robot_on_site" | "robot_working" | "robot_stopped"; atIso: string; ending?: string; stoppedReason?: string };
+  /** One agreement of North's, both sides' marks on its introduction; `weeks` names it in the history. */
+  function seedDeployment(weeks: number, input: { terms?: ".1" | ".2"; agreedAtIso?: string; marks?: Mark[]; reviews?: unknown; test?: boolean } = {}) {
+    const requestId = `req-record-${weeks}`, companyId = sha(NORTH.email), two = input.terms !== ".1";
+    state.docs.set(`deploymentAgreements/${requestId}_${companyId}`, { schemaVersion: 1, requestId, companyId, kind: "palletizing", weeks, robots: 1,
+      agreedAtIso: input.agreedAtIso ?? ago(300 - weeks), termsVersion: 1, posterKeys: [], test: input.test ?? false,
+      companyStatementVersion: two ? FINAL_TERMS_COMPANY_STATEMENT_2_VERSION : FINAL_TERMS_COMPANY_STATEMENT_VERSION,
+      siteStatementVersion: two ? FINAL_TERMS_SITE_STATEMENT_2_VERSION : FINAL_TERMS_SITE_STATEMENT_VERSION });
+    state.docs.set(`inboundRequests/${requestId}/introductions/${companyId}`, { schemaVersion: 1, alias: "Company A",
+      outcomes: (input.marks ?? []).map(mark => ({ ...mark, source: "page" })), ...(input.reviews ? { deploymentReviews: input.reviews } : {}) });
+  }
+  const read = () => companyRecordOf(sha(NORTH.email), NOW_MS);
+  const byWeeks = async () => Object.fromEntries((await read()).deployments!.items.map(item => [item.weeks, item]));
+  const stop = (by: "site" | "company", atIso: string, ending?: string, stoppedReason?: string): Mark =>
+    ({ by, state: "robot_stopped", atIso, ...(ending ? { ending } : {}), ...(stoppedReason ? { stoppedReason } : {}) });
+  const answers = (successRule: "yes" | "partly" | "no", again: "yes" | "no", atIso = ago(30), company = true) => ({
+    site: { successRule, again, atIso, statementVersion: REVIEW_SITE_STATEMENT_VERSION },
+    ...(company ? { company: { again: "no", atIso, statementVersion: REVIEW_COMPANY_STATEMENT_VERSION } } : {}) });
+
+  it("a company with no agreements has all zeros and no counts, and its page keeps today's fields", async () => {
+    expect((await read()).record).toEqual(ZEROS);
+    await putOffer(NORTH, PROFILE_OFFER);
+    const page = await publicPage(slugOf(NORTH));
+    expect(page.status, page.raw).toBe(200);
+    expect(page.body.profile).toMatchObject({ onBlueprint: { introductions: 0, visits: 0, deployments: 0 }, deployments: { count: 0, items: [] },
+      record: ZEROS });
+  });
+
+  it("gives each deployment one of the six statuses, with each side's recorded line under a stopped one", async () => {
+    seedDeployment(1);
+    seedDeployment(2, { marks: [{ by: "company", state: "robot_on_site", atIso: ago(100) }] });
+    seedDeployment(3, { marks: [{ by: "company", state: "robot_on_site", atIso: ago(100) }, { by: "site", state: "robot_working", atIso: ago(50) }] });
+    seedDeployment(4, { marks: [{ by: "site", state: "robot_working", atIso: ago(100) }, stop("site", ago(20), "agreed_length"),
+      stop("company", ago(19), "agreed_length")] });
+    seedDeployment(5, { marks: [stop("site", ago(20), "early", "cost"), stop("company", ago(19), "early", "safety")] });
+    seedDeployment(6, { marks: [stop("site", ago(20), "agreed_length"), stop("company", ago(19), "early", "cost")] });
+    const items = await byWeeks();
+    expect(Object.fromEntries(Object.entries(items).map(([weeks, item]) => [weeks, [item.status, item.recorded]]))).toEqual({
+      1: ["agreed", []], 2: ["robots_on_site", []], 3: ["doing_the_job", []], 4: ["finished_as_agreed", []],
+      5: ["stopped_early", ["The site recorded: Cost.", "The company recorded: A safety concern."]],
+      6: ["stopped", ["The site recorded: It ran its agreed length.", "The company recorded: It stopped early. Cost."]] });
+    // Today's fields stay as they were.
+    expect(items[2].latestMark).toEqual({ by: "company", state: "robot_on_site", atIso: ago(100) });
+    expect((await read()).record).toEqual({ ...ZEROS, deployments: 6, reachedWorking: 2, finishedAsAgreed: 1, stoppedEarly: 1 });
+  });
+
+  it("reads a deployment agreed under .1 that stopped as Stopped, with no recorded line, even when its mark carries an ending", async () => {
+    seedDeployment(1, { terms: ".1", marks: [stop("site", ago(20), "early", "cost"), stop("company", ago(19), "early", "cost")] });
+    expect((await byWeeks())[1]).toMatchObject({ status: "stopped", recorded: [] });
+    expect((await read()).record).toMatchObject({ stoppedEarly: 0, finishedAsAgreed: 0 });
+  });
+
+  it("a later Doing the job after a stop reads Doing the job", async () => {
+    seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(60) }, stop("site", ago(40), "early", "broke_down"),
+      { by: "company", state: "robot_working", atIso: ago(30) }] });
+    expect((await byWeeks())[1]).toMatchObject({ status: "doing_the_job", recorded: [] });
+    expect((await read()).record).toMatchObject({ reachedWorking: 1, stoppedEarly: 0 });
+  });
+
+  it("counts working past 90 days from the first Doing the job, only while it is the current mark", async () => {
+    seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(90, 1) }] });
+    expect((await read()).record.workingPast90).toBe(0);
+    seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(90) }, { by: "company", state: "robot_working", atIso: ago(5) }] });
+    expect((await read()).record.workingPast90).toBe(1);
+    seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(120) }, stop("company", ago(5))] });
+    expect((await read()).record).toMatchObject({ workingPast90: 0, reachedWorking: 1 });
+  });
+
+  it("gives the typical days to working only once three deployments have it, the middle one", async () => {
+    const agreedAtIso = ago(200);
+    const working = (days: number): Mark[] => [{ by: "site", state: "robot_working", atIso: ago(200 - days) },
+      { by: "company", state: "robot_working", atIso: ago(200 - days - 5) }];
+    seedDeployment(1, { agreedAtIso, marks: working(45) });
+    seedDeployment(2, { agreedAtIso, marks: working(10) });
+    expect((await read()).record).toMatchObject({ reachedWorking: 2 });
+    expect((await read()).record).not.toHaveProperty("typicalDaysToWorking");
+    seedDeployment(3, { agreedAtIso, marks: working(20) });
+    expect((await read()).record).toMatchObject({ reachedWorking: 3, typicalDaysToWorking: 20 });
+    // An even count gives the lower middle one.
+    seedDeployment(4, { agreedAtIso, marks: working(30) });
+    expect((await read()).record.typicalDaysToWorking).toBe(20);
+  });
+
+  it("counts the sites' revealed answers only once three have answered, and never an answer not yet revealed", async () => {
+    seedDeployment(1, { reviews: answers("yes", "yes") });
+    seedDeployment(2, { reviews: answers("partly", "no") });
+    // Under .1 the end questions are not asked: an answer stored there is not counted.
+    seedDeployment(3, { terms: ".1", reviews: answers("yes", "yes") });
+    // Only the site answered, a day ago: not revealed yet.
+    seedDeployment(4, { reviews: answers("yes", "yes", ago(1), false) });
+    let record = (await read()).record;
+    expect(record).not.toHaveProperty("successRuleMet");
+    expect(record).not.toHaveProperty("wouldWorkAgain");
+    // Fourteen days after the site's answer it is revealed.
+    seedDeployment(4, { reviews: answers("yes", "yes", ago(14), false) });
+    record = (await read()).record;
+    expect(record.successRuleMet).toEqual({ n: 2, m: 3 });
+    expect(record.wouldWorkAgain).toEqual({ n: 2, m: 3 });
+  });
+
+  it("a test agreement changes nothing", async () => {
+    seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(100) }] });
+    const before = await read();
+    seedDeployment(2, { test: true, marks: [stop("site", ago(20), "early", "cost"), stop("company", ago(19), "early", "cost")],
+      reviews: answers("yes", "yes") });
+    expect(await read()).toEqual(before);
+  });
+
+  it("the public page carries the record and never an again answer, in the record or in a recorded line", async () => {
+    await putOffer(NORTH, PROFILE_OFFER);
+    for (const weeks of [1, 2, 3]) seedDeployment(weeks, { agreedAtIso: "2026-06-01T00:00:00.000Z",
+      marks: [{ by: "site", state: "robot_working", atIso: `2026-06-${10 + weeks}T00:00:00.000Z` }, stop("site", "2026-08-01T00:00:00.000Z", "early", "other"),
+        stop("company", "2026-08-02T00:00:00.000Z", "early", "needs_changed")],
+      reviews: answers(weeks === 1 ? "no" : "yes", weeks === 3 ? "no" : "yes", "2026-08-05T00:00:00.000Z") });
+    const page = await publicPage(slugOf(NORTH));
+    expect(page.status, page.raw).toBe(200);
+    expect(page.body.profile.record).toEqual({ ...ZEROS, deployments: 3, reachedWorking: 3, stoppedEarly: 3, typicalDaysToWorking: 11,
+      successRuleMet: { n: 2, m: 3 }, wouldWorkAgain: { n: 2, m: 3 } });
+    expect(page.body.profile.deployments.items.map((item: { status: string }) => item.status)).toEqual(["stopped_early", "stopped_early", "stopped_early"]);
+    expect(page.raw).not.toContain("\"again\"");
+    const recorded = JSON.stringify(page.body.profile.deployments.items.map((item: { recorded: string[] }) => item.recorded));
+    expect(recorded).toContain("The site recorded: Something else.");
+    expect(recorded).not.toMatch(/again|"yes"|"no"/i);
+    expect(payloadPriceFindings(JSON.parse(page.raw))).toEqual([]);
   });
 });

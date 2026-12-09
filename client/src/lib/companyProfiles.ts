@@ -156,8 +156,42 @@ export function sanitizePastWork(value: unknown, now: Date = new Date()): PastWo
 /* ------------------------------------------------------------------ what a page shows */
 
 /** What sites marked on Blueprint for one company, across every job: numbers only, never a job, a place or a date. */
-import { sanitizeDeploymentHistory } from "./finalTerms";
+import { sanitizeDeploymentHistory, type DeploymentStatus } from "./finalTerms";
+import { MIN_ANSWERS_SHOWN, type CountOf } from "./deploymentRecord";
 export interface OnBlueprintCounts { introductions: number; visits: number; deployments: number }
+
+/**
+ * A company's record on Blueprint (spec 2026-12-09, "A company's record"): counts and a status per deployment, from what both
+ * sides pressed, never checked by Blueprint. Built on the server (`server/utils/companyProfiles.ts`, `companyRecordOf`).
+ */
+export { DEPLOYMENT_STATUSES, isDeploymentStatus, type DeploymentStatus } from "./finalTerms";
+export const DEPLOYMENT_STATUS_LABELS: Readonly<Record<DeploymentStatus, string>> = { agreed: "Agreed", robots_on_site: "Robots on site",
+  doing_the_job: "Doing the job", finished_as_agreed: "Finished as agreed", stopped_early: "Stopped early", stopped: "Stopped" };
+/**
+ * `meetings` and `visits` as "On Blueprint" counts them; the rest over the deployments both sides agreed on Blueprint.
+ * `typicalDaysToWorking` only once three deployments have it; each `CountOf` only once `MIN_ANSWERS_SHOWN` sites answered.
+ */
+export interface CompanyRecord { meetings: number; visits: number; deployments: number; reachedWorking: number; workingPast90: number;
+  finishedAsAgreed: number; stoppedEarly: number; typicalDaysToWorking?: number; successRuleMet?: CountOf; wouldWorkAgain?: CountOf }
+export const COMPANY_RECORD_HEADING = "Track record on Blueprint";
+export const COMPANY_RECORD_NOTE = "Blueprint's record of what both sides pressed. Blueprint has not checked how any deployment went.";
+
+const RECORD_NUMBERS = ["meetings", "visits", "deployments", "reachedWorking", "workingPast90", "finishedAsAgreed", "stoppedEarly"] as const;
+const wholeCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+const countOf = (value: unknown): CountOf | null => {
+  if (!value || typeof value !== "object") return null;
+  const { n, m } = value as Record<string, unknown>;
+  return wholeCount(n) && wholeCount(m) && n <= m && m >= MIN_ANSWERS_SHOWN ? { n, m } : null;
+};
+
+/** Only the record's own fields; a number that is not a whole count reads 0 (or is left out), a count under three answers is dropped. Never throws. */
+export function sanitizeCompanyRecord(value: unknown): CompanyRecord {
+  const raw = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const numbers = Object.fromEntries(RECORD_NUMBERS.map(key => [key, wholeCount(raw[key]) ? raw[key] : 0])) as Record<(typeof RECORD_NUMBERS)[number], number>;
+  const successRuleMet = countOf(raw.successRuleMet), wouldWorkAgain = countOf(raw.wouldWorkAgain);
+  return { ...numbers, ...(wholeCount(raw.typicalDaysToWorking) ? { typicalDaysToWorking: raw.typicalDaysToWorking } : {}),
+    ...(successRuleMet ? { successRuleMet } : {}), ...(wouldWorkAgain ? { wouldWorkAgain } : {}) };
+}
 
 /**
  * The company on its page. `listed`: published under the statement that lists it (`.2`), so the stats, robots, past work
@@ -178,6 +212,8 @@ export interface CompanyProfileView {
   pastWork?: PastWorkEntry[];
   /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
   standsBehind: StandsBehind;
+  /** The company's record on Blueprint (spec 2026-12-09); all zeros for a company that is not listed, whose page is its header only. */
+  record: CompanyRecord;
   onBlueprint?: OnBlueprintCounts;
   /** Deployments agreed on Blueprint under both statements (owner, 2026-12-08): never anything of the site. */
   deployments?: import("./finalTerms").DeploymentHistory;
@@ -218,7 +254,8 @@ export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | nul
   if (typeof raw.name !== "string" || !raw.name.trim()) return null;
   const base: CompanyProfileView = { name: raw.name.trim(), website: typeof raw.website === "string" && /^https?:\/\//.test(raw.website)
     ? raw.website : null, domainChecked: raw.domainChecked === true, listed: false,
-    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}), standsBehind: sanitizeStandsBehind(raw.standsBehind) };
+    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}), standsBehind: sanitizeStandsBehind(raw.standsBehind),
+    record: sanitizeCompanyRecord(raw.listed === true ? raw.record : null) };
   if (raw.listed !== true) return base;
   const counts = raw.onBlueprint;
   return { ...base, listed: true, kinds: kindsOf(raw.kinds), states: statesOf(raw.states) ?? "all_us",

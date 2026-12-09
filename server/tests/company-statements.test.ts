@@ -252,7 +252,8 @@ describe("where they are shown", () => {
     const offers = (await siteStatus()).companyStatus?.pilotOffers?.offers as Array<{ offerRef: string }>;
     const profile = await call("GET", `/api/site-task-brief/${token()}/offer-profiles/${offers[0].offerRef}`);
     expect(profile.body.profile).toEqual({ name: "North Robotics", website: "https://north.example", domainChecked: true, listed: false,
-      standsBehind: { riskAssessment: "left_to_site" } });
+      standsBehind: { riskAssessment: "left_to_site" },
+      record: { meetings: 0, visits: 0, deployments: 0, reachedWorking: 0, workingPast90: 0, finishedAsAgreed: 0, stoppedEarly: 0 } });
   });
 
   it("the company's final-terms view starts If it stops from its statements", async () => {
