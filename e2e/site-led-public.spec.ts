@@ -50,17 +50,26 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
 });
 
-// The 2026-12-06 redesign: the steps follow the hero and the examples; the header's link brings them on screen.
-test("on a phone How it works is one link away, and each side's steps are on its page", async ({ page }) => {
+// The phone header (2026-12-09): one row, the brand, Sign in and "Post a job"; Find jobs from the footer. The site's
+// steps are on the home page, a deployment company's on Find jobs.
+test("on a phone the header is one row, Find jobs is in the footer, and each side's steps are on its page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
-  await page.getByRole("link", { name: "How it works", exact: true }).click();
-  await expect(page).toHaveURL(/\/#how-it-works$/);
-  await expect(page.getByRole("list", { name: "How it works for sites" })).toBeInViewport();
+  const header = page.locator("header.bare-site-head");
+  await expect(header.getByRole("link", { name: "How it works" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "Find jobs" })).toBeHidden();
+  const brand = await header.getByRole("link", { name: "Blueprint home" }).boundingBox();
+  for (const name of ["Sign in", "Post a job"]) {
+    const box = (await header.getByRole("link", { name, exact: true }).boundingBox())!;
+    expect(Math.abs(box.y + box.height / 2 - (brand!.y + brand!.height / 2))).toBeLessThan(4);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByRole("list", { name: "How it works for sites" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Find jobs" }).click();
+  await expect(page).toHaveURL(/\/jobs$/);
   // A deployment company's three steps are on Find jobs, beside its application (2026-12-09).
-  await page.goto("/jobs");
   await expect(page.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
     .toContainText(["Apply", "Get approved", "Answer jobs"]);
 });

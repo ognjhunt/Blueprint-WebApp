@@ -19,16 +19,17 @@
 .bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; color: var(--ms-muted, #5d5f58); text-decoration: none; }
 .bare-site-head-link:hover { color: var(--ms-ink, #22251e); text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 640px) {
-  /* A phone: the logo and "Post a job" on the first row, the three links under them. */
-  .bare-site-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand post" "nav account"; gap: 0 12px; }
-  .bare-site-head .ms-brand { grid-area: brand; min-height: 52px; gap: 12px; }
-  .bare-site-head .ms-brand-mark { width: 26px; height: 26px; }
-  .bare-site-head .ms-wordmark { height: 15px; }
-  .bare-site-nav { grid-area: nav; gap: 18px; }
-  .bare-site-account { display: contents; }
-  .bare-site-account > .bare-site-head-link { grid-area: account; justify-self: end; }
-  .bare-site-account > .bare-site-head-post { grid-area: post; justify-self: end; min-height: 44px; padding: 8px 14px; font-size: 15px; }
-  .bare-site-head-link { font-size: 15px; }
+  /* A phone (2026-12-09): one row, the brand, the account link and "Post a job"; Find jobs is in the footer here. The
+     brand takes the room the other two leave, and its name narrows a little (from 102 to 82 px wide) before the row
+     breaks; where even that does not fit, the account link and the button move to a second row, at the right. */
+  .bare-site-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 64px; padding-block: 6px; }
+  .bare-site-head .ms-brand { flex: 1 1 0; min-width: 112px; min-height: 52px; gap: 8px; }
+  .bare-site-head .ms-brand-mark { width: 22px; height: 22px; }
+  .bare-site-head .ms-wordmark { flex: 0 1 102px; width: 102px; min-width: 0; height: auto; }
+  .bare-site-nav { display: none; }
+  .bare-site-account { gap: 8px; margin-left: auto; border-left: 0; padding-left: 0; }
+  .bare-site-head-link { font-size: 14px; }
+  .minimal-site .bare-site-account > a.bare-site-head-post { padding: 8px 12px; font-size: 14px; }
 }
 .bare-site-foot { width: min(100% - 40px, 1120px); margin: 48px auto 0; padding: 8px 0 24px; border-top: 1px solid #cfd1c8;
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; font-size: 14px; color: var(--ms-muted, #5d5f58); }

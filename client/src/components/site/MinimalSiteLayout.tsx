@@ -9,7 +9,7 @@ import { ACCOUNT_LINK, footerLinks, POST_JOB_LINK, primaryNavLinks, SIGN_IN_LABE
 export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "" }: PropsWithChildren<{ signInHref?: string; browseCurrent?: boolean; path?: string }>) {
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
-  const [howItWorks, findJobs] = primaryNavLinks(signedIn);
+  const [findJobs] = primaryNavLinks(signedIn);
   const footer = useRef<HTMLElement>(null);
   const companiesListed = useCompaniesListed(footer);
   // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there.
@@ -21,7 +21,6 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
       <header className="bare-site-head">
         <BrandLogo />
         <nav className="bare-site-nav" aria-label="Main navigation">
-          <a className="bare-site-head-link" href={howItWorks.href}>{howItWorks.label}</a>
           <a className="bare-site-head-link" href={findJobs.href} aria-current={signedIn && browseCurrent ? "page" : undefined}>{findJobs.label}</a>
         </nav>
         <nav className="bare-site-account" aria-label="Account">

@@ -27,13 +27,13 @@ describe("Header", () => {
     authStateMock.logout = vi.fn();
   });
 
-  it("has the public pages' two links and Sign in, and nothing from the old frame", () => {
+  // "How it works" left the header on 2026-12-09: it only jumped down the home page.
+  it("has the public pages' one link and Sign in, and nothing from the old frame", () => {
     render(<Header />);
 
     const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["How it works", "Find jobs"]);
+    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Find jobs"]);
     expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
-    expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" }))
       .toHaveAttribute("href", "/sign-in");
     expect(document.body.textContent).not.toMatch(/Sign up|Robot team|Site operator|Task Evaluation Run|pilot|Choose access path|Explore|Signed in as/);
@@ -44,7 +44,7 @@ describe("Header", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Toggle navigation/i }));
     expect(within(screen.getByRole("navigation", { name: "Menu" })).getAllByRole("link").map((link) => link.textContent))
-      .toEqual(["How it works", "Find jobs", "Sign in"]);
+      .toEqual(["Find jobs", "Sign in"]);
   });
 
   it.each([
@@ -76,6 +76,8 @@ describe("Footer", () => {
 
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
     expect(footer.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      // Find jobs, so a deployment company on a phone, whose header has no room for it, can reach it (2026-12-09).
+      ["Find jobs", "/jobs"],
       ["Questions", "/questions"],
       ["About", "/questions#who-we-are"],
       ["Privacy", "/privacy"],

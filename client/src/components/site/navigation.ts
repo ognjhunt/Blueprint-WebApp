@@ -7,12 +7,13 @@ import { BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 
 export type NavLink = { href: string; label: string };
 
-/** How it works, and Find jobs: the page with the application when signed out, the job list when signed in. */
+/**
+ * The header's one link beside the account: Find jobs, the page with the application when signed out, the job list
+ * when signed in. "How it works" left the header on 2026-12-09 (it only jumped down the home page); on a phone the
+ * public header keeps only the brand, the account link and "Post a job", and the footer carries Find jobs.
+ */
 export function primaryNavLinks(signedIn: boolean): NavLink[] {
-  return [
-    { href: "/#how-it-works", label: "How it works" },
-    { href: signedIn ? BROWSE_JOBS_PATH : FIND_JOBS_PATH, label: FIND_JOBS },
-  ];
+  return [{ href: signedIn ? BROWSE_JOBS_PATH : FIND_JOBS_PATH, label: FIND_JOBS }];
 }
 
 /** The signed-in link, the same for every account: /app takes each account to its own place. */
@@ -25,11 +26,13 @@ export const POST_JOB_LINK: NavLink = { href: POST_PATH, label: POST_JOB };
 export const COMPANIES_LINK: NavLink = { href: "/companies", label: "Deployment companies" };
 
 /**
- * The footer's links; each layout adds "Cookie settings" and the company line. "Deployment companies" shows only while
- * at least one company is listed (`useCompaniesListed`): an empty list is not linked from every page.
+ * The footer's links; each layout adds "Cookie settings" and the company line. Find jobs is here so a deployment
+ * company on a phone, where the header has no room for it, can always reach it (2026-12-09). "Deployment companies"
+ * shows only while at least one company is listed (`useCompaniesListed`): an empty list is not linked from every page.
  */
 export function footerLinks(companiesListed: boolean): NavLink[] {
   return [
+    { href: FIND_JOBS_PATH, label: FIND_JOBS },
     ...(companiesListed ? [COMPANIES_LINK] : []),
     { href: QUESTIONS_PATH, label: "Questions" },
     { href: `${QUESTIONS_PATH}#who-we-are`, label: "About" },

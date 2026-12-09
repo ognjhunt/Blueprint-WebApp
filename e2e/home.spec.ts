@@ -25,9 +25,11 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   // The company's three steps are on Find jobs (2026-12-09), not here.
   await expect(main.getByRole("list", { name: "How it works for deployment companies" })).toHaveCount(0);
   await expect(main).toContainText("Add a video any time.");
+  // The header (2026-12-09): Find jobs where there is room, no "How it works"; the footer carries Find jobs too.
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");
   await expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
+  await expect(page.locator("header").getByRole("link", { name: "How it works" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
   await expect(main.getByRole("region", { name: "Example job" })).toBeVisible();
   // A small job page: the real answer labels, and no count of views or responses, which the job page does not show.
   await expect(main.getByRole("tabpanel")).toContainText("Applied");
