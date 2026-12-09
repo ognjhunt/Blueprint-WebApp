@@ -24,7 +24,10 @@ import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, type 
 import { onOpenCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_OFFERS_SECTION, offersUnderApplicants } from "@/lib/jobPageSections";
 import type { SiteCompanyActivity } from "@/lib/companyResponses";
-import type { FitLines } from "@/lib/offerFitLines";
+import { sanitizeFitLines, type FitLines } from "@/lib/offerFitLines";
+
+/** The limits a "What to check on the visit" line names for each one the fit left open (`fitLinesFor`). */
+const CHECKED_ON_THE_VISIT: ReadonlySet<string> = new Set(["weight", "size", "hours", "rate"]);
 
 /** The mark beside where a request stands. Decoration: the line says it in words. */
 const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
@@ -117,11 +120,17 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
     const pressedLine = !pressed ? null : pressed.state === "confirmed"
       ? (pressed.introducedAtIso ? pilotConfirmedLine(pressed.introducedAtIso) : PILOT_ACCEPTED_PENDING) : pressed.error ?? PILOT_ACCEPT_REFUSED_LINE;
     const line = pressedLine ?? requestLine(offer) ?? (requested[offer.offerRef] ? pilotRequestedLine(requested[offer.offerRef]) : null);
-    const unknown = offer.unknown.map(fact => pilotUnknownLine(fact, offer.offer, offer.weightPartly === true))
-      .filter((text): text is string => Boolean(text));
     const sheet = offer.request?.sheet;
     const state: PilotRequestState | null = pressed ? pressed.state
       : offer.request?.state ?? (offer.notAFit ? "declined" : requested[offer.offerRef] ? "requested" : null);
+    // Why it fits and what to check on the visit (spec 2026-12-09, part D), never beside the company's own Not a fit.
+    const fitLines = state === "declined" ? undefined : sanitizeFitLines(offer.fitLines);
+    // A limit the visit checks name is said there, once: "Not checked yet" keeps what they do not cover (kind of job, state,
+    // robots). A card without checks keeps its "Not checked yet" whole.
+    const checked = (fitLines?.checks.length ?? 0) > 0;
+    const unknown = offer.unknown.filter(fact => !(checked && CHECKED_ON_THE_VISIT.has(fact)))
+      .map(fact => pilotUnknownLine(fact, offer.offer, offer.weightPartly === true))
+      .filter((text): text is string => Boolean(text));
     const StateIcon = state ? STATE_ICONS[state] : null;
     // A sent offer that still waits: its line, and the button to accept it.
     const offered = state === "offered";
@@ -129,7 +138,7 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
     const again = !pressed && state === "refused" && offer.request?.retry === true;
     const accepts = offered || (again && offer.request?.origin === "company");
     const button = !waiting && (!line || offered || again);
-    return { pressed, line, unknown, sheet, state, StateIcon, button, accepts };
+    return { pressed, line, unknown, sheet, state, StateIcon, button, accepts, fitLines };
   }
   /**
    * The card's one button with the introduction sentence under it, word for word: the card and the company's page share
@@ -265,7 +274,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
       <p className="bare-helper jp-section-lead">{PILOT_OFFERS_LEAD}</p>
       <ul className="site-job-company-entries jp-offers" aria-label="Deployment offers">
         {listed.map(offer => {
-          const { pressed, line, unknown, sheet, state, StateIcon, button, accepts } = cardOf(offer);
+          const { pressed, line, unknown, sheet, state, StateIcon, button, accepts, fitLines } = cardOf(offer);
           void pressed; void accepts;
           // One card (owner, 2026-12-01): a header row (the company's mark, name and website), the facts grid with labels
           // above values, what the site provides, and a footer with where the request stands or the button and the
@@ -277,7 +286,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
               markSrc={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null}
               introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit} answersWithin={offer.answersWithin}
               onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown}
-              fitLines={sheet ? undefined : offer.fitLines} />
+              fitLines={sheet ? undefined : fitLines} />
             <DeploymentsAgreedLine deployments={offer.deployments} />
             <StandsBehindLine standsBehind={offer.standsBehind} />
             {foot && <div className="jp-offer-foot">
@@ -317,7 +326,7 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
   notApprovedNow?: boolean;
   answered?: ReactNode; fallback?: ReactNode; onChanged?: () => void; children?: ReactNode }) {
   const { accepted, requested, takeFocus, cardOf, actionOf, errorOf } = useOfferPress(token, pilot, onChanged);
-  const { unknown, sheet, state, button } = cardOf(offer);
+  const { unknown, sheet, state, button, fitLines } = cardOf(offer);
   const pressed = accepted[offer.offerRef];
   const request = offer.request;
   // The lines of the offers that fit, without "See Applicants" or "under Applicants": this card is there.
@@ -342,7 +351,7 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
     <DeploymentsAgreedLine deployments={offer.deployments} />
     {terms && <div className="site-applicant-offer">
       <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} layout="grid" />
-      <FitLinesBlock lines={offer.fitLines} />
+      <FitLinesBlock lines={fitLines} />
       {unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
         {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
       </ul>}

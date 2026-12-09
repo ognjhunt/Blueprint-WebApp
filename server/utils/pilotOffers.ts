@@ -743,7 +743,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
         // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
         unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company), ...await deploymentsOf(companyId),
         // Why it fits and what to check on the visit (spec 2026-12-09, part D), from the terms the request holds.
-        ...await siteFitLinesOf(offers.get(companyId), company, offer, fitJob, [], pilotOfferFit(offer, fitJob, [])),
+        ...await siteFitLinesOf(companyId, offers.get(companyId), company, offer, fitJob, [], pilotOfferFit(offer, fitJob, [])),
         // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
         standsBehind: companyStatementsOf(company, Date.now()),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
@@ -763,7 +763,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     return { offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
       // Why it fits and what to check on the visit (spec 2026-12-09, part D).
-      ...await siteFitLinesOf(offers.get(companyId), company, offer, fitJob, offerRobots, fit),
+      ...await siteFitLinesOf(companyId, offers.get(companyId), company, offer, fitJob, offerRobots, fit),
       ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
       ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
       ...(notAFit ? {} : await speedOf(companyId, company)),
@@ -780,14 +780,15 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
 /**
  * "Why it fits" and "What to check on the visit" for one offer on the site's page (spec 2026-12-09, part D;
  * `offerFitLines.ts`): plain code from the fit rule's checks that passed. With the company's newest past-work line of the
- * job's kind, as its public page shows its past work (`shownProfileFields`), only where its offer statement lists it
- * (`pilotOfferStatementLists`). Nothing to show, or a read that fails: no key.
+ * job's kind, as its public page shows its past work (`shownProfileFields`), only while that page exists (`isListable`:
+ * listed under its offer statement, may offer now, a page of its own). Nothing to show, or a read that fails: no key.
  */
-async function siteFitLinesOf(stored: Data | undefined, company: Data | undefined, offer: PilotOfferBody, job: PilotFitJob,
-  offerRobots: readonly RobotKind[], fit: PilotFit): Promise<{ fitLines?: FitLines }> {
+async function siteFitLinesOf(companyId: string, stored: Data | undefined, company: Data | undefined, offer: PilotOfferBody,
+  job: PilotFitJob, offerRobots: readonly RobotKind[], fit: PilotFit): Promise<{ fitLines?: FitLines }> {
   try {
-    const pastWorkPublic = pilotOfferStatementLists(stored?.statementVersion);
-    const pastWork = pastWorkPublic ? (await import("./companyProfiles")).shownProfileFields(stored, company).pastWork : [];
+    const { isListable, shownProfileFields } = await import("./companyProfiles");
+    const pastWorkPublic = isListable(companyId, company, stored);
+    const pastWork = pastWorkPublic ? shownProfileFields(stored, company).pastWork : [];
     const fitLines = fitLinesFor({ reader: "site", offer, job, offerRobots, fit, pastWork, pastWorkPublic });
     return fitLines ? { fitLines } : {};
   } catch (error) {
@@ -1417,8 +1418,9 @@ export async function companyOfferFitFor(jobId: string, companyId: string, recor
 
 /**
  * "Why it fits" and "What to check on the visit" for the company's own offer on its job page (spec 2026-12-09, part D;
- * `offerFitLines.ts`), while that offer fits, before and after a request exists: the terms a request holds, else the
- * company's published offer chosen for the job (`offerChosenForJob`). The site's own words only where `shownWords`, the
+ * `offerFitLines.ts`), while that offer fits, before and after a request exists: the terms a request holds while it has not
+ * ended, else the company's published offer chosen for the job (`offerChosenForJob`), as `companyOfferFitFor` and
+ * `companyPilotRequestOf` read them. The site's own words only where `shownWords`, the
  * screened description this page sends the company, holds them; never a past-work line. Null when nothing fits or there
  * is nothing to show. Reads only.
  */
@@ -1430,7 +1432,8 @@ export async function companyFitLinesFor(jobId: string, companyId: string, recor
     store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
     store.collection(JOBS).doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get().then(snap => snap.data())]);
   const job = await pilotFitJobOf(record, taskFamily);
-  const snapshot = request ? sanitizePilotOfferBody(request.offerSnapshot) : null;
+  // An ended request is read as none (`companyPilotRequestOf`): the page shows the current offer's terms, and so do the lines.
+  const snapshot = request && request.state !== "ended" ? sanitizePilotOfferBody(request.offerSnapshot) : null;
   if (snapshot) return fitLinesFor({ reader: "company", offer: snapshot, job, offerRobots: [], fit: pilotOfferFit(snapshot, job, []), shownWords });
   if (!companyMayOffer(companyId, company)) return null;
   const chosen = offerChosenForJob(offerStored, job);

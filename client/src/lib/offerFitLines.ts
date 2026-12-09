@@ -10,7 +10,7 @@
  * The site may also read one line of the company's own past work for the same kind of job, labelled as its own claim, only
  * where its past work is already public (`pilotOfferStatementLists`). A company is never sent a past-work line.
  */
-import { jobFactLabel, type JobFactKey } from "./jobFacts";
+import { jobFactLabel, jobFactNumber, type JobFactKey } from "./jobFacts";
 import { pilotJobTypeOf, type PilotFit, type PilotFitJob } from "./pilotOfferFit";
 import {
   PILOT_FIT_FACTS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_RATE_LIMIT_LABELS, PILOT_SIZE_LIMIT_LABELS, kg,
@@ -60,6 +60,31 @@ function limitInWords(offer: PilotOfferBody, fact: LimitFact): string {
 const kindInWords = (offer: PilotOfferBody) =>
   listInWords(offer.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind].toLowerCase().replace(/ jobs$/, "")));
 
+/** A label placed inside a sentence: its first letter in lower case ("Under 30 cm (1 ft)" reads "under 30 cm (1 ft)"). */
+const inSentence = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
+
+/** A kind of robot inside a sentence, with its article: "a humanoid", "an arm on a mobile base", "a robot of another kind". */
+export function robotInSentence(kind: RobotKind): string {
+  if (kind === "other") return "a robot of another kind";
+  const label = inSentence(ROBOT_KIND_LABELS[kind]);
+  return `${/^[aeiou]/.test(label) ? "an" : "a"} ${label}`;
+}
+
+/**
+ * An answer as a sentence says it, in its own unit: the rate as "60 to 300 times an hour", a busiest rate as
+ * "3 items a minute", every other label in lower case. Null for no answer or "Not sure".
+ */
+function answerInSentence(key: JobFactKey, code: unknown): string | null {
+  if (typeof code !== "string" || code === "unsure") return null;
+  if (key === "peakPerMinute") {
+    const perMinute = jobFactNumber("peakPerMinute", code);
+    return perMinute === null ? null : `${perMinute} ${perMinute === 1 ? "item" : "items"} a minute`;
+  }
+  const label = jobFactLabel(key, code);
+  if (!label) return null;
+  return key === "perHour" ? `${inSentence(label)} times an hour` : inSentence(label);
+}
+
 /**
  * The job's side of a limit the rule checked: the answer it read (the typed weight before the weight range, the times an
  * hour before the busiest rate per minute) and that answer's stored source words, when it has them.
@@ -68,8 +93,7 @@ function jobSideOf(job: PilotFitJob, fact: LimitFact): { answer: string; words: 
   const facts = (job.facts ?? {}) as Record<string, unknown>;
   const from = (job.facts?.fromDescription ?? {}) as Record<string, unknown>;
   const read = (key: JobFactKey) => {
-    const code = facts[key];
-    const answer = typeof code === "string" && code !== "unsure" ? jobFactLabel(key, code) : null;
+    const answer = answerInSentence(key, facts[key]);
     if (!answer) return null;
     const words = typeof from[key] === "string" && (from[key] as string).trim() ? from[key] as string : null;
     return { answer, words };
@@ -125,7 +149,8 @@ function whyLine(fact: PilotFitFact, reader: FitReader, offer: PilotOfferBody, j
     case "robot": {
       const kind = offerRobots.find(robot => job.robotKinds?.includes(robot));
       if (!kind) return null;
-      return site ? `They use ${ROBOT_KIND_LABELS[kind]}, a kind you asked for.` : `Your offer uses ${ROBOT_KIND_LABELS[kind]}, a kind the site asked for.`;
+      return site ? `They use ${robotInSentence(kind)}, a kind of robot you asked for.`
+        : `Your offer uses ${robotInSentence(kind)}, a kind of robot the site asked for.`;
     }
   }
   return null;
@@ -155,12 +180,18 @@ export function fitLinesFor(input: { reader: FitReader; offer: PilotOfferBody; j
   const checks: string[] = [];
   for (const fact of LIMIT_FACTS) {
     if (!fit.unknown.includes(fact) || !offerHasLimit(offer, fact)) continue;
-    checks.push(site ? `${LIMIT_NAMES[fact]}: they take ${limitInWords(offer, fact)}, and your job does not say.`
-      : `${LIMIT_NAMES[fact]}: your offer takes ${limitInWords(offer, fact)}, and the site has not said.`);
+    const head = site ? `${LIMIT_NAMES[fact]}: they take ${limitInWords(offer, fact)}` : `${LIMIT_NAMES[fact]}: your offer takes ${limitInWords(offer, fact)}`;
+    // A weight range only partly under the limit is an answer: the line says what the site said, never that it said nothing.
+    const said = fact === "weight" && fit.weightPartly ? jobSideOf(job, "weight")?.answer ?? null : null;
+    if (said) checks.push(site ? `${head}, and you said ${said}.` : `${head}, and the site said ${said}.`);
+    else checks.push(site ? `${head}, and your job does not say.` : `${head}, and the site has not said.`);
   }
   for (const entry of siteHasForOffer(offer.terms.siteProvides, (job.facts ?? {}) as Record<string, unknown>)) {
     if (entry.has === "has") continue;
-    checks.push(site ? `${entry.label}: they ask you to provide it.` : `${entry.label}: your offer asks the site for it, and the site has not said it has it.`);
+    const head = site ? `${entry.label}: they ask you to provide it` : `${entry.label}: your offer asks the site for it`;
+    // The site said it does not have it: said so. Not sure, or no answer: the sentence for an open point.
+    if (entry.has === "has_not") checks.push(site ? `${head}, and you said you do not have it.` : `${head}, and the site said it does not have it.`);
+    else checks.push(site ? `${head}.` : `${head}, and the site has not said it has it.`);
   }
   const pastWork = site && input.pastWorkPublic === true ? pastWorkLine(job, input.pastWork ?? []) : null;
   if (!why.length && !checks.length && !pastWork) return null;

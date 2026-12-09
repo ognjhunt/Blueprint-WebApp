@@ -364,3 +364,46 @@ describe("why an offer fits, and what to check on the visit", () => {
     expect(screen.getByText(FIT_LINES.pastWork)).toBeVisible();
   });
 });
+
+// Fix round 1 (2026-12-09): nothing said twice on a card, and no "Why it fits" beside the company's own "not a fit".
+describe("the offer card's open points, said once", () => {
+  const CHECKS = { why: ["They work in Texas, where your job is."],
+    checks: ["The weight of the heaviest item: they take up to 25 kg, and your job does not say."] };
+  const notChecked = (card: HTMLElement) => within(card).queryByRole("list", { name: "Not checked yet" });
+  const cardOf = () => screen.getAllByRole("listitem").find(item => item.classList.contains("pilot-offer"))!;
+
+  it("leaves out of Not checked yet a limit its visit checks already name, and keeps what they do not cover", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["job_type", "weight"], fitLines: CHECKS })])} />);
+    const card = cardOf();
+    expect(within(notChecked(card)!).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Kind of job not read yet. Takes palletizing."]);
+    expect(card.textContent).not.toContain("Weight not given.");
+    expect(within(card).getByRole("list", { name: "What to check on the visit" })).toHaveTextContent("The weight of the heaviest item");
+  });
+
+  it("shows no Not checked yet when the visit checks cover all of it", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"], fitLines: CHECKS })])} />);
+    expect(notChecked(cardOf())).toBeNull();
+  });
+
+  it("keeps Not checked yet exactly as before on a card without lines", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["job_type", "weight"] })])} />);
+    expect(within(notChecked(cardOf())!).getAllByRole("listitem").map(li => li.textContent))
+      .toEqual(["Kind of job not read yet. Takes palletizing.", "Weight not given. Takes up to 25 kg."]);
+  });
+
+  it("shows no lines on a card whose company said Not a fit, and keeps its Not checked yet whole", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"], fitLines: CHECKS, notAFit: {} })])} />);
+    const card = cardOf();
+    expect(within(card).queryByRole("list", { name: "Why it fits" })).toBeNull();
+    expect(within(card).queryByRole("list", { name: "What to check on the visit" })).toBeNull();
+    expect(within(notChecked(card)!).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Weight not given. Takes up to 25 kg."]);
+  });
+
+  it("does the same in the card under Applicants", () => {
+    const sent = offer({ unknown: ["job_type", "weight"], fitLines: CHECKS,
+      request: { state: "offered", offeredAtIso: "2026-11-28T10:00:00.000Z", origin: "company" } });
+    render(<ApplicantOffer token="tok" pilot={pilot([sent])} offer={sent} met={false} />);
+    expect(within(screen.getByRole("list", { name: "Not checked yet" })).getAllByRole("listitem").map(li => li.textContent))
+      .toEqual(["Kind of job not read yet. Takes palletizing."]);
+  });
+});

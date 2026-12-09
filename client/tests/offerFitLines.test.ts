@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pilotOfferFit, type PilotFitJob } from "@/lib/pilotOfferFit";
 import type { PilotOfferBody } from "@/lib/pilotOffers";
 import type { PastWorkEntry } from "@/lib/companyProfiles";
-import type { RobotKind } from "@/lib/robotKinds";
+import { ROBOT_KINDS, type RobotKind } from "@/lib/robotKinds";
 import { VISIT_CHECKS_HEADING, WHY_IT_FITS_HEADING, fitLinesFor, fitPassedFacts, sanitizeFitLines, type FitReader } from "@/lib/offerFitLines";
 
 const OFFER: PilotOfferBody = {
@@ -38,11 +38,11 @@ describe("why an offer fits, and what to check on the visit", () => {
     expect(lines("site")).toEqual({ why: [
       "They take palletizing jobs. Yours is one.",
       "They take up to 25 kg. You said: “cases up to 20 kg”",
-      "They take items up to 60 cm (2 ft) on the longest side. You answered: Under 30 cm (1 ft).",
+      "They take items up to 60 cm (2 ft) on the longest side. You answered: under 30 cm (1 ft).",
       "They take jobs that run at least one shift a day. You said: “two shifts a day”",
       "They work in Texas, where your job is.",
-      "They take jobs done at least 60 times an hour. You answered: 60 to 300.",
-      "They use Humanoid, a kind you asked for.",
+      "They take jobs done at least 60 times an hour. You answered: 60 to 300 times an hour.",
+      "They use a humanoid, a kind of robot you asked for.",
     ], checks: [] });
   });
 
@@ -50,18 +50,18 @@ describe("why an offer fits, and what to check on the visit", () => {
     expect(lines("company")).toEqual({ why: [
       "Your offer takes palletizing jobs. This is one.",
       "Your offer takes up to 25 kg. The site said: “cases up to 20 kg”",
-      "Your offer takes items up to 60 cm (2 ft) on the longest side. The site answered: Under 30 cm (1 ft).",
+      "Your offer takes items up to 60 cm (2 ft) on the longest side. The site answered: under 30 cm (1 ft).",
       "Your offer takes jobs that run at least one shift a day. The site said: “two shifts a day”",
       "Your offer covers Texas, where this job is.",
-      "Your offer takes jobs done at least 60 times an hour. The site answered: 60 to 300.",
-      "Your offer uses Humanoid, a kind the site asked for.",
+      "Your offer takes jobs done at least 60 times an hour. The site answered: 60 to 300 times an hour.",
+      "Your offer uses a humanoid, a kind of robot the site asked for.",
     ], checks: [] });
   });
 
   it("gives the company the answer's label, never the words, when the screened text it reads does not hold them", () => {
     const read = lines("company", JOB, OFFER, { shownWords: "We stack cartons onto pallets." })!;
     expect(read.why).toContain("Your offer takes up to 25 kg. The site answered: 20 kg.");
-    expect(read.why).toContain("Your offer takes jobs that run at least one shift a day. The site answered: Two shifts.");
+    expect(read.why).toContain("Your offer takes jobs that run at least one shift a day. The site answered: two shifts.");
     expect(JSON.stringify(read)).not.toContain("“");
     // Screening not done yet: an empty text, so no quote at all.
     expect(JSON.stringify(lines("company", JOB, OFFER, { shownWords: "" }))).not.toContain("“");
@@ -91,7 +91,7 @@ describe("why an offer fits, and what to check on the visit", () => {
       "The size of the largest item: they take items up to 60 cm (2 ft) on the longest side, and your job does not say.",
       "How many hours a day the job runs: they take jobs that run at least one shift a day, and your job does not say.",
       "How often the job is done: they take jobs done at least 60 times an hour, and your job does not say.",
-      "Floor space: they ask you to provide it.",
+      "Floor space: they ask you to provide it, and you said you do not have it.",
       "Wi-Fi: they ask you to provide it.",
     ]);
     expect(lines("company", job, offer)!.checks).toEqual([
@@ -99,8 +99,41 @@ describe("why an offer fits, and what to check on the visit", () => {
       "The size of the largest item: your offer takes items up to 60 cm (2 ft) on the longest side, and the site has not said.",
       "How many hours a day the job runs: your offer takes jobs that run at least one shift a day, and the site has not said.",
       "How often the job is done: your offer takes jobs done at least 60 times an hour, and the site has not said.",
-      "Floor space: your offer asks the site for it, and the site has not said it has it.",
+      "Floor space: your offer asks the site for it, and the site said it does not have it.",
       "Wi-Fi: your offer asks the site for it, and the site has not said it has it.",
+    ]);
+  });
+
+  it("says what the site said of a weight range only partly under the limit, never that the job does not say", () => {
+    const job: PilotFitJob = { ...JOB, facts: facts({ weight: "15_30kg", size: "under_30cm", hours: "two_shifts", perHour: "60_300" }) };
+    expect(pilotOfferFit(OFFER, job, ROBOTS)).toMatchObject({ fits: true, weightPartly: true });
+    const site = lines("site", job)!, company = lines("company", job)!;
+    expect(site.checks).toEqual(["The weight of the heaviest item: they take up to 25 kg, and you said 15 to 30 kg (33 to 66 lb)."]);
+    expect(company.checks).toEqual(["The weight of the heaviest item: your offer takes up to 25 kg, and the site said 15 to 30 kg (33 to 66 lb)."]);
+    expect(JSON.stringify([site, company])).not.toMatch(/does not say|has not said/);
+  });
+
+  it("says a rate given per minute in its own unit, beside the offer's hourly limit", () => {
+    const job: PilotFitJob = { ...JOB, facts: facts({ maxLoadedWeightKg: "20", size: "under_30cm", hours: "two_shifts", peakPerMinute: "3" }) };
+    expect(lines("site", job)!.why).toContain("They take jobs done at least 60 times an hour. You answered: 3 items a minute.");
+    const one: PilotFitJob = { ...JOB, facts: facts({ maxLoadedWeightKg: "20", size: "under_30cm", hours: "two_shifts", peakPerMinute: "1" }) };
+    expect(lines("company", one)!.why).toContain("Your offer takes jobs done at least 60 times an hour. The site answered: 1 item a minute.");
+  });
+
+  it("names every kind of robot in lower case with its article", () => {
+    const said = ROBOT_KINDS.map(kind => lines("site", { ...JOB, robotKinds: [kind] }, OFFER, { offerRobots: [kind] })!.why.at(-1));
+    expect(said).toEqual([
+      "They use a fixed robot arm, a kind of robot you asked for.",
+      "They use a collaborative arm (cobot), a kind of robot you asked for.",
+      "They use an arm on a mobile base, a kind of robot you asked for.",
+      "They use a mobile robot (AMR), a kind of robot you asked for.",
+      "They use an autonomous forklift, a kind of robot you asked for.",
+      "They use a humanoid, a kind of robot you asked for.",
+      "They use a humanoid on wheels, a kind of robot you asked for.",
+      "They use a four-legged robot, a kind of robot you asked for.",
+      "They use a cleaning robot, a kind of robot you asked for.",
+      "They use a gantry robot, a kind of robot you asked for.",
+      "They use a robot of another kind, a kind of robot you asked for.",
     ]);
   });
 
@@ -111,6 +144,9 @@ describe("why an offer fits, and what to check on the visit", () => {
     expect(lines("company", withPower("unsure"), offer)!.checks)
       .toEqual(["Power: your offer asks the site for it, and the site has not said it has it."]);
     expect(lines("site", withPower("wall_outlet"), offer)!.checks).toEqual([]);
+    expect(lines("site", withPower("none_near"), offer)!.checks).toEqual(["Power: they ask you to provide it, and you said you do not have it."]);
+    expect(lines("company", withPower("none_near"), offer)!.checks)
+      .toEqual(["Power: your offer asks the site for it, and the site said it does not have it."]);
   });
 
   it("is null when the offer does not fit, or when there is nothing to show", () => {

@@ -27,7 +27,8 @@ import { shownOfferRevision } from "./helpers/pilotPress";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_LABEL_VERSION, AUTO_MEET_LABEL_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
+import { AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_LABEL_VERSION, AUTO_MEET_LABEL_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_VERSION,
+  setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -2206,6 +2207,39 @@ describe("why an offer fits, and what to check on the visit", () => {
     // Another company's page, whose offer does not fit: no lines.
     await putOffer(SOUTH, { ...OFFER, limits: { ...OFFER.limits, states: ["CA"] } });
     expect(await companyPage(SOUTH)).not.toHaveProperty("fitLines");
+  });
+
+  it("describes the company's current offer, not an ended request's old terms", async () => {
+    await putOffer(NORTH);
+    expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true });
+    expect((await companyPage(NORTH)).fitLines.why).toContain("Your offer takes up to 25 kg. The site answered: 5 to 15 kg (11 to 33 lb).");
+    // The request ends unanswered; the company then raises its limit and drops what it asked the site for.
+    state.docs.set(requestKey(NORTH), { ...(state.docs.get(requestKey(NORTH)) as Record<string, unknown>), state: "ended",
+      endedAtIso: "2026-12-01T00:00:00.000Z" });
+    expect((await putOffer(NORTH, { ...OFFER, limits: { ...OFFER.limits, maxKg: 40 },
+      terms: { ...OFFER.terms, siteProvides: [] } })).status).toBe(200);
+    const page = await companyPage(NORTH);
+    expect(page.pilotOfferFit.terms.siteProvides).toEqual([]);
+    expect(page.fitLines.why).toContain("Your offer takes up to 40 kg. The site answered: 5 to 15 kg (11 to 33 lb).");
+    expect(JSON.stringify(page.fitLines)).not.toMatch(/25 kg|Floor space|Power/);
+  });
+
+  it("gives the site the company's past work only while its public page exists", async () => {
+    const { modelPassFindsNothing, resetFreeTextScreeningForTests } = await import("./helpers/freeTextScreening");
+    modelPassFindsNothing();
+    try {
+      const work = [{ kind: "palletizing", robot: "arm", year: 2025, line: "Palletized mixed cartons at a beverage plant.", url: null },
+        { kind: "pick_and_place", robot: "arm", year: 2025, line: "Picked parts into kits at a plant.", url: null }];
+      expect((await putOffer(NORTH, { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_2_VERSION, pastWork: work })).status).toBe(200);
+      expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
+      const card = async () => (await sitePilot())!.offers.find(offer => offer.company.name === "North Robotics")!;
+      expect((await card()).fitLines.pastWork).toMatch(/^They say they have done this before: “.+” \(2025\)\. Their own claim; Blueprint has not checked it\.$/);
+      // Blueprint withdraws the company's approval: its public page is gone, and so is the past-work line on the card.
+      state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "applied" });
+      const after = await card();
+      expect(after).toMatchObject({ request: { origin: "company" } });
+      expect(after.fitLines ?? {}).not.toHaveProperty("pastWork");
+    } finally { resetFreeTextScreeningForTests(); }
   });
 
   it("quotes the site to a company only where the screened description it is sent holds the words", async () => {

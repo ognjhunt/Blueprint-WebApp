@@ -377,7 +377,8 @@ describe("how fast a company answers", () => {
     // The fit lines (spec 2026-12-09, part D) say "You answered: …" of the site's own answers: no speed, count or figure.
     const shown = await offers();
     expect(JSON.stringify(shown.map(({ fitLines, ...rest }) => rest))).not.toMatch(/answered|count|views/i);
-    expect(JSON.stringify(shown.map(offer => offer.fitLines ?? null))).not.toMatch(/count|views|within|\d+ of \d+/i);
+    expect(JSON.stringify(shown.map(offer => offer.fitLines ?? null)).replace(/(You|The site) answered: /g, ""))
+      .not.toMatch(/answered|count|views|within|\d+ of \d+/i);
     // A company that agrees to meet as soon as a site asks keeps its tag and gets no speed line.
     const stored = state.docs.get(`pilotOffers/${NORTH_ID}`) as Record<string, any>;
     const { pilotOfferRevision } = await import("../utils/pilotOffers");
