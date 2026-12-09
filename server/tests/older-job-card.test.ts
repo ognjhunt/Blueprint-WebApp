@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
 import { JOB_CARD_ONLY_LINE } from "../../client/src/lib/olderJobCard";
+import { withoutLinkTokens } from "./helpers/readableText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -364,7 +365,7 @@ describe("the one email to the rest of the older jobs", () => {
       subject: "Your job is not in front of companies yet" });
     expect(row.body).toMatch(/agree to the current statement there/);
     expect(row.body).toMatch(/decide whether to meet it/);
-    expect(row.body).not.toMatch(/introduc|pilot|\$|price/i);
+    expect(withoutLinkTokens(row.body)).not.toMatch(/introduc|pilot|\$|price/i);
     expect(jobDoc()[OLDER_JOB_AGREEMENT_FIELD]).toMatchObject({ listed_as_card: false });
     // Once: a later pass queues nothing more.
     expect(await sweepOlderJobAgreementEmails(NOW + 2 * 60 * 60 * 1000, { force: true })).toEqual({ examined: 0, queued: 0 });

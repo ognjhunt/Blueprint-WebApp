@@ -10,6 +10,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { withoutLinkTokens } from "./helpers/readableText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -242,7 +243,7 @@ describe("the owner's one press", () => {
     expect(row.body).toMatch(/\/signup\/business\?invitation=/);
     expect(row.body).toMatch(/expires in 7 days/);
     expect(row.body).toMatch(/Find jobs:\nhttps:\/\/tryblueprint\.io\/sign-in\?next=%2Fcontact%2Frobot-team\n/);
-    expect(row.body).not.toMatch(/vendor|integrator|OEM|\$\d|price/i);
+    expect(withoutLinkTokens(row.body)).not.toMatch(/vendor|integrator|OEM|\$\d|price/i);
   });
 
   it("decline of a waiting application queues exactly one fixed decline email (status pending until the outbox delivers it)", async () => {

@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState } from "./helpers/fake-firestore";
+import { withoutLinkTokens } from "./helpers/readableText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -139,7 +140,10 @@ describe("the company proposes, the site picks", () => {
     expect(wait).toMatchObject({ state: "open", rev: 2 });
     expect(wait.remindAtIso).toBe("2027-01-06T16:00:00.000Z");
     expect(wait.followUpAtIso).toBe("2027-01-09T16:00:00.000Z".replace("09", "08"));
-    expect(JSON.stringify(outbox())).not.toMatch(/pilot|\$\d|price/i);
+    // Each calendar file is searched as the words it holds, not as its base64.
+    const readable = outbox().map(row => ({ ...row, attachments: row.attachments?.map((file: any) =>
+      ({ ...file, contentBase64: Buffer.from(file.contentBase64, "base64").toString("utf8") })) }));
+    expect(withoutLinkTokens(JSON.stringify(readable))).not.toMatch(/pilot|\$\d|price/i);
   });
 
   it("a pick must be one of the proposed times, and still ahead", async () => {

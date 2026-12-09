@@ -1,6 +1,6 @@
 import { isLikelyPhone } from "@/lib/device";
 /** Show the work; explanatory text is optional when capture is authorized. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
@@ -344,7 +344,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const typedBeforeSavedJob = useRef<SiteCaptureDraft | null>(null);
   // The field a person was in when a restored draft redrew the form: focus goes back to it.
   const refocus = useRef<string | null>(null);
-  useEffect(() => {
+  // A layout effect: whether anything was typed (`typedInForm`) is read and a link's words redraw the form in the same
+  // step, with no turn of the browser between them in which a keystroke could land and then be redrawn away (CI,
+  // 2026-12-08: an address typed as the check finished was lost; `SiteCaptureStart.linkRedraw.test.tsx`).
+  useLayoutEffect(() => {
     if (!storageKey) return;
     if (takenUp.current === storageKey) { void retain(recovery.current); return; }
     takenUp.current = storageKey;
