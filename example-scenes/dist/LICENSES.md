@@ -38,6 +38,8 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 | `assets/empty_warehouse_01_1k.hdr` | Empty Warehouse 01 (HDRI, 1k): light for every backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/empty_warehouse_01_6k.jpg` | Empty Warehouse 01, the tonemapped 8k JPG from Poly Haven (`.../HDRIs/extra/Tonemapped JPG/empty_warehouse_01.jpg`), resized to 6144 x 3072: the visible plate of the Photo backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
+| `assets/gear_store_1k.hdr` | Gear Store (HDRI, 1k): light for the pharmacy back room (scene `pharmacy`) | Dimitrios Savva (photography), Jarod Guest (processing) | https://polyhaven.com/a/gear_store | CC0 1.0 |
+| `assets/wood_floor_diff_1k.jpg`, `assets/wood_floor_nor_gl_1k.jpg`, `assets/wood_floor_rough_1k.jpg` | Wood Floor (1k): the wood-look vinyl floor of the pharmacy back room, lightened in code | Dimitrios Savva | https://polyhaven.com/a/wood_floor | CC0 1.0 |
 
 ## Code
 
@@ -49,6 +51,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 
 - `today.png`: a crop of the current home page card's line drawing (Blueprint's own art).
 - `clips/arms.mp4`: a frame-by-frame recording of the "Pack orders into cartons" scene.
+- `clips/pharmacy.mp4`: a frame-by-frame recording of the "Pick a medicine box for a pickup order" scene. Its shelving, medicine cartons (colour blocks and shapes only, no words), paper bags, lockers, bench, kick stool, dome camera, room and the wheeled humanoid are modelled in code.
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product

@@ -16,12 +16,14 @@
  */
 import { createPackOrders, HARDWARE as packHardware } from './pack-orders.js';
 import { createRigsDemo } from './rigs-demo.js';
+import { createPharmacy, HARDWARE as pharmacyHardware } from './pharmacy.js';
 
 export const SCENES = [
   {
     id: 'pack-orders', aliases: ['arms'], title: 'Pack orders into cartons', place: 'Warehouse packing station',
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
+  { id: 'pharmacy', title: 'Pick a medicine box for a pickup order', place: 'Pharmacy back room', robot: 'Wheeled humanoid with two arms and a lift', factory: createPharmacy, clip: 'clips/pharmacy.mp4', still: 3.8, hardware: pharmacyHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
