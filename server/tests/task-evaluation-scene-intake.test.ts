@@ -14,7 +14,6 @@ import { crossRuntimeDigest } from "../utils/crossRuntimeCanonical";
 import { WEBSITE_NAVIGATION_REISSUE } from "../utils/websitePreparationRevision";
 vi.mock("../utils/captureFootageReview", () => ({ buildCaptureFootageReviewer: vi.fn() }));
 vi.mock("../utils/taskLifecycleNotifications", () => ({ enqueueTaskLifecycleNotification: vi.fn(), reconstructionIsViewable: vi.fn() }));
-vi.mock("../utils/worldReconstruction", () => ({ startWorldReconstruction: vi.fn(), advanceWorldReconstruction: vi.fn() }));
 vi.mock("../utils/pipelineSyncSecurity", () => ({
   createPipelineSyncRateLimiter: () => (_req: unknown, _res: unknown, next: () => void) => next(),
   verifyPipelineSyncRequest: () => ({ ok: true }),

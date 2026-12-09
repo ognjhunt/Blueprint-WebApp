@@ -17,7 +17,6 @@ vi.mock("../utils/websiteBrowserUploadStatus", () => ({ verifiedPendingManifest:
 vi.mock("../utils/websiteCaptureBinding", () => ({ resolveWebsiteCaptureBinding: async (_r:string,_s:string,capture:string) => capture.startsWith("supplement-") ? seams.binding : undefined,
   assertWebsiteCaptureBindingInTransaction: async () => seams.onBinding() }));
 vi.mock("../utils/captureFootageReview", () => ({buildCaptureFootageReviewer:vi.fn()}));
-vi.mock("../utils/worldReconstruction", () => ({startWorldReconstruction:vi.fn(),advanceWorldReconstruction:vi.fn()}));
 vi.mock("../utils/taskLifecycleNotifications", () => ({enqueueTaskLifecycleNotification:vi.fn(),reconstructionIsViewable:vi.fn()}));
 vi.mock("../utils/pipelineSyncSecurity", () => ({createPipelineSyncRateLimiter:()=> (_r:unknown,_s:unknown,next:()=>void)=>next(),
   verifyPipelineSyncRequest:()=>({ok:true})}));

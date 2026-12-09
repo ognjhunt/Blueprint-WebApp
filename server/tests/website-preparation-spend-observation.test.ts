@@ -11,7 +11,6 @@ import { ownerClosure } from "./fixtures/website-run-closure";
 
 vi.mock("../utils/captureFootageReview", () => ({ buildCaptureFootageReviewer: vi.fn() }));
 vi.mock("../utils/taskLifecycleNotifications", () => ({ enqueueTaskLifecycleNotification: vi.fn(), reconstructionIsViewable: vi.fn() }));
-vi.mock("../utils/worldReconstruction", () => ({ startWorldReconstruction: vi.fn(), advanceWorldReconstruction: vi.fn() }));
 vi.mock("../utils/rate-limit-redis", () => ({ createRateLimitRedisStore: () => undefined }));
 const state = vi.hoisted(() => ({ rows: new Map<string, any>(), reads: [] as string[], writes: [] as string[] }));
 vi.mock("../../client/src/lib/firebaseAdmin", () => {

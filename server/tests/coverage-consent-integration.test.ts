@@ -8,7 +8,6 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
 vi.mock("../agents/runtime", () => ({ runAgentTask: vi.fn() }));
 vi.mock("../agents/private-evidence", () => ({ hydrateAgentEvidence: vi.fn() }));
 vi.mock("../utils/siteTaskBrief", () => ({ getBrief: vi.fn() }));
-vi.mock("../utils/taskUpdateCommitment", () => ({ commitTaskUpdate: vi.fn() }));
 vi.mock("../logger", () => ({ logger: { warn: vi.fn(), info: vi.fn() } }));
 import { recordCoverageFinding } from "../utils/captureCoverageReview";
 import { RECORDING_CONSENT_VERSION } from "../utils/recordingConsent";

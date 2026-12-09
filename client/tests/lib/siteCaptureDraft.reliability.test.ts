@@ -85,10 +85,10 @@ for (const item of catalog.cases.filter(item => item.layer === "local-storage-he
     }
     const routes: Record<string, [string | null, string, string | null, string]> = {
       anonymous_to_account: [null,"default","owner","default"], account_to_anonymous: ["owner","default",null,"default"], account_to_other: ["owner","default","other","default"],
-      default_to_claude: [null,"default",null,"claude-opus-5-5"], claude_to_default: [null,"claude-opus-5-5",null,"default"],
-      default_to_sol: [null,"default",null,"gpt-6.1-sol-agents-api"], sol_to_default: [null,"gpt-6.1-sol-agents-api",null,"default"],
-      claude_to_sol: [null,"claude-opus-5-5",null,"gpt-6.1-sol-agents-api"], sol_to_claude: [null,"gpt-6.1-sol-agents-api",null,"claude-opus-5-5"],
-      legacy_to_sol: [null,"gpt-6-sol-agents-api",null,"gpt-6.1-sol-agents-api"],
+      default_to_claude: [null,"default",null,"anthropic-authoring"], claude_to_default: [null,"anthropic-authoring",null,"default"],
+      default_to_sol: [null,"default",null,"openai-managed-agent-authoring"], sol_to_default: [null,"openai-managed-agent-authoring",null,"default"],
+      claude_to_sol: [null,"anthropic-authoring",null,"openai-managed-agent-authoring"], sol_to_claude: [null,"openai-managed-agent-authoring",null,"anthropic-authoring"],
+      legacy_to_sol: [null,"retained-managed-agent-authoring",null,"openai-managed-agent-authoring"],
     };
     if (item.expected === "isolated") {
       const [sourceOwner,sourceMode,targetOwner,targetMode] = routes[item.operation];
