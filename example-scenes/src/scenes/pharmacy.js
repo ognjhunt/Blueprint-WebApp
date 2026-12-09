@@ -108,18 +108,18 @@ function dressing(statics, content, catalog) {
   const top = B.h;
   const bags = [
     [L.bag.x, L.bag.z, H, false, 1, 0.3],
-    [0.98, -0.02, H + 0.12, true, 2, 0.3],
-    [1.15, 0.38, H - 0.2, false, 3, 0.26],
+    [1.0, -0.06, H + 0.12, true, 2, 0.3],
+    [0.92, -0.36, H - 0.2, false, 3, 0.26],
   ];
   for (const [x, z, ry, kraft, seed, h] of bags) { const b = paperBag({ w: 0.2, d: 0.11, h, kraft, seed }); place(b, x, top, z, 0, ry, 0); statics.add(b); }
   // the order bag already holds a flat carton and a folded leaflet
   const inBag = new THREE.Group(); place(inBag, L.bag.x, top + 0.002, L.bag.z, 0, H, 0); statics.add(inBag);
   inBag.add(place(medicineBox(12, 0.12, 0.028, 0.075), 0.02, 0.014, 0.0, 0, 0.1, 0));
   inBag.add(place(mesh(rbox(0.14, 0.004, 0.09, 0.001, 1), M.paperWhite), -0.01, 0.03, 0.005, 0.05, -0.2, 0.04));
-  for (const [x, z, ry, s, k] of [[1.2, -0.3, -H + 0.2, 4, false], [1.22, -0.08, -H - 0.1, 5, true], [0.95, -0.38, -H + 0.5, 6, false]]) {
+  for (const [x, z, ry, s, k] of [[1.2, -0.32, -H + 0.2, 4, false], [1.23, -0.1, -H - 0.1, 5, true], [1.2, 0.08, -H + 0.4, 6, false]]) {
     const f = foldedBag({ w: 0.2, d: 0.1, h: 0.17 + (s % 2) * 0.04, kraft: k, seed: s }); place(f, x, top, z, 0, ry, 0); statics.add(f);
   }
-  const lp = labelPrinter({ seed: 2 }); place(lp, 1.18, top, 0.18, 0, -H + 0.3, 0); statics.add(lp);
+  const lp = labelPrinter({ seed: 2 }); place(lp, 1.17, top, 0.3, 0, -H + 0.3, 0); statics.add(lp);
   const fb = flatBags({ count: 40 }); place(fb, 1.05, 0.229, -0.2, 0, 0.05, 0); statics.add(fb);
   const fb2 = flatBags({ count: 25, kraft: true }); place(fb2, 1.05, 0.229, 0.25, 0, -0.04, 0); statics.add(fb2);
   // pickup lockers beside the bench, in line with the pick-side shelving
