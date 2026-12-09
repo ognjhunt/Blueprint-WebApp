@@ -37,6 +37,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 |---|---|---|---|---|
 | `assets/empty_warehouse_01_1k.hdr` | Empty Warehouse 01 (HDRI, 1k): light for every backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
 | `assets/empty_warehouse_01_6k.jpg` | Empty Warehouse 01, the tonemapped 8k JPG from Poly Haven (`.../HDRIs/extra/Tonemapped JPG/empty_warehouse_01.jpg`), resized to 6144 x 3072: the visible plate of the Photo backdrop | Sergej Majboroda | https://polyhaven.com/a/empty_warehouse_01 | CC0 1.0 |
+| `assets/kloofendal_overcast_puresky_1k.hdr` | Kloofendal Overcast (Pure Sky) (HDRI, 1k): sky light and background of the glasshouse place (scene "Pick ripe tomato trusses") | Greg Zaal | https://polyhaven.com/a/kloofendal_overcast_puresky | CC0 1.0 |
 | `assets/smooth_concrete_floor_diff_1k.jpg`, `assets/smooth_concrete_floor_nor_gl_1k.jpg`, `assets/smooth_concrete_floor_rough_1k.jpg` | Smooth Concrete Floor (1k) | Dimitrios Savva | https://polyhaven.com/a/smooth_concrete_floor | CC0 1.0 |
 
 ## Code
@@ -49,6 +50,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
 
 - `today.png`: a crop of the current home page card's line drawing (Blueprint's own art).
 - `clips/arms.mp4`: a frame-by-frame recording of the "Pack orders into cartons" scene.
+- `clips/greenhouse-tomatoes.mp4`: a frame-by-frame preview recording of the "Pick ripe tomato trusses" scene. The glasshouse, the tomato plants, trusses, leaves, crates, pipe rail, gutters, the trolley and the harvesting tool in it are modelled in code (`src/props/greenhouse.js`, `src/props/harvest-trolley.js`, `src/environments/glasshouse.js`).
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product

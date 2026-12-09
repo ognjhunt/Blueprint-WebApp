@@ -81,7 +81,7 @@ export function pipeRailTrolley({ gauge = 0.55, railY = 0.115, railR = 0.0255 } 
   for (const sx of [-1, 1]) g.add(place(mesh(rbox(0.012, 0.03, 0.62, 0.002), m.frame), crate.x + sx * 0.207, deckY + 0.015, crate.z));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(place(mesh(rbox(0.025, 0.08, 0.025, 0.003), m.frame), crate.x + sx * 0.212, deckY + 0.04, crate.z + sz * 0.312));
   // camera mast at the front left, camera head aimed by the scene
-  const mx = -0.235, mz = -0.58, top = 1.2;
+  const mx = 0.235, mz = -0.58, top = 1.15;
   g.add(place(mesh(rbox(0.03, top - deckY, 0.03, 0.003), m.frame), mx, (top + deckY) / 2, mz));
   g.add(place(mesh(rbox(0.07, 0.008, 0.07, 0.002), m.frame), mx, deckY + 0.004, mz));
   g.add(mesh(rod([mx + 0.02, deckY, mz + 0.01], [mx + 0.02, top - 0.04, mz + 0.01], 0.0035, 6), m.cable));
@@ -95,8 +95,8 @@ export function pipeRailTrolley({ gauge = 0.55, railY = 0.115, railR = 0.0255 } 
   const es = new THREE.Group(); place(es, 0.24, deckY, 0.6); g.add(es);
   es.add(place(mesh(rbox(0.06, 0.06, 0.06, 0.006), colorMaterial(0xcda433, { roughness: 0.5, wear: 0.5, seed: 9 })), 0, 0.03, 0));
   es.add(place(mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.016, 24), new THREE.MeshPhysicalMaterial({ color: 0x9e1d16, roughness: 0.35, clearcoat: 0.6 })), 0, 0.068, 0));
-  g.add(place(mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.05, 16), m.dark), 0.24, deckY + 0.025, -0.6));
-  g.add(place(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 16), new THREE.MeshPhysicalMaterial({ color: 0x4f8a5c, roughness: 0.3, emissive: 0x3f8a52, emissiveIntensity: 0.5 })), 0.24, deckY + 0.06, -0.6));
+  g.add(place(mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.05, 16), m.dark), -0.24, deckY + 0.025, -0.6));
+  g.add(place(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 16), new THREE.MeshPhysicalMaterial({ color: 0x4f8a5c, roughness: 0.3, emissive: 0x3f8a52, emissiveIntensity: 0.5 })), -0.24, deckY + 0.06, -0.6));
   g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.18, deckY, -0.4), new THREE.Vector3(0.17, deckY + 0.02, -0.33), new THREE.Vector3(0.155, deckY + 0.05, -0.3), new THREE.Vector3(0.15, deckY + 0.07, -0.27)]), 10, 0.0065, 8), m.cable));
   g.add(place(mesh(rbox(0.05, 0.012, 0.03, 0.003), m.dark), 0.18, deckY + 0.006, -0.41));
   return { group: g, wheels, wheelR: groove, armMount, crate, mastHead, deckY };

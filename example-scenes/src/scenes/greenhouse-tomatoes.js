@@ -25,6 +25,7 @@ const V3 = THREE.Vector3, H = Math.PI / 2, D2R = Math.PI / 180;
 const ADV = 0.45;                         // trolley advance per cycle (one plant on)
 const ROLL = { t0: 8.7, t1: 10.7 };
 const TARGET = { x: -0.55, z: -0.3, gy: 1.05 };
+const PICKED_LEAF = { dy: 0.18, yaw: 30, tilt: -10, scale: 0.7 }; // from the off-line search (tool reaches 3 cm into it, arm stays 4 cm clear)
 
 const trolleyZ = (t) => { t = wrap(t, LOOP); return t < ROLL.t0 ? 0 : t > ROLL.t1 ? -ADV : -ADV * minJerk((t - ROLL.t0) / (ROLL.t1 - ROLL.t0)); };
 
@@ -37,7 +38,7 @@ function segDist(p, a, b) {
 export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'glasshouse', loop: LOOP,
-    camera: { pos: [0.24, 1.42, 2.3], target: [-0.3, 0.98, -0.25], fov: 40, focus: [-0.35, 1.0, -0.2], drift: 0.6 },
+    camera: { pos: [0.16, 1.5, 1.45], target: [-0.4, 0.93, -0.3], fov: 46, focus: [-0.45, 1.02, -0.3], drift: 0.6 },
     shadow: { centre: [-0.1, 1.0, -0.3], size: 3.0 },
   });
   const Lay = stage.layout;
@@ -90,18 +91,18 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
 
   // the carried truss hangs from the grip; at the crate it is turned (yaw -90 deg) and tipped over a pivot fruit
   const carried = trussObject(tPlan, 0), cData = carried.group.userData;
-  const qHang = new THREE.Quaternion(); // same yaw as at the plant: the truss is laid across the crate
+  const LAYYAW = -35 * D2R, qHang = yawQ(LAYYAW); // turned a little on the way: laid along the crate's diagonal
   const fruitsRel = cData.parts.fruits.map((f) => ({ c: new V3().setFromMatrixPosition(f.m).sub(tPlan.G), r: f.m.elements[5] }));
   const hangOf = (q) => fruitsRel.map((f) => ({ c: f.c.clone().applyQuaternion(q), r: f.r }));
   const hung = hangOf(qHang), pivotF = hung.reduce((a, b) => (a.c.y - a.r < b.c.y - b.r ? a : b));
   const floor2 = T.crate.y + 0.014 + 0.058;                 // top of the layer of trusses already in the crate
-  const slot = new V3(T.crate.x + 0.15, 0, T.crate.z - 0.09);         // where the pivot fruit comes down (trolley frame = world at stop)
+  const slot = new V3(T.crate.x + 0.115, 0, T.crate.z + 0.04);         // where the pivot fruit comes down (trolley frame = world at stop)
   const pivot = new V3(slot.x, floor2 + pivotF.r * 0.92, slot.z);
   const gTouch = pivot.clone().sub(pivotF.c);               // grip point when the pivot fruit touches
-  const TIP = 84 * D2R, layAxis = new V3(0, 0, 1);
+  const TIP = 82 * D2R, layAxis = new V3(0, 0, 1).applyAxisAngle(new V3(0, 1, 0), LAYYAW);
   const layPose = (a) => { const q = rotQ(layAxis, a); return pose(pivot.clone().add(gTouch.clone().sub(pivot).applyQuaternion(q)), q.clone().multiply(qHang).multiply(Qg)); };
   const gLaid = layPose(TIP);
-  const retreatP = gLaid.p.clone().add(new V3(0, 0, 1).applyQuaternion(gLaid.q).multiplyScalar(-0.07)).add(new V3(0, 0.07, 0));
+  const retreatP = gLaid.p.clone().add(new V3(0, 0, 1).applyQuaternion(gLaid.q).multiplyScalar(-0.06)).add(new V3(0.03, 0.12, 0));
   const poses = {
     home: pose(new V3(-0.1, 1.13, 0.02), yawQ(-15 * D2R).multiply(Qg)),
     pre: pose(G.clone().addScaledVector(dirW, 0.15), Qg),
@@ -181,18 +182,22 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
   const reach = (pts, every = 1) => { let arm = 1, tl = 1; for (let i = 0; i < samples.length; i += every) { const s = samples[i]; for (let k = 0; k < s.length - 1; k++) for (const p of pts) { const d = segDist(p, s[k], s[k + 1]).d - RADII[k]; if (k >= 5) tl = Math.min(tl, d); else arm = Math.min(arm, d); } } return { arm, tool: tl }; };
   { // choose the over-hanging leaf so that only the tool meets it, a few centimetres deep
     let best = null;
-    for (const dy of [0.17, 0.22, 0.28]) for (let yaw = 10; yaw <= 120; yaw += 10) for (const tilt of [0, 10, 20, 30]) {
-      Object.assign(overLeaf, { y: tT.y + dy, p: target.at(tT.y + dy), yaw: yaw * D2R, tilt: tilt * D2R });
-      const c = reach(leafSamples(overLeaf, 0), 3); if (c.arm < 0.04 || c.tool < -0.06) continue;
-      const score = Math.abs(c.tool + 0.03) - (yaw < 80 ? 0.01 : 0); if (!best || score < best.score) best = { score, dy, yaw, tilt };
+    const SEARCH = globalThis.__leafSearch; // off-line search (set window.__leafSearch before load); result kept below
+    if (SEARCH) for (const dy of [0.14, 0.18, 0.22, 0.28]) for (let yaw = -60; yaw <= 150; yaw += 15) for (const tilt of [-10, 0, 15, 30]) for (const scale of [0.7, 0.85, 1.0]) {
+      Object.assign(overLeaf, { y: tT.y + dy, p: target.at(tT.y + dy), yaw: yaw * D2R, tilt: tilt * D2R, scale });
+      const c = reach(leafSamples(overLeaf, 0), 4); if (c.arm < 0.03 || c.tool < -0.07 || c.tool > 0.015) continue;
+      const score = Math.abs(c.tool + 0.035) - scale * 0.02; if (!best || score < best.score) best = { score, dy, yaw, tilt, scale, c };
     }
-    if (best) Object.assign(overLeaf, { y: tT.y + best.dy, p: target.at(tT.y + best.dy), yaw: best.yaw * D2R, tilt: best.tilt * D2R }); else overLeaf.removed = true;
+    best ||= PICKED_LEAF;
+    overLeaf.choice = best; if (best) Object.assign(overLeaf, { y: tT.y + best.dy, p: target.at(tT.y + best.dy), yaw: best.yaw * D2R, tilt: best.tilt * D2R, scale: best.scale }); else overLeaf.removed = true;
   }
   const camPos = new V3(...stage.rig.pos.toArray());
   const nudged = [], leafLog = [];
+  const sight = [G, poses.pre.p, poses.home.p, new V3(T.crate.x, 0.75, T.crate.z), new V3(0.1, 1.25, -0.2)].map((p) => [camPos, camPos.clone().lerp(p, 0.92)]);
   for (const P of [...plansL, ...plansR]) for (const l of P.leaves) {
     const pts = leafSamples(l, P.lod);
     if (pts.some((p) => p.distanceTo(camPos) < 0.45)) { l.removed = true; continue; } // not in the lens
+    if (pts.some((p) => sight.some(([a, b]) => segDist(p, a, b).d < 0.09))) { l.removed = true; continue; } // not across the view of the work
     if (!pts.some((p) => box.containsPoint(p))) continue;
     let worstArm = 1, worstTool = 1;
     for (const s of samples) for (let k = 0; k < s.length - 1; k++) for (const p of pts) {
@@ -223,7 +228,7 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
         const p = base.clone().add(r), { d, c } = segDist(p, s[k], s[k + 1]), m = RADII[k] + 0.03 - d;
         if (m > 0) { const push = p.clone().sub(c).normalize(), ax = new V3().crossVectors(r, push); if (ax.lengthSq() < 1e-10) continue; const ang = m / Math.max(0.08, r.length()); if (ang > best) { best = ang; axis = ax.normalize(); } }
       }
-      return axis ? axis.multiplyScalar(Math.min(0.6, best * 1.25)) : new V3();
+      return axis ? axis.multiplyScalar(Math.min(0.7, best * 2.2)) : new V3();
     };
     const w = 2 * Math.PI * 2.0, z = 0.22, dt = 1 / LH, th = new V3(), v = new V3(), table = new Array(LN);
     for (let i = 0; i < 2 * LN; i++) {
@@ -262,7 +267,7 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
   { const r = rng(808), floor1 = T.crate.y + 0.014;
     const slots = [];
     for (const zc of [0.165, 0.455]) for (const xc of [-0.13, 0, 0.13]) slots.push([xc, zc, floor1, r() < 0.5 ? -H : H, 4 + Math.floor(r() * 2)]);
-    slots.push([0.06, 0.44, floor2, -H, 5]);
+    slots.push([-0.1, 0.48, floor2, -H, 5]);
     slots.forEach(([xc, zc, fy, yaw, n], i) => {
       const pl = trussPlan(9000 + i * 13, { ripe: r.range(5.2, 6.4), n, size: r.range(0.94, 1.04) }), o = trussObject(pl, 0), q = layRotation(yaw + r.range(-0.15, 0.15), r.range(80, 90) * D2R);
       const fr = o.group.userData.parts.fruits.map((f) => ({ c: new V3().setFromMatrixPosition(f.m).sub(pl.G).applyQuaternion(q), r: f.m.elements[5] }));
@@ -294,7 +299,7 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
 
   // ---------------------------------------------------------------- numbers for tools/check-greenhouse.mjs
   const debug = {
-    events: ev, Q, leafLog, nudged: nudged.length, removedLeaves: [...plansL, ...plansR].reduce((s, P) => s + P.leaves.filter((l) => l.removed).length, 0),
+    events: ev, Q, leafLog, overLeaf: overLeaf.choice || null, nudged: nudged.length, removedLeaves: [...plansL, ...plansR].reduce((s, P) => s + P.leaves.filter((l) => l.removed).length, 0),
     ik: order.map((k) => { arm.setJointsRaw(Q[k]); stage.robotRoot.updateMatrixWorld(true); trolley.position.z = 0; return [k, new V3().setFromMatrixPosition(arm.tcp.matrixWorld).distanceTo(poses[k].p)]; }),
     check() {
       const out = { maxTool: [0, 0], maxToolNearPlant: [0, 0], minStem: [9, 0], minFruit: [9, 0], minLeafKept: [9, 0], nudgePen: [9, 0] };
@@ -319,7 +324,9 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
         }
         for (const lo of leafObjs) { const th = lo.table[Math.round(t * LH) % LN], a = th.length(), q = a > 1e-6 ? rotQ(th.clone().normalize(), a) : new THREE.Quaternion();
           for (const p0 of lo.pts) { const p = p0.clone().sub(lo.l.p).applyQuaternion(q).add(lo.l.p); for (let k = 5; k < s.length - 1; k++) { const d = segDist(p, s[k], s[k + 1]).d - RADII[k]; if (d < out.nudgePen[0]) out.nudgePen = [d, t, k]; } } }
-        void zt;
+        for (let k = 0; k < s.length - 1; k++) for (let u = 0; u <= 10; u++) { const p = new V3(0.235, 0.52 + u * 0.07, -0.58 + zt); const d = segDist(p, s[k], s[k + 1]).d - RADII[k] - 0.03; if (d < (out.minMast?.[0] ?? 9)) out.minMast = [d, t, k]; }
+        for (let k = 0; k < 4; k++) for (let j = k + 2; j < s.length - 1; j++) for (let u = 0; u <= 6; u++) { const p = s[k].clone().lerp(s[k + 1], u / 6); const d = segDist(p, s[j], s[j + 1]).d - RADII[k] - RADII[j]; if (j - k > 3 && d < (out.minSelf?.[0] ?? 9)) out.minSelf = [d, t, k, j]; }
+        { const crateTop = T.crate.y + 0.18, cz = T.crate.z + zt; for (let k = 3; k < s.length; k++) { const p = s[k]; if (Math.abs(p.x - T.crate.x) < 0.25 && Math.abs(p.z - cz) < 0.35) { const wall = Math.min(Math.abs(Math.abs(p.x - T.crate.x) - 0.2), Math.abs(Math.abs(p.z - cz) - 0.3)); if (p.y < crateTop + 0.05) { const d = wall - (RADII[Math.min(k, 6)] || 0.03); if (d < (out.minCrateWall?.[0] ?? 9)) out.minCrateWall = [d, t, k]; } } } }
       }
       // seam: joints and camera
       const qa = track(0, [0, 0, 0, 0, 0, 0]), qb = track(LOOP - 1e-6, [0, 0, 0, 0, 0, 0]);

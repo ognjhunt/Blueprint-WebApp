@@ -96,8 +96,8 @@ export function cropMaterials() {
  * One leaflet: ovate, lobed outline; cupped and drooping; two faces `thick` apart with a rim.
  * Local frame: base at origin, axis +z, upper face +y.
  */
-export function leafletGeometry(len, wid, { segU = 7, segV = 3, cup = 0.28, droop = 0.12, thick = 0.0005, lobes = 0.1, seed = 1, rim = true, twist = 0 } = {}) {
-  const r = rng(seed * 977 + 3), lf = 3 + Math.floor(r() * 3), ph = r() * 6, asym = r.range(-0.08, 0.08);
+export function leafletGeometry(len, wid, { segU = 7, segV = 3, cup = 0.28, droop = 0.12, thick = 0.0005, lobes = 0.17, seed = 1, rim = true, twist = 0 } = {}) {
+  const r = rng(seed * 977 + 3), lf = 4 + Math.floor(r() * 4), ph = r() * 6, asym = r.range(-0.08, 0.08);
   const halfW = (u, v) => {
     const s = Math.pow(Math.sin(Math.PI * Math.pow(Math.min(1, u * 0.98 + 0.02), 0.72)), 0.85);
     const l = 1 + lobes * Math.sin(u * Math.PI * 2 * lf + ph + (v > 0 ? 0.9 : 0)) * Math.min(1, u * 2.2);
@@ -145,7 +145,7 @@ function frameAlong(dir, roll = 0) {
  */
 export function compoundLeaf(seed, lod = 0, { missing = 0 } = {}) {
   const r = rng(seed * 7919 + 11), hi = lod === 0;
-  const L = r.range(0.36, 0.52), arch = r.range(0.16, 0.4), droop = r.range(0.45, 0.85), bend = r.range(-0.1, 0.1);
+  const L = r.range(0.44, 0.6), arch = r.range(0.18, 0.42), droop = r.range(0.55, 0.95), bend = r.range(-0.1, 0.1);
   const P = (s) => new V3(L * bend * s * s, L * (arch * s - droop * s * s * 0.8), L * s * (1 - 0.12 * s * s));
   const curve = curveOf([0, 0.2, 0.4, 0.6, 0.8, 1].map(P));
   const parts = [taperTube(curve, hi ? 9 : 4, (u) => 0.0034 - 0.0019 * u, hi ? 5 : 3)];
@@ -165,12 +165,12 @@ export function compoundLeaf(seed, lod = 0, { missing = 0 } = {}) {
     const s = 0.2 + (0.66 * p) / pairs + r.range(-0.03, 0.03), f = 0.72 + (0.38 * p) / (pairs - 1);
     for (const side of [-1, 1]) {
       k++; if (missing && r() < missing) continue; // torn off or picked
-      const len = L * 0.3 * f * r.range(0.85, 1.12);
-      leaflet(s, side, len, len * r.range(0.46, 0.6), (52 - 14 * p / pairs + r.range(-10, 10)) * D2R, seed * 31 + k);
-      if (hi && p < pairs - 1 && r() < 0.7) leaflet(s + 0.33 / pairs, side, L * 0.07, L * 0.04, 70 * D2R, seed * 37 + k, true);
+      const len = L * 0.33 * f * r.range(0.85, 1.12);
+      leaflet(s, side, len, len * r.range(0.55, 0.7), (52 - 14 * p / pairs + r.range(-10, 10)) * D2R, seed * 31 + k);
+      if (p < pairs - 1 && r() < 0.8) leaflet(s + 0.33 / pairs, side, L * 0.1, L * 0.06, 70 * D2R, seed * 37 + k, true);
     }
   }
-  const tl = L * 0.32 * r.range(0.9, 1.1);
+  const tl = L * 0.36 * r.range(0.9, 1.1);
   { const Pt = curve.getPointAt(1), t = curve.getTangentAt(1); t.y -= 0.2; t.normalize();
     const g = leafletGeometry(tl, tl * 0.55, hi ? { segU: 5, segV: 2, seed: seed * 41, cup: 0.3, droop: 0.15 } : { segU: 3, segV: 1, seed: seed * 41, rim: false, thick: 0.0006 });
     const m = frameAlong(t, r.range(-0.3, 0.3)).setPosition(Pt); g.applyMatrix4(m); parts.push(g); samples.push(new V3(0, 0, tl).applyMatrix4(m)); }
@@ -316,25 +316,25 @@ export function tomatoPlantPlan(seed, o) {
   for (let k = 1; k <= 4; k++) { const u = k / 5; low.push(new V3(gx + (x - gx) * u * u + r.range(-0.03, 0.03), gutterTop + 0.16 + (baseY - 0.14 - gutterTop - 0.16) * u - sag * Math.sin(u * Math.PI) + r.range(-0.015, 0.015), z0 + lean * (0.12 + (Lh - 0.3) * u))); }
   low.push(new V3(x, baseY - 0.1, z - lean * 0.08), sp[0]);
   // trusses
-  const nT = 5 + Math.floor(r() * 4), y0 = lowTruss ?? r.range(0.9, 1.2), ripeOff = firstRipe ?? r.range(-1.6, 0.9), trusses = [];
+  const nT = 4 + Math.floor(r() * 3), y0 = lowTruss ?? r.range(0.9, 1.2), ripeOff = firstRipe ?? r.range(-1.6, 0.9), trusses = [];
   let y = y0;
   const outward = side > 0 ? 0 : Math.PI;
   for (let k = 0; k < nT; k++) {
-    const ripe = 5.6 + ripeOff - k * r.range(1.1, 1.7), young = y > 2.75;
+    const ripe = 5.6 + ripeOff - k * r.range(1.1, 1.7), young = y > 2.2;
     const harvested = k === 0 && lowTruss == null && ripe > 5.2 && r() < 0.35;
     trusses.push({ y, yaw: outward + r.range(-0.75, 0.75) * (k === 0 ? 0.6 : 1), tilt: r.range(-0.12, 0.12), seed: seed * 17 + k, ripe, n: young ? 3 + Math.floor(r() * 4) : 4 + Math.floor(r() * 4), size: r.range(0.92, 1.08), young, harvested, plant: seed });
     y += r.range(0.2, 0.3); if (y > H - 0.35) break;
   }
   for (const t of trusses) t.p = at(t.y);
   // leaves (stripped below the lowest truss that still hangs)
-  const firstHanging = trusses.find((t) => !t.harvested)?.y ?? y0, nL = Math.min(maxLeaves, 12 + Math.floor(r() * 6));
+  const firstHanging = trusses.find((t) => !t.harvested)?.y ?? y0, nL = Math.min(maxLeaves, 15 + Math.floor(r() * 6));
   const yL0 = firstHanging + r.range(0.14, 0.34), leaves = [], psi0 = r() * Math.PI * 2;
   for (let i = 0; i < nL; i++) {
     const u = i / (nL - 1), ly = yL0 + (H - 0.04 - yL0) * Math.pow(u, 0.85) + r.range(-0.03, 0.03);
     if (ly > H) break;
     const top = u > 0.8, old = i < 2 && r() < 0.5;
-    leaves.push({ p: at(ly), y: ly, yaw: psi0 + i * 137.5 * D2R + r.range(-0.35, 0.35), tilt: (top ? r.range(45, 70) : r.range(22, 48)) * D2R, roll: r.range(-0.25, 0.25),
-      scale: (1.08 - 0.55 * Math.pow(u, 1.6)) * r.range(0.85, 1.1), variant: Math.floor(r() * 8), mat: old ? 2 : top ? 1 : r() < 0.3 ? 3 : 0, idx: i });
+    leaves.push({ p: at(ly), y: ly, yaw: psi0 + i * 137.5 * D2R + r.range(-0.35, 0.35), tilt: (top ? r.range(40, 65) : r.range(10, 40)) * D2R, roll: r.range(-0.25, 0.25),
+      scale: (1.12 - 0.5 * Math.pow(u, 1.8)) * r.range(0.88, 1.1), variant: Math.floor(r() * 8), mat: old ? 2 : top ? 1 : r() < 0.3 ? 3 : 0, idx: i });
   }
   const hook = new V3(wireX, wireY, z + topDz * 0.6);
   return { seed, x, z, side, H, baseY, stem, at, low, trusses, leaves, hook, top: sp[N], lod, gutterX: gx, gutterTop, cube: low[0] };
