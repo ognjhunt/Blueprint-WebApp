@@ -4,10 +4,9 @@ The runners reuse Vitest, real route modules, Firebase emulators, and the normal
 
 ```bash
 RELIABILITY_OUTPUT_DIR=/absolute/private/E npx vitest run server/tests/reliability-storage-dependencies.test.ts --maxWorkers=1 --minWorkers=1
-node scripts/qa/reliability-aggregate.mjs /absolute/private/program-root
 ```
 
-The aggregator reads `A`–`E` case/result exports, and optionally journey exports, from the private program root. `semanticHash` uses canonical sorted JSON of kind, family, meaningful parameters, expected transitions, source ID and split. It ignores random IDs, seeds, code versions, and repeat number. Repeated attempts are retained separately. Any failure, partial execution, or blocker cannot be hidden by a passing repeat. Infrastructure and judgment are separate denominators. Missing results remain unexecuted. Latency and known/unknown cost are reported by execution layer; simulation latency cannot establish live latency.
+`semanticHash` (in `reliability-schema.mjs`) uses canonical sorted JSON of kind, family, meaningful parameters, expected transitions, source ID and split. It ignores random IDs, seeds, code versions, and repeat number. Repeated attempts are retained separately. Any failure, partial execution, or blocker cannot be hidden by a passing repeat. Infrastructure and judgment are separate denominators. Missing results remain unexecuted. Latency and known/unknown cost are reported by execution layer; simulation latency cannot establish live latency.
 
 Cases in `reliability-storage-cases.mjs` freeze37 exact object-proof conditions. The actual registered self-capture status callback and object identity validators run with mocked authorization, object storage and in-memory Firestore. Captured generation, manifest hashes, receipt content, readback races, dependency failures, and foreign bindings are independently varied. Status reads must preserve database rows. This suite is not browser or durable-store evidence.
 
