@@ -122,7 +122,9 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
         : sameQuestion && typeof prior?.questionAskedAtIso === "string" ? { questionAskedAtIso: prior.questionAskedAtIso } : {}),
       ...(sameQuestion && prior?.siteClarification ? { siteClarification: prior.siteClarification } : {}),
       // Kept whatever the answer changes to: the site saw this company's application once (`siteSawApplication.ts`).
-      ...(typeof prior?.siteSeenAtIso === "string" ? { siteSeenAtIso: prior.siteSeenAtIso } : {}) };
+      ...(typeof prior?.siteSeenAtIso === "string" ? { siteSeenAtIso: prior.siteSeenAtIso } : {}),
+      // Kept the same way: when the site's own page first carried this application, for its record (`siteRecord.ts`).
+      ...(typeof prior?.siteFirstSeenAtIso === "string" ? { siteFirstSeenAtIso: prior.siteFirstSeenAtIso } : {}) };
     if (prior && humanDecisionDigest({ ...prior, firstAnsweredAtIso: next.firstAnsweredAtIso, firstAppliedAtIso: applied.firstAppliedAtIso,
       appliedAtOrBeforeIso: applied.appliedAtOrBeforeIso, updatedAtIso: null })
       === humanDecisionDigest({ ...next, updatedAtIso: null })) return;

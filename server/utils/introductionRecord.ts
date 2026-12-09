@@ -9,7 +9,9 @@ import {
   type DeploymentMark, type FinalTermsStatus, type FinalTermsVersionView,
 } from "../../client/src/lib/finalTerms";
 import { isNotGoingAheadReason, isOutcomeState, type NotGoingAheadReason, type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
-import { isStoppedEarlyReason, isStoppedEnding, type StoppedEarlyReason, type StoppedEnding } from "../../client/src/lib/deploymentRecord";
+import {
+  MIN_ANSWERS_SHOWN, isStoppedEarlyReason, isStoppedEnding, type CountOf, type StoppedEarlyReason, type StoppedEnding,
+} from "../../client/src/lib/deploymentRecord";
 import type { OutcomeSide } from "./jobOutcomeToken";
 
 type Data = Record<string, any>;
@@ -108,4 +110,26 @@ export function currentRunOf(marks: readonly DeploymentMark[]): DeploymentMark[]
   let at = end;
   while (at > 0 && marks[at - 1].state !== "robot_stopped") at -= 1;
   return marks.slice(at, end);
+}
+
+/**
+ * One answer per key (a site on a company's page, a company on a site's record): its first revealed (`atMs`, from
+ * `reviewRevealedAtMs`; the first one met is kept on a tie), first revealed first.
+ */
+export function firstRevealedPerKey<T extends { atMs: number }>(answers: Iterable<readonly [string, T]>): T[] {
+  const held = new Map<string, T>();
+  for (const [key, answer] of answers) {
+    const kept = held.get(key);
+    if (!kept || answer.atMs < kept.atMs) held.set(key, answer);
+  }
+  return [...held.values()].sort((a, b) => a.atMs - b.atMs);
+}
+
+/**
+ * "Would work with them again" over whole groups of `MIN_ANSWERS_SHOWN` answers (3, 6, 9, ...), from answers first revealed
+ * first (`firstRevealedPerKey`): answers past the last whole group wait, so one new answer never moves the count by itself.
+ */
+export function againInWholeGroups(answers: readonly { again: string }[]): CountOf {
+  const grouped = answers.slice(0, answers.length - (answers.length % MIN_ANSWERS_SHOWN));
+  return { n: grouped.filter(answer => answer.again === "yes").length, m: grouped.length };
 }

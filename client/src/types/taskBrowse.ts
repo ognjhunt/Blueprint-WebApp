@@ -502,6 +502,13 @@ export interface CompanyJobPage {
   visitMustConfirm: string[];
   /** About the site, with nothing that identifies it (`aboutTheSite`). */
   aboutSite: string[];
+  /**
+   * The site's record on Blueprint (spec 2026-12-09, "The site profile comes back"; `server/utils/siteRecord.ts`): numbers,
+   * one month and one label only. Null where the job's Terms do not cover it, on a job card, or when it could not be counted.
+   */
+  siteRecord: import("../lib/siteRecord").SiteRecord | null;
+  /** For this company's own published offer that fits the job: whether the site says it has each thing the offer asks it for. */
+  siteHas?: Array<{ item: string; label: string; has: import("../lib/siteFactsForOffer").SiteHas }>;
   /** This company's own answer on this job, if any. */
   myAnswer: { state: "interested" | "declined" | "needs_something" | "tested_can_do" | "tested_cannot_yet"; inputs: string; updatedAtIso: string;
     statementVersion: string | null; details?: import("../lib/companyResponses").CompanyReplyDetails;
