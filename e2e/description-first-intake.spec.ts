@@ -139,7 +139,7 @@ for (const device of ["desktop", "mobile"] as const) {
         await pick();
         await page.locator("#start-location").fill("Acme Foods, 12 Main Street, Austin");
         await save();
-        await expect(page.locator("#start-location-error")).toHaveText("Choose your address from the list.");
+        await expect(page.locator("#start-location-error")).toHaveText("Choose your address from the list, or add its state and ZIP code.");
         await expect(page.locator("#start-location")).toBeFocused();
         await expect(page.getByRole("listbox", { name: "Location suggestions" })).toBeVisible();
         await expect(page.locator("#start-region")).toHaveCount(0);

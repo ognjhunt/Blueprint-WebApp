@@ -144,7 +144,7 @@ test("capture takes the country only from a picked address, asks to choose a typ
   await page.route("https://photon.komoot.io/**", route => route.fulfill({ json: { features: [{ properties: {
     name: "Berlin", type: "city", country: "Germany", countrycode: "DE" } }] } }));
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
-  await expect(page.locator("#start-location-error")).toHaveText("Choose your address from the list.");
+  await expect(page.locator("#start-location-error")).toHaveText("Choose your address from the list, or add its state and ZIP code.");
   await expect(page.locator("#start-location")).toBeFocused();
   await expect(page.getByRole("listbox", { name: "Location suggestions" })).toBeVisible();
   await expect(page.locator("#start-region")).toHaveCount(0);

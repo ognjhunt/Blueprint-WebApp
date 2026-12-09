@@ -124,11 +124,12 @@ const regionOfPlace = (place: ChosenPlace): CaptureRegion | "" => place.countryC
 /** The draft store's refusal when another tab changed the draft (`freezeSiteCaptureRecovery`): plain, so shown as is. */
 const DRAFT_CHANGED_IN_ANOTHER_TAB = /^This draft was changed in another tab\./;
 /**
- * Said under the address when the button is pressed with an address typed and not picked, and a provider has suggestions
- * for it (owner, 2026-12-01): the country comes from a picked place, so the suggestions open under the field. Typed text
- * is read only when no provider can answer for it (owner, 2026-12-02; `typedUsAddress`).
+ * Said under the address when the button is pressed with an address typed and not picked, a provider has suggestions for
+ * it (owner, 2026-12-01), and the typed text is not taken as it is: the suggestions open under the field. With
+ * suggestions, a typed US address is taken only with a state beside a ZIP code that agrees with it (owner, 2026-12-09;
+ * `typedUsAddress`), so the message names that other way.
  */
-export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list.";
+export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list, or add its state and ZIP code.";
 /**
  * Typed text that no address provider could find or answer for, and that does not end as a US address does (owner,
  * 2026-12-02: a typed US address with a state or a ZIP code is then taken as typed, `typedUsAddress`): said under the
@@ -791,11 +792,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const typedDates = new FormData(formRef.current!);
     const datesBad = !retained && !parseJobDates({ start: String(typedDates.get("startDate") ?? ""), end: String(typedDates.get("endDate") ?? "") }).ok;
     // Its country comes from a place the person picked, a suggestion or "Use my location" (owner, 2026-12-01), or from an
-    // older form's country select while the address is unedited. Typed text not picked is asked about once more: with
-    // suggestions for it, the person chooses one. Only when no provider could answer for it (owner, 2026-12-02, overriding
-    // the rule of 2026-12-01 for this case alone) is a typed US address taken as typed: one that ends with a state or a ZIP
-    // code (`typedUsAddress`), sent with the country, the state and, in a full address, the city, source "typed".
-    // Anything else typed is asked about again ("Perth, WA" with suggestions for it is still chosen from the list).
+    // older form's country select while the address is unedited. Typed text not picked is asked about once more. A typed
+    // US address (`typedUsAddress`) is taken as typed, sent with the country, the state and, in a full address, the city,
+    // source "typed" (overriding the rule of 2026-12-01 for these cases alone): when no provider could answer for it, one
+    // that ends with a ZIP code in a state (owner, 2026-12-02); with suggestions for it, one with a state typed beside a
+    // ZIP code that agrees, when the suggestions are not all outside the US and the text did not change while it was
+    // looked up (owner, 2026-12-09). A typed address that names another country is never taken. Anything else typed with
+    // suggestions is chosen from the list ("Perth, WA" and "12 Main St 78701" still are).
     const pickedHere = Boolean(regionPlace) && regionPlace!.trim() === typedPlace;
     const chosenByHand = regionManuallySet && Boolean(region);
     let settled: SettledPlace | null = null;
@@ -807,8 +810,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       finally { operationInFlight.current = false; if (active.current) setCheckingPlace(false); }
       if (!active.current) return;
     }
-    const placeToChoose = settled?.kind === "choose";
-    const typedUs = settled?.kind === "unanswered" ? typedUsAddress(typedPlace) : null;
+    const typedUs = settled?.kind === "unanswered" ? typedUsAddress(typedPlace)
+      : settled?.kind === "choose" && !settled.changed && !(settled.countries?.length && !settled.countries.includes("US"))
+        ? typedUsAddress(typedPlace, { stateWithZip: true }) : null;
+    const placeToChoose = settled?.kind === "choose" && !typedUs;
     const placeNotFound = settled?.kind === "unanswered" && !typedUs;
     if (!retained && (emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound || datesBad)) {
       setEmailError(emailRefusal ? EMAIL_REFUSAL_SENTENCES[emailRefusal] : null);
@@ -1408,8 +1413,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             }}
             onInputChange={(text) => {
               // Typed text is not read for a country as it is typed ("Perth, WA" is not in the US). A place chosen from the
-              // suggestions, or "Use my location", resolves it; an edit drops any country held before. Only at the press,
-              // when no provider can answer for the text, is a typed US address read (`typedUsAddress`, owner 2026-12-02).
+              // suggestions, or "Use my location", resolves it; an edit drops any country held before. Only at the press is
+              // a typed US address read (`typedUsAddress`, owner 2026-12-02 and 2026-12-09).
               setRegionManuallySet(false);
               setRegion("");
               setRegionPlace(null);

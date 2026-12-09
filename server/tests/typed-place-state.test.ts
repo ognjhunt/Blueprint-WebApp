@@ -56,6 +56,15 @@ describe("the stored place for a US address typed when no provider answered", ()
     expect(typedPlaceMetadata({ source: "typed", country: "US" }, "Via Roma 1, 20121 Milano MI")).toBeNull();
   });
 
+  // Owner, 2026-12-09: the server reads with the form's own reader, so a typed address that names another country is not
+  // a US place here either ("75001" is a ZIP code in Texas).
+  it("never reads a typed address that names another country as a US place", () => {
+    for (const typed of ["Paris, France 75001", "Berlin, Germany 10115", "Madrid, Spain 28013"]) {
+      expect(typedPlaceMetadata({ source: "typed", city: "France", state: "Texas", country: "US" }, typed)).toBeNull();
+    }
+    expect(typedPlaceMetadata({ source: "typed" }, "Atlanta, Georgia 30303")).toMatchObject({ state: "Georgia", country: "US" });
+  });
+
   it("leaves a picked place, and no place, as they are", () => {
     const picked = { source: "google_places", city: "Austin", state: "Texas", country: "US" };
     expect(typedPlaceMetadata(picked, "anything, OH")).toBe(picked);

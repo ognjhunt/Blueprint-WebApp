@@ -74,3 +74,34 @@ describe("the state of a ZIP code", () => {
     expect(zipState(zip)).toBeNull();
   });
 });
+
+// Owner, 2026-12-09: with suggestions showing, a typed address is taken without a pick only when a state is typed beside
+// its ZIP code (`stateWithZip`). A typed address that names another country is never read as a US one, on either path.
+describe("a typed address with its state beside the ZIP code", () => {
+  it("reads one with a state that agrees with its ZIP code", () => {
+    expect(typedUsAddress("12 Testfield Road, Austin, TX 78701", { stateWithZip: true }))
+      .toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
+    expect(typedUsAddress("Atlanta, Georgia 30303", { stateWithZip: true })).toEqual({ source: "typed", state: "Georgia", country: "US" });
+  });
+
+  it("needs the state with the option, and reads a ZIP code alone as today without it", () => {
+    expect(typedUsAddress("12 Main St 78701", { stateWithZip: true })).toBeNull();
+    expect(typedUsAddress("12 Main St 78701")).toEqual({ source: "typed", state: "Texas", country: "US" });
+  });
+
+  it("refuses a state that disagrees with its ZIP code, as today", () => {
+    expect(typedUsAddress("12 Main St, Austin, TX 98101", { stateWithZip: true })).toBeNull();
+    expect(typedUsAddress("12 Main St, Austin, TX 98101")).toBeNull();
+  });
+
+  it.each(["Paris, France 75001", "Berlin, Germany 10115", "Madrid, Spain 28013", "10 Rue de Rivoli, Paris 75001, France",
+    "Berlin Germany 10115"])("%j names another country and is never read", (typed) => {
+    expect(typedUsAddress(typed)).toBeNull();
+    expect(typedUsAddress(typed, { stateWithZip: true })).toBeNull();
+  });
+
+  it("keeps Georgia a US state", () => {
+    expect(typedUsAddress("Atlanta, Georgia 30303")).toEqual({ source: "typed", state: "Georgia", country: "US" });
+    expect(typedUsAddress("12 Peachtree St, Atlanta, Georgia 30303")).toEqual({ source: "typed", city: "Atlanta", state: "Georgia", country: "US" });
+  });
+});

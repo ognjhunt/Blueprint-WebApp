@@ -7,8 +7,8 @@
  * streets as well as its places, each labelled with its house number and street; "Use my location" fills the nearest
  * street address. The address stays with the site: companies see the city and state only. A picked place reports its
  * city, state and country from the provider's own structured parts (`placeParts.ts`), never its street, postal code,
- * place id or coordinates. This field reads no country from typed text: the form does that only when `settle` finds no
- * provider can answer for it (owner, 2026-12-02; `typedUsAddress.ts`).
+ * place id or coordinates. This field reads no country from typed text: the form does that from what `settle` finds
+ * (owner, 2026-12-02 and 2026-12-09; `typedUsAddress.ts`).
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { getGoogleMapsApiKey } from "@/lib/client-env";
@@ -41,10 +41,13 @@ export interface ChosenPlace {
 
 /**
  * What the field holds when the form is sent (`settle`): nothing; a place the person picked (a suggestion or "Use my
- * location"); typed text with suggestions to choose from, now open; or typed text no provider could answer for (Google
- * and Photon both failed or found nothing), the one case the form sends typed text with no country.
+ * location"); typed text with suggestions to choose from (`countries`: the suggestions' country codes, where the provider
+ * gave one), or typed on while it was looked up (`changed`); or typed text no provider could answer for (Google and
+ * Photon both failed or found nothing). The form decides from these whether to take a typed US address (owner,
+ * 2026-12-02 and 2026-12-09).
  */
-export type SettledPlace = { kind: "empty" } | { kind: "picked"; place: ChosenPlace } | { kind: "choose" } | { kind: "unanswered" };
+export type SettledPlace = { kind: "empty" } | { kind: "picked"; place: ChosenPlace }
+  | { kind: "choose"; changed?: true; countries?: string[] } | { kind: "unanswered" };
 
 /** What the form may ask of the field (`fieldRef`). */
 export interface LocationFieldHandle {
@@ -385,12 +388,15 @@ export function LocationAutocomplete(props: {
     const controller = new AbortController();
     const results = await lookUp(text, controller, true).catch(() => null);
     // Typed on while it looked: what the field holds is not settled, so nothing is sent; the list follows the new text.
-    if (read() !== text) return { kind: "choose" };
+    if (read() !== text) return { kind: "choose", changed: true };
     if (results?.length) {
       allowRefresh.current = false;
       setSuggestions(rankLocations(text, results, Boolean(nearbyOrigin.current)));
       setActive(-1);
-      return { kind: "choose" };
+      // Closed until the form asks for them (`showSuggestions`): a typed US address the form takes needs no list.
+      setOpen(false);
+      const countries = results.flatMap((result) => result.countryCode ? [result.countryCode] : []);
+      return { kind: "choose", ...(countries.length ? { countries } : {}) };
     }
     setSuggestions([]);
     setOpen(false);
