@@ -257,12 +257,15 @@ test("a depalletizing job is asked about its incoming pallets, and a weight type
   await facts.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(facts.locator(".site-job-fact-question")).toHaveText("How many hours a day does this job run?");
   await facts.getByRole("button", { name: "Skip", exact: true }).click();
+  // The rest are inside the fold of the other optional questions (spec 2026-12-09, part J).
+  await page.getByTestId("job-questions-more").locator("summary").click();
+  const more = page.getByTestId("job-facts-more");
   for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?", "Rough budget to get started"]) {
-    await expect(facts.locator(".site-job-fact-question")).toHaveText(question);
-    await facts.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(more.locator(".site-job-fact-question")).toHaveText(question);
+    await more.getByRole("button", { name: "Skip", exact: true }).click();
   }
-  await expect(facts.locator(".site-job-fact-question")).toHaveText("What are the incoming pallets like?");
-  await facts.getByRole("button", { name: "Same size and pattern" }).click();
+  await expect(more.locator(".site-job-fact-question")).toHaveText("What are the incoming pallets like?");
+  await more.getByRole("button", { name: "Same size and pattern" }).click();
 
   const company = companyFor(stamp, "Q", 21);
   await applyAndApprove(request, company);

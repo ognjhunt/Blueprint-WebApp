@@ -1740,6 +1740,20 @@ describe("the site's answer leads its job page", () => {
     expect(companies.nextElementSibling).toBe(facts);
   });
 
+  // Spec 2026-12-09, part J: every other optional question is folded straight after the open ones.
+  it("folds the other questions straight after the open ones", async () => {
+    setUserAgent(DESKTOP_UA);
+    const drafted = { ...readyAnswer, job: { ...readyAnswer.job, sentence: "Stack cartons onto the pallet", drafted: true },
+      sharing: { state: "visible", sharedAtIso: "2026-11-12T10:00:00.000Z" } };
+    vi.stubGlobal("fetch", answerFetch({ answer: drafted }));
+    render(<SelfCaptureUpload />);
+    const facts = await screen.findByTestId("job-facts");
+    const more = screen.getByTestId("job-questions-more");
+    expect(facts.nextElementSibling).toBe(more);
+    expect(more.tagName).toBe("DETAILS");
+    expect(within(more).getByTestId("site-facts-more")).toBeInTheDocument();
+  });
+
   // Owner, 2026-11-28 (pilot offers, spec addendum A7): the quick questions do not wait for the first look. A saved video is
   // enough, and the kind's weight question comes first.
   it("asks the quick questions as soon as the video is saved, while the first look is still being read", async () => {

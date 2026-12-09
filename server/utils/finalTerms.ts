@@ -500,7 +500,7 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
       ? `poster:${row.data.posterKeys[0]}` : `job:${String(row.data.requestId)}`;
     // Ordered by when the answers were revealed, never by when the site answered: an answer not yet revealed must not move
     // which sites a count is over.
-    const atMs = reviewRevealedAtMs(reviews) ?? Infinity, held = bySite.get(posterKey);
+    const atMs = reviewRevealedAtMs(reviews, "site") ?? Infinity, held = bySite.get(posterKey);
     if (!held || atMs < held.atMs) bySite.set(posterKey, { successRule: reviews.site.successRule, again: reviews.site.again, atMs });
   }
   // "Success rule met" over every site; "Sites would work with them again" only over whole groups of `MIN_ANSWERS_SHOWN` sites,

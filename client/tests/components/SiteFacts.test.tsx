@@ -83,4 +83,29 @@ describe("SiteFacts", () => {
     expect(await within(network).findByRole("button", { name: "Not sure", pressed: true })).toBeVisible();
     expect(JSON.parse(String((fetchMock.mock.calls[1] as unknown as Call)[1].body))).toEqual({ key: "network", code: "unsure" });
   });
+
+  // Spec 2026-12-09, part J: the job page shows the space questions the offers wait on open (`only`) and folds the rest (`exclude`).
+  it("shows only the questions given, or every one but those, under the same headings", () => {
+    const only = render(<SiteFacts token="tok" only={["power", "network"]} />);
+    let block = screen.getByRole("region", { name: "About your site" });
+    expect(within(block).getAllByRole("group").map(group => group.querySelector(".site-job-fact-question")?.textContent))
+      .toEqual(["What power is near the work?", "Can a robot get on a network there?"]);
+    // Space questions alone come without the sub-heading (the fold's copy carries "The space"), and the count of four is
+    // not said over two.
+    expect(within(block).queryByRole("region", { name: "The space" })).toBeNull();
+    expect(within(block).queryByText("4 quick taps. Companies see these with your job.")).toBeNull();
+    only.unmount();
+    render(<SiteFacts token="tok" exclude={["power"]} />);
+    block = screen.getByRole("region", { name: "About your site" });
+    expect(within(block).getAllByRole("group")).toHaveLength(8);
+    expect(within(block).queryByRole("group", { name: "What power is near the work?" })).toBeNull();
+    expect(within(block).getByRole("group", { name: "What kind of place is it?" })).toBeVisible();
+    expect(within(block).getByRole("group", { name: "How much clear floor is there by the work?" })).toBeVisible();
+  });
+
+  it("drops the space group when every space question is left out", () => {
+    render(<SiteFacts token="tok" exclude={["floorSpace", "power", "network", "conditions"]} />);
+    expect(screen.queryByRole("region", { name: "The space" })).toBeNull();
+    expect(screen.getAllByRole("group")).toHaveLength(5);
+  });
 });

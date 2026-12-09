@@ -46,8 +46,15 @@ function readSkipped(token: string): Set<Slot> {
     return new Set((Array.isArray(raw) ? raw : []).filter(isSlot));
   } catch { return new Set(); }
 }
+/**
+ * Adds to what is stored, never replaces it: the job page can show two blocks of questions (`JobQuestions`), and one block's
+ * skip must not wipe the other's.
+ */
 function writeSkipped(token: string, skipped: ReadonlySet<Slot>) {
-  try { window.sessionStorage.setItem(skippedStorageKey(token), JSON.stringify([...skipped])); } catch { /* asks again after a reload */ }
+  try {
+    const union = new Set([...readSkipped(token), ...skipped]);
+    window.sessionStorage.setItem(skippedStorageKey(token), JSON.stringify([...union]));
+  } catch { /* asks again after a reload */ }
 }
 
 // A brief's question is answered with the index of the choice tapped, or "unsure".
@@ -68,17 +75,35 @@ const answersOf = (facts: unknown): Answers => slotAnswersOf(facts) as Answers;
  * question with one short line saying why companies ask it. Every one is optional. Above them, what the job's brief read
  * from the site's description ("We read", `WeRead`), to change or remove.
  */
-export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, startDate = false }: {
+export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, startDate = false, questions: pick, lead = null,
+  testId = "job-facts", weRead = true, onStatus, heading = JOB_FACTS_HEADING, quietSave = false }: {
   token: string; facts?: Partial<JobFactsValue> | null; onSaved?: (facts: JobFactsValue) => void; taskFamily?: string;
   reading?: JobReading | null; brief?: SiteJobBrief | null;
   /** The job has a start date (owner, 2026-12-08; `jobDates.ts`): it answers "when", so that question is not asked. */
   startDate?: boolean;
+  /**
+   * The job page's two blocks (spec 2026-12-09, part J; `JobQuestions`): which of `jobPageQuestions` this block asks, and
+   * in what order. Absent: all of them, in their order.
+   */
+  questions?: (all: TapQuestion[]) => TapQuestion[];
+  /** One line above the questions, saying why these are asked. */
+  lead?: string | null;
+  testId?: string;
+  /** Whether this block shows what was read from the description ("We read"): one block on the page does. */
+  weRead?: boolean;
+  /** Whether a save is running or failed, for the fold this block may sit in. */
+  onStatus?: (status: "idle" | "saving" | "saved" | "error") => void;
+  /** The block's heading: the fold's copy has its own, so no heading is on the page twice. */
+  heading?: string;
+  /** A Save in the quiet style, for a block in the fold: one full green button on the screen at a time. */
+  quietSave?: boolean;
 }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
   // The answers as stored, with what was read from the description (for "We read").
   const [stored, setStored] = useState<JobFactsValue | null>(() => sanitizeJobFacts(facts));
   const [skipped, setSkipped] = useState<Set<Slot>>(() => readSkipped(token));
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  useEffect(() => { onStatus?.(status); }, [status]);
   const [error, setError] = useState("");
   /** While changing earlier answers: which question is shown; null otherwise. */
   const [changing, setChanging] = useState<number | null>(null);
@@ -92,13 +117,16 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
 
   // A job with no video reading names its object as its brief read it from the description.
   const named = reading ?? brief?.reading ?? null;
-  const questions = jobPageQuestions({ taskFamily, reading: named, brief, answers, startDate });
+  const all = jobPageQuestions({ taskFamily, reading: named, brief, answers, startDate });
+  const questions = pick ? pick(all) : all;
   const total = questions.length;
   const currentQuestion: Question | null = changing !== null ? questions[changing] ?? null
     : questions.find(question => !answers[question.slot] && !skipped.has(question.slot)) ?? null;
   const current: Slot | null = currentQuestion?.slot ?? null;
   const catalogKey: JobFactKey | null = currentQuestion?.kind === "catalog" ? currentQuestion.key : null;
   const answeredCount = questions.filter(question => answers[question.slot]).length;
+  // Only this block's skips: the other block's are stored beside them.
+  const skippedHere = questions.some(question => skipped.has(question.slot));
   const step = currentQuestion ? questions.indexOf(currentQuestion) + 1 : total;
   const numeric = catalogKey ? JOB_FACT_NUMBERS[catalogKey] : undefined;
 
@@ -176,13 +204,14 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
   const restart = () => { setChanging(0); setStatus("idle"); setMoved(count => count + 1); };
   // The heading in the job page's section style, and the question, its answers and the progress in one card, so the
   // block reads as one unit (owner, 2026-12-01: "Spacing in a few quick questions can be better too").
-  return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid="job-facts">
-    <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{JOB_FACTS_HEADING}</h2>
+  return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid={testId}>
+    <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{heading}</h2>
     <div className="jp-card jp-facts-card">
+    {lead && <p className="ms-field-hint jp-facts-lead">{lead}</p>}
     {/* What the job's brief read from the site's description: the site's answers, to change or remove in place. */}
-    <WeRead token={token} facts={stored} reading={named} onStored={next => {
+    {weRead && <WeRead token={token} facts={stored} reading={named} onStored={next => {
       setStored(next); setAnswers(answersOf(next)); onSaved?.(next);
-    }} />
+    }} />}
     {current ? <div role="group" aria-labelledby={`${groupId}-question`} aria-describedby={described} key={current}>
       {/* Buttons, not radios: arrow keys never save; Enter or Space on a choice does (review S5). */}
       <p id={`${groupId}-question`} className="site-job-fact-question" ref={node => { stepRef.current = node; }} tabIndex={-1}>
@@ -198,7 +227,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
         {catalogKey === "maxLoadedWeightKg" && <label>Unit<select name="unit" defaultValue={typedJobFactNumber(catalogKey, answers[catalogKey])?.unit ?? "lb"}>
           <option value="lb">lb</option><option value="kg">kg</option>
         </select></label>}
-        <button type="submit" className="ms-button" disabled={status === "saving"}>Save</button>
+        <button type="submit" className={quietSave ? "jp-quiet-save" : "ms-button"} disabled={status === "saving"}>Save</button>
       </form>}
       <div className="site-job-fact-choices">
         {choices.map(choice => {
@@ -218,9 +247,9 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
           onClick={() => skip(current)}>{JOB_FACTS_SKIP}</button>
       </div>
     </div> : <p className="jp-facts-done" ref={node => { stepRef.current = node; }} tabIndex={-1}>
-      {answeredCount === 0 && skipped.size > 0 ? JOB_FACTS_ALL_SKIPPED : JOB_FACTS_DONE}{" "}
+      {answeredCount === 0 && skippedHere ? JOB_FACTS_ALL_SKIPPED : JOB_FACTS_DONE}{" "}
       <button type="button" className="ms-inline-link" onClick={restart}>
-        {answeredCount === 0 && skipped.size > 0 ? JOB_FACTS_ANSWER_THEM : JOB_FACTS_CHANGE}</button>
+        {answeredCount === 0 && skippedHere ? JOB_FACTS_ANSWER_THEM : JOB_FACTS_CHANGE}</button>
     </p>}
     {/* Takes no room while empty (`job-page.css`), and stays on the page so what it says is read out. */}
     <p role="status" aria-live="polite" className="ms-field-hint jp-facts-saving">

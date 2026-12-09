@@ -4,8 +4,7 @@ import { SiteAdvisoryReport } from "@/components/site/SiteAdvisoryReport";
 import { TaskOutcomeNotice } from "@/components/site/TaskOutcomeNotice";
 import type { TaskOutcome } from "@/types/taskOutcome";
 import { isLikelyPhone } from "@/lib/device";
-import { JobFacts } from "@/components/site/JobFacts";
-import { SiteFacts } from "@/components/site/SiteFacts";
+import { JobQuestions } from "@/components/site/JobQuestions";
 import { PilotOffers } from "@/components/site/PilotOffers";
 import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
 import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
@@ -1088,15 +1087,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // a draft wait for its listing, `waitingForListing`, never a video).
   const draftNeedsVideo = scope === "owner" && !withdrawn && !saved && !answer
     && companyStatus?.sharing.state === "preparing" && companyStatus.sharing.videoReceived === false;
+  // The site's questions (`JobQuestions`, spec 2026-12-09 part J): what the offers that fit wait on open, the rest folded.
+  // The questions about the site (`SiteFacts`, owner 2026-12-06) only once the job is in front of companies: never before
+  // it was posted.
+  const askSiteFacts = Boolean(answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn);
   const jobFacts = (draftNeedsVideo || (answer && answer.sharing?.state !== "not_shared")) && scope === "owner" && !withdrawn
     // Keyed by what chooses the questions: a new reading, a new kind or a new brief starts the walk from its own first question.
-    ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}`}
-      token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
-      brief={status?.jobBrief ?? null} startDate={Boolean(status?.jobDates?.start)} /> : null;
-  // The five an AI-robot deployment company judges a job by (owner, 2026-12-06; `SiteFacts`), under the quick questions,
-  // only once the job is in front of companies: never before it was posted.
-  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn
-    ? <SiteFacts token={token} facts={status?.jobFacts} /> : null;
+    ? <JobQuestions key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}`}
+      token={token} facts={status?.jobFacts} taskFamily={taskFamily} reading={status?.jobReading ?? null}
+      brief={status?.jobBrief ?? null} startDate={Boolean(status?.jobDates?.start)} offers={companyStatus?.pilotOffers?.offers ?? null}
+      askSite={askSiteFacts} /> : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   // One card per company (walk 2026-12-02, F3): the offers and Applicants are given the same offers and the same
   // activity, so a company's offer is drawn once, in its own card under Applicants when it has one (`offerOfApplicant`).
@@ -1204,6 +1204,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   useLandOnSection(SITE_SECTIONS, currentStatusKnown && view === "main");
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts} brief={status?.jobBrief ?? null}
+      offers={companyStatus?.pilotOffers?.offers ?? null}
       briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null} startDate={Boolean(status?.jobDates?.start)}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
@@ -1224,11 +1225,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {!describedActFirst && describedResponses}
       {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, the four business
           questions, the brief's own once it lands, and what was read from the description, to change. */}
-      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token}
-        facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
-        startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
-      {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
-      {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} />}
+      {/* The questions about the site (`SiteFacts`) once the job is posted under the current statement. What the offers that
+          fit wait on is open, the rest folded (`JobQuestions`, spec 2026-12-09 part J). */}
+      {(describedQuestionsLeft || (described.posted && !described.agreementAvailable)) && <JobQuestions
+        key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token} facts={status?.jobFacts} taskFamily={taskFamily}
+        reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null} startDate={Boolean(status?.jobDates?.start)} onSaved={refresh}
+        offers={companyStatus?.pilotOffers?.offers ?? null} askJob={describedQuestionsLeft}
+        askSite={Boolean(described.posted && !described.agreementAvailable)} />}
       {/* The first look on paper, as a job with a video has it (walk F4, 2026-12-02): the server's answer from the site's own
           numbers and published specifications, for the owner only; until there is one, the page says so plainly. */}
       <DescribedFirstLook answer={status?.answer ?? null} />
@@ -1307,7 +1310,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         quietAction={!quietCard} onShowDetails={() => openView("details")} onShowSettings={settingsOpen ? () => openView("settings") : undefined}
         outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
         successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
-        simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting || (!jobFacts && !siteFacts) ? null : <>{jobFacts}{siteFacts}</>}
+        simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting || !jobFacts ? null : jobFacts}
         pilotOffers={actFirst ? null : pilotOffers} pilot={companyStatus?.pilotOffers} companiesAbove={actFirst} yourJobs={yourJobs} textAlerts={textAlerts} />}
       {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
       {!answer && !actFirst && responsesSection}
@@ -1315,7 +1318,6 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* The answer asks for the job's sentence: the form to give it sits right under it, not in the settings. */}
       {answer && taskStatementForm}
       {jobFacts && siteActionWaiting && !draftNeedsVideo && jobFacts}
-      {siteFacts && siteActionWaiting && siteFacts}
       {answer && videoUpdateError && <BareNotice role="alert">{videoUpdateError}</BareNotice>}
       {!answer && (saved || link.status !== "valid") && statusCard}
       {/* While the status is unknown the simulation link stays: it changes no status, it is a way to look. */}

@@ -314,3 +314,26 @@
 .dj-posted.jp-posted > .dj-posted-quiet { margin-top: var(--jp-3); font-size: 15px; }
 .dj-posted.jp-posted > .bare-button { margin-top: var(--jp-5); border-radius: 8px; }
 @media (max-width: 559.98px) { .dj-posted.jp-posted .dj-mail-to { padding: 16px; } }
+
+/* The job page's other questions, folded under one quiet line (spec 2026-12-09, part J; `JobQuestions`): a line, not a
+   button, a chevron that turns when open, 44 px tall for a thumb; the blocks inside keep their own section spacing. */
+.bare-screen .jp-more-questions { margin-top: var(--jp-5); border-top: 1px solid var(--jp-divider); }
+.bare-screen .jp-more-questions > summary { position: relative; display: flex; align-items: center; min-height: 44px;
+  padding: var(--jp-2) 0 var(--jp-2) 22px; cursor: pointer; list-style: none; color: var(--bare-green, #203d2e); font-size: 15px;
+  font-weight: 500; line-height: 1.4; }
+.bare-screen .jp-more-questions > summary::-webkit-details-marker { display: none; }
+.bare-screen .jp-more-questions > summary::before { content: ""; position: absolute; left: 4px; top: 50%; width: 7px; height: 7px;
+  margin-top: -5px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg);
+  transition: transform 120ms ease; }
+.bare-screen .jp-more-questions[open] > summary::before { transform: rotate(45deg); margin-top: -6px; }
+.bare-screen .jp-more-questions > summary:hover { text-decoration: underline; }
+.bare-screen .jp-more-questions > summary:focus-visible { outline: 2px solid var(--bare-green, #203d2e); outline-offset: 3px; }
+.bare-screen .jp-more-questions > .jp-section:first-of-type { margin-top: var(--jp-3); }
+.bare-screen .jp-facts-card > .jp-facts-lead { margin: 0 0 var(--jp-4); font-size: 14px; line-height: 1.45; }
+.bare-screen .jp-more-questions > summary[aria-disabled="true"] { cursor: progress; }
+/* The fold's number Save, quiet: one full green button on the screen at a time. */
+.bare-screen .jp-facts-card .jp-quiet-save { display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  padding: 10px 20px; border: 1px solid var(--bare-green, #203d2e); border-radius: 3px; background: #fff; color: var(--bare-green, #203d2e);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.bare-screen .jp-facts-card .jp-quiet-save:hover { background: #f2f6f0; }
+.bare-screen .jp-facts-card .jp-quiet-save:disabled { cursor: progress; opacity: .7; }
