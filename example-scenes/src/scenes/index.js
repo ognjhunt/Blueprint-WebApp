@@ -17,6 +17,7 @@
 import { createPackOrders, HARDWARE as packHardware } from './pack-orders.js';
 import { createRigsDemo } from './rigs-demo.js';
 import { createPalletize, HARDWARE as palletizeHardware } from './palletize.js';
+import { createMoveTotes, HARDWARE as moveTotesHardware } from './move-totes.js';
 
 export const SCENES = [
   {
@@ -24,6 +25,7 @@ export const SCENES = [
     robot: 'Two fixed arms with parallel grippers', factory: createPackOrders, clip: 'clips/arms.mp4', still: 3.3, hardware: packHardware,
   },
   { id: 'palletize', title: 'Stack cases on a pallet at the end of a packaging line', place: 'Plant end of line', robot: 'Arm with a suction tool on a mobile base', factory: createPalletize, clip: 'clips/palletize.mp4', still: 3.3, hardware: palletizeHardware },
+  { id: 'move-totes', title: 'Move totes from a cart lane onto a conveyor', place: 'Warehouse tote transfer point', robot: 'Legged humanoid', factory: createMoveTotes, clip: 'clips/move-totes.mp4', still: 1.6, hardware: moveTotesHardware },
   { id: 'rigs-demo', hidden: true, title: 'Rig check', place: 'Studio', robot: 'Arm rigs and tools', factory: createRigsDemo, still: 0 },
 ];
 
