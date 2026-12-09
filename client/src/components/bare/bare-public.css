@@ -300,24 +300,35 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp .pp-section-head h2:not(.pp-label) { font-size: clamp(28px, 3.4vw, 40px); font-weight: 600; line-height: 1.12; letter-spacing: -.035em; text-wrap: balance; }
 .pp-lead { color: var(--pp-muted); font-size: 17px; }
 
-/* Cards and tiles share one surface. */
-.pp-card, .pp-tile { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 22px; border: 1px solid var(--pp-rule);
+/* The example tiles' surface. */
+.pp-tile { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 22px; border: 1px solid var(--pp-rule);
   border-radius: 12px; background: var(--pp-card); }
-.pp-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 10px;
-  background: var(--pp-wash); color: var(--pp-green); flex: none; }
-.pp-cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+/* The three things a site can count on (2026-12-09): a plain list on hairlines, like the steps without numbers; side by
+   side on a wide screen. */
+.pp-cards { display: grid; }
+.pp-card { display: grid; gap: 4px; padding-block: 20px; border-top: 1px solid var(--pp-rule); }
+.pp-card:first-child { border-top-color: var(--pp-rule-strong); }
 .pp .pp-card h3 { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
 .pp-card p { color: var(--pp-muted); font-size: 16px; }
+@media (min-width: 860px) {
+  .pp-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
+  .pp-card { align-content: start; border-top-color: var(--pp-rule-strong); }
+}
 
+/* An example tile: the line drawing of its kind of job (the one Find jobs shows) beside its title and line. */
 .pp-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-.pp-tile { color: inherit; text-decoration: none; transition: border-color 160ms ease, background-color 160ms ease; }
+.pp-tile { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; column-gap: 16px; row-gap: 4px;
+  color: inherit; text-decoration: none; transition: border-color 160ms ease, background-color 160ms ease; }
 .pp-tile:hover { border-color: var(--pp-green); background: #fffffb; }
+.pp-tile-picture { grid-row: span 2; }
+.pp-tile-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; }
 .pp-tile-title { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
 .pp-tile-line { color: var(--pp-muted); font-size: 15px; line-height: 1.45; }
 @media (max-width: 640px) {
   .pp-tiles { grid-template-columns: 1fr; }
-  .pp-tile { display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; row-gap: 2px; padding: 16px; }
-  .pp-tile .pp-icon { grid-row: span 2; margin: 0; }
+  /* No taller than the icon tiles were (2026-12-09): a 72 px drawing, its line a point smaller, a little less padding. */
+  .pp-tile { grid-template-columns: 72px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 14px; }
+  .pp-tile-line { font-size: 14px; }
 }
 
 /* Steps: a large numeral on a rule, the title, the fact in green, one line. */

@@ -1,11 +1,13 @@
 /**
  * The parts the public pages are built from (2026-12-06 redesign): a section with its small label, the two kinds of
- * button, a card with an icon, the numbered steps and the example tiles. One set of styles
+ * button, the cards (a title and a line), the numbered steps and the example tiles, each with the line drawing of its
+ * kind of job (2026-12-09). One set of styles
  * (the public-pages part of `bare-public.css`), so the home page, Find jobs and the companies list keep the same rhythm. These parts carry no
  * words of their own; every word comes from `publicCopy.ts` or the page.
  */
 import type { ReactNode } from "react";
-import { BadgeCheck, Boxes, ClipboardCheck, FileText, Handshake, Layers, LockKeyhole, Package, Shirt, Split, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Boxes, Layers, Package, Shirt, Split, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { JobDrawing } from "./TaskThumbnail";
 import type { HowStep } from "@/lib/publicCopy";
 import { jobExampleHref, type JobExample, type JobExampleIcon } from "@/lib/jobExamples";
 
@@ -47,19 +49,13 @@ export function PublicSteps({ steps, label, titleAs: Title = "h3", stacked }: {
   </ol>;
 }
 
-const CARD_ICONS: Record<string, LucideIcon> = { lock: LockKeyhole, badge: BadgeCheck, free: Handshake, words: FileText, visit: ClipboardCheck };
-
-/** Cards with an icon, a title and one line: the trust cards and Find jobs' three benefits. */
-export function PublicCards({ cards, label }: { cards: ReadonlyArray<{ key: string; icon: string; title: string; line: string }>; label: string }) {
+/** Cards with a title and one line: the home page's three on privacy, approval and cost. */
+export function PublicCards({ cards, label }: { cards: ReadonlyArray<{ key: string; title: string; line: string }>; label: string }) {
   return <ul className="pp-cards" aria-label={label}>
-    {cards.map(card => {
-      const Icon = CARD_ICONS[card.icon] ?? BadgeCheck;
-      return <li key={card.key} className="pp-card">
-        <span className="pp-icon" aria-hidden="true"><Icon size={22} strokeWidth={1.75} /></span>
-        <h3>{card.title}</h3>
-        <p>{card.line}</p>
-      </li>;
-    })}
+    {cards.map(card => <li key={card.key} className="pp-card">
+      <h3>{card.title}</h3>
+      <p>{card.line}</p>
+    </li>)}
   </ul>;
 }
 
@@ -67,17 +63,21 @@ const EXAMPLE_ICONS: Record<JobExampleIcon, LucideIcon> = {
   package: Package, shirt: Shirt, layers: Layers, utensils: UtensilsCrossed, boxes: Boxes, split: Split,
 };
 
+/** The posting form's example chips keep the small icon. */
 export function JobExampleIconFor({ icon, size = 22 }: { icon: JobExampleIcon; size?: number }) {
   const Icon = EXAMPLE_ICONS[icon];
   return <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
 }
 
-/** The example tiles: each opens the posting form with its words in the box (`?job=`), for the site to edit. */
+/**
+ * The example tiles: each opens the posting form with its words in the box (`?job=`), for the site to edit, beside the
+ * line drawing of its kind of job that Find jobs shows (`JobDrawing`, 2026-12-09).
+ */
 export function JobExampleTiles({ examples, label }: { examples: readonly JobExample[]; label: string }) {
   return <ul className="pp-tiles" aria-label={label}>
     {examples.map(example => <li key={example.key}>
       <a className="pp-tile" href={jobExampleHref(example)}>
-        <span className="pp-icon" aria-hidden="true"><JobExampleIconFor icon={example.icon} /></span>
+        <span className="pp-tile-picture" aria-hidden="true"><JobDrawing kind={example.drawing} /></span>
         <span className="pp-tile-title">{example.title}</span>
         <span className="pp-tile-line">{example.starter}</span>
       </a>

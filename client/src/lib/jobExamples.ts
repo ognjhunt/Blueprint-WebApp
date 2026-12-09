@@ -16,6 +16,7 @@
  * carts (Collaborative Robotics, Avatar) and sorting (Ultra, Avatar). Keep the list in step with that file.
  */
 import { POST_PATH } from "./publicCopy";
+import type { JobDrawingKind } from "./jobDrawings";
 
 export type JobExampleIcon = "package" | "shirt" | "layers" | "utensils" | "boxes" | "split";
 
@@ -25,7 +26,11 @@ export type JobDetailKey = (typeof JOB_DETAIL_KEYS)[number];
 /** Placeholder hints for the four fields, in `JOB_DETAIL_KEYS` order. */
 export type JobDetailHints = readonly [string, string, string, string];
 
-export type JobExample = { key: string; title: string; starter: string; icon: JobExampleIcon; hints: JobDetailHints };
+/**
+ * `icon`: the small Lucide icon on the posting form's example chips. `drawing`: the site's own line drawing of the kind of
+ * job (`JobDrawing`, the one Find jobs shows), on the home page's example tiles (2026-12-09).
+ */
+export type JobExample = { key: string; title: string; starter: string; icon: JobExampleIcon; drawing: JobDrawingKind; hints: JobDetailHints };
 
 export const JOB_EXAMPLES_TITLE = "Start from an example";
 export const JOB_EXAMPLES_LEAD = "Kinds of job that companies deploying AI robots take today. Pick one and add the details of your site.";
@@ -39,27 +44,27 @@ export const GENERIC_DETAIL_HINTS: JobDetailHints = [
 ];
 
 export const JOB_EXAMPLES: readonly JobExample[] = [
-  { key: "pack", title: "Pack orders", icon: "package",
+  { key: "pack", title: "Pack orders", icon: "package", drawing: "case_packing",
     starter: "Pick the items for each order from bins and pack them into a box or mailer bag.",
     hints: ["e.g. bottles and jars, up to 2 lb, loose in bins", "e.g. from bins on shelves to the outbound conveyor",
       "e.g. about 200 orders an hour, two shifts", "e.g. fragile items, a slip in each box"] },
-  { key: "fold", title: "Fold towels and linens", icon: "shirt",
+  { key: "fold", title: "Fold towels and linens", icon: "shirt", drawing: "laundry_folding",
     starter: "Fold clean towels and linens from a laundry cart and stack them by size.",
     hints: ["e.g. bath towels and hand towels, dry", "e.g. from the laundry cart to the folding table",
       "e.g. about 300 pieces an hour, 8 hours a day", "e.g. a three-way fold, stained pieces set aside"] },
-  { key: "palletize", title: "Stack cases on a pallet", icon: "layers",
+  { key: "palletize", title: "Stack cases on a pallet", icon: "layers", drawing: "palletizing",
     starter: "Take cases off the end of the line and stack them on a pallet.",
     hints: ["e.g. sealed cartons, up to 30 lb, two sizes", "e.g. from the end of the line to a pallet by the dock door",
       "e.g. about 12 cases a minute, two shifts", "e.g. five layers high, labels facing out"] },
-  { key: "portion", title: "Portion food into trays", icon: "utensils",
+  { key: "portion", title: "Portion food into trays", icon: "utensils", drawing: "food_handling",
     starter: "Place a measured portion of each ingredient into trays moving on a conveyor.",
     hints: ["e.g. diced vegetables and rice, one scoop per tray", "e.g. from the pans beside the line to the trays on the conveyor",
       "e.g. about 20 trays a minute, one shift", "e.g. sticky food, a cold room, a changeover each hour"] },
-  { key: "totes", title: "Move totes", icon: "boxes",
+  { key: "totes", title: "Move totes", icon: "boxes", drawing: "transport",
     starter: "Take totes off a cart or conveyor and put them on the right shelf or conveyor.",
     hints: ["e.g. grey totes, 24 x 16 in, up to 40 lb when full", "e.g. from the cart at the dock to the shelves in aisle 4",
       "e.g. about 150 totes an hour, two shifts", "e.g. a narrow aisle, a ramp, a door to prop open"] },
-  { key: "sort", title: "Sort items into bins", icon: "split",
+  { key: "sort", title: "Sort items into bins", icon: "split", drawing: "sorting",
     starter: "Sort mixed items into the right bin or tote.",
     hints: ["e.g. small parcels and bags, up to 5 lb, mixed in a bin", "e.g. from the mixed bin to bins marked by destination",
       "e.g. about 600 items an hour, two shifts", "e.g. damaged items, items that look alike"] },
