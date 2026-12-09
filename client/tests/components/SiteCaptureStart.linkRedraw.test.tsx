@@ -73,3 +73,20 @@ it("keeps an address typed while a link's example is being filled in", async () 
   expect(document.querySelector("#start-task")).toHaveValue(words);
   expect(document.querySelector("#start-location")).toHaveValue("Austin");
 });
+
+// The redraw replaces the fields; the one the person was in keeps the focus, so what they type next reaches it (CI,
+// 2026-12-09: Playwright's `fill` focuses the field, then inserts the text; the redraw between the two lost the text).
+it("keeps the focus in the field the person is in while a link's example is filled in", async () => {
+  const words = JOB_EXAMPLES[1].starter;
+  window.history.replaceState(null, "", `/post?job=${encodeURIComponent(words)}&example=${JOB_EXAMPLES[1].key}`);
+  actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+  render(<SiteCaptureStart />);
+  const before = document.querySelector<HTMLInputElement>("#start-location")!;
+  before.focus();
+  for (let i = 0; i < 200 && document.querySelector<HTMLTextAreaElement>("#start-task")?.value !== words; i++) await turn();
+  for (let i = 0; i < 20; i++) await turn();
+  expect(document.querySelector("#start-task")).toHaveValue(words);
+  const after = document.querySelector<HTMLInputElement>("#start-location")!;
+  expect(after).not.toBe(before);
+  expect(document.activeElement).toBe(after);
+});
