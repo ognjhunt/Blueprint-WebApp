@@ -65,7 +65,7 @@ correction. It needs the owner's or counsel's approval (tracker G-04).
 
 ```bash
 npm run check
-RESULT_CONSUMER_QA_PORT=42879 node node_modules/@playwright/test/cli.js test --config playwright.invited-beta.config.ts
+RESULT_CONSUMER_QA_PORT=42879 node node_modules/@playwright/test/cli.js test --config playwright.fixtures.config.ts --project invited-beta
 ```
 
 Local fixtures and hermetic tests prove code behavior. A good build, a

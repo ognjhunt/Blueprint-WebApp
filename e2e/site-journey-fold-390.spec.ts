@@ -17,7 +17,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { applicants, deliverOutbox, jobOf, jobRecord, localOnly, openEmailedLink, autoSend } from "./helpers/journey";
-import { approvedCompany, companyAnswer, companyPilotPress, qaCompany, saveOffer } from "./qa-stress/qa-e-helpers";
+import { approvedCompany, companyAnswer, companyPilotPress, qaCompany, saveOffer } from "./helpers/describedJobs";
 import { SITE_START_CONSENT_DESCRIBED_V10 } from "../client/src/lib/siteStartConsent";
 import { pickSitePlace } from "./helpers/sitePlace";
 

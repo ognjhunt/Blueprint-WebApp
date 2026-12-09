@@ -1,24 +1,25 @@
 /**
- * Lane E of the stress test of 2026-11-29 (deployment offers and introductions): helpers for jobs posted with no video.
+ * Helpers for jobs posted with no video, for the core journey's deployment-offer and introduction specs
+ * (`e2e/site-journey-*.spec.ts`; first written for the stress test of 2026-11-29).
  *
  * A site posts from the start form's three fields in its own browser context (its own client address `10.5.x.y`), skips
  * or answers the quick taps on its job page, and proves its poster by opening the job link the outbox holds for it (the
  * link that went only to its email): the job is then listed and sent to the approved companies, as `describedJob.ts`
  * says. Companies apply, are approved by staff, accept the current Terms and publish their offer through the same routes
- * their pages use. Every outbox row of a job is written to the evidence folder for lane G.
+ * their pages use. Every outbox row of a job can be written to the evidence folder (`dumpOutbox`).
  *
  * Synthetic only: sites `site-e-<n>@example.test`, companies at made-up `<word>-robotics.example.test` domains.
  */
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { ORIGIN, account, csrf, decide, jobOf, jobRecord, localOnly, outbox, signIn, type JobRecord, type OutboxRow } from "../helpers/journey";
+import { ORIGIN, account, csrf, decide, jobOf, jobRecord, localOnly, outbox, signIn, type JobRecord, type OutboxRow } from "./journey";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
-import { pickSitePlace } from "../helpers/sitePlace";
+import { pickSitePlace } from "./sitePlace";
 
-/** Lane E's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
+/** The evidence folder; a run that keeps its own evidence points QA_EVIDENCE_DIR at it. */
 export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/e";
 export { COMPANY_RESPONSE_STATEMENT_VERSION };
 
@@ -206,7 +207,7 @@ export async function sitePress(site: Site, offerRef: string, statementVersion?:
   return { status: response.status(), body: await response.json().catch(() => null) as Record<string, any> | null };
 }
 
-/** Every outbox row of a job, written for lane G. */
+/** Every outbox row of a job, written to the evidence folder. */
 export async function dumpOutbox(request: APIRequestContext, name: string, requestIds: string[]) {
   const rows: Record<string, OutboxRow[]> = {};
   for (const id of requestIds) rows[id] = await outbox(request, id);
@@ -215,7 +216,7 @@ export async function dumpOutbox(request: APIRequestContext, name: string, reque
   return rows;
 }
 
-/** A JSON log line for this lane's evidence. */
+/** A JSON log line for the run's evidence. */
 export async function log(name: string, value: unknown) {
   await fs.mkdir(path.join(EVIDENCE, "logs"), { recursive: true });
   await fs.appendFile(path.join(EVIDENCE, "logs", `${name}.jsonl`), `${JSON.stringify({ at: new Date().toISOString(), ...value as object })}\n`);
