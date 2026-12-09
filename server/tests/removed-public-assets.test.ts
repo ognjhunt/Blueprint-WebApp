@@ -4,9 +4,10 @@ import fs from "fs/promises";
 import http from "http";
 import os from "os";
 import path from "path";
+import { fileURLToPath } from "url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { redirectRemovedPublicAssets } from "../utils/removedPublicAssets";
+import { isRemovedPublicAsset, redirectRemovedPublicAssets } from "../utils/removedPublicAssets";
 import { serveStatic } from "../vite";
 
 let root = "";
@@ -62,5 +63,20 @@ describe("removed public assets", () => {
   ])("still serves the kept asset %s", async (assetPath) => {
     const response = await fetch(`${baseUrl}${assetPath}`, { redirect: "manual" });
     expect(response.status).toBe(200);
+  });
+
+  it("lists no address that a file in client/public still serves", async () => {
+    const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/public");
+    const entries = await fs.readdir(publicDir, { recursive: true, withFileTypes: true });
+    const served = entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => `/${path.relative(publicDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/")}`);
+    expect(served.length).toBeGreaterThan(0);
+    for (const address of served) {
+      expect(
+        isRemovedPublicAsset(address),
+        `${address}: this address is in the removed-assets list; take it out of the list before adding a file here`,
+      ).toBe(false);
+    }
   });
 });
