@@ -38,7 +38,15 @@ export function sharedRead<T>(read: () => Promise<T>, keptMs: number): SharedRea
   return shared;
 }
 
+const everyOtherForget = new Set<() => void>();
+
+/** Something else kept for a short while, not through `sharedRead`, that `forgetSharedReads` forgets too. */
+export function forgetWithSharedReads(forget: () => void): void {
+  everyOtherForget.add(forget);
+}
+
 /** For tests: forget every shared read, so none outlives the test that made it. */
 export function forgetSharedReads(): void {
   for (const shared of everyRead) shared.forget();
+  for (const forget of everyOtherForget) forget();
 }

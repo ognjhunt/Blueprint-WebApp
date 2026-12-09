@@ -262,6 +262,21 @@ describe("the site saw your application", () => {
     expect(await current()).toBe(false);
   });
 
+  it("the start form's progress poll (`?view=progress`) shows no applications: it stamps nothing and emails no one", async () => {
+    await answer(NORTH, "interested");
+    const progress = await call("GET", `/api/site-task-brief/${token()}/status?view=progress`);
+    expect(progress.status, progress.raw).toBe(200);
+    await settle();
+    expect(responseOf(NORTH)).not.toHaveProperty("siteSeenAtIso");
+    expect(jobDoc()).toHaveProperty("application_unseen");
+    expect(seenRows()).toEqual([]);
+    // The same answer otherwise, and the job page's own read (unflagged) stamps as before.
+    await siteOpensItsPage();
+    expect(responseOf(NORTH)).toHaveProperty("siteSeenAtIso");
+    expect(seenRows()).toHaveLength(1);
+    expect(Object.keys(progress.body).sort()).toEqual(Object.keys((await siteStatus()).body).sort());
+  });
+
   it("words the subject with the job's title when there is one, and nothing of the site", () => {
     expect(siteSawApplicationEmail({ jobUrl: "https://app.seen.example/jobs/x", title: "Stack sealed cartons" }).subject)
       .toBe("The site saw your application: Stack sealed cartons");

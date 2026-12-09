@@ -15,7 +15,7 @@ import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_NO_VI
   isSharingDescriptionAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { describedJobShares } from "./describedJob";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
-import { buildLegalAcceptanceRecord, type ShownLegalVersions } from "../../client/src/lib/legalAcceptance";
+import { JOB_PAGE_VERSIONS_BEFORE_SENT, buildLegalAcceptanceRecord, type ShownLegalVersions } from "../../client/src/lib/legalAcceptance";
 import { listingSweepDueFields } from "./dueSweep";
 
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
@@ -120,7 +120,10 @@ export function jobIsShared(record: unknown): boolean {
 export function describedConsentWrite(params: { record: Record<string, any>; atIso: string; taskStatement: string | null;
   /** The described-job statement pressed (`DESCRIBED_JOB_AUTHORITY_VERSIONS`), recorded as pressed; v7 when not given. */
   statementVersion?: string;
-  /** The Terms and Privacy versions the page showed, as `shownVersionsCount` accepted them (the route works them out). */
+  /**
+   * The Terms and Privacy versions the page showed, as `shownVersionsCount` accepted them (the route works them out); none
+   * given: a page loaded before 2026-12-10.1 was released (`JOB_PAGE_VERSIONS_BEFORE_SENT`), never the newest version.
+   */
   shown?: ShownLegalVersions | null })
   : Record<string, unknown> | null {
   const { record, atIso } = params;
@@ -142,7 +145,7 @@ export function describedConsentWrite(params: { record: Record<string, any>; atI
     // older job's card listing is replaced by the full one once its site agrees (`olderJobCard.ts`).
     ...(isJobSharedListing(record) && !isOlderJobCardListing(record) ? {} : { public_task_listing: buildJobSharedListing({
       taskStatement: params.taskStatement, atIso, descriptionStatementVersion: statementVersion }), ...listingSweepDueFields(Date.parse(atIso)) }),
-    terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso, shown: params.shown }),
+    terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso, shown: params.shown ?? JOB_PAGE_VERSIONS_BEFORE_SENT }),
     ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}),
   };
 }
@@ -188,7 +191,10 @@ export function recordingConsentWrite(params: {
   canGrantInitial: boolean;
   /** Whether the job's rights are withdrawn. */
   revoked: boolean;
-  /** The Terms and Privacy versions the page showed, as `shownVersionsCount` accepted them (the route works them out). */
+  /**
+   * The Terms and Privacy versions the page showed, as `shownVersionsCount` accepted them (the route works them out); none
+   * given: a page loaded before 2026-12-10.1 was released (`JOB_PAGE_VERSIONS_BEFORE_SENT`), never the newest version.
+   */
   shown?: ShownLegalVersions | null;
 }): RecordingConsentWrite {
   const { record, statementVersion, atIso } = params;
@@ -197,7 +203,7 @@ export function recordingConsentWrite(params: {
   const attestation = { granted: true, statement_version: statementVersion, recorded_at_iso: atIso, recorded_by: "signed_owner_link" };
   const unpause = sharing && record.workspace_task?.paused === true;
   const earlierTerms = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
-  const termsAcceptance = { terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso, shown: params.shown }),
+  const termsAcceptance = { terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso, shown: params.shown ?? JOB_PAGE_VERSIONS_BEFORE_SENT }),
     ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}) };
   // A job listed as its card only (`olderJobCard.ts`) gets the listing record of the statement it now agrees to.
   const listing = sharing && (!isJobSharedListing(record) || isOlderJobCardListing(record))

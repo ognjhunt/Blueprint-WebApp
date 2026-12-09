@@ -1889,10 +1889,6 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       describedJobView(params, access)]);
     if (noCompanyCanSee) sharing.noCompanyCanSee = true;
     if (otherListedJobs) sharing.otherListedJobs = true;
-    // The applications this page now carries: when the site first saw each, for its record (`siteRecord.ts`). Not waited for;
-    // a failed write is logged and never fails the read.
-    if (companies) void import("../utils/siteRecord").then(({ recordSiteFirstSeen }) =>
-      recordSiteFirstSeen(params.requestId, params.request as Record<string, any>, companies)).catch(() => undefined);
     // Keep withdrawal available for old description-only listings, even though companies no longer see them.
     const descriptionOnly = isJobSharedListing(params.request) && descriptionStatementShares(params.request);
     // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
@@ -2023,7 +2019,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       void import("../utils/siteOfferNotice").then(({ recordSiteOfferNoticeSeen }) => recordSiteOfferNoticeSeen(payload.requestId, request.answerSource))
         .catch(() => undefined);
     // And its applications: the same read tells each company that applied that the site saw it (`siteSawApplication.ts`).
-    if (payload.scope === "owner" && request && !request.captureRights.consent_revoked)
+    // Not the start form's progress poll (`?view=progress`, `CaptureLiveStatus.tsx`): it shows no applications.
+    if (payload.scope === "owner" && request && !request.captureRights.consent_revoked && req.query.view !== "progress")
       void import("../utils/siteSawApplication").then(({ recordSiteSawApplications }) => recordSiteSawApplications(payload.requestId, request.answerSource))
         .catch(() => undefined);
     // A job link authenticates the same job after a video update. Current

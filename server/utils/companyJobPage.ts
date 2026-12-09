@@ -500,8 +500,13 @@ export async function companyIntroductionOf(requestId: string, companyId: string
 async function siteProfileFor(requestId: string, offerFit: { terms: { siteProvides?: readonly string[] } } | null, facts: Partial<JobFacts> | null,
   none: boolean): Promise<{ siteRecord: SiteRecord | null; siteHas?: CompanyJobPage["siteHas"] }> {
   if (none) return { siteRecord: null };
-  const { siteRecordFor, siteHasOf } = await import("./siteRecord");
-  return { siteRecord: await siteRecordFor(requestId), siteHas: siteHasOf(offerFit, facts) };
+  try {
+    const { siteRecordFor, siteHasOf } = await import("./siteRecord");
+    return { siteRecord: await siteRecordFor(requestId), siteHas: siteHasOf(offerFit, facts) };
+  } catch (error) {
+    logger.warn({ error, requestId }, "The site's record could not be read; the company's page shows none");
+    return { siteRecord: null };
+  }
 }
 
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
@@ -609,13 +614,13 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
   // The site's other listed jobs (owner, 2026-11-28): counts and small cards, linked only by the same proven poster and
   // only from jobs this company could open by itself (`sitePoster.ts`). Never for an internal test job or company.
-  const moreFromSite = reader.internalTestCompany || isInternalTestJob(record) ? undefined
-    : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
-      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
-  // The site's record (spec 2026-12-09, "The site profile comes back"; `siteRecord.ts`): null where the job's Terms do not
-  // cover it or a read behind it failed. With this company's own offer that fits, what the site says it has of what it asks.
-  const { siteRecord, siteHas } = await siteProfileFor(requestId, reader.internalTestCompany ? null : pilotOfferFit, facts,
-    reader.internalTestCompany);
+  // With them, read together: the site's record (spec 2026-12-09, "The site profile comes back"; `siteRecord.ts`), null where
+  // the job's Terms do not cover it or a read behind it failed, and with this company's own offer that fits, what the site
+  // says it has of what it asks.
+  const [moreFromSite, { siteRecord, siteHas }] = await Promise.all([reader.internalTestCompany || isInternalTestJob(record) ? undefined
+    : import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; }),
+  siteProfileFor(requestId, reader.internalTestCompany ? null : pilotOfferFit, facts, reader.internalTestCompany)]);
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
@@ -811,11 +816,12 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const pilotOfferFit = pilot || isInternalTestJob(record) ? null
     : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
-  const moreFromSite = isInternalTestJob(record) || card ? undefined
-    : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
-      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
-  // The site's record and the offer line, as on a video job's page; none on a card (its site agreed to the card alone).
-  const { siteRecord, siteHas } = await siteProfileFor(requestId, pilotOfferFit, facts, card);
+  // With them, read together: the site's record and the offer line, as on a video job's page; none on a card (its site
+  // agreed to the card alone).
+  const [moreFromSite, { siteRecord, siteHas }] = await Promise.all([isInternalTestJob(record) || card ? undefined
+    : import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; }),
+  siteProfileFor(requestId, pilotOfferFit, facts, card)]);
   const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
   // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video";
   // or, once the server knows that clip will not come, "The site's video could not be prepared." (owner, 2026-12-02).
