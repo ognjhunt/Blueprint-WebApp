@@ -22,3 +22,4 @@ export * from './palletizing.js';
 export * from './transfer.js';
 export * from './pharmacy.js';
 export * from './grocery.js';
+export * from './hospital.js';

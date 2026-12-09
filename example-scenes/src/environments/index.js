@@ -21,6 +21,7 @@ import * as photo from './photo.js';
 import * as plantEndOfLine from './plant-end-of-line.js';
 import * as warehouseTransfer from './warehouse-transfer.js';
 import * as pharmacy from './pharmacy.js';
+import * as hospitalCorridor from './hospital-corridor.js';
 
 export const PLACES = {
   warehouse: (ctx, o) => warehouse.create(ctx, o),
@@ -29,6 +30,7 @@ export const PLACES = {
   'warehouse-transfer': (ctx, o) => warehouseTransfer.create(ctx, o),
   pharmacy: (ctx, o) => pharmacy.create(ctx, o),
   'grocery-night': async (ctx, o) => (await import('./grocery-night.js')).create(ctx, o),
+  'hospital-corridor': (ctx, o) => hospitalCorridor.create(ctx, o),
   'photo-warehouse': (ctx, o) => photo.create(ctx, { hdri: 'empty_warehouse_01_1k.hdr', plate: 'empty_warehouse_01_6k.jpg', height: 1.7, radius: 40, rotation: 1.9, keyDir: [-0.55, 0.75, 0.35], plateGain: 1.45, ...o }),
 };
 
