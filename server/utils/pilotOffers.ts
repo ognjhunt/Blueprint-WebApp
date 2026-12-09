@@ -71,6 +71,7 @@ import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
 import { siteSeenAtOf } from "./siteSawApplication";
 import { companyAnswerSpeed, type AnswerSpeed } from "./companyAnswerSpeed";
+import { companyStatementsOf } from "./companyStatements";
 import { companyIdentityOf, resetPublicCompaniesCache } from "./companyProfileCache";
 import { sharedRead } from "./sharedRead";
 import { jobReadingOf } from "./siteRobotFit";
@@ -740,6 +741,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       return { offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
         // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
         unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company), ...await deploymentsOf(companyId),
+        // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
+        standsBehind: companyStatementsOf(company, Date.now()),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
           ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) }, ...await speedOf(companyId, company) };
@@ -758,7 +761,9 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
       ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
       ...(notAFit ? {} : await speedOf(companyId, company)),
-      ...await markOf(companyId, company), ...await deploymentsOf(companyId) };
+      ...await markOf(companyId, company), ...await deploymentsOf(companyId),
+      // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
+      standsBehind: companyStatementsOf(company, Date.now()) };
   };
   const shown = (await Promise.all(ids.map(cardOf))).filter((card): card is SitePilotOffer => card !== null);
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),

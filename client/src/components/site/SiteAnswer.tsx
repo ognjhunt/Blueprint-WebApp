@@ -7,6 +7,7 @@ import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
 import { ApplicantOffer } from "@/components/site/PilotOffers";
 import { DeploymentsAgreedLine, SiteFinalTermsCard } from "@/components/site/FinalTerms";
+import { StandsBehindLine } from "@/components/site/RecordBlocks";
 import { SiteVisitCard } from "@/components/site/SiteVisit";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -729,6 +730,8 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
         </span>
       </div>
       {!offer && <DeploymentsAgreedLine deployments={entry.deployments} />}
+      {/* The company's own statements in one line, beside its name (spec 2026-12-09). */}
+      {entry.applicant && <StandsBehindLine standsBehind={entry.standsBehind} />}
       {entry.applicant?.website && !entry.company && <p className="site-company-website">
         <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
       {/* The company's offer in its own card: its terms and its one press, "Accept this offer" (F3); else the card's Accept. */}

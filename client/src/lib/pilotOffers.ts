@@ -17,6 +17,7 @@ import {
 } from "./companyResponses";
 import { JOB_FACT_CHOICES } from "./jobFacts";
 import { sanitizeDeploymentsAgreed } from "./finalTerms";
+import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 import { ROBOT_KIND_LABELS, isRobotKind, type RobotKind } from "./robotKinds";
 
 /**
@@ -637,6 +638,11 @@ export interface SitePilotOffer {
    * (`companyMarkUrl`): only its digest, so a changed icon is not served from the browser's cache.
    */
   mark?: { digest: string };
+  /**
+   * The company's own standing statements (spec 2026-12-09, `standsBehind.ts`), for the card's one line; `{}` when none may
+   * be shown, absent from a server from before they were sent.
+   */
+  standsBehind?: StandsBehind;
 }
 
 /**
@@ -736,7 +742,8 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
         ? { reason: row.notAFit.reason } : {} } : {}),
       ...(request ? { request } : {}),
       ...(sanitizeDeploymentsAgreed(row.deployments) ? { deployments: sanitizeDeploymentsAgreed(row.deployments)! } : {}),
-      ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });
+      ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}),
+      ...(row.standsBehind && typeof row.standsBehind === "object" ? { standsBehind: sanitizeStandsBehind(row.standsBehind) } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
     ? raw.introductionStatementVersion : "",

@@ -1,4 +1,5 @@
 import { DeploymentsAgreedLine } from "@/components/site/FinalTerms";
+import { StandsBehindLine } from "@/components/site/RecordBlocks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -275,6 +276,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
               introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit} answersWithin={offer.answersWithin}
               onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown} />
             <DeploymentsAgreedLine deployments={offer.deployments} />
+            <StandsBehindLine standsBehind={offer.standsBehind} />
             {foot && <div className="jp-offer-foot">
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
                 <StateIcon size={15} aria-hidden="true" />{line}</p>}

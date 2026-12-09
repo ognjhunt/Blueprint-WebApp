@@ -233,7 +233,9 @@ describe("where they are shown", () => {
   it("the site's offer profile and the applicant card carry them", async () => {
     await listed();
     await putStatements(NORTH, FULL);
-    const offers = (await siteStatus()).companyStatus?.pilotOffers?.offers as Array<{ offerRef: string }>;
+    const offers = (await siteStatus()).companyStatus?.pilotOffers?.offers as Array<{ offerRef: string; standsBehind?: unknown }>;
+    // The offer card's one line (spec 2026-12-09, "Company profile") reads them from the card itself.
+    expect(offers[0].standsBehind).toEqual(FULL);
     const profile = await call("GET", `/api/site-task-brief/${token()}/offer-profiles/${offers[0].offerRef}`);
     expect(profile.status, profile.raw).toBe(200);
     expect(profile.body.profile.standsBehind).toEqual(FULL);
