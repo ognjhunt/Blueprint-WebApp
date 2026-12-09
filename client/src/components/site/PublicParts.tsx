@@ -1,9 +1,9 @@
 /**
  * The parts the public pages are built from (2026-12-06 redesign): a section with its small label, the two kinds of
  * button, the cards (a title and a line), the numbered steps and the example tiles, each with the line drawing of its
- * kind of job (2026-12-09). One set of styles
- * (the public-pages part of `bare-public.css`), so the home page, Find jobs and the companies list keep the same rhythm. These parts carry no
- * words of their own; every word comes from `publicCopy.ts` or the page.
+ * kind of job (2026-12-09). One set of styles (the public-pages part of `bare-public.css`), so the home page, Find jobs
+ * and the companies list keep the same rhythm. These parts carry no words of their own; every word comes from
+ * `publicCopy.ts` or the page.
  */
 import type { ReactNode } from "react";
 import { Boxes, Layers, Package, Shirt, Split, UtensilsCrossed, type LucideIcon } from "lucide-react";

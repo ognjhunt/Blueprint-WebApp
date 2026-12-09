@@ -11,8 +11,9 @@ import { captureRegionAheadLine } from "@/data/captureResidency";
 
 /**
  * The home page (2026-12-06 redesign): a two-sided job board in one look. The hero says who it is for, with the site's
- * button and the company's way in; then six example jobs to start from, each side's three steps, three cards on privacy,
- * approval and cost, and the two buttons again. The example job card beside the hero is invented and says so.
+ * button and the company's way in; then six example jobs to start from, each with its line drawing, the site's three
+ * steps (the company's are on Find jobs since 2026-12-09), three points on privacy, approval and cost as a plain list,
+ * and the two buttons again. The example job card beside the hero is invented and says so.
  */
 export default function Home() {
   return (
