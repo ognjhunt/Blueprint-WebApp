@@ -1228,7 +1228,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
         startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
       {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
-      {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} />}
+      {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} onSaved={refresh} />}
       {/* The first look on paper, as a job with a video has it (walk F4, 2026-12-02): the server's answer from the site's own
           numbers and published specifications, for the owner only; until there is one, the page says so plainly. */}
       <DescribedFirstLook answer={status?.answer ?? null} />

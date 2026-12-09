@@ -157,7 +157,97 @@ describe("the site facts' table: two meanings read nothing, other spellings read
     expect(read(fact, quote, `We pack cartons. ${quote}.`)).toBe(code);
   });
 
-  it("reads a wash-down cooler as wet only: \"cooler\" alone is no longer a cold room", () => {
-    expect(read("conditions", "a wash-down cooler")).toBe("wet");
+});
+
+// Fix round 1 (review): the code judged the quoted words almost alone. Each rule here only ever reads less.
+describe("the site facts read only what the whole description and the work area agree on", () => {
+  /** [fact, description, quote (the whole description when absent)] */
+  const NOTHING: Array<[DescriptionFact, string, string?]> = [
+    // A. The whole description must agree.
+    ["power", "120 V outlets and no power at the dock", "no power at the dock"],
+    ["power", "120 V outlets and no power at the dock", "120 V outlets"],
+    ["power", "120 V outlets and no power at the dock"],
+    ["power", "no outlet near the table but 240 V at the cell", "240 V at the cell"],
+    ["power", "no outlet near the table but 240 V at the cell", "no outlet near the table"],
+    ["conditions", "Totes come from the freezer; the robot is in the ambient warehouse", "the robot is in the ambient warehouse"],
+    ["conditions", "Totes come from the freezer; the robot is in the ambient warehouse", "Totes come from the freezer"],
+    ["conditions", "Totes come from the freezer. The robot is in the ambient warehouse.", "The robot is in the ambient warehouse"],
+    ["conditions", "a wash-down cooler"],
+    ["conditions", "the walk-in cooler is next door, the work is in the dry room, hosed nightly", "hosed nightly"],
+    ["conditions", "The dock is outdoors but the robot works inside"],
+    ["conditions", "The dock is outdoors but the robot works inside", "The dock is outdoors"],
+    ["conditions", "outdoor dock in summer, indoors in winter", "outdoor dock in summer"],
+    ["conditions", "outdoors is where the trucks wait; the robot stays inside", "outdoors is where the trucks wait"],
+    ["network", "guest network for visitors, IT must approve anything else", "guest network for visitors"],
+    ["network", "guest network for visitors, IT must approve anything else"],
+    // B. Wanting is not having.
+    ["power", "The robot arm we looked at needs 240 V"],
+    ["power", "We'd like 240 V at the cell"],
+    ["power", "The robot requires 480 V"],
+    ["power", "240 V should be added"],
+    ["network", "We want guest Wi-Fi for the robot"],
+    ["conditions", "the robot needs a freezer"],
+    ["power", "The cell needs 240 V to be run to it"],
+    ["power", "240 V would have to be installed"],
+    ["power", "the old robot needed 480 V"],
+    // C. "No network" before a word for a thing.
+    ["network", "We have no network issues"],
+    ["network", "no network drops to add"],
+    ["network", "no internet outages"],
+    ["network", "We have no Wi-Fi problems; Ethernet everywhere"],
+    ["network", "We have no Wi-Fi problems; Ethernet everywhere", "Ethernet everywhere"],
+    ["network", "no Wi-Fi dead spots and Ethernet at every station"],
+    // D. Where the work is.
+    ["network", "corporate office is in Ohio; Wi-Fi is fine"],
+    ["network", "corporate office is in Ohio, Wi-Fi is fine"],
+    ["network", "secured cage, Wi-Fi works there"],
+    ["network", "Secured pallets go to the dock and there is Wi-Fi in the warehouse"],
+    ["network", "Our corporate IT team runs the Wi-Fi"],
+    ["conditions", "next to the freezer section of the store"],
+    ["conditions", "Restock the freezer aisle at night"],
+    ["conditions", "freezer-safe labels"],
+    ["conditions", "Fill freezer-grade bags with ice"],
+    ["conditions", "Pack freezer pops into cartons"],
+    ["conditions", "cartons coming out of the blast freezer tunnel into cases in the packing room"],
+    ["conditions", "Kitting in the back room next to the walk-in cooler"],
+    ["conditions", "cold storage boxes"],
+    ["conditions", "We are a cold storage company and the robot works in the office mailroom"],
+    ["power", "120 V outlets every ten feet, 480 V only in the machine shop next door", "480 V only in the machine shop next door"],
+    ["power", "120 V outlets every ten feet, 480 V only in the machine shop next door", "120 V outlets every ten feet"],
+    ["power", "120 V outlets every ten feet, 480 V only in the machine shop next door"],
+    ["network", "Public Wi-Fi only in the lobby, the laundry has none"],
+    ["network", "Public Wi-Fi only in the lobby, the laundry has none", "Public Wi-Fi only in the lobby"],
+    // E. Small guards.
+    ["network", "the guest Wi-Fi is being removed"],
+    ["network", "Guest Wi-Fi is blocked for devices"],
+    ["power", "We sell 240 V welders; the robot restocks shelves", "We sell 240 V welders"],
+    ["power", "Restock shelves of 12 V batteries and 120 V extension cords"],
+    ["power", "normal outlet covers"],
+    ["conditions", "climate-controlled trucks"],
+    ["conditions", "wet floor signs go in the closet"],
+    ["conditions", "open-air market stock"],
+  ];
+  it.each(NOTHING.map(([fact, description, quote]): [DescriptionFact, string, string] => [fact, description, quote ?? description]))(
+    "reads nothing for %s in %j (quote %j)", (fact, description, quote) => {
+    expect(read(fact, quote, description)).toBeNull();
+  });
+
+  const STILL: Array<[DescriptionFact, string, string, string?]> = [
+    ["power", "120 V outlets and a 240 V drop", "higher_voltage"],
+    ["power", "The CNC machines run on 480 V three-phase at the cell", "higher_voltage"],
+    ["power", "The robot charges from a normal wall outlet", "wall_outlet"],
+    ["network", "No Wi-Fi on the floor, only wired Ethernet", "wired_only"],
+    ["network", "No Wi-Fi or Ethernet at the dock", "none"],
+    ["network", "no network there", "none"],
+    ["network", "the corporate Wi-Fi", "wifi_it"],
+    ["network", "Wi-Fi is IT-managed", "wifi_it"],
+    ["conditions", "in our blast freezer", "cold"],
+    ["conditions", "tray picking in the freezer", "cold"],
+    ["conditions", "in the walk-in cooler", "cold"],
+    ["conditions", "inside our cold storage warehouse", "cold"],
+    ["conditions", "our climate-controlled warehouse", "ordinary"],
+  ];
+  it.each(STILL)("still reads %s in %j as %s", (fact, description, code, quote) => {
+    expect(read(fact, quote ?? description, description)).toBe(code);
   });
 });
