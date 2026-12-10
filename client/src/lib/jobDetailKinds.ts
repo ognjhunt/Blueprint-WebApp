@@ -27,6 +27,10 @@ const LABELS: Readonly<Partial<Record<OfferJobType, JobDetailLabels>>> = {
   packing_kitting: ["What goes in each order", "From where to where", "How many orders, and for how long", "Anything unusual"],
 };
 
+/** Every label of every kind, each once, longest first: what `jobDescriptionParts` reads a composed description back by. */
+export const ALL_JOB_DETAIL_LABELS: readonly string[] = [...new Set([GENERIC_DETAIL_LABELS, ...Object.values(LABELS)].flatMap(labels => [...labels!]))]
+  .sort((a, b) => b.length - a.length);
+
 const HINTS: Readonly<Partial<Record<OfferJobType, JobDetailHints>>> = {
   transport: ["e.g. carts of linens, totes up to 30 lb", "e.g. from the loading dock to the third-floor supply room",
     "e.g. two doors, one elevator, busy halls at shift change", "e.g. about 20 trips a day, 6am to 6pm"],

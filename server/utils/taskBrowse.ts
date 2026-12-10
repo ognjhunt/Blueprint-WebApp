@@ -293,10 +293,18 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
  * be counted: the rows never leave the server.
  */
 export async function listOpenNowRows(): Promise<OpenNowRow[]> {
+  return (await listOpenNowEntries()).map(entry => entry.row);
+}
+
+/**
+ * The same jobs as `listOpenNowRows`, each with its id. The id stays on the server: it is only for telling which of these
+ * jobs have a public page (`moreForApprovedCompanies`), never sent to a reader.
+ */
+export async function listOpenNowEntries(): Promise<Array<{ id: string; row: OpenNowRow }>> {
   if (!db) throw new Error("Task library unavailable");
   const snapshot = await db.collection("inboundRequests")
     .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
-  const rows = await Promise.all(snapshot.docs.map(async (doc): Promise<OpenNowRow | null> => {
+  const entries = await Promise.all(snapshot.docs.map(async (doc): Promise<{ id: string; row: OpenNowRow } | null> => {
     const record = doc.data() as InboundRequest;
     const { access } = await loadCompanyJobAccess(doc.id, record);
     const listed = projectTaskBrowseCard(doc.id, record, access);
@@ -306,9 +314,9 @@ export async function listOpenNowRows(): Promise<OpenNowRow[]> {
     if (await countryOf(raw).catch(() => null) !== "United States") return null;
     const { kind, kindKey } = publicJobKind({ taskFamily: listed.taskFamily, categoryTitle: jobTitleForDisplay(listed.title),
       readerKind: jobReadingOf(raw)?.kind ?? null, categoryKinds: KINDS_OF_JOB_TYPE[listed.taskFamily] });
-    return { kind, kindKey, state: await companyStateOf(raw).catch(() => null) };
+    return { id: doc.id, row: { kind, kindKey, state: await companyStateOf(raw).catch(() => null) } };
   }));
-  return rows.filter((row): row is OpenNowRow => row !== null);
+  return entries.filter((entry): entry is { id: string; row: OpenNowRow } => entry !== null);
 }
 
 /**

@@ -238,13 +238,19 @@ and on what evidence.
 - **Job emails.** Every approved company is emailed each new job unless it
   turned them off, with the job's first lines from the screened text; it may
   choose only jobs that fit its offer and one email a day (`jobDigest.ts`).
-- **/jobs, open now.** Beside the public "Live jobs" list
-  (`public-live-jobs.ts`), a section of counts only (`GET /api/public/open-now`,
-  `openNowDemand.ts`, `OpenNow.tsx`): each kind of job with its count, US jobs
-  only. A state is named under a kind only where that kind has at least 3
-  listed jobs; the rest show as "Elsewhere in the US". No words of a site, city,
-  date or id; no section when there are none; a withdrawn job leaves at the next
-  read (`private, no-cache`).
+- **/jobs, one list (owner, 2026-12-10).** Find jobs shows one list of open jobs
+  directly under its one-column hero (`PublicJobsList.tsx`, read from
+  `/jobs.json`): a count line ("1 open job", "N open jobs"), then a card for
+  each job with the drawing of its kind (never a site photo), its title as the
+  link, kind of robot, state, when posted, and the site's own words in two
+  lines. On a phone (640 px and narrower) the hero keeps the lead's first sentence and the two buttons in one row, and a quiet link under "Already approved?" ("See N open jobs ↓", "See open jobs ↓" under a filter, none with no card) jumps to the list, so a job shows on the first screen. The count line adds ", plus N more shown only to approved companies"
+  (or, with no public job, "N open jobs, shown only to approved companies") for
+  jobs listed to companies that have no public page; the server counts it
+  (`moreForApprovedCompanies` in `/jobs.json`, `publicJobPages.ts`), a total
+  only. A filter shows only with two or more options or when the address sets
+  it. The crawler copy has the same order. The old "Live jobs" box and "Open
+  now" counts are gone; `/api/public/live-jobs` and `/api/public/open-now` stay
+  as endpoints (`public-live-jobs.ts`, `openNowDemand.ts`).
 - **Company pages.** A company that publishes under an offer statement after
   `.1` is listed for anyone at `/companies` (`companyProfiles.ts`), its claims
   labelled as its own. No contact detail of a company appears before an

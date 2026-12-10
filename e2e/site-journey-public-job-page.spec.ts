@@ -87,9 +87,13 @@ test("a job posted under the new wording has a public page a crawler can read, w
   await expect(app.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(app.getByRole("link", { name: "Apply to see the full job" })).toHaveAttribute("href", `/jobs?next=${encodeURIComponent(`/jobs/${slug}`)}#partner-application`);
   await expect(app.locator("body")).not.toContainText("Quokka");
-  // /jobs lists it below Open now.
+  // /jobs lists it as one card in the one list of open jobs, under a count line; the old Live jobs box and Open now counts are gone.
   await app.goto("/jobs", { waitUntil: "networkidle" });
-  await expect(app.locator("[data-open-jobs]").getByRole("link").first()).toHaveAttribute("href", new RegExp(`^/jobs/${slug}$`));
+  const openJobs = app.locator("[data-open-jobs]");
+  await expect(openJobs.locator("[data-open-jobs-count]")).toContainText(/^\d+ open jobs?/);
+  await expect(openJobs.getByRole("listitem").first().getByRole("link")).toHaveAttribute("href", new RegExp(`^/jobs/${slug}$`));
+  await expect(openJobs.getByRole("listitem").first().locator("svg.job-drawing")).toBeVisible();
+  await expect(app.locator("body")).not.toContainText(/Live jobs|Open now/);
 
   // The site's own job page links to its public page.
   await app.goto(`/capture-upload/${token}`, { waitUntil: "networkidle" });

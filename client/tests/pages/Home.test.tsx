@@ -2,13 +2,12 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
-import { SITE_RESPONSE_LABELS } from "@/lib/companyResponses";
+import { siteResponseTag } from "@/lib/companyResponses";
+import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
 import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
-
-const SITES = ["Warehouse", "Café", "Lab"];
 
 describe("Site-led homepage", () => {
   // The 2026-12-06 redesign: one sentence for who it is for, "Post a job" and "I deploy robots", the money line and
@@ -73,135 +72,126 @@ describe("Site-led homepage", () => {
       .toEqual(["Your identity stays private", "Every company is approved", "Free for both sides"]);
   });
 
-  // The card: a small job page once companies answer. Every example says "Example" in words, its accessible name says
-  // it is an example, and its answers use only the real labels a site sees. The job page shows no count of views or
-  // responses (owner, 2026-12-01), so the card shows none (2026-12-09).
-  it("marks every example as an example and uses only the real answer labels", () => {
-    render(<Home />);
-    const card = screen.getByRole("region", { name: "Example job" });
-    expect(within(card).getByText("Example job")).toBeVisible();
-    expect(within(card).getAllByRole("tab").map(tab => tab.textContent)).toEqual(SITES);
-    const labels = Object.values(SITE_RESPONSE_LABELS);
-    for (const tab of within(card).getAllByRole("tab")) {
-      fireEvent.click(tab);
-      const panel = within(card).getByRole("tabpanel");
-      expect(within(panel).getByRole("heading", { level: 2 })).toBeVisible();
+  // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies
+  // answer, with a computer-made clip as its picture. It says "Example job" in words, its answers use only the real
+  // labels a site sees, and it shows no count of views or responses (owner, 2026-12-01; 2026-12-09).
+  const card = () => screen.getByRole("region", { name: "Example job" });
+  const next = () => fireEvent.click(within(card()).getByRole("button", { name: "Next example" }));
+  const shownPanel = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>(".bare-example-panel")].find(panel => !panel.hidden)!;
+
+  it("shows the six clips of the example tiles in order, each marked as an example, with the tag a site sees for each answer", () => {
+    const { container } = render(<Home />);
+    expect(within(card()).getByText("Example job")).toBeVisible();
+    expect(within(card()).getByText("Computer-made, not a real site")).toBeVisible();
+    expect(EXAMPLE_CLIPS_HEAD_NOTE).toBe("Computer-made, not a real site");
+    expect(HOME_CLIPS.map(c => c.slug)).toEqual(["pack-orders", "fold-towels", "palletize", "portion-food", "move-totes", "sort-parcels"]);
+    const panels = [...container.querySelectorAll<HTMLElement>(".bare-example-panel")];
+    expect(panels.map(panel => panel.querySelector("h2")?.textContent)).toEqual(HOME_CLIPS.map(c => c.title));
+    expect(HOME_CLIPS.map(c => c.title)).toEqual(["Pack orders into cartons", "Fold towels and linens", "Stack cases on a pallet",
+      "Portion food into meal trays", "Move totes onto a conveyor", "Feed parcels onto a sorter"]);
+    expect(HOME_CLIPS.map(c => c.answers.map(a => siteResponseTag(a, a.sentOffer)))).toEqual([
+      ["Sent its offer", "Applied", "Need more details"], ["Sent its offer", "Applied"], ["Confirmed your request", "Applied", "Need more details"],
+      [], ["Applied", "Need more details"], ["Sent its offer", "Need more details"]]);
+    expect(within(card()).queryByText(/Computer-made examples, not real sites/)).toBeNull();
+    expect(within(card()).getByText("1 of 6")).toBeVisible();
+    HOME_CLIPS.forEach((clip, index) => {
+      const panel = shownPanel(card());
+      expect(panels.indexOf(panel)).toBe(index);
+      expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(clip.title);
+      expect(panel).toHaveTextContent(clip.line);
       expect(panel).not.toHaveTextContent(/views|\d responses?/i);
+      expect(panel).not.toHaveTextContent(/did best|AI robot|AI software|how sure|confidence|held|%|\$|tries|Tested it|pilot/i);
       const answers = within(panel).queryAllByRole("listitem");
       expect(answers.length).toBeLessThanOrEqual(3);
       answers.forEach((answer, i) => {
         const alias = `Company ${"ABC"[i]}`;
         expect(within(answer).getByText(alias)).toBeVisible();
-        expect(labels).toContain(answer.textContent?.slice(alias.length));
+        expect(answer.textContent?.slice(alias.length)).toBe(siteResponseTag(clip.answers[i], clip.answers[i].sentOffer));
       });
-      expect(panel).not.toHaveTextContent(/did best|AI robot|AI software|how sure|confidence|held|%|\$|tries/i);
-    }
-    fireEvent.click(within(card).getByRole("tab", { name: "Warehouse" }));
-    expect(within(card).getByRole("tabpanel")).toHaveTextContent(
-      /Picking small parcels.*Company A.*Applied.*Company B.*Need more details.*Company C.*Not a fit/);
-    // No example shows a "Tested it" answer: no company can give one (owner, 2026-11-25).
-    for (const tab of within(card).getAllByRole("tab")) {
-      fireEvent.click(tab);
-      expect(within(card).getByRole("tabpanel")).not.toHaveTextContent(/Tested it/);
-    }
-    // One example shows the state before any answer.
-    fireEvent.click(within(card).getByRole("tab", { name: "Lab" }));
-    expect(within(card).getByRole("tabpanel")).toHaveTextContent(/Placing sample tubes.*No responses yet\./);
+      if (!clip.answers.length) expect(panel).toHaveTextContent("No responses yet.");
+      next();
+    });
+    expect(within(card()).getByText("1 of 6")).toBeVisible();
   });
 
-  // The card keeps one height (2026-12-09): the three panels share one grid cell, the inactive two hidden from sight
-  // and from assistive tech, so nothing under the card moves as it rotates.
-  it("keeps all three examples' panels in the card, one shown and tied to its tab", () => {
-    const { container } = render(<Home />);
-    const panels = [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
-    expect(panels).toHaveLength(3);
-    for (const tab of screen.getAllByRole("tab")) {
-      fireEvent.click(tab);
-      const shown = panels.filter(panel => !panel.hidden);
-      expect(shown).toHaveLength(1);
-      expect(shown[0].id).toBe(tab.getAttribute("aria-controls"));
-      expect(shown[0]).toHaveAttribute("aria-labelledby", tab.id);
-    }
-  });
-
-  it.each([
-    ["Warehouse", /humanoid robot/i],
-    ["Café", /fixed robot arm/i],
-    ["Lab", /fixed robot arm/i],
-  ])("pairs the %s example with its matching illustration", (site, embodiment) => {
+  it("keeps the first example's answers: Company A Sent its offer, B Applied, C Need more details", () => {
     render(<Home />);
-    const tab = screen.getByRole("tab", { name: site });
-    fireEvent.click(tab);
-    expect(tab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel", { name: site })).toBeVisible();
-    expect(screen.getByRole("img", { name: new RegExp(`${site} example`, "i") })).toHaveAccessibleName(embodiment);
+    expect(shownPanel(card())).toHaveTextContent(/Pack orders into cartons.*Company A.*Sent its offer.*Company B.*Applied.*Company C.*Need more details/);
   });
 
-  it("keeps a chosen example selected and still while paused", () => {
+  it("gives each clip a video that loads nothing until it is near the screen, and a poster", () => {
+    const { container } = render(<Home />);
+    const video = container.querySelector("video")!;
+    expect(video).toHaveAttribute("poster", "/example-clip-posters/pack-orders.jpg");
+    expect(video).toHaveAttribute("aria-label", expect.stringContaining("Example job: Pack orders into cartons"));
+    expect(container.querySelectorAll("video")).toHaveLength(1);
+  });
+
+  // The card keeps one height: the six panels share one grid cell, the inactive ones hidden from sight and from
+  // assistive tech, so nothing under the card moves as it rotates.
+  it("keeps all six panels in the card, one shown", () => {
+    const { container } = render(<Home />);
+    const panels = [...container.querySelectorAll<HTMLElement>(".bare-example-panel")];
+    expect(panels).toHaveLength(6);
+    for (let i = 0; i < 6; i++) {
+      expect(panels.filter(panel => !panel.hidden)).toEqual([panels[i]]);
+      next();
+    }
+  });
+
+  it("steps back and forward through the examples", () => {
+    render(<Home />);
+    fireEvent.click(within(card()).getByRole("button", { name: "Previous example" }));
+    expect(within(card()).getByText("6 of 6")).toBeVisible();
+    expect(shownPanel(card())).toHaveTextContent("Feed parcels onto a sorter");
+  });
+
+  it("keeps a chosen example still while paused", () => {
     vi.useFakeTimers();
     try {
       render(<Home />);
       fireEvent.click(screen.getByRole("button", { name: "Pause examples" }));
-      fireEvent.click(screen.getByRole("tab", { name: "Lab" }));
-      const art = screen.getByRole("img", { name: /lab example/i });
-      const stillFrame = art.innerHTML;
-      act(() => { vi.advanceTimersByTime(31000); });
-      expect(screen.getByRole("tab", { name: "Lab" })).toHaveAttribute("aria-selected", "true");
+      next();
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("2 of 6")).toBeVisible();
       expect(screen.getByRole("button", { name: "Play examples" })).toBeInTheDocument();
-      expect(art.innerHTML).toBe(stillFrame);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("allows manual selection without motion when reduced motion is preferred", () => {
+  it("starts paused on the poster when reduced motion is preferred, and still allows stepping", () => {
     vi.useFakeTimers();
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
       matches: query === "(prefers-reduced-motion: reduce)",
       media: query,
     }) as MediaQueryList);
     try {
-      render(<Home />);
+      const { container } = render(<Home />);
       expect(screen.getByRole("button", { name: "Play examples" })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("tab", { name: "Café" }));
-      const art = screen.getByRole("img", { name: /café example/i });
-      const stillFrame = art.innerHTML;
-      act(() => { vi.advanceTimersByTime(31000); });
-      expect(screen.getByRole("tab", { name: "Café" })).toHaveAttribute("aria-selected", "true");
-      expect(screen.getByRole("tabpanel")).toHaveTextContent(/clean cups/i);
-      expect(art.innerHTML).toBe(stillFrame);
+      expect(container.querySelector("video")!.autoplay).toBe(false);
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("1 of 6")).toBeVisible();
+      next();
+      expect(shownPanel(card())).toHaveTextContent("Fold towels and linens");
     } finally {
       matchMedia.mockRestore();
       vi.useRealTimers();
     }
   });
 
-  it("supports keyboard navigation across the examples", () => {
-    render(<Home />);
-    const first = screen.getByRole("tab", { name: "Warehouse" });
-    fireEvent.keyDown(first, { key: "ArrowRight" });
-    const next = screen.getByRole("tab", { name: "Café" });
-    expect(next).toHaveFocus();
-    expect(next).toHaveAttribute("aria-selected", "true");
-    expect(first).toHaveAttribute("tabindex", "-1");
-    fireEvent.keyDown(next, { key: "End" });
-    expect(screen.getByRole("tab", { name: "Lab" })).toHaveFocus();
-  });
-
-  it("keeps rotating while the pointer rests on the card, and holds while a keyboard user is inside it", () => {
+  it("moves on after each clip's own length, and holds while a keyboard user is inside the card", () => {
     vi.useFakeTimers();
     try {
       render(<Home />);
-      const section = screen.getByRole("tabpanel").closest("section")!;
-      fireEvent.mouseEnter(section);
-      act(() => { vi.advanceTimersByTime(11000); });
-      expect(screen.getByRole("tab", { name: "Café" })).toHaveAttribute("aria-selected", "true");
-      act(() => screen.getByRole("tab", { name: "Café" }).focus());
-      act(() => { vi.advanceTimersByTime(11000); });
-      expect(screen.getByRole("tab", { name: "Café" })).toHaveAttribute("aria-selected", "true");
-      act(() => screen.getByRole("tab", { name: "Café" }).blur());
-      act(() => { vi.advanceTimersByTime(11000); });
-      expect(screen.getByRole("tab", { name: "Lab" })).toHaveAttribute("aria-selected", "true");
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      expect(within(card()).getByText("2 of 6")).toBeVisible();
+      act(() => within(card()).getByRole("button", { name: "Next example" }).focus());
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(within(card()).getByText("2 of 6")).toBeVisible();
+      act(() => within(card()).getByRole("button", { name: "Next example" }).blur());
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      expect(within(card()).getByText("3 of 6")).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
@@ -214,11 +204,11 @@ describe("Site-led homepage", () => {
       act(() => screen.getByRole("button", { name: "Pause examples" }).focus());
       fireEvent.click(screen.getByRole("button", { name: "Pause examples" }));
       act(() => { vi.advanceTimersByTime(11000); });
-      expect(screen.getByRole("tab", { name: "Warehouse" })).toHaveAttribute("aria-selected", "true");
+      expect(within(card()).getByText("1 of 6")).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Play examples" }));
       expect(screen.getByRole("button", { name: "Pause examples" })).toHaveFocus();
       act(() => { vi.advanceTimersByTime(11000); });
-      expect(screen.getByRole("tab", { name: "Café" })).toHaveAttribute("aria-selected", "true");
+      expect(within(card()).getByText("2 of 6")).toBeVisible();
     } finally {
       vi.useRealTimers();
     }

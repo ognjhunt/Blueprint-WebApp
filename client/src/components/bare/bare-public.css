@@ -352,23 +352,10 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp-hero .bare-example { width: 100%; max-width: 560px; justify-self: end; }
 @media (max-width: 959px) { .pp-hero .bare-example { justify-self: start; } }
 
-/* Find jobs: the live list beside the hero when it has jobs, the sample job full width, the application as a card. */
-.pp-hero .live-jobs { min-width: 0; }
-.pp-hero .live-jobs h2 { margin-top: 0; }
+/* Find jobs: the hero is copy and buttons in one column, the open jobs under it, the sample job full width, the application as a card. */
 .find-jobs-access a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .find-jobs .pp-hero .pp-note.find-jobs-access { margin-top: 8px; }
 .find-jobs-empty { margin-bottom: 20px; }
-/* Open now: one row for each kind of job with its count, the states beneath it. Counts only. */
-.open-now-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 8px; }
-.open-now-kind { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: start; gap: 4px 16px; padding: 14px; border: 1px solid #c9cec1;
-  border-radius: 12px; background: #fff; }
-.open-now-picture svg { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; }
-.open-now-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
-.open-now-head strong { font-size: 17px; font-weight: 650; }
-.open-now-head span { color: var(--pp-muted); font-size: 15px; }
-.open-now-places { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; color: var(--pp-muted); font-size: 14.5px; }
-.open-now-places span { color: var(--pp-ink); font-weight: 600; }
-.open-now .pp-note { margin-top: 12px; }
 .pp .sample-job { width: 100%; max-width: none; margin: 0; padding: 0; }
 .pp .find-jobs-sample > .pp-wrap { border-top: 1px solid var(--pp-rule); padding-top: 28px; }
 .pp .find-jobs-apply .bare-company-application { width: 100%; max-width: 680px; margin: 0; scroll-margin-top: 24px; }
@@ -411,4 +398,22 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .job-example-chips ul { min-width: 0; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0 0; padding: 2px 2px 2px 0; scrollbar-width: none; }
   .job-example-chips ul::-webkit-scrollbar { display: none; }
   .job-example-chips li { flex: none; }
+}
+
+/* Find jobs: the quiet link under the hero that jumps to the list (owner, 2026-12-10), at every width; the heading keeps a little room above it. */
+.find-jobs .pp-hero .pp-note.find-jobs-jump { margin-top: 0; }
+.open-jobs-section { scroll-margin-top: 16px; }
+
+/* Find jobs on a phone (owner, 2026-12-10): a shorter hero so the first job card shows on the first screen. The second
+   sentence of the lead stays on wider screens; the buttons sit side by side; less air above the list. */
+@media (max-width: 640px) {
+  .pp-hero-sub-more { display: none; }
+  .find-jobs .pp-hero { padding-block: 24px 0; }
+  .pp .find-jobs .pp-hero h1, .find-jobs .pp-hero h1 { font-size: 34px; max-width: none; }
+  .find-jobs .pp-hero .pp-hero-sub { margin-top: 12px; font-size: 17px; }
+  .find-jobs .pp-hero .pp-actions { margin-top: 16px; gap: 8px; flex-wrap: nowrap; }
+  .find-jobs .pp-hero .pp-actions .pp-button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 10px 8px; font-size: 15px; }
+  .find-jobs .pp-hero .pp-note.find-jobs-access { margin-top: 0; }
+  .find-jobs .open-jobs-section { padding-top: 16px; }
+  .find-jobs .open-jobs-section > .pp-wrap { padding-top: 16px; }
 }

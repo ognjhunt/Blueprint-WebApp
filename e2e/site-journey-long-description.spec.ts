@@ -5,7 +5,7 @@
  * posts it. A phone number sits in its last paragraph, past the 2,000 characters the old limit stopped at: the job is held
  * before any company reads a word, because the hold reads the whole text. Reworded on its job page, it is listed, and an
  * approved company reads every word on the job's page under "The job, in the site's words", folded after about six lines
- * with "Show the whole description" (a button, opened here from the keyboard). The Find jobs card stays four lines.
+ * with "Show the whole description" (a button, opened here from the keyboard). The Find jobs card stays three lines.
  *
  * Screenshots (390 and 1280 px wide): the start form empty, filled long and near the limit, the company's page folded and
  * open, and the Find jobs card, in this test's output folder.
@@ -173,7 +173,7 @@ test("a 3,000-character description posts, is held for a phone number in its las
   expect((await shownLines(words)).shown).toBeLessThan(6.5);
   await shot(companyPage, "company-folded-390", theJob);
 
-  // Find jobs: the card's words stay four lines, and the title above them is today's code-built one, short.
+  // Find jobs: the card's words stay three lines, and the title above them is today's code-built one, short.
   for (const width of [390, 1280]) {
     await companyPage.setViewportSize({ width, height: 900 });
     await companyPage.goto("/contact/robot-team");
@@ -181,7 +181,7 @@ test("a 3,000-character description posts, is held for a phone number in its las
     await expect(card).toBeVisible({ timeout: 30_000 });
     const sentence = card.locator(".opportunity-sentence");
     const lines = await shownLines(sentence);
-    expect(lines.shown).toBeLessThan(4.5);
+    expect(lines.shown).toBeLessThan(3.5);
     expect(lines.whole).toBeGreaterThan(lines.shown);
     expect((await card.locator("h2").innerText()).length).toBeLessThan(80);
     await shot(companyPage, `find-jobs-card-${width}`, card);

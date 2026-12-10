@@ -9,6 +9,22 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-10: Find jobs shows one list of open jobs (owner)
+
+Find jobs shows one list of open jobs, each a card with its kind's drawing; the
+Live jobs box and the Open now counts are gone; the count line says how many
+more are shown only to approved companies. The same job no longer shows three
+times in three ways. The hero is copy and buttons in one column; "Open jobs"
+follows it with one count line ("1 open job", "N open jobs", and "+ N more
+shown only to approved companies" when jobs are listed to companies without a
+public page). Each job is a card: the drawing of its kind (never a site photo),
+the real title as the link, the meta line, the site's own words in two lines
+(its answers to the labelled questions in one line when it wrote no words), and
+"See job". A filter shows only when it has two or more options, or when the
+address sets it. The "more" number is counted on the server (`/jobs.json`,
+`moreForApprovedCompanies`) by the rule "Open now" used, a total only. The
+endpoints `/api/public/live-jobs` and `/api/public/open-now` stay in place.
+
 ## 2026-12-09: six changes to the public pages after a phone comparison (owner)
 
 The owner compared tryblueprint.io on an iPhone with a more finished-looking

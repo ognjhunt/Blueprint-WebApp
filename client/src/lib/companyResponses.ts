@@ -403,7 +403,7 @@ export function elapsedSince(start: string | null | undefined, end: string | nul
 
 /**
  * Under the tracker on the site's job page while no company has answered: one short calm line, the same sentence as the
- * home page's example job (`PilotPreview`). It replaced the counts of sends, views and responses, which the owner moved
+ * home page's example job (`ExampleClipCard`, which shows it for an example with no answers, since 2026-12-10). It replaced the counts of sends, views and responses, which the owner moved
  * out of the site's view on 2026-12-01.
  */
 export const NO_RESPONSES_YET = "No responses yet.";

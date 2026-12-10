@@ -7,6 +7,8 @@ import { companyApplicationHref, companyJobSignInHref } from "@/lib/authReturnPa
 import { isApprovedDeploymentCompany } from "@/lib/robotTeamAccess";
 import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, OPEN_JOBS_LINK_LABEL, PUBLIC_PAGE_PRIVACY_LINE, publicJobHref, publicJobRead,
   type PublicJobPageView, type PublicJobView } from "@/lib/publicJobs";
+import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
+import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
 const CompanyJob = lazy(() => import("./CompanyJob"));
 
 const BASE_URL = "https://tryblueprint.io";
@@ -57,7 +59,8 @@ export default function PublicJob() {
 }
 
 function JobBody({ job, more, jobId, signInHref, signedIn }: { job: PublicJobView; more: PublicJobPageView["more"]; jobId: string; signInHref: string; signedIn: boolean }) {
-  const paragraphs = job.summary.split(/\n+/).map(part => part.trim()).filter(Boolean);
+  const parts = jobDescriptionParts(job.summary);
+  const paragraphs = parts.words.split(/\n+/).map(part => part.trim()).filter(Boolean);
   const description = `${job.robot} job in ${job.state}. ${job.summary.replace(/\s+/g, " ").slice(0, 120)}`;
   return <article className="pj" data-public-job-page={job.slug}>
     <SEO title={`${job.title} | ${job.state}`} description={description} canonical={`${BASE_URL}${publicJobHref(job.slug)}`} />
@@ -66,6 +69,7 @@ function JobBody({ job, more, jobId, signInHref, signedIn }: { job: PublicJobVie
     <p className="pj-meta">{job.robot} · {job.state} · <time dateTime={job.postedOn}>{job.postedAgo}</time></p>
     <h2>The job</h2>
     <div className="pj-summary">{paragraphs.map((part, at) => <p key={at}>{part}</p>)}</div>
+    <JobDescriptionDetails details={parts.details} />
     <h2>Details</h2>
     <dl className="pj-facts">
       <dt>Kind of robot</dt><dd>{job.robot}</dd>

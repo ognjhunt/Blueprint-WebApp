@@ -111,11 +111,12 @@ test("nothing a company sees before Accept names the site, a person, an address,
   await expect(anonPage.getByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeVisible();
   const gateText = await anonPage.locator("body").innerText();
   const publicJobs = await (await anonPage.request.get(`${ORIGIN}/api/public/live-jobs`)).text();
-  await anonPage.goto("/jobs");
+  const jobsJson = await (await anonPage.request.get(`${ORIGIN}/jobs.json`)).text();
+  await anonPage.goto("/jobs", { waitUntil: "networkidle" });
   const jobsPageText = await anonPage.locator("body").innerText();
 
   const surfaces: Record<string, string> = { library: libraryText, jobPage: jobText, reply: replyText, gate: gateText,
-    publicJobs, jobsPage: jobsPageText, apiResponses: saw.join("\n"),
+    publicJobs, jobsJson, jobsPage: jobsPageText, apiResponses: saw.join("\n"),
     emails: toCompany.map(rowItem => `${rowItem.kind}: ${rowItem.subject}\n${rowItem.body}`).join("\n---\n") };
   const secrets = [...SECRETS, site.email, site.address, "Quillfeather"];
   const leaks: string[] = [];

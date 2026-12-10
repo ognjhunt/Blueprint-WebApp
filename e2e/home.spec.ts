@@ -30,9 +30,16 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
   await expect(page.locator("header").getByRole("link", { name: "How it works" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
-  await expect(main.getByRole("region", { name: "Example job" })).toBeVisible();
+  // Owner, 2026-12-10: the hero's example card plays six computer-made clips, with example company answers.
+  const card = main.getByRole("region", { name: "Example job" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Computer-made, not a real site");
+  await expect(card.locator("video")).toHaveCount(1);
+  await expect(card).toContainText("1 of 6");
   // A small job page: the real answer labels, and no count of views or responses, which the job page does not show.
-  await expect(main.getByRole("tabpanel")).toContainText("Applied");
-  await expect(main.getByRole("tabpanel")).not.toContainText("views");
+  await expect(card).toContainText("Applied");
+  await expect(card).not.toContainText("views");
+  await card.getByRole("button", { name: "Next example" }).click();
+  await expect(card).toContainText("2 of 6");
   await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|vendor|integrator/);
 });

@@ -1,0 +1,48 @@
+/**
+ * The twelve computer-made example clips (muted loops, 730x450) and where they go (owner, 2026-12-10: the clips in the
+ * hero card, six here and six on /jobs): the home page's hero card shows `HOME_CLIPS`, the six kinds of its "Start from an
+ * example" tiles, in that order; Find jobs shows `JOBS_CLIPS` in a section of its own. The files are `client/public/example-clips/`
+ * (web copies of the masters in `example-scenes/clips/photoreal/`) with a poster each in `example-clip-posters/`.
+ * Every job, site and answer is made up; the page says so. The home card's example answers carry the tags a site sees on
+ * its job page today (owner, 2026-12-10): "Sent its offer", "Confirmed your request", "Applied", "Need more details".
+ */
+import type { CompanyResponseState } from "./companyResponses";
+
+/** One example company answer. Its tag is what the site's job page shows for it today (`siteResponseTag`): "Sent its offer" (`sentOffer`), "Confirmed your request" (`introductionPath: "asked"`), "Applied", "Need more details", "Not a fit". */
+export type ExampleAnswer = { state: CompanyResponseState; sentOffer?: boolean; introductionPath?: "asked" | "sent" | "auto" };
+const answer = (state: CompanyResponseState, extra: Omit<ExampleAnswer, "state"> = {}): ExampleAnswer => ({ state, ...extra });
+const SENT_OFFER = answer("interested", { sentOffer: true });
+const CONFIRMED = answer("interested", { introductionPath: "asked" });
+const APPLIED = answer("interested");
+const MORE = answer("needs_something");
+const NOT_A_FIT = answer("declined");
+
+export type ExampleClip = { slug: string; title: string; line: string; answers: ExampleAnswer[]; seconds?: number };
+
+/** A clip's length unless it says otherwise; the card moves on after `clipSeconds`, so no clip has to be exactly this long. */
+export const EXAMPLE_CLIP_LOOP_SECONDS = 11;
+export const clipSeconds = (clip: ExampleClip) => clip.seconds ?? EXAMPLE_CLIP_LOOP_SECONDS;
+/** The small second line under the "Example job" tag in the card's head row: every clip is labelled as an example. */
+export const EXAMPLE_CLIPS_HEAD_NOTE = "Computer-made, not a real site";
+export const clipSrc = (slug: string) => `/example-clips/${slug}.mp4`;
+export const clipPoster = (slug: string) => `/example-clip-posters/${slug}.jpg`;
+
+export const EXAMPLE_CLIPS: readonly ExampleClip[] = [
+  { slug: "pack-orders", title: "Pack orders into cartons", line: "Warehouse packing station. Two fixed arms.", answers: [SENT_OFFER, APPLIED, MORE] },
+  { slug: "palletize", title: "Stack cases on a pallet", line: "Plant end of line. Arm on a mobile base.", answers: [CONFIRMED, APPLIED, MORE] },
+  { slug: "move-totes", title: "Move totes onto a conveyor", line: "Warehouse transfer point. Legged humanoid.", answers: [APPLIED, MORE] },
+  { slug: "pharmacy", title: "Pick a medicine box for a pickup order", line: "Pharmacy back room. Wheeled humanoid with two arms and a lift.", answers: [] },
+  { slug: "grocery-restock", title: "Restock the dairy shelves overnight", line: "Grocery store at night. Wheeled humanoid with two hands.", answers: [MORE, NOT_A_FIT] },
+  { slug: "hospital-carts", title: "Move a supply cart into its bay", line: "Hospital service corridor. Wheeled humanoid.", answers: [APPLIED] },
+  { slug: "fold-towels", title: "Fold towels and linens", line: "Hotel laundry room. Two fixed arms.", answers: [SENT_OFFER, APPLIED] },
+  { slug: "portion-food", title: "Portion food into meal trays", line: "Food plant. Fixed arm with a scoop.", answers: [] },
+  { slug: "sort-parcels", title: "Feed parcels onto a sorter", line: "Parcel sorter. Humanoid on two legs.", answers: [SENT_OFFER, MORE] },
+  { slug: "cafe-cups", title: "Fill cups from a tap dispenser", line: "Café counter. Wheeled humanoid with two hands.", answers: [NOT_A_FIT, MORE] },
+  { slug: "datacentre-cables", title: "Move a fibre patch cord to another port", line: "Data hall cold aisle. Wheeled humanoid.", answers: [] },
+  { slug: "greenhouse-tomatoes", title: "Pick ripe tomato trusses", line: "Tomato glasshouse. Arm on a pipe-rail trolley.", answers: [MORE, NOT_A_FIT], seconds: 10.5 },
+];
+
+const bySlug = (slugs: readonly string[]) => slugs.map(slug => EXAMPLE_CLIPS.find(c => c.slug === slug)!);
+export const HOME_CLIPS: readonly ExampleClip[] = bySlug(["pack-orders", "fold-towels", "palletize", "portion-food", "move-totes", "sort-parcels"]);
+export const JOBS_CLIPS: readonly ExampleClip[] = bySlug(["pharmacy", "grocery-restock", "hospital-carts", "cafe-cups", "datacentre-cables", "greenhouse-tomatoes"]);
+

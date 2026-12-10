@@ -29,10 +29,11 @@ const CLAIM_FILES = [
   "client/src/components/site/RobotScene.tsx",
   "client/src/components/site/Footer.tsx",
   "client/src/components/site/MinimalSiteLayout.tsx",
-  // Launch copy (2026-11-20): the header and footer links, the Find jobs sample job and the home page's example card.
+  // Launch copy (2026-11-20): the header and footer links, the Find jobs example jobs and the home page's example card.
   "client/src/components/site/navigation.ts",
   "client/src/components/site/SampleJob.tsx",
-  "client/src/components/site/PilotPreview.tsx",
+  "client/src/components/site/ExampleClips.tsx",
+  "client/src/lib/exampleClips.ts",
   // The 2026-12-06 redesign: the example jobs and the parts the public pages are built from.
   "client/src/lib/jobExamples.ts",
   "client/src/components/site/PublicParts.tsx",
@@ -54,8 +55,8 @@ const CLAIM_FILES = [
   "client/src/lib/companyResponses.ts",
   // "This kind of job today" on a described job's page (owner, 2026-12-06): its sentences and its sourced examples.
   "client/src/components/site/JobKindToday.tsx",
-  // "Open now" on Find jobs (owner, 2026-12-07): counts of the work listed to companies, no single job.
-  "client/src/components/site/OpenNow.tsx",
+  // The one list of open jobs on Find jobs (owner, 2026-12-10): a count line, then a card for each job.
+  "client/src/components/site/PublicJobsList.tsx",
   "client/src/data/jobKindToday.ts",
   "client/public/llms.txt",
   "client/public/llms-full.txt",
