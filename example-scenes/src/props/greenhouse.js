@@ -7,7 +7,7 @@
  *   hardware:  heatingPipeRail, hangingGutter, harvestCrate, crateGeometry, taperTube
  *
  * Everything is a pure function of its seed. Leaves are modelled compound leaves (rachis + curled, lobed
- * leaflets with thickness), fruits are ribbed, slightly flattened spheres with a five-sepal calyx. Plants vary
+ * single-sheet leaflets), fruits are ribbed, slightly flattened spheres with a five-sepal calyx. Plants vary
  * in height, lean, leaf count and size, truss count, fruit count and ripeness.
  */
 import * as THREE from 'three';
@@ -88,15 +88,19 @@ export function cropMaterials() {
     rockwool: std('rockwool', 0x9e8f68, { roughness: 0.95 }),
     capillary: std('capillary', 0x1c1d1e, { roughness: 0.5 }),
   };
+  // leaves (and sepals) are single sheets: same materials, seen from both sides
+  const ds = (m) => { const c = m.clone(); c.side = THREE.DoubleSide; return c; };
+  MAT.leafDS = MAT.leaf.map(ds); MAT.leafWiltDS = ds(MAT.leafWilt); MAT.leafDeadDS = ds(MAT.leafDead); MAT.calyxDS = ds(MAT.calyx);
   return MAT;
 }
 
 // ---------------------------------------------------------------- leaves
 /**
- * One leaflet: ovate, lobed outline; cupped and drooping; two faces `thick` apart with a rim.
+ * One leaflet: ovate, lobed outline; cupped and drooping; two faces `thick` apart with a rim, or (single) one sheet
+ * for a double-sided material.
  * Local frame: base at origin, axis +z, upper face +y.
  */
-export function leafletGeometry(len, wid, { segU = 7, segV = 3, cup = 0.28, droop = 0.12, thick = 0.0005, lobes = 0.17, seed = 1, rim = true, twist = 0 } = {}) {
+export function leafletGeometry(len, wid, { segU = 7, segV = 3, cup = 0.28, droop = 0.12, thick = 0.0005, lobes = 0.17, seed = 1, rim = true, twist = 0, single = false } = {}) {
   const r = rng(seed * 977 + 3), lf = 4 + Math.floor(r() * 4), ph = r() * 6, asym = r.range(-0.08, 0.08);
   const halfW = (u, v) => {
     const s = Math.pow(Math.sin(Math.PI * Math.pow(Math.min(1, u * 0.98 + 0.02), 0.72)), 0.85);
@@ -111,14 +115,14 @@ export function leafletGeometry(len, wid, { segU = 7, segV = 3, cup = 0.28, droo
     const xr = x * Math.cos(tw) - y * Math.sin(tw), yr = x * Math.sin(tw) + y * Math.cos(tw);
     return [xr, yr + side * thick * 0.5 * (1 - u * 0.5), u * len];
   };
-  for (const side of [1, -1]) for (let i = 0; i <= segU; i++) for (let j = 0; j < nv; j++) pos.push(...P(i / segU, -1 + (2 * j) / (nv - 1), side));
+  for (const side of single ? [1] : [1, -1]) for (let i = 0; i <= segU; i++) for (let j = 0; j < nv; j++) pos.push(...P(i / segU, -1 + (2 * j) / (nv - 1), side));
   const off = (segU + 1) * nv, at = (i, j, s) => s * off + i * nv + j;
   for (let i = 0; i < segU; i++) for (let j = 0; j < nv - 1; j++) {
     idx.push(at(i, j, 0), at(i + 1, j, 0), at(i, j + 1, 0), at(i + 1, j, 0), at(i + 1, j + 1, 0), at(i, j + 1, 0));
-    idx.push(at(i, j, 1), at(i, j + 1, 1), at(i + 1, j, 1), at(i + 1, j, 1), at(i, j + 1, 1), at(i + 1, j + 1, 1));
+    if (!single) idx.push(at(i, j, 1), at(i, j + 1, 1), at(i + 1, j, 1), at(i + 1, j, 1), at(i, j + 1, 1), at(i + 1, j + 1, 1));
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  if (!rim) return g;
+  if (!rim || single) return g;
   const rp = [], ri = [];
   for (const j of [0, nv - 1]) for (let i = 0; i < segU; i++) {
     const a = P(i / segU, -1 + (2 * j) / (nv - 1), 1), b = P((i + 1) / segU, -1 + (2 * j) / (nv - 1), 1), c = P((i + 1) / segU, -1 + (2 * j) / (nv - 1), -1), d = P(i / segU, -1 + (2 * j) / (nv - 1), -1);
@@ -144,41 +148,41 @@ function frameAlong(dir, roll = 0) {
  * Returns { geo, samples (Vector3[] for clearance), len }.
  */
 export function compoundLeaf(seed, lod = 0, { missing = 0 } = {}) {
-  const r = rng(seed * 7919 + 11), hi = lod === 0;
+  const r = rng(seed * 7919 + 11), hi = lod === 0, far = lod >= 2;
   const L = r.range(0.44, 0.6), arch = r.range(0.18, 0.42), droop = r.range(0.55, 0.95), bend = r.range(-0.1, 0.1);
   const P = (s) => new V3(L * bend * s * s, L * (arch * s - droop * s * s * 0.8), L * s * (1 - 0.12 * s * s));
   const curve = curveOf([0, 0.2, 0.4, 0.6, 0.8, 1].map(P));
-  const parts = [taperTube(curve, hi ? 9 : 4, (u) => 0.0034 - 0.0019 * u, hi ? 5 : 3)];
+  const parts = [taperTube(curve, hi ? 7 : far ? 3 : 4, (u) => 0.0034 - 0.0019 * u, hi ? 4 : 3)];
   const samples = [P(0.35), P(0.7), P(1)];
   const leaflet = (s, side, len, wid, ang, sd, small = false) => {
     const Pt = curve.getPointAt(s), t = curve.getTangentAt(s), lat = new V3().crossVectors(UP, t).normalize();
     const dir = t.clone().multiplyScalar(Math.cos(ang)).addScaledVector(lat, side * Math.sin(ang));
     dir.y -= r.range(0.15, 0.5); dir.normalize();
-    const g = leafletGeometry(len, wid, hi ? { segU: small ? 2 : 5, segV: small ? 1 : 2, seed: sd, cup: r.range(0.15, 0.4), droop: r.range(0.05, 0.25), twist: side * r.range(0, 0.35), rim: !small } : { segU: 3, segV: 1, seed: sd, cup: 0.25, droop: 0.12, rim: false, thick: 0.0006 });
+    const g = leafletGeometry(len, wid, hi ? { segU: small ? 2 : 4, segV: 1, seed: sd, cup: r.range(0.15, 0.4), droop: r.range(0.05, 0.25), twist: side * r.range(0, 0.35), rim: false, single: true } : { segU: far ? 2 : 3, segV: 1, seed: sd, cup: 0.25, droop: 0.12, rim: false, single: true });
     const m = frameAlong(dir, side * r.range(0.1, 0.45)).setPosition(Pt.clone().addScaledVector(dir, 0.006));
     g.applyMatrix4(m); parts.push(g);
     if (!small) { samples.push(new V3(0, 0, len).applyMatrix4(m), new V3(0, 0, len * 0.5).applyMatrix4(m)); }
   };
-  const pairs = 3 + (r() < 0.45 ? 1 : 0);
+  const pairs = far ? 2 : 3 + (r() < 0.45 ? 1 : 0);
   let k = 0;
   for (let p = 0; p < pairs; p++) {
     const s = 0.2 + (0.66 * p) / pairs + r.range(-0.03, 0.03), f = 0.72 + (0.38 * p) / (pairs - 1);
     for (const side of [-1, 1]) {
       k++; if (missing && r() < missing) continue; // torn off or picked
-      const len = L * 0.33 * f * r.range(0.85, 1.12);
+      const len = L * (far ? 0.4 : 0.33) * f * r.range(0.85, 1.12);
       leaflet(s, side, len, len * r.range(0.55, 0.7), (52 - 14 * p / pairs + r.range(-10, 10)) * D2R, seed * 31 + k);
-      if (p < pairs - 1 && r() < 0.8) leaflet(s + 0.33 / pairs, side, L * 0.1, L * 0.06, 70 * D2R, seed * 37 + k, true);
+      if (hi && p < pairs - 1 && r() < 0.8) leaflet(s + 0.33 / pairs, side, L * 0.1, L * 0.06, 70 * D2R, seed * 37 + k, true);
     }
   }
   const tl = L * 0.36 * r.range(0.9, 1.1);
   { const Pt = curve.getPointAt(1), t = curve.getTangentAt(1); t.y -= 0.2; t.normalize();
-    const g = leafletGeometry(tl, tl * 0.55, hi ? { segU: 5, segV: 2, seed: seed * 41, cup: 0.3, droop: 0.15 } : { segU: 3, segV: 1, seed: seed * 41, rim: false, thick: 0.0006 });
+    const g = leafletGeometry(tl, tl * 0.55, hi ? { segU: 4, segV: 1, seed: seed * 41, cup: 0.3, droop: 0.15, rim: false, single: true } : { segU: far ? 2 : 3, segV: 1, seed: seed * 41, rim: false, single: true });
     const m = frameAlong(t, r.range(-0.3, 0.3)).setPosition(Pt); g.applyMatrix4(m); parts.push(g); samples.push(new V3(0, 0, tl).applyMatrix4(m)); }
   const geo = mergeAll(parts); geo.computeBoundingSphere();
   return { geo, samples, len: L };
 }
 const leafCache = new Map();
-/** Shared bank of leaf variants per level of detail (8 near, 6 far). */
+/** Shared bank of leaf variants per level of detail: 0 near (8), 1 middle (6), 2 far (6, two leaflet pairs). */
 export function leafVariants(lod = 0) {
   if (!leafCache.has(lod)) leafCache.set(lod, Array.from({ length: lod === 0 ? 8 : 6 }, (_, i) => compoundLeaf(100 + i * 13 + lod * 1000, lod, { missing: i % 4 === 3 ? 0.25 : 0 })));
   return leafCache.get(lod);
@@ -189,7 +193,7 @@ const fruitCache = new Map();
 /** Unit tomato (radius 1): ribbed, flattened, shallow stem cavity, stem end up. Top at y ~ 0.76. */
 export function fruitGeometry(lod = 0) {
   if (fruitCache.has(lod)) return fruitCache.get(lod);
-  const g = new THREE.SphereGeometry(1, lod === 0 ? 14 : 8, lod === 0 ? 9 : 5), p = g.attributes.position;
+  const g = new THREE.SphereGeometry(1, [9, 7, 5][lod] ?? 5, [6, 4, 3][lod] ?? 3), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rho = Math.hypot(x, z), phi = Math.atan2(z, x);
     const rib = 1 + 0.035 * Math.cos(5 * phi + 0.5 * y) * rho * (y > -0.2 ? 1 : 0.5);
@@ -203,10 +207,10 @@ let calyxGeo = null;
 /** Five sepals and a stalk stub on top of a unit fruit (same instance matrix as the fruit). */
 export function calyxGeometry() {
   if (calyxGeo) return calyxGeo;
-  const parts = [new THREE.CylinderGeometry(0.06, 0.08, 0.22, 6).translate(0, 0.82, 0)];
+  const parts = [new THREE.CylinderGeometry(0.06, 0.08, 0.22, 5, 1, true).translate(0, 0.82, 0)];
   for (let k = 0; k < 5; k++) {
     const a = (k / 5) * Math.PI * 2 + 0.3, dir = new V3(Math.cos(a), -0.42 + 0.2 * Math.sin(k * 2.1), Math.sin(a)).normalize();
-    const g = leafletGeometry(0.62 + 0.12 * Math.sin(k * 1.7), 0.2, { segU: 3, segV: 1, cup: -0.2, droop: -0.35, thick: 0.03, rim: false, seed: k + 5, lobes: 0 });
+    const g = leafletGeometry(0.62 + 0.12 * Math.sin(k * 1.7), 0.2, { segU: 2, segV: 1, cup: -0.2, droop: -0.35, rim: false, seed: k + 5, lobes: 0, single: true });
     g.applyMatrix4(frameAlong(dir).setPosition(new V3(0, 0.74, 0))); parts.push(g);
   }
   return (calyxGeo = mergeAll(parts));
@@ -246,28 +250,28 @@ export function trussPlan(seed, { ripe = 5, n = 6, size = 1, young = false } = {
 
 /** Geometry of a truss (local frame): { stem, stub, clip, fruits: [{m, cls}] }. stub = S..C, stem = C..end. */
 export function trussParts(plan, lod = 0) {
-  const hi = lod === 0, radial = hi ? 5 : 3, { pts } = plan;
+  const hi = lod === 0, far = lod >= 2, radial = hi ? 4 : 3, { pts } = plan;
   const cutI = Math.round(0.018 / 0.004);
   const thin = (a) => pts.filter((_, i) => i === 0 || i === a.length - 1 || i % 3 === 0);
   const pedPts = thin(pts.slice(cutI));
   const total = pts.length - cutI;
-  const stem = [taperTube(curveOf(pedPts), Math.max(6, Math.round(pedPts.length * (hi ? 1.4 : 0.8))), (u) => 0.0034 - 0.0014 * Math.min(1, u * total / (total - (plan.rachStart - cutI) * 0.6)), radial, { caps: true })];
+  const stem = [taperTube(curveOf(pedPts), far ? 4 : Math.max(5, Math.round(pedPts.length * (hi ? 0.7 : 0.5))), (u) => 0.0034 - 0.0014 * Math.min(1, u * total / (total - (plan.rachStart - cutI) * 0.6)), radial, { caps: !far })];
   const stub = taperTube(curveOf([pts[0], pts[2], pts[cutI]]), 2, 0.0036, radial, { caps: true });
   const fruits = [];
   for (const f of plan.fruits) {
     const knuckle = f.Rp.clone().add(new V3(0.002, -0.003, f.side * (f.gone ? 0.008 : 0.012)));
-    if (f.gone) { stem.push(taperTube(curveOf([f.Rp, knuckle]), 1, 0.0016, 3, { caps: true })); continue; }
-    stem.push(taperTube(curveOf([f.Rp, knuckle, f.top.clone().add(new V3(0, 0.004, 0))]), hi ? 3 : 1, 0.0017, hi ? 4 : 3));
+    if (f.gone) { if (far) continue; stem.push(taperTube(curveOf([f.Rp, knuckle]), 1, 0.0016, 3, { caps: true })); continue; }
+    if (!far) stem.push(taperTube(curveOf([f.Rp, knuckle, f.top.clone().add(new V3(0, 0.004, 0))]), hi ? 2 : 1, 0.0017, 3));
     const m = new THREE.Matrix4().compose(f.c, new THREE.Quaternion().setFromEuler(new THREE.Euler(f.tilt, f.yaw, f.tilt * 0.6, 'YXZ')), new V3(f.rad, f.rad, f.rad));
     fruits.push({ m, cls: f.cls });
   }
   let clip = null;
-  if (!plan.young) { // support clip hugging the outside of the arch, with a ring at each end
+  if (!plan.young && !far) { // support clip hugging the outside of the arch, with a ring at each end
     const c0 = plan.A.clone().add(new V3(Math.sin(plan.rise), -Math.cos(plan.rise), 0).multiplyScalar(plan.R)), R2 = plan.R + 0.0045;
-    const arc = new THREE.TorusGeometry(R2, 0.0021, 4, hi ? 12 : 6, 115 * D2R); arc.rotateZ(Math.PI / 2 - plan.rise - 10 * D2R - 115 * D2R + 0.35); arc.translate(c0.x, c0.y, 0);
+    const arc = new THREE.TorusGeometry(R2, 0.0021, 3, hi ? 8 : 5, 115 * D2R); arc.rotateZ(Math.PI / 2 - plan.rise - 10 * D2R - 115 * D2R + 0.35); arc.translate(c0.x, c0.y, 0);
     const parts = [arc];
-    for (const a of [Math.PI / 2 - plan.rise + 0.2, Math.PI / 2 - plan.rise - 115 * D2R + 0.45]) {
-      const pp = c0.clone().add(new V3(Math.cos(a), Math.sin(a), 0).multiplyScalar(plan.R)), ring = new THREE.TorusGeometry(0.0062, 0.0014, 3, 8);
+    if (hi) for (const a of [Math.PI / 2 - plan.rise + 0.2, Math.PI / 2 - plan.rise - 115 * D2R + 0.45]) {
+      const pp = c0.clone().add(new V3(Math.cos(a), Math.sin(a), 0).multiplyScalar(plan.R)), ring = new THREE.TorusGeometry(0.0062, 0.0014, 3, 6);
       ring.applyMatrix4(frameAlong(new V3(-Math.sin(a), Math.cos(a), 0)).setPosition(pp)); parts.push(ring);
     }
     clip = mergeAll(parts);
@@ -287,7 +291,7 @@ export function trussObject(plan, lod = 0) {
   const fg = fruitGeometry(lod), cg = calyxGeometry();
   for (const f of parts.fruits) {
     const o = new THREE.Mesh(fg, M.fruit[f.cls]); o.matrixAutoUpdate = false; o.matrix.copy(f.m); o.castShadow = o.receiveShadow = true; inner.add(o);
-    const c = new THREE.Mesh(cg, M.calyx); c.matrixAutoUpdate = false; c.matrix.copy(f.m); c.castShadow = true; inner.add(c);
+    const c = new THREE.Mesh(cg, M.calyxDS); c.matrixAutoUpdate = false; c.matrix.copy(f.m); c.castShadow = true; inner.add(c);
   }
   const stub = new THREE.Mesh(parts.stub, M.truss); stub.castShadow = true;
   // lowest point relative to G (for laying it down)
@@ -303,7 +307,7 @@ export function trussObject(plan, lod = 0) {
  * Returns { stem curve, low (lowered stem points), leaves[], trusses[], strings, ... } in world coordinates.
  */
 export function tomatoPlantPlan(seed, o) {
-  const { x, z, side = 1, gutterX = x - side * 0.25, gutterTop = 0.6, wireX = x, wireY = 4.15, lean = 1, lod = 0, lowTruss, firstRipe, maxLeaves = 99 } = o;
+  const { x, z, side = 1, gutterX = x - side * 0.25, gutterTop = 0.6, wireX = x, wireY = 4.15, lean = 1, lod = 0, lowTruss, firstRipe, maxLeaves = 99, leafScale = 1 } = o;
   const r = rng(seed * 104729 + 7), baseY = r.range(0.7, 0.8), H = r.range(3.25, 3.95);
   const topDx = r.range(-0.05, 0.05) + (wireX - x) * 0.8, topDz = r.range(-0.09, 0.09), wob = r.range(0.006, 0.016), ph = r() * 6;
   const sp = []; const N = 9;
@@ -334,7 +338,7 @@ export function tomatoPlantPlan(seed, o) {
     if (ly > H) break;
     const top = u > 0.8, old = i < 2 && r() < 0.5;
     leaves.push({ p: at(ly), y: ly, yaw: psi0 + i * 137.5 * D2R + r.range(-0.35, 0.35), tilt: (top ? r.range(40, 65) : r.range(10, 40)) * D2R, roll: r.range(-0.25, 0.25),
-      scale: (1.12 - 0.5 * Math.pow(u, 1.8)) * r.range(0.88, 1.1), variant: Math.floor(r() * 8), mat: old ? 2 : top ? 1 : r() < 0.3 ? 3 : 0, idx: i });
+      scale: leafScale * (1.12 - 0.5 * Math.pow(u, 1.8)) * r.range(0.88, 1.1), variant: Math.floor(r() * 8), mat: old ? 2 : top ? 1 : r() < 0.3 ? 3 : 0, idx: i });
   }
   const hook = new V3(wireX, wireY, z + topDz * 0.6);
   return { seed, x, z, side, H, baseY, stem, at, low, trusses, leaves, hook, top: sp[N], lod, gutterX: gx, gutterTop, cube: low[0] };
@@ -358,29 +362,33 @@ export function leafSamples(l, lod = 0) {
 /** A single leaf as an object, pivoting at its base (for leaves that are moved aside). */
 export function leafObject(l, lod = 0) {
   const M = cropMaterials(), v = leafVariants(lod)[l.variant % leafVariants(lod).length];
-  const pivot = new THREE.Group(), o = new THREE.Mesh(v.geo, M.leaf[l.mat]); o.castShadow = o.receiveShadow = true; pivot.add(o);
+  const pivot = new THREE.Group(), o = new THREE.Mesh(v.geo, M.leafDS[l.mat]); o.castShadow = o.receiveShadow = true; pivot.add(o);
   leafMatrix(l).decompose(pivot.position, pivot.quaternion, pivot.scale);
   pivot.userData.rest = pivot.quaternion.clone(); return pivot;
 }
 
 /**
  * Build a crop row from plans. Items with `dynamic` or `removed` set are left out (the scene builds the
- * moving ones). Returns { group, counts }. Instanced: leaves, fruits, calyxes. Merged: stems, truss stems,
- * strings, clips, hooks, cubes, drippers.
+ * moving ones). Plans with lod 2 get a much lighter vine (two-pair leaves, no clips or string spiral). Pieces are
+ * split into `chunk`-metre lengths of row so that the renderer can cull them. Returns { group, counts }.
+ * Instanced: leaves, fruits, calyxes. Merged: stems, truss stems, strings, clips, hooks, cubes, drippers.
  */
-export function buildCropRow(plans, { drip = true } = {}) {
+export function buildCropRow(plans, { drip = true, chunk = 1.5, shadows = true } = {}) {
   const M = cropMaterials(), group = new THREE.Group(); group.name = 'cropRow';
-  const geo = { stem: [], stemOld: [], truss: [], clip: [], string: [], hook: [], rockwool: [], capillary: [] };
-  const leafM = new Map(), fruitM = new Map(), tm = new THREE.Matrix4();
+  const geoBy = new Map(), leafM = new Map(), fruitM = new Map(), tm = new THREE.Matrix4();
   const push = (map, key, m) => { if (!map.has(key)) map.set(key, []); map.get(key).push(m.clone()); };
   for (const P of plans) {
-    const hi = P.lod === 0, rr = rng(P.seed * 3 + 1);
+    // pieces are grouped in `chunk`-metre lengths of row so that the parts out of view (or out of the shadow
+    // frustum) are culled
+    const ck = Math.floor(P.z / chunk);
+    if (!geoBy.has(ck)) geoBy.set(ck, { stem: [], stemOld: [], truss: [], clip: [], string: [], hook: [], rockwool: [], capillary: [] });
+    const geo = geoBy.get(ck), hi = P.lod === 0, far = P.lod >= 2, rr = rng(P.seed * 3 + 1);
     // vertical stem: bare and old below the leaves, green above
     const firstLeaf = P.leaves[0]?.y ?? P.baseY + 0.6, uSplit = (firstLeaf - 0.1 - P.baseY) / (P.H - P.baseY);
     const pts = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => P.stem.getPointAt(a + ((b - a) * i) / n));
-    geo.stemOld.push(taperTube(curveOf(pts(0, uSplit, 4)), hi ? 8 : 3, 0.0078, hi ? 7 : 4));
-    geo.stem.push(taperTube(curveOf(pts(uSplit, 1, 8)), hi ? 22 : 7, (u) => 0.0074 - 0.0034 * u * u, hi ? 7 : 4, { caps: true }));
-    geo.stemOld.push(taperTube(curveOf(P.low), hi ? 18 : 6, (u) => 0.0082 + 0.0012 * Math.sin(u * 40), hi ? 7 : 4));
+    geo.stemOld.push(taperTube(curveOf(pts(0, uSplit, 4)), hi ? 8 : far ? 2 : 3, 0.0078, hi ? 6 : far ? 3 : 4));
+    geo.stem.push(taperTube(curveOf(pts(uSplit, 1, 8)), hi ? 22 : far ? 4 : 7, (u) => 0.0074 - 0.0034 * u * u, hi ? 6 : far ? 3 : 4, { caps: !far }));
+    geo.stemOld.push(taperTube(curveOf(P.low), hi ? 18 : far ? 4 : 6, (u) => 0.0082 + 0.0012 * Math.sin(u * 40), hi ? 6 : far ? 3 : 4));
     // leaf scars and old truss stubs on the bare stem
     if (hi) {
       const all = [...P.low.slice(1), ...pts(0, uSplit, 3)];
@@ -389,48 +397,49 @@ export function buildCropRow(plans, { drip = true } = {}) {
         for (let s = 0.04; s < L; s += rr.range(0.06, 0.11)) {
           const c = a.clone().addScaledVector(d, s), side = new V3().crossVectors(d, new V3(rr() - 0.5, rr() - 0.5, rr() - 0.5)).normalize();
           if (rr() < 0.3) geo.stemOld.push(taperTube(curveOf([c, c.clone().addScaledVector(side, 0.02).addScaledVector(d, 0.008)]), 1, 0.0026, 4, { caps: true }));
-          else geo.stemOld.push(new THREE.SphereGeometry(0.0062, 5, 3).scale(1, 0.7, 1).applyMatrix4(frameAlong(side).setPosition(c.clone().addScaledVector(side, 0.005))));
+          else geo.stemOld.push(new THREE.SphereGeometry(0.0062, 4, 2).scale(1, 0.7, 1).applyMatrix4(frameAlong(side).setPosition(c.clone().addScaledVector(side, 0.005))));
         }
       }
     }
     // string from the roller hook down the stem, clips every ~0.3 m
     const top = P.top.clone().add(new V3(0.01, 0, 0.004));
     geo.string.push(rod(P.hook.toArray(), top.toArray(), 0.0011, 3));
-    geo.string.push(taperTube(curveOf(pts(0.05, 1, 6).map((p, i) => p.clone().add(new V3(0.0095 * Math.cos(i * 2.2), 0, 0.0095 * Math.sin(i * 2.2))))), hi ? 18 : 6, 0.0011, 3));
-    for (let y = firstLeaf - 0.3; y < P.H - 0.2; y += rr.range(0.25, 0.4)) {
-      const c = P.at(y), ring = new THREE.TorusGeometry(0.014, 0.0022, 3, hi ? 10 : 6); ring.rotateX(Math.PI / 2); ring.rotateZ(rr.range(-0.2, 0.2)); ring.translate(c.x, c.y, c.z); geo.clip.push(ring);
+    if (!far) geo.string.push(taperTube(curveOf(pts(0.05, 1, 6).map((p, i) => p.clone().add(new V3(0.0095 * Math.cos(i * 2.2), 0, 0.0095 * Math.sin(i * 2.2))))), hi ? 18 : 6, 0.0011, 3));
+    if (!far) for (let y = firstLeaf - 0.3; y < P.H - 0.2; y += rr.range(0.25, 0.4)) {
+      const c = P.at(y), ring = new THREE.TorusGeometry(0.014, 0.0022, 3, hi ? 8 : 6); ring.rotateX(Math.PI / 2); ring.rotateZ(rr.range(-0.2, 0.2)); ring.translate(c.x, c.y, c.z); geo.clip.push(ring);
     }
-    { const h = P.hook; geo.hook.push(new THREE.CylinderGeometry(0.019, 0.019, 0.032, hi ? 12 : 6).rotateZ(Math.PI / 2).translate(h.x, h.y - 0.035, h.z), rod([h.x, h.y - 0.02, h.z], [h.x, h.y + 0.008, h.z], 0.002, 4)); }
+    { const h = P.hook; geo.hook.push(new THREE.CylinderGeometry(0.019, 0.019, 0.032, hi ? 12 : far ? 4 : 6).rotateZ(Math.PI / 2).translate(h.x, h.y - 0.035, h.z), rod([h.x, h.y - 0.02, h.z], [h.x, h.y + 0.008, h.z], 0.002, 4)); }
     // rockwool cube and dripper
     { const c = P.cube; geo.rockwool.push(new THREE.BoxGeometry(0.1, 0.065, 0.1).translate(P.gutterX, P.gutterTop + 0.0325 + 0.075, c.z));
       if (drip) { const d0 = new V3(P.gutterX + 0.11 * Math.sign(P.x - P.gutterX || 1), P.gutterTop + 0.09, c.z + 0.06), peg = new V3(P.gutterX + 0.03, P.gutterTop + 0.15, c.z + 0.02);
         geo.capillary.push(taperTube(curveOf([d0, d0.clone().add(new V3(0, 0.05, 0.02)), peg.clone().add(new V3(0.02, 0.04, 0)), peg]), hi ? 8 : 3, 0.0018, 3), rod([peg.x, peg.y - 0.045, peg.z], [peg.x, peg.y + 0.005, peg.z], 0.0035, 4)); } }
     // trusses
     for (const t of P.trusses) {
-      if (t.removed || t.dynamic) continue;
-      const plan = trussPlan(t.seed, { ripe: t.ripe, n: t.n, size: t.size, young: t.young }), parts = trussParts(plan, P.lod), m = trussMatrix(t, tm);
-      geo.truss.push(parts.stub.applyMatrix4(m));
+      if (t.removed || t.dynamic || (far && (t.young || t.y > P.trusses[0].y + (P.trussSpan ?? 0.75)))) continue; // far: the lower, ripening trusses only
+      const plan = trussPlan(t.seed, { ripe: t.ripe, n: t.n, size: t.size, young: t.young }), tl = Math.max(P.lod, t.young ? 1 : 0), parts = trussParts(plan, tl), m = trussMatrix(t, tm); // young trusses: small, high up
+      if (!far) geo.truss.push(parts.stub.applyMatrix4(m));
       if (t.harvested) continue;
       geo.truss.push(parts.stem.applyMatrix4(m)); if (parts.clip) geo.clip.push(parts.clip.applyMatrix4(m));
-      for (const f of parts.fruits) push(fruitM, P.lod + ':' + f.cls, new THREE.Matrix4().multiplyMatrices(m, f.m));
+      for (const f of parts.fruits) push(fruitM, ck + ':' + tl + ':' + f.cls, new THREE.Matrix4().multiplyMatrices(m, f.m));
     }
-    for (const l of P.leaves) { if (l.removed || l.dynamic) continue; push(leafM, P.lod + ':' + (l.variant % (P.lod === 0 ? 8 : 6)) + ':' + l.mat, leafMatrix(l, tm)); }
+    for (const l of P.leaves) { if (l.removed || l.dynamic) continue; push(leafM, ck + ':' + P.lod + ':' + (l.variant % (P.lod === 0 ? 8 : 6)) + ':' + l.mat, leafMatrix(l, tm)); }
   }
-  for (const [k, list] of Object.entries(geo)) {
+  for (const geo of geoBy.values()) for (const [k, list] of Object.entries(geo)) {
     if (!list.length) continue;
-    const g = mergeAll(list), m = new THREE.Mesh(g, M[k] || M.stem); m.castShadow = k !== 'capillary'; m.receiveShadow = true; m.name = 'crop:' + k; group.add(m);
+    const g = mergeAll(list); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, M[k] || M.stem); m.castShadow = shadows && !['capillary', 'clip', 'hook'].includes(k); m.receiveShadow = true; m.name = 'crop:' + k; group.add(m);
   }
-  const inst = (g, mat, mats, name) => { const im = new THREE.InstancedMesh(g, mat, mats.length); mats.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; im.name = name; im.computeBoundingSphere(); group.add(im); return im; };
+  const inst = (g, mat, mats, name) => { const im = new THREE.InstancedMesh(g, mat, mats.length); mats.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = shadows; im.receiveShadow = true; im.name = name; im.computeBoundingSphere(); group.add(im); return im; };
   let nLeaves = 0, nFruit = 0;
-  for (const [k, mats] of leafM) { const [lod, v, mat] = k.split(':').map(Number); inst(leafVariants(lod)[v].geo, M.leaf[mat], mats, 'leaves'); nLeaves += mats.length; }
-  for (const [k, mats] of fruitM) { const [lod, cls] = k.split(':').map(Number); inst(fruitGeometry(lod), M.fruit[cls], mats, 'fruit'); if (lod === 0) inst(calyxGeometry(), M.calyx, mats, 'calyx'); nFruit += mats.length; }
+  for (const [k, mats] of leafM) { const [, lod, v, mat] = k.split(':').map(Number); inst(leafVariants(lod)[v].geo, M.leafDS[mat], mats, 'leaves'); nLeaves += mats.length; }
+  for (const [k, mats] of fruitM) { const [, lod, cls] = k.split(':').map(Number); inst(fruitGeometry(lod), M.fruit[cls], mats, 'fruit'); if (lod === 0) inst(calyxGeometry(), M.calyxDS, mats, 'calyx').castShadow = false; nFruit += mats.length; }
   return { group, counts: { leaves: nLeaves, fruit: nFruit } };
 }
 
 // ---------------------------------------------------------------- glasshouse hardware
 const hwMat = {};
 const once = (k, f) => (hwMat[k] ||= f());
-export const pipePaint = () => once('pipe', () => new THREE.MeshPhysicalMaterial({ name: 'pipePaint', color: 0xd9dad4, roughness: 1, roughnessMap: wearMap(61, 0.7, 0.42), metalness: 0.15, clearcoat: 0.2, clearcoatRoughness: 0.5 }));
+export const pipePaint = () => once('pipe', () => new THREE.MeshPhysicalMaterial({ name: 'pipePaint', color: 0xb3b6b2, roughness: 1, roughnessMap: wearMap(61, 0.7, 0.42), metalness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.5 }));
 export const galv = () => once('galv', () => new THREE.MeshStandardMaterial({ name: 'galvanised', color: 0xa9aeb0, roughness: 1, roughnessMap: wearMap(62, 0.6, 0.48), metalness: 0.75 }));
 export const slabFilm = () => once('slab', () => new THREE.MeshStandardMaterial({ name: 'slabFilm', color: 0xe6e5dd, roughness: 1, roughnessMap: wearMap(63, 0.8, 0.6) }));
 export const dripTube = () => once('drip', () => new THREE.MeshStandardMaterial({ name: 'dripTube', color: 0x19191a, roughness: 0.45 }));
@@ -480,12 +489,12 @@ export function hangingGutter({ x = 0, z0 = -14, z1 = 6, top = 0.6, hangTo = 5.5
 // ---------------------------------------------------------------- harvest crate
 const crateCache = new Map();
 /** Vented stacking crate 600 x 400 x 180 (outer), origin at the bottom centre, long side along z. */
-export function crateGeometry({ w = 0.4, d = 0.6, h = 0.18 } = {}) {
-  const key = [w, d, h].join(':'); if (crateCache.has(key)) return crateCache.get(key);
+export function crateGeometry({ w = 0.4, d = 0.6, h = 0.18, lod = 0 } = {}) {
+  const key = [w, d, h, lod].join(':'); if (crateCache.has(key)) return crateCache.get(key);
   const t = 0.004, P = [], box = (sx, sy, sz, x, y, z) => P.push(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
   // floor: bars both ways
-  for (let i = 0; i <= 10; i++) box(0.012, 0.01, d - 0.01, -w / 2 + 0.01 + (i * (w - 0.02)) / 10, 0.009, 0);
-  for (let i = 0; i <= 12; i++) box(w - 0.01, 0.008, 0.008, 0, 0.004, -d / 2 + 0.01 + (i * (d - 0.02)) / 12);
+  if (!lod) for (let i = 0; i <= 10; i++) box(0.012, 0.01, d - 0.01, -w / 2 + 0.01 + (i * (w - 0.02)) / 10, 0.009, 0);
+  if (!lod) for (let i = 0; i <= 12; i++) box(w - 0.01, 0.008, 0.008, 0, 0.004, -d / 2 + 0.01 + (i * (d - 0.02)) / 12);
   // feet ring, bands, rim with an outward lip
   for (const [y, hh] of [[0.012, 0.024], [h * 0.52, 0.012], [h - 0.012, 0.024]]) {
     for (const s of [-1, 1]) { box(w, hh, t, 0, y, s * (d / 2 - t / 2)); box(t, hh, d - 2 * t, s * (w / 2 - t / 2), y, 0); }
@@ -493,8 +502,9 @@ export function crateGeometry({ w = 0.4, d = 0.6, h = 0.18 } = {}) {
   for (const s of [-1, 1]) { box(w + 0.012, 0.004, 0.008, 0, h - 0.002, s * (d / 2 + 0.002)); box(0.008, 0.004, d + 0.012, s * (w / 2 + 0.002), h - 0.002, 0); }
   // ribs between the bands (the slots between them are the vents)
   for (const s of [-1, 1]) {
-    for (let i = 0; i <= 14; i++) box(0.009, h - 0.03, t * 1.5, -w / 2 + 0.012 + (i * (w - 0.024)) / 14, h / 2, s * (d / 2 - t * 0.75));
-    for (let i = 0; i <= 20; i++) { const zz = -d / 2 + 0.012 + (i * (d - 0.024)) / 20; if (Math.abs(zz) < 0.07 && false) continue; box(t * 1.5, h - 0.03, 0.009, s * (w / 2 - t * 0.75), h / 2, zz); }
+    const nw = lod ? 5 : 14, nd = lod ? 7 : 20;
+    for (let i = 0; i <= nw; i++) box(0.009, h - 0.03, t * 1.5, -w / 2 + 0.012 + (i * (w - 0.024)) / nw, h / 2, s * (d / 2 - t * 0.75));
+    for (let i = 0; i <= nd; i++) { const zz = -d / 2 + 0.012 + (i * (d - 0.024)) / nd; box(t * 1.5, h - 0.03, 0.009, s * (w / 2 - t * 0.75), h / 2, zz); }
     for (const sx of [-1, 1]) box(0.03, h, 0.03, sx * (w / 2 - 0.015), h / 2, s * (d / 2 - 0.015)); // corner posts
     box(t * 2, 0.03, 0.12, s * (w / 2 - t), h - 0.04, 0); // handle grip block on the short side
   }
@@ -506,8 +516,8 @@ export function crateMaterial(color = 0x2d4a35, seed = 1, wear = 0.5) {
   return crateMats.get(k);
 }
 /** A harvest crate mesh. */
-export function harvestCrate({ color = 0x2d4a35, seed = 1, wear = 0.5 } = {}) {
-  const m = new THREE.Mesh(crateGeometry(), crateMaterial(color, seed % 4, wear)); m.castShadow = m.receiveShadow = true; m.name = 'crate'; return m;
+export function harvestCrate({ color = 0x2d4a35, seed = 1, wear = 0.5, lod = 0 } = {}) {
+  const m = new THREE.Mesh(crateGeometry({ lod }), crateMaterial(color, seed % 4, wear)); m.castShadow = m.receiveShadow = true; m.name = 'crate'; return m;
 }
 
 /**

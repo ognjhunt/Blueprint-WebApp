@@ -8,7 +8,10 @@
  *                     frame (tool0: +z out of the flange). The tool point is between the finger pads.
  */
 import * as THREE from 'three';
-import { rbox, mesh, place } from '../stage/geometry.js';
+import { rbox as rbox2, mesh, place } from '../stage/geometry.js';
+
+// rounded boxes with one bevel step (the parts are small in the picture)
+const rbox = (w, h, d, r = 0.004, seg = 1) => rbox2(w, h, d, r, seg);
 import { colorMaterial, wearMap } from './wear.js';
 import { mergeAll, rod } from './greenhouse.js';
 
@@ -36,7 +39,7 @@ function wheelGeometry(R = 0.07, groove = 0.06, w = 0.05) {
   pts.push(new THREE.Vector2(0.02, -w / 2), new THREE.Vector2(R - 0.004, -w / 2), new THREE.Vector2(R, -w / 2 + 0.004));
   for (let i = 0; i <= 10; i++) { const s = -1 + (2 * i) / 10, y = s * w * 0.36; pts.push(new THREE.Vector2(groove + (R - groove) * Math.pow(Math.abs(s), 1.6), y)); }
   pts.push(new THREE.Vector2(R, w / 2 - 0.004), new THREE.Vector2(R - 0.004, w / 2), new THREE.Vector2(0.02, w / 2));
-  const g = new THREE.LatheGeometry(pts, 32); g.rotateZ(H); return g;
+  const g = new THREE.LatheGeometry(pts, 24); g.rotateZ(H); return g;
 }
 
 export function pipeRailTrolley({ gauge = 0.55, railY = 0.115, railR = 0.0255 } = {}) {
@@ -62,7 +65,7 @@ export function pipeRailTrolley({ gauge = 0.55, railY = 0.115, railR = 0.0255 } 
   for (const z of [-0.6, -0.2, 0.2, 0.6]) g.add(place(mesh(rbox(gauge, 0.04, 0.05, 0.003), m.frame), 0, chY + 0.02, z));
   // battery / drive box between the pipes, vents and a charge port
   g.add(place(mesh(rbox(0.4, 0.3, 1.12, 0.02), m.body), 0, 0.2 + 0.15 - 0.03, 0));
-  for (const sx of [-1, 1]) for (let i = 0; i < 9; i++) g.add(place(mesh(rbox(0.006, 0.012, 0.16, 0.002), m.dark), sx * 0.2015, 0.24 + i * 0.016, 0.28));
+  for (const sx of [-1, 1]) for (let i = 0; i < 9; i++) g.add(place(mesh(new THREE.BoxGeometry(0.006, 0.012, 0.16), m.dark), sx * 0.2015, 0.24 + i * 0.016, 0.28));
   g.add(place(mesh(rbox(0.07, 0.05, 0.012, 0.004), m.dark), 0.09, 0.3, -0.563));
   for (const x of [-0.04, 0.04]) g.add(place(mesh(rbox(0.05, 0.016, 0.008, 0.002), m.copper), x, 0.22, -0.565));
   // deck plate
@@ -72,8 +75,8 @@ export function pipeRailTrolley({ gauge = 0.55, railY = 0.115, railR = 0.0255 } 
   // arm pedestal
   const armMount = new THREE.Vector3(0.1, deckY + 0.138, -0.25);
   g.add(place(mesh(rbox(0.24, 0.014, 0.24, 0.003), m.frame), armMount.x, deckY + 0.007, armMount.z));
-  g.add(place(mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.11, 32), m.frame), armMount.x, deckY + 0.069, armMount.z));
-  g.add(place(mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.014, 32), m.frame), armMount.x, armMount.y - 0.007, armMount.z));
+  g.add(place(mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.11, 24), m.frame), armMount.x, deckY + 0.069, armMount.z));
+  g.add(place(mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.014, 24), m.frame), armMount.x, armMount.y - 0.007, armMount.z));
   for (let k = 0; k < 4; k++) { const a = k * H + 0.785; g.add(place(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.008, 6), m.steel), armMount.x + Math.cos(a) * 0.1, deckY + 0.018, armMount.z + Math.sin(a) * 0.1)); }
   // crate holder: low angle frame with corner posts
   const crate = { x: -0.045, z: 0.31, y: deckY + 0.008 };
@@ -116,7 +119,7 @@ export function harvestTool() {
   for (const s of [-1, 1]) {
     const f = new THREE.Group(); g.add(f);
     f.add(place(mesh(rbox(0.012, 0.026, 0.016, 0.002), m.anod), 0, -0.035, 0.093)); // carrier on the slide
-    const pad = mesh(rbox(0.011, 0.022, 0.05, 0.0045, 3), m.silicone); place(pad, -s * 0.0005, -0.045, 0.125); f.add(pad);
+    const pad = mesh(rbox(0.011, 0.022, 0.05, 0.0045, 2), m.silicone); place(pad, -s * 0.0005, -0.045, 0.125); f.add(pad);
     for (let i = 0; i < 4; i++) f.add(place(mesh(rbox(0.0015, 0.02, 0.003, 0.0006), m.silicone), -s * 0.006, -0.045, 0.107 + i * 0.012)); // grip ribs
     f.userData.side = s; fingers.push(f);
   }

@@ -5,9 +5,9 @@
  * away with a small swing, is carried to the crate on the trolley and laid in on top of the others; the arm
  * returns and the trolley rolls on to the next plant. Everything is a pure function of t (loop LOOP s).
  *
- * Seam: the camera is fixed. At the wrap the trolley is back at its stop (it rolled 0.45 m on during the last
- * two seconds), the truss is back on the plant and the crate has one truss fewer. Arm joints, tool and camera
- * are exactly periodic.
+ * Seam: the camera is fixed. At the wrap the trolley is back at its stop (it rolled 0.45 m on from 8.3 to
+ * 10.3 s), the truss is back on the plant and the crate has one truss fewer. The arm leaves home at 10.5 s, so it
+ * is already moving towards the plant at t = 0. Arm joints, tool and camera are exactly periodic.
  */
 import * as THREE from 'three';
 import { createStage } from '../stage/stage.js';
@@ -23,7 +23,7 @@ export const LOOP = 11.0;
 export const HARDWARE = 'Real hardware shown: a Universal Robots UR5e arm (mesh from the maker’s public ROS 2 description repository, BSD-3-Clause, marks removed). The trolley, its camera, the harvesting tool, the plants and the glasshouse are modelled in code; sky light from Poly Haven (CC0). Full list: LICENSES.md.';
 const V3 = THREE.Vector3, H = Math.PI / 2, D2R = Math.PI / 180;
 const ADV = 0.45;                         // trolley advance per cycle (one plant on)
-const ROLL = { t0: 8.7, t1: 10.7 };
+const ROLL = { t0: 8.3, t1: 10.3 };
 const TARGET = { x: -0.55, z: -0.3, gy: 1.05 };
 const PICKED_LEAF = { dy: 0.18, yaw: 30, tilt: -10, scale: 0.7 }; // from the off-line search (tool reaches 3 cm into it, arm stays 4 cm clear)
 
@@ -38,7 +38,7 @@ function segDist(p, a, b) {
 export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'glasshouse', loop: LOOP,
-    camera: { pos: [0.16, 1.5, 1.45], target: [-0.4, 0.93, -0.3], fov: 46, focus: [-0.45, 1.02, -0.3], drift: 0.6 },
+    camera: { pos: [0.3, 1.55, 2.15], target: [-0.33, 0.7, -0.4], fov: 50, focus: [-0.45, 1.02, -0.3], drift: 0.6 },
     shadow: { centre: [-0.1, 1.0, -0.3], size: 3.0 },
   });
   const Lay = stage.layout;
@@ -62,8 +62,9 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
     } else for (let z = Lay.rowZ[1] - 0.1; z > Lay.rowZ[0] + 0.3; z -= r.range(0.36, 0.5)) zs.push(z);
     for (const z of zs) {
       const isT = row.side > 0 && Math.abs(z - TARGET.z) < 1e-6, isNext = row.side > 0 && Math.abs(z - TARGET.z + ADV) < 1e-6;
-      const near = z > -3.6 && z < 2.9, sd = seed0 + Math.round((z + 20) * 37);
-      const p = tomatoPlantPlan(sd, { x: (isT || isNext) ? row.x : row.x + r.range(-0.035, 0.035), z, side: row.side, gutterX: row.gutterX, gutterTop: Lay.gutterTop, wireY: Lay.wireY, lean: 1, lod: near ? 0 : 1,
+      const near = z > -1.6 && z < 3.2, sd = seed0 + Math.round((z + 20) * 37), px = (isT || isNext) ? row.x : row.x + r.range(-0.035, 0.035);
+      if (z > 4.2) continue; // behind the camera and its shadows fall behind it too
+      const p = tomatoPlantPlan(sd, { x: px, z, side: row.side, gutterX: row.gutterX, gutterTop: Lay.gutterTop, wireY: Lay.wireY, lean: 1, lod: near ? 0 : z > -4.5 ? 1 : 2, maxLeaves: z > -4.5 ? 99 : 12,
         lowTruss: isT ? 1.0 : isNext ? 1.08 : undefined, firstRipe: isT || isNext ? 0.4 : undefined });
       if (isT || isNext) { const t0 = p.trusses[0]; Object.assign(t0, { yaw: isT ? 0 : 0.25, tilt: 0, ripe: 5.7, n: 6, size: 1.0, harvested: false, young: false }); }
       // the trolley has passed the plants behind it: their lowest ripe truss is already picked
@@ -136,7 +137,7 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
     Q[k] = best.q; prevQ = best.q;
   }
   Q.home = Q.home.map((v, j) => v + Math.round((Q.retreat[j] - v) / TAU) * TAU);
-  const seq = sequence(Q, 0.4, [
+  const seq = sequence(Q, -0.5, [ // starts before the wrap: the arm is already on its way at t = 0
     { dt: 1.5, key: 'pre', markBefore: 'leave', mark: 'atPre' },
     { dt: 0.25, key: 'pre' },
     { dt: 0.8, key: 'grasp', mark: 'atGrasp' },
@@ -151,7 +152,7 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
     { dt: 0.27, key: 'lay3', mark: 'laid' },
     { dt: 0.3, key: 'lay3' },
     { dt: 0.35, key: 'retreat', stop: false },
-    { dt: 1.4, key: 'home', mark: 'home' },
+    { dt: 1.9, key: 'home', mark: 'home' },
   ], LOOP);
   const ev = seq.events, track = seq.track;
   ev.closeStart = ev.atGrasp + 0.05; ev.closeEnd = ev.closeStart + 0.3;
@@ -193,7 +194,8 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
   }
   const camPos = new V3(...stage.rig.pos.toArray());
   const nudged = [], leafLog = [];
-  const sight = [G, poses.pre.p, poses.home.p, new V3(T.crate.x, 0.75, T.crate.z), new V3(0.1, 1.25, -0.2)].map((p) => [camPos, camPos.clone().lerp(p, 0.92)]);
+  const sight = [G, poses.pre.p, poses.home.p, new V3(T.crate.x, 0.75, T.crate.z), new V3(0.1, 1.25, -0.2), new V3(0.05, 1.35, Lay.gableZ)].map((p) => [camPos, camPos.clone().lerp(p, 0.92)]);
+  for (let i = 0; i < samples.length; i += 30) for (const k of [2, 4, 6]) sight.push([camPos, camPos.clone().lerp(samples[i][k], 0.9)]); // the arm itself in view
   for (const P of [...plansL, ...plansR]) for (const l of P.leaves) {
     const pts = leafSamples(l, P.lod);
     if (pts.some((p) => p.distanceTo(camPos) < 0.45)) { l.removed = true; continue; } // not in the lens
@@ -269,7 +271,7 @@ export async function createGreenhouseTomatoes({ canvas, backdrop = 'site', qual
     for (const zc of [0.165, 0.455]) for (const xc of [-0.13, 0, 0.13]) slots.push([xc, zc, floor1, r() < 0.5 ? -H : H, 4 + Math.floor(r() * 2)]);
     slots.push([-0.1, 0.48, floor2, -H, 5]);
     slots.forEach(([xc, zc, fy, yaw, n], i) => {
-      const pl = trussPlan(9000 + i * 13, { ripe: r.range(5.2, 6.4), n, size: r.range(0.94, 1.04) }), o = trussObject(pl, 0), q = layRotation(yaw + r.range(-0.15, 0.15), r.range(80, 90) * D2R);
+      const pl = trussPlan(9000 + i * 13, { ripe: r.range(5.2, 6.4), n, size: r.range(0.94, 1.04) }), o = trussObject(pl, i < 6 ? 1 : 0), q = layRotation(yaw + r.range(-0.15, 0.15), r.range(80, 90) * D2R);
       const fr = o.group.userData.parts.fruits.map((f) => ({ c: new V3().setFromMatrixPosition(f.m).sub(pl.G).applyQuaternion(q), r: f.m.elements[5] }));
       const minY = Math.min(...fr.map((f) => f.c.y - f.r * 0.92)), cz = fr.reduce((s, f) => s + f.c.z, 0) / fr.length, cx = fr.reduce((s, f) => s + f.c.x, 0) / fr.length;
       o.group.quaternion.copy(q); o.group.position.set(T.crate.x + xc - cx, fy - minY, zc - cz); inCrate.add(o.group);
