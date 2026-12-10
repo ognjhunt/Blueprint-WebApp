@@ -4,6 +4,7 @@
 // cooling units at the end wall, a step stool and a crash cart in the aisle, a coiled spare cord on a rack top.
 // The work slot (layout.workRack) is an empty rack frame with no door: a scene fills it.
 import * as THREE from 'three';
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
 import { mesh, place, rbox, bakeStatic } from '../stage/geometry.js';
 import { rng } from '../stage/rng.js';
 import { DC, dcMaterials, rackFrame, networkRack, randomSpec, PlugSet, LedBank, fibreRunner, wireTray, ceilingLight, stepStool, crashCart } from '../props/datacentre.js';
@@ -28,6 +29,9 @@ export async function create(ctx, o = {}) {
 
   // ---- racks
   const plugs = new PlugSet('low'), leds = new LedBank({ seed: 21 });
+  // the neighbours' equipment and cords are baked on their own and cast no shadow (the key light's shadow only
+  // covers the work rack, and the merged mesh would otherwise go through the shadow pass whole)
+  const fills = new THREE.Group(); fills.name = 'rack-fills';
   const rows = [{ z: 0, yaw: 0 }, { z: AISLE, yaw: Math.PI }];
   for (const [ri, row] of rows.entries()) for (let k = -N; k <= N; k++) {
     const x = k * 0.6, open = ri === 0 && Math.abs(k) <= 2, work = ri === 0 && k === 0;
@@ -36,7 +40,16 @@ export async function create(ctx, o = {}) {
     if (open && !work) {
       rack.updateMatrixWorld(true);
       const fill = networkRack({ spec: randomSpec(300 + k * 7), seed: 400 + k, detail: 'low', plugs, leds, matrix: rack.matrixWorld });
-      rack.add(fill.group);
+      const holder = new THREE.Group(); holder.position.copy(rack.position); holder.rotation.copy(rack.rotation);
+      holder.add(fill.group); fills.add(holder);
+    }
+    if (!open) { // status lights on the closed doors, beside the handle
+      rack.updateMatrixWorld(true);
+      const sd = 100 + ri * 50 + k, rr = rng(sd), ajar = rr() < 0.3 ? rr.range(0.01, 0.03) : 0; // same draw as rackFrame's door
+      const dm = new THREE.Matrix4().multiplyMatrices(rack.matrixWorld, new THREE.Matrix4().compose(V(0, 0, 0.012), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), ajar), V(1, 1, 1)));
+      const q = new THREE.Quaternion().setFromRotationMatrix(dm);
+      leds.add(V(DC.W / 2 - 0.06, 1.22, 0.0032).applyMatrix4(dm), 'green', 'on', q);
+      leds.add(V(DC.W / 2 - 0.06, 1.245, 0.0032).applyMatrix4(dm), (sd % 5) === 0 ? 'amber' : 'blue', (sd % 3) === 0 ? sd % 8 : 'on', q);
     }
   }
   // end panels and walls
@@ -70,19 +83,21 @@ export async function create(ctx, o = {}) {
   const cables = [];
   for (let i = 0; i < 7; i++) { const zz = -0.78 + (i - 3) * 0.045, pts = []; for (let x = xr0; x <= xr1 + 0.01; x += 0.5) pts.push(new THREE.Vector3(x, 2.635 + 0.008 * Math.sin(x * 2 + i), zz + 0.01 * Math.sin(x * 1.3 + i * 2))); cables.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.009, 6)); }
   g.add(mesh(mergeAll(cables), m.rubber));
-  for (let i = -3; i <= 3; i++) for (const z of [AISLE / 2, -1.6, AISLE + 1.6]) {
+  for (let i = -3; i <= 3; i++) for (const z of [-1.6, AISLE + 1.6]) {
     const l = ceilingLight(); l.position.set(i * 1.8, 3.15, z); fixtures.add(l);
   }
+  for (let i = -5; i <= 5; i++) { const l = ceilingLight(); l.position.set(i * 1.3, 2.9, AISLE / 2); fixtures.add(l); } // cold aisle run, lower and closer
 
   // ---- loose kit in the aisle
-  const stool = stepStool({ seed: 4 }); place(stool, 1.62, 0, 0.7, 0, -0.4, 0); g.add(stool);
-  const cart = crashCart({ seed: 5 }); place(cart, 2.55, 0, 0.55, 0, 0.15, 0); g.add(cart);
+  const stool = stepStool({ seed: 4 }); place(stool, -1.05, 0, 0.82, 0, 0.5, 0); g.add(stool);
+  const cart = crashCart({ seed: 5 }); place(cart, -2.2, 0, 0.62, 0, -0.15, 0); g.add(cart);
   for (const [x, y, z, ry, sd] of [[-0.62, DC.H + 0.001, -0.35, 0.4, 3], [1.18, DC.H + 0.001, -0.55, 1.2, 8]]) { // spare cords coiled on rack tops
     const c = cordCoil({ r: 0.085, turns: 7, seed: sd }), cg = new THREE.Group(); place(cg, x, y, z, 0, ry, 0);
     cg.add(mesh(c.coil, m.fibre)); for (const t of c.ties) cg.add(mesh(t, m.velcro)); g.add(cg);
   }
   bakeStatic(g);
-  g.add(plugs.build()); g.add(leds.build()); g.add(fixtures);
+  bakeStatic(fills, { castShadow: false }); g.add(fills);
+  const pg = plugs.build(); pg.traverse((o) => { o.castShadow = false; }); g.add(pg); g.add(leds.build()); g.add(fixtures);
 
   const key = keyLight(0xf4f7ff, 3.0, [0.35, 4.0, 1.4], { shadowRadius: 5 });
   const fill = new THREE.HemisphereLight(0xe9eef5, 0x5d6266, 0.9);

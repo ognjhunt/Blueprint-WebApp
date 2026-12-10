@@ -69,8 +69,8 @@ export function tileTextures() {
     if ((u + k) % 6 === 0) { rg.fillStyle = '#cfd2d4'; rg.fillRect(8, y - 0.8, 3, 1.6); } // tick marks between units
   }
   const [dc, dg] = canvas(256, 512); // perforated door: hex holes
-  dg.fillStyle = '#121314'; dg.fillRect(0, 0, 256, 512);
-  for (let j = 0; j < 64; j++) for (let i = 0; i < 33; i++) { dg.fillStyle = '#020202'; dg.beginPath(); dg.arc(i * 8 + (j % 2) * 4, j * 8, 3.1, 0, Math.PI * 2); dg.fill(); }
+  dg.fillStyle = '#a9adb0'; dg.fillRect(0, 0, 256, 512);
+  for (let j = 0; j < 64; j++) for (let i = 0; i < 33; i++) { dg.fillStyle = '#16181a'; dg.beginPath(); dg.arc(i * 8 + (j % 2) * 4, j * 8, 2.9, 0, Math.PI * 2); dg.fill(); }
   TEX = {
     perf: tex(perf(false)), perfRough: tex(perf(true), { srgb: false }),
     solid: tex(solid(false)), solidRough: tex(solid(true), { srgb: false }),
@@ -87,7 +87,7 @@ export function dcMaterials() {
   const phys = (o, name) => { const m = new THREE.MeshPhysicalMaterial(o); m.name = name; return m; };
   const T = tileTextures();
   MAT = {
-    rack: std({ color: 0x17181a, roughness: 1, metalness: 0.15, roughnessMap: wearMap(31, 0.45, 0.62) }, 'dc-rack-paint'),
+    rack: std({ color: 0x3d4145, roughness: 1, metalness: 0.15, roughnessMap: wearMap(31, 0.45, 0.62) }, 'dc-rack-paint'),
     rackInside: std({ color: 0x0c0d0e, roughness: 0.75 }, 'dc-rack-inside'),
     rail: std({ color: 0xffffff, map: T.rail, metalness: 0.75, roughness: 0.4 }, 'dc-rail'),
     railBody: std({ color: 0x7d8286, metalness: 0.75, roughness: 0.42 }, 'dc-rail-body'),
@@ -193,13 +193,13 @@ export function plugParts(detail = 'high') {
   const pg = mergeAll(paddle); pg.translate(0, 0.0004, 0.0185); // pivot at z=0 of the paddle frame; tab runs 0..0.037
   const paddleFrame = new THREE.Matrix4().compose(V(0, 0.0042, -0.0055), new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -0.035), V(1, 1, 1));
   // boot: lathe along z, oval at the clip, round at the cord, ribbed rear half
-  const pts = [], z0 = 0.034, z1 = DC.CORD_START, n = hi ? 18 : md ? 8 : 5;
+  const pts = [], z0 = 0.034, z1 = DC.CORD_START, n = hi ? 18 : md ? 8 : 3;
   for (let i = 0; i <= n; i++) {
     const k = i / n, z = z0 + (z1 - z0) * k, base = 0.0036 + (DC.CORD_R + 0.0003 - 0.0036) * Math.pow(k, 0.8);
     const rib = hi && k > 0.35 ? 1 + 0.07 * Math.max(0, Math.sin(k * 60)) : 1;
     pts.push(new THREE.Vector2(base * rib, z));
   }
-  const boot = new THREE.LatheGeometry(pts, hi ? 18 : md ? 10 : 6); boot.rotateX(Math.PI / 2);
+  const boot = new THREE.LatheGeometry(pts, hi ? 18 : md ? 10 : 5); boot.rotateX(Math.PI / 2);
   { const p = boot.attributes.position; for (let i = 0; i < p.count; i++) { const k = (p.getZ(i) - z0) / (z1 - z0); p.setX(i, p.getX(i) * (1 + 0.6 * Math.pow(1 - k, 2))); } boot.computeVertexNormals(); }
   const res = { body: mergeAll(body), clip: mergeAll(clip), paddle: pg, paddleFrame, boot, ferrule: ferrule.length ? mergeAll(ferrule) : null };
   res.clipAll = mergeAll([res.clip, pg.clone().applyMatrix4(paddleFrame)]);
@@ -269,6 +269,8 @@ export class LedBank {
 const H1 = DC.U - 0.0008;
 let DETAIL = 'low';
 /** Box for equipment parts: bevelled only when it is large enough to show it and detail is high. */
+/** Front-facing quad (+z normal) for holes and print on a face: 2 triangles instead of a 12-triangle box. */
+function quad(w, h) { return new THREE.PlaneGeometry(w, h); }
 function ebox(w, h, d, r = 0.001) { return DETAIL === 'high' && Math.min(w, h) > 0.012 ? rbox(w, h, d, r, 1) : new THREE.BoxGeometry(w, h, d); }
 /** Blanking panel, n units. */
 function blanking(parts, m, n, r) {
@@ -308,11 +310,11 @@ function sfpSwitch(parts, m, r, occ, ledAt, uplinks = true) {
   }
   for (let row = 0; row < 2; row++) for (let c = 0; c < 24; c++) {
     const x = colX(c), y = rowsY[row], st = occ(row, c);
-    parts.push([new THREE.BoxGeometry(0.0128, 0.0094, 0.0006).translate(x, y, 0.0043), m.hole]);
+    parts.push([quad(0.0128, 0.0094).translate(x, y, 0.0046), m.hole]);
     let face = 0.0043;
     if (st === 'cord' || st === 'module') {
       parts.push([ebox(0.0124, 0.0086, 0.004, 0.0006, 1).translate(x, y, 0.0045), m.module]);
-      for (const sx of [-1, 1]) parts.push([new THREE.BoxGeometry(0.0047, 0.0047, 0.0006).translate(x + sx * 0.003125, y, 0.0066), m.hole]);
+      for (const sx of [-1, 1]) parts.push([quad(0.0047, 0.0047).translate(x + sx * 0.003125, y, 0.0071), m.hole]);
       const bail = r() < 0.75 ? m.bailBlue : m.bailBlack, by = row === 1 ? 1 : -1;
       parts.push([new THREE.BoxGeometry(0.0118, 0.0009, 0.0009).translate(x, y + by * 0.0047, 0.0071), bail]);
       for (const sx of [-1, 1]) parts.push([new THREE.BoxGeometry(0.0009, 0.0042, 0.0009).translate(x + sx * 0.0059, y + by * 0.0026, 0.0071), bail]);
@@ -321,8 +323,8 @@ function sfpSwitch(parts, m, r, occ, ledAt, uplinks = true) {
     } else if (st === 'cover') parts.push([ebox(0.0134, 0.0098, 0.003, 0.001, 1).translate(x, y, 0.0055), m.dustCap]);
     // silkscreen: a bar for every port, a dot for every fourth (no digits)
     const ly = row === 1 ? y + 0.0069 : y - 0.0069;
-    parts.push([new THREE.BoxGeometry(0.0034, 0.0006, 0.0006).translate(x - 0.0042, ly, 0.0033), m.print]);
-    if (c % 4 === 0) parts.push([new THREE.BoxGeometry(0.0008, 0.0008, 0.0006).translate(x + 0.0005, ly, 0.0033), m.print]);
+    parts.push([quad(0.0034, 0.0006).translate(x - 0.0042, ly, 0.0036), m.print]);
+    if (c % 4 === 0) parts.push([quad(0.0008, 0.0008).translate(x + 0.0005, ly, 0.0036), m.print]);
     const ledPos = V(x + 0.0045, ly, 0.0033);
     ports.push({ row, col: c, x, y, face, state: st, led: ledPos });
     if (st === 'cord') ledAt(ledPos, r() < 0.12 ? 'amber' : 'green', r() < 0.3 ? 'on' : Math.floor(r() * 8), { row, col: c });
@@ -330,7 +332,7 @@ function sfpSwitch(parts, m, r, occ, ledAt, uplinks = true) {
   }
   if (uplinks) for (let i = 0; i < 4; i++) { // QSFP uplinks with pull tabs
     const x = 0.192 + (i % 2) * 0.0205, y = i < 2 ? yc + 0.0062 : yc - 0.0062;
-    parts.push([new THREE.BoxGeometry(0.0188, 0.0094, 0.0006).translate(x, y, 0.0043), m.hole]);
+    parts.push([quad(0.0188, 0.0094).translate(x, y, 0.0046), m.hole]);
     if (i !== 3) { parts.push([ebox(0.0182, 0.0088, 0.006, 0.0008, 1).translate(x, y, 0.0055), m.module]); parts.push([new THREE.BoxGeometry(0.004, 0.0008, 0.03).rotateX(0.9).translate(x, y - 0.012, 0.018), m.bailBlue]); }
   }
   // management end: an RJ45, a console port, status lights with dot marks
@@ -350,9 +352,9 @@ function patchPanel(parts, m, r, occ) {
   for (let c = 0; c < 24; c++) {
     const x = -0.165 + Math.floor(c / 6) * 0.11 + (c % 6 - 2.5) * 0.0165, y = h / 2 - 0.002, st = occ(0, c);
     parts.push([ebox(0.0128, 0.0094, 0.004, 0.0008, 1).translate(x, y, 0.0055), m.adapter]);
-    for (const sx of [-1, 1]) parts.push([new THREE.BoxGeometry(0.0047, 0.0047, 0.0006).translate(x + sx * 0.003125, y, 0.0076), m.hole]);
+    for (const sx of [-1, 1]) parts.push([quad(0.0047, 0.0047).translate(x + sx * 0.003125, y, 0.0081), m.hole]);
     if (st !== 'cord') for (const sx of [-1, 1]) parts.push([ebox(0.0044, 0.0044, 0.005, 0.0008, 1).translate(x + sx * 0.003125, y, 0.009), m.dustCap]);
-    parts.push([new THREE.BoxGeometry(0.0035, 0.0006, 0.0006).translate(x, y + 0.0075, 0.0047), m.print]);
+    parts.push([quad(0.0035, 0.0006).translate(x, y + 0.0075, 0.005), m.print]);
     ports.push({ row: 0, col: c, x, y, face: 0.0075, state: st });
   }
   return ports;
@@ -465,8 +467,8 @@ export function networkRack({ spec, seed = 1, detail = 'low', plugs, leds, matri
     (byBar[b] ||= []).push({ ...p, u: Number(u) });
   }
   for (const [b, list] of Object.entries(byBar)) {
-    const res = dressCords(list.concat(extraCords.filter((e) => e.bar === Number(b))), bars[b], { seed: seed * 31 + Number(b), step: detail === 'high' ? 0.012 : 0.035, ...cordOpts, ...(cordOpts[b] || {}) });
-    res.cords.forEach((pts) => cordGeos.push(tubeGeometry(pts, DC.CORD_R, detail === 'high' ? 7 : 4, { up: V(0, 1, 0) })));
+    const res = dressCords(list.concat(extraCords.filter((e) => e.bar === Number(b))), bars[b], { seed: seed * 31 + Number(b), step: detail === 'high' ? 0.018 : 0.05, ...cordOpts, ...(cordOpts[b] || {}) });
+    res.cords.forEach((pts) => cordGeos.push(tubeGeometry(pts, DC.CORD_R, detail === 'high' ? 5 : 3, { up: V(0, 1, 0) })));
     for (const t of res.ties) tieGeos[t.colour].push(t.g);
   }
   // vertical channel ties, from the lowest bar up

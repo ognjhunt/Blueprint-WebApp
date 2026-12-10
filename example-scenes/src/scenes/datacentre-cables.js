@@ -56,15 +56,15 @@ const WORK_SPEC = [
 export async function createDatacentreCables({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'data-hall', loop: LOOP,
-    camera: { pos: [-0.84, 1.45, 0.54], target: [0.05, 1.255, 0.02], fov: 30, focus: [0.0, 1.245, 0.0], drift: 0.35 },
-    shadow: { centre: [0, 1.2, 0.1], size: 1.1 },
+    camera: { pos: [1.9, 1.46, 1.02], target: [-0.08, 1.2, 0.12], fov: 44, focus: [-0.02, 1.22, 0.05], drift: 0.35 },
+    shadow: { centre: [-0.1, 0.9, 0.3], size: 2.0 },
   });
   const m = dcMaterials();
   const statics = new THREE.Group(); statics.name = 'work-rack'; stage.content.add(statics);
 
   // ---- the work rack's equipment and cords (rack frame comes with the place)
   const A = V(colX(COL_A), uY(S1) + SWITCH_ROW_Y[1], 0), B = V(colX(COL_B), uY(S1) + SWITCH_ROW_Y[1], 0);
-  const plugs = new PlugSet('mid'), leds = new LedBank({ seed: 9 });
+  const plugs = new PlugSet('low'), leds = new LedBank({ seed: 9 }); // seen from about 2 m: the moved plug alone is high detail
   const isMoved = (u, p) => u === S1 && p.row === 1 && (p.col === COL_A || p.col === COL_B);
   const fill = networkRack({
     spec: WORK_SPEC.map((s) => (s.u === S1 ? { ...s, leds: { skip: (k) => k && k.row === 1 && (k.col === COL_A || k.col === COL_B) } } : s)),
