@@ -14,4 +14,10 @@
 .clip-note { margin-top: 12px; }
 
 /* On Find jobs the card has a section of its own, not the hero's column. */
-.find-jobs-clips .bare-example { width: 100%; max-width: 640px; }
+.find-jobs-clips .bare-example { width: 100%; max-width: 560px; }
+/* Desktop: the label and title on the left, the card on the right, as in the home hero; stacked below 960px. */
+@media (min-width: 960px) {
+  .find-jobs-clips > .pp-wrap { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(48px, 6vw, 96px); align-items: start; }
+  .find-jobs-clips .pp-section-head { margin-bottom: 0; }
+  .find-jobs-clips .bare-example { justify-self: end; }
+}
