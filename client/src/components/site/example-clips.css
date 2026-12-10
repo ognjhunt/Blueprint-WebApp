@@ -1,0 +1,23 @@
+/* The example clips card (components/site/ExampleClips.tsx; owner, 2026-12-10). Imported by main.tsx: the prerender cannot load a stylesheet from a component. */
+.clip-media { position: relative; width: 100%; aspect-ratio: 730 / 450; overflow: hidden; border-radius: 8px; background: #dfe4d9; }
+.clip-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* The card. The stage keeps the card's look; the video is the picture. */
+.clip-card .bare-example-stage .clip-media { margin-top: 8px; }
+.clip-card-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.clip-card-nav p { margin: 0; font-size: 14px; color: var(--ms-muted, #55584f); font-variant-numeric: tabular-nums; }
+.clip-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid #bbcbb8; border-radius: 50%;
+  background: #fbfaf5; color: var(--ms-green, #203d2e); cursor: pointer; }
+.clip-card .bare-example-panels { margin-top: 4px; }
+.clip-card-line { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: var(--ms-muted, #55584f); }
+.clip-card .bare-example-panel .bare-example-name { font-size: clamp(18px, 1.8vw, 22px); }
+.clip-note { margin-top: 12px; }
+
+/* The Find jobs example jobs: the clip with its own pause button (a 44px target, the same disc as the home card's). */
+.clip-player { position: relative; margin: 0 0 20px; }
+.clip-toggle { position: absolute; right: 4px; bottom: 4px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; isolation: isolate; }
+.clip-toggle::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: rgb(20 30 24 / 62%); z-index: -1; }
+.clip-toggle:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+/* The job page's `.company-job video` rule (contain, dark, height: auto) must not touch the clip: it fills its 730:450 frame. */
+.company-job .clip-media .clip-video { height: 100%; max-height: none; object-fit: cover; background: transparent; border-radius: 0; }

@@ -29,10 +29,11 @@ const CLAIM_FILES = [
   "client/src/components/site/RobotScene.tsx",
   "client/src/components/site/Footer.tsx",
   "client/src/components/site/MinimalSiteLayout.tsx",
-  // Launch copy (2026-11-20): the header and footer links, the Find jobs sample job and the home page's example card.
+  // Launch copy (2026-11-20): the header and footer links, the Find jobs example jobs and the home page's example card.
   "client/src/components/site/navigation.ts",
   "client/src/components/site/SampleJob.tsx",
-  "client/src/components/site/PilotPreview.tsx",
+  "client/src/components/site/ExampleClips.tsx",
+  "client/src/lib/exampleClips.ts",
   // The 2026-12-06 redesign: the example jobs and the parts the public pages are built from.
   "client/src/lib/jobExamples.ts",
   "client/src/components/site/PublicParts.tsx",

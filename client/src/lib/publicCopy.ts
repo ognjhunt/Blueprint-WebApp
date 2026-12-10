@@ -47,7 +47,7 @@ export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could 
 export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
 export const FREE_FOR_BOTH = "Free for sites and for deployment companies. No account needed to post.";
-/** The header link and page for deployment companies (owner, 2026-11-20): one page, a sample job, the application. */
+/** The header link and page for deployment companies (owner, 2026-11-20): one page, example jobs, the application. */
 export const FIND_JOBS = "Find jobs";
 /**
  * What the job packet does for a deployment company (owner, 2026-11-30: "Know if the visit is worth it"): it tells the company
@@ -56,137 +56,61 @@ export const FIND_JOBS = "Find jobs";
 export const VISIT_WORTH_IT_LINE = "Know from the job packet whether a site visit is worth it; the visit confirms.";
 export const FIND_JOBS_PATH = "/jobs";
 export const PARTNERS_TITLE = "Find jobs for the robots you deploy.";
-export const SEE_SAMPLE_JOB = "See sample jobs";
+export const SEE_EXAMPLE_JOBS = "See example jobs";
 /** The Find jobs page's tab and search title: its heading, so the short nav label is explained where it lands. */
 export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
 
 /**
- * One sample job on the Find jobs page (`SampleJob.tsx`): a real deployment an AI-robot deployment company shows on its
- * own website, worded the way a site would post the job. Never a site's job on Blueprint, and said so where each starts.
+ * The six example jobs on the Find jobs page (`SampleJob.tsx`; owner, 2026-12-10: the computer-made clips replaced the
+ * five real deployments, and "writing made up details is fine"). Each is made up, worded the way a site would post it, and
+ * keyed to its clip (`exampleClips.ts`, same slug and title). No source: none of them has one. Never a site's job on
+ * Blueprint, and said so on every one (`SAMPLE_JOB.notLive`).
  */
-export type SampleVisual =
-  /** An official video through YouTube's own player, loaded only on the visitor's press; the thumbnail is oEmbed's, or YouTube's own still of the video where oEmbed's shows no work. */
-  | { kind: "youtube"; id: string; title: string; thumbnail: string; channel: string; note?: string; fit?: "contain" }
-  /** An openly licensed image kept in `public/samples/`, its license record in `public/licenses/sample-jobs/`. Never a company's own photo. */
-  | { kind: "image"; src: string; alt: string; credit: string; licenseUrl: string };
-
-export type SampleJobEntry = {
-  /** The tab's short label. */
-  tab: string;
-  title: string;
-  /** "Not a live job ... Neither company is connected with Blueprint": nobody reads an endorsement into it. */
-  notLive: string;
-  /** The job in the site's words: the place's city and state at most, never the site's, a person's or the robot's name. */
-  sentence: string;
-  done: string;
-  facts: readonly string[];
-  /** The sample's official video (owner, 2026-12-07: "the job NEEDS visuals of some kind"), shown first, as a live job with a
-   * video leads with it. Its `note` says honestly what it is when it is not this very deployment. */
-  visual: SampleVisual;
-  /** One line above the link out; says "video" only where the page itself shows one. */
-  storyLine: string;
-  /** "Read it on <company>'s site": a link out to the company's own page. We host and embed none of its video or images. */
-  storyLink: string;
-  storyUrl: string;
-  /** The company, the customer, the page's title and its date; the only place the site is named. */
-  credit: string;
-};
-
-/**
- * The Find jobs page's samples (owner, 2026-12-07: "a few options that we show, and then you can click through, just
- * real world examples of successful deployments"; refreshed the same day: "some of the samples are kinda outdated").
- * Six, the newest strong ones from a sweep of the companies on `docs/reference/ai-robot-deployment-companies.md`, each
- * written from the company's own page or its official YouTube video and its description, and only from sentences there
- * (Ultra Robotics video 2026-08-03; Chef Robotics' Project Open Hand video 2026-07-21; Figure AI 2026-06-30; Tutor
- * Intelligence video 2026-07-13; Humanoid page 2026-04-16; ROBOTERA video 2026-11-17). Every meta line carries the month
- * and year. No price, saving or staffing figure. A portrait video's thumbnail is shown whole (`fit: "contain"`). Where a
- * sample would show fewer than three confirmed facts it is dropped, not filled from another company.
- */
+export type SampleJobEntry = { slug: string; tab: string; title: string; sentence: string; done: string; facts: readonly string[] };
 export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   {
-    tab: "Pack orders",
-    title: "Pack orders on the morning shift",
-    notLive: "Not a live job. Written from a video Ultra Robotics published in August 2026 of its robot at a warehouse in Pennsylvania. Ultra is not connected with Blueprint.",
-    visual: { kind: "youtube", id: "9BQX2Pwf7XE", title: "Fast packing, unique workflows  | OP1", thumbnail: "https://i.ytimg.com/vi/9BQX2Pwf7XE/hqdefault.jpg", channel: "Ultra Robotics", fit: "contain" },
-    sentence: "We pack customer orders on the morning shift. The work keeps coming. The robot has to fit the process and equipment we already run.",
-    done: "Orders on this workflow are packed: one robot did 224 in one hour and 1,000 in a day.",
-    facts: ["Pennsylvania", "224 orders in one hour, between 8 and 9 AM", "1,000 orders in a day, two weeks earlier"],
-    storyLine: "Ultra's video has no story page; it is the source.",
-    storyLink: "Watch it on YouTube",
-    storyUrl: "https://www.youtube.com/watch?v=9BQX2Pwf7XE",
-    credit: "Source: Ultra Robotics, \"Fast packing, unique workflows | OP1\", August 2026 (the customer is not named).",
+    slug: "pharmacy", tab: "Pharmacy pickups", title: "Pick a medicine box for a pickup order",
+    sentence: "We make up pickup orders in the back room of our pharmacy. Each order is one or a few boxed medicines from the shelf bays, some of them on the top shelf. Each box goes into the customer's open paper bag on the packing bench.",
+    done: "The right box is in the right bag, and nothing else on the shelf is knocked out of place.",
+    facts: ["Pharmacy back room", "Boxed medicines on shelves up to about 2 m high", "Boxes go into open paper bags on a bench"],
   },
   {
-    tab: "Portion meals",
-    title: "Portion ingredients for medically tailored meals",
-    notLive: "Not a live job. Written from a customer story Chef Robotics published about its robots at a meal-making nonprofit in San Francisco, California (video, July 2026). Neither company is connected with Blueprint.",
-    visual: { kind: "youtube", id: "36YDoSRzEBo", title: "How Project Open Hand Makes Medically Tailored Meals with Chef’s AI-Enabled Robots", thumbnail: "https://i.ytimg.com/vi/36YDoSRzEBo/hqdefault.jpg", channel: "Chef Robotics" },
-    sentence: "We make medically tailored meals for older adults, up to 4,550 servings across seven meals a week. Each day we handle two ingredients, picked from a rotation of 70. Switching to the next ingredient has to be quick.",
-    done: "Every serving gets its ingredient, and we can switch to the next ingredient in less than five minutes.",
-    facts: ["San Francisco, California", "Up to 4,550 servings across seven meals a week", "Two ingredients a day from a rotation of 70"],
-    storyLine: "Chef's story covers two robots on one production line.",
-    storyLink: "Read it on Chef Robotics' site",
-    storyUrl: "https://chefrobotics.ai/case-studies/project-open-hand",
-    credit: "Source: Chef Robotics, Project Open Hand, \"How Project Open Hand Makes Medically Tailored Meals With Chef's AI-Enabled Robots\" (page undated; video July 2026).",
+    slug: "grocery-restock", tab: "Night restock", title: "Restock the dairy shelves overnight",
+    sentence: "Our dairy case is restocked at night while the store is closed. Yogurt pots come in crates on a dolly. Each gap on the shelves is filled with the right product and pulled to the front.",
+    done: "Every gap in the case is filled before the store opens, each pot at the front of its own slot.",
+    facts: ["Grocery store, closed at night", "Shelves from knee height to above head height", "Stock arrives in crates on a dolly"],
   },
   {
-    tab: "Sequence parts",
-    title: "Sequence parts for the assembly line",
-    notLive: "Not a live job. Written from a story Figure AI published in June 2026 about the first demonstration of its robot on a logistics workflow at a car plant in Spartanburg, South Carolina. Neither company is connected with Blueprint.",
-    visual: { kind: "youtube", id: "tv90GFM9RAo", title: "F.03 at BMW", thumbnail: "https://i.ytimg.com/vi/tv90GFM9RAo/maxres2.jpg", channel: "Figure" },
-    sentence: "Parts have to be sequenced for the assembly line. Carts, bins and parts do not arrive in exactly the same position every time. Thin-walled parts are picked one at a time, and a heavy cart on caster wheels has to be pulled.",
-    done: "Each part is placed in the correct slot, wherever it arrives, and the cart is pulled on.",
-    facts: ["Spartanburg, South Carolina", "Hall 52, an assembly and logistics hall", "Thin-walled parts picked and placed; a heavy cart pulled"],
-    storyLine: "Figure's story calls it the first demonstration of this workflow at the plant.",
-    storyLink: "Watch it on Figure AI's site",
-    storyUrl: "https://figure.ai/news/f-03-at-bmw",
-    credit: "Source: Figure AI, BMW Group Plant Spartanburg, \"F.03 Arrives at BMW\", June 30, 2026.",
+    slug: "hospital-carts", tab: "Supply carts", title: "Move a supply cart into its bay",
+    sentence: "Full supply carts are left on a staging spot outside our supply room. Each one has to be pushed along the service corridor into its marked bay, and then the next one fetched.",
+    done: "Each cart stands inside its marked bay, straight and clear of the corridor, and the staging spot is free for the next one.",
+    facts: ["Hospital service corridor", "Wire supply carts pushed by the handle", "Marked bays a few metres from the staging spot"],
   },
   {
-    tab: "Palletize cases",
-    title: "Palletize cases at the end of a line",
-    notLive: "Not a live job. Written from a customer story Tutor Intelligence published about its robot at a packaging and fulfillment site in Dallas, Texas (video, July 2026). Neither company is connected with Blueprint.",
-    visual: { kind: "youtube", id: "xoQNAxOvy5Q", title: "Productive From Day One | Tutor Intelligence × Productiv Case Study", thumbnail: "https://i.ytimg.com/vi/xoQNAxOvy5Q/hqdefault.jpg", channel: "Tutor Intelligence" },
-    sentence: "We run kitting, contract packaging and custom fulfillment for packaged-food brands. Four lines feed two bays, about 120 cases an hour in total. The lines run at a fixed speed, so palletizing must keep pace or the whole line backs up.",
-    done: "Every case is stacked on its pallet in the retailer's pattern, at the pace of the lines.",
-    facts: ["Dallas, Texas", "About 120 cases an hour, four lines, two bays", "Retailer-specific pallet patterns"],
-    storyLine: "Tutor's page describes the robot at the end of the line.",
-    storyLink: "Watch it on Tutor Intelligence's site",
-    storyUrl: "https://tutorintelligence.com/palletizing",
-    credit: "Source: Tutor Intelligence, Productiv, its palletizing page (undated) and case-study video (July 2026).",
+    slug: "cafe-cups", tab: "Café drinks", title: "Fill cups from a tap dispenser",
+    sentence: "Behind our café counter, drinks are poured from a tap tower. A cup is taken from the dispenser, filled under the tap and set on the hand-off spot for the customer.",
+    done: "Each cup is filled to the line without spilling and is waiting on the hand-off spot.",
+    facts: ["Small café counter", "Cups from an in-counter dispenser", "One drink poured from the tap at a time"],
   },
   {
-    tab: "Move totes",
-    title: "Move totes from a stack to a conveyor",
-    notLive: "Not a live job. Written from a customer story Humanoid published in April 2026 about its robot at an electronics factory in Erlangen, Germany, in a two-week on-site deployment. Neither company is connected with Blueprint.",
-    visual: { kind: "youtube", id: "3FIXjy2GWTg", title: "Humanoid x Siemens | Testing Humanoid Robots in Industrial Logistics", thumbnail: "https://i.ytimg.com/vi/3FIXjy2GWTg/hqdefault.jpg", channel: "Humanoid" },
-    sentence: "We move totes in our logistics process. Totes are destacked and placed onto a conveyor, in a live production environment. A robot has to pick, carry and place them for our operators.",
-    done: "Totes go from the stack to the conveyor, 60 an hour, for more than 8 hours, with picks and places succeeding more than 9 times in 10.",
-    facts: ["Erlangen, Germany", "60 tote moves an hour", "Uptime of more than 8 hours"],
-    storyLine: "Humanoid's page reports that all target performance metrics were met.",
-    storyLink: "Watch it on Humanoid's site",
-    storyUrl: "https://thehumanoid.ai/siemens-and-humanoid-bring-physical-ai-to-the-factory-floor-deploying-humanoids-in-industrial-operations-with-nvidia/",
-    credit: "Source: Humanoid, Siemens Electronics Factory, \"Siemens and Humanoid bring Physical AI to the factory floor: deploying humanoids in industrial operations with NVIDIA\", 16 April 2026.",
+    slug: "datacentre-cables", tab: "Patch cords", title: "Move a fibre patch cord to another port",
+    sentence: "In our data hall, fibre patch cords have to be moved from one switch port to another as change requests come in. The cord is unplugged, carried to the new port and plugged in without disturbing the cords around it.",
+    done: "The cord is seated in the new port with its latch clicked, and no other cord in the bundle has moved.",
+    facts: ["Data hall cold aisle", "Fibre cords in dense switch racks", "Moves of about 40 cm between ports"],
   },
   {
-    tab: "Feed the sorter",
-    title: "Put parcels onto a sorting line",
-    notLive: "Not a live job. Written from a video ROBOTERA published in November 2026 about its robots at postal hubs in Guangdong, China. Neither company is connected with Blueprint.",
-    visual: { kind: "youtube", id: "DVXPjs64Ucw", title: "ROBOTERA Expands Humanoid Robot Deployment Across China Post's Guangdong Network", thumbnail: "https://i.ytimg.com/vi/DVXPjs64Ucw/hqdefault.jpg", channel: "ROBOTERA", fit: "contain" },
-    sentence: "We run postal hubs in 8 cities. Parcels must be put onto the sorting line, at the pace of an experienced worker.",
-    done: "Parcels go onto the sorting line at over 1,500 an hour on average, as an experienced worker would.",
-    facts: ["Guangdong, China", "11 postal hubs in 8 cities", "Over 1,500 parcels an hour on average"],
-    storyLine: "ROBOTERA's video description is the source; its own site is an empty page.",
-    storyLink: "Watch it on YouTube",
-    storyUrl: "https://www.youtube.com/watch?v=DVXPjs64Ucw",
-    credit: "Source: ROBOTERA, China Post, \"ROBOTERA Expands Humanoid Robot Deployment Across China Post's Guangdong Network\", video description, November 2026.",
+    slug: "greenhouse-tomatoes", tab: "Tomato harvest", title: "Pick ripe tomato trusses",
+    sentence: "In our high-wire tomato glasshouse, ripe trusses are cut from the plants along the heating-pipe rails. Each truss is cut at its stem and laid in the crate on the trolley, and the trolley moves on to the next plant.",
+    done: "Each ripe truss is cut whole with its stem and laid in the crate undamaged, and the plants are left as they were.",
+    facts: ["Tomato glasshouse", "Trolley riding the heating-pipe rails", "Whole trusses laid in crates"],
   },
 ];
 
-/** What every sample shares (`SampleJob.tsx`): the heading, and the right column, which is the same for every sample. */
+/** What every example shares (`SampleJob.tsx`): the heading, the lead, the one meta line under every title, and the right column. */
 export const SAMPLE_JOB = {
-  tag: "Sample jobs",
-  lead: "Real deployments by companies that put robots to work, written up the way a site would post them.",
+  tag: "Example jobs",
+  lead: "Made up for this page: each job is written the way a site would post it and shown in a computer-made clip.",
+  notLive: "Example job, made up for this page and shown in a computer-made clip. Not a live job: no site posted it.",
   liveAlso: [
     "The site's answers to a few questions about the job, such as the heaviest item and the peak rate.",
     // Built when a company asks (owner, 2026-11-28), on a job with a video. Whether the job's object is in it is said on

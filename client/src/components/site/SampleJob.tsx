@@ -1,22 +1,23 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, ExternalLink } from "lucide-react";
-import { SampleVisual } from "./SampleVisual";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ClipPlayer } from "./ExampleClips";
 import { EVERYDAY_ANSWERS, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
+import { EXAMPLE_CLIPS } from "@/lib/exampleClips";
 
 /**
- * The sample jobs on the Find jobs page (owner, 2026-11-20; five real ones to click through, 2026-12-07), laid out as an
- * approved company sees a live job (`CompanyJob.tsx`), so a company knows what it is applying for. Each is a real
- * deployment an AI-robot deployment company shows on its own website (`SAMPLE_JOBS`), worded as a site would post it and
- * linked to its source. Labelled "Sample jobs" and "not a live job" where each starts: no site posted it on Blueprint,
- * and neither company is connected with Blueprint. Like a live job each shows the city and state, never the site's name,
- * which only the source line carries. Each leads with the company's official YouTube video, played by YouTube's own player only after the visitor presses play (`SampleVisual.tsx`; record in `public/licenses/sample-jobs/README.txt`); we host none of the companies' video or images (rights), and the story is a link out.
- * A live job's simulation is named, never imitated. No first look: a company's page does not show one (owner,
- * 2026-11-25). The tabs start on the first sample and never move on their own; the right column is the same for all.
+ * The example jobs on the Find jobs page (owner, 2026-12-10: six computer-made clips replaced the five real sample jobs,
+ * with made-up details), laid out as an approved company sees a live job (`CompanyJob.tsx`), so a company knows what it
+ * is applying for. Each is made up (`SAMPLE_JOBS`), worded as a site would post it, led by its example clip (`ClipPlayer`:
+ * muted, looping, a pause button, the poster under "reduce motion", loaded only for the selected tab) and said to be "not
+ * a live job" where each starts. No source, link or credit: none has one. A live job's simulation is named, never
+ * imitated. No first look: a company's page does not show one (owner, 2026-11-25). The tabs start on the first example
+ * and never move on their own; the right column is the same for all.
  */
 export function SampleJob() {
   const [index, setIndex] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const sample = SAMPLE_JOBS[index]!;
+  const clip = EXAMPLE_CLIPS.find(c => c.slug === sample.slug)!;
   const last = SAMPLE_JOBS.length - 1;
   const select = (next: number, focus = false) => {
     setIndex(next);
@@ -35,7 +36,7 @@ export function SampleJob() {
     <p className="bare-example-tag">{SAMPLE_JOB.tag}</p>
     <h2 id="sample-job-title">{SAMPLE_JOB.tag}</h2>
     <p className="sample-job-lead">{SAMPLE_JOB.lead}</p>
-    <div className="sample-job-tabs" role="tablist" aria-label="Sample jobs" onKeyDown={onKeyDown}>
+    <div className="sample-job-tabs" role="tablist" aria-label="Example jobs" onKeyDown={onKeyDown}>
       {SAMPLE_JOBS.map((entry, i) => <button key={entry.tab} type="button" role="tab" id={`sample-job-tab-${i}`}
         ref={node => { tabs.current[i] = node; }} aria-selected={i === index} aria-controls="sample-job-panel"
         tabIndex={i === index ? 0 : -1} onClick={() => select(i)}>{entry.tab}</button>)}
@@ -45,20 +46,13 @@ export function SampleJob() {
       <div className="company-job-overview">
         <div id="sample-job-panel" role="tabpanel" aria-labelledby={`sample-job-tab-${index}`}>
           <h3 className="sample-job-name">{sample.title}</h3>
-          <p className="opportunity-meta"><span>{sample.notLive}</span></p>
-          <SampleVisual key={sample.tab} visual={sample.visual} />
+          <p className="opportunity-meta"><span>{SAMPLE_JOB.notLive}</span></p>
+          <ClipPlayer key={sample.slug} clip={clip} />
           <section aria-label="The job">
             <h3>The job, in the site's words</h3>
             <blockquote>{sample.sentence}</blockquote>
             <div className="company-job-success"><h3>What counts as done</h3><p>{sample.done}</p></div>
             <ul aria-label="About the job">{sample.facts.map(line => <li key={line}>{line}</li>)}</ul>
-          </section>
-          <section aria-label="The story">
-            <h3>The story</h3>
-            <p>{sample.storyLine}</p>
-            <p><a className="sample-job-source" href={sample.storyUrl} target="_blank" rel="noopener noreferrer">{sample.storyLink}
-              <span className="sr-only"> (opens in a new tab)</span><ExternalLink size={14} aria-hidden="true" /></a></p>
-            <p className="ms-field-hint">{sample.credit}</p>
           </section>
         </div>
         <div className="sample-job-steps">

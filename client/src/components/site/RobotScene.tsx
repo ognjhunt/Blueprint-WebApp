@@ -6,8 +6,8 @@ import { Pause, Play } from "lucide-react";
  * result, product or booking is shown or implied. Warehouse, Laundromat, Factory and Hotel source: 288822160^.
  * Café and Lab retain their current artwork and motion. Preserve that artwork and motion when revising copy.
  *
- * The home page's example card (`PilotPreview.tsx`, back on 2026-11-12 at the owner's request) plays the same scenes
- * and clock from here.
+ * The home page's example card played these scenes until 2026-12-10, when computer-made clips took its place
+ * (`ExampleClips.tsx`); the sign-in and account pages keep them.
  */
 
 type P = [number, number];

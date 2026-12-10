@@ -7,6 +7,7 @@ import "./components/site/job-workspace.css";
 import "./components/bare/bare.css";
 import "./components/bare/bare-public.css";
 import "./components/site/marketplace-jobs.css";
+import "./components/site/example-clips.css";
 import "./components/site/company-profiles.css";
 import "./components/site/record-blocks.css";
 import "./components/site/text-alerts.css";

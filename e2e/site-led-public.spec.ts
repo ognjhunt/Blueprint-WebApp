@@ -41,13 +41,25 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await page.goto("/");
   await companies.click();
   // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Apply to see jobs", to the application, and
-  // "Already approved? Sign in"; the sample job comes after them, before the application.
+  // "Already approved? Sign in"; the example jobs come after them.
   await expect(page.getByRole("heading", { name: "Find jobs for the robots you deploy.", level: 1 })).toBeInViewport();
   const intro = page.locator(".find-jobs .pp-hero");
   await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toBeInViewport();
   await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toHaveAttribute("href", "#partner-application");
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
-  await expect(intro.getByRole("link", { name: "See sample jobs" })).toHaveAttribute("href", "#sample-job");
+  await expect(intro.getByRole("link", { name: "See example jobs" })).toHaveAttribute("href", "#sample-job");
+  // Owner, 2026-12-10: six computer-made example jobs (clip plus made-up details) replaced the five real sample jobs, in the section the old links land on.
+  const examples = page.locator("#sample-job");
+  await expect(examples.getByRole("heading", { name: "Example jobs", level: 2 })).toBeAttached();
+  await expect(examples.getByRole("tab")).toHaveText(["Pharmacy pickups", "Night restock", "Supply carts", "Café drinks", "Patch cords", "Tomato harvest"]);
+  await expect(examples).toContainText("Not a live job: no site posted it.");
+  await expect(examples.locator("video")).toHaveCount(1);
+  await examples.getByRole("tab", { name: "Supply carts" }).click();
+  await expect(examples.getByRole("heading", { name: "Move a supply cart into its bay" })).toBeVisible();
+  await expect(examples.locator("video")).toHaveAttribute("poster", "/example-clip-posters/hospital-carts.jpg");
+  await expect(examples.locator("video")).toHaveCount(1);
+  await expect(examples.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
+  await expect(examples).not.toContainText(/Sample jobs|real deployment|YouTube/);
   await page.goto("/contact/robot-team");
   await expect(page.getByRole("heading", { name: "Apply to see jobs", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
