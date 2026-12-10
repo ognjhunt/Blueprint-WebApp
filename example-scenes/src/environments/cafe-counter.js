@@ -16,9 +16,9 @@ import { keyLight, envFromHDR, loadTexture, cached } from './common.js';
 export const CAFE = {
   top: 0.92,                                  // worktop height, front and back counters
   front: { x: [-1.5, 1.35], z: [-0.32, 0.3] }, // front counter top (staff side at -z)
-  back: { x: [-2.0, 2.0], z: [-1.77, -1.17] },  // back counter top
-  wallZ: -1.78, ceiling: 3.0,
-  robot: { x: -0.08, z: -0.7 },               // free floor between the counters for a wheeled base
+  back: { x: [-2.0, 2.0], z: [-2.02, -1.42] },  // back counter top (aisle 1.1 m wide behind the front counter)
+  wallZ: -2.03, ceiling: 3.0,
+  robot: { x: -0.02, z: -0.76 },               // free floor between the counters for a wheeled base
   pastry: { x: -1.02, z: 0.07 },
 };
 
@@ -160,7 +160,7 @@ export async function create(ctx, o = {}) {
   // ---- pendant lamps over the front counter (emissive fixtures)
   for (const xx of [-0.85, 0.05, 0.95]) { const p = pendantLamp({ drop: C.ceiling - 2.0 - 0.12, r: 0.15 }); p.position.set(xx, 2.0, 0.0); g.add(p); }
   // two pendants over the back counter
-  for (const xx of [-0.85, 0.9]) { const p = pendantLamp({ drop: C.ceiling - 2.25 - 0.12, r: 0.12 }); p.position.set(xx, 2.25, -1.42); g.add(p); }
+  for (const xx of [-0.85, 0.9]) { const p = pendantLamp({ drop: C.ceiling - 2.25 - 0.12, r: 0.12 }); p.position.set(xx, 2.25, bz); g.add(p); }
 
   bakeStatic(g);
   const key = keyLight(0xffe2bc, 1.6, [0.5, 1.6, 0.9], { shadowRadius: 5 });

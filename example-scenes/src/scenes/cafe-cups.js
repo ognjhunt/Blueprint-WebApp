@@ -26,11 +26,11 @@ const TOP = CAFE.top;
 
 // ---------------------------------------------------------------- layout (world, metres)
 const L = {
-  robot: { x: -0.02, z: -0.7, lift: 0.78 },
+  robot: { x: CAFE.robot.x, z: CAFE.robot.z, lift: 1.0 },
   tower: { x: 0.09, z: -0.03 },          // tap 0 at x = 0.03 is the one used
   tray: { x: 0.09, z: -0.172 },
   disp: { x: -0.38, z: -0.235 },           // in-counter cup dispenser (centre)
-  pick: { x: -0.28, z: -0.1 },          // hand-off spot (cup base centre), behind the lid rack from the camera
+  pick: { x: -0.25, z: -0.1 },          // hand-off spot (cup base centre), behind the lid rack from the camera
   rack: { x: -0.62, z: 0.1, yaw: 0.25 },
   fillBase: 0.968,                       // cup base height while it is filled
 };
@@ -44,7 +44,6 @@ const HANDLE = { up: 0.1, pull: 0.6 };    // grasp point above the lever pivot; 
 // hand frame: fingers forward (+z), thumb up, palm toward the midline
 const Q_FWD = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 // left hand at rest: palm down just above the worktop, thumb toward the midline
-const Q_REST_L = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2).multiply(Q_FWD);
 
 export async function createCafeCups({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
@@ -120,26 +119,28 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
   const theta = (t) => { t = wrap(t, LOOP); if (t < T.pull0 || t > T.back1) return 0; if (t < T.pull1) return HANDLE.pull * minJerk((t - T.pull0) / (T.pull1 - T.pull0)); if (t < T.back0) return HANDLE.pull; return HANDLE.pull * (1 - minJerk((t - T.back0) / (T.back1 - T.back0))); };
   const knob = (th) => pivotW.clone().add(V(0.0175 + HANDLE_R - 0.03, HANDLE.up * Math.cos(th), -HANDLE.up * Math.sin(th)));
   const knob0 = knob(0);
-  const PL = { rest: V(0.4, TOP + 0.014, -0.27), pre: knob0.clone().add(V(0.045, 0.01, -0.045)), grasp: knob0 };
+  const PL = { tuck: V(L.robot.x + 0.24, 1.06, -0.5), pre: knob0.clone().add(V(0.045, 0.01, -0.045)), grasp: knob0 };
   const kL = [
-    { t: 0.0, q: PL.rest, stop: true }, { t: 3.1, q: PL.rest, stop: true }, { t: 4.4, q: PL.pre, stop: true }, { t: 4.75, q: PL.grasp, stop: true },
-    { t: T.pull0, q: PL.grasp, stop: true }, { t: T.back1, q: PL.grasp, stop: true }, { t: 8.15, q: PL.grasp, stop: true }, { t: 8.5, q: PL.pre, stop: true }, { t: 10.0, q: PL.rest, stop: true },
+    { t: 0.0, q: PL.tuck, stop: true }, { t: 2.5, q: PL.tuck, stop: true }, { t: 4.4, q: PL.pre, stop: true }, { t: 4.75, q: PL.grasp, stop: true },
+    { t: T.pull0, q: PL.grasp, stop: true }, { t: T.back1, q: PL.grasp, stop: true }, { t: 8.15, q: PL.grasp, stop: true }, { t: 8.5, q: PL.pre, stop: true }, { t: 9.9, q: PL.tuck, stop: true },
   ];
   const trackL = cyclicTrack(kL.map((k) => ({ ...k, q: k.q.toArray() })), LOOP);
   const relaxR = cyclicMoves([{ t0: 0.6, t1: 1.2, to: 0.0 }, { t0: 10.45, t1: 10.95, to: 0.22 }], LOOP);
   const closeR = cyclicMoves([{ t0: 1.75, t1: E.take, to: 1 }, { t0: E.release, t1: E.open1, to: 0 }], LOOP);
-  const relaxL = cyclicMoves([{ t0: 3.6, t1: 4.3, to: 0.0 }, { t0: 9.0, t1: 9.9, to: 0.12 }], LOOP);
-  const palmDownL = cyclicMoves([{ t0: 3.1, t1: 4.2, to: 0 }, { t0: 8.5, t1: 9.9, to: 1 }], LOOP);
+  const relaxL = cyclicMoves([{ t0: 3.4, t1: 4.3, to: 0.0 }, { t0: 8.6, t1: 9.8, to: 0.3 }], LOOP);
+  // the free arm hangs relaxed at the side; it comes up to the tap handle and goes back down (joint-space blend)
+  const hangL = cyclicMoves([{ t0: 0.5, t1: 2.5, to: 0 }, { t0: 9.6, t1: 11.0, to: 1 }], LOOP);
+  const HANG = { shoulder_L: [-0.06, 0.1, 0.13], elbow_L: [-0.45, 0, 0], forearm_L: [0, 0.3, 0], wrist_L: [0, 0, -0.08] };
   const closeL = cyclicMoves([{ t0: 4.75, t1: 5.1, to: 1 }, { t0: T.back1, t1: 8.1, to: 0 }], LOOP);
   // finger and thumb poses that close onto the cup wall and onto the tap handle (hand frame)
   const fitR = fitWrap(bot, 'R', { ax: 0.03 + GRIP.dx, ay: -0.112, radius: GRIP.rOut, thumbAngle: 1.25, thumbZ: 0.018 });
   const fitL = fitWrap(bot, 'L', { ax: -0.0175 - HANDLE_R, ay: -0.112, radius: HANDLE_R, thumbAngle: Math.PI - 1.0, thumbZ: 0.03 });
   // torso: a slight turn to the right toward the dispenser and hand-off spot, back to the middle at the tap
-  const yaw = cyclicMoves([{ t0: 0.4, t1: 1.6, to: -0.12 }, { t0: 2.6, t1: 3.9, to: 0.02 }, { t0: 8.0, t1: 9.4, to: -0.27 }, { t0: 10.2, t1: 10.95, to: -0.12 }], LOOP);
-  const lean = cyclicMoves([{ t0: 0.4, t1: 1.6, to: 0.16 }, { t0: 2.6, t1: 3.9, to: 0.12 }, { t0: 8.0, t1: 9.4, to: 0.3 }, { t0: 10.2, t1: 10.95, to: 0.13 }], LOOP);
+  const yaw = cyclicMoves([{ t0: 0.3, t1: 1.4, to: -0.2 }, { t0: 2.6, t1: 3.9, to: 0.02 }, { t0: 8.0, t1: 9.4, to: -0.15 }, { t0: 10.2, t1: 10.95, to: -0.12 }], LOOP);
+  const lean = cyclicMoves([{ t0: 0.3, t1: 1.4, to: 0.55 }, { t0: 2.5, t1: 3.9, to: 0.36 }, { t0: 8.0, t1: 9.4, to: 0.6 }, { t0: 10.2, t1: 10.95, to: 0.3 }], LOOP);
   const lookKeys = [
     { t: 0.3, q: [L.disp.x, topRim, L.disp.z], stop: true }, { t: 2.4, q: [L.disp.x, topRim, L.disp.z], stop: true },
-    { t: 3.4, q: [outlet.x, 1.05, outlet.z], stop: true }, { t: 8.0, q: [outlet.x, 1.05, outlet.z], stop: true },
+    { t: 3.4, q: [outlet.x, L.fillBase + 0.08, outlet.z], stop: true }, { t: 8.0, q: [outlet.x, L.fillBase + 0.08, outlet.z], stop: true },
     { t: 8.9, q: [L.pick.x, TOP + 0.06, L.pick.z], stop: true }, { t: 10.2, q: [L.pick.x, TOP + 0.06, L.pick.z], stop: true },
   ];
   const look = cyclicTrack(lookKeys, LOOP);
@@ -179,9 +180,13 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
     if (tw >= T.pull0 && tw <= T.back1) tmpL.copy(knob(th)); else tmpL.fromArray(trackL(tw, arr));
     rx.setFromAxisAngle(V(1, 0, 0), -th * (tw >= T.pull0 && tw <= T.back1 ? 1 : 0));
     qL.copy(rx).multiply(Q_FWD);
-    qL.slerp(Q_REST_L, palmDownL(tw));
     errors.L = bot.reachTo('L', tmpL, qL, V(0.5, -0.8, -0.35)).error;
     errors.Lang = bot.joints.wrist_L.getWorldQuaternion(qTmp).angleTo(qL);
+    const hw = hangL(tw);
+    if (hw > 0) {
+      errors.L = 0; errors.Lang = 0; // off the handle: no target to reach
+      for (const [name, r] of Object.entries(HANG)) { const j = bot.joints[name].rotation; j.set(lerp(j.x, r[0], hw), lerp(j.y, r[1], hw), lerp(j.z, r[2], hw)); }
+    }
     bot.setGrip('L', relaxL(tw), 'wrap'); applyWrap(bot, 'L', fitL, closeL(tw));
     bot.lookAt(tmp.fromArray(look(tw, arr)));
     bot.root.updateMatrixWorld(true);
@@ -239,6 +244,28 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
       stage.setTime(0); const c0 = stage.camera.position.clone(); stage.setTime(LOOP - 1e-6); out.camSeam = c0.distanceTo(stage.camera.position);
       return out;
     },
+    /** robot parts below the worktop that come within reach of either counter (precise mesh boxes) */
+    clearance(fps = 4, top = CAFE.top) {
+      const n = Math.round(LOOP * fps), box = new THREE.Box3(), out = { minFront: 9, minBack: 9, tFront: 0, tBack: 0, partF: '', partB: '', baseZ: [9, -9], baseX: [9, -9], lowY: 9 };
+      for (let i = 0; i < n; i++) {
+        const t = i / fps; stage.setTime(t); bot.root.updateMatrixWorld(true);
+        bot.root.traverse((o) => {
+          if (!o.isMesh || !o.visible) return;
+          let inHand = false; for (let p = o; p; p = p.parent) if (p === bot.joints.wrist_R || p === bot.joints.wrist_L) inHand = true;
+          box.setFromObject(o, true);
+          if (inHand) { if (box.max.z > CAFE.front.z[0] && box.min.y < (out.handLowOverCounter ?? 9)) { out.handLowOverCounter = box.min.y; out.tHand = t; out.partHand = o.name + '<' + o.parent.name + ' z' + box.max.z.toFixed(3) + ' x' + box.min.x.toFixed(2); } return; } // hands work at and in the dispenser throat
+          if (box.min.y < top) {
+            const dF = CAFE.front.z[0] - box.max.z, dB = box.min.z - CAFE.back.z[1];
+            if (dF < out.minFront) { out.minFront = dF; out.tFront = t; out.partF = o.name || o.parent.name; }
+            if (dB < out.minBack) { out.minBack = dB; out.tBack = t; out.partB = o.name || o.parent.name; }
+          }
+          if (box.max.y < 0.35) { out.baseZ[0] = Math.min(out.baseZ[0], box.min.z); out.baseZ[1] = Math.max(out.baseZ[1], box.max.z); out.baseX[0] = Math.min(out.baseX[0], box.min.x); out.baseX[1] = Math.max(out.baseX[1], box.max.x); }
+          out.lowY = Math.min(out.lowY, box.min.y);
+        });
+      }
+      return out;
+    },
+    shoulders() { stage.setTime(0); bot.root.updateMatrixWorld(true); return ['L', 'R'].map((S) => bot.joints[`shoulder_${S}`].getWorldPosition(new THREE.Vector3()).toArray()); },
     errAt(t) { stage.setTime(t); return { ...errors, R_pos: gripPos.R.toArray(), L_pos: gripPos.L.toArray() }; },
   };
   return Object.assign(stage, { LOOP, bot, debug, hardware: HARDWARE });
