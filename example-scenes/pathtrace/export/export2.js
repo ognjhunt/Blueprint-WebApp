@@ -57,3 +57,70 @@ window.__export = async ({ scene: id = 'pack-orders', t = 0, backdrop = 'site', 
   return { b64: btoa(bin), camInfo, skipped, top: scene.children.map((c) => `${c.name}:${c.type}:${c.visible}`) };
 };
 window.__ready = true;
+
+// ---------------------------------------------------------------- static-once mode
+// One GLB of the whole scene (every node carries userData.ptid), then per frame: world matrices of the nodes that
+// move, the ids of nodes hidden at that frame, and a small GLB of meshes whose vertices or instances change
+// (userData.deforms, or an InstancedMesh whose instance matrices change). See export2_run.mjs static:<fps>.
+let NODES = null, DYN = null, VISVAR = null, GEOM = null;
+const b64 = (buf) => { const bytes = new Uint8Array(buf); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); };
+const effVisible = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+function prepare(s) {
+  const scene = s.scene, cam = s.camera;
+  for (const c of scene.children) { if (c.isLight) continue; if (!c.name) c.name = (c.isGroup && c !== s.robotRoot) ? 'environment' : `top_${c.type}`; }
+  cam.name = 'shotcam'; if (cam.parent !== scene) scene.add(cam);
+  NODES = []; let n = 0;
+  scene.traverse((o) => {
+    if (o === scene) return;
+    o.userData.ptid = NODES.length; NODES.push(o);
+    if (o.isMesh) { for (const mt of Array.isArray(o.material) ? o.material : [o.material]) nameMaterial(mt); if (!o.name) o.name = `m${n++}`; }
+  });
+}
+window.__scan = async ({ scene: id, times, backdrop = 'site' }) => {
+  const s = await ensure(id, backdrop); s.setTime(times[0]); prepare(s);
+  const sc = s.scene; sc.updateMatrixWorld(true);
+  const W0 = NODES.map((o) => o.matrixWorld.clone()), V0 = NODES.map(effVisible);
+  const I0 = NODES.map((o) => (o.isInstancedMesh ? o.instanceMatrix.array.slice() : null));
+  DYN = new Set(); VISVAR = new Set(); GEOM = new Set();
+  NODES.forEach((o, i) => { if (o.userData.deforms) GEOM.add(i); });
+  for (const t of times.slice(1)) {
+    s.setTime(t); sc.updateMatrixWorld(true);
+    NODES.forEach((o, i) => {
+      if (!o.matrixWorld.equals(W0[i])) DYN.add(i);
+      if (effVisible(o) !== V0[i]) VISVAR.add(i);
+      if (I0[i]) { const a = o.instanceMatrix.array, b = I0[i]; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) { GEOM.add(i); break; } }
+    });
+  }
+  const hiddenAlways = NODES.map((o, i) => i).filter((i) => !V0[i] && !VISVAR.has(i));
+  return { nodes: NODES.length, dyn: DYN.size, visvar: VISVAR.size, geom: [...GEOM], hiddenAlways,
+    geomNames: [...GEOM].map((i) => NODES[i].name) };
+};
+window.__static = async ({ times }) => {
+  const s = S; s.setTime(times[0]); const sc = s.scene; sc.updateMatrixWorld(true);
+  const bg = sc.background, env = sc.environment; sc.background = null; sc.environment = null;
+  // geometry-changing meshes leave the static file (they come per frame); keep the node as an empty placeholder
+  const swapped = [];
+  for (const i of GEOM) { const o = NODES[i]; o.userData.ptgeom = true; }
+  const glb = await new GLTFExporter().parseAsync(sc, { binary: true, onlyVisible: false, maxTextureSize: 2048 });
+  sc.background = bg; sc.environment = env;
+  return { b64: b64(glb), camInfo: { fov: s.camera.fov, aspect: s.camera.aspect, focusPoint: s.rig.focusPoint.toArray(), scene: S && sceneId, pathtrace: s.pathtrace || null, hdris: [...HDRS] } };
+};
+window.__frameData = async ({ t }) => {
+  const s = S; s.setTime(t); const sc = s.scene; sc.updateMatrixWorld(true);
+  const dyn = {}; for (const i of DYN) dyn[i] = Array.from(NODES[i].matrixWorld.elements);
+  const hidden = [...VISVAR].filter((i) => !effVisible(NODES[i]));
+  let geomB64 = null;
+  if (GEOM.size) {
+    const g = new THREE.Scene();
+    for (const i of GEOM) {
+      const o = NODES[i]; if (!effVisible(o)) continue;
+      let c;
+      if (o.isInstancedMesh) { c = new THREE.InstancedMesh(o.geometry, o.material, o.count); c.instanceMatrix.array.set(o.instanceMatrix.array); }
+      else c = new THREE.Mesh(o.geometry, o.material);
+      o.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.name = o.name; c.userData = { ptid: i };
+      g.add(c);
+    }
+    geomB64 = b64(await new GLTFExporter().parseAsync(g, { binary: true, onlyVisible: true, maxTextureSize: 1024 }));
+  }
+  return { t, dyn, hidden, geomB64 };
+};

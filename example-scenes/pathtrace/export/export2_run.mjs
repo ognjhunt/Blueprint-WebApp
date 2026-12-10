@@ -2,6 +2,8 @@
 //   node export2_run.mjs <scene> <outdir> <t>                one still: <outdir>/<scene>_t<t>.glb + .json
 //   node export2_run.mjs <scene> <outdir> <t0>:<t1>:<fps>    a range:   <outdir>/f0000.glb ... + cam.json
 //   node export2_run.mjs <scene> <outdir> loop:<fps>         the scene's whole loop, frames t = i/fps, i < LOOP*fps
+//   node export2_run.mjs <scene> <outdir> static:<fps>[:<i0>:<i1>]   static-once: <outdir>/static.glb + meta.json once,
+//                                                            then <outdir>/frames/fNNNN.json (+ fNNNN_geom.glb) per frame
 // Resumable: a frame whose file exists is skipped; every file is written to <name>.part and renamed.
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
@@ -27,6 +29,29 @@ await page.waitForFunction('window.__ready === true', null, { timeout: 120000 })
 
 const writeAtomic = (f, buf) => { fs.writeFileSync(f + '.part', buf); fs.renameSync(f + '.part', f); };
 let times, single = false;
+if (spec.startsWith('static:')) {
+  const [fps, i0, i1] = spec.slice(7).split(':').map(Number);
+  const LOOP = await page.evaluate((o) => window.__loop(o), { scene: id, backdrop });
+  const all = Array.from({ length: Math.round(LOOP * fps) }, (_, i) => i / fps);
+  const ts = Date.now();
+  const scan = await page.evaluate((o) => window.__scan(o), { scene: id, times: all, backdrop });
+  console.log(`static scan: ${scan.nodes} nodes, ${scan.dyn} move, ${scan.visvar} change visibility, ${scan.geom.length} change geometry [${scan.geomNames.join(' ')}], ${scan.hiddenAlways.length} always hidden; ${((Date.now() - ts) / 1000).toFixed(1)} s`);
+  const st = await page.evaluate((o) => window.__static(o), { times: all });
+  writeAtomic(path.join(out, 'static.glb'), Buffer.from(st.b64, 'base64'));
+  writeAtomic(path.join(out, 'meta.json'), JSON.stringify({ ...scan, cam: st.camInfo, fps, loop: LOOP, frames: all.length }, null, 1));
+  fs.mkdirSync(path.join(out, 'frames'), { recursive: true });
+  const t1 = Date.now(); let n = 0;
+  for (let i = i0 ?? 0; i < (i1 ?? all.length); i++) {
+    const f = path.join(out, 'frames', `f${String(i).padStart(4, '0')}.json`);
+    if (fs.existsSync(f)) continue;
+    const r = await page.evaluate((o) => window.__frameData(o), { t: all[i] });
+    if (r.geomB64) writeAtomic(f.replace('.json', '_geom.glb'), Buffer.from(r.geomB64, 'base64'));
+    writeAtomic(f, JSON.stringify({ i, t: r.t, dyn: r.dyn, hidden: r.hidden, geom: !!r.geomB64 }));
+    if (++n % 48 === 0) console.log(`frame data ${i + 1}/${all.length}, ${((Date.now() - t1) / n / 1000).toFixed(2)} s/frame`);
+  }
+  console.log(`static export done: ${n} frame files, ${((Date.now() - t1) / Math.max(n, 1) / 1000).toFixed(2)} s/frame`);
+  await browser.close(); srv.close(); process.exit(0);
+}
 if (spec.startsWith('loop:')) {
   const fps = Number(spec.slice(5));
   const LOOP = await page.evaluate((o) => window.__loop(o), { scene: id, backdrop });

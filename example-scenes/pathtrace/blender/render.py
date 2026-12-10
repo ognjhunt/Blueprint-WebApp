@@ -474,11 +474,16 @@ TMP_OUT = args.out[:-4] + '.part.png' if args.out.endswith('.png') else args.out
 r.filepath = TMP_OUT
 if args.save_blend:
     bpy.ops.wm.save_as_mainfile(filepath=args.out.replace('.png', '.blend'))
-t1 = time.time()
-bpy.ops.render.render(write_still=True)
-os.replace(TMP_OUT, args.out)  # atomic: a restart never sees a half-written frame
-dt = time.time() - t1
-total = time.time() - T_START
-print(f'RENDER_SECONDS {dt:.1f} {W}x{H} samples={args.samples} thr={args.noise}')
-with open(os.path.join(ROOT, 'out', args.log), 'a') as f:
-    f.write(f'{os.path.basename(args.out)}\t{W}x{H}\tsamples={args.samples}\tthr={args.noise}\tbounces={args.bounces}\tthreads={args.threads}\trender={dt:.1f}s\ttotal={total:.1f}s\n')
+def _render_and_log():
+    t1 = time.time()
+    bpy.ops.render.render(write_still=True)
+    os.replace(TMP_OUT, args.out)  # atomic: a restart never sees a half-written frame
+    dt = time.time() - t1
+    total = time.time() - T_START
+    print(f'RENDER_SECONDS {dt:.1f} {W}x{H} samples={args.samples} thr={args.noise}')
+    with open(os.path.join(ROOT, 'out', args.log), 'a') as f:
+        f.write(f'{os.path.basename(args.out)}\t{W}x{H}\tsamples={args.samples}\tthr={args.noise}\tbounces={args.bounces}\tthreads={args.threads}\trender={dt:.1f}s\ttotal={total:.1f}s\n')
+    return dt
+
+if not globals().get('NO_RENDER'):  # render_static.py sets NO_RENDER: it sets the scene up once and renders the frames itself
+    _render_and_log()
