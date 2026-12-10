@@ -45,10 +45,15 @@ export async function create(ctx) {
   g.add(place(mesh(new THREE.PlaneGeometry(W, D), tile, { cast: false }), cx, H, cz, Math.PI / 2, 0, 0));
   for (let x = x0 + 0.6; x < x1; x += 0.6) g.add(place(mesh(new THREE.BoxGeometry(0.024, 0.012, D), tbar, { cast: false }), x, H - 0.006, cz));
   for (let z = z0 + 0.6; z < z1; z += 0.6) g.add(place(mesh(new THREE.BoxGeometry(W, 0.012, 0.024), tbar, { cast: false }), cx, H - 0.006, z));
-  const lamps = [[-3.0, 0.0], [-1.2, 0.0], [0.6, 0.0], [2.4, 0.3]];
+  // a row of panels down the aisle centre every 1.2 m, each filling two ceiling cells (edges on the grid),
+  // the last two over the bench and lockers; the lit faces are kept out of the bake as fixtures
+  const fixtures = new THREE.Group(); fixtures.name = 'fixtures';
+  const lampZ = z0 + 0.6 + 0.3; // centre of the cell pair from z0 + 0.6 to z0 + 1.2
+  const lamps = [-2.8, -1.6, -0.4, 0.8, 2.0].map((lx) => [lx, lampZ]);
   for (const [lx, lz] of lamps) {
-    g.add(place(mesh(new THREE.BoxGeometry(1.18, 0.012, 0.58), colorMaterial(0xdedfdc, { roughness: 0.4, metalness: 0.4 }), { cast: false }), lx, H - 0.008, lz));
-    g.add(place(mesh(new THREE.BoxGeometry(1.14, 0.004, 0.54), lamp, { cast: false }), lx, H - 0.016, lz));
+    g.add(place(mesh(new THREE.BoxGeometry(1.2, 0.012, 0.6), colorMaterial(0xdedfdc, { roughness: 0.4, metalness: 0.4 }), { cast: false }), lx, H - 0.008, lz));
+    const led = place(mesh(new THREE.BoxGeometry(1.16, 0.004, 0.56), lamp, { cast: false }), lx, H - 0.016, lz);
+    led.userData.fixture = true; led.name = 'fixture:aisle'; fixtures.add(led);
   }
   for (const [sx, sz] of [[-0.3, 0.3], [1.8, -0.6], [-2.4, 0.3]]) {
     g.add(place(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16), tbar, { cast: false }), sx, H - 0.004, sz));
@@ -56,6 +61,7 @@ export async function create(ctx) {
   }
   const dome = domeCamera(); place(dome, -0.9, H, 0.25); g.add(dome);
   bakeStatic(g);
+  g.add(fixtures);
 
   const key = keyLight(0xfff3e4, 1.6, [0.35, 6.0, 0.9], { shadowRadius: 6 });
   const fill = new THREE.HemisphereLight(0xf2f0ea, 0x8a7d6c, 0.35);

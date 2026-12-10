@@ -142,7 +142,7 @@ function dressing(statics, content, catalog) {
 export async function createPharmacy({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'pharmacy', loop: LOOP,
-    camera: { pos: [2.2, 1.8, 0.75], target: [-0.7, 1.1, -0.42], fov: 40, focus: [-0.1, 1.3, -0.2], drift: 0.5 },
+    camera: { pos: [1.75, 1.85, 1.08], target: [-0.75, 0.8, -0.42], fov: 44, focus: [-0.1, 1.3, -0.2], drift: 0.5 },
     shadow: { centre: [-0.6, 0.9, -0.1], size: 2.8 },
   });
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -198,12 +198,14 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
   const baseMatrix = (p) => new THREE.Matrix4().compose(new THREE.Vector3(p.x, 0, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw), new THREE.Vector3(1, 1, 1));
 
   const lift = cyclicMoves([{ t0: 0.5, t1: 2.9, to: 1.0 }, { t0: 5.0, t1: 6.6, to: 0.8 }, { t0: 9.3, t1: 10.7, to: 0.6 }], LOOP, (x) => trap(x, 0.35));
-  const lean = cyclicMoves([{ t0: 1.9, t1: 3.3, to: 0.28 }, { t0: 4.9, t1: 6.2, to: 0.0 }, { t0: 7.6, t1: 8.5, to: 0.12 }, { t0: 9.0, t1: 10.3, to: 0.0 }], LOOP, minJerk);
+  // height from the lift, closeness from the lift's forward offset; the torso itself stays near upright
+  const lean = cyclicMoves([{ t0: 1.9, t1: 3.3, to: 0.06 }, { t0: 4.9, t1: 6.2, to: 0.0 }, { t0: 7.6, t1: 8.5, to: 0.08 }, { t0: 9.0, t1: 10.3, to: 0.0 }], LOOP, minJerk);
+  const fwd = cyclicMoves([{ t0: 1.7, t1: 3.3, to: 0.2 }, { t0: 4.9, t1: 6.4, to: 0.0 }, { t0: 7.4, t1: 8.5, to: 0.14 }, { t0: 9.0, t1: 10.3, to: 0.0 }], LOOP, minJerk);
   const twist = cyclicMoves([{ t0: 7.5, t1: 8.4, to: -0.1 }, { t0: 9.0, t1: 10.3, to: 0 }], LOOP, minJerk);
 
   function poseBody(t) {
     const p = basePath(t); bot.setBasePose(p.x, p.z, p.yaw, wheels(t));
-    bot.setLift(lift(t)); bot.setTorso(twist(t), lean(t));
+    bot.setLift(lift(t)); bot.setLiftForward(fwd(t)); bot.setTorso(twist(t), lean(t));
     bot.relaxArms(0);
     bot.setJoint('elbow_L', -0.7, 0, 0); bot.setJoint('shoulder_L', -0.2, 0.1, 0.16); bot.setJoint('elbow_R', -0.85, 0, 0); bot.setJoint('shoulder_R', -0.24, -0.1, -0.16);
     bot.root.updateMatrixWorld(true);
@@ -289,6 +291,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
   const track = cyclicTrack(keys.map(([t, q, stop]) => ({ t, q, stop })), LOOP);
   const armW = cyclicMoves([{ t0: 0.35, t1: 1.8, to: 1 }, { t0: 9.8, t1: 11.3, to: 0 }], LOOP, minJerk);
   const pinch = cyclicMoves([{ t0: T.grasp, t1: T.close, to: aClose }, { t0: T.release, t1: T.release + 0.3, to: 0 }], LOOP, minJerk);
+  const handLook = cyclicMoves([{ t0: 2.4, t1: 3.2, to: 0.85 }, { t0: 5.1, t1: 5.9, to: 0.3 }, { t0: 7.4, t1: 8.0, to: 0.85 }, { t0: 9.0, t1: 9.8, to: 0 }], LOOP, minJerk);
   const look = (() => {
     const bag = V(L.bag.x, 1.05, L.bag.z), box = graspMid.clone(), mv = [{ t0: 0.4, t1: 1.9, to: box }, { t0: 4.9, t1: 6.8, to: bag }];
     return (t) => { t = wrap(t, LOOP); let v = bag; for (let i = 0; i < mv.length; i++) { const m = mv[i], from = mv[(i + mv.length - 1) % mv.length].to; if (t >= m.t0) v = from.clone().lerp(m.to, minJerk((t - m.t0) / (m.t1 - m.t0))); } return v; };
@@ -302,7 +305,6 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
   let lastIK = { error: 0 };
   function poseRobot(t) {
     const p = poseBody(t);
-    bot.lookAt(look(t));
     const w = armW(t);
     armJ.forEach((n, i) => restQ[i].copy(J[n].quaternion));
     if (w > 0) {
@@ -311,6 +313,9 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
       lastIK = bot.reachTo('R', tmp, tq, elbowHint(p.yaw));
       if (w < 1) armJ.forEach((n, i) => J[n].quaternion.copy(restQ[i].clone().slerp(J[n].quaternion, w)));
     } else lastIK = { error: 0 };
+    // the head follows the hand while the arm is working
+    bot.root.updateMatrixWorld(true);
+    bot.lookAt(look(t).lerp(tmp.setFromMatrixPosition(J.grip_R.matrixWorld), handLook(t)));
     // fingers: relaxed wrap at rest, blending into the pinch hand shape as the arm comes up
     bot.setGrip('R', 0.32, 'wrap'); fingerNodes.forEach((o, i) => fWrap[i].copy(o.rotation));
     bot.setGrip('R', pinch(t), 'pinch'); fingerNodes.forEach((o, i) => fPinch[i].copy(o.rotation));
@@ -359,6 +364,20 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
     tipsRel(t) { poseRobot(t); const o = {}; for (const n of ['thumb_R_3', 'index_R_3', 'middle_R_3', 'ring_R_3', 'little_R_3', 'index_R_1', 'thumb_R_1']) { const q = J[n].localToWorld(V(0, -0.012, 0)).sub(front); o[n] = q.toArray().map((v) => +v.toFixed(3)); } const pal = new THREE.Vector3().setFromMatrixPosition(J.hand_R.matrixWorld).sub(front); o.hand = pal.toArray().map((v) => +v.toFixed(3)); return o; },
     handBox(t) { poseRobot(t); const b = new THREE.Box3().setFromObject(J.hand_R, true); return [b.min.toArray(), b.max.toArray()]; },
     sample(t) { const p = poseRobot(t); return { t, target: track(t, [0, 0, 0, 0]), err: lastIK.error, sh: new THREE.Vector3().setFromMatrixPosition(J.shoulder_R.matrixWorld).toArray(), elbow: J.elbow_R.rotation.x, wrist: [J.wrist_R.rotation.x, J.wrist_R.rotation.z], grip: new THREE.Vector3().setFromMatrixPosition(J.grip_R.matrixWorld).toArray(), w: armW(t), lift: lift(t), base: p }; },
+    // how much of the robot the scene camera sees: rays to points from the base up to the head
+    view(dt = 0.25, camAt = null) {
+      const ray = new THREE.Raycaster(), occ = stage.scene.children.filter((o) => o !== stage.robotRoot && !o.isLight), rows = [], hitNames = []; let full = 0, n = 0;
+      const pts = () => [J.liftAnkle, J.liftKnee, J.liftHip, J.pelvis, J.chest, J.head].map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld))
+        .concat([new THREE.Vector3(0, 0.12, 0).applyMatrix4(baseMatrix(basePath(stage.time ?? 0)))]);
+      for (let t = 0; t < LOOP - 1e-9; t += dt) {
+        stage.setTime(t); stage.scene.updateMatrixWorld(true); const p = basePath(t), cam = camAt ? V(...camAt) : stage.camera.position.clone();
+        const q = pts(); q[q.length - 1] = new THREE.Vector3(p.x, 0.12, p.z);
+        const vis = q.map((v) => { ray.set(cam, v.clone().sub(cam).normalize()); ray.far = cam.distanceTo(v) - 0.05; const h = ray.intersectObjects(occ, true).filter((x) => { for (let o = x.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (h.length) hitNames.push(t.toFixed(2) + ":" + (h[0].object.name || h[0].object.parent?.name || h[0].object.type) + "|" + h[0].object.type + "|" + h[0].object.geometry?.type + "|" + h[0].object.material?.name + "|" + h[0].object.material?.type + "|" + h[0].object.parent?.type + "@" + h[0].point.toArray().map((x) => x.toFixed(2))); return h.length ? 0 : 1; });
+        n++; if (vis.every((v) => v)) full++; rows.push([+t.toFixed(2), vis.join('')]);
+      }
+      stage.setTime(0);
+      return { fullFrac: full / n, hitNames, rows };
+    },
     measure(dt = 1 / 60) {
       const out = { maxMiss: 0, maxMissAt: 0, handPeak: { R: 0, L: 0 }, handPeakAt: 0, basePeak: 0, basePeakAt: 0, yawPeak: 0, fingerShelfMin: 9, baseShelfMin: 9, baseBenchMin: 9, boxInBagHidden: null };
       let prev = null;
