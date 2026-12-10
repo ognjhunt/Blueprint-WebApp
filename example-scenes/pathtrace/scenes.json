@@ -31,9 +31,9 @@
  },
  "sort-parcels": {
   "version": "B",
-  "hdri": "empty_warehouse_01",
-  "rot": 0,
-  "note": "open warehouse, no fixtures: station in the photo like pack-orders (version A tested: dark code-built floor)"
+  "hdri": "old_bus_depot",
+  "rot": 120,
+  "note": "open parcel hub: station in the Old Bus Depot photo (cooler, larger shed), its own backdrop, not pack-orders'"
  },
  "hospital-carts": {
   "version": "A",

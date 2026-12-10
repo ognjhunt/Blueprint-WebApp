@@ -24,7 +24,8 @@ Added for the per-scene clips (downloaded automatically by `blender/render.py --
 
 | Asset | Local path | URL | Author | Licence |
 |---|---|---|---|---|
-| HDRI Hospital Room (4k), portion-food world light (the room is closed; it mostly shows in reflections) | assets/hdri/hospital_room_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_4k.hdr | see https://polyhaven.com/a/hospital_room | CC0 |
-| HDRI Unfinished Office (4k), datacentre-cables world light (closed room; reflections only) | assets/hdri/unfinished_office_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/unfinished_office_4k.hdr | see https://polyhaven.com/a/unfinished_office | CC0 |
-| HDRI Comfy Cafe (4k), cafe-cups world light (closed room; reflections only) | assets/hdri/comfy_cafe_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/comfy_cafe_4k.hdr | see https://polyhaven.com/a/comfy_cafe | CC0 |
-| HDRI Hospital Room 2 (4k), hospital-carts world light (closed corridor; reflections only) | assets/hdri/hospital_room_2_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_2_4k.hdr | see https://polyhaven.com/a/hospital_room_2 | CC0 |
+| HDRI Hospital Room (4k), portion-food world light (the room is closed; it mostly shows in reflections) | assets/hdri/hospital_room_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_4k.hdr | Oliksiy Yakovlyev | CC0 |
+| HDRI Unfinished Office (4k), datacentre-cables world light (closed room; reflections only) | assets/hdri/unfinished_office_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/unfinished_office_4k.hdr | Sergej Majboroda | CC0 |
+| HDRI Comfy Cafe (4k), cafe-cups world light (closed room; reflections only) | assets/hdri/comfy_cafe_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/comfy_cafe_4k.hdr | Sergej Majboroda | CC0 |
+| HDRI Hospital Room 2 (4k), hospital-carts world light (closed corridor; reflections only) | assets/hdri/hospital_room_2_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_2_4k.hdr | Dimitrios Savva, Jarod Guest | CC0 |
+| HDRI Old Bus Depot (4k), sort-parcels backdrop (version B, rot 120) | assets/hdri/old_bus_depot_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/old_bus_depot_4k.hdr | Sergej Majboroda | CC0 |
