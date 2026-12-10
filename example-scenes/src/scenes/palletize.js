@@ -279,7 +279,7 @@ export async function createPalletize({ canvas, backdrop = 'site', quality = 'pa
   stage.setTime(0);
 
   const debug = {
-    events: ev, E, Q, adv, slots: SLOTS,
+    events: ev, E, Q, adv, slots: SLOTS, topFrame: top, pattern,
     tcpAt(tt) { stage.setTime(tt); return new THREE.Vector3().setFromMatrixPosition(arm.tcp.matrixWorld).toArray(); },
     jointPoints() { return [...arm.joints, arm.tcp].map((j) => new THREE.Vector3().setFromMatrixPosition(j.matrixWorld).toArray()); },
     queue,

@@ -38,6 +38,36 @@ function caseprintMaterial(v) {
   });
 }
 const labelMats = (seed) => cached('lab' + seed, () => named(new THREE.MeshStandardMaterial({ map: shippingLabel(seed), roughness: 0.55 }), 'caseLabel'));
+/**
+ * Other label layouts, bars and blocks only (nothing readable). 1: routing label, landscape: a dark band, a
+ * square dot-code block, a wide bar code, grey text lines. 2: carton label, portrait: two stacked bar codes and
+ * a coloured corner strip. 3: small lot sticker, landscape: one bar code under a few grey lines.
+ */
+function labelLayout(kind, seed) {
+  return cached(`lay${kind}:${seed}`, () => {
+    const r = rng(seed * 31 + kind), [W, Hh] = kind === 2 ? [256, 384] : [384, 256];
+    const bars = (g, x0, x1, y0, h) => { let x = x0; while (x < x1) { const w = 1 + Math.floor(r() * 4); g.fillRect(x, y0, Math.min(w, x1 - x), h); x += w + 1 + Math.floor(r() * 3); } };
+    const map = canvasTex(W, Hh, (g) => {
+      g.fillStyle = '#f6f5f0'; g.fillRect(0, 0, W, Hh); g.strokeStyle = '#2a2a2a'; g.lineWidth = 2;
+      if (kind === 1) {
+        g.strokeRect(8, 8, W - 16, Hh - 16); g.fillStyle = '#1d1d1d'; g.fillRect(8, 8, W - 16, 34);
+        g.fillStyle = '#f6f5f0'; g.fillRect(22, 20, 70 + r() * 60, 10); // knocked-out block in the band
+        g.fillStyle = '#151515'; for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) if (r() < 0.5 || i === 0 || j === 0) g.fillRect(24 + i * 8, 58 + j * 8, 8, 8);
+        g.fillStyle = 'rgba(0,0,0,0.2)'; for (let i = 0; i < 5; i++) g.fillRect(140, 60 + i * 18, 60 + r() * 150, 8);
+        g.fillStyle = '#151515'; bars(g, 24, W - 24, 168, 64);
+      } else if (kind === 2) {
+        g.strokeRect(8, 8, W - 16, Hh - 16); g.fillStyle = ['#c9762e', '#4d7a5a', '#3f5f8c'][seed % 3]; g.fillRect(8, 8, 46, 70);
+        g.fillStyle = 'rgba(0,0,0,0.2)'; for (let i = 0; i < 4; i++) g.fillRect(66, 20 + i * 15, 60 + r() * 110, 7);
+        g.fillStyle = '#151515'; bars(g, 22, W - 22, 98, 110); bars(g, 22, W - 22, 236, 70);
+        g.fillStyle = 'rgba(0,0,0,0.2)'; for (let i = 0; i < 3; i++) g.fillRect(22, 324 + i * 14, 50 + r() * 140, 7);
+      } else {
+        g.fillStyle = 'rgba(0,0,0,0.22)'; for (let i = 0; i < 3; i++) g.fillRect(20, 22 + i * 20, 80 + r() * 200, 9);
+        g.fillStyle = '#151515'; bars(g, 20, W - 20, 100, 120);
+      }
+    });
+    return named(new THREE.MeshStandardMaterial({ map, roughness: 0.55 }), 'caseLabel');
+  });
+}
 
 /**
  * Case geometry: a subdivided box with softened edges, long sides bowed out a little (board under load),
@@ -100,8 +130,22 @@ export function shippingCase({ w = CASE.w, d = CASE.d, h = CASE.h, seed = 1, ton
   if (label) {
     const portrait = r() < 0.5, lw = portrait ? 0.1 : 0.15, lh = portrait ? 0.15 : 0.1;
     const lz = r.range(-(d / 2 - lw / 2 - 0.02), d / 2 - lw / 2 - 0.02), ly = r.range(lh / 2 + 0.02, h - 0.09 - lh / 2);
-    const lb = mesh(new THREE.BoxGeometry(0.0003, lh, lw), labelMats(1 + (seed % 6)), { cast: false });
-    place(lb, w / 2 + 0.0007, ly, lz, r.range(-0.03, 0.03), 0, 0); g.add(lb);
+    const tilt = r.range(-0.03, 0.03), kind = (seed * 5 + 1) % 4; // drawn after the original draws, so older cases keep their tape and dents
+    const lr = rng(seed * 13 + 7);
+    if (kind === 0) { // the original style, where it always was
+      const lb = mesh(new THREE.BoxGeometry(0.0003, lh, lw), labelMats(1 + (seed % 6)), { cast: false });
+      place(lb, w / 2 + 0.0007, ly, lz, tilt, 0, 0); g.add(lb);
+    } else { // routing label low and wide / carton label high in a corner / routing label plus a lot sticker
+      const k = kind === 3 ? 1 : kind, sw = k === 1 ? 0.15 : 0.1, sh = k === 1 ? 0.1 : 0.15;
+      const zEdge = d / 2 - sw / 2 - 0.015, sz = k === 2 ? (lr() < 0.5 ? -1 : 1) * zEdge : lr.range(-0.03, 0.03);
+      const sy = k === 2 ? h - 0.075 - sh / 2 : lr.range(sh / 2 + 0.025, sh / 2 + 0.05);
+      const lb = mesh(new THREE.BoxGeometry(0.0003, sh, sw), labelLayout(k, seed % 5), { cast: false });
+      place(lb, w / 2 + 0.0007, sy, sz, tilt, 0, 0); g.add(lb);
+      if (kind === 3) { // small lot sticker above it, a little crooked
+        const st = mesh(new THREE.BoxGeometry(0.0003, 0.04, 0.06), labelLayout(3, seed % 4), { cast: false });
+        place(st, w / 2 + 0.0007, sy + sh / 2 + 0.035, (lr() < 0.5 ? -1 : 1) * lr.range(0.06, 0.105), lr.range(-0.08, 0.08), 0, 0); g.add(st); // clear of the end tape
+      }
+    }
   }
   // printed mark on the -x end
   if (print) {
