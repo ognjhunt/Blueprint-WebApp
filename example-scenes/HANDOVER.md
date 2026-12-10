@@ -19,7 +19,7 @@ Finished clips are in `example-scenes/clips/photoreal/<scene>.mp4`.
 | Scene | State | Known weak points |
 |---|---|---|
 | pack-orders | Done, reviewed | Warehouse floor is a photo, softer than the conveyor |
-| portion-food | Done, reviewed; v2 rendering in the second container | Grey blotches on the arm's joint caps (fixed for v2 by `renormal_by` in scenes.json). Rice reads as powder |
+| portion-food | Done, reviewed; v2 in (2026-12-10) | v1's grey blotches on the arm's joint caps are gone in v2 (`renormal_by` in scenes.json); loop clean (seam 3.12 against median 2.8). Rice still reads as powder |
 | move-totes | Done, reviewed | Far racks a little flat |
 | cafe-cups | Done, reviewed | Window is a plain bright panel; foreground jar milky |
 | palletize | Done, reviewed; owner kept the pop | At about 9.5 s (frames 229 to 230) two cases vanish as the stack resets |
@@ -40,7 +40,7 @@ used). Greenhouse gets a half-second dissolve at the loop seam: `pathtrace/loop_
 into the first 12, so `greenhouse-tomatoes.mp4` is 252 frames (10.5 s). The version without the fade is
 `pathtrace/out/greenhouse-tomatoes/greenhouse-tomatoes_730x450_24fps_pop.mp4` (not committed).
 
-When `portion-food_v2.mp4` exists and looks right, it replaces `portion-food.mp4`.
+Portion-food v2 replaced `portion-food.mp4` on 2026-12-10 after review (joint caps clean, seam clean).
 
 ## Carry on in the same container
 
@@ -107,7 +107,8 @@ the five real sample jobs, which are gone (owner: replace them). Each keeps the 
 details written for it and labelled as made up (owner: "writing made up details is fine"); copy in
 `client/src/lib/publicCopy.ts` (`SAMPLE_JOBS`). The site serves web copies from
 `client/public/example-clips/` with posters in `client/public/example-clip-posters/`, encoded from the masters here.
-When portion-food v2 replaces portion-food, re-encode its web copy and poster too.
+The portion-food web copy and poster were re-encoded from v2. If a master changes, re-encode its web copy
+(`-crf 23`, no audio, `+faststart`) and its poster (first frame) the same way.
 
 ## After all twelve are rendered (as it was planned)
 
