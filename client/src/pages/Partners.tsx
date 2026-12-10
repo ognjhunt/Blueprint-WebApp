@@ -7,7 +7,9 @@ import { SampleJob } from "@/components/site/SampleJob";
 import { LIVE_JOBS_EMPTY, LiveJobs, useLiveJobs } from "@/components/site/LiveJobs";
 import { OpenNow } from "@/components/site/OpenNow";
 import { PublicJobsList } from "@/components/site/PublicJobsList";
-import { PublicButton, PublicSteps } from "@/components/site/PublicParts";
+import { ExampleClipCard } from "@/components/site/ExampleClips";
+import { PublicButton, PublicSection, PublicSteps } from "@/components/site/PublicParts";
+import { JOBS_CLIPS } from "@/lib/exampleClips";
 import {
   FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB,
   SEE_SAMPLE_JOB, VISIT_WORTH_IT_LINE,
@@ -22,7 +24,7 @@ const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: s
  * "Apply to see jobs" and "See a sample job", and "Already approved? Sign in" (friction audit C-4); the live jobs beside
  * it when there are any; one section, "How it works", with the three steps beside the one application (owner, 2026-12-08:
  * the form above the samples, the page shorter, and no "What you get" cards, which said the steps again); then the sample
- * job, with one quiet line when no job is live. The header's "Find jobs" link lands here (owner, 2026-11-20).
+ * job, with one quiet line when no job is live, then six computer-made example jobs as clips (owner, 2026-12-10). The header's "Find jobs" link lands here (owner, 2026-11-20).
  */
 export default function Partners() {
   const signedIn = Boolean(useOptionalAuth()?.currentUser);
@@ -79,6 +81,12 @@ export default function Partners() {
           <SampleJob />
         </div>
       </div>
+
+      {/* Six more computer-made clips (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs). Not among the
+          sample jobs above, which are real deployments with the companies' own videos; these are made up. No company answers: the reader is a company. */}
+      <PublicSection id="example-jobs" label="Example jobs" title="What a job can look like once a company puts a robot to work on it." className="find-jobs-clips">
+        <ExampleClipCard clips={JOBS_CLIPS} showAnswers={false} />
+      </PublicSection>
     </div>
   </>;
 }

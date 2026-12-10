@@ -1,15 +1,8 @@
-/* Example clips (development preview only; imported by pages/dev/ExampleClipsPreview.tsx). */
+/* The example clips card (components/site/ExampleClips.tsx; owner, 2026-12-10). */
 .clip-media { position: relative; width: 100%; aspect-ratio: 730 / 450; overflow: hidden; border-radius: 8px; background: #dfe4d9; }
 .clip-video { display: block; width: 100%; height: 100%; object-fit: cover; }
-.clip-missing { display: grid; place-items: center; width: 100%; height: 100%; color: #55584f; font-size: 14px;
-  background: repeating-linear-gradient(135deg, #e6eadf 0 14px, #dfe4d9 14px 28px); }
-.clip-tag { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 999px; background: rgb(251 250 245 / 92%); color: var(--ms-green, #203d2e);
-  font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-.clip-toggle { position: absolute; right: 4px; bottom: 4px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
-  border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; isolation: isolate; }
-.clip-toggle::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: rgb(20 30 24 / 62%); z-index: -1; }
 
-/* Option A: the hero card. The stage keeps the card's look; the video is the picture. */
+/* The card. The stage keeps the card's look; the video is the picture. */
 .clip-card .bare-example-stage .clip-media { margin-top: 8px; }
 .clip-card-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .clip-card-nav p { margin: 0; font-size: 14px; color: var(--ms-muted, #55584f); font-variant-numeric: tabular-nums; }
@@ -20,21 +13,5 @@
 .clip-card .bare-example-panel .bare-example-name { font-size: clamp(18px, 1.8vw, 22px); }
 .clip-note { margin-top: 12px; }
 
-/* Option B: a tile with the clip on top, then its title and line. */
-.pp-tiles.clip-tiles { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-.clip-tile { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 18px; border: 1px solid var(--pp-rule); border-radius: 12px; background: var(--pp-card); }
-.clip-tile:hover { border-color: var(--pp-green); }
-.clip-tile-text { display: grid; gap: 4px; padding-inline: 8px; color: inherit; text-decoration: none; }
-@media (max-width: 640px) { .pp-tiles.clip-tiles { grid-template-columns: 1fr; } }
-
-/* Option C: the gallery. */
-.clip-gallery { display: grid; gap: 20px 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.clip-figure { margin: 0; display: grid; gap: 10px; align-content: start; }
-.clip-figure figcaption { display: grid; gap: 3px; }
-@media (max-width: 959px) { .clip-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .clip-gallery { grid-template-columns: 1fr; } }
-
-/* Preview page chrome. */
-.clip-switcher { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; background: #22251e; color: #fbfaf5; font-size: 14px; }
-.clip-switcher a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #6b6f63; border-radius: 999px; color: inherit; text-decoration: none; }
-.clip-switcher a[aria-current="page"] { background: #fbfaf5; color: #22251e; font-weight: 600; }
+/* On Find jobs the card has a section of its own, not the hero's column. */
+.find-jobs-clips .bare-example { width: 100%; max-width: 640px; }
