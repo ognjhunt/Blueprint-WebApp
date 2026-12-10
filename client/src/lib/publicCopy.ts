@@ -21,7 +21,7 @@ export const HOME_TITLE = "Post a job for robots.";
  * The sub-line (2026-12-06 redesign): who the page is for and what happens, in one sentence. "AI robots" is the owner's
  * focus of 2026-12-06 (`docs/reference/ai-robot-deployment-companies.md`); Blueprint tests no robot, it lists the job.
  */
-export const HOME_SUB_LINE = "Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.";
+export const HOME_SUB_LINE = "Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
