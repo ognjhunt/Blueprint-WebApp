@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PublicJobsList, liveJobDrawingKind } from "@/components/site/PublicJobsList";
 import { jobIllustrationKind } from "@/components/site/TaskThumbnail";
-import { jobListSnippet, openJobsCountLine, publicJobsListRead } from "@/lib/publicJobs";
+import { jobListSnippet, openJobsCountLine, openJobsJumpLabel, publicJobsListRead } from "@/lib/publicJobs";
 
 const SUMMARY = "I need the robot to move a capsule from one side of table and put it in a small container.\n\nWhat the robot handles: Less than 10 grams, glass containers.\n\nWhere it picks up and puts down: From the end of a table to a box.\n\nHow often, and for how long: 8 hour shifts.\n\nAnything unusual: Glass containers.";
 const slug = (n: number) => `j-${String(n).padStart(32, "0")}`;
@@ -141,5 +141,34 @@ describe("the one list of open jobs on Find jobs", () => {
     expect(container.textContent).toContain("Stack sealed cartons from [removed] onto the pallet.");
     expect(container.querySelector("img")).toBeNull();
     expect(container.innerHTML).not.toMatch(/@|tel:|mailto:/);
+  });
+
+  describe("the jump link's words", () => {
+    it("says 1 open job, N open jobs, no number under a filter, and nothing when no card shows", () => {
+      expect(openJobsJumpLabel({ cards: 1, total: 1, filtered: false })).toBe("See 1 open job ↓");
+      expect(openJobsJumpLabel({ cards: 3, total: 3, filtered: false })).toBe("See 3 open jobs ↓");
+      expect(openJobsJumpLabel({ cards: 2, total: 5, filtered: true })).toBe("See open jobs ↓");
+      expect(openJobsJumpLabel({ cards: 0, total: 0, filtered: false })).toBeNull();
+      expect(openJobsJumpLabel({ cards: 0, total: 0, filtered: true })).toBeNull();
+    });
+    it("is told how many cards the list shows, once read, from the one read", async () => {
+      const fetchMock = serve(list([job(1), job(2)]));
+      const shown = vi.fn();
+      render(<PublicJobsList onShownChange={shown} />);
+      await waitFor(() => expect(shown).toHaveBeenLastCalledWith({ cards: 2, total: 2, filtered: false }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it("says no card when only approved companies see a job, and the filter when the address sets one", async () => {
+      serve(list([], { moreForApprovedCompanies: 2 }));
+      const shown = vi.fn();
+      render(<PublicJobsList onShownChange={shown} />);
+      await waitFor(() => expect(shown).toHaveBeenLastCalledWith({ cards: 0, total: 0, filtered: false }));
+      cleanup();
+      window.history.replaceState(null, "", "/jobs?state=MD");
+      serve(list([job(1)]));
+      const filtered = vi.fn();
+      render(<PublicJobsList onShownChange={filtered} />);
+      await waitFor(() => expect(filtered).toHaveBeenLastCalledWith({ cards: 1, total: 1, filtered: true }));
+    });
   });
 });

@@ -243,7 +243,7 @@ and on what evidence.
   `/jobs.json`): a count line ("1 open job", "N open jobs"), then a card for
   each job with the drawing of its kind (never a site photo), its title as the
   link, kind of robot, state, when posted, and the site's own words in two
-  lines. The count line adds ", plus N more shown only to approved companies"
+  lines. On a phone (640 px and narrower) the hero keeps the lead's first sentence and the two buttons in one row, and a quiet link under "Already approved?" ("See N open jobs ↓", "See open jobs ↓" under a filter, none with no card) jumps to the list, so a job shows on the first screen. The count line adds ", plus N more shown only to approved companies"
   (or, with no public job, "N open jobs, shown only to approved companies") for
   jobs listed to companies that have no public page; the server counts it
   (`moreForApprovedCompanies` in `/jobs.json`, `publicJobPages.ts`), a total

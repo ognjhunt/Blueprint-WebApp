@@ -8,7 +8,10 @@ describe("the page for deployment companies", () => {
     render(<Partners />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find jobs for the robots you deploy.");
     // Owner, 2026-12-01: what to do, and what the packet is for; how a meeting is made is said once, by the sample job.
-    expect(screen.getByText(/^Review real jobs and apply to the ones you can do\. Know from the job packet whether a site visit is worth it; the visit confirms\.$/)).toBeVisible();
+    // The second sentence has its own element so a phone can hide it (owner, 2026-12-10); the lead's words are the same.
+    const lead = document.querySelector(".pp-hero-sub")!;
+    expect(lead.textContent).toBe("Review real jobs and apply to the ones you can do. Know from the job packet whether a site visit is worth it; the visit confirms.");
+    expect(lead.querySelector(".pp-hero-sub-more")!.textContent!.trim()).toBe("Know from the job packet whether a site visit is worth it; the visit confirms.");
     expect(document.body.textContent).not.toMatch(/Once approved, you can also publish/);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
     expect(screen.getByRole("form", { name: "Deployment company application" })).toBeVisible();
@@ -211,6 +214,26 @@ describe("the page for deployment companies", () => {
     expect(document.getElementById("open-jobs")!.previousElementSibling).toBe(hero);
     expect(document.body.textContent).not.toMatch(/Live jobs|Open now|Elsewhere in the US|No open jobs right now/);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("links down to the list once it shows a card, and to nothing when no card shows", async () => {
+    const serve = (body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+    serve(jobsBody([oneJob], 2));
+    render(<Partners />);
+    const link = await screen.findByRole("link", { name: "See 1 open job ↓" });
+    expect(link).toHaveAttribute("href", "#open-jobs");
+    expect(document.getElementById("open-jobs")).not.toBeNull();
+    cleanup();
+    // Jobs shown only to approved companies: a count line, but no card to land on.
+    serve({ ...jobsBody([], 2), total: 0 });
+    render(<Partners />);
+    await screen.findByText("2 open jobs, shown only to approved companies");
+    expect(screen.queryByRole("link", { name: /open jobs? ↓/ })).toBeNull();
+    cleanup();
+    serve(jobsBody([]));
+    render(<Partners />);
+    await screen.findByText("No open jobs right now. New jobs appear here when a site posts one.");
+    expect(screen.queryByRole("link", { name: /open jobs? ↓/ })).toBeNull();
   });
 
   it("says near the sample job that no job is open, once the list was read and holds none", async () => {

@@ -82,6 +82,16 @@ export function openJobsCountLine(total: number, moreForApprovedCompanies = 0): 
 }
 
 /**
+ * The quiet link under the hero that jumps down to the list (owner, 2026-12-10): "See 1 open job ↓", "See N open jobs ↓",
+ * or "See open jobs ↓" with no number when a filter is set. Null when the list shows no job card, so it never leads to none.
+ */
+export function openJobsJumpLabel(shown: { cards: number; total: number; filtered: boolean }): string | null {
+  if (shown.cards < 1) return null;
+  if (shown.filtered) return "See open jobs ↓";
+  return `See ${shown.total} open ${shown.total === 1 ? "job" : "jobs"} ↓`;
+}
+
+/**
  * What a job's row says of it, in the site's own words only: the words (never the labelled details run into them), on one
  * line of text; with no words, the details' answers joined by " · ". Empty when there is neither.
  */
