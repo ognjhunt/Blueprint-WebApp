@@ -45,7 +45,8 @@ export function PublicJobCard({ job }: { job: PublicJobView }) {
  * The one list of open jobs on /jobs (owner, 2026-12-10), newest first, from `/jobs.json` (the same public projection the
  * server writes into the page for crawlers): a count line, then a card for each job, filtered by the kind of robot and the
  * state when that helps, a page at a time. `onShownChange` says how many cards show. `onEmptyChange` says, once the unfiltered list is read, whether no job is open
- * at all and none is shown only to approved companies. Nothing is shown while the list is unread or cannot be read.
+ * at all and none is shown only to approved companies. While the list is unread only its empty space is held (no words); nothing is
+ * shown when it cannot be read.
  */
 export function PublicJobsList({ onEmptyChange, onShownChange }: {
   onEmptyChange?: (empty: boolean) => void;
@@ -54,13 +55,16 @@ export function PublicJobsList({ onEmptyChange, onShownChange }: {
 } = {}) {
   const [query, setQuery] = useState(readQuery);
   const [list, setList] = useState<PublicJobsListView | null>(null);
+  // Set once a read has come back unusable, so the space held while the list loads is let go.
+  const [unread, setUnread] = useState(false);
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), page: String(query.page) });
     if (query.robot) params.set("robot", query.robot);
     if (query.state) params.set("state", query.state);
     fetch(`/jobs.json?${params}`).then(response => response.ok ? response.json() : null)
-      .then(data => { if (active) setList(publicJobsListRead(data)); }).catch(() => undefined);
+      .then(data => { if (active) { const read = publicJobsListRead(data); setList(read); setUnread(read === null); } })
+      .catch(() => { if (active) setUnread(true); });
     return () => { active = false; };
   }, [query]);
   const filtered = Boolean(query.robot || query.state);
@@ -69,12 +73,18 @@ export function PublicJobsList({ onEmptyChange, onShownChange }: {
   }, [list, filtered, onEmptyChange]);
   useEffect(() => {
     if (list) onShownChange?.({ cards: list.jobs.length, total: list.total, filtered });
-  }, [list, filtered, onShownChange]);
+    else if (unread) onShownChange?.({ cards: 0, total: 0, filtered });
+  }, [list, unread, filtered, onShownChange]);
   const go = (next: { robot?: string; state?: string; page?: number }) => {
     const merged = { ...query, ...next };
     window.history.replaceState(window.history.state, "", `${jobsListHref(merged)}${window.location.hash}`);
     setQuery(merged);
   };
+  // While the list is read, its space is held (an empty card's outline, no words) so the page below does not jump when it arrives.
+  // The prerendered page has it too.
+  if (!list && !unread) return <section className="pp-section open-jobs-section open-jobs-pending" aria-hidden="true" data-pj-pending>
+    <div className="pp-wrap"><div className="pj-pending-card" /></div>
+  </section>;
   if (!list || (!list.jobs.length && !filtered && list.total === 0 && list.moreForApprovedCompanies === 0)) return null;
   // A filter is offered only when it has a choice to make (2 or more options), and always when the address sets it, so it can be cleared.
   const showRobot = list.filters.robots.length >= 2 || Boolean(query.robot);
