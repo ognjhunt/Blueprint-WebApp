@@ -326,6 +326,31 @@ RULES.update({'LinkGrey': _link, 'link': _link, 'JointGrey': _joint, 'joint': _j
 for n in ('rackUpright', 'rackBeam', 'wireDeck', 'wallLow'):
     RULES[n] = lambda m: bsdf(m, rough=rough_noise(0.4, 0.6, 3.0))
 
+# humanoid (src/humanoid/materials.js; the exporter prefixes its names with hum_ so alu, aluDark and rubber keep their own look)
+def _sheen(w, tint=None, rough=0.5):
+    def f(r):
+        nt, p = r; p.inputs['Sheen Weight'].default_value = w; p.inputs['Sheen Roughness'].default_value = rough
+        if tint: p.inputs['Sheen Tint'].default_value = tint
+        return r
+    return f
+_shell = lambda hexc, lo, hi, sheen: (lambda m: _sheen(sheen, rough=0.8)(bsdf(m, color=srgb(hexc), rough=rough_noise(lo, hi, 9.0), coat=0.15, coat_rough=0.35, spec=0.45)))
+RULES.update({
+    'hum_shell': _shell(0xa7a39b, 0.36, 0.48, 0.15), 'hum_shellSatin': _shell(0xaca89f, 0.26, 0.36, 0.15),
+    'hum_shellMatte': _shell(0x9e9a93, 0.55, 0.68, 0.3),
+    'hum_graphite': lambda m: bsdf(m, color=srgb(0x2a2c30), rough=rough_noise(0.38, 0.5, 10.0), spec=0.5),
+    'hum_graphiteMatte': lambda m: bsdf(m, color=srgb(0x303236), rough=rough_noise(0.62, 0.76, 10.0), spec=0.45),
+    'hum_fabric': lambda m: _sheen(0.6, srgb(0x9a9ca2), 0.55)(bsdf(m, color=srgb(0x36383c), rough=0.9, spec=0.25)),
+    'hum_fabricLight': lambda m: _sheen(0.6, srgb(0xd8d6d0), 0.55)(bsdf(m, color=srgb(0x7f7c77), rough=0.9, spec=0.25)),
+    'hum_alu': lambda m: bsdf(m, color=srgb(0xc6cad0), metal=1.0, rough=rough_noise(0.2, 0.32, 12.0), aniso=0.3),
+    'hum_aluDark': lambda m: bsdf(m, color=srgb(0x5a5e65), metal=1.0, rough=rough_noise(0.28, 0.4, 12.0)),
+    'hum_rubber': lambda m: bsdf(m, color=srgb(0x1c1d1f), rough=0.86, spec=0.35),
+    'hum_visor': lambda m: bsdf(m, color=srgb(0x06080b), rough=0.06, coat=1.0, coat_rough=0.03, ior=1.55),
+    'hum_lensInner': lambda m: bsdf(m, color=srgb(0x111418), metal=0.6, rough=0.25),
+    'hum_amber': lambda m: bsdf(m, color=srgb(0x2a1a08), rough=0.3, emission=srgb(0xffa634), estr=2.2),
+    'hum_amberPaint': lambda m: bsdf(m, color=srgb(0xd98a2b), rough=rough_noise(0.4, 0.52, 8.0)),
+    'hum_indicator': lambda m: bsdf(m, color=srgb(0xdfe6ee), rough=0.2, emission=srgb(0xe8f0ff), estr=2.0),
+})
+
 def setup_materials():
     for m in list(bpy.data.materials):
         base = m.name.split('.')[0]

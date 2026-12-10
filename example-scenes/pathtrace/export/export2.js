@@ -3,8 +3,11 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { materials } from '../../src/stage/materials.js';
 import { findScene } from '../../src/scenes/index.js';
+import { createMaterials as humanoidMaterials } from '../../src/humanoid/materials.js';
 
 const M = materials(); for (const [k, v] of Object.entries(M)) if (!v.name) v.name = k;
+// the humanoid's alu, aluDark and rubber are not the station's: prefix its materials (cached, shared by every scene)
+for (const [k, v] of Object.entries(humanoidMaterials())) v.name = 'hum_' + k;
 let S = null, sceneId = null;
 const HDRS = new Set();
 const _fetch = window.fetch; window.fetch = (u, ...r) => { const s = String(u?.url || u); if (/\.(hdr|exr)(\?|$)/i.test(s)) HDRS.add(s.split('/').pop()); return _fetch(u, ...r); };
