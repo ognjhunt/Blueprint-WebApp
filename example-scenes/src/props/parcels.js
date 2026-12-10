@@ -300,3 +300,30 @@ export function smallBox({ w = 0.22, d = 0.155, h = 0.1, seed = 1, label = true,
   g.userData.size = { w, d, t: h };
   return { group: g, shape: () => {}, size: { w, d, t: h }, rest: h / 2, kind: 'box' };
 }
+
+/**
+ * A heap of parcels drawn with instancing: one InstancedMesh per part of each template prop.
+ * templates: prop groups at rest (polybag(), paddedMailer(), smallBox() ...); items: [{ t: template index, m: Matrix4 }].
+ * Returns a Group (leave it out of bakeStatic; instanced meshes are skipped there anyway).
+ */
+export function instanceHeap(templates, items, name = 'heap') {
+  const out = new THREE.Group(); out.name = name;
+  templates.forEach((tpl, ti) => {
+    const mine = items.filter((it) => it.t === ti);
+    if (!mine.length) return;
+    tpl.updateMatrixWorld(true);
+    const inv = tpl.matrixWorld.clone().invert();
+    tpl.traverse((o) => {
+      if (!o.isMesh) return;
+      const local = inv.clone().multiply(o.matrixWorld);
+      const im = new THREE.InstancedMesh(o.geometry, o.material, mine.length);
+      mine.forEach((it, i) => im.setMatrixAt(i, it.m.clone().multiply(local)));
+      im.instanceMatrix.needsUpdate = true;
+      im.castShadow = o.castShadow; im.receiveShadow = o.receiveShadow;
+      im.name = `${name}:${o.material.name || o.name || 'part'}`;
+      im.computeBoundingSphere(); im.computeBoundingBox?.();
+      out.add(im);
+    });
+  });
+  return out;
+}

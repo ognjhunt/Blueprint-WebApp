@@ -16,7 +16,7 @@ import { mesh, place, rbox, bakeStatic } from '../stage/geometry.js';
 import { wrap, clamp, smooth, minJerk, cyclicTrack, cyclicMoves } from '../stage/timeline.js';
 import { rng } from '../stage/rng.js';
 import { createHumanoid } from '../humanoid/index.js';
-import { polybag, paddedMailer, smallBox, inductionBelt, chuteTray, stationPost, gaylord, cardboardScrap, colorMaterial } from '../props/index.js';
+import { polybag, paddedMailer, smallBox, instanceHeap, inductionBelt, chuteTray, stationPost, gaylord, cardboardScrap, colorMaterial } from '../props/index.js';
 
 export const LOOP = 11.0;
 export const HARDWARE = 'The humanoid is a generic, unbranded design modelled in code; no real robot is shown. Station, belt, chute, parcels and building are modelled in code; environment light and floor texture from Poly Haven (CC0). Full list: LICENSES.md.';
@@ -30,15 +30,16 @@ const qBasis = (bx, by, bz) => new THREE.Quaternion().setFromRotationMatrix(new 
 // ---------------------------------------------------------------- layout (world, metres; robot faces +z)
 const T = LOOP / 3;                         // one parcel per T
 const BELT = { x0: -0.3, x1: 4.6, z: 0.52, width: 0.56, top: 0.8, v: 0.2 }; // spacing v*T = 0.733 m
-const TRAY = { front: -0.43, back: -1.05, z0: 0.02, z1: 0.6, lowY: 0.8, slope: 0.22, lip: 0.06, chuteAngle: 0.86, chuteLen: 2.3 };
+const TRAY = { front: -0.43, back: -1.05, z0: -0.3, z1: 0.7, chuteZ: 0.31, chuteW: 0.58, lowY: 0.8, slope: 0.22, lip: 0.06, chuteAngle: 0.86, chuteLen: 2.3, drop: 0.1, gate: true };
 const PICK = { edge: -0.462, z: 0.3 };     // the next parcel comes to rest with its near edge here, behind the lip
-const PRESENT = V(-0.17, 1.03, 0.29);       // a mailer hangs here while the left hand takes it
+const PRESENT = V(-0.13, 1.04, 0.37);       // a mailer hangs here while the left hand takes it
 const PLACE = { x: -0.11, z: 0.42 };        // belt coordinates of a laid parcel (before the belt carries it)
 const RAMP = [-0.6, -0.25];
 const SUPPORT = { w: 0.15, d: 0.1, h: 0.045, reach: 0.05 }; // small box under the pick spot
 const DROP = 0.02;                          // mailers are let go this far above the belt                 // the lay follows the belt: its frame speeds up over this window
 const R0 = 2.75;                            // release time of the first parcel
 const VISIBLE_X = 4.3;
+const ROBOT = { x: -0.15, z: 0.0, yaw: -0.35 }; // stands turned toward the tray, between pick and belt; feet stay planted
 
 // belt-frame shift for a parcel at time a relative to its release (0 before RAMP, v*(a + const) after)
 function beltShift(a) {
@@ -89,6 +90,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   // ---- the robot
   const bot = createHumanoid({ base: 'legs' });
   stage.robotRoot.add(bot.root);
+  bot.root.position.set(ROBOT.x, 0, ROBOT.z); bot.root.rotation.y = ROBOT.yaw;
   const J = bot.joints;
   bot.root.updateMatrixWorld(true);
 
@@ -192,11 +194,20 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
 
   // chute arrival: the next parcel of each kind slides down while the previous one is lifted away
   const chute = tray.chute, nChute = V(Math.sin(chute.angle), Math.cos(chute.angle), 0);
-  const ARR = { lead: T + 0.85, chuteT: 1.1, trayT: 0.24, settle: 0.18, from: 2.2 };
+  const ARR = { lead: T + 0.85, chuteT: 0.35, trayT: 0.26, settle: 0.18 };
+  // the chute is backed up: parcels wait in slots behind the flap; each time one is let go the queue moves down a slot
+  const QUEUE = { d1: 0.17, gap: 0.3, D: 0.45, lag: 0.15, hide: 1.8 };
+  const chuteQ = (P) => qAxis(Z, -chute.angle).multiply(P.isBox ? qAxis(Y, P.psi) : qAxis(Y, Math.PI / 2 + 0.1).multiply(qAxis(X, Math.PI)));
+  const onChute = (P, d) => chute.start.clone().addScaledVector(chute.dir, d).addScaledVector(nChute, P.rest + 0.003);
+  function queueDist(b) { // b: seconds until this parcel is let go (> 0)
+    const c = b + QUEUE.lag, k = Math.floor(c / T), f = c - k * T, slot = (j) => QUEUE.d1 + (j - 1) * QUEUE.gap;
+    if (f <= T - QUEUE.D) return slot(k + 1);
+    return slot(k + 2) + (slot(k + 1) - slot(k + 2)) * smooth((T - f) / QUEUE.D); // moving down one slot
+  }
+  const gateOpen = (t) => { const ph = wrap(t - (relTimes[0] - ARR.lead) + 0.14, T); return smooth(ph / 0.14) * (1 - smooth((ph - 0.14 - ARR.chuteT - ARR.trayT - 0.1) / 0.22)); };
   function arrivalPose(P, u) { // u: seconds since the slide started
-    const tilt = qAxis(Z, -chute.angle), base = P.isBox ? qAxis(Y, P.psi) : qAxis(Y, Math.PI / 2 + 0.1).multiply(qAxis(X, Math.PI));
-    const qc = tilt.multiply(base);
-    const top = chute.start.clone().addScaledVector(chute.dir, ARR.from).addScaledVector(nChute, P.rest + 0.003);
+    const qc = chuteQ(P);
+    const top = onChute(P, QUEUE.d1);
     const bottom = chute.start.clone().addScaledVector(nChute, P.rest + 0.003).add(V(0.02, 0, 0));
     if (u < ARR.chuteT) { const s = (u / ARR.chuteT) ** 2; return { p: top.clone().lerp(bottom, s), q: qc }; }
     const w = clamp((u - ARR.chuteT) / ARR.trayT), s = 1 - (1 - w) ** 2;
@@ -210,7 +221,11 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   function parcelState(P, a) {
     const st = { visible: true, p: null, q: null, bend: 0, axis: 'z', from: 0, flatten: 1 };
     const t0 = -ARR.lead;
-    if (a < t0) { st.visible = false; return st; }
+    if (a < t0) {
+      const d = queueDist(t0 - a);
+      if (d > QUEUE.hide) { st.visible = false; return st; }
+      st.p = onChute(P, d); st.q = chuteQ(P); return st;
+    }
     if (a < t0 + ARR.chuteT + ARR.trayT + ARR.settle) {
       const ap = arrivalPose(P, a - t0); st.p = ap.p; st.q = ap.q;
     } else if (a < P.first) { st.p = P.pickPos.clone(); st.q = P.qPick.clone(); }
@@ -236,7 +251,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
 
   // two instances per kind: the one being handled (and riding the belt) and the one from the loop before
   const insts = [];
-  for (const P of plans) for (let n = 0; n < 2; n++) {
+  for (const P of plans) for (const n of [-2, -1, 0, 1]) {
     const o = P.make(); o.group.userData.dynamic = true; stage.content.add(o.group);
     insts.push({ P, n, o, rel: relTimes[plans.indexOf(P)] });
   }
@@ -244,43 +259,66 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
 
   // ---- the pile behind the pick spot (static), and a few strays
   const pile = new THREE.Group(); pile.name = 'pile'; statics.add(pile);
-  const pileSpecs = [
-    // [kind, along-slope x, z, layer, yaw, seed, extra]
-    ['bag', -0.91, 0.16, 0, 0.3, 31, { color: 'white', w: 0.36, d: 0.27, t: 0.06 }],
-    ['env', -0.86, 0.45, 0, -0.5, 32, { color: 'white' }],
-    ['box', -0.93, 0.42, 1, 1.2, 33, { w: 0.2, d: 0.14, h: 0.09 }],
-    ['bag', -0.79, 0.3, 1, 1.4, 34, { color: 'charcoal', w: 0.3, d: 0.22, t: 0.045 }],
-    ['env', -0.73, 0.1, 0, 1.0, 35, {}],
-    ['bag', -0.93, 0.25, 2, -0.3, 36, { color: 'grey', w: 0.28, d: 0.2, t: 0.04, sticker: true }],
-    ['bag', -0.73, 0.5, 0, 1.75, 37, { color: 'pearl', w: 0.26, d: 0.19, t: 0.035 }],
-    ['env', -0.83, 0.22, 2, 0.6, 38, { color: 'white', w: 0.24, d: 0.16 }],
-    ['box', -0.97, 0.1, 1, 0.2, 39, { w: 0.16, d: 0.12, h: 0.08, tone: 1 }],
-    ['env', -0.95, 0.38, 2, 2.1, 45, { color: 'kraft', w: 0.3, d: 0.2 }],
-    ['bag', -0.82, 0.48, 1, 0.9, 46, { color: 'white', w: 0.25, d: 0.18, t: 0.03 }],
-    ['bag', -1.0, 0.12, 2, 1.1, 47, { color: 'grey', w: 0.3, d: 0.22, t: 0.04 }],
-    ['env', -0.78, 0.12, 1, -0.2, 48, { color: 'white', w: 0.22, d: 0.15 }],
-  ];
-  const layerH = [0, 0.045, 0.085];
   {
     const sb = smallBox({ w: SUPPORT.w, d: SUPPORT.d, h: SUPPORT.h, seed: 30, label: false, tone: 1 });
     const sx = PICK.edge - 0.12;
     sb.group.position.copy(V(sx, floorY(sx), PICK.z).addScaledVector(nFloor, SUPPORT.h / 2 + 0.001));
     sb.group.quaternion.copy(qAxis(Z, -slope).multiply(qAxis(Y, Math.PI / 2 + 0.05))); pile.add(sb.group);
   }
-  for (const [kind, x, z, layer, yaw, seed, ex] of pileSpecs) {
-    const o = kind === 'bag' ? polybag({ seed, ...ex }) : kind === 'env' ? paddedMailer({ seed, ...ex }) : smallBox({ seed, ...ex });
-    const flip = seed % 2 === 0 && kind !== 'box';
-    const rr = rng(seed);
-    const q = qAxis(Z, -slope).multiply(qAxis(Y, yaw)).multiply(qAxis(X, (flip ? Math.PI : 0) + rr.range(-0.08, 0.08))).multiply(qAxis(Z, rr.range(-0.1, 0.1)));
-    const p = V(x, floorY(x), z).addScaledVector(nFloor, o.rest + layerH[layer] + 0.002);
-    o.group.position.copy(p); o.group.quaternion.copy(q); o.group.updateMatrixWorld(true);
-    // keep it inside the tray walls (a pile settles against them)
-    const bb = new THREE.Box3().setFromObject(o.group), m = 0.006;
-    if (bb.max.z > TRAY.z1 - m) o.group.position.z -= bb.max.z - (TRAY.z1 - m);
-    if (bb.min.z < TRAY.z0 + m) o.group.position.z += (TRAY.z0 + m) - bb.min.z;
-    if (bb.min.x < TRAY.back + m) { const dx = (TRAY.back + m) - bb.min.x; o.group.position.x += dx; o.group.position.y -= dx * Math.tan(slope); }
-    pile.add(o.group);
+  // the heap: dropped one by one onto a height field over the tray floor (no overlaps), then drawn instanced.
+  // Kept clear: the pick spot and the hands' room around it (x > HEAP.pickX in the lane), and the lane the next parcel
+  // takes from the chute lip to the pick spot (low there, under its path).
+  const HEAP = { n: 40, pickX: -0.765, lane: [0.095, 0.505], cell: 0.01 };
+  // how high the heap may stand: low on the camera side, lower beside the pick spot (hands), up to the wall tops at the back
+  const heapMax = (x, z) => (z > HEAP.lane[1] ? 0.075 : z < HEAP.lane[0] && x > -0.62 ? 0.12 : 0.2);
+  const heapTpl = [
+    polybag({ w: 0.33, d: 0.245, t: 0.042, color: 'grey', seed: 51 }), polybag({ w: 0.36, d: 0.27, t: 0.055, color: 'white', seed: 52 }),
+    polybag({ w: 0.28, d: 0.2, t: 0.035, color: 'charcoal', seed: 53 }), polybag({ w: 0.25, d: 0.19, t: 0.03, color: 'pearl', seed: 54, sticker: true }),
+    paddedMailer({ w: 0.27, d: 0.18, t: 0.016, color: 'kraft', seed: 55 }), paddedMailer({ w: 0.24, d: 0.16, t: 0.016, color: 'white', seed: 56 }),
+    paddedMailer({ w: 0.32, d: 0.23, t: 0.018, color: 'kraft', seed: 57 }), smallBox({ w: 0.22, d: 0.155, h: 0.1, seed: 58 }),
+    smallBox({ w: 0.16, d: 0.12, h: 0.08, seed: 59, tone: 1 }), smallBox({ w: 0.26, d: 0.18, h: 0.12, seed: 60 }),
+    polybag({ w: 0.3, d: 0.22, t: 0.045, color: 'grey', seed: 61, label: false }), paddedMailer({ w: 0.22, d: 0.15, t: 0.014, color: 'white', seed: 62, label: false }),
+  ];
+  const heapItems = [], heapBoxes = [];
+  {
+    const hr = rng(47), cx = (x) => Math.round((x - TRAY.back) / HEAP.cell), cz = (z) => Math.round((z - TRAY.z0) / HEAP.cell);
+    const NX = cx(TRAY.front) + 1, NZ = cz(TRAY.z1) + 1, hf = new Float32Array(NX * NZ);
+    const laneMax = (x) => Math.max(0, 0.26 * (HEAP.pickX - 0.015 - x)); // top of the heap allowed under the incoming parcel's path
+    const weights = [3, 2, 2, 2, 3, 2, 2, 2, 2, 1, 2, 2];
+    const pickT = () => { let u = hr() * weights.reduce((a, b) => a + b, 0); for (let i = 0; i < weights.length; i++) { u -= weights[i]; if (u <= 0) return i; } return 0; };
+    for (let tries = 0; tries < 60000 && heapItems.length < HEAP.n; tries++) {
+      const ti = pickT(), tp = heapTpl[ti], isBox = tp.kind === 'box';
+      const side = isBox && hr() < 0.4; // some boxes lie on their side
+      const L = tp.size.w, Wd = side ? tp.size.t : tp.size.d, th = side ? tp.size.d : 2 * tp.rest;
+      const yaw = hr.range(-Math.PI, Math.PI), tiltA = hr.range(-0.07, 0.07), tiltB = hr.range(-0.07, 0.07);
+      const x = hr.range(TRAY.back + 0.02, TRAY.front - 0.02), z = hr.range(TRAY.z0 + 0.02, TRAY.z1 - 0.02);
+      const c = Math.cos(yaw), sn = Math.sin(yaw), ex = Math.abs(c) * L / 2 + Math.abs(sn) * Wd / 2, ez = Math.abs(sn) * L / 2 + Math.abs(c) * Wd / 2;
+      if (x - ex < TRAY.back + 0.004 || x + ex > TRAY.front - 0.012 || z - ez < TRAY.z0 + 0.004 || z + ez > TRAY.z1 - 0.004) continue;
+      // footprint cells (rotated rectangle) and the height it lands at
+      const cells = []; let base = 0, ok = true;
+      for (let i = cx(x - ex); i <= cx(x + ex); i++) for (let j = cz(z - ez); j <= cz(z + ez); j++) {
+        const px = TRAY.back + i * HEAP.cell - x, pz = TRAY.z0 + j * HEAP.cell - z;
+        const lu = c * px - sn * pz, lv = sn * px + c * pz;
+        if (Math.abs(lu) > L / 2 + 0.004 || Math.abs(lv) > Wd / 2 + 0.004) continue;
+        const wx = TRAY.back + i * HEAP.cell, wz = TRAY.z0 + j * HEAP.cell;
+        if (wz > HEAP.lane[0] && wz < HEAP.lane[1] && wx > HEAP.pickX) { ok = false; break; }
+        cells.push([i, j, wx, wz]); base = Math.max(base, hf[i * NZ + j]);
+      }
+      if (!ok || !cells.length) continue;
+      const tiltLift = (Math.abs(tiltA) * L + Math.abs(tiltB) * Wd) / 2;
+      const top = base + th + tiltLift;
+      if (cells.some(([, , wx, wz]) => top > heapMax(wx, wz))) continue;
+      if (cells.some(([, , wx, wz]) => wz > HEAP.lane[0] - 0.01 && wz < HEAP.lane[1] + 0.01 && top > laneMax(wx))) continue;
+      for (const [i, j] of cells) hf[i * NZ + j] = top;
+      const q = qAxis(Z, -slope).multiply(qAxis(Y, yaw)).multiply(qAxis(X, tiltA)).multiply(qAxis(Z, tiltB));
+      if (side) q.multiply(qAxis(X, Math.PI / 2));
+      else if (!isBox && hr() < 0.5) q.multiply(qAxis(X, Math.PI)); // label down
+      const pos = V(x, floorY(x), z).addScaledVector(nFloor, base + th / 2 + tiltLift / 2 + 0.001);
+      heapItems.push({ t: ti, m: new THREE.Matrix4().compose(pos, q, V(1, 1, 1)) });
+      heapBoxes.push({ c: pos, q, h: V(tp.size.w / 2, tp.rest, tp.size.d / 2) });
+    }
   }
+  const heap = instanceHeap(heapTpl.map((tp) => tp.group), heapItems); stage.content.add(heap);
   // rejects in the gaylord, a scrap and a stray label backing on the floor
   const ins = gay.userData.inside;
   [['bag', 0.1, 0.0, 41, 'white'], ['box', -0.18, 0.2, 42], ['env', 0.25, -0.25, 43], ['bag', -0.08, -0.2, 44, 'grey']].forEach(([kind, x, z, seed, color], i) => {
@@ -310,18 +348,18 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   const gaze = (t, p, stop = false) => gazeKeys.push({ t, q: [p.x, p.y, p.z], stop });
   for (const k of [0, 1]) {
     const rr = rel[k], P = plans[k];
-    torsoKeys.push({ t: rr - 2.35, q: k === 0 ? body(0.38, -0.24, -0.56, 0.32) : body(0.44, -0.27, -0.58, 0.38), stop: true });
-    torsoKeys.push({ t: rr - 1.05, q: body(0.28, -0.05, -0.12, 0.1) });
-    torsoKeys.push({ t: rr - 0.05, q: body(0.34, 0.0, 0.04, 0.24), stop: true });
+    torsoKeys.push({ t: rr - 2.35, q: k === 0 ? body(0.36, -0.18, -0.22, 0.26) : body(0.4, -0.2, -0.24, 0.3), stop: true });
+    torsoKeys.push({ t: rr - 1.05, q: body(0.28, 0.1, 0.22, 0.1) });
+    torsoKeys.push({ t: rr - 0.05, q: body(0.34, 0.15, 0.24, 0.22), stop: true });
     gaze(rr - 2.75, P.pickPos.clone().add(V(0.05, 0, 0))); gaze(rr - 2.1, P.pickPos.clone(), true);
     gaze(rr - 1.25, PRESENT.clone().add(V(0, -0.05, 0))); gaze(rr - 0.35, V(PLACE.x + 0.06, BELT.top, PLACE.z), true);
   }
   {
     const rr = rel[2], P = k2;
-    torsoKeys.push({ t: rr - 1.65, q: body(0.46, -0.3, -0.78, 0.36), stop: true });
-    torsoKeys.push({ t: rr - 1.05, q: body(0.4, -0.2, -0.5, 0.26) });
-    torsoKeys.push({ t: rr - 0.6, q: body(0.34, -0.08, -0.2, 0.18) });
-    torsoKeys.push({ t: rr - 0.02, q: body(0.38, 0.0, 0.02, 0.26), stop: true });
+    torsoKeys.push({ t: rr - 1.65, q: body(0.44, -0.22, -0.3, 0.3), stop: true });
+    torsoKeys.push({ t: rr - 1.05, q: body(0.4, -0.14, -0.18, 0.24) });
+    torsoKeys.push({ t: rr - 0.6, q: body(0.34, 0.03, 0.05, 0.18) });
+    torsoKeys.push({ t: rr - 0.02, q: body(0.38, 0.15, 0.22, 0.26), stop: true });
     gaze(rr - 2.4, P.pickPos.clone().add(V(0.08, 0, 0))); gaze(rr - 1.8, P.pickPos.clone(), true);
     gaze(rr - 0.5, V(PLACE.x + 0.05, BELT.top, PLACE.z), true);
     gaze(rr + 0.5, V(PLACE.x + 0.25, BELT.top, PLACE.z));
@@ -348,7 +386,8 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     key('R', rr - 2.5, offsetPose(g0, V(0.05, 0.06, 0.0)));
     addFollow('R', rr - 2.3, rr - 0.62, fR, true, true);
     const rel0 = fR(rr - 0.62);
-    key('R', rr - 0.42, offsetPose(rel0, V(-0.09, 0.03, 0.0)));
+    key('R', rr - 0.42, offsetPose(rel0, V(-0.04, 0.03, -0.04)));
+    key('R', rr + 0.1, offsetPose(rel0, V(-0.05, -0.02, -0.08)));
     // left hand: approach from its side, pinch the end, lay the mailer on the belt, let go
     const l0 = fL(rr - 1.0);
     key('L', rr - 1.3, offsetPose(l0, V(0.07, 0.03, -0.04)));
@@ -373,7 +412,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       key(S, rr - 1.95, offsetPose(g0, out));
       addFollow(S, rr - 1.72, rr + 0.12, f, true, false);
       const e = f(rr + 0.12), out2 = V(s * 0.05 + BELT.v * 0.2, 0.08, -0.02);
-      key(S, rr + 0.34, offsetPose(e, out2));
+      key(S, rr + 0.42, offsetPose(e, out2));
     }
   }
   // left hand rests between jobs
@@ -382,8 +421,8 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     bot.reachTo(S, p); bot.root.updateMatrixWorld(true);
     key(S, t, { p, q: J[`wrist_${S}`].getWorldQuaternion(Q()) });
   };
-  restKey('L', rel[2] + 1.25, V(0.26, 0.93, 0.36));
-  restKey('L', rel[0] + 1.6, V(0.26, 0.93, 0.36));
+  restKey('L', rel[2] + 1.25, V(0.14, 0.93, 0.4));
+  restKey('L', rel[0] + 1.6, V(0.14, 0.93, 0.4));
   key('R', rel[1] + 0.6, { p: V(-0.38, 1.0, 0.24), q: hands.R.keys.find((k) => Math.abs(k.t - (rel[1] - 0.42)) < 1e-6).q });
 
   for (const S of ['L', 'R']) {
@@ -439,7 +478,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     gazeTr(t, gq); bot.lookAt(V(gq[0], gq[1], gq[2]));
     for (const S of ['L', 'R']) {
       const h = handTarget(S, t);
-      const elbow = S === 'L' ? V(0.6, -0.6, -0.5) : V(-0.6, -0.6, -0.5);
+      const elbow = (S === 'L' ? V(0.6, -0.6, -0.5) : V(-0.6, -0.6, -0.5)).applyAxisAngle(Y, ROBOT.yaw);
       err[S] = bot.reachTo(S, h.p, h.q, elbow).error;
       bot.setGrip(S, grips[S].amount(t), grips[S].style(t));
     }
@@ -458,6 +497,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     stage.robotRoot.updateMatrixWorld(true);
     // tail drum: a whole number of turns per loop (8 turns, within 3% of the belt speed) so the seam is exact
     belt.drum.rotation.z = -2 * Math.PI * 8 * wrap(t, LOOP) / LOOP;
+    if (chute.gate) chute.gate.rotation.z = 1.3 * gateOpen(t);
     placeParcels(t);
   });
   stage.setTime(0);
@@ -505,6 +545,46 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       for (let t = t0; t <= t1 + 1e-9; t += dt) {
         stage.setTime(t); const h = handTarget(S, t), sh = J[`shoulder_${S}`].getWorldPosition(V());
         o.push([+t.toFixed(2), h.p.toArray().map((v) => +v.toFixed(3)).join(','), +h.p.distanceTo(sh).toFixed(3), +err[S].toFixed(3)].join(' '));
+      }
+      return o;
+    },
+    body(fps = 30) { // chest tilt from vertical (total, sideways relative to the chest's facing), twist over the feet, foot drift
+      const N = Math.round(LOOP * fps), o = { tilt: 0, tiltAt: 0, side: 0, sideAt: 0, twist: 0, twistAt: 0, footDrift: 0 };
+      const ank = (S) => J[`ankle_${S}`].getWorldPosition(V());
+      stage.setTime(0); const a0 = { L: ank('L'), R: ank('R') };
+      const fwdFeet = V(0, 0, 1).applyQuaternion(bot.root.getWorldQuaternion(Q()));
+      for (let i = 0; i <= N; i++) {
+        const t = i / fps; stage.setTime(t);
+        const qc = J.chest.getWorldQuaternion(Q()), up = V(0, 1, 0).applyQuaternion(qc), xc = V(1, 0, 0).applyQuaternion(qc), zc = V(0, 0, 1).applyQuaternion(qc);
+        const tilt = Math.acos(Math.min(1, up.y)), side = Math.abs(Math.asin(xc.y));
+        const tw = Math.abs(Math.atan2(zc.clone().cross(fwdFeet).y, zc.x * fwdFeet.x + zc.z * fwdFeet.z));
+        if (tilt > o.tilt) { o.tilt = tilt; o.tiltAt = t; }
+        if (side > o.side) { o.side = side; o.sideAt = t; }
+        if (tw > o.twist) { o.twist = tw; o.twistAt = t; }
+        for (const S of ['L', 'R']) o.footDrift = Math.max(o.footDrift, ank(S).distanceTo(a0[S]));
+      }
+      for (const k of ['tilt', 'side', 'twist']) o[k + 'Deg'] = +(o[k] * 180 / Math.PI).toFixed(1);
+      return o;
+    },
+    heap(fps = 20) { // points of moving parcels and fingers that end up inside a heap item (and how deep)
+      const inv = heapBoxes.map((b) => ({ ...b, qi: b.q.clone().invert() }));
+      const depth = (p) => { let worst = 0, who = -1; inv.forEach((b, i) => { const l = p.clone().sub(b.c).applyQuaternion(b.qi); const d = Math.min(b.h.x - Math.abs(l.x), b.h.y - Math.abs(l.y), b.h.z - Math.abs(l.z)) - 0.002; if (d > worst) { worst = d; who = i; } }); return [worst, who]; };
+      const o = { items: heapBoxes.length, parcel: { d: 0 }, finger: { d: 0 }, hits: [] }, N = Math.round(LOOP * fps), names = ['index', 'middle', 'ring', 'little', 'thumb'];
+      for (let i = 0; i < N; i++) {
+        const t = i / fps; stage.setTime(t);
+        for (const I of insts) {
+          if (!I.o.group.visible) continue;
+          const sz = I.o.size, h = V(sz.w / 2 - 0.004, I.o.rest - 0.002, sz.d / 2 - 0.004);
+          for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 1]) {
+            const p = V(a * h.x, c * h.y, b * h.z).applyQuaternion(I.o.group.quaternion).add(I.o.group.position);
+            const [d, w] = depth(p); if (d > o.parcel.d) o.parcel = { d: +d.toFixed(4), t: +t.toFixed(2), kind: I.P.kind, n: I.n, item: w };
+            if (d > 0.004 && o.hits.length < 30) o.hits.push(['p', I.P.kind, I.n, +t.toFixed(2), +d.toFixed(3), w]);
+          }
+        }
+        for (const S of ['L', 'R']) for (const nm of names) for (const k of [1, 2, 3]) {
+          const p = J[`${nm}_${S}_${k}`].localToWorld(V(0, -0.01, 0)); const [d, w] = depth(p);
+          if (d > o.finger.d) o.finger = { d: +d.toFixed(4), t: +t.toFixed(2), S, nm, item: w };
+        }
       }
       return o;
     },

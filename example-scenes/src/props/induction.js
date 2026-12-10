@@ -113,9 +113,10 @@ export function inductionBelt({ x0 = -0.3, x1 = 4.6, z = 0.5, width = 0.56, top 
  * `slope`; front lip at x = front. The chute rises toward -x (and out of frame) at `chuteAngle`.
  * Returns { group, floorY(x), frame: {front, back, z0, z1, slope}, chute: {start, dir, angle, width} }.
  */
-export function chuteTray({ front = -0.46, back = -1.08, z0 = 0.0, z1 = 0.58, lowY = 0.76, slope = 0.24, lip = 0.07, side = 0.16, chuteAngle = 0.62, chuteLen = 2.2, seed = 1 } = {}) {
+export function chuteTray({ front = -0.46, back = -1.08, z0 = 0.0, z1 = 0.58, lowY = 0.76, slope = 0.24, lip = 0.07, side = 0.16, chuteAngle = 0.62, chuteLen = 2.2, drop = 0, gate = false, chuteZ = null, chuteW = null, seed = 1 } = {}) {
   const g = new THREE.Group(), steel = stainless(), paint = greyPaint(), m = materials(), r = rng(seed);
   const t = 0.004, L = front - back, W = z1 - z0, zc = (z0 + z1) / 2;
+  const cz = chuteZ ?? zc, CW = chuteW ?? W; // the chute can be narrower than the tray
   const floorY = (x) => lowY + (front - x) * Math.tan(slope);
   // floor plate (tilted), front lip with a rolled edge, side walls (trapezoids), back opening to the chute
   const fl = mesh(rbox(L / Math.cos(slope), t, W, 0.0015, 1), slideMaterial());
@@ -138,25 +139,45 @@ export function chuteTray({ front = -0.46, back = -1.08, z0 = 0.0, z1 = 0.58, lo
   for (const x of [front - 0.05, back + 0.05]) g.add(place(mesh(rbox(0.04, 0.04, W - 0.1, 0.003, 1), paint), x, 0.25, zc));
   for (const x of [front - 0.05, back + 0.05]) for (const z of [z0 + 0.05, z1 - 0.05]) g.add(place(mesh(rbox(0.1, 0.01, 0.1, 0.003, 1), paint), x, 0.005, z));
   // gravity chute: a trough rising toward -x from the back of the tray
-  const ca = chuteAngle, start = new THREE.Vector3(back + 0.02, floorY(back) + 0.005, zc), dir = new THREE.Vector3(-Math.cos(ca), Math.sin(ca), 0);
+  const ca = chuteAngle, start = new THREE.Vector3(back + 0.02, floorY(back) + 0.005 + drop, cz), dir = new THREE.Vector3(-Math.cos(ca), Math.sin(ca), 0);
+  for (const [za, zb] of [[z0, cz - CW / 2], [cz + CW / 2, z1]]) { // back wall where the tray is wider than the chute
+    if (zb - za < 0.01) continue;
+    g.add(place(mesh(rbox(t, side + 0.05, zb - za, 0.0015, 1), steel), back + t / 2, floorY(back) + (side + 0.05) / 2 - 0.01, (za + zb) / 2));
+  }
+  if (drop > 0) { // the chute ends above the tray floor: a back plate closes the gap under its lip
+    g.add(place(mesh(rbox(t, drop + 0.02, W, 0.0015, 1), steel), back + t / 2, floorY(back) + (drop + 0.02) / 2 - 0.004, zc));
+  }
   const chute = new THREE.Group(); chute.position.copy(start); chute.rotation.z = -ca; g.add(chute); // local -x runs up the chute
   // stainless slide surface on a painted steel trough (paint outside, under and on the wall tops)
-  chute.add(place(mesh(rbox(chuteLen, t, W, 0.0015, 1), slideMaterial()), -chuteLen / 2, -t / 2, 0));
-  chute.add(place(mesh(rbox(chuteLen, 0.003, W + 0.02, 0.001, 1), paint), -chuteLen / 2, -t - 0.0016, 0));
+  chute.add(place(mesh(rbox(chuteLen, t, CW, 0.0015, 1), slideMaterial()), -chuteLen / 2, -t / 2, 0));
+  chute.add(place(mesh(rbox(chuteLen, 0.003, CW + 0.02, 0.001, 1), paint), -chuteLen / 2, -t - 0.0016, 0));
   for (const s of [-1, 1]) {
-    chute.add(place(mesh(rbox(chuteLen, 0.2, 0.0025, 0.001, 1), steel), -chuteLen / 2, 0.1, s * (W / 2 + 0.0013)));
-    chute.add(place(mesh(rbox(chuteLen, 0.21, 0.003, 0.001, 1), paint), -chuteLen / 2, 0.1, s * (W / 2 + 0.0042)));
-    chute.add(place(mesh(rbox(chuteLen, 0.004, 0.025, 0.001, 1), paint), -chuteLen / 2, 0.2, s * (W / 2 + 0.012)));
+    chute.add(place(mesh(rbox(chuteLen, 0.2, 0.0025, 0.001, 1), steel), -chuteLen / 2, 0.1, s * (CW / 2 + 0.0013)));
+    chute.add(place(mesh(rbox(chuteLen, 0.21, 0.003, 0.001, 1), paint), -chuteLen / 2, 0.1, s * (CW / 2 + 0.0042)));
+    chute.add(place(mesh(rbox(chuteLen, 0.004, 0.025, 0.001, 1), paint), -chuteLen / 2, 0.2, s * (CW / 2 + 0.012)));
   }
   // chute underside stiffeners, a hanging support post at mid length
-  for (let i = 1; i < 6; i++) chute.add(place(mesh(rbox(0.03, 0.03, W, 0.003, 1), paint), -i * chuteLen / 6, -0.02, 0));
+  for (let i = 1; i < 6; i++) chute.add(place(mesh(rbox(0.03, 0.03, CW, 0.003, 1), paint), -i * chuteLen / 6, -0.02, 0));
+  // metering flap at the chute exit: hangs across the chute and swings up toward the tray to let one parcel go
+  let gateArm = null;
+  if (gate) {
+    const gh = 0.155, gl = 0.14;
+    gateArm = new THREE.Group(); gateArm.name = 'chuteGate'; gateArm.userData.dynamic = true;
+    gateArm.position.set(-0.014, gh, 0); chute.add(gateArm);
+    const shaft = new THREE.CylinderGeometry(0.009, 0.009, CW + 0.05, 16); shaft.rotateX(H);
+    gateArm.add(mesh(shaft, steel));
+    gateArm.add(place(mesh(rbox(0.004, gl, CW - 0.012, 0.0015, 1), slideMaterial()), 0, -gl / 2 - 0.006, 0));
+    gateArm.add(place(mesh(rbox(0.012, 0.02, CW - 0.012, 0.003, 1), paint), 0, -gl - 0.004, 0)); // rubber-tipped lower edge
+    for (const s of [-1, 1]) chute.add(place(mesh(rbox(0.05, 0.05, 0.035, 0.004, 1), paint), -0.014, gh, s * (CW / 2 + 0.03))); // bearing blocks
+    chute.add(place(mesh(rbox(0.09, 0.06, 0.06, 0.005, 1), greyPaint()), -0.05, gh + 0.01, CW / 2 + 0.065)); // actuator
+  }
   const mid = start.clone().addScaledVector(dir, chuteLen * 0.55);
-  for (const s of [-1, 1]) g.add(place(mesh(rbox(0.05, mid.y - 0.05, 0.05, 0.004, 1), paint), mid.x, (mid.y - 0.05) / 2, zc + s * (W / 2 + 0.05)));
-  g.add(place(mesh(rbox(0.05, 0.05, W + 0.16, 0.004, 1), paint), mid.x, mid.y - 0.05, zc));
+  for (const s of [-1, 1]) g.add(place(mesh(rbox(0.05, mid.y - 0.05, 0.05, 0.004, 1), paint), mid.x, (mid.y - 0.05) / 2, cz + s * (CW / 2 + 0.05)));
+  g.add(place(mesh(rbox(0.05, 0.05, CW + 0.16, 0.004, 1), paint), mid.x, mid.y - 0.05, cz));
   // a scuff-worn wear strip and a grime line where parcels land
-  g.add(place(mesh(rbox(0.25, 0.0008, W - 0.08, 0.0003, 1), colorMaterial(0x6d6a64, { roughness: 0.7 }), { cast: false }), back + 0.18, floorY(back + 0.18) + 0.0005, zc, 0, 0, -slope));
+  g.add(place(mesh(rbox(0.25, 0.0008, CW - 0.08, 0.0003, 1), colorMaterial(0x6d6a64, { roughness: 0.7 }), { cast: false }), back + 0.18, floorY(back + 0.18) + 0.0005, cz, 0, 0, -slope));
   void r; void m;
-  return { group: g, floorY, frame: { front, back, z0, z1, slope, lowY }, chute: { start, dir, angle: ca, width: W, length: chuteLen } };
+  return { group: g, floorY, frame: { front, back, z0, z1, slope, lowY }, chute: { start, dir, angle: ca, width: CW, length: chuteLen, gate: gateArm } };
 }
 
 /** Stack light on a short mast: red / amber / green, the green lit. Origin at its base. */
