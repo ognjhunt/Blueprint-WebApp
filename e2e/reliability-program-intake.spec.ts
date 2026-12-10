@@ -102,7 +102,7 @@ test("UI-INTAKE-002 double click slow create dispatches one logical submission",
 });
 test("UI-ACCESS-001 denied status cannot masquerade as upload receipt", async ({ page }) => {
   await page.route(`**${create}`, route => route.fulfill({json: {captureUrl: fixtureLink}}));
-  await page.route("**/api/site-task-brief/reliability-fixture/status", route => route.fulfill({json: {captureReceived: true, status: {stage: "footage_received", headline: "Footage hint"}}}));
+  await page.route("**/api/site-task-brief/reliability-fixture/status*", route => route.fulfill({json: {captureReceived: true, status: {stage: "footage_received", headline: "Footage hint"}}}));
   await page.route("**/api/self-capture/uploads/reliability-fixture/status", route => route.fulfill({status: 403, json: {state: "ready", captureReceived: true, uploadState: "processing_ready"}}));
   await page.goto("/contact/site-operator"); await fill(page);
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();

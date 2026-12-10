@@ -254,7 +254,7 @@ test("a job waiting for its sentence shows the form to name it under the answer 
   const { unexpected } = await mockJob(page, { evaluation: null });
   await page.route(`**/api/site-task-brief/${token}`, route => route.fulfill({ json: { ready: true, scope: "owner", account: null,
     taskStatementNeeded: true, brief: { summary: "", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: null } } }));
-  await page.route(`**/api/site-task-brief/${token}/status`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
+  await page.route(`**/api/site-task-brief/${token}/status*`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
     answer: readyAnswer, outlook: { phase: "waiting_on_site", reason: "task_not_named",
       sentence: "Tell us what the robot should do, so we can build the simulation of your job." },
     status: { decision: "footage_received", headline: "We have your recording.", operatorAction: null, missingViews: [], nextUpdateIso: null } } }));
@@ -291,7 +291,7 @@ test("the place question shows its picture and sentence, This is right needs not
 
   const posted: unknown[] = [];
   const picture = "/api/website-destination-pictures/job-one/walkthrough-job-one/place.png?digest=sha256%3A" + "5".repeat(64) + "&expires=1&signature=" + "a".repeat(64);
-  await page.route(`**/api/site-task-brief/${token}/status`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
+  await page.route(`**/api/site-task-brief/${token}/status*`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
     answer: readyAnswer, outlook: serverOutlookFor(readyAnswer, projectSimulationProof({ evaluation: [] as never, pick: null })),
     destinationAnswered: posted.length > 0,
     destinationChoice: posted.length ? null : { questionDigest: `sha256:${"3".repeat(64)}`, objectLabel: "Carton",
@@ -340,7 +340,7 @@ for (const [name, evaluation, choice, predates, caveat] of [
     const picture = "/api/website-destination-pictures/job-one/walkthrough-job-one/place.png?digest=sha256%3A" + "5".repeat(64) + "&expires=1&signature=" + "a".repeat(64);
     await page.route(`**/api/job-workflow/owner/${token}`, route => route.fulfill({ json: { ...workflow,
       managedEvidence: evaluation ? [{ ...evaluation, ...(posted.length && predates ? { placeCorrectedSince: true } : {}) }] : [] } }));
-    await page.route(`**/api/site-task-brief/${token}/status`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
+    await page.route(`**/api/site-task-brief/${token}/status*`, route => route.fulfill({ json: { scope: "owner", captureReceived: true,
       answer: readyAnswer, outlook: serverOutlookFor(readyAnswer, projectSimulationProof({ evaluation: (evaluation ? [evaluation] : []) as never, pick: null })),
       destinationAnswered: posted.length > 0,
       destinationChoice: posted.length ? null : { questionDigest: `sha256:${"3".repeat(64)}`, objectLabel: "Carton",
@@ -386,7 +386,7 @@ async function mockMode(page: Page, mode: "withdrawn" | "film") {
     ? { ok: true, withdrawn: true, withdrawal: { state: "withdrawn", requestedAtIso: "2026-11-11T16:00:00Z", pipelineAcknowledged: true,
       deletionConfirmed: false, legalHold: false, storageDeletion: { state: "pending", deletedObjectCount: 0, lateUploadCheckAtIso: null, completedAtIso: null } } }
     : { ok: true, withdrawn: false } }));
-  await page.route(`**/api/site-task-brief/${token}/status`, route => route.fulfill({ json: { ok: true, scope: "owner", captureReceived: mode === "withdrawn",
+  await page.route(`**/api/site-task-brief/${token}/status*`, route => route.fulfill({ json: { ok: true, scope: "owner", captureReceived: mode === "withdrawn",
     answer: null, claimUrl: null, sceneViewUrl: null, status: mode === "withdrawn"
       ? { decision: "ended", headline: "Recording permission was withdrawn.", operatorAction: null, missingViews: [], nextUpdateIso: null }
       : { decision: "record", headline: "Film the work area to start your job.", operatorAction: null, missingViews: [], nextUpdateIso: null } } }));

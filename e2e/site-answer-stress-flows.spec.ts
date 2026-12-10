@@ -231,10 +231,10 @@ test("at 375 px the comparison is cards with no sideways scroll, and a failing s
   await expect(table.getByRole("row")).toHaveCount(3);
 
   // Every status read fails: the page says so, with a retry, instead of "Checking…" for ever.
-  await page.route(/\/api\/site-task-brief\/[^/]+\/status$/, route => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await page.route(/\/api\/site-task-brief\/[^/]+\/status(\?.*)?$/, route => route.fulfill({ status: 503, json: { error: "unavailable" } }));
   await page.reload();
   await expect(page.getByRole("alert").filter({ hasText: "We could not check where your job stands just now." })).toBeVisible({ timeout: 30_000 });
-  await page.unroute(/\/api\/site-task-brief\/[^/]+\/status$/);
+  await page.unroute(/\/api\/site-task-brief\/[^/]+\/status(\?.*)?$/);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(applicants(page).getByRole("heading", { level: 3 })).toHaveCount(2, { timeout: 30_000 });
   await expect(page.getByText("We could not check where your job stands just now.")).toHaveCount(0);

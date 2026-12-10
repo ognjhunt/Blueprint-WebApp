@@ -214,7 +214,7 @@ test("desktop owner opens video capture with one status and no share settings", 
 test("phone owner opens the recorder and keeps progress visible", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", isMobile: true, hasTouch: true });
   const page = await context.newPage(); await fixtures(page);
-  await page.route("**/api/site-task-brief/*/status", route => route.fulfill({ json: { status: { decision: "assessing", headline: "Preparing your scene", nextUpdateIso: "2020-01-01T12:00:00Z" } } }));
+  await page.route("**/api/site-task-brief/*/status*", route => route.fulfill({ json: { status: { decision: "assessing", headline: "Preparing your scene", nextUpdateIso: "2020-01-01T12:00:00Z" } } }));
   await page.goto("/capture-upload/phone-fixture");
   // A stale deadline left on the record is ignored: timed check-ins are retired.
   await expect(page.getByText("Blueprint will update this job as the work progresses.", { exact: true })).toHaveCount(0);
@@ -234,7 +234,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   const page = await context.newPage(); const mutations = await fixtures(page);
   // The posted job as its own page reads it: a described job, posted as it is saved (owner, 2026-12-02).
   let recordingGranted = false;
-  await page.route("**/api/site-task-brief/owner-fixture/status", route => route.fulfill({ json: { ok: true, scope: "owner",
+  await page.route("**/api/site-task-brief/owner-fixture/status*", route => route.fulfill({ json: { ok: true, scope: "owner",
     status: { decision: "received", headline: "We have your task and are checking your footage.", operatorAction: null, missingViews: [], nextUpdateIso: null },
     companyStatus: { sharing: { state: "not_shared" }, described: { posted: true, listed: true, unproven: true, askers: 0 } } } }));
   await page.route("**/api/self-capture/uploads/owner-fixture/status", route => route.fulfill({ json: recordingGranted
@@ -319,7 +319,7 @@ test("free beta does not restore paid checkout controls after a reload", async (
 test("site owner sees where the job stands before optional account saving", async ({ page }) => {
   const mutations = await fixtures(page);
   // Blueprint runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
-  await page.route("**/api/site-task-brief/*/status", route => route.fulfill({ json: {
+  await page.route("**/api/site-task-brief/*/status*", route => route.fulfill({ json: {
     ok: true, status: { decision: "assessing", headline: "The simulation of your site is ready. Nothing is needed from you.", operatorAction: null, missingViews: [], nextUpdateIso: null },
     claimUrl: "/sign-in?claim=owner-fixture", sceneViewUrl: "https://scene.example.test/view/owner-scene",
   } }));
