@@ -86,8 +86,12 @@ describe("why an offer fits, and what to check on the visit", () => {
     const job: PilotFitJob = { ...JOB, facts: facts({ size: "under_30cm", hours: "two_shifts", perHour: "60_300", weight: "unsure" }) };
     const site = lines("site", job)!;
     expect(site.why.some(line => /kg/.test(line))).toBe(false);
-    expect(site.checks).toEqual(["The weight of the heaviest item: they take up to 25 kg, and your job does not say."]);
-    expect(lines("company", job)!.checks).toEqual(["The weight of the heaviest item: your offer takes up to 25 kg, and the site has not said."]);
+    // A stored "Not sure" is said as not sure (fix wave 2, F5).
+    expect(site.checks).toEqual(["The weight of the heaviest item: they take up to 25 kg, and you said you are not sure."]);
+    expect(lines("company", job)!.checks).toEqual(["The weight of the heaviest item: your offer takes up to 25 kg, and the site said it is not sure."]);
+    const { weight: _unsure, ...unanswered } = job.facts as Record<string, unknown>;
+    expect(lines("site", { ...job, facts: facts(unanswered) })!.checks)
+      .toEqual(["The weight of the heaviest item: they take up to 25 kg, and your job does not say."]);
   });
 
   it("gives each check of the table, byte for byte, for both readers", () => {
@@ -174,6 +178,41 @@ describe("why an offer fits, and what to check on the visit", () => {
       expect(lines("site", withSpace(answers), offer)!.checks).toEqual([site]);
       expect(lines("company", withSpace(answers), offer)!.checks).toEqual([company]);
     }
+  });
+
+  it("says a stored \"Not sure\" as not sure, never as not said (final2-review, Minor 1)", () => {
+    const unsure: PilotFitJob = { ...JOB, facts: facts({ maxLoadedWeightKg: "20", size: "under_30cm", hours: "unsure", perHour: "60_300" }) };
+    expect(lines("company", unsure)!.checks)
+      .toEqual(["How many hours a day the job runs: your offer takes jobs that run at least one shift a day, and the site said it is not sure."]);
+    expect(lines("site", unsure)!.checks)
+      .toEqual(["How many hours a day the job runs: they take jobs that run at least one shift a day, and you said you are not sure."]);
+    // A weight range of "Not sure" and a rate of "Not sure" read the same way; no answer at all still reads as not said.
+    const more: PilotFitJob = { ...JOB, facts: facts({ weight: "unsure", size: "under_30cm", hours: "two_shifts", perHour: "unsure" }) };
+    expect(lines("company", more)!.checks).toEqual([
+      "The weight of the heaviest item: your offer takes up to 25 kg, and the site said it is not sure.",
+      "How often the job is done: your offer takes jobs done at least 60 times an hour, and the site said it is not sure."]);
+    expect(lines("company", OPEN_JOB)!.checks[0]).toBe("The weight of the heaviest item: your offer takes up to 25 kg, and the site has not said.");
+    expect(lines("site", OPEN_JOB)!.checks[0]).toBe("The weight of the heaviest item: they take up to 25 kg, and your job does not say.");
+    // The lines about things the offer asks the site for are unchanged.
+    const offer: PilotOfferBody = { ...OFFER, terms: { ...OFFER.terms, siteProvides: ["power"] } };
+    expect(lines("company", { ...JOB, facts: facts({ ...JOB.facts, power: "unsure" }) }, offer)!.checks)
+      .toEqual(["Power: your offer asks the site for it, and the site has not said it has it."]);
+  });
+
+  describe("an older job listed as its card only (final2-review, Important 3)", () => {
+    // As `pilotFitJobOf` reads a card: its kind alone, no answers, no state.
+    const CARD: PilotFitJob = { kind: null, taskFamily: "Palletizing", facts: null, usState: null, card: true };
+    const offer: PilotOfferBody = { ...OFFER, terms: { ...OFFER.terms, siteProvides: ["floor_space", "power", "wifi"] } };
+    it("has no visit checks, and only the kind of job as why it fits", () => {
+      expect(lines("company", CARD, offer)).toEqual({ why: ["Your offer takes jobs like this one: palletizing."], checks: [] });
+      expect(lines("site", CARD, offer)).toEqual({ why: ["They take jobs like yours: palletizing."], checks: [] });
+      for (const reader of ["company", "site"] as const)
+        expect(JSON.stringify(lines(reader, CARD, offer))).not.toMatch(/has not said|does not say|not sure/);
+    });
+    it("is null with no line left", () => {
+      expect(lines("company", { ...CARD, taskFamily: "" }, offer)).toBeNull();
+      expect(lines("site", { ...CARD, taskFamily: "" }, offer)).toBeNull();
+    });
   });
 
   it("is null when the offer does not fit, or when there is nothing to show", () => {

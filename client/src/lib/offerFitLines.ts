@@ -4,8 +4,11 @@
  * offer's side in the words the offer card uses and the job's side in the site's own words where the job holds them (a
  * fact's stored source words, `fromDescription`), else the label of its answer. A company reads the site's words only where
  * they are in the screened text it is already sent (`quoteInDescription`); a site's name, street address and contact
- * details are in no line. Then what is still open: each limit the job does not say, and each thing the offer asks the site
- * for that the site has not said it has (`siteHasForOffer`). No score, no rank, no count of matches.
+ * details are in no line. Then what is still open: each limit the job does not say (or says "Not sure" to), and each thing
+ * the offer asks the site for that the site has not said it has (`siteHasForOffer`). No score, no rank, no count of matches.
+ *
+ * On an older job listed as its card only (`job.card`) the site's answers were not shared: "Why it fits" keeps only the kind
+ * of job, which the card shows, and there is no visit check, since "has not said" would be untrue (fix wave 2, F4).
  *
  * The site may also read one line of the company's own past work for the same kind of job, labelled as its own claim, only
  * where its past work is already public (`pilotOfferStatementLists`). A company is never sent a past-work line.
@@ -55,6 +58,12 @@ function limitInWords(offer: PilotOfferBody, fact: LimitFact): string {
     case "rate": return `jobs done ${PILOT_RATE_LIMIT_LABELS[offer.limits.minRate!]}`;
   }
 }
+
+/** The answers each limit reads; a stored "Not sure" in one of them, with no answer, is said as not sure. */
+const LIMIT_KEYS: Readonly<Record<LimitFact, readonly JobFactKey[]>> = { weight: ["maxLoadedWeightKg", "weight"], size: ["size"],
+  hours: ["hours"], rate: ["perHour", "peakPerMinute"] };
+const saidNotSure = (job: PilotFitJob, fact: LimitFact): boolean =>
+  LIMIT_KEYS[fact].some(key => (job.facts as Record<string, unknown> | null | undefined)?.[key] === "unsure");
 
 /** A label placed inside a sentence: its first letter in lower case ("Under 30 cm (1 ft)" reads "under 30 cm (1 ft)"). */
 const inSentence = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
@@ -185,18 +194,20 @@ export function fitLinesFor(input: { reader: FitReader; offer: PilotOfferBody; j
   const { reader, offer, job, offerRobots, fit } = input;
   if (!fit.fits) return null;
   const site = reader === "site";
-  const why = fitPassedFacts(offer, job, offerRobots, fit)
+  const card = job.card === true;
+  const why = fitPassedFacts(offer, job, offerRobots, fit).filter(fact => !card || fact === "job_type")
     .map(fact => whyLine(fact, reader, offer, job, offerRobots, input.shownWords)).filter((line): line is string => Boolean(line));
   const checks: string[] = [];
-  for (const fact of LIMIT_FACTS) {
+  for (const fact of card ? [] : LIMIT_FACTS) {
     if (!fit.unknown.includes(fact) || !offerHasLimit(offer, fact)) continue;
     const head = site ? `${LIMIT_NAMES[fact]}: they take ${limitInWords(offer, fact)}` : `${LIMIT_NAMES[fact]}: your offer takes ${limitInWords(offer, fact)}`;
     // A weight range only partly under the limit is an answer: the line says what the site said, never that it said nothing.
     const said = fact === "weight" && fit.weightPartly ? jobSideOf(job, "weight")?.answer ?? null : null;
     if (said) checks.push(site ? `${head}, and you said ${said}.` : `${head}, and the site said ${said}.`);
+    else if (saidNotSure(job, fact)) checks.push(site ? `${head}, and you said you are not sure.` : `${head}, and the site said it is not sure.`);
     else checks.push(site ? `${head}, and your job does not say.` : `${head}, and the site has not said.`);
   }
-  for (const entry of siteHasForOffer(offer.terms.siteProvides, (job.facts ?? {}) as Record<string, unknown>)) {
+  for (const entry of card ? [] : siteHasForOffer(offer.terms.siteProvides, (job.facts ?? {}) as Record<string, unknown>)) {
     if (entry.has === "has") continue;
     const head = site ? `${entry.label}: they ask you to provide it` : `${entry.label}: your offer asks the site for it`;
     // The site said it has none: said so. Less than asked: its own answer. Not sure, or no answer: the sentence for an open point.

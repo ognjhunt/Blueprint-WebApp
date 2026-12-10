@@ -33,8 +33,6 @@
   font-weight: 600; line-height: 1.4; }
 .sp-offer li svg { flex: none; }
 .sp-has-has { background: #dcebdc; color: #285c3d; }
-.sp-has-has_not { background: #f4e0d8; color: #823828; }
-.sp-has-not_sure { background: #ecebe4; color: #4a4d44; }
 
 /* the site's other jobs, under their section heading: the count line is a heading below it */
 .sp .company-site-jobs { margin-top: 0; }

@@ -189,7 +189,8 @@ describe("video first owner return", () => {
       pipelineAcknowledged: false, legalHold: false, requestedAtIso: "2026-10-13T00:00:00.000Z",
       storageDeletion: { state: "pending", deletedObjectCount: 0, lateUploadCheckAtIso: null, completedAtIso: null } };
     const read = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+      // Job settings reads the status with `view=progress` (it lists no applicants); the answer is the same.
+      const url = String(input).replace(/\?view=progress$/, "");
       if (url === `/api/site-task-brief/${TOKEN}/status`) {
         if (state.mode === "hang") return new Promise((_resolve, reject) => {
           init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
@@ -212,7 +213,7 @@ describe("video first owner return", () => {
       }) });
       return fallback(input, init);
     });
-    const statusReads = () => read.mock.calls.filter(([input]) => String(input) === `/api/site-task-brief/${TOKEN}/status`);
+    const statusReads = () => read.mock.calls.filter(([input]) => String(input).replace(/\?view=progress$/, "") === `/api/site-task-brief/${TOKEN}/status`);
     return { state, read, statusReads };
   }
   const sceneLink = () => screen.queryByRole("link", { name: "View the simulation of your site" });
@@ -1934,7 +1935,8 @@ describe("a described job's page", () => {
   function describedFetch(view: Record<string, unknown>, posts: Array<{ url: string; body: unknown }> = [],
     sharing: Record<string, unknown> = { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z" }) {
     return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+      // The taps and posted steps read the status with `view=progress` (they list no applicants); the answer is the same.
+      const url = String(input).replace(/\?view=progress$/, "");
       if (init?.method === "POST") {
         posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
         return Promise.resolve({ ok: true, json: async () => ({ ok: true, jobFacts: { funding: "approved", updatedAtIso: "2026-11-29T10:00:00.000Z" } }) });

@@ -141,3 +141,42 @@ describe("the site's job page shows the job's picture", () => {
     expect(within(page).queryByText("Approved companies can see your job.")).toBeNull();
   });
 });
+
+/**
+ * The status poll records "the site saw your application" (and so the record's "Usually looks at an application within …")
+ * only from a view that lists the applicants (final2-review, Minor 2): every other view reads with `view=progress`.
+ */
+describe("the job page's status poll records a look only where applicants are listed", () => {
+  /** The described job's reads, with the status reads' query strings kept apart. */
+  function recordingReads() {
+    const inner = describedFetch({ companies: { interested: true, entries: [applied] } });
+    const statusReads: string[] = [];
+    const read = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const [path, query = ""] = url.split("?");
+      if (path === `/api/site-task-brief/${TOKEN}/status`) statusReads.push(query);
+      return (inner as unknown as (input: string, init?: RequestInit) => Promise<unknown>)(path, init);
+    });
+    return { read, statusReads };
+  }
+
+  it("reads without the flag on the job page itself, which lists the applicants", async () => {
+    const { read, statusReads } = recordingReads();
+    vi.stubGlobal("fetch", read);
+    render(<SelfCaptureUpload />);
+    await within(await screen.findByTestId("described-job")).findByRole("region", { name: "Applicants" });
+    expect(statusReads.length).toBeGreaterThan(0);
+    expect(statusReads.every(query => query === "")).toBe(true);
+  });
+
+  it.each([["Job settings", "/capture-upload/test#settings"], ["the taps step", "/capture-upload/test?step=taps"]])(
+    "reads with view=progress on %s, which lists none", async (_name, url) => {
+      window.history.replaceState(null, "", url);
+      const { read, statusReads } = recordingReads();
+      vi.stubGlobal("fetch", read);
+      render(<SelfCaptureUpload />);
+      await vi.waitFor(() => expect(statusReads.length).toBeGreaterThan(0));
+      expect(statusReads.every(query => query === "view=progress")).toBe(true);
+      expect(screen.queryByRole("region", { name: "Applicants" })).toBeNull();
+    });
+});

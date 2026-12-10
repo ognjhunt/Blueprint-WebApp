@@ -301,6 +301,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
   const viewRef = useRef(view);
   viewRef.current = view;
+  // Whether the screen shown lists the applicants: the job page itself, past the taps and posted steps. Every other view
+  // (the taps step, the posted step, Job settings, Details) reads its status with `view=progress`, so the read is not
+  // recorded as the site seeing an application (fix wave 2, F6; `siteSawApplication.ts`).
+  const applicantsListedRef = useRef(false);
+  applicantsListedRef.current = view === "main" && describedStep !== "taps" && describedStep !== "posted";
   // The screens this page opened, in order, so "‹ Back" returns to the one it came from (the job page or the menu).
   const viewStack = useRef<View[]>([]);
   useEffect(() => {
@@ -693,7 +698,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       reading = controller;
       const abortTimer = setTimeout(() => controller.abort(), STATUS_POLL_TIMEOUT_MS);
       try {
-        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/status`, { signal: controller.signal });
+        const progressOnly = applicantsListedRef.current ? "" : "?view=progress";
+        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/status${progressOnly}`, { signal: controller.signal });
         const refused = typeof response.status === "number" && response.status >= 400 && response.status < 500;
         const data = refused ? null : await response.json();
         if (alive && refused) readFailed(true);

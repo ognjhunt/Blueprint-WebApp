@@ -6,6 +6,7 @@
  * `MIN_ANSWERS_SHOWN` answers.
  */
 import { MIN_ANSWERS_SHOWN, type CountOf } from "./deploymentRecord";
+import { SITE_RECORD_VERSION, legalEffectiveDate } from "./legalAcceptance";
 
 export type SiteLooksWithin = "day" | "three_days" | "week";
 
@@ -18,7 +19,7 @@ export interface SiteRecord {
   companiesMet: number;
   /** Those introductions the site marked as a site visit. */
   visits: number;
-  /** Deployments agreed, as the company's job page counts them. */
+  /** Deployments agreed on the jobs counted (the same jobs as the three numbers above). */
   deployments: number;
   /** How quickly the site usually looks at an application; absent when it cannot be said. */
   looksWithin?: SiteLooksWithin;
@@ -33,7 +34,11 @@ export const SITE_LOOKS_LINES = {
 } as const satisfies Record<SiteLooksWithin, string>;
 
 export const SITE_RECORD_HEADING = "This site on Blueprint";
-export const SITE_RECORD_NOTE = "Counted from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.";
+/**
+ * The note under the record says since when: the day the Terms that cover the record took effect, read from the version's
+ * own date (`legalEffectiveDate`), so it follows if that date moves. An agent's draft (fix wave 2, F2).
+ */
+export const SITE_RECORD_NOTE = `Counted since ${legalEffectiveDate(SITE_RECORD_VERSION)}, from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.`;
 export const SITE_IDENTITY_NOTE = "Name, street address and contact details are shared only when you both agree to meet.";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;

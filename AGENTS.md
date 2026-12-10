@@ -104,7 +104,8 @@ and on what evidence.
   The job page shows open at most three questions: those the live offers that
   fit the job could not check (`questionsThatMatter.ts`), else the first
   unanswered fit questions; every other question waits in one optional fold
-  (`JobQuestions.tsx`), and the open list never reorders under a save. The
+  (`JobQuestions.tsx`), and the open list changes only when the set of
+  fitting offers changes. The
   job brief's one model call (`jobBrief.ts`) also names the words of the description that
   state the fit facts and the four business facts; plain code keeps a value only
   when the words are in the description and the value parses from them
@@ -264,8 +265,8 @@ and on what evidence.
   `standsBehind.ts`; 2026-12-09; the owner asked for it, the detail is the agent's call).
 - **A site's record and profile.** After the job and "Your response", a
   company's job page shows the site profile (`SiteProfile.tsx`): the kind of
-  place and where, the site's own answers and who decides, each fact once
-  beside "At a glance", and, only for a job covered by Terms 2026-12-10.1 or
+  place and where, the site's own answers and who decides (the place and
+  decision answers move from At a glance to the profile), and, only for a job covered by Terms 2026-12-10.1 or
   later, the site's record
   (`siteRecord.ts`): jobs posted to companies, the month of the first,
   companies met, site visits, deployments agreed and "Usually looks at an

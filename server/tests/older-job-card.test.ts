@@ -298,8 +298,23 @@ describe("an older job listed as its card", () => {
     expect(list.body.items[0]).toMatchObject({ card: true, described: true, hasVideo: false, thumbnailUrl: null, sentence: SENTENCE, headlineFacts: [] });
     expect(list.raw).not.toMatch(/Texas|Austin/);
     expect(await listPublicLiveJobs()).toEqual([]);
-    expect(await pilotFitJobOf(jobDoc(), "Material handling")).toEqual({ kind: null, taskFamily: "Material handling", facts: null, usState: null });
+    expect(await pilotFitJobOf(jobDoc(), "Material handling")).toEqual({ kind: null, taskFamily: "Material handling", facts: null, usState: null, card: true });
     expect(await companyStateOf(jobDoc())).toBeNull();
+  });
+
+  it("gives a card's fit no visit checks and only its kind as why it fits, for the company and for the site (fix wave 2, F4)", async () => {
+    listAsCard();
+    const [{ fitLinesFor }, { pilotOfferFit }] = await Promise.all([import("../../client/src/lib/offerFitLines"),
+      import("../../client/src/lib/pilotOfferFit")]);
+    const job = await pilotFitJobOf(jobDoc(), "Palletizing");
+    const offer = { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: "30_60cm", minHours: "one_shift", states: "all_us", minRate: "60_300" },
+      terms: { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: ["floor_space", "power", "wifi"], earliestStart: "within_month",
+        afterPilot: "per_task" } } as never;
+    const fit = pilotOfferFit(offer, job, []);
+    expect(fitLinesFor({ reader: "company", offer, job, offerRobots: [], fit, shownWords: SENTENCE }))
+      .toEqual({ why: ["Your offer takes jobs like this one: palletizing."], checks: [] });
+    expect(fitLinesFor({ reader: "site", offer, job, offerRobots: [], fit }))
+      .toEqual({ why: ["They take jobs like yours: palletizing."], checks: [] });
   });
 
   it("tells the site it is posted as a card, offers the current statement, and that statement replaces the card's listing", async () => {

@@ -12,7 +12,7 @@ const SHOTS = process.env.SITE_PROFILE_SHOTS;
 test.use({ deviceScaleFactor: 2, serviceWorkers: "block" });
 
 // No `wouldWorkAgain`: this build's server does not send the count.
-const RECORD = { jobsPosted: 12, sinceIso: "2026-08", companiesMet: 14, visits: 6, deployments: 3, looksWithin: "three_days" };
+const RECORD = { jobsPosted: 12, sinceIso: "2026-12", companiesMet: 14, visits: 6, deployments: 3, looksWithin: "three_days" }; // No month before the Terms that allow the record (fix wave 2).
 const ITEM = {
   schemaVersion: "company_job_page.v1", id: JOB, title: "Totes from the conveyor to carts", taskFamily: "Transport",
   headline: "Move totes from the conveyor to carts", headlineFacts: ["Two shifts"], publishedAtIso: "2026-12-01T10:00:00.000Z",
@@ -88,8 +88,10 @@ for (const width of [1280, 390]) {
     const record = profile.getByRole("region", { name: "This site on Blueprint" });
     for (const label of ["Jobs posted", "Companies met", "Site visits", "Deployments agreed"]) await expect(record).toContainText(label);
     await expect(record).not.toContainText(/would work with them again|Shown once/);
-    await expect(profile).toContainText("On Blueprint since August 2026");
-    await expect(profile.getByRole("list", { name: "For your offer:" }).getByRole("listitem")).toHaveCount(3);
+    await expect(profile).toContainText("On Blueprint since December 2026");
+    // Only what the site has (fix wave 2): Wi-Fi, not sure, is said in the visit checks, not here.
+    await expect(profile.getByRole("list", { name: "For your offer:" }).getByRole("listitem")).toHaveText(["Floor space: has it", "Power: has it"]);
+    await expect(profile.getByRole("region", { name: "This site on Blueprint" })).toContainText("Counted since December 10, 2026, from what this site");
     await expect(profile.getByRole("region", { name: "This site's other jobs" })).toContainText("Stack cases onto pallets");
     await expect(page.getByText("This site has agreed 3 deployments through Blueprint")).toHaveCount(0);
     // The job and the response come first, then the site (polish round 1); each answer once.

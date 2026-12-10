@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Building2, CalendarDays, Check, CircleHelp, Clock, Lock, X } from "lucide-react";
+import { Building2, CalendarDays, Check, Clock, Lock } from "lucide-react";
 import { HowToRead, IdentityBand, OwnStatementCard, RecordNumber, RecordPanel, SectionHeading, countText, type BlockKind } from "@/components/site/RecordBlocks";
 import { siteAgreedCount } from "@/lib/finalTerms";
 import { JOB_FACT_SHORT_LABELS, SPACE_JOB_FACT_KEYS, type JobFactKey } from "@/lib/jobFacts";
@@ -21,7 +21,11 @@ export const NOT_ANSWERED = "Not answered";
 export const FOR_YOUR_OFFER = "For your offer:";
 export const SITE_RECORD_LABELS = { jobsPosted: "Jobs posted", companiesMet: "Companies met", visits: "Site visits",
   deployments: "Deployments agreed", wouldWorkAgain: "Companies would work with them again" } as const;
-const SITE_HAS_WORDS: Readonly<Record<SiteHas, string>> = { has: "has it", has_not: "does not have it", not_sure: "not sure" };
+/**
+ * "For your offer" names only what the site has (fix wave 2, F1). Anything else the offer asks for is said under the offer's
+ * terms, in "What to check on the visit", with the site's own answer; here it would contradict that answer.
+ */
+const SITE_HAS_WORDS: Readonly<Partial<Record<SiteHas, string>>> = { has: "has it" };
 
 /** The site's answers the card names: the four about the space, then those about the place that At a glance showed. */
 const ANSWER_KEYS = [...SPACE_JOB_FACT_KEYS, "peopleNear", "recording", "siteKind"] as const satisfies readonly JobFactKey[];
@@ -149,7 +153,7 @@ export function SiteProfile({ place, emailVerified, fitSummary, aboutSite, siteA
   const recordingAnswered = siteProfileCarriesPermissionHint(fitSummary, card);
   const decision = card ? [] : DECISION_KEYS.flatMap(key => answerRowOf(key, rowOf(key)));
   const offer = (Array.isArray(siteHas) ? siteHas : [])
-    .filter(entry => typeof entry?.label === "string" && Object.hasOwn(SITE_HAS_WORDS, entry.has));
+    .filter(entry => typeof entry?.label === "string" && entry.has === "has");
   const legend: BlockKind[] = record ? ["record", "claim"] : ["claim"];
   const lines = [
     ...(record?.sinceIso ? [{ icon: <CalendarDays size={15} aria-hidden="true" />, text: `On Blueprint since ${monthInWords(record.sinceIso)}` }] : []),
@@ -173,9 +177,8 @@ export function SiteProfile({ place, emailVerified, fitSummary, aboutSite, siteA
         {answers.length > 0 && <AnswerRows rows={answers} />}
         {offer.length > 0 && <div className="sp-offer">
           <p className="sp-offer-title" aria-hidden="true">{FOR_YOUR_OFFER}</p>
-          <ul aria-label={FOR_YOUR_OFFER}>{offer.map((entry, index) => <li key={`${index}-${entry.item}`} className={`sp-has-${entry.has}`}>
-            {entry.has === "has" ? <Check size={14} aria-hidden="true" /> : entry.has === "has_not" ? <X size={14} aria-hidden="true" />
-              : <CircleHelp size={14} aria-hidden="true" />}{`${entry.label}: ${SITE_HAS_WORDS[entry.has]}`}</li>)}</ul>
+          <ul aria-label={FOR_YOUR_OFFER}>{offer.map((entry, index) => <li key={`${index}-${entry.item}`} className="sp-has-has">
+            <Check size={14} aria-hidden="true" />{`${entry.label}: ${SITE_HAS_WORDS.has}`}</li>)}</ul>
         </div>}
       </OwnStatementCard>
     </section>}

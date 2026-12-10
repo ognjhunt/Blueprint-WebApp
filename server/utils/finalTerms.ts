@@ -542,6 +542,22 @@ export async function siteAgreedCount(record: Data): Promise<number> {
   return ids.size;
 }
 
+/**
+ * The job id of each deployment the same proven poster has agreed, one entry per agreement (for the site's record, which
+ * counts only those on the jobs it counts); never with whom.
+ */
+export async function siteAgreedJobIds(record: Data): Promise<string[]> {
+  const { provenPosterKeys } = await import("./sitePoster");
+  const keys = provenPosterKeys(record);
+  if (!keys.length) return [];
+  const store = requireDb();
+  const jobOf = new Map<string, string>();
+  for (const key of keys)
+    for (const row of await listableAgreements(store.collection(DEPLOYMENT_AGREEMENTS_COLLECTION).where("posterKeys", "array-contains", key)))
+      jobOf.set(row.id, String(row.data.requestId ?? ""));
+  return [...jobOf.values()];
+}
+
 /** What a site's card says of a company: its count, and its public page's path when it is listed; null for none. */
 export async function deploymentsAgreedFor(companyId: string): Promise<DeploymentsAgreed | null> {
   const count = await deploymentCountOf(companyId);

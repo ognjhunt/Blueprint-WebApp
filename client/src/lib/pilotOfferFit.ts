@@ -34,6 +34,11 @@ export interface PilotFitJob {
    * any kind, and the offer's robots are not read.
    */
   robotKinds?: readonly RobotKind[];
+  /**
+   * An older job listed as its card only (`olderJobCard.ts`): matched on its kind alone, its answers not shared. The fit
+   * lines then say only what the card shows (the kind of job) and name no visit check (`fitLinesFor`).
+   */
+  card?: true;
 }
 
 /** A stated fact that cannot fit; `robot`: the offer lists robots, and none of the kinds the site wants. */

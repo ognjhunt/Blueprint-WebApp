@@ -38,6 +38,7 @@ export default defineConfig({
         // Signs in with the operator QA bypass: `npm run qa:operator`.
         '**/job-companies.spec.ts',
         '**/company-job-site-profile.spec.ts',
+        '**/why-it-fits.spec.ts',
         '**/admin-owner-tools.spec.ts',
       ])],
   timeout: 60_000,

@@ -53,7 +53,7 @@ describe("the site profile", () => {
       ["4 of 6", "Companies would work with them again"]]) expect(valueOf(record, label), label).toHaveTextContent(value);
     // Four numbers of equal weight.
     expect(record.querySelectorAll(".rb-number-headline")).toHaveLength(4);
-    expect(record).toHaveTextContent("Counted from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.");
+    expect(record).toHaveTextContent("Counted since December 10, 2026, from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.");
     expect(record).not.toHaveTextContent(/Doing the job now|Finished as agreed/);
     // Deployments agreed is said once, in the panel.
     expect(screen.queryByText(/This site has agreed \d+ deployments? through Blueprint/)).toBeNull();
@@ -85,7 +85,7 @@ describe("the site profile", () => {
     expect(panel).not.toHaveTextContent("Companies would work with them again");
     expect(panel).not.toHaveTextContent(/Shown once|have answered/);
     expect(panel).not.toHaveTextContent(/\d+ of \d+/);
-    expect(panel).toHaveTextContent("Counted from what this site and the companies it met pressed on Blueprint.");
+    expect(panel).toHaveTextContent("from what this site and the companies it met pressed on Blueprint.");
   });
 
   it("says \"Not answered\" only where the site was asked: the four space facts of a job listed in full", () => {
@@ -165,13 +165,30 @@ describe("the site profile", () => {
     expect(answerOf(decision, "When")).toHaveTextContent("Within three months");
   });
 
-  it("reads the line for the company's own offer as specified", () => {
+  it("says for the company's own offer only what the site has", () => {
     show({ siteHas: [{ item: "floor_space", label: "Floor space", has: "has" }, { item: "power", label: "Power", has: "has_not" },
       { item: "wifi", label: "Wi-Fi", has: "not_sure" }] });
     const line = screen.getByRole("list", { name: "For your offer:" });
-    expect(within(line).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Floor space: has it", "Power: does not have it",
-      "Wi-Fi: not sure"]);
+    expect(within(line).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Floor space: has it"]);
     expect(siteSection()).toHaveTextContent("For your offer:");
+    expect(line).not.toHaveTextContent(/does not have it|not sure/i);
+  });
+
+  it("does not contradict the site's own answer beside it (final2-review, Important 1)", () => {
+    // The site answered "Less than a parking space"; the offer asks for floor space. The answer row says it; the offer line
+    // says nothing the site did not say, and the visit check under the offer's terms says it with the site's own answer.
+    show({ aboutSite: [SITE_IDENTITY_RULE, "Clear floor by the work: Less than a parking space"],
+      siteHas: [{ item: "floor_space", label: "Floor space", has: "has_not" }] });
+    expect(answerOf(siteSection(), "Clear floor by the work")).toHaveTextContent("Less than a parking space");
+    expect(screen.queryByText("For your offer:")).toBeNull();
+    expect(siteSection()).not.toHaveTextContent("does not have it");
+  });
+
+  it("does not say \"not sure\" for a site that never answered", () => {
+    show({ aboutSite: [SITE_IDENTITY_RULE], siteHas: [{ item: "floor_space", label: "Floor space", has: "not_sure" }] });
+    expect(answerOf(siteSection(), "Clear floor by the work")).toHaveTextContent("Not answered");
+    expect(screen.queryByText("For your offer:")).toBeNull();
+    expect(siteSection()).not.toHaveTextContent(/not sure/i);
   });
 
   it("shows no offer line when there is nothing for the offer", () => {

@@ -338,9 +338,30 @@ company sees today's line only (how many deployments the site has agreed).
 >    has started** (`company_auto_send`); a draft or a job held by the
 >    screening is not counted. The job being read always counts.
 > 5. **Empty before 08:00 UTC on 2026-12-10**, when Terms `2026-12-10.1` take
->    effect; only jobs covered by those Terms count, and a job is covered when
->    any of its recorded acceptances (current or earlier) is `2026-12-10.1` or
->    later.
+>    effect; only jobs covered by those Terms count. A job is covered by its
+>    first recorded acceptance (the earliest `accepted_at` among the current
+>    one and those kept earlier; where a time cannot be read, the oldest by
+>    position), decided once: a job posted under an older version that later
+>    records `2026-12-10.1` is not covered, and one posted under
+>    `2026-12-10.1` that later records an older version stays covered. This is
+>    the agent's reading of the Terms' words "the jobs you post under these
+>    Terms" (fix wave 2; it replaced "any acceptance covers").
+> 6. **All four numbers count the same jobs.** Deployments agreed counts only
+>    agreements on the jobs counted for "Jobs posted" (fix wave 2). The note
+>    under the record says since when: "Counted since December 10, 2026, from
+>    what this site and the companies it met pressed on Blueprint. Blueprint
+>    has not checked what happened on site.", the date read from the Terms
+>    version's own date.
+> 7. **"For your offer" shows only what the site has** ("<thing>: has it").
+>    What the site does not have or has not said is said under the offer's
+>    terms, in the visit checks, with the site's own answer (fix wave 2).
+> 8. **A card-only job has no visit checks.** On an older job listed as its
+>    card only, "Why it fits" keeps only the kind of job, on the company's
+>    page and on the site's offer card; its answers were not shared (fix
+>    wave 2). A limit the site answered "Not sure" is said as not sure.
+> 9. **The job page's own poll is not a look on a view that lists no
+>    applicants** (the taps step, the posted step, Job settings, Details): it
+>    sends `view=progress` there too (fix wave 2).
 
 "Usually answers within …" is left out of this build. A site's only answer to
 an application is Accept; there is no site "no" and an application never
@@ -354,6 +375,9 @@ read-only and never part of the fit rule. "Has" means: floor space is a
 parking space or more; power is wall outlets or higher voltage; network is
 either Wi-Fi answer. Anything
 unanswered or "not sure" reads "not sure".
+
+> **As built, fix wave 2:** the profile names only what the site has ("has
+> it"); the rest is said in the visit checks with the site's own answer.
 
 ## Which words cover what
 
@@ -1255,8 +1279,8 @@ new words:
 
 > **As built, 2026-12-09:** the last row is not built, and the first row's
 > jobs count only from 08:00 UTC on 2026-12-10, only once posted to companies,
-> and a job stays covered once any of its acceptances is `2026-12-10.1` or
-> later. See the note under "Counting 'would work with them again'" below.
+> and a job is covered by its first recorded acceptance, decided once (fix
+> wave 2). See the note under "Counting 'would work with them again'" below.
 
 A site's record therefore starts empty: on a job posted before the new Terms
 the company sees what it sees today, and the record panel is not shown.
@@ -1316,9 +1340,30 @@ single new answer never moves the count. An answer given under
 >    has started** (`company_auto_send`); a draft or a job held by the
 >    screening is not counted. The job being read always counts.
 > 5. **Empty before 08:00 UTC on 2026-12-10**, when Terms `2026-12-10.1` take
->    effect; only jobs covered by those Terms count, and a job is covered when
->    any of its recorded acceptances (current or earlier) is `2026-12-10.1` or
->    later.
+>    effect; only jobs covered by those Terms count. A job is covered by its
+>    first recorded acceptance (the earliest `accepted_at` among the current
+>    one and those kept earlier; where a time cannot be read, the oldest by
+>    position), decided once: a job posted under an older version that later
+>    records `2026-12-10.1` is not covered, and one posted under
+>    `2026-12-10.1` that later records an older version stays covered. This is
+>    the agent's reading of the Terms' words "the jobs you post under these
+>    Terms" (fix wave 2; it replaced "any acceptance covers").
+> 6. **All four numbers count the same jobs.** Deployments agreed counts only
+>    agreements on the jobs counted for "Jobs posted" (fix wave 2). The note
+>    under the record says since when: "Counted since December 10, 2026, from
+>    what this site and the companies it met pressed on Blueprint. Blueprint
+>    has not checked what happened on site.", the date read from the Terms
+>    version's own date.
+> 7. **"For your offer" shows only what the site has** ("<thing>: has it").
+>    What the site does not have or has not said is said under the offer's
+>    terms, in the visit checks, with the site's own answer (fix wave 2).
+> 8. **A card-only job has no visit checks.** On an older job listed as its
+>    card only, "Why it fits" keeps only the kind of job, on the company's
+>    page and on the site's offer card; its answers were not shared (fix
+>    wave 2). A limit the site answered "Not sure" is said as not sure.
+> 9. **The job page's own poll is not a look on a view that lists no
+>    applicants** (the taps step, the posted step, Job settings, Details): it
+>    sends `view=progress` there too (fix wave 2).
 
 ### Wording (drafted for the owner; nothing here is live)
 

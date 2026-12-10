@@ -248,6 +248,21 @@ describe("companies met, visits and deployments", () => {
     expect(await siteAgreedCount(job("job-1"))).toBe(2);
     expect(await recordFor("job-1")).toMatchObject({ deployments: 2 });
   });
+
+  it("counts deployments only on the jobs it counts (final2-review, Important 2)", async () => {
+    // A site met company X on a November job and agreed a deployment; on 12 December it posts a second job, now covered.
+    seedJob("job-november", { terms: "2026-12-09.1", createdAt: "2026-11-20T10:00:00.000Z" });
+    deployment("job-november", NORTH);
+    seedJob("job-december", { createdAt: "2026-12-12T10:00:00.000Z" });
+    // The company's page still counts the poster's deployments under any Terms, where there is no record.
+    const { siteAgreedCount } = await import("../utils/finalTerms");
+    expect(await siteAgreedCount(job("job-december"))).toBe(1);
+    // The record says one set of jobs: one posted, nobody met, no deployment.
+    expect(await recordFor("job-december")).toMatchObject({ jobsPosted: 1, companiesMet: 0, visits: 0, deployments: 0 });
+    // A deployment on the counted job is counted.
+    deployment("job-december", SOUTH);
+    expect(await recordFor("job-december")).toMatchObject({ jobsPosted: 1, companiesMet: 1, deployments: 1 });
+  });
 });
 
 describe("no would-work-again count in this build", () => {
@@ -289,7 +304,7 @@ describe("no would-work-again count in this build", () => {
   });
 });
 
-describe("a job once covered stays covered", () => {
+describe("a job is covered by the Terms it was posted under", () => {
   /** Job `id` records a new acceptance under `version` at `atIso`, the earlier one kept, as `jobSharedListing.ts` writes it. */
   function acceptedAgain(id: string, atIso: string, version: string) {
     const record = job(id);
@@ -316,6 +331,42 @@ describe("a job once covered stays covered", () => {
     acceptedAgain("job-2", ago(1), "2026-12-09.1");
     expect(await recordFor("job-1")).toMatchObject({ jobsPosted: 1 });
     expect(await recordFor("job-2")).toBeNull();
+  });
+
+  it("is not covered when it was posted under older Terms and later records 2026-12-10.1 (final2-review, Minor 4)", async () => {
+    seedJob("job-1");
+    seedJob("job-2", { terms: "2026-12-09.1", createdAt: "2026-11-20T10:00:00.000Z" });
+    intro("job-2", NORTH, { requestedAtIso: ago(60), progress: { visitAtIso: ago(50) } });
+    deployment("job-2", SOUTH);
+    // The site adds a video under the new Terms: the job was still posted under the older ones.
+    acceptedAgain("job-2", ago(1), "2026-12-10.1");
+    expect(await recordFor("job-2")).toBeNull();
+    expect(await recordFor("job-1")).toMatchObject({ jobsPosted: 1, companiesMet: 0, visits: 0, deployments: 0 });
+  });
+
+  it("is covered with one acceptance only when that one covers the record", async () => {
+    seedJob("job-1");
+    expect(await recordFor("job-1")).toMatchObject({ jobsPosted: 1 });
+    seedJob("job-old", { uid: "uid-someone-else", terms: "2026-12-09.1" });
+    expect(await recordFor("job-old")).toBeNull();
+  });
+
+  it("goes by position where a time cannot be read: the first kept acceptance is the first", async () => {
+    // Posted under 2026-12-09.1 with no readable time, then 2026-12-10.1: not covered.
+    seedJob("job-a");
+    state.docs.set("inboundRequests/job-a", { ...job("job-a"), terms_acceptance: { ...terms("2026-12-10.1"), accepted_at: ago(1) },
+      terms_acceptance_earlier: [{ ...terms("2026-12-09.1"), accepted_at: null }] });
+    expect(await recordFor("job-a")).toBeNull();
+    // Posted under 2026-12-10.1 with no readable time, then 2026-12-09.1 from an old tab: covered.
+    seedJob("job-b", { uid: "uid-someone-else" });
+    state.docs.set("inboundRequests/job-b", { ...job("job-b"), terms_acceptance: { ...terms("2026-12-09.1"), accepted_at: ago(1) },
+      terms_acceptance_earlier: [{ ...terms("2026-12-10.1"), accepted_at: "not a time" }] });
+    expect(await recordFor("job-b")).toMatchObject({ jobsPosted: 1 });
+    // Times readable but kept out of order: the earliest time wins over position.
+    seedJob("job-c", { uid: "uid-third" });
+    state.docs.set("inboundRequests/job-c", { ...job("job-c"), terms_acceptance: { ...terms("2026-12-10.1"), accepted_at: ago(30) },
+      terms_acceptance_earlier: [{ ...terms("2026-12-09.1"), accepted_at: ago(1) }] });
+    expect(await recordFor("job-c")).toMatchObject({ jobsPosted: 1 });
   });
 
   it("gives no month when the poster has more jobs than one scan reads", async () => {

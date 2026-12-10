@@ -3,15 +3,17 @@
  * profile comes back"; the shape and the words in `client/src/lib/siteRecord.ts`).
  *
  * - Only once the Terms that describe it are in force (`legalEffectiveAtMs(SITE_RECORD_VERSION)`), only where the job being
- *   read was posted under such Terms (`termsCoverSiteRecord`, on any Terms version the job records: `terms_acceptance` or
- *   one kept in `terms_acceptance_earlier`, so a job once covered stays covered), and never on an internal test job.
+ *   read was posted under such Terms, and never on an internal test job. "Posted under" is the job's first recorded
+ *   acceptance (`firstAcceptanceOf`, among `terms_acceptance` and `terms_acceptance_earlier`): coverage is decided once and
+ *   never changes, whatever the job records later (fix wave 2, F3: the agent's reading of the Terms' words "the jobs you
+ *   post under these Terms").
  * - Counted jobs: the jobs of the same proven poster (`provenPosterKeys`, the key rule of `loadListedSiteGroup`) that were
  *   posted to companies (the automatic send began: `company_auto_send`), listed, withdrawn and closed alike, each itself
  *   under such Terms, internal test jobs out, at most `SITE_GROUP_SCAN_CAP` read; the job being read always counts. A draft
  *   never sent is not a job posted. The month of the first only when every posted job of the poster that was found is
  *   counted.
- * - Companies met (an introduction that stands, each company once), the site visits the site marked, deployments agreed
- *   exactly as the company's job page counts them today (`siteAgreedCount`).
+ * - Companies met (an introduction that stands, each company once), the site visits the site marked, and deployments agreed
+ *   on the counted jobs (`siteAgreedJobIds`): all four numbers count the same jobs.
  * - No "would work with them again" count in this build (re-review R-C1, 2026-12-09): the set of jobs counted can grow when
  *   a poster's keys join two sets of jobs, and a count of answers could then let one company work out another's. This
  *   module reads no company's answer to the end questions.
@@ -36,7 +38,7 @@ import { isInternalTestJob } from "./internalTestJob";
 import { INTRODUCTIONS_SUBCOLLECTION } from "./introductionRecord";
 import { SITE_GROUP_SCAN_CAP, jobsWithKey, provenPosterKeys } from "./sitePoster";
 import { ANSWER_SPEED_MIN_ANSWERED, ANSWER_SPEED_MIN_SHARE, ANSWER_SPEED_STEPS, ANSWER_SPEED_WINDOW_DAYS } from "./companyAnswerSpeed";
-import { siteAgreedCount } from "./finalTerms";
+import { siteAgreedJobIds } from "./finalTerms";
 import { forgetWithSharedReads } from "./sharedRead";
 import { closedBySite } from "./teamJobAccess";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
@@ -65,14 +67,24 @@ function timeMs(value: unknown): number {
   if (typeof stored?.toDate === "function") return stored.toDate().getTime();
   return typeof value === "string" ? Date.parse(value) : NaN;
 }
-/** Every Terms acceptance the job records: the current one and each earlier one kept (`terms_acceptance_earlier`, which only grows). */
-function acceptancesOf(record: Data): Data[] {
-  const earlier = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
-  return [record.terms_acceptance, ...earlier].filter(item => item && typeof item === "object");
+const isAcceptance = (item: unknown): item is Data => Boolean(item) && typeof item === "object" && !Array.isArray(item);
+/**
+ * The job's first recorded Terms acceptance, the one it was posted under: the earliest `accepted_at` among the current one
+ * and each earlier one kept (`terms_acceptance_earlier`, which only grows, oldest first). Where a time cannot be read, the
+ * oldest by position: the first kept earlier one when there is one, else the current one. Null with none.
+ */
+export function firstAcceptanceOf(record: Data): Data | null {
+  const earlier = (Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : []).filter(isAcceptance);
+  const all = [...earlier, ...(isAcceptance(record.terms_acceptance) ? [record.terms_acceptance] : [])];
+  if (!all.length) return null;
+  const times = all.map(item => timeMs(item.accepted_at));
+  if (!times.every(Number.isFinite)) return all[0];
+  // The earliest time; on a tie, the first by position.
+  return all.reduce((first, item, index) => times[index] < timeMs(first.accepted_at) ? item : first, all[0]);
 }
-/** The job was posted under Terms that cover the site's record, now or at any earlier acceptance: once covered, it stays. */
+/** The job was posted under Terms that cover the site's record: its first recorded acceptance says so. Decided once. */
 const jobCovered = (record: Data | null | undefined): boolean =>
-  Boolean(record) && !isInternalTestJob(record) && acceptancesOf(record!).some(item => termsCoverSiteRecord(item.terms_version));
+  Boolean(record) && !isInternalTestJob(record) && termsCoverSiteRecord(firstAcceptanceOf(record!)?.terms_version);
 /** The site withdrew or closed the job (as `finalTerms.ts` `withdrawn` and the listing's own close read it). */
 const jobEnded = (record: Data): boolean => Boolean(record.capture_withdrawal) || projectWebsiteCaptureRights(record).consent_revoked
   || closedBySite(record) || record.workspace_task?.archived === true;
@@ -80,13 +92,12 @@ const jobEnded = (record: Data): boolean => Boolean(record.capture_withdrawal) |
 const jobPosted = (record: Data): boolean => Boolean(record[AUTO_SEND_FANOUT_FIELD]) || typeof record[AUTO_SEND_FIELD]?.sentAtIso === "string";
 
 /**
- * When the job first came under Terms that cover the site's record: the earliest `accepted_at` among its acceptances, the
- * current one and every earlier one kept (`terms_acceptance_earlier`, which only grows), whose version covers it. A later
- * acceptance never moves it. NaN when one of them has no readable time.
+ * When the job came under Terms that cover the site's record: the time of its first recorded acceptance, when that one covers
+ * it. A later acceptance never moves it. NaN when it is not covered or the time cannot be read.
  */
 export function coveredSinceMs(record: Data): number {
-  const times = acceptancesOf(record).filter(item => termsCoverSiteRecord(item.terms_version)).map(item => timeMs(item.accepted_at));
-  return times.length && times.every(Number.isFinite) ? Math.min(...times) : NaN;
+  const first = firstAcceptanceOf(record);
+  return first && termsCoverSiteRecord(first.terms_version) ? timeMs(first.accepted_at) : NaN;
 }
 
 /**
@@ -152,14 +163,16 @@ async function countSiteRecord(requestId: string, nowMs: number): Promise<SiteRe
   const created = counted.map(job => timeMs(job.record.createdAt));
   const sinceMs = found.complete && counted.length === found.jobs.length && created.every(Number.isFinite) ? Math.min(...created) : NaN;
 
-  const [perJob, deployments] = await Promise.all([Promise.all(counted.map(async job => {
+  const [perJob, agreedJobIds] = await Promise.all([Promise.all(counted.map(async job => {
     const jobRef = store.collection(JOBS).doc(job.id);
     const [introductions, responses] = await Promise.all([jobRef.collection(INTRODUCTIONS_SUBCOLLECTION).limit(READ_LIMIT).get(),
       jobRef.collection(RESPONSES).limit(READ_LIMIT).get()]);
     return { id: job.id, coveredSinceMs: coveredSinceMs(job.record), ended: jobEnded(job.record),
       introductions: introductions.docs.map(doc => ({ companyId: doc.id, data: doc.data() as Data })),
       responses: responses.docs.map(doc => ({ companyId: doc.id, data: doc.data() as Data })) };
-  })), siteAgreedCount(record)]);
+  })), siteAgreedJobIds(record)]);
+  const countedIds = new Set(counted.map(job => job.id));
+  const deployments = agreedJobIds.filter(id => countedIds.has(id)).length;
 
   const met = new Set<string>();
   let visits = 0;

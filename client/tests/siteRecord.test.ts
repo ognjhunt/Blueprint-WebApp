@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   SITE_IDENTITY_NOTE, SITE_LOOKS_LINES, SITE_RECORD_HEADING, SITE_RECORD_NOTE, sanitizeSiteRecord, type SiteRecord,
 } from "@/lib/siteRecord";
+import { SITE_RECORD_VERSION, TERMS_VERSIONS_WITH_SITE_RECORD, legalEffectiveDate } from "@/lib/legalAcceptance";
 
 const RECORD: SiteRecord = { jobsPosted: 2, sinceIso: "2026-12", companiesMet: 3, visits: 1, deployments: 1, looksWithin: "day",
   wouldWorkAgain: { n: 2, m: 3 } };
@@ -13,10 +14,17 @@ const RECORD: SiteRecord = { jobsPosted: 2, sinceIso: "2026-12", companiesMet: 3
 describe("the words", () => {
   it("are the drafted words, word for word", () => {
     expect(SITE_RECORD_HEADING).toBe("This site on Blueprint");
-    expect(SITE_RECORD_NOTE).toBe("Counted from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.");
+    expect(SITE_RECORD_NOTE).toBe("Counted since December 10, 2026, from what this site and the companies it met pressed on Blueprint. Blueprint has not checked what happened on site.");
     expect(SITE_IDENTITY_NOTE).toBe("Name, street address and contact details are shared only when you both agree to meet.");
     expect(SITE_LOOKS_LINES).toEqual({ day: "Usually looks at an application within a day",
       three_days: "Usually looks at an application within 3 days", week: "Usually looks at an application within a week" });
+  });
+});
+
+describe("the note says since when (final2-review, Important 2)", () => {
+  it("takes the day from the Terms that cover the record, not from a date typed by hand", () => {
+    expect(SITE_RECORD_NOTE.startsWith(`Counted since ${legalEffectiveDate(SITE_RECORD_VERSION)}, `)).toBe(true);
+    expect(TERMS_VERSIONS_WITH_SITE_RECORD[0]).toBe(SITE_RECORD_VERSION);
   });
 });
 

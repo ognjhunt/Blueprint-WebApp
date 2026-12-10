@@ -33,13 +33,17 @@ J and D; plan tasks 10, 12, 19, 28 and 30):
 - **A site's record, for a company reading its job.** Jobs posted, the month
   of the first (only when every posted job of the site that was found is
   counted), companies met (an introduction that stands, each company once),
-  site visits, deployments agreed (as the job page counted them before), and
+  site visits, deployments agreed, and
   "Usually looks at an application within a day / within 3 days / within a
   week" (applications of the last 90 days, at least 3). Numbers, one month
   and one label only: no name, address, contact detail, job or company. A
   failed read shows no record, never a zero that was not counted. It is
   counted over the jobs of the same proven poster and kept for 10 minutes per
-  job. `client/src/lib/siteRecord.ts`, `server/utils/siteRecord.ts`,
+  job. All four numbers count the same jobs: deployments agreed counts only
+  agreements on the jobs counted (fix wave 2). The note under it says since
+  when: "Counted since December 10, 2026, from what this site and the
+  companies it met pressed on Blueprint. Blueprint has not checked what
+  happened on site.", the date read from the Terms version's own date. `client/src/lib/siteRecord.ts`, `server/utils/siteRecord.ts`,
   `server/utils/companyJobPage.ts` (round-2 fixes in `3ef6980`).
 - **The site profile on the company's job page.** A band with the kind of
   place and where (as the page showed it before; a typed address gives the
@@ -48,7 +52,9 @@ J and D; plan tasks 10, 12, 19, 28 and 30):
   details are shared only when both agree to meet; the record (four numbers of
   equal weight) only where the server counted one; "The site", the site's own
   answers with "Not answered" where empty and, for the reading company's own
-  offer, "For your offer:" with "has it", "does not have it" or "not sure";
+  offer, "For your offer:" with only what the site has ("<thing>: has it");
+  what the site does not have or has not said is said under the offer's terms,
+  in the visit checks, with the site's own answer (fix wave 2);
   "How a decision gets made here"; "This site's other jobs".
   `client/src/components/site/SiteProfile.tsx`,
   `client/src/components/site/site-profile.css`, `client/src/pages/CompanyJob.tsx`.
@@ -67,7 +73,8 @@ J and D; plan tasks 10, 12, 19, 28 and 30):
   when all are answered), under "More about the job" and "More about your
   site". Nothing is removed and nothing is required. The open list is worked
   out when the page opens and again only when the set of fitting offers
-  changes or one of them stops waiting, so a save never reorders the page.
+  changes or one of them stops waiting: the open list changes only when the
+  set of fitting offers changes.
   The taps after posting keep their screens and limits; their fit taps follow
   the offers' order when offers are waiting, as before otherwise.
   `client/src/lib/questionsThatMatter.ts`,
@@ -86,7 +93,11 @@ J and D; plan tasks 10, 12, 19, 28 and 30):
   line of the company's public past work for the same kind of job, as the
   company's own claim. No score, rank or count. With checks shown, the card's
   "Not checked yet" list leaves out weight, size, hours and rate. No lines on
-  a card that is declined or Not a fit. `client/src/lib/offerFitLines.ts`,
+  a card that is declined or Not a fit. A limit the site answered "Not sure"
+  reads "..., and the site said it is not sure." (to the site: "..., and you
+  said you are not sure."). On an older job listed as its card only, "Why it
+  fits" keeps only the kind of job and there is no visit check: its answers
+  were not shared, so "has not said" would be untrue (fix wave 2). `client/src/lib/offerFitLines.ts`,
   `client/src/components/site/FitLines.tsx`,
   `client/src/components/site/PilotOffers.tsx`, `server/utils/pilotOffers.ts`,
   `server/utils/companyJobPage.ts`.
@@ -114,18 +125,29 @@ J and D; plan tasks 10, 12, 19, 28 and 30):
     It sends `view=progress` (`CaptureLiveStatus.tsx`), and the status route
     then records no look and queues no "The site saw your application" email.
     Before, that poll did both although the site had not opened its job page.
+    The job page's own poll does the same on every view that lists no
+    applicants: the taps step, the posted step, Job settings and Details
+    (`SelfCaptureUpload.tsx`, fix wave 2).
   - **"Jobs posted" counts a job only once its automatic send to companies
     has started** (`company_auto_send`), so a draft or a job held by the
     screening is not counted; the job being read always counts.
   - **A site's record is empty before 08:00 UTC on 2026-12-10**, when Terms
-    `2026-12-10.1` take effect, and counts only jobs covered by those Terms;
-    a job is covered when any of its recorded acceptances, current or
-    earlier, is `2026-12-10.1` or later, so a covered job stays covered.
+    `2026-12-10.1` take effect, and counts only jobs covered by those Terms.
+    A job is covered by the Terms it was posted under: its first recorded
+    acceptance (the earliest `accepted_at` among the current one and those
+    kept earlier; where a time cannot be read, the oldest by position). This
+    is decided once and never changes: a job posted under `2026-12-10.1` that
+    later records an older version stays covered, and a job posted under an
+    older version that later records `2026-12-10.1` (for example to add a
+    video) is not covered, so nothing on it is counted. This is the agent's
+    reading of the Terms' words "the jobs you post under these Terms" (fix
+    wave 2; it replaced "any acceptance covers").
   - **Where the profile sits and what it repeats.** The company's job page
     reads: header, buttons and the company's own steps, the job and "Your
-    response", then the site. Each fact shows once: "At a glance" keeps the
-    job's facts; when, approval, who you're talking to, recording, people
-    near the work and kind of place show in the profile's cards.
+    response", then the site. The place and decision answers move from At a
+    glance to the profile: "At a glance" keeps the job's facts; when,
+    approval, who you're talking to, recording, people near the work and kind
+    of place show in the profile's cards.
   - **Why it fits** is built by plain code from the offer's limits and the
     job's own answers; no model writes it. "Does not have it" is said only
     where the site's answer means none ("None nearby" for power, "No network

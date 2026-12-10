@@ -533,7 +533,7 @@ export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<P
   const [{ companyStateOf }, { olderJobCardBasis }] = await Promise.all([import("./companyJobPage"), import("./olderJobCard")]);
   // An older job listed as its card only (`olderJobCard.ts`) is matched on its kind alone: its answers, its video's
   // reading and its place below the country are not shared, so no fit is read from them.
-  if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily, facts: null, usState: null };
+  if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily, facts: null, usState: null, card: true };
   const robotKinds = robotPreferenceOf(record);
   return { ...await pilotFitJobKindsOf(record, taskFamily), facts: readJobFacts(record),
     usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}) };
