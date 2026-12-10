@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
-import { SITE_RESPONSE_LABELS } from "@/lib/companyResponses";
-import { EXAMPLE_CLIPS_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
+import { siteResponseTag } from "@/lib/companyResponses";
+import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
 import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
@@ -79,15 +79,21 @@ describe("Site-led homepage", () => {
   const next = () => fireEvent.click(within(card()).getByRole("button", { name: "Next example" }));
   const shownPanel = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>(".bare-example-panel")].find(panel => !panel.hidden)!;
 
-  it("shows the six clips of the example tiles in order, each marked as an example, with only the real answer labels", () => {
+  it("shows the six clips of the example tiles in order, each marked as an example, with the tag a site sees for each answer", () => {
     const { container } = render(<Home />);
     expect(within(card()).getByText("Example job")).toBeVisible();
-    expect(within(card()).getByText(EXAMPLE_CLIPS_NOTE)).toBeVisible();
+    expect(within(card()).getByText("Computer-made, not a real site")).toBeVisible();
+    expect(EXAMPLE_CLIPS_HEAD_NOTE).toBe("Computer-made, not a real site");
     expect(HOME_CLIPS.map(c => c.slug)).toEqual(["pack-orders", "fold-towels", "palletize", "portion-food", "move-totes", "sort-parcels"]);
     const panels = [...container.querySelectorAll<HTMLElement>(".bare-example-panel")];
     expect(panels.map(panel => panel.querySelector("h2")?.textContent)).toEqual(HOME_CLIPS.map(c => c.title));
+    expect(HOME_CLIPS.map(c => c.title)).toEqual(["Pack orders into cartons", "Fold towels and linens", "Stack cases on a pallet",
+      "Portion food into meal trays", "Move totes onto a conveyor", "Feed parcels onto a sorter"]);
+    expect(HOME_CLIPS.map(c => c.answers.map(a => siteResponseTag(a, a.sentOffer)))).toEqual([
+      ["Sent its offer", "Applied", "Need more details"], ["Sent its offer", "Applied"], ["Confirmed your request", "Applied", "Need more details"],
+      [], ["Applied", "Need more details"], ["Sent its offer", "Need more details"]]);
+    expect(within(card()).queryByText(/Computer-made examples, not real sites/)).toBeNull();
     expect(within(card()).getByText("1 of 6")).toBeVisible();
-    const labels = Object.values(SITE_RESPONSE_LABELS);
     HOME_CLIPS.forEach((clip, index) => {
       const panel = shownPanel(card());
       expect(panels.indexOf(panel)).toBe(index);
@@ -100,7 +106,7 @@ describe("Site-led homepage", () => {
       answers.forEach((answer, i) => {
         const alias = `Company ${"ABC"[i]}`;
         expect(within(answer).getByText(alias)).toBeVisible();
-        expect(labels).toContain(answer.textContent?.slice(alias.length));
+        expect(answer.textContent?.slice(alias.length)).toBe(siteResponseTag(clip.answers[i], clip.answers[i].sentOffer));
       });
       if (!clip.answers.length) expect(panel).toHaveTextContent("No responses yet.");
       next();
@@ -108,9 +114,9 @@ describe("Site-led homepage", () => {
     expect(within(card()).getByText("1 of 6")).toBeVisible();
   });
 
-  it("keeps the first example's answers: Company A Applied, B Need more details, C Not a fit", () => {
+  it("keeps the first example's answers: Company A Sent its offer, B Applied, C Need more details", () => {
     render(<Home />);
-    expect(shownPanel(card())).toHaveTextContent(/Pack orders into cartons.*Company A.*Applied.*Company B.*Need more details.*Company C.*Not a fit/);
+    expect(shownPanel(card())).toHaveTextContent(/Pack orders into cartons.*Company A.*Sent its offer.*Company B.*Applied.*Company C.*Need more details/);
   });
 
   it("gives each clip a video that loads nothing until it is near the screen, and a poster", () => {
@@ -137,7 +143,7 @@ describe("Site-led homepage", () => {
     render(<Home />);
     fireEvent.click(within(card()).getByRole("button", { name: "Previous example" }));
     expect(within(card()).getByText("6 of 6")).toBeVisible();
-    expect(shownPanel(card())).toHaveTextContent("Feed parcels onto a sorting belt");
+    expect(shownPanel(card())).toHaveTextContent("Feed parcels onto a sorter");
   });
 
   it("keeps a chosen example still while paused", () => {
