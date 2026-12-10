@@ -17,6 +17,11 @@ const removedPublicAssetPaths = new Set([
   "/siteworld-f5fd54898cfb-runtime-reference.png",
   "/siteworld-f5fd54898cfb-presentation-reference.png",
   "/brand/wordmark-paper.svg",
+  // The example clips' JPEG posters (2026-12-10), now WebP.
+  ...[
+    "pack-orders", "palletize", "move-totes", "pharmacy", "grocery-restock", "hospital-carts",
+    "fold-towels", "portion-food", "sort-parcels", "cafe-cups", "datacentre-cables", "greenhouse-tomatoes",
+  ].map((slug) => `/example-clip-posters/${slug}.jpg`),
 ]);
 
 export function isRemovedPublicAsset(pathname: string): boolean {
