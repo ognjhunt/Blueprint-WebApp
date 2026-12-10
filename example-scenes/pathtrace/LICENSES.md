@@ -19,3 +19,9 @@ Software: `bpy` 5.3.1 from PyPI (Blender as a Python module, GPL-2.0-or-later; u
 Not downloaded, reused from the existing spike by path (see ../dist/LICENSES.md): UR5e and Robotiq 2F-85 meshes (makers' ROS 2 description repositories, BSD-3-Clause; the marks-flattened conversion `dist/assets/ur5e.glb` and `robotiq_2f85.glb`, snapshotted into `webroot/dist/assets/`), `empty_warehouse_01_1k.hdr` and `smooth_concrete_floor_*_1k.jpg` (Poly Haven, CC0).
 
 Poly Haven has no corrugated cardboard, brushed aluminium or clean moulded-plastic scans; those materials are procedural in `blender/render.py`.
+
+Added for the per-scene clips (downloaded automatically by `blender/render.py --hdri auto`, logged in `assets/downloads.log`):
+
+| Asset | Local path | URL | Author | Licence |
+|---|---|---|---|---|
+| HDRI Hospital Room (4k), portion-food world light (the room is closed; it mostly shows in reflections) | assets/hdri/hospital_room_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_4k.hdr | see https://polyhaven.com/a/hospital_room | CC0 |

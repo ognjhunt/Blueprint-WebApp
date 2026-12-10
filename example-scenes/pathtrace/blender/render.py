@@ -46,6 +46,7 @@ ap.add_argument('--no-jitter', action='store_true', help='grime: materials only 
 ap.add_argument('--cables', action='store_true', help='grime: guessed cable runs along each arm (off: looked wrong on the new rig)')
 ap.add_argument('--fixture-gain', type=float, default=1.0, help='multiplies the emission of userData.fixture meshes')
 ap.add_argument('--threads', type=int, default=4)
+ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
 args = ap.parse_args()
 W, H = map(int, args.res.split('x'))
 
@@ -369,6 +370,18 @@ for o in FIXTURES:
         p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * args.fixture_gain
         sl.material.cycles.emission_sampling = 'AUTO'
 print('fixtures', len(FIXTURES))
+
+# thin glass panes (greenhouse roof, windows, door lites): a refractive pane blocks direct light in a path tracer
+# (no caustics), so a sunlit room behind glass goes dark. Panes stop casting shadows; bottles and jars (not thin) keep them.
+PANES = 0
+if not args.pane_shadows:
+    for o in O:
+        if o.type != 'MESH' or not o.material_slots: continue
+        ps = [principled_of(sl.material) for sl in o.material_slots if sl.material]
+        if not ps or any(p is None or p.inputs['Transmission Weight'].is_linked or p.inputs['Transmission Weight'].default_value < 0.9 for p in ps): continue
+        if min(o.dimensions) < 0.02:
+            o.visible_shadow = False; PANES += 1
+print('glass panes without shadow', PANES)
 
 # ------------------------------------------------------------------ world (HDRI)
 def _sidecar():
