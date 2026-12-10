@@ -101,9 +101,11 @@ pushing its clip to its own branch (`claude/photoreal-<scene>`); a sync script c
 
 Option A of the three shown: the hero's "Example job" card plays the clips instead of the line drawing. The twelve
 are split: the home page card has the six kinds of the "Start from an example" tiles (pack-orders, fold-towels,
-palletize, portion-food, move-totes, sort-parcels); the Find jobs page (`/jobs`) has its own Example job card with the
-other six (pharmacy, grocery-restock, hospital-carts, cafe-cups, datacentre-cables, greenhouse-tomatoes), after the
-sample jobs and not among them (those are real deployments). The site serves web copies from
+palletize, portion-food, move-totes, sort-parcels); the Find jobs page (`/jobs`) shows the
+other six (pharmacy, grocery-restock, hospital-carts, cafe-cups, datacentre-cables, greenhouse-tomatoes) in place of
+the five real sample jobs, which are gone (owner: replace them). Each keeps the sample-job layout, with made-up
+details written for it and labelled as made up (owner: "writing made up details is fine"); copy in
+`client/src/lib/publicCopy.ts` (`SAMPLE_JOBS`). The site serves web copies from
 `client/public/example-clips/` with posters in `client/public/example-clip-posters/`, encoded from the masters here.
 When portion-food v2 replaces portion-food, re-encode its web copy and poster too.
 
