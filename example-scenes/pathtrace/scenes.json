@@ -32,8 +32,8 @@
  "sort-parcels": {
   "version": "B",
   "hdri": "old_bus_depot",
-  "rot": 120,
-  "note": "open parcel hub: station in the Old Bus Depot photo (cooler, larger shed), its own backdrop, not pack-orders'"
+  "rot": 150,
+  "note": "open parcel hub: station in the Old Bus Depot photo, rot 150 (120 showed a parked car, 95 a bus)"
  },
  "hospital-carts": {
   "version": "A",
