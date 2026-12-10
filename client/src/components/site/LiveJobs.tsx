@@ -53,7 +53,7 @@ export function useLiveJobs(enabled = true): PublicLiveJob[] | null {
 
 /**
  * Pass `jobs` when the page has read the list itself (Find jobs shows the list high only when it has jobs, and says it
- * is empty in one quiet line near the sample job: 2026-12-06 redesign); without it the list reads itself.
+ * is empty in one quiet line above the example jobs: 2026-12-06 redesign); without it the list reads itself.
  */
 export function LiveJobs({ jobs: given }: { jobs?: PublicLiveJob[] | null } = {}) {
   const read = useLiveJobs(given === undefined);

@@ -30,7 +30,7 @@ function useSeen(ref: React.RefObject<Element | null>, options: IntersectionObse
 }
 
 /** One clip: lazy (no `src` until near the screen), playing only while at least a third of it is in view and the card is not paused. */
-function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean }) {
+export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const near = useSeen(box, { rootMargin: "300px" });
@@ -47,7 +47,20 @@ function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean }) {
   return (
     <div className="clip-media" ref={box}>
       <video ref={video} className="clip-video" muted loop playsInline autoPlay={!paused} preload={everNear ? "metadata" : "none"}
-        src={everNear ? clipSrc(clip.slug) : undefined} poster={clipPoster(clip.slug)} aria-label={`${EXAMPLE_TAG}: ${clip.title}. ${clip.line}`} />
+        src={everNear ? clipSrc(clip.slug) : undefined} poster={clipPoster(clip.slug)} aria-label={`${EXAMPLE_TAG}: ${clip.title}. A computer-made example, not a real site.`} />
+    </div>
+  );
+}
+
+/** A clip with its own pause button (the Find jobs example jobs): starts paused on its poster under "reduce motion". */
+export function ClipPlayer({ clip }: { clip: ExampleClip }) {
+  const [paused, setPaused] = useState(reducedMotion);
+  return (
+    <div className="clip-player">
+      <ClipVideo clip={clip} paused={paused} />
+      <button type="button" className="clip-toggle" onClick={() => setPaused(p => !p)} aria-label={`${paused ? "Play" : "Pause"} clip: ${clip.title}`}>
+        {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+      </button>
     </div>
   );
 }
