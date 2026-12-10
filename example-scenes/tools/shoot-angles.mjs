@@ -14,7 +14,8 @@ page.on('pageerror', (e) => console.log('pageerror:', e.message));
 await page.goto(`http://127.0.0.1:${port}/index.html?shot&scene=${scene}&w=${w}&h=${h}&backdrop=site&quality=high&t=0`);
 await page.waitForFunction('window.__ready === true', null, { timeout: 600000 });
 for (const t of ts.split(',').map(Number)) {
-  for (const [name, dir] of [['cam', null], ['front', [0.3, 0.15, 1]], ['side', [1, 0.15, 0.2]], ['back', [-0.3, 0.2, -1]], ['top', [0.05, 1, 0.3]]]) {
+  const VIEWS = (process.env.VIEWS || 'cam,front,side,back,top').split(',');
+  for (const [name, dir] of [['cam', null], ['front', [0.3, 0.15, 1]], ['side', [1, 0.15, 0.2]], ['back', [-0.3, 0.2, -1]], ['top', [0.05, 1, 0.3]]].filter(([n]) => VIEWS.includes(n))) {
     await page.evaluate(([t, dir, tgt, dist]) => {
       window.__frame(t);
       const s = window.__scene;
