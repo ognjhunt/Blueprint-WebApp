@@ -14,7 +14,7 @@
 import type { NextFunction, Request, RequestHandler, Response, Router as ExpressRouter } from "express";
 import { Router } from "express";
 import { logger } from "../logger";
-import { PUBLIC_JOB_SLUG, publicJobIndex, queryPublicJobs } from "../utils/publicJobPages";
+import { PUBLIC_JOB_SLUG, moreForApprovedCompanies, publicJobIndex, queryPublicJobs } from "../utils/publicJobPages";
 import { gonePage, injectPublicPage, jobPage, jobPageJson, jobsJson, jobsListPage, notFoundJobPage, type PublicPage } from "../utils/publicJobPageHtml";
 import { buildSitemapXml } from "../utils/public-artifacts";
 import { shellFor } from "../utils/publicShell";
@@ -44,8 +44,10 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
       const index = await publicJobIndex();
       const wanted = queryPublicJobs(index, { robot: one(req.query.robot), state: one(req.query.state), kind: one(req.query.kind), page: Number(one(req.query.page)) || 1,
         pageSize: Number(one(req.query.limit)) || 50 });
+      // The count of jobs shown only to approved companies; when it cannot be read the list is still served, with none.
+      const more = await moreForApprovedCompanies().catch(error => { logger.warn({ err: error }, "Could not count the jobs shown only to approved companies"); return 0; });
       // Public, read-only data, so a browser-based agent may read it from any page. GET only; nothing else here sends this.
-      res.set("Access-Control-Allow-Origin", "*").set("Cache-Control", PAGE_CACHE).json(jobsJson(wanted));
+      res.set("Access-Control-Allow-Origin", "*").set("Cache-Control", PAGE_CACHE).json(jobsJson(wanted, Date.now(), more));
     } catch (error) {
       logger.warn({ err: error }, "Could not read the public jobs");
       res.set("Cache-Control", "no-store").status(503).json({ error: "Jobs are not available right now." });
@@ -72,7 +74,8 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
   router.get("/jobs", limited, async (req, res, next) => {
     try {
       const index = await publicJobIndex();
-      const page = jobsListPage(index, { robot: one(req.query.robot), state: one(req.query.state), page: Number(one(req.query.page)) || 1 });
+      const more = await moreForApprovedCompanies().catch(() => 0);
+      const page = jobsListPage(index, { robot: one(req.query.robot), state: one(req.query.state), page: Number(one(req.query.page)) || 1 }, Date.now(), more);
       const shell = await shellFor("/jobs", req.originalUrl);
       // Nothing to start from, or no open job: the app's own page, as before.
       if (!shell || !index.open.length) return next();

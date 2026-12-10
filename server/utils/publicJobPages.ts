@@ -29,7 +29,7 @@ import { publicJobKind } from "../../client/src/lib/companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { jobReadingOf } from "./siteRobotFit";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { projectTaskBrowseCard } from "./taskBrowse";
+import { listOpenNowEntries, projectTaskBrowseCard } from "./taskBrowse";
 import { companyBriefTitle, companyStateOf, countryOf, knownSiteIdentity, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { describedJobModelScreening, describedJobSentenceHold } from "./describedJob";
 import { companyJobTitle } from "./companyJobTitle";
@@ -53,6 +53,8 @@ export interface PublicJob {
   title: string;
   /** The kind of job in fixed words (`publicJobKind`), for the page's structured data. */
   jobKind: string;
+  /** The kind's fixed key (`publicJobKind`), for the drawing the list shows beside the job. */
+  jobKindKey: string;
   /** The kinds of robot the site wants; empty is any kind. */
   robotKinds: RobotKind[];
   robotLabel: string;
@@ -159,11 +161,11 @@ async function classify(id: string, record: Record<string, any>):
   const briefTitle = companyBriefTitle(jobBrief?.current ?? null, known, screenings);
   let title = companyJobTitle(record, brief, known, true, { briefTitle, summaryLine, categoryTitle }).trim();
   if (!title || describedJobSentenceHold(title) || siteWordsDeterministic(title, known).trim() !== title) title = categoryTitle;
-  const { kind } = publicJobKind({ taskFamily: listed.taskFamily, categoryTitle, readerKind: jobReadingOf(record)?.kind ?? null,
+  const { kind, kindKey } = publicJobKind({ taskFamily: listed.taskFamily, categoryTitle, readerKind: jobReadingOf(record)?.kind ?? null,
     categoryKinds: KINDS_OF_JOB_TYPE[listed.taskFamily] });
   const stateCode = await companyStateOf(record).catch(() => null);
   const robotKinds = robotKindsShown(robotPreferenceOf(record));
-  return { kind: "open", job: { slug, title, jobKind: kind, robotKinds,
+  return { kind: "open", job: { slug, title, jobKind: kind, jobKindKey: kindKey, robotKinds,
     robotLabel: robotKinds.length ? robotKinds.map(item => ROBOT_KIND_LABELS[item]).join(", ") : "Any kind of robot",
     stateCode: stateCode && US_STATE_NAMES[stateCode] ? stateCode : null,
     stateName: stateCode && US_STATE_NAMES[stateCode] ? US_STATE_NAMES[stateCode] : "United States", summary,
@@ -205,8 +207,23 @@ export async function publicJobIndex(nowMs?: number): Promise<PublicJobIndex> {
   return index;
 }
 
+/** The jobs listed to companies right now, as "Open now" counts them (`openNowDemand.ts`), each with its id; kept ten minutes. */
+const listedToCompanies = sharedRead(listOpenNowEntries, PUBLIC_JOB_INDEX_FRESH_MS);
+
 /** The next reader reads again (a withdrawal calls it, so its page answers 410 at once). */
-export function forgetPublicJobIndex(): void { shared.forget(); }
+export function forgetPublicJobIndex(): void { shared.forget(); listedToCompanies.forget(); }
+
+/**
+ * How many jobs are listed to approved companies right now and have no public page (owner, 2026-12-10: "+ N more shown only
+ * to approved companies" on Find jobs). "Listed" is exactly what "Open now" counts (`listOpenNowEntries`), so a closed or
+ * withdrawn job is never in it; a job with a public page is taken out by its id, so no job is counted twice and the number
+ * is never negative. A total only: no state, no kind, no id leaves this function.
+ */
+export async function moreForApprovedCompanies(): Promise<number> {
+  const [index, listed] = await Promise.all([shared.get(), listedToCompanies.get()]);
+  const withPage = new Set(index.open.map(job => index.jobIdBySlug.get(job.slug)));
+  return new Set(listed.map(entry => entry.id).filter(id => !withPage.has(id))).size;
+}
 
 /** The job a page address names, for an approved company opening the job's own page, from the same index; null otherwise. */
 export async function jobIdForPublicSlug(slug: string): Promise<string | null> {
