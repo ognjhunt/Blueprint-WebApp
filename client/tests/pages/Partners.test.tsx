@@ -36,7 +36,7 @@ describe("the page for deployment companies", () => {
     expect(within(sample).getAllByRole("tabpanel")).toHaveLength(1);
     expect(within(sample).getByText("1 of 6")).toBeVisible();
     expect(within(sample).getByRole("heading", { name: "Pick a medicine box for a pickup order" })).toBeVisible();
-    expect(within(sample).getByText(META)).toBeVisible();
+    expect(within(within(sample).getByRole("tabpanel")).getByText(META)).toBeVisible();
     expect(screen.getByRole("link", { name: "See example jobs" })).toHaveAttribute("href", "#sample-job");
     expect(screen.queryByRole("link", { name: "See sample jobs" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Sample jobs|real deployments|YouTube|Ultra Robotics|Chef Robotics|The story|Source:/);
@@ -57,8 +57,9 @@ describe("the page for deployment companies", () => {
       const clip = JOBS_CLIPS[i]!;
       expect(entry.title).toBe(clip.title);
       expect(within(sample).getByRole("heading", { name: entry.title })).toBeVisible();
-      expect(within(sample).getByText(META)).toBeVisible();
-      const job = within(sample).getByRole("region", { name: "The job" });
+      const panel = within(sample).getByRole("tabpanel");
+      expect(within(panel).getByText(META)).toBeVisible();
+      const job = within(panel).getByRole("region", { name: "The job" });
       expect(job).toHaveTextContent(entry.sentence);
       expect(job).toHaveTextContent(entry.done);
       for (const fact of entry.facts) expect(within(job).getByText(fact)).toBeVisible();
@@ -74,7 +75,7 @@ describe("the page for deployment companies", () => {
       expect(within(sample).queryByRole("region", { name: "The story" })).toBeNull();
       expect(within(job).queryByRole("link")).toBeNull();
       // The job comes after its title, meta line and clip.
-      const meta = sample.querySelector(".opportunity-meta")!;
+      const meta = panel.querySelector(".opportunity-meta")!;
       expect(meta.compareDocumentPosition(videos[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(videos[0]!.compareDocumentPosition(job) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -86,7 +87,7 @@ describe("the page for deployment companies", () => {
     fireEvent.click(within(sample).getByRole("tab", { name: "Night restock" }));
     expect(within(sample).getByRole("tab", { name: "Night restock" })).toHaveAttribute("aria-selected", "true");
     expect(within(sample).getByRole("heading", { name: "Restock the dairy shelves overnight" })).toBeVisible();
-    expect(within(sample).queryByText("Pick a medicine box for a pickup order")).toBeNull();
+    expect(within(sample).queryByRole("heading", { name: "Pick a medicine box for a pickup order" })).toBeNull();
     expect(within(sample).getByText("2 of 6")).toBeVisible();
     fireEvent.click(within(sample).getByRole("button", { name: "Next" }));
     expect(within(sample).getByText("3 of 6")).toBeVisible();
@@ -124,18 +125,154 @@ describe("the page for deployment companies", () => {
     }
   });
 
-  // Owner, 2026-12-10: the tabs never move on their own.
-  it("never moves on by itself", () => {
-    vi.useFakeTimers();
-    try {
-      render(<Partners />);
-      const sample = document.getElementById("sample-job")!;
-      act(() => { vi.advanceTimersByTime(120000); });
-      expect(within(sample).getByText("1 of 6")).toBeVisible();
+  // Owner, 2026-12-10 ("can we loop through these as well?"): the examples move on after each clip's length, then wrap.
+  describe("the examples moving on by themselves", () => {
+    const ms = (clip: { seconds?: number }) => (clip.seconds ?? 11) * 1000;
+    const run = (body: (sample: HTMLElement) => void, setup?: () => void) => {
+      vi.useFakeTimers();
+      try {
+        setup?.();
+        render(<Partners />);
+        body(document.getElementById("sample-job")!);
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const wait = (time: number) => act(() => { vi.advanceTimersByTime(time); });
+    const counter = (sample: HTMLElement) => within(sample).getByText(/^\d of 6$/).textContent;
+    const announced = (sample: HTMLElement) => sample.querySelector('[aria-live="polite"]')!.textContent;
+
+    it("moves to the next example after the clip's seconds and wraps from the sixth to the first", () => run(sample => {
+      expect(counter(sample)).toBe("1 of 6");
+      wait(ms(JOBS_CLIPS[0]!) - 1);
+      expect(counter(sample)).toBe("1 of 6");
+      wait(1);
+      expect(counter(sample)).toBe("2 of 6");
+      expect(within(sample).getByRole("tab", { name: "Night restock" })).toHaveAttribute("aria-selected", "true");
+      expect(within(sample).getByRole("heading", { name: "Restock the dairy shelves overnight" })).toBeVisible();
+      for (const clip of JOBS_CLIPS.slice(1, 5)) wait(ms(clip));
+      expect(counter(sample)).toBe("6 of 6");
+      // The greenhouse clip is 10.5 seconds, the others 11.
+      wait(10499);
+      expect(counter(sample)).toBe("6 of 6");
+      wait(1);
+      expect(counter(sample)).toBe("1 of 6");
       expect(within(sample).getByRole("tab", { name: "Pharmacy pickups" })).toHaveAttribute("aria-selected", "true");
-    } finally {
-      vi.useRealTimers();
-    }
+      expect(sample.querySelectorAll("video")).toHaveLength(1);
+    }));
+
+    it("makes no sound for a screen reader when it moves on by itself, and announces the visitor's own moves", () => run(sample => {
+      expect(announced(sample)).toBe("");
+      wait(ms(JOBS_CLIPS[0]!));
+      expect(counter(sample)).toBe("2 of 6");
+      expect(announced(sample)).toBe("");
+      expect(within(sample).getByText("2 of 6")).toHaveAttribute("aria-live", "off");
+      fireEvent.click(within(sample).getByRole("button", { name: "Next" }));
+      expect(announced(sample)).toBe("Showing example 3 of 6");
+    }));
+
+    it.each([
+      ["a tab click", (sample: HTMLElement) => fireEvent.click(within(sample).getByRole("tab", { name: "Supply carts" })), "3 of 6"],
+      ["Next", (sample: HTMLElement) => fireEvent.click(within(sample).getByRole("button", { name: "Next" })), "2 of 6"],
+      ["Previous", (sample: HTMLElement) => { fireEvent.click(within(sample).getByRole("button", { name: "Next" })); fireEvent.click(within(sample).getByRole("button", { name: "Previous" })); }, "1 of 6"],
+      ["an arrow key", (sample: HTMLElement) => fireEvent.keyDown(within(sample).getByRole("tab", { name: "Pharmacy pickups" }), { key: "ArrowRight" }), "2 of 6"],
+      ["End", (sample: HTMLElement) => fireEvent.keyDown(within(sample).getByRole("tab", { name: "Pharmacy pickups" }), { key: "End" }), "6 of 6"],
+    ])("stops for good after %s", (_name, choose, shown) => run(sample => {
+      choose(sample);
+      expect(counter(sample)).toBe(shown);
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      wait(10 * 60 * 1000);
+      expect(counter(sample)).toBe(shown);
+    }));
+
+    it("is not stopped by a key that is not a tab key", () => run(sample => {
+      fireEvent.keyDown(within(sample).getByRole("tab", { name: "Pharmacy pickups" }), { key: "a" });
+      wait(ms(JOBS_CLIPS[0]!));
+      expect(counter(sample)).toBe("2 of 6");
+    }));
+
+    it("does not move on while the clip is paused, and moves on again after Play", () => run(sample => {
+      fireEvent.click(within(sample).getByRole("button", { name: "Pause examples" }));
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      wait(60000);
+      expect(counter(sample)).toBe("1 of 6");
+      fireEvent.click(within(sample).getByRole("button", { name: "Play examples" }));
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      wait(ms(JOBS_CLIPS[0]!));
+      expect(counter(sample)).toBe("2 of 6");
+      // The pause carries over to the next example's clip.
+      fireEvent.click(within(sample).getByRole("button", { name: "Pause examples" }));
+      wait(60000);
+      expect(counter(sample)).toBe("2 of 6");
+    }));
+
+    it("keeps moving on with the pointer over the section", () => run(sample => {
+      fireEvent.pointerEnter(sample);
+      fireEvent.mouseOver(sample);
+      fireEvent.pointerMove(sample);
+      wait(ms(JOBS_CLIPS[0]!));
+      expect(counter(sample)).toBe("2 of 6");
+      wait(ms(JOBS_CLIPS[1]!));
+      expect(counter(sample)).toBe("3 of 6");
+    }));
+
+    it("holds while focus is inside the section, and resumes when it leaves", () => run(sample => {
+      const link = within(sample).getByRole("link", { name: "Apply to see jobs" });
+      act(() => link.focus());
+      wait(60000);
+      expect(counter(sample)).toBe("1 of 6");
+      act(() => link.blur());
+      wait(ms(JOBS_CLIPS[0]!));
+      expect(counter(sample)).toBe("2 of 6");
+    }));
+
+    it("does not move on while the browser tab is hidden or the section is off screen", () => {
+      let state: DocumentVisibilityState = "visible";
+      const visibility = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => state);
+      let notify: (entries: { isIntersecting: boolean }[]) => void = () => undefined;
+      vi.stubGlobal("IntersectionObserver", class { constructor(callback: typeof notify) { notify = callback; } observe() {} disconnect() {} });
+      try {
+        run(sample => {
+          act(() => { state = "hidden"; document.dispatchEvent(new Event("visibilitychange")); });
+          wait(60000);
+          expect(counter(sample)).toBe("1 of 6");
+          act(() => { state = "visible"; document.dispatchEvent(new Event("visibilitychange")); });
+          act(() => notify([{ isIntersecting: false }]));
+          wait(60000);
+          expect(counter(sample)).toBe("1 of 6");
+          act(() => notify([{ isIntersecting: true }]));
+          wait(ms(JOBS_CLIPS[0]!));
+          expect(counter(sample)).toBe("2 of 6");
+        });
+      } finally {
+        visibility.mockRestore();
+      }
+    });
+
+    it("does not move on under reduced motion", () => {
+      const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query }) as MediaQueryList);
+      try {
+        run(sample => {
+          wait(10 * 60 * 1000);
+          expect(counter(sample)).toBe("1 of 6");
+          // Play shows the clip, but the examples still stay where they are.
+          fireEvent.click(within(sample).getByRole("button", { name: "Play examples" }));
+          act(() => (document.activeElement as HTMLElement | null)?.blur());
+          wait(10 * 60 * 1000);
+          expect(counter(sample)).toBe("1 of 6");
+        });
+      } finally {
+        matchMedia.mockRestore();
+      }
+    });
+
+    it("keeps every example's text in the page so the section never changes height, with only the selected one shown and its clip loaded", () => run(sample => {
+      const panels = sample.querySelectorAll('[role="tabpanel"]');
+      expect(panels).toHaveLength(6);
+      expect(sample.querySelectorAll("[role=tabpanel]:not([hidden])")).toHaveLength(1);
+      expect(sample.querySelectorAll("video")).toHaveLength(1);
+      expect(within(sample).getAllByRole("tabpanel")).toHaveLength(1);
+    }));
   });
 
   it("starts the clip paused on its poster under reduced motion, and the pause button toggles it", () => {
@@ -144,8 +281,8 @@ describe("the page for deployment companies", () => {
       render(<Partners />);
       const sample = document.getElementById("sample-job")!;
       expect(sample.querySelector("video")!.autoplay).toBe(false);
-      fireEvent.click(within(sample).getByRole("button", { name: "Play clip: Pick a medicine box for a pickup order" }));
-      expect(within(sample).getByRole("button", { name: "Pause clip: Pick a medicine box for a pickup order" })).toBeVisible();
+      fireEvent.click(within(sample).getByRole("button", { name: "Play examples" }));
+      expect(within(sample).getByRole("button", { name: "Pause examples" })).toBeVisible();
     } finally {
       matchMedia.mockRestore();
     }
