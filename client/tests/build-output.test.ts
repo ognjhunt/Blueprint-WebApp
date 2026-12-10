@@ -81,11 +81,11 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-10.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(home).toContain('content="https://tryblueprint.io/brand/og-default.png"');
+    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-10.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });

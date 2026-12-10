@@ -11,7 +11,7 @@ import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type Exa
  *
  * A clip is a muted loop of about 11 seconds. It plays only while in view and, under "reduce motion", starts paused on its
  * poster with a Play button. The card moves to the next clip after the current clip's own length (`clipSeconds`), unless
- * paused, held by keyboard focus, or out of view.
+ * paused, held by keyboard focus, or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
  *
  * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
  * children once, when the first is inserted into it with no `src`; changing them afterwards does nothing. So each video is
@@ -23,7 +23,7 @@ import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type Exa
  * The Find jobs clips (`ClipVideo`) stay lazy: no sources until near the screen.
  */
 
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function useSeen(ref: React.RefObject<Element | null>, options: IntersectionObserverInit): boolean {
   const [seen, setSeen] = useState(false);
@@ -116,13 +116,41 @@ function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; a
   );
 }
 
-/** A clip with its own pause button (the Find jobs example jobs): starts paused on its poster under "reduce motion". */
-export function ClipPlayer({ clip }: { clip: ExampleClip }) {
-  const [paused, setPaused] = useState(reducedMotion);
+/**
+ * Moves on to the next example after `delayMs`, the way the home card does: not while `stopped`, not while the element is
+ * off screen, not while the browser tab is hidden. The timer starts again from zero each time any of those, or `key` (the
+ * current example), changes. `onAdvance` is read through a ref, so it need not be stable.
+ */
+export function useAutoAdvance(root: React.RefObject<Element | null>, { delayMs, stopped, key, onAdvance }:
+  { delayMs: number; stopped: boolean; key: unknown; onAdvance: () => void }) {
+  const [inView, setInView] = useState(true);
+  const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
+  const advance = useRef(onAdvance);
+  advance.current = onAdvance;
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || !root.current) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(root.current);
+    return () => observer.disconnect();
+  }, [root]);
+  useEffect(() => {
+    const onChange = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  useEffect(() => {
+    if (stopped || !inView || !visible) return;
+    const id = window.setTimeout(() => advance.current(), delayMs);
+    return () => window.clearTimeout(id);
+  }, [key, stopped, inView, visible, delayMs]);
+}
+
+/** A clip with a pause button (the Find jobs example jobs). `paused` is the page's: it also stops the examples moving on. */
+export function ClipPlayer({ clip, paused, onTogglePaused }: { clip: ExampleClip; paused: boolean; onTogglePaused: () => void }) {
   return (
     <div className="clip-player">
       <ClipVideo clip={clip} paused={paused} />
-      <button type="button" className="clip-toggle" onClick={() => setPaused(p => !p)} aria-label={`${paused ? "Play" : "Pause"} clip: ${clip.title}`}>
+      <button type="button" className="clip-toggle" onClick={onTogglePaused} aria-label={paused ? "Play examples" : "Pause examples"}>
         {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
       </button>
     </div>
@@ -140,19 +168,9 @@ export function ExampleClipCard({ clips, showAnswers }: { clips: readonly Exampl
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(reducedMotion);
   const [held, setHeld] = useState(false);
-  const [inView, setInView] = useState(true);
   const root = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || !root.current) return;
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
-    observer.observe(root.current);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (paused || held || !inView) return;
-    const id = window.setTimeout(() => setActive(i => (i + 1) % clips.length), clipSeconds(clips[active]) * 1000);
-    return () => window.clearTimeout(id);
-  }, [active, paused, held, inView, clips]);
+  useAutoAdvance(root, { delayMs: clipSeconds(clips[active]) * 1000, stopped: paused || held, key: active,
+    onAdvance: () => setActive(i => (i + 1) % clips.length) });
   const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);
   return (
     <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
