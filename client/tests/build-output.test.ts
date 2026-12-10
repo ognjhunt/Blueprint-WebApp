@@ -314,7 +314,7 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Post a job for robots.");
-    expect(homeHtml).toContain("Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.");
+    expect(homeHtml).toContain("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
     expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
@@ -404,7 +404,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.");
+    expect(browserJavaScript).toContain("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });
