@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { NO_RESPONSES_YET, SITE_RESPONSE_LABELS, companyAliasName } from "@/lib/companyResponses";
+import { NO_RESPONSES_YET, companyAliasName, siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
-import { EXAMPLE_CLIPS_NOTE, clipPoster, clipSeconds, clipSrc, type ExampleClip } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSrc, type ExampleClip } from "@/lib/exampleClips";
 
 /**
  * The "Example job" card with computer-made clips (owner, 2026-12-10: the clips in the hero card, six here and six on
@@ -66,8 +66,9 @@ export function ClipPlayer({ clip }: { clip: ExampleClip }) {
 
 /**
  * The card: one clip at a time, rotating through `clips`. `showAnswers` adds the example company answers (Company A, B, C
- * and the state of each) under the title, as the job page would show them to the site; without it the card is the clip,
- * its tag, title, line and the note.
+ * and the tag the site's job page shows for each, `siteResponseTag`) under the title, as the job page would show them to the site; without it the card is the clip,
+ * its tag, title and line. One head row holds the "Example job" tag with its second line ("Computer-made, not a real site"),
+ * the previous and next buttons with "1 of 6", and the pause button.
  */
 export function ExampleClipCard({ clips, showAnswers }: { clips: readonly ExampleClip[]; showAnswers: boolean }) {
   const labelId = useId();
@@ -92,21 +93,26 @@ export function ExampleClipCard({ clips, showAnswers }: { clips: readonly Exampl
   return (
     <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
       <div className="bare-example-stage">
-        <div className="bare-example-head">
-          <p className="bare-example-tag" id={labelId}>{EXAMPLE_TAG}</p>
-          <button type="button" className="bare-example-pause" onClick={() => setPaused(p => !p)} aria-label={paused ? "Play examples" : "Pause examples"}>
-            {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-          </button>
+        <div className="bare-example-head clip-head">
+          <div>
+            <p className="bare-example-tag" id={labelId}>{EXAMPLE_TAG}</p>
+            <p className="clip-head-note">{EXAMPLE_CLIPS_HEAD_NOTE}</p>
+          </div>
+          <div className="clip-head-controls">
+            <div className="clip-card-nav" role="group" aria-label="Example jobs" onFocus={() => setHeld(true)}
+              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeld(false); }}>
+              <button type="button" onClick={() => step(-1)} aria-label="Previous example"><ChevronLeft size={18} aria-hidden="true" /></button>
+              <p aria-live="off">{active + 1} of {clips.length}</p>
+              <button type="button" onClick={() => step(1)} aria-label="Next example"><ChevronRight size={18} aria-hidden="true" /></button>
+            </div>
+            <button type="button" className="bare-example-pause" onClick={() => setPaused(p => !p)} aria-label={paused ? "Play examples" : "Pause examples"}>
+              {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
         <ClipVideo key={clip.slug} clip={clip} paused={paused} />
       </div>
       <div className="bare-example-content">
-        <div className="clip-card-nav" role="group" aria-label="Example jobs" onFocus={() => setHeld(true)}
-          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeld(false); }}>
-          <button type="button" onClick={() => step(-1)} aria-label="Previous example"><ChevronLeft size={18} aria-hidden="true" /></button>
-          <p aria-live="off">{active + 1} of {clips.length}</p>
-          <button type="button" onClick={() => step(1)} aria-label="Next example"><ChevronRight size={18} aria-hidden="true" /></button>
-        </div>
         {/* All the panels share one grid cell, so the card keeps the height of the tallest and nothing moves as it rotates. */}
         <div className="bare-example-panels">
           {clips.map((item, i) => (
@@ -115,10 +121,10 @@ export function ExampleClipCard({ clips, showAnswers }: { clips: readonly Exampl
               <p className="clip-card-line">{item.line}</p>
               {showAnswers && (item.answers.length > 0
                 ? <ul className="bare-example-answers" aria-label="Example responses">
-                  {item.answers.map((state, n) => (
+                  {item.answers.map((answer, n) => (
                     <li key={n}>
                       <span>{companyAliasName("ABC"[n])}</span>
-                      <span className="bare-example-status" data-state={state}>{SITE_RESPONSE_LABELS[state]}</span>
+                      <span className="bare-example-status" data-state={answer.state}>{siteResponseTag(answer, answer.sentOffer)}</span>
                     </li>
                   ))}
                 </ul>
@@ -126,7 +132,6 @@ export function ExampleClipCard({ clips, showAnswers }: { clips: readonly Exampl
             </div>
           ))}
         </div>
-        <p className="pp-note pp-note-quiet clip-note">{EXAMPLE_CLIPS_NOTE}</p>
       </div>
     </section>
   );

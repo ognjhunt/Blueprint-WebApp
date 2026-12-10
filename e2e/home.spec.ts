@@ -33,7 +33,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   // Owner, 2026-12-10: the hero's example card plays six computer-made clips, with example company answers.
   const card = main.getByRole("region", { name: "Example job" });
   await expect(card).toBeVisible();
-  await expect(card).toContainText("Computer-made examples, not real sites.");
+  await expect(card).toContainText("Computer-made, not a real site");
   await expect(card.locator("video")).toHaveCount(1);
   await expect(card).toContainText("1 of 6");
   // A small job page: the real answer labels, and no count of views or responses, which the job page does not show.
