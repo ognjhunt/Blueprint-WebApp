@@ -26,7 +26,9 @@
   "glow_by": "fibre-aqua=0.06,lc-body-aqua=0.06",
   "glow_note": "glow_by: the moved aqua cord hangs in the rack's shadow; 0.06 makes it read about as it would under the aisle lights, the lowest value that helps, never sampled as a light",
   "samples": 24,
-  "samples_note": "24, not the default 16: at 16 the dim cable bundles in the racks smear under the denoiser and dark-area flicker is about twice the cafe (mean 0.85 against 0.36)"
+  "samples_note": "24, not the default 16: at 16 the dim cable bundles in the racks smear under the denoiser and dark-area flicker is about twice the cafe (mean 0.85 against 0.36)",
+  "renormal_by": "dc-fibre",
+  "renormal_note": "the yellow and aqua fibre cords and bundles shaded muddy brown from their imported normals; re-shaded they read clean yellow (frame mean 99 -> 114/255, clipped pixels unchanged)"
  },
  "cafe-cups": {
   "version": "A",
