@@ -17,14 +17,3 @@ export function exampleFromLink(search: string): string | null {
   const key = new URLSearchParams(search).get("example");
   return JOB_EXAMPLES.some(example => example.key === key) ? key : null;
 }
-
-/** The key under which the home page's job box hands its words to /post in the browser's history state (never the URL). */
-export const HERO_HANDOFF_KEY = "bpJob";
-
-/** The words the home page's job box handed over with the navigation, trimmed; null when none or more than a description may hold. */
-export function jobFromHandoff(): string | null {
-  if (typeof window === "undefined") return null;
-  const value = (window.history.state as Record<string, unknown> | null)?.[HERO_HANDOFF_KEY];
-  const words = typeof value === "string" ? value.trim() : "";
-  return words && words.length <= JOB_DESCRIPTION_MAX_LENGTH ? words : null;
-}

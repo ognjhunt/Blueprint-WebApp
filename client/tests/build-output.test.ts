@@ -81,11 +81,11 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-10.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-10b.png"');
+    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-10.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });
@@ -314,15 +314,13 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Post a job for robots.");
-    expect(homeHtml).toContain("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
+    expect(homeHtml).toContain("Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.");
     expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
-    // The hero's six example buttons and the "How it works" switch (2026-12-10): the site's three steps and a company's three.
+    // The six example jobs and the site's three steps; a company's steps are on Find jobs (2026-12-09).
     expect(homeHtml).toContain("Start from an example");
-    expect(homeHtml).toContain("For deployment companies");
-    expect(homeHtml).toContain("Answer jobs");
-    expect(homeHtml).not.toContain("For now, jobs are shown to deployment companies only from sites in the United States.");
+    expect(homeHtml).not.toContain("Answer jobs");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
     // Nothing here is a test at your site or a safety check. is this just outdated?"); the Terms keep their own sentence.
     expect(homeHtml).not.toContain("We take pick-up-and-put-down jobs best.");
@@ -406,7 +404,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
+    expect(browserJavaScript).toContain("Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });

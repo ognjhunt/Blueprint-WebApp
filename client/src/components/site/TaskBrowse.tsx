@@ -1,5 +1,5 @@
 import { TaskThumbnail } from "./TaskThumbnail";
-import { ArrowRight, Box, Building2, CircleCheck, CircleHelp, CircleX, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X,
+import { ArrowRight, Box, Building2, Check, CircleCheck, CircleHelp, CircleX, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X,
   type LucideIcon } from "lucide-react";
 import { taskFactEntries } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
@@ -150,6 +150,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const gated = state === "ready" && access !== null && !access.allowed;
   if (gated) return <RobotTeamEarlyAccess access={access} email={currentUser?.email ?? null} onVerified={() => setRetry(value => value + 1)} />;
   // Staff see exactly what an approved company sees, with no hint of their own on this page.
+  const tick = <Check size={14} strokeWidth={3} className="opportunities-tick" aria-hidden="true" />;
   return <section aria-label={BROWSE_JOBS_LABEL} className="opportunities">
     {items.length === 0 ? <div className="opportunities-empty">
       <Box size={24} aria-hidden="true" />
@@ -165,15 +166,15 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
           </label>
           <label className="opportunities-ready">
             <input type="checkbox" checked={hasVideo} onChange={event => setHasVideo(event.currentTarget.checked)} />
-            <Video size={15} aria-hidden="true" />{HAS_VIDEO_FILTER}
+            {tick}<Video size={15} aria-hidden="true" />{HAS_VIDEO_FILTER}
           </label>
           <label className="opportunities-ready">
             <input type="checkbox" checked={readyToTest} onChange={event => setReadyToTest(event.currentTarget.checked)} />
-            Simulation ready
+            {tick}Simulation ready
           </label>
           {offerPublished && <label className="opportunities-ready">
             <input type="checkbox" checked={fitsOffer} onChange={event => setFitsOffer(event.currentTarget.checked)} />
-            {OFFER_FIT_FILTER_LABEL}
+            {tick}{OFFER_FIT_FILTER_LABEL}
           </label>}
           {siteFilter && <button type="button" className="opportunities-ready opportunities-site-filter" aria-pressed="true"
             onClick={() => setSiteFilter("")}><Building2 size={16} aria-hidden="true" />{SITE_FILTER_LABEL}

@@ -24,42 +24,17 @@
 .bare-forms .opportunities-page .ms-beta-access { margin-top: 24px; border-top: 0; }
 .opportunities > .ms-field-hint { margin-bottom: 12px; }
 .opportunities-toolbar {
-  padding: 0 20px 16px;
+  padding: 12px;
   border: 1px solid #d7dbd2;
   border-radius: 14px;
   background: #fdfdf8;
 }
 
-.opportunities-views {
-  display: flex;
-  gap: 20px;
-  border-bottom: 1px solid #e2e4db;
-  margin-bottom: 16px;
-}
-
-.opportunities-views button {
-  min-height: 48px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  padding: 0 2px;
-  color: var(--ms-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.opportunities-views button[aria-pressed="true"] {
-  border-bottom-color: var(--ms-green);
-  color: var(--ms-green);
-  font-weight: 700;
-}
-
 .opportunities-filters {
-  display: grid;
-  grid-template-columns: minmax(160px, 2fr) minmax(118px, 1fr) minmax(118px, 1fr) auto;
-  gap: 10px;
+  /* The search grows to fill the row; the filters are pills that size to their words. No empty column when one is absent. */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
 }
 
@@ -74,6 +49,7 @@
   background-color: #fff;
 }
 
+.opportunities-search { flex: 1 1 220px; }
 .opportunities-search, .opportunities-ready {
   display: flex;
   align-items: center;
@@ -102,9 +78,15 @@
 .company-job-ready #your-response textarea::placeholder { color: #62645d; opacity: 1; }
 .opportunities-search:focus-within { outline: 2px solid var(--ms-green); outline-offset: 2px; }
 .opportunities-filters select { padding-inline: 10px; }
-.opportunities-ready { font-size: 14px; cursor: pointer; }
+.opportunities-ready {
+  position: relative; flex: none; min-height: 38px; padding-inline: 14px; border-radius: 999px; border-color: #c4cbc0;
+  white-space: nowrap; font-family: inherit; font-size: 14px; font-weight: 550; gap: 6px; cursor: pointer;
+}
 .opportunities-ready:has(input:checked) { color: var(--ms-green); background: #eef4eb; border-color: #9fb7a6; }
-.opportunities-ready input { width: 17px; height: 17px; margin: 0; accent-color: var(--ms-green); }
+.opportunities-ready input { /* The real checkbox stays, covering the pill, invisible: Space toggles it. */ position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.opportunities-ready:has(input:focus-visible), .opportunities-ready:focus-visible { outline: 2px solid var(--ms-green); outline-offset: 2px; }
+.opportunities-tick { display: none; flex: none; }
+.opportunities-ready:has(input:checked) .opportunities-tick { display: block; }
 
 .opportunities-result-line {
   min-height: 50px;
@@ -479,10 +461,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .site-job-status .site-job-facts p[role="status"]:empty { display: none; }
 
 @media (max-width: 720px) {
-  .opportunities-toolbar { padding-inline: 12px; }
-  .opportunities-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .opportunities-search { grid-column: 1 / -1; }
-  .opportunities-ready { grid-column: 1 / -1; width: max-content; }
+  .opportunities-search { flex-basis: 100%; }
   .company-job-grid { grid-template-columns: minmax(0, 1fr); }
 }
 

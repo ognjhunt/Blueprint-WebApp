@@ -217,9 +217,9 @@ export function headTagsFor(page: PublicPage): string {
     ...(page.canonical ? [`<link rel="canonical" href="${escapeHtml(page.canonical)}" />`, `<meta property="og:url" content="${escapeHtml(page.canonical)}" />`] : []),
     `<meta property="og:type" content="website" />`, `<meta property="og:site_name" content="Blueprint" />`,
     `<meta property="og:title" content="${title}" />`, `<meta property="og:description" content="${description}" />`,
-    `<meta property="og:image" content="${PUBLIC_BASE_URL}/brand/og-card-2026-12-10b.png" />`,
+    `<meta property="og:image" content="${PUBLIC_BASE_URL}/brand/og-card-2026-12-10.png" />`,
     `<meta name="twitter:card" content="summary_large_image" />`, `<meta name="twitter:title" content="${title}" />`,
-    `<meta name="twitter:description" content="${description}" />`, `<meta name="twitter:image" content="${PUBLIC_BASE_URL}/brand/og-card-2026-12-10b.png" />`,
+    `<meta name="twitter:description" content="${description}" />`, `<meta name="twitter:image" content="${PUBLIC_BASE_URL}/brand/og-card-2026-12-10.png" />`,
     ...page.jsonLd.map(item => `<script type="application/ld+json">${jsonForScript(item)}</script>`)].join("\n    ");
 }
 

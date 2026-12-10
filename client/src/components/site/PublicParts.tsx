@@ -7,8 +7,9 @@
  */
 import type { ReactNode } from "react";
 import { Boxes, Layers, Package, Shirt, Split, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { JobDrawing } from "./TaskThumbnail";
 import type { HowStep } from "@/lib/publicCopy";
-import type { JobExampleIcon } from "@/lib/jobExamples";
+import { jobExampleHref, type JobExample, type JobExampleIcon } from "@/lib/jobExamples";
 
 /** A page section: a small label (its heading when no title is given), an optional title and lead, then its body. */
 export function PublicSection({ id, label, title, lead, children, className, tone }: {
@@ -68,3 +69,18 @@ export function JobExampleIconFor({ icon, size = 22 }: { icon: JobExampleIcon; s
   return <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
 }
 
+/**
+ * The example tiles: each opens the posting form with its words in the box (`?job=`), for the site to edit, beside the
+ * line drawing of its kind of job that Find jobs shows (`JobDrawing`, 2026-12-09).
+ */
+export function JobExampleTiles({ examples, label }: { examples: readonly JobExample[]; label: string }) {
+  return <ul className="pp-tiles" aria-label={label}>
+    {examples.map(example => <li key={example.key}>
+      <a className="pp-tile" href={jobExampleHref(example)}>
+        <span className="pp-tile-picture" aria-hidden="true"><JobDrawing kind={example.drawing} /></span>
+        <span className="pp-tile-title">{example.title}</span>
+        <span className="pp-tile-line">{example.starter}</span>
+      </a>
+    </li>)}
+  </ul>;
+}
