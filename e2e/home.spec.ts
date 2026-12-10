@@ -9,7 +9,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
-  await expect(main).toContainText("Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.");
+  await expect(main).toContainText("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
   // The 2026-12-06 redesign: "Post a job" in the header, the hero and the closing band; "I deploy robots" beside it.
   await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   const starts = main.getByRole("link", { name: "Post a job", exact: true });
