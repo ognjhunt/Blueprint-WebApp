@@ -66,5 +66,12 @@
   "note": "store at night: fixtures keep their authored ratios, all x10; a soft camera-side fill (one more ceiling run behind the camera, 15 W, 25 deg) lifts the robot about a stop",
   "fill_w": 15,
   "fill_spread": 25
+ },
+ "pharmacy": {
+  "version": "A",
+  "hdri": "gear_store",
+  "fixture_gain": 3,
+  "fixture_color": "1,1,1",
+  "note": "enclosed back room, five LED panels at gain 3 with a neutral white emission (the live look's yellow cast is not carried over)"
  }
 }

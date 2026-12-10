@@ -31,3 +31,4 @@ Added for the per-scene clips (downloaded automatically by `blender/render.py --
 | HDRI Old Bus Depot (4k), sort-parcels backdrop (version B, rot 120) | assets/hdri/old_bus_depot_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/old_bus_depot_4k.hdr | Sergej Majboroda | CC0 |
 | HDRI Storeroom (4k), fold-towels world light (closed room; reflections only) | assets/hdri/storeroom_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/storeroom_4k.hdr | Greg Zaal | CC0 |
 | HDRI Unfinished Office Night (4k), grocery-restock world light (closed store; reflections only) | assets/hdri/unfinished_office_night_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/unfinished_office_night_4k.hdr | Sergej Majboroda | CC0 |
+| HDRI Gear Store (4k), pharmacy world light (closed room; reflections only) | assets/hdri/gear_store_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/gear_store_4k.hdr | Dimitrios Savva, Jarod Guest | CC0 |
