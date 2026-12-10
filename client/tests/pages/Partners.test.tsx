@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import Partners from "@/pages/Partners";
+import { EXAMPLE_CLIPS_NOTE, JOBS_CLIPS } from "@/lib/exampleClips";
 
 describe("the page for deployment companies", () => {
   afterEach(() => { cleanup(); window.history.replaceState(null, "", "/"); });
@@ -190,5 +191,46 @@ describe("the page for deployment companies", () => {
     for (const press of [apply, signIn]) expect(press.compareDocumentPosition(sample) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(apply.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.getElementById("partner-application")).toContainElement(screen.getByRole("form", { name: "Deployment company application" }));
+  });
+
+  // Owner, 2026-12-10: the other six computer-made clips, in a section of their own after the sample jobs, never inside
+  // them (the samples are real deployments with the companies' own videos). No company answers: the reader is a company.
+  it("has its own Example jobs section after the sample jobs, with six clips and no company answers", () => {
+    const { container } = render(<Partners />);
+    const section = document.getElementById("example-jobs")!;
+    expect(section).toHaveTextContent("Example jobs");
+    expect(within(section).getByRole("heading", { level: 2, name: "What a job can look like once a company puts a robot to work on it." })).toBeVisible();
+    const sample = document.getElementById("sample-job")!;
+    expect(sample.contains(section)).toBe(false);
+    expect(sample.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(JOBS_CLIPS.map(c => c.slug)).toEqual(["pharmacy", "grocery-restock", "hospital-carts", "cafe-cups", "datacentre-cables", "greenhouse-tomatoes"]);
+    const card = within(section).getByRole("region", { name: "Example job" });
+    expect(within(card).getByText("Example job")).toBeVisible();
+    expect(within(card).getByText(EXAMPLE_CLIPS_NOTE)).toBeVisible();
+    const panels = [...card.querySelectorAll<HTMLElement>(".bare-example-panel")];
+    expect(panels.map(panel => panel.querySelector("h2")?.textContent)).toEqual(JOBS_CLIPS.map(c => c.title));
+    expect(within(card).getByText("1 of 6")).toBeVisible();
+    expect(card.querySelector("video")).toHaveAttribute("poster", "/example-clip-posters/pharmacy.jpg");
+    expect(card.querySelector(".bare-example-answers")).toBeNull();
+    expect(card).not.toHaveTextContent(/Company [ABC]|No responses yet|Applied|Not a fit|Need more details/);
+    expect(container.querySelectorAll("video").length).toBeGreaterThanOrEqual(1);
+    expect(section).not.toHaveTextContent(/pilot|\$\s?\d/i);
+  });
+
+  // The greenhouse clip is 10.5 seconds, so the card moves on after the clip's own length rather than a fixed 11.
+  it("moves on from the 10.5-second greenhouse clip after 10.5 seconds", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Partners />);
+      const card = within(document.getElementById("example-jobs")!).getByRole("region", { name: "Example job" });
+      for (let i = 0; i < 5; i += 1) fireEvent.click(within(card).getByRole("button", { name: "Next example" }));
+      expect(within(card).getByText("6 of 6")).toBeVisible();
+      act(() => { vi.advanceTimersByTime(10400); });
+      expect(within(card).getByText("6 of 6")).toBeVisible();
+      act(() => { vi.advanceTimersByTime(200); });
+      expect(within(card).getByText("1 of 6")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

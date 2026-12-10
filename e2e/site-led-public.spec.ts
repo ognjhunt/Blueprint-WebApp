@@ -48,6 +48,13 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toHaveAttribute("href", "#partner-application");
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
   await expect(intro.getByRole("link", { name: "See sample jobs" })).toHaveAttribute("href", "#sample-job");
+  // Owner, 2026-12-10: six computer-made example clips in a section of their own after the sample jobs, with no company answers.
+  const examples = page.locator("#example-jobs");
+  await expect(examples.getByRole("heading", { name: "What a job can look like once a company puts a robot to work on it.", level: 2 })).toBeAttached();
+  await expect(examples.getByRole("region", { name: "Example job" })).toContainText("Computer-made examples, not real sites.");
+  await expect(examples.locator("video")).toHaveCount(1);
+  await expect(examples.locator(".bare-example-answers")).toHaveCount(0);
+  await expect(page.locator("#sample-job #example-jobs")).toHaveCount(0);
   await page.goto("/contact/robot-team");
   await expect(page.getByRole("heading", { name: "Apply to see jobs", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
