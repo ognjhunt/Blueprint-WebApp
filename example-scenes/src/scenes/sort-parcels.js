@@ -591,6 +591,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
         if (Math.max(sz.x, sz.y, sz.z) < 0.05) return;
         bodyBoxes.push({ o, b, name: (o.parent && o.parent.name) || o.name || '?' });
       });
+      const bodyMeshes = bodyBoxes.map((B) => B.o), bodyN = bodyMeshes.reduce((a, o) => a + o.geometry.attributes.position.count, 0), world = new Float32Array(bodyN * 3), v3 = V();
       const boxSd = (p, o, b) => { // signed distance of world point p to the mesh's local box (negative inside)
         const l = o.worldToLocal(p.clone()), c = b.getCenter(V()), h = b.getSize(V()).multiplyScalar(0.5);
         const sc = V(1, 1, 1).setFromMatrixScale(o.matrixWorld).x;
@@ -603,12 +604,15 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       for (let i = 0; i < N; i++) {
         const t = i / fps; stage.setTime(t); bot.root.updateMatrixWorld(true);
         const fr = { i, t: +t.toFixed(3) };
+        { let k = 0; for (const o of bodyMeshes) { const a = o.geometry.attributes.position; for (let n = 0; n < a.count; n++) { v3.fromBufferAttribute(a, n).applyMatrix4(o.matrixWorld); world[k++] = v3.x; world[k++] = v3.y; world[k++] = v3.z; } } }
+        const vertD = (p) => { let m = 9e9; const px = p.x, py = p.y, pz = p.z; for (let k = 0; k < world.length; k += 3) { const dx = world[k] - px, dy = world[k + 1] - py, dz = world[k + 2] - pz, d = dx * dx + dy * dy + dz * dz; if (d < m) m = d; } return Math.sqrt(m); };
         for (const S of ['L', 'R']) {
           const pts = [['wrist', J[`wrist_${S}`].getWorldPosition(V()), 0.03], ['hand', J[`hand_${S}`].getWorldPosition(V()), 0.03], ['grip', J[`grip_${S}`].getWorldPosition(V()), 0.01]];
           for (const nm of names) for (const k of [1, 2, 3]) { const j = J[`${nm}_${S}_${k}`]; if (!j) continue; for (const y of k === 3 ? [0, -0.015, -0.03] : [0, -0.015]) pts.push([`${nm}${k}`, j.localToWorld(V(0, y, 0)), 0.008]); }
-          let body = { d: 9, w: '' }, pen = { d: 0, w: '' };
+          let body = { d: 9, w: '' }, boxMin = { d: 9, w: '' }, pen = { d: 0, w: '' };
           for (const [nm, p, r] of pts) {
-            for (const B of bodyBoxes) { const d = boxSd(p, B.o, B.b) - r; if (d < body.d) body = { d, w: `${nm}>${B.name}` }; }
+            { const d = vertD(p) - r; if (d < body.d) body = { d, w: nm }; }
+            for (const B of bodyBoxes) { const d = boxSd(p, B.o, B.b) - r; if (d < boxMin.d) boxMin = { d, w: `${nm}>${B.name}` }; }
             const pd = (kind, d) => { if (d > pen.d) pen = { d, w: `${nm}>${kind}` }; };
             if (p.x > BELT.x0 && p.x < BELT.x1 && Math.abs(p.z - BELT.z) < BELT.width / 2) pd('belt', BELT.top - (p.y - r));
             if (p.x < TRAY.front && p.x > TRAY.back && p.z > TRAY.z0 && p.z < TRAY.z1) pd('tray', -((p.y - floorY(p.x)) * Math.cos(slope) - r));
@@ -620,7 +624,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
             }
             for (let h = 0; h < invH.length; h++) { const b = invH[h], l = p.clone().sub(b.c).applyQuaternion(b.qi); pd(`heap${h}`, Math.min(b.h.x - Math.abs(l.x), b.h.y - Math.abs(l.y), b.h.z - Math.abs(l.z)) + r); }
           }
-          fr[S] = { body: +body.d.toFixed(4), bodyW: body.w, pen: +pen.d.toFixed(4), penW: pen.w };
+          fr[S] = { body: +body.d.toFixed(4), bodyW: body.w, box: +boxMin.d.toFixed(4), boxW: boxMin.w, pen: +pen.d.toFixed(4), penW: pen.w };
         }
         out.push(fr);
       }
