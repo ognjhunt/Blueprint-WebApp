@@ -93,6 +93,7 @@
   "pane_mats": "glass",
   "translucent_by": "leaf=0.35,calyx=0.25",
   "sss_by": "fruit=0.25",
+  "exposure": 0.7,
   "note": "glasshouse lit by an overcast farmland sky through the roof and gable; the merged glass skin lets light through (pane-mats); leaves pass some light, fruit has a little subsurface"
  }
 }
