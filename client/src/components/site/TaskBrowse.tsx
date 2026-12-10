@@ -17,6 +17,7 @@ import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk"
 import { JOB_CARD_TAG } from "@/lib/olderJobCard";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "./SummaryLine";
+import { listingMatchesTerms, searchTerms } from "@/lib/jobSearch";
 import { JobDescriptionDetails } from "./JobDescriptionDetails";
 import { jobDescriptionParts, withoutRepeatedAnswers } from "@/lib/jobDescriptionParts";
 import { answersShownIn } from "@/lib/jobValidated";
@@ -115,7 +116,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     }
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
   }, [state, access, filtersQuery]);
-  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = searchTerms(search);
   const filtered = items.filter(item => {
     if (readyToTest && item.simulationDownloadAvailable !== true) return false;
     if (fitsFilter && item.offerFit !== "fits") return false;
@@ -123,8 +124,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     if (siteFilter && item.siteRef !== siteFilter) return false;
     if (standing && !standingMatches(item, standing)) return false;
     const listing = [item.headline, item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects,
-      item.siteType, ...(item.keyFacts ?? []).map(fact => fact.value)].join(" ").toLowerCase();
-    return terms.every(term => listing.includes(term));
+      item.siteType, ...(item.keyFacts ?? []).map(fact => fact.value)].join(" ");
+    return listingMatchesTerms(listing, terms);
   }).sort((left, right) => (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
   const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || hasVideo || siteFilter || standing);
   function clearFilters() {
