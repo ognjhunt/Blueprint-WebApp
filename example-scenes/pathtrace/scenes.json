@@ -86,5 +86,13 @@
   "fixture_gain": 3,
   "fixture_color": "1,1,1",
   "note": "enclosed back room, five LED panels at gain 3 with a neutral white emission (the live look's yellow cast is not carried over)"
+ },
+ "greenhouse-tomatoes": {
+  "version": "A",
+  "hdri": "farmland_overcast",
+  "pane_mats": "glass",
+  "translucent_by": "leaf=0.35,calyx=0.25",
+  "sss_by": "fruit=0.25",
+  "note": "glasshouse lit by an overcast farmland sky through the roof and gable; the merged glass skin lets light through (pane-mats); leaves pass some light, fruit has a little subsurface"
  }
 }

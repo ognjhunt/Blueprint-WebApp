@@ -34,3 +34,4 @@ Added for the per-scene clips (downloaded automatically by `blender/render.py --
 | HDRI Gear Store (4k), pharmacy world light (closed room; reflections only) | assets/hdri/gear_store_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/gear_store_4k.hdr | Dimitrios Savva, Jarod Guest | CC0 |
 | HDRI Small Hangar 01 (4k), move-totes backdrop and world light | assets/hdri/small_hangar_01_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/small_hangar_01_4k.hdr | Sergej Majboroda | CC0 |
 | HDRI Rostock-Laage Airport (4k), tested, not used in finals | assets/hdri/rostock_laage_airport_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/rostock_laage_airport_4k.hdr | Greg Zaal | CC0 |
+| HDRI Farmland Overcast (4k), greenhouse-tomatoes sky and world light | assets/hdri/farmland_overcast_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/farmland_overcast_4k.hdr | Grzegorz Wronkowski | CC0 |

@@ -57,6 +57,9 @@ ap.add_argument('--keep-tape', action='store_true', help='with --keep-mid: keep 
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
+ap.add_argument('--pane-mats', default='', help="'glass,...': meshes whose materials all have one of these base names are panes too (a merged glasshouse skin is not thin overall)")
+ap.add_argument('--translucent-by', default='', help="'part=f,...': mix a thin translucent layer (light through a leaf) into materials whose name contains part")
+ap.add_argument('--sss-by', default='', help="'part=w,...': subsurface weight with a red-biased radius (fruit flesh)")
 args = ap.parse_args()
 W, H = map(int, args.res.split('x'))
 
@@ -432,6 +435,31 @@ def setup_materials():
 
 setup_materials()
 
+# thin leaves: a single sheet seen from both sides lets some light through (back-lit leaves glow green, not dark card)
+for _kv in filter(None, args.translucent_by.split(',')):
+    _k, _v = _kv.split('='); _n = 0
+    for m in bpy.data.materials:
+        p = principled_of(m)
+        if _k not in m.name or p is None or not p.outputs['BSDF'].links: continue
+        nt = m.node_tree; out = p.outputs['BSDF'].links[0].to_socket
+        tr = nt.nodes.new('ShaderNodeBsdfTranslucent'); mix = nt.nodes.new('ShaderNodeMixShader')
+        if p.inputs['Base Color'].is_linked: nt.links.new(p.inputs['Base Color'].links[0].from_socket, tr.inputs['Color'])
+        else: tr.inputs['Color'].default_value = tuple(min(1.0, c * 1.4) for c in p.inputs['Base Color'].default_value[:3]) + (1,)
+        if p.inputs['Normal'].is_linked: nt.links.new(p.inputs['Normal'].links[0].from_socket, tr.inputs['Normal'])
+        mix.inputs['Fac'].default_value = float(_v)
+        nt.links.new(p.outputs['BSDF'], mix.inputs[1]); nt.links.new(tr.outputs['BSDF'], mix.inputs[2]); nt.links.new(mix.outputs['Shader'], out)
+        _n += 1
+    print('translucent', _k, _v, _n)
+for _kv in filter(None, args.sss_by.split(',')):
+    _k, _v = _kv.split('='); _n = 0
+    for m in bpy.data.materials:
+        p = principled_of(m)
+        if _k not in m.name or p is None: continue
+        p.inputs['Subsurface Weight'].default_value = float(_v)
+        p.inputs['Subsurface Radius'].default_value = (0.01, 0.003, 0.002); p.inputs['Subsurface Scale'].default_value = 1.0
+        _n += 1
+    print('subsurface', _k, _v, _n)
+
 # userData.fixture = true (glTF extras -> object property): a real light fixture. Its emissive material lights the scene.
 def _flagged(o):  # userData.fixture on the mesh or on a group above it (laundry battens flag the group)
     while o is not None:
@@ -485,7 +513,8 @@ if not args.pane_shadows:
         if o.type != 'MESH' or not o.material_slots: continue
         ps = [principled_of(sl.material) for sl in o.material_slots if sl.material]
         if not ps or any(p is None or p.inputs['Transmission Weight'].is_linked or p.inputs['Transmission Weight'].default_value < 0.9 for p in ps): continue
-        if min(o.dimensions) < 0.02:
+        _pm = [x for x in args.pane_mats.split(',') if x]
+        if min(o.dimensions) < 0.02 or (_pm and all(sl.material and sl.material.name.split('.')[0] in _pm for sl in o.material_slots)):
             o.visible_shadow = False; PANES += 1
 print('glass panes without shadow', PANES)
 
