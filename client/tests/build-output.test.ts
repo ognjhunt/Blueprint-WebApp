@@ -318,9 +318,11 @@ describe("build output", () => {
     expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
-    // The six example jobs and the site's three steps; a company's steps are on Find jobs (2026-12-09).
+    // The hero's six example buttons and the "How it works" switch (2026-12-10): the site's three steps and a company's three.
     expect(homeHtml).toContain("Start from an example");
-    expect(homeHtml).not.toContain("Answer jobs");
+    expect(homeHtml).toContain("For deployment companies");
+    expect(homeHtml).toContain("Answer jobs");
+    expect(homeHtml).not.toContain("For now, jobs are shown to deployment companies only from sites in the United States.");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
     // Nothing here is a test at your site or a safety check. is this just outdated?"); the Terms keep their own sentence.
     expect(homeHtml).not.toContain("We take pick-up-and-put-down jobs best.");
