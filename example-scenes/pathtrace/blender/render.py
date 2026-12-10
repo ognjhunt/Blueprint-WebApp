@@ -49,6 +49,7 @@ ap.add_argument('--fixture-gain-by', default='', help="per-material fixture gain
 ap.add_argument('--fill-w', type=float, default=0.0, help='soft fill from the camera side: a ceiling-run area light behind and above the camera, in W (0 = none); follows the camera')
 ap.add_argument('--fill-spread', type=float, default=180.0, help='fill beam spread in degrees (smaller keeps it on the subject)')
 ap.add_argument('--fill-up', type=float, default=1.0, help='how far above the camera the fill sits, m')
+ap.add_argument('--fixture-color', default='', help="replace the fixtures' emission colour, 'r,g,b' linear (e.g. 1,1,1 for neutral LED panels)")
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
@@ -412,6 +413,8 @@ for mt in _cands:
     _e = p.inputs['Emission Strength'].default_value  # keep dimmed fixtures dim (ratios as authored); 0 means 1
     p.inputs['Emission Strength'].default_value = (_e if _e > 0 else 1.0) * _g
     mt.cycles.emission_sampling = 'AUTO'
+    if args.fixture_color and not p.inputs['Emission Color'].is_linked:
+        p.inputs['Emission Color'].default_value = (*map(float, args.fixture_color.split(',')), 1.0)
 print('fixtures', len(FIXTURES), 'materials', len(_FIX_MATS))
 if args.small_emit_gain != 1.0:
     _n = 0
