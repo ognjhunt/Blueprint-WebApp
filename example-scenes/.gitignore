@@ -13,3 +13,4 @@ pathtrace/export/*.glb
 pathtrace/export/*bundle*
 pathtrace/export/seq_*/
 __pycache__/
+pathtrace/**/*.log
