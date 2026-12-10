@@ -94,7 +94,7 @@ function buildStand(m) {
 function buildTable(m) {
   const g = new THREE.Group(), [x0, x1] = L.table.x, [z0, z1] = L.table.z, top = L.table.top;
   const leg = colorMaterial(0x9a9fa3, { roughness: 0.4, metalness: 0.6, wear: 0.35, seed: 12 });
-  const lam = new THREE.MeshPhysicalMaterial({ color: 0xc6c5c0, roughness: 0.5, roughnessMap: m.wearTop, clearcoat: 0.15, clearcoatRoughness: 0.45 }); lam.name = 'laminate'; // pale grey laminate top
+  const lam = new THREE.MeshPhysicalMaterial({ color: 0x8f8a82, roughness: 0.7, roughnessMap: m.wearTop }); lam.name = 'laminate'; // warm mid-grey matt laminate top
   const edge = colorMaterial(0x2b2d2f, { roughness: 0.7 });                    // black rubber edge bumper
   g.add(place(mesh(rbox(x1 - x0, 0.025, z1 - z0, 0.002), lam), (x0 + x1) / 2, top - 0.0125, (z0 + z1) / 2));
   g.add(place(mesh(rbox(x1 - x0 + 0.016, 0.03, z1 - z0 + 0.016, 0.006), edge), (x0 + x1) / 2, top - 0.0165, (z0 + z1) / 2));
