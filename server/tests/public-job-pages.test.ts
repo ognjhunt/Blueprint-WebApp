@@ -413,6 +413,16 @@ describe("the list on /jobs: kinds, the count of jobs shown only to approved com
     expect(body.jobs[0].summary).toContain("What the robot handles: Glass vials.");
   });
 
+  it("writes the count line for crawlers when every open job is shown only to approved companies", async () => {
+    putJob(postedJob({}, V7));
+    forgetSharedReads();
+    const html = await (await get("/jobs")).text();
+    expect(html).toContain('id="open-jobs-static"');
+    expect(html).toContain("<p data-open-jobs-count>1 open job, shown only to approved companies</p>");
+    expect(html).not.toContain("No open jobs match right now.");
+    expect(html).not.toContain(`href="/jobs/${slug()}"`);
+  });
+
   it("leaves the jobs shown only to approved companies out of a filtered crawler list, and writes the details when there are no words", async () => {
     setSentence("What the robot handles: Glass vials.\n\nAnything unusual: Glass containers.");
     await screened();

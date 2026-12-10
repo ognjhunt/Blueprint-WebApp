@@ -77,8 +77,8 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
       const more = await moreForApprovedCompanies().catch(() => 0);
       const page = jobsListPage(index, { robot: one(req.query.robot), state: one(req.query.state), page: Number(one(req.query.page)) || 1 }, Date.now(), more);
       const shell = await shellFor("/jobs", req.originalUrl);
-      // Nothing to start from, or no open job: the app's own page, as before.
-      if (!shell || !index.open.length) return next();
+      // Nothing to start from, or no job open at all (none with a page, none shown only to approved companies): the app's own page.
+      if (!shell || (!index.open.length && more <= 0)) return next();
       res.status(200).set("Cache-Control", "no-cache").type("html").send(injectPublicPage(shell, page));
     } catch (error) {
       logger.warn({ err: error }, "Could not read the public jobs for /jobs");
