@@ -399,7 +399,7 @@ describe("the list on /jobs: kinds, the count of jobs shown only to approved com
     forgetSharedReads();
     const html = await (await get("/jobs")).text();
     const section = html.slice(html.indexOf('id="open-jobs-static"'));
-    expect(section).toContain("<p data-open-jobs-count>1 open job + 1 more shown only to approved companies</p>");
+    expect(section).toContain("<p data-open-jobs-count>1 open job, plus 1 more shown only to approved companies</p>");
     const at = (needle: string) => section.indexOf(needle);
     expect(at("<h2 id=\"open-jobs-heading\">Open jobs</h2>")).toBeGreaterThan(-1);
     expect(at("data-open-jobs-count")).toBeGreaterThan(at("open-jobs-heading"));

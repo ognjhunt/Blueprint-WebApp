@@ -70,10 +70,15 @@ export function jobsListHref(query: { robot?: string | null; state?: string | nu
 }
 
 
-/** The list's one count line: "1 open job" or "N open jobs", and, when there are more, " + N more shown only to approved companies". */
+/**
+ * The list's one count line: "1 open job" or "N open jobs", then, when more jobs are listed only to approved companies,
+ * ", plus N more shown only to approved companies"; with no public job, "N open jobs, shown only to approved companies".
+ */
 export function openJobsCountLine(total: number, moreForApprovedCompanies = 0): string {
-  const open = `${total} open ${total === 1 ? "job" : "jobs"}`;
-  return moreForApprovedCompanies > 0 ? `${open} + ${moreForApprovedCompanies} more shown only to approved companies` : open;
+  const jobs = (count: number) => `${count} open ${count === 1 ? "job" : "jobs"}`;
+  if (moreForApprovedCompanies <= 0) return jobs(total);
+  return total > 0 ? `${jobs(total)}, plus ${moreForApprovedCompanies} more shown only to approved companies`
+    : `${jobs(moreForApprovedCompanies)}, shown only to approved companies`;
 }
 
 /**

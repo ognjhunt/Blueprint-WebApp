@@ -88,7 +88,9 @@ export function PublicJobsList({ onEmptyChange }: { onEmptyChange?: (empty: bool
             <option value="">Any</option>
             {list.filters.states.map(item => <option key={item.code} value={item.code}>{item.name} ({item.count})</option>)}</select></div>}
       </div>}
-      {list.jobs.length ? <ul className="pj-list">{list.jobs.map(job => <PublicJobCard key={job.slug} job={job} />)}</ul> : <p>{OPEN_JOBS_EMPTY}</p>}
+      {/* No card to show: "none match" only under a filter; without one, the count line already says where the jobs are. */}
+      {list.jobs.length ? <ul className="pj-list">{list.jobs.map(job => <PublicJobCard key={job.slug} job={job} />)}</ul>
+        : filtered ? <p>{OPEN_JOBS_EMPTY}</p> : null}
       {list.pages > 1 && <nav className="pj-pages" aria-label="Pages">
         {list.page > 1 && <button type="button" className="bare-button" onClick={() => go({ page: list.page - 1 })}>Newer jobs</button>}
         <Fragment>Page {list.page} of {list.pages}</Fragment>

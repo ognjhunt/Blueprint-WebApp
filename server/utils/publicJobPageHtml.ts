@@ -169,8 +169,8 @@ export function jobsListSectionHtml(page: PublicJobsPage, nowMs = Date.now(), mo
   return `<section id="open-jobs-static" data-open-jobs-static aria-labelledby="open-jobs-heading" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:system-ui,sans-serif;line-height:1.5">`
     + `<h2 id="open-jobs-heading">Open jobs</h2>`
     // The count line first, as the page shows it; the jobs shown only to approved companies are a total of all jobs, so a filtered list leaves them out.
-    + `<p data-open-jobs-count>${escapeHtml(openJobsCountLine(page.total, page.robot || page.state ? 0 : moreForApprovedCompanies))}</p>${filters}`
-    + (page.jobs.length ? `<ul>${page.jobs.map(job => listItemHtml(job, nowMs)).join("")}</ul>` : `<p>No open jobs match right now.</p>`)
+    + `<p data-open-jobs-count>${escapeHtml(openJobsCountLine(page.total, page.robot || page.state || page.kind ? 0 : moreForApprovedCompanies))}</p>${filters}`
+    + (page.jobs.length ? `<ul>${page.jobs.map(job => listItemHtml(job, nowMs)).join("")}</ul>` : page.robot || page.state || page.kind ? `<p>No open jobs match right now.</p>` : "")
     + `${nav}</section>`;
 }
 

@@ -51,14 +51,16 @@ describe("the one list of open jobs on Find jobs", () => {
   it("says '1 open job' and 'N open jobs', with the more shown only to approved companies when there are some", async () => {
     expect(openJobsCountLine(1)).toBe("1 open job");
     expect(openJobsCountLine(6)).toBe("6 open jobs");
-    expect(openJobsCountLine(1, 3)).toBe("1 open job + 3 more shown only to approved companies");
+    expect(openJobsCountLine(1, 3)).toBe("1 open job, plus 3 more shown only to approved companies");
+    expect(openJobsCountLine(0, 1)).toBe("1 open job, shown only to approved companies");
+    expect(openJobsCountLine(0, 2)).toBe("2 open jobs, shown only to approved companies");
     serve(list([job(1)]));
     const first = render(<PublicJobsList />);
     expect(await screen.findByText("1 open job")).toBeVisible();
     first.unmount();
     serve(list([job(1), job(2)], { moreForApprovedCompanies: 3 }));
     render(<PublicJobsList />);
-    expect(await screen.findByText("2 open jobs + 3 more shown only to approved companies")).toBeVisible();
+    expect(await screen.findByText("2 open jobs, plus 3 more shown only to approved companies")).toBeVisible();
   });
 
   it("never reads a negative or odd 'more' count", () => {
@@ -117,7 +119,9 @@ describe("the one list of open jobs on Find jobs", () => {
     serve(list([], { moreForApprovedCompanies: 2 }));
     const onEmptyChange = vi.fn();
     render(<PublicJobsList onEmptyChange={onEmptyChange} />);
-    expect(await screen.findByText("0 open jobs + 2 more shown only to approved companies")).toBeVisible();
+    expect(await screen.findByText("2 open jobs, shown only to approved companies")).toBeVisible();
+    // The count line says where the jobs are; no "none match" under it without a filter.
+    expect(screen.queryByText("No open jobs match right now.")).toBeNull();
     expect(onEmptyChange).toHaveBeenLastCalledWith(false);
   });
 

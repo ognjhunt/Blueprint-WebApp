@@ -202,7 +202,7 @@ describe("the page for deployment companies", () => {
       ? new Response(JSON.stringify(jobsBody([oneJob], 2)), { status: 200 }) : new Response("{}", { status: 404 })));
     render(<Partners />);
     const jobs = await screen.findByRole("link", { name: "Move a capsule into a container" });
-    expect(screen.getByText("1 open job + 2 more shown only to approved companies")).toBeVisible();
+    expect(screen.getByText("1 open job, plus 2 more shown only to approved companies")).toBeVisible();
     const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
     expect(hero.querySelector(".pp-hero-grid")).toBeNull();
     expect(within(hero).getAllByRole("link", { name: "Apply to see jobs" })).toHaveLength(1);

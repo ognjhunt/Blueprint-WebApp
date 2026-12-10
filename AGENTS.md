@@ -243,7 +243,8 @@ and on what evidence.
   `/jobs.json`): a count line ("1 open job", "N open jobs"), then a card for
   each job with the drawing of its kind (never a site photo), its title as the
   link, kind of robot, state, when posted, and the site's own words in two
-  lines. The count line adds "+ N more shown only to approved companies" for
+  lines. The count line adds ", plus N more shown only to approved companies"
+  (or, with no public job, "N open jobs, shown only to approved companies") for
   jobs listed to companies that have no public page; the server counts it
   (`moreForApprovedCompanies` in `/jobs.json`, `publicJobPages.ts`), a total
   only. A filter shows only with two or more options or when the address sets
