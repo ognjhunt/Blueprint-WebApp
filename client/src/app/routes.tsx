@@ -81,6 +81,10 @@ const AdminJobConsole = lazyRoute(() => import("../pages/AdminJobConsole"));
 // Redesign — buyer app (entitlement-backed protected surfaces)
 const AppOverview = lazyRoute(() => import("../pages/workspace/Overview"));
 
+// Development-only side-by-side previews of where the example clips could go (never in a production build: Vite
+// replaces `import.meta.env.DEV` with false there and drops the chunk; the prerender and sitemap never list it).
+const ExampleClipsPreview = import.meta.env?.DEV ? lazyRoute(() => import("../pages/dev/ExampleClipsPreview")) : null;
+
 const NotFound = lazyRoute(() => import("../pages/NotFound"));
 
 // Shared role requirement for admin/ops surfaces (stable reference so the
@@ -134,6 +138,7 @@ export const appRoutes: AppRoute[] = [
     path, layout: "public", component: () => <MarketingRedirect to={to} preserveQuery={!queryDroppingRedirects.has(path)} />,
   })),
   { path: "/", layout: "public", component: Home },
+  ...(ExampleClipsPreview ? [{ path: "/dev/example-clips", layout: "public", shell: "bare", component: ExampleClipsPreview } satisfies AppRoute] : []),
   { path: "/jobs", layout: "public", component: Partners },
   // The posting form and the Questions page at the addresses a person reads (2026-12-06); the older addresses below
   // render the same pages, so every link already emailed keeps its query (`?job=`, `ref`, `utm_*`).
