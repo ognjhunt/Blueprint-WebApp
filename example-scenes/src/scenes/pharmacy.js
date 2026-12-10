@@ -18,6 +18,9 @@ import {
 } from '../props/index.js';
 
 export const LOOP = 11.0;
+// where the clip starts in the motion below: the robot is already turning in to the shelf and raising its
+// hand, so the pick falls in the first three seconds and the bagging in the second half
+export const PHASE = 1.9;
 const PI = Math.PI, H = PI / 2;
 export const HARDWARE = 'Robot shown: a generic wheeled humanoid modelled in code for this page, not a real product. Environment light and the floor texture come from Poly Haven (CC0). The shelving, cartons, bags, bench, lockers and room are modelled in code. Full list: LICENSES.md.';
 
@@ -28,7 +31,7 @@ export const L = {
   lane: { unit: 3, level: 6, x: -0.2 },   // the pick lane, top shelf (deck at 1.67 m)
   box: { w: 0.04, h: 0.155, d: 0.034, design: 7 },
   bench: { x: 1.05, z: 0.05, w: 1.1, d: 0.6, h: 0.9 },  // front edge at x = 0.75, facing -x
-  bag: { x: 0.84, z: 0.30, w: 0.2, d: 0.11, h: 0.3 },
+  bag: { x: 0.84, z: 0.42, w: 0.2, d: 0.11, h: 0.3 },
   lockers: { x: 0.92, z: -1.0 },
   P0: { x: 0.05, z: 0.02, yaw: H },       // start, facing the bench
   P1: { x: -0.45, z: -0.15, yaw: PI },    // at the bay, facing the shelf
@@ -107,8 +110,8 @@ function dressing(statics, content, catalog) {
   const B = L.bench, bench = packingBench({ w: B.w, d: B.d, h: B.h }); place(bench, B.x, 0, B.z, 0, -H, 0); statics.add(bench);
   const top = B.h;
   const bags = [
-    [L.bag.x, L.bag.z, H, false, 1, 0.3],
-    [1.0, -0.06, H + 0.12, true, 2, 0.3],
+    [L.bag.x, L.bag.z, H, true, 1, 0.3],
+    [1.0, -0.06, H + 0.12, false, 2, 0.3],
     [0.92, -0.36, H - 0.2, false, 3, 0.26],
   ];
   for (const [x, z, ry, kraft, seed, h] of bags) { const b = paperBag({ w: 0.2, d: 0.11, h, kraft, seed }); place(b, x, top, z, 0, ry, 0); statics.add(b); }
@@ -142,7 +145,7 @@ function dressing(statics, content, catalog) {
 export async function createPharmacy({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'pharmacy', loop: LOOP,
-    camera: { pos: [1.75, 1.85, 1.08], target: [-0.75, 0.8, -0.42], fov: 44, focus: [-0.1, 1.3, -0.2], drift: 0.5 },
+    camera: { pos: [1.5, 1.9, 1.1], target: [-0.75, 0.8, -0.42], fov: 44, focus: [-0.1, 1.3, -0.2], drift: 0.5 },
     shadow: { centre: [-0.6, 0.9, -0.1], size: 2.8 },
   });
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -197,7 +200,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
   const J = bot.joints, wheels = wheelTable(basePath);
   const baseMatrix = (p) => new THREE.Matrix4().compose(new THREE.Vector3(p.x, 0, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw), new THREE.Vector3(1, 1, 1));
 
-  const lift = cyclicMoves([{ t0: 0.5, t1: 2.9, to: 1.0 }, { t0: 5.0, t1: 6.6, to: 0.8 }, { t0: 9.3, t1: 10.7, to: 0.6 }], LOOP, (x) => trap(x, 0.35));
+  const lift = cyclicMoves([{ t0: 0.5, t1: 2.9, to: 1.0 }, { t0: 5.0, t1: 6.6, to: 0.6 }, { t0: 9.3, t1: 10.7, to: 0.6 }], LOOP, (x) => trap(x, 0.35));
   // height from the lift, closeness from the lift's forward offset; the torso itself stays near upright
   const lean = cyclicMoves([{ t0: 1.9, t1: 3.3, to: 0.06 }, { t0: 4.9, t1: 6.2, to: 0.0 }, { t0: 7.6, t1: 8.5, to: 0.08 }, { t0: 9.0, t1: 10.3, to: 0.0 }], LOOP, minJerk);
   const fwd = cyclicMoves([{ t0: 1.7, t1: 3.3, to: 0.2 }, { t0: 4.9, t1: 6.4, to: 0.0 }, { t0: 7.4, t1: 8.5, to: 0.14 }, { t0: 9.0, t1: 10.3, to: 0.0 }], LOOP, minJerk);
@@ -349,6 +352,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
   const rowShift = (t) => { t = wrap(t, LOOP); return t < T.lifted ? 0 : pitch * minJerk((t - T.lifted - 0.1) / 0.45); };
 
   stage.onTime((t) => {
+    t = wrap(t + PHASE, LOOP);
     poseRobot(t);
     const bs = boxState(t);
     pickBox.visible = !!bs; if (bs) pickBox.matrix.copy(bs);
@@ -370,7 +374,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
       const pts = () => [J.liftAnkle, J.liftKnee, J.liftHip, J.pelvis, J.chest, J.head].map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld))
         .concat([new THREE.Vector3(0, 0.12, 0).applyMatrix4(baseMatrix(basePath(stage.time ?? 0)))]);
       for (let t = 0; t < LOOP - 1e-9; t += dt) {
-        stage.setTime(t); stage.scene.updateMatrixWorld(true); const p = basePath(t), cam = camAt ? V(...camAt) : stage.camera.position.clone();
+        stage.setTime(t); stage.scene.updateMatrixWorld(true); const p = basePath(t + PHASE), cam = camAt ? V(...camAt) : stage.camera.position.clone();
         const q = pts(); q[q.length - 1] = new THREE.Vector3(p.x, 0.12, p.z);
         const vis = q.map((v) => { ray.set(cam, v.clone().sub(cam).normalize()); ray.far = cam.distanceTo(v) - 0.05; const h = ray.intersectObjects(occ, true).filter((x) => { for (let o = x.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (h.length) hitNames.push(t.toFixed(2) + ":" + (h[0].object.name || h[0].object.parent?.name || h[0].object.type) + "|" + h[0].object.type + "|" + h[0].object.geometry?.type + "|" + h[0].object.material?.name + "|" + h[0].object.material?.type + "|" + h[0].object.parent?.type + "@" + h[0].point.toArray().map((x) => x.toFixed(2))); return h.length ? 0 : 1; });
         n++; if (vis.every((v) => v)) full++; rows.push([+t.toFixed(2), vis.join('')]);
@@ -411,7 +415,7 @@ export async function createPharmacy({ canvas, backdrop = 'site', quality = 'pan
       out.seamStep = Math.max(...sA.slice(0, -1).map((v, i) => v.distanceTo(sB[i])));
       out.seamVisibility = { end: sA[sA.length - 1].toArray(), start: sB[sB.length - 1].toArray() };
       // is the carton resting in the bag visible from the camera? (ray to its top corners and centre against the bag walls)
-      stage.setTime(T.ready2); const bm = boxState(T.ready2), cam = stage.camera.position.clone(); const ray = new THREE.Raycaster();
+      stage.setTime(T.ready2 - PHASE); const bm = boxState(T.ready2), cam = stage.camera.position.clone(); const ray = new THREE.Raycaster();
       let seen = 0; const pts = [V(0, 0.5, 0), V(0.5, 0.5, 0.5), V(-0.5, 0.5, 0.5), V(0.5, 0.5, -0.5), V(-0.5, 0.5, -0.5)].map((v) => v.applyMatrix4(bm));
       for (const q of pts) { ray.set(cam, q.clone().sub(cam).normalize()); ray.far = cam.distanceTo(q) - 0.002; const hits = ray.intersectObjects(statics.children, true); if (!hits.length) seen++; }
       out.boxInBagHidden = seen === 0; out.boxInBagSeenPoints = seen;
