@@ -43,10 +43,17 @@ node export2_run.mjs pack-orders seq 2.0:5.0:30       # a sequence: seq/f0000.gl
 node export2_run.mjs pack-orders seq loop:24          # the scene's whole loop
 ```
 
-**Motion: one GLB per frame.** Every frame is a full scene export (about 35 MB, about 1.5 s per frame). It's simple and
-needs nothing from the scene. It costs disk (3 GB for 90 frames) and 2 to 3 s of import per frame in Blender.
-A "one file plus per-frame transforms" mode would be cheaper, but it needs stable node names and a fixed node set,
-and `onlyVisible` changes the node set whenever an item appears or disappears. So it was not built.
+**Motion: static-once (the default in `clip.sh`).** `node export2_run.mjs <scene> <dir> static:24` steps through the
+whole loop once to find what changes, then writes `static.glb` (every node, each tagged with an id), `meta.json`, and per
+frame a small `frames/fNNNN.json` (world matrices of the nodes that move, ids of the nodes hidden at that frame) plus
+`fNNNN_geom.glb` holding only the meshes whose geometry changes (`userData.deforms`, instanced meshes whose instances
+move, and meshes whose geometry is rebuilt, such as cables). `blender/render_static.py <dir> <pngdir>` runs the full
+`render.py` set-up once and then only moves, hides and swaps those nodes. pack-orders: 73 MB per clip, against 9.1 GB
+for the per-frame GLBs. Export takes 0.04 s per frame (was 2.6). Blender saves about 5 s per frame. On frame 79 the
+picture matches the per-frame mode: mean 0.19/255, max 28; the residue is sampling noise on edges.
+
+**Motion: one GLB per frame (`MODE=perframe`, or `loop:24`).** Every frame is a full scene export (about 35 MB). This is
+the fallback when a scene changes in a way the scan cannot see.
 
 The exporter does these for you, so they are not rules for scene builders:
 - names every material (`materials()` keys keep their names; anything else becomes `auto_<type>_<hex>_r<rough>_m<metal>`),

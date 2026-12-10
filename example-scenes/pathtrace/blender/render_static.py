@@ -7,7 +7,7 @@ import bpy
 from mathutils import Matrix
 
 here = os.path.dirname(os.path.abspath(__file__))
-argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+argv = sys.argv[1:]
 extra = argv[argv.index('--') + 1:] if '--' in argv else []
 argv = argv[:argv.index('--')] if '--' in argv else argv
 sdir, outdir = argv[0], argv[1]
@@ -98,10 +98,10 @@ sc.render.use_persistent_data = True
 r = sc.render
 for i in todo:
     t = time.time()
-    set_frame(i)
+    set_frame(i); ts = time.time() - t
     out = os.path.join(outdir, f'{i:04d}.png'); tmp = out[:-4] + '.part.png'
     r.filepath = tmp
     bpy.ops.render.render(write_still=True)
     os.replace(tmp, out)
-    print(f'FRAME {i} {time.time() - t:.1f}s', flush=True)
+    print(f'FRAME {i} {time.time() - t:.1f}s (frame update {ts:.2f}s)', flush=True)
 print(f'STATIC_DONE setup={setup_s:.1f}s frames={len(todo)}', flush=True)

@@ -81,6 +81,9 @@ window.__scan = async ({ scene: id, times, backdrop = 'site' }) => {
   const sc = s.scene; sc.updateMatrixWorld(true);
   const W0 = NODES.map((o) => o.matrixWorld.clone()), V0 = NODES.map(effVisible);
   const I0 = NODES.map((o) => (o.isInstancedMesh ? o.instanceMatrix.array.slice() : null));
+  // a mesh whose geometry is rebuilt or rewritten (cables, cords) changes geometry even without userData.deforms
+  const gsig = (o) => (o.geometry ? `${o.geometry.uuid}:${o.geometry.attributes.position?.version ?? 0}:${o.geometry.attributes.position?.count ?? 0}` : null);
+  const G0 = NODES.map(gsig);
   DYN = new Set(); VISVAR = new Set(); GEOM = new Set();
   NODES.forEach((o, i) => { if (o.userData.deforms) GEOM.add(i); });
   for (const t of times.slice(1)) {
@@ -88,6 +91,7 @@ window.__scan = async ({ scene: id, times, backdrop = 'site' }) => {
     NODES.forEach((o, i) => {
       if (!o.matrixWorld.equals(W0[i])) DYN.add(i);
       if (effVisible(o) !== V0[i]) VISVAR.add(i);
+      if (G0[i] !== gsig(o)) GEOM.add(i);
       if (I0[i]) { const a = o.instanceMatrix.array, b = I0[i]; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) { GEOM.add(i); break; } }
     });
   }
