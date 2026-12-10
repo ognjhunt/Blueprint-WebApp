@@ -38,6 +38,8 @@ import { sanitizeValidatedFacts } from "@/lib/jobValidated";
 import { VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
+import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
+import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { askForCompanySignInLink, CompanySignInLinkFailure, EMAIL_LINK_LABEL, emailedLinkShape, LINK_ASK_FAILED, LINK_EXPIRED_HEADING,
   LINK_UNREADABLE_HEADING, LINK_USED_HEADING, NEW_LINK_BY_EMAIL, NEW_LINK_LABEL, NEW_LINK_TO_ITS_ADDRESS, readSignInLinkFromAddress,
@@ -99,6 +101,15 @@ export const DECLINED_COMPANY_CONTACT = COMPANY.emails.hello;
  * A public live job's own facts on its gated page (`/jobs/<ref>`): the same kind, country, day and simulation state the
  * public list shows, read from it, nothing more. Nothing for a job address that is not a public reference.
  */
+/** The site's description on the job page: its own words (folded after about six lines), then the labelled answers it gave, whole. */
+function JobDescription({ text }: { text: string }) {
+  const parts = jobDescriptionParts(text);
+  return <>
+    {parts.words && <FoldedDescription text={parts.words} />}
+    <JobDescriptionDetails details={parts.details} />
+  </>;
+}
+
 function PublicJobFacts({ jobId }: { jobId: string }) {
   const [facts, setFacts] = useState<string | null>(null);
   useEffect(() => {
@@ -458,7 +469,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
         <section aria-label="The job">
           <h2>{JOB_PAGE_HEADINGS.job}</h2>
           {/* Whole, folded after about six lines (owner, 2026-11-30: a description as detailed as the site likes). */}
-          {page.sentence ? <FoldedDescription text={page.sentence} /> : <p>{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
+          {page.sentence ? <JobDescription text={page.sentence} /> : <p>{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
           {/* Only when the site said, or while its rule is being prepared: no box saying the site has not said. */}
           {(page.successRule || page.successRulePending) && <div className="company-job-success"><h3>{JOB_PAGE_HEADINGS.done}</h3>
             <p>{page.successRule || SUCCESS_RULE_CANT_BE_SHOWN}</p></div>}

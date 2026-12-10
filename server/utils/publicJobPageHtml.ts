@@ -7,6 +7,7 @@
  * Structured data is schema.org `Demand` with `itemOffered` a `Service`, and a `BreadcrumbList`: never `JobPosting`, which
  * is for hiring people, and these are requests for a robot deployment.
  */
+import { jobDescriptionParts } from "../../client/src/lib/jobDescriptionParts";
 import { postedAgo, queryPublicJobs, type PublicJob, type PublicJobIndex, type PublicJobsPage, type PublicJobsQuery } from "./publicJobPages";
 
 export const PUBLIC_BASE_URL = "https://tryblueprint.io";
@@ -56,6 +57,11 @@ export function jobPageTitle(job: PublicJob): string {
   return `${job.title} | ${job.stateName} | Blueprint`;
 }
 
+/** The site's labelled answers under its words, as a list: the label is never part of the words above it. */
+function jobDetailsHtml(details: ReadonlyArray<{ label: string; answer: string }>): string {
+  return details.length ? `<dl>${details.map(({ label, answer }) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(answer)}</dd>`).join("")}</dl>` : "";
+}
+
 function jobFactsHtml(job: PublicJob): string {
   const rows: Array<[string, string]> = [["Kind of robot", job.robotLabel], ["State", job.stateName], ...job.facts.map(fact => [fact.label, fact.value] as [string, string])];
   return `<dl>${rows.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>`;
@@ -78,11 +84,12 @@ export function moreJobsHtml(index: PublicJobIndex, job: PublicJob): string {
 
 /** The job page's content, as plain HTML for the first paint and for crawlers. */
 export function jobPageBodyHtml(job: PublicJob, index: PublicJobIndex, nowMs = Date.now()): string {
+  const words = jobDescriptionParts(job.summary);
   return `<main data-public-job-page="${escapeHtml(job.slug)}" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:system-ui,sans-serif;line-height:1.5">`
     + `<nav aria-label="Breadcrumb"><a href="/">Blueprint</a> / <a href="/jobs">Jobs</a> / <span>${escapeHtml(job.title)}</span></nav>`
     + `<article><h1>${escapeHtml(job.title)}</h1>`
     + `<p>${escapeHtml(job.robotLabel)} · ${escapeHtml(job.stateName)} · <time datetime="${escapeHtml(job.postedOn)}">${escapeHtml(postedAgo(job.postedAtIso, nowMs))}</time></p>`
-    + `<h2>The job</h2>${paragraphs(job.summary).map(part => `<p>${escapeHtml(part)}</p>`).join("")}`
+    + `<h2>The job</h2>${paragraphs(words.words).map(part => `<p>${escapeHtml(part)}</p>`).join("")}${jobDetailsHtml(words.details)}`
     + `<h2>Details</h2>${jobFactsHtml(job)}`
     + `<p><a href="${escapeHtml(applyPath(job.slug))}" data-apply>${APPLY_TO_SEE_LABEL}</a></p>`
     + `<p>${escapeHtml(PUBLIC_PAGE_PRIVACY_LINE)}</p></article>`

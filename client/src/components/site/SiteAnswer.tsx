@@ -45,6 +45,8 @@ import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, 
 import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
+import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
+import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
 import { robotsWantedFact } from "@/lib/robotPreference";
 import { jobDatesInWords } from "@/lib/jobDates";
 import { agreedFinalTerms } from "@/lib/finalTerms";
@@ -56,6 +58,15 @@ import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
  * page: the words as a company's page shows them, or a plain line while names and contact details are being taken out
  * (companies read none of them until then). No step to confirm: the site changes its words if it wants to.
  */
+/** The site's description as companies read it: its own words in quotes, folded, then the labelled answers as a list (never in the quotes). */
+function SentenceWithDetails({ text }: { text: string }) {
+  const parts = jobDescriptionParts(text);
+  return <>
+    {parts.words && <FoldedDescription as="p" text={`“${parts.words}”`} />}
+    <JobDescriptionDetails details={parts.details} />
+  </>;
+}
+
 export function CompaniesReadYourWords({ view, token, onChanged }: { view: CompaniesReadSiteWords; token?: string; onChanged?: () => void }) {
   const rows: Array<[string, CompaniesReadText]> = [];
   if (view.sentence) rows.push([COMPANIES_READ_SENTENCE_LABEL, view.sentence]);
@@ -79,7 +90,7 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
       <dl className="company-response-facts">
         {/* The description, folded after about six lines as the company's page folds it (owner, 2026-11-30). */}
         {rows.map(([label, item]) => <div key={label}><dt>{label}</dt>
-          <dd>{"text" in item ? label === COMPANIES_READ_SENTENCE_LABEL ? <FoldedDescription as="p" text={`“${item.text}”`} /> : `“${item.text}”`
+          <dd>{"text" in item ? label === COMPANIES_READ_SENTENCE_LABEL ? <SentenceWithDetails text={item.text} /> : `“${item.text}”`
             : "limit" in item ? COMPANIES_READ_LIMIT
             : item.checkFailed ? COMPANIES_READ_NOT_CHECKED : COMPANIES_READ_PENDING}</dd></div>)}
         {dates && <div key="dates"><dt>{dates.label}</dt><dd>{dates.value}</dd></div>}
