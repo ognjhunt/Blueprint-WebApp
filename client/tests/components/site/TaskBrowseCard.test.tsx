@@ -104,3 +104,26 @@ describe("a Find jobs card's key facts", () => {
     expect(without.querySelectorAll("dt")).toHaveLength(0);
   });
 });
+
+describe("the Find jobs filter bar", () => {
+  it("has equal padding all round, and its filters are pills beside a search that fills the row", () => {
+    expect(blocks(".opportunities-toolbar").join("")).toMatch(/padding:\s*12px;/);
+    const filters = blocks(".opportunities-filters").join("");
+    expect(filters).toMatch(/display:\s*flex;/);
+    expect(filters).toMatch(/flex-wrap:\s*wrap;/);
+    expect(filters).not.toMatch(/grid-template-columns/);
+    expect(blocks(".opportunities-search").join("")).toMatch(/flex:\s*1 1 220px;/);
+    expect(blocks(".opportunities-ready").join("")).toMatch(/border-radius:\s*999px;/);
+  });
+
+  it("keeps each filter a real checkbox in its label, with a tick for the on state", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: false, items: [card({ id: "a", headline: "Stack cartons" })] }) });
+    render(<TaskBrowse />);
+    await row("Stack cartons");
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes.map(box => box.closest("label")?.textContent)).toEqual(["Has a video", "Simulation ready"]);
+    for (const box of boxes) expect(box.closest("label")!.querySelector("svg.opportunities-tick")).not.toBeNull();
+    expect(blocks(".opportunities-ready input").join("")).toMatch(/opacity:\s*0;/);
+    expect(blocks(".opportunities-views").length).toBe(0);
+  });
+});

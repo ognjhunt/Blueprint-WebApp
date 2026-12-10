@@ -26,9 +26,9 @@ test("the Terms and Privacy Policy link to the previous versions, which stay pub
 test("on a small phone both entry points are visible before scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
-  // The header's "Post a job" and the hero's box with its Continue button (2026-12-10); the header's is checked here.
+  // The header's "Post a job" and the hero's (2026-12-06 redesign); the header's is checked here.
   const start = page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Post a job", exact: true });
-  await expect(page.locator("main .pp-hero").getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("main").getByRole("link", { name: "Post a job", exact: true }).first()).toBeInViewport({ ratio: 1 });
   // A company's way in on the first screen: the hero's "I deploy robots" (the header's Find jobs is not on a phone,
   // 2026-12-09; it is in the footer).
   const companies = page.locator("main").getByRole("link", { name: "I deploy robots", exact: true }).first();

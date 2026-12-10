@@ -12,8 +12,6 @@ import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
 import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
-import { jobFromHandoff } from "@/lib/jobLink";
-import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, jobDetailFields } from "@/lib/jobDetails";
 import { EXAMPLE_KIND, jobDetailHints, jobKindLabel } from "@/lib/jobDetailKinds";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
@@ -1838,42 +1836,6 @@ describe("a link that carries the job", () => {
     const key = siteCaptureDraftKey(null, "default");
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Deburr machined aluminum parts by hand, two shifts"));
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  // The home page's job box hands its words over in the history state, not the address (`jobFromHandoff`, 2026-12-10).
-  describe("words handed over by the home page's box", () => {
-    const handOver = (words: unknown) => window.history.replaceState({ bpJob: words }, "", "/post");
-
-    it("fills the box, keeps them as the draft across a reload, and posts nothing", async () => {
-      handOver("We fold towels from a laundry cart and stack them by size.");
-      const first = await renderReady(<SiteCaptureStart />);
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size."));
-      const key = siteCaptureDraftKey(null, "default");
-      await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("We fold towels from a laundry cart and stack them by size."));
-      expect(window.location.search).toBe("");
-      expect(fetchMock).not.toHaveBeenCalled();
-      // A full reload: the address and history state are gone, the saved draft is not.
-      first.unmount();
-      window.history.replaceState(null, "", "/post");
-      await renderReady(<SiteCaptureStart />);
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size."));
-    });
-
-    it("never goes over a person's own saved words", async () => {
-      seedDraft(null, { task: "My own words for the job", location: "Austin, TX" });
-      handOver("Words from the home page");
-      await renderReady(<SiteCaptureStart />);
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("My own words for the job"));
-    });
-
-    it("ignores an empty, spaces-only, over-long or non-text hand-over", async () => {
-      for (const value of ["", "   ", "x".repeat(JOB_DESCRIPTION_MAX_LENGTH + 1), 42, null]) {
-        handOver(value);
-        expect(jobFromHandoff()).toBeNull();
-      }
-      handOver("  Wrap pallets in film  ");
-      expect(jobFromHandoff()).toBe("Wrap pallets in film");
-    });
   });
 
   it("keeps a saved draft, never the link's words over it", async () => {
