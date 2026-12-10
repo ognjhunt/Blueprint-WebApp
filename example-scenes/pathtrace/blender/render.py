@@ -52,7 +52,7 @@ ap.add_argument('--fill-up', type=float, default=1.0, help='how far above the ca
 ap.add_argument('--fixture-color', default='', help="replace the fixtures' emission colour, 'r,g,b' linear (e.g. 1,1,1 for neutral LED panels)")
 ap.add_argument('--glow-by', default='', help="'part=strength,...': a faint emission in the material's own base colour (a bright jacket that would read in shadow)")
 ap.add_argument('--keep-mid', action='store_true', help='version B: keep the code-built mid-ground (racks, totes, pallets, cages) and drop only the building shell (anything reaching above --shell-z, large flat floors)')
-ap.add_argument('--shell-z', type=float, default=3.2)
+ap.add_argument('--shell-z', type=float, default=5.5, help='keep-mid: anything reaching above this is building shell')
 ap.add_argument('--keep-tape', action='store_true', help='with --keep-mid: keep thin floor markings (tape lines)')
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
