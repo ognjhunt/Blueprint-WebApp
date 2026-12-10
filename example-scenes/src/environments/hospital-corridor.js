@@ -21,7 +21,7 @@ export const CORRIDOR = {
   side: { z0: -2.3, z1: -1.0, xEnd: -5.0 },            // side passage off the left wall
   supply: { z0: -4.7, z1: -3.5, room: { x: [-4.4, -1.34], z: [-7.3, -2.6] } }, // supply room doorway (left wall)
   bayQ: { x: -0.8, z: -0.39, w: 0.8, d: 1.42 },        // marked cart bay (left, near)
-  stageP: { x: -0.8, z: -2.93, w: 0.8, d: 1.42 },      // staging spot outside the supply room
+  stageP: { x: -0.8, z: -2.89, w: 0.8, d: 1.42 },      // staging spot outside the supply room (2.5 m behind the bay)
   bayFar: { x: 0.79, z: -8.25, w: 0.8, d: 1.42 },      // bay with the second parked cart (right, far)
 };
 
@@ -282,8 +282,8 @@ export async function create(ctx, o = {}) {
   // ---- wall-mounted items and loose things
   const onRight = (obj, z, y) => { obj.rotation.y = -H; obj.position.set(W, y, z); g.add(obj); };
   const onLeft = (obj, z, y) => { obj.rotation.y = H; obj.position.set(-W, y, z); g.add(obj); };
-  onRight(pinBoard({ w: 0.9, h: 0.6, seed: 4 }), -0.9, 1.48);
-  onRight(handSanitiser(), -2.3, 1.28);
+  onRight(pinBoard({ w: 0.9, h: 0.6, seed: 4 }), 0.25, 1.48);
+  onRight(handSanitiser(), -4.3, 1.28);
   onRight(fireExtinguisher(), -5.2, 1.0);
   onLeft(handSanitiser(), -7.6, 1.28);
   // glove-box holder on the near left wall: stainless rack, three boxes, slots facing out
@@ -305,7 +305,7 @@ export async function create(ctx, o = {}) {
   // wall clock (tick marks only) high on the near left wall
   { const ck = new THREE.Group(); ck.add(place(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 40), hm.whitePlastic), 0, 0, 0.02, H, 0, 0)); ck.add(place(mesh(new THREE.TorusGeometry(0.15, 0.012, 8, 40), hm.black), 0, 0, 0.03)); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, tk = mesh(new THREE.BoxGeometry(0.008, 0.025, 0.002), hm.black, { cast: false }); tk.position.set(Math.sin(a) * 0.12, Math.cos(a) * 0.12, 0.0412); tk.rotation.z = -a; ck.add(tk); } const h1 = mesh(new THREE.BoxGeometry(0.008, 0.07, 0.002), hm.black, { cast: false }); h1.position.set(0.02, 0.025, 0.043); h1.rotation.z = -0.8; ck.add(h1); const h2 = mesh(new THREE.BoxGeometry(0.006, 0.1, 0.002), hm.black, { cast: false }); h2.position.set(-0.04, -0.02, 0.044); h2.rotation.z = 2.2; ck.add(h2); onLeft(ck, 0.1, 2.25); }
   onLeft(pinBoard({ w: 0.6, h: 0.45, seed: 9 }), -6.6, 1.5);
-  { const s = wetFloorSignFolded(); s.rotation.set(-0.16, -H, 0, 'YXZ'); s.position.set(W - 0.13, 0, -1.6); g.add(s); }
+  { const s = wetFloorSignFolded(); s.rotation.set(-0.16, -H, 0, 'YXZ'); s.position.set(W - 0.13, 0, -5.62); g.add(s); }
   { const h = linenHamper({ seed: 3, fill: 0.7 }); h.position.set(0.86, 0, -6.4); h.rotation.y = 0.3; g.add(h); }
   // second cart parked in the far bay, lighter load, casters at rest angles
   { const c2 = supplyCart({ seed: 7, load: 'half' }); c2.setCasters([0.3, -0.5, 2.6, 0.1], 0.7); place(c2.group, C.bayFar.x, 0, C.bayFar.z, 0, Math.PI + 0.02, 0); g.add(c2.group); }
