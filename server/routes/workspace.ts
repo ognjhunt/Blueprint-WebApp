@@ -24,6 +24,8 @@ import {
 } from "../../client/src/lib/legalAcceptance";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { decryptInboundRequestForAdmin } from "../utils/field-encryption";
+import { jobThumbnailOwnerUrl } from "../utils/jobThumbnailTicket";
+import { taskThumbnailUrl, thumbnailSourceOf } from "../utils/teamJobAccess";
 import { givenSitePlace } from "../utils/sitePlace";
 import { submitInboundRequest } from "./inbound-request";
 import { verifySiteClaimToken } from "../utils/request-review-auth";
@@ -423,21 +425,41 @@ async function listOwnedRequests(res: Response) {
     ),
   );
 }
+/** What the server writes in a job's statement when none was given (`encryptInboundRequestForStorage`). */
+const NO_STATEMENT_PLACEHOLDERS = new Set(["task statement pending", "legacy submission requires manual scoping"]);
+const given = (value: unknown) => {
+  const words = text(value).replace(/\s+/g, " ").trim();
+  return words && !NO_STATEMENT_PLACEHOLDERS.has(words.toLowerCase()) ? words : "";
+};
+/**
+ * The row's title: the site's own statement, else the first words of its own description, else "" (the page then says
+ * "Untitled job, posted <date>" from `createdAt`). A job posted with a video only, or an older intake record, has no
+ * statement; the stored placeholder is never shown. Nothing is made up.
+ */
+export function listedJobTitle(request: Record<string, any>): string {
+  const own = given(request.taskStatement) || given(request.taskDescription);
+  return own.length > 400 ? `${own.slice(0, 400).replace(/\s+\S*$/, "")}…` : own;
+}
 /**
  * One row of the account's "Your jobs" list. The list only links each job to
- * its job page, which says where the job stands; it shows nothing more.
+ * its job page, which says where the job stands; it shows nothing more but a picture:
+ * the job's own video frame (or the render of its simulation) when it has one and the video stands, loaded with the
+ * account's own ticket. This list is the site's own account, so its own footage is fine to show it.
  */
-function listedJob(requestId: string, record: Record<string, any>) {
+function listedJob(requestId: string, record: Record<string, any>, uid: string) {
   const request = object(record.request);
+  const withdrawn = projectWebsiteCaptureRights(record).consent_revoked;
+  const picture = !withdrawn && taskThumbnailUrl(requestId, record) ? jobThumbnailOwnerUrl(requestId, uid) : null;
   return {
     id: requestId,
-    title: text(request.taskStatement) || "Untitled job",
+    title: listedJobTitle(request),
     siteName: text(request.siteName) || "Your site",
     // An older job posted with no place was stored with a placeholder: no place is shown for it (A-19).
     location: givenSitePlace(text(request.siteLocation)),
     archived: object(record.workspace_task).archived === true,
-    recordingPermissionWithdrawn: projectWebsiteCaptureRights(record).consent_revoked,
+    recordingPermissionWithdrawn: withdrawn,
     createdAt: iso(record.createdAt),
+    ...(picture ? { thumbnailUrl: picture, thumbnailSource: thumbnailSourceOf(record) } : {}),
   };
 }
 router.get(
@@ -447,7 +469,7 @@ router.get(
       requests = await listOwnedRequests(res);
     const tasks = (caller.verified ? requests : [])
       .filter((item) => object(item.record.request).buyerType === "site_operator")
-      .map((item) => listedJob(item.id, item.record));
+      .map((item) => listedJob(item.id, item.record, caller.uid));
     const profile = {
       name: text(caller.user.name || caller.user.displayName),
       organization:

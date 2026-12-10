@@ -483,6 +483,39 @@ describe("workspace access and projections", () => {
     expect(JSON.stringify(viewed)).not.toContain("Location pending");
   });
 
+  // The list never shows the server's "Task statement pending" placeholder: the site's own description, else no title
+  // (the page then says "Untitled job, posted <date>").
+  it("titles a job with no statement from its own description, never the stored placeholder", async () => {
+    const base = task();
+    state.records.set("inboundRequests/task-1", { ...base, request: { ...base.request, taskStatement: "Task statement pending",
+      taskDescription: "Move the  grey totes from the dock\nto the pick line." } });
+    state.records.set("inboundRequests/task-2", { ...base, requestId: "task-2", request: { ...base.request, taskStatement: "Task statement pending" } });
+    state.records.set("inboundRequests/task-3", { ...base, requestId: "task-3", request: { ...base.request, taskStatement: "Pack cartons" } });
+    const listed = (await (await api("/", "site-1")).json()).tasks;
+    const title = (id: string) => listed.find((item: any) => item.id === id).title;
+    expect(title("task-1")).toBe("Move the grey totes from the dock to the pick line.");
+    expect(title("task-2")).toBe("");
+    expect(title("task-3")).toBe("Pack cartons");
+    expect(JSON.stringify(listed)).not.toMatch(/Task statement pending/i);
+  });
+
+  it("gives the site's own list the picture of its job, with the account's ticket, until the video is withdrawn", async () => {
+    process.env.TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET = "x".repeat(40);
+    try {
+      const digest = "a".repeat(64);
+      state.records.set("inboundRequests/task-1", { ...task(), public_task_listing: { thumbnailDigest: digest, thumbnailSource: "company_clip_frame" } });
+      state.records.set("inboundRequests/task-2", { ...task(), requestId: "task-2" });
+      const listed = (await (await api("/", "site-1")).json()).tasks;
+      const own = listed.find((item: any) => item.id === "task-1");
+      expect(own.thumbnailSource).toBe("company_clip_frame");
+      expect(own.thumbnailUrl).toMatch(/^\/api\/site-worlds\/tasks\/task-1\/thumbnail\?owner=[a-f0-9]{64}&expires=\d+&signature=[a-f0-9]+$/);
+      expect(own.thumbnailUrl).not.toContain("site-1");
+      expect(listed.find((item: any) => item.id === "task-2")).not.toHaveProperty("thumbnailUrl");
+      state.records.set("inboundRequests/task-1", { ...task(), consent_revoked: true, public_task_listing: { thumbnailDigest: digest } });
+      expect((await (await api("/", "site-1")).json()).tasks.find((item: any) => item.id === "task-1")).not.toHaveProperty("thumbnailUrl");
+    } finally { delete process.env.TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET; }
+  });
+
   it("withholds persisted capture derivatives on the owner's return after withdrawal", async () => {
     state.records.set("inboundRequests/task-1", { ...task(), consent_revoked: true,
       site_task_brief_confirmed_at: "2026-09-18T00:00:00Z", capture_coverage: { covers_scene: true } });

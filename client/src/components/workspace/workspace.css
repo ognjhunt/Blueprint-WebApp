@@ -432,6 +432,31 @@
   min-width: 0;
   flex: 1;
 }
+/* The row's picture: 96x64 on a desktop, 64x44 on a phone. */
+.ws-task-row .ws-task-pic {
+  display: block;
+  flex: 0 0 96px;
+  width: 96px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 3px;
+  background: #edf1e8;
+  overflow: hidden;
+}
+.ws-task-row .ws-task-pic svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* A long title keeps two lines; the whole of it is in the title attribute and on the job page. */
+.ws-task-copy .ws-task-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .ws-task-copy h3 {
   font-size: 20px;
   line-height: 1.3;
@@ -936,6 +961,15 @@
   .ws-task-row img {
     width: 80px;
     height: 85px;
+  }
+  .ws-task-row .ws-task-pic {
+    flex-basis: 64px;
+    width: 64px;
+    height: 44px;
+  }
+  /* The button takes its own line, so the picture and the words keep the width. */
+  .ws-task-row > .ws-primary {
+    flex: 1 0 100%;
   }
   .ws-task-row > .ws-link {
     margin-left: 0;
