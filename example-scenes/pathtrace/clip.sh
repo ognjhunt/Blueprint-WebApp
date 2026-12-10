@@ -2,7 +2,7 @@
 # Path-traced clip of one registered scene: export every frame of its loop, render, encode.
 #   pathtrace/clip.sh <scene-id> [export|render|encode|all]
 # Resumable at every step: frames already on disk are skipped (written as .part, then renamed).
-# Settings via env: FPS=24 RES=730x450 SAMPLES=30 THREADS=3 VERSION=B EXTRA="--grime --no-jitter"
+# Settings via env: FPS=24 RES=730x450 SAMPLES=16 THREADS=4 VERSION=B EXTRA="--grime --no-jitter"
 #   MODE=static (default): one static.glb + small per-frame files, Blender sets the scene up once (out/<scene>/static)
 #   MODE=perframe: one full GLB per frame (out/<scene>/glb, about 35 MB a frame), set up anew every frame
 # Run long jobs as:  nohup nice -n 10 pathtrace/clip.sh pack-orders > pathtrace/out/pack-orders/clip.log 2>&1 &
@@ -10,7 +10,7 @@ set -euo pipefail
 SCENE=${1:?scene id}; STEP=${2:-all}
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=${PY:-/home/user/spike-realistic-examples/pathtrace/.venv/bin/python}   # bpy 5.3.1 venv
-FPS=${FPS:-24}; RES=${RES:-730x450}; SAMPLES=${SAMPLES:-30}; THREADS=${THREADS:-3}; VERSION_ENV=${VERSION:-}
+FPS=${FPS:-24}; RES=${RES:-730x450}; SAMPLES=${SAMPLES:-16}; THREADS=${THREADS:-4}; VERSION_ENV=${VERSION:-}
 EXTRA=${EXTRA:---grime --no-jitter}; MODE=${MODE:-static}
 # per-scene settings (version, hdri, fixture gain, ...) from scenes.json; flags given in EXTRA come later and win
 read -r SVER SARGS < <(node -e '

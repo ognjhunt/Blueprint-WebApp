@@ -33,13 +33,13 @@
  },
  "sort-parcels": {
   "version": "B",
+  "hdri": "small_hangar_01",
   "keep_mid": true,
   "shell_z": 6,
-  "hdri": "old_bus_depot",
-  "rot": 330,
+  "rot": 240,
   "fill_w": 12,
   "fill_spread": 30,
-  "note": "hybrid: the scene's racks, totes and pallets on the shadow catcher in the Old Bus Depot photo, its bright side behind the camera, plus a camera-side fill on the robot and tray"
+  "note": "open floor: station in the Small Hangar 01 photo at rot 240 (clean pale floor; move-totes uses the same hangar at rot 120, looking the other way); the depot photo's floor was rubble under a parcel station"
  },
  "hospital-carts": {
   "version": "A",
@@ -89,11 +89,12 @@
  },
  "greenhouse-tomatoes": {
   "version": "A",
-  "hdri": "farmland_overcast",
+  "hdri": "kloofendal_48d_partly_cloudy",
   "pane_mats": "glass",
-  "translucent_by": "leaf=0.35,calyx=0.25",
+  "translucent_by": "leaf=0.5,calyx=0.35",
   "sss_by": "fruit=0.25",
-  "exposure": 0.7,
-  "note": "glasshouse lit by an overcast farmland sky through the roof and gable; the merged glass skin lets light through (pane-mats); leaves pass some light, fruit has a little subsurface"
- }
+  "exposure": 1.0,
+  "note": "glasshouse under a partly cloudy sky: soft sun falls through the roof as dappled light; the merged glass skin lets light through (pane-mats); leaves pass some light, fruit has a little subsurface"
+ },
+ "_samples_note": "clips render at SAMPLES (clip.sh default 16 from 2026-12-10); a scene key \"samples\" overrides it"
 }
