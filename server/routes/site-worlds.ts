@@ -496,7 +496,12 @@ function answerNextStep(state: CompanyResponseState): string {
  */
 async function companyJobPageForRequest(req: Request, res: Response): Promise<{ page: CompanyJobPage; viewer: CompanyViewer;
   access: Awaited<ReturnType<typeof companyViewerForRequest>>["access"] } | null> {
-  const { access, viewer } = await companyViewerForRequest(req);
+  const asked0 = await companyViewerForRequest(req);
+  const { access } = asked0;
+  // Staff the library lists jobs to (`resolveViewerAccess`) open them too, even when the sign-in has no verified email to
+  // name a company: the list and the page agree on who may see a listed job.
+  const viewer = asked0.viewer ?? (access.staff && access.allowed
+    ? { uid: "", email: "", companyId: createHash("sha256").update("blueprint-staff-reader").digest("hex"), staff: true } : null);
   if (access.termsRequired) { termsRequired(res, access); return null; }
   // Blueprint's internal test company is shown no library, and opens an internal test job's page only: the page itself
   // reads the company and closes every real job to it (`loadCompanyJobPage`).
@@ -509,7 +514,7 @@ async function companyJobPageForRequest(req: Request, res: Response): Promise<{ 
   const { PUBLIC_JOB_SLUG, jobIdForPublicSlug } = await import("../utils/publicJobPages");
   const taskId = PUBLIC_LIVE_JOB_REF.test(asked) ? await resolvePublicLiveJobRef(asked)
     : PUBLIC_JOB_SLUG.test(asked) ? await jobIdForPublicSlug(asked) : asked;
-  const page = taskId ? await loadCompanyJobPage(taskId, { companyId: viewer.companyId }) : null;
+  const page = taskId ? await loadCompanyJobPage(taskId, { companyId: viewer.companyId, staff: viewer.staff }) : null;
   if (!page) { res.status(404).json({ error: "This job is not available.", access }); return null; }
   // Final terms and the site's count of agreed deployments, once this company has met the site on the job.
   if (!viewer.staff) Object.assign(page, await import("../utils/finalTerms").then(({ companyFinalTermsFor }) =>

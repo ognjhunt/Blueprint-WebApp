@@ -492,11 +492,13 @@ export async function companyIntroductionOf(requestId: string, companyId: string
 }
 
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
-export async function loadCompanyJobPage(requestId: string, viewer: { companyId: string }): Promise<CompanyJobPage | null> {
+export async function loadCompanyJobPage(requestId: string, viewer: { companyId: string; staff?: boolean }): Promise<CompanyJobPage | null> {
   if (!db) throw new Error("company_job_store_unavailable");
   // The viewer must still be an approved deployment company, whatever the library gate decided, or Blueprint's internal
-  // test company, which reads an internal test job only (`companyReaderOf`).
-  const reader = await companyReaderOf(viewer.companyId);
+  // test company, which reads an internal test job only (`companyReaderOf`). Blueprint staff are admitted to the library
+  // list as staff (`resolveViewerAccess`), with no company approval of their own, so the page admits them the same way:
+  // every job the list shows opens (staff read every listed job; the sharing rule below still applies to it).
+  const reader = viewer.staff === true ? { approved: true, internalTestCompany: false } : await companyReaderOf(viewer.companyId);
   if (!reader.approved) return null;
   const { record, access, brief, session, clipShown } = await loadCompanyJobAccess(requestId, undefined, undefined,
     reader.internalTestCompany ? { internalTestCompany: true } : undefined);
