@@ -7,8 +7,8 @@ from PIL import Image, ImageFilter
 
 ap = argparse.ArgumentParser()
 ap.add_argument('inp'); ap.add_argument('out')
-ap.add_argument('--grain', type=float, default=0.012)
-ap.add_argument('--soft', type=float, default=0.5, help='gaussian radius in px, blended 60%')
+ap.add_argument('--grain', type=float, default=0.006)
+ap.add_argument('--soft', type=float, default=0.4, help='gaussian radius in px, blended 60%')
 ap.add_argument('--ca', type=float, default=0.6, help='lateral CA at the corners, px')
 ap.add_argument('--seed', type=int, default=1)
 ap.add_argument('--half', default='')
@@ -28,7 +28,7 @@ if a.ca > 0:  # scale R up and B down slightly about the centre
         r = r.crop((l, t, l + W, t + H))
         return np.asarray(r).astype(np.float32) / 65535
     k = a.ca / (0.5 * np.hypot(W, H))
-    x[..., 0] = scale(x[..., 0], 1 + k); x[..., 2] = scale(x[..., 2], 1 - k)
+    x[..., 0] = scale(x[..., 0], 1 + 2 * k); x[..., 1] = scale(x[..., 1], 1 + k)  # only enlarge: no empty border
 if a.grain > 0:
     rng = np.random.default_rng(a.seed)
     lum = x.mean(axis=2, keepdims=True)

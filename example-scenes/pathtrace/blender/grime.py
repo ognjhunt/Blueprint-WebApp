@@ -7,7 +7,8 @@ O = bpy.data.objects
 
 
 def _mat_name(o):
-    return o.material_slots[0].material.name if o.type == 'MESH' and o.material_slots and o.material_slots[0].material else ''
+    n = o.material_slots[0].material.name if o.type == 'MESH' and o.material_slots and o.material_slots[0].material else ''
+    return n.split('.')[0]
 
 
 def _desc(o):
@@ -23,7 +24,9 @@ def _rot_about(o, pivot, rot):
 
 def apply(args, bsdf, srgb, rough_noise, noise, maprange, mixcol, math_node, new_tree):
     rnd = random.Random(7)
-    props = O.get('props')
+    if getattr(args, 'no_jitter', False):
+        _dust(srgb, noise, maprange, math_node); return
+    props = O.get('props') or O.get('content')
     # ---------------------------------------------------------------- cartons: flaps and tape not square
     for g in (props.children if props else []):
         kids = _desc(g)
@@ -60,7 +63,7 @@ def apply(args, bsdf, srgb, rough_noise, noise, maprange, mixcol, math_node, new
     rr = O.get('robotRoot')
     arms = [c for c in (rr.children if rr else []) if any(d.name.startswith('forearm_link') for d in _desc(c))]
     order = ['base_link_inertia', 'shoulder_link', 'upper_arm_link', 'forearm_link', 'wrist_1_link', 'wrist_2_link', 'wrist_3_link', 'robotiq_85_base_link']
-    for ai, arm in enumerate(arms):
+    for ai, arm in enumerate(arms if getattr(args, 'cables', False) else []):
         found = {}
         for d in _desc(arm):
             base = d.name.split('.')[0]
@@ -75,23 +78,18 @@ def apply(args, bsdf, srgb, rough_noise, noise, maprange, mixcol, math_node, new
             if n.length < 0.3: n = (pref or Vector((0, 1, 0))) - (pref or Vector((0, 1, 0))).dot(d) * d
             return n.normalized() * r
         # the UR upper arm runs shoulder->elbow: elbow is the forearm frame origin (fa)
-        pts = []
-        o1 = off(sh, fa)
-        pts += [base + Vector((0, 0.09, -0.01)), sh + Vector((0, 0.08, 0.03))]
-        for s in (0.15, 0.5, 0.85): pts.append(sh.lerp(fa, s) + o1 + Vector((0, 0, -0.006 if s == 0.5 else 0)))
-        o2 = off(fa, w1)
-        pts.append(fa + (o1 + o2) * 0.6 + Vector((0, 0, 0.02)))
-        for s in (0.2, 0.5, 0.82): pts.append(fa.lerp(w1, s) + o2 + Vector((0, 0, -0.008 if s == 0.5 else 0)))
-        pts.append(w1 + o2 * 0.9 + Vector((0, 0, 0.02)))
-        pts.append(w2 + (w2 - w1).normalized() * 0.03 + o2 * 0.7)
-        pts.append(g + (w2 - w3).normalized() * 0.02 + Vector((0, 0, 0.02)) + o2 * 0.5)
-        pts.append(g + o2 * 0.45 + Vector((0, 0, -0.03)))
+        o1 = off(sh, fa, 0.06); o2 = off(fa, w1, 0.055)
+        # few anchors, hugging the links; slack only between the clips
+        pts = [base + Vector((0, 0, 0.02)) + o1 * 0.9,
+               sh.lerp(fa, 0.12) + o1, sh.lerp(fa, 0.55) + o1 * 1.02 + Vector((0, 0, -0.008)), sh.lerp(fa, 0.92) + o1,
+               fa.lerp(w1, 0.15) + o2, fa.lerp(w1, 0.55) + o2 * 1.03 + Vector((0, 0, -0.008)), fa.lerp(w1, 0.9) + o2,
+               w2 + o2 * 0.85, g + o2 * 0.75]
         cu = bpy.data.curves.new(f'cable_{ai}', 'CURVE'); cu.dimensions = '3D'
         cu.bevel_depth = 0.0042; cu.bevel_resolution = 3; cu.resolution_u = 16
         sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(pts) - 1)
         for bp, p in zip(sp.bezier_points, pts):
             bp.co = p; bp.handle_left_type = bp.handle_right_type = 'AUTO'
-        co = bpy.data.objects.new(f'cable_{ai}', cu); co.data.materials.append(cable)
+        co = bpy.data.objects.new(f'cable_{ai}', cu); co.data.materials.append(cable); print('CABLE', ai, len(pts))
         bpy.context.scene.collection.objects.link(co)
         # ties: rings around the link at the cable, axis along the link
         for a, b, o in ((sh, fa, o1), (fa, w1, o2)):
@@ -105,6 +103,12 @@ def apply(args, bsdf, srgb, rough_noise, noise, maprange, mixcol, math_node, new
                 h = bpy.context.active_object; h.scale = (0.006, 0.006, 0.008); h.data.materials.append(tie)
 
     # ---------------------------------------------------------------- bench clutter (no marks, nothing readable)
+    if getattr(args, 'clutter', False):
+        _clutter(rnd, bsdf, srgb, noise, maprange, mixcol, math_node, tie)
+    _dust(srgb, noise, maprange, math_node)
+
+
+def _clutter(rnd, bsdf, srgb, noise, maprange, mixcol, math_node, tie):
     top = 0.9
     tapem = bpy.data.materials.new('tape_roll'); bsdf(tapem, color=srgb(0xb08a55), rough=0.25, coat=0.6, transmission=0.15)
     core = bpy.data.materials.new('core'); bsdf(core, color=srgb(0x8a6a48), rough=0.85)
@@ -141,12 +145,19 @@ def apply(args, bsdf, srgb, rough_noise, noise, maprange, mixcol, math_node, new
         bpy.ops.mesh.primitive_cube_add(size=1, location=(-0.34 + i * 0.012, 0.11 + rnd.uniform(-0.01, 0.01), top + 0.0008))
         z = bpy.context.active_object; z.scale = (0.14, 0.0035, 0.0012); z.rotation_euler.z = math.radians(rnd.uniform(-30, 30)); z.data.materials.append(tie)
 
-    # ---------------------------------------------------------------- dust on upward faces
-    for name, amt in (('worktop', 0.5), ('steelPaint', 0.35), ('aluDark', 0.4), ('tote', 0.35), ('toteGrey', 0.35), ('alu', 0.25), ('roller', 0.15), ('JointGrey', 0.12), ('LinkGrey', 0.1)):
-        mt = bpy.data.materials.get(name)
-        if not mt: continue
+
+
+def _dust(srgb, noise, maprange, math_node):
+    amts = {'worktop': 0.5, 'steelPaint': 0.35, 'aluDark': 0.4, 'tote': 0.35, 'toteGrey': 0.35, 'alu': 0.25, 'roller': 0.15,
+            'JointGrey': 0.12, 'joint': 0.12, 'LinkGrey': 0.1, 'link': 0.1, 'cap': 0.08, 'URBlue': 0.08, 'blackPlastic': 0.3}
+    for mt in list(bpy.data.materials):
+        base = mt.name.split('.')[0]
+        amt = amts.get(base, 0.3 if base.startswith('plastic:') else (0.2 if base.startswith('color:') else 0))
+        if not amt or not mt.node_tree: continue
+        name = base
         nt = mt.node_tree
-        out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+        out = next((n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+        if out is None or not out.inputs['Surface'].is_linked: continue
         src = out.inputs['Surface'].links[0].from_socket
         dust = nt.nodes.new('ShaderNodeBsdfPrincipled'); dust.inputs['Base Color'].default_value = srgb(0x8c877d)
         dust.inputs['Roughness'].default_value = 0.95

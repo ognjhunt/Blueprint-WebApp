@@ -21,25 +21,30 @@ ap.add_argument('--out', default=os.path.join(ROOT, 'out', 'test.png'))
 ap.add_argument('--res', default='1460x900')
 ap.add_argument('--samples', type=int, default=256)
 ap.add_argument('--noise', type=float, default=0.01)
-ap.add_argument('--hdri', default='empty_warehouse_01')
+ap.add_argument('--hdri', default='auto', help="Poly Haven id, or 'auto': the .hdr the scene loaded (sidecar), else empty_warehouse_01")
 ap.add_argument('--rot', type=float, default=0.0, help='HDRI rotation, degrees about Z')
 ap.add_argument('--hdri-strength', type=float, default=1.0)
 ap.add_argument('--exposure', type=float, default=0.0)
 ap.add_argument('--fstop', type=float, default=2.8)
 ap.add_argument('--cap-height', type=float, default=1.7, help='B: HDRI capture height above floor (m)')
-ap.add_argument('--cap-xy', default='0.89,-2.26', help='B: HDRI capture point on the floor (Blender x,y)')
+ap.add_argument('--cap-xy', default='0,1.5', help='B: HDRI capture point on the floor (Blender x,y)')
 ap.add_argument('--grime', action='store_true')
 ap.add_argument('--humanoid', default='')
 ap.add_argument('--look', default='AgX - Medium High Contrast')
 ap.add_argument('--bounces', type=int, default=8)
 ap.add_argument('--save-blend', action='store_true')
-ap.add_argument('--lamp-w', type=float, default=300.0)
+ap.add_argument('--lamp-w', type=float, default=0.0, help='extra area lights at the old fixture grid (first export only)')
 ap.add_argument('--border', default='')
 ap.add_argument('--denoise', type=int, default=1)
 ap.add_argument('--seed', type=int, default=0)
 ap.add_argument('--diffuse-bounces', type=int, default=4)
 ap.add_argument('--glossy-bounces', type=int, default=4)
 ap.add_argument('--log', default='timings.log')
+ap.add_argument('--lamp-estr', type=float, default=60.0)
+ap.add_argument('--clutter', action='store_true')
+ap.add_argument('--no-jitter', action='store_true', help='grime: materials only (dust, scuffs); no per-object jitter (for clips)')
+ap.add_argument('--cables', action='store_true', help='grime: guessed cable runs along each arm (off: looked wrong on the new rig)')
+ap.add_argument('--fixture-gain', type=float, default=1.0, help='multiplies the emission of userData.fixture meshes')
 ap.add_argument('--threads', type=int, default=4)
 args = ap.parse_args()
 W, H = map(int, args.res.split('x'))
@@ -180,20 +185,23 @@ for o in list(O):
 cam = O['shotcam']
 sc.camera = cam
 
-site = O.get('top_5_Group')
-floor = O.get('floor')
+# the code-built building: 'environment' (generic exporter) or top_5_Group + floor (first export)
+env_roots = [o for o in (O.get('environment'), O.get('top_5_Group'), O.get('floor')) if o is not None]
+env_objs = [x for r in env_roots for x in descendants(r) + [r]]
+HAS_LAMP_MESH = any(o.type == 'MESH' and o.material_slots and o.material_slots[0].material and o.material_slots[0].material.name.split('.')[0] == 'lamp' for o in env_objs)
 if args.version in ('B', 'H'):
-    delete(descendants(site) + [site, floor])
+    delete(env_objs)
 else:
-    # open the building to the sky photo: ceiling and the wall behind the camera go; lamps become area lights
-    for o in descendants(site):
+    # open the building to the HDRI: the ceiling and anything above 5 m stop casting shadows (still seen and bounced)
+    from mathutils import Vector as _V
+    for o in env_objs:
         if o.type != 'MESH': continue
+        zs = [(o.matrix_world @ _V(v)).z for v in o.bound_box]
         mn = o.material_slots[0].material.name if o.material_slots and o.material_slots[0].material else ''
-        if mn == 'mat_8a8c8e': delete([o])           # ceiling
-for o in list(O):
-    if o.type == 'MESH' and o.name in O and o.data.materials and o.data.materials[0] and o.data.materials[0].name == 'wall':
-        # front wall (behind the camera) only
-        if o.matrix_world.translation.y < -6: delete([o])
+        if mn.startswith('mat_8a8c8e') or (min(zs) > 5.0 and mn.split('.')[0] != 'lamp'):
+            o.visible_shadow = False
+        if mn.split('.')[0] == 'wall' or mn.startswith('color:7f8a91'):
+            o.visible_shadow = False     # walls are one merged mesh: let the sky photo in, keep them visible
 
 # ------------------------------------------------------------------ materials
 def ph(name, scale, tint=None, rough_mul=1.0, rough_add=0.0, nstr=1.0, metal=0.0, coat=0.0):
@@ -245,67 +253,120 @@ def cardboard(m, inside=False):
     bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.08; bump.inputs['Distance'].default_value = 0.0004
     nt.links.new(h, bump.inputs['Height']); nt.links.new(bump.outputs['Normal'], p.inputs['Normal'])
 
+def _tote(m):
+    c = base_color(m)
+    nt, p = bsdf(m, color=c, rough=0.5)
+    _, r, nm = texset(nt, 'weathered_pvc_tank', 0.8)
+    nt.links.new(maprange(nt, r, 0.2, 1.0, 0.38, 0.7), p.inputs['Roughness'])
+    nm.inputs['Strength'].default_value = 0.15; nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
+
+def _board(m, inside=False):
+    p = principled_of(m)
+    textured = p is not None and p.inputs['Base Color'].is_linked
+    c = base_color(m)
+    if p is not None and not textured and min(c[:3]) > 0.6:     # plain white board (no kraft texture)
+        bsdf(m, color=c, rough=0.85, spec=0.35); return
+    cardboard(m, inside=inside)
+    if textured and max(c[:3]) < 0.98:                           # tinted board tone: multiply the kraft by the tint
+        nt = m.node_tree; pp = principled_of(m)
+        src = pp.inputs['Base Color'].links[0].from_socket
+        nt.links.new(mixcol(nt, 1.0, src, c, 'MULTIPLY'), pp.inputs['Base Color'])
+
+def _generic(m):
+    """Unknown material: keep what the exporter carried (colour, maps, metalness, transmission), but no surface is
+    perfectly uniform: add a little roughness variation around the authored value."""
+    p = principled_of(m)
+    if p is None or p.inputs['Roughness'].is_linked: return
+    r0 = p.inputs['Roughness'].default_value
+    nt = m.node_tree
+    nt.links.new(rough_noise(max(0.02, r0 - 0.06), min(1.0, r0 + 0.08), 7.0)(nt), p.inputs['Roughness'])
+
+RULES = {
+    # floor (old export) and building
+    'mat_c4c6c6': lambda m: ph('hangar_concrete_floor', 2.0, tint=(0.9, 0.9, 0.92, 1), rough_mul=0.5, rough_add=0.45, nstr=0.6)(m),
+    'auto_MeshPhysical_c4c6c6_r62_m0': lambda m: ph('hangar_concrete_floor', 2.0, tint=(0.9, 0.9, 0.92, 1), rough_mul=0.5, rough_add=0.45, nstr=0.6)(m),
+    'lamp': lambda m: bsdf(m, color=(0.1, 0.1, 0.1, 1), emission=(1.0, 0.96, 0.9, 1), estr=args.lamp_estr),
+    'window': lambda m: bsdf(m, color=(0, 0, 0, 1), emission=(0.9, 0.95, 1.0, 1), estr=6.0),
+    'wall': lambda m: bsdf(m, rough=0.75, keep_image=True),
+    # station structure
+    'alu': lambda m: bsdf(m, color=srgb(0xd0d3d6), metal=1.0, rough=rough_noise(0.28, 0.42, 4.0), aniso=0.4),
+    'aluDark': lambda m: bsdf(m, color=srgb(0x3b3e41), metal=0.7, rough=rough_noise(0.35, 0.5)),
+    'steelPaint': lambda m: ph('painted_metal_shutter', 1.2, tint=srgb(0x9aa2a8), rough_mul=0.35, rough_add=0.32, nstr=0.25)(m),
+    'roller': lambda m: bsdf(m, color=srgb(0xc3c7cb), metal=1.0, rough=rough_noise(0.22, 0.38, 20.0)),
+    'worktop': lambda m: bsdf(m, color=srgb(0x6f7478), rough=rough_noise(0.45, 0.62, 5.0), coat=0.1),
+    'rubber': lambda m: bsdf(m, color=srgb(0x1d1e1f), rough=0.82, spec=0.3),
+    'blackPlastic': lambda m: bsdf(m, color=srgb(0x1a1b1c), rough=rough_noise(0.45, 0.6)),
+    'tote': _tote, 'toteGrey': _tote,
+    'board': _board, 'boardInside': lambda m: _board(m, inside=True),
+    'tape': lambda m: bsdf(m, color=srgb(0xb7925c), rough=0.28, coat=0.5, alpha=0.88),
+    'label': lambda m: bsdf(m, rough=0.55, keep_image=True),
+    'print1': lambda m: bsdf(m, rough=0.55, keep_image=True), 'print2': lambda m: bsdf(m, rough=0.55, keep_image=True), 'print3': lambda m: bsdf(m, rough=0.55, keep_image=True),
+    # products
+    'hdpeWhite': lambda m: bsdf(m, color=srgb(0xf0eee8), rough=rough_noise(0.28, 0.4, 30), sss=0.25, coat=0.2),
+    'hdpeSage': lambda m: bsdf(m, color=srgb(0xc9d3c4), rough=rough_noise(0.28, 0.4, 30), sss=0.25, coat=0.2),
+    'petAmber': lambda m: bsdf(m, color=srgb(0xa0561c), rough=0.06, transmission=1.0, ior=1.57),
+    'glass': lambda m: bsdf(m, color=(0.95, 0.97, 0.96, 1), rough=0.02, transmission=1.0, ior=1.5),
+    'capWhite': lambda m: bsdf(m, color=srgb(0xe6e4dd), rough=0.45), 'capDark': lambda m: bsdf(m, color=srgb(0x2b302d), rough=0.45),
+    'jarFill': lambda m: bsdf(m, color=srgb(0xa8642a), rough=0.35, sss=0.3), 'jarFill2': lambda m: bsdf(m, color=srgb(0x6f2a28), rough=0.4, sss=0.3),
+    'lidMetal': lambda m: bsdf(m, color=srgb(0xd6d4cc), metal=1.0, rough=0.3),
+    'lidGreen': lambda m: bsdf(m, color=srgb(0x2c4a3a), metal=0.6, rough=0.35, coat=0.6),
+    'labelA': lambda m: bsdf(m, rough=0.5, keep_image=True), 'labelB': lambda m: bsdf(m, rough=0.5, keep_image=True), 'labelC': lambda m: bsdf(m, rough=0.5, keep_image=True),
+    'camBody': lambda m: bsdf(m, color=srgb(0x2a2c2e), rough=0.45), 'camGlass': lambda m: bsdf(m, color=srgb(0x050607), rough=0.05, coat=1.0),
+}
+# arms: painted aluminium castings, blue caps, black plastic / rubber on the gripper (old and new material names)
+_link = lambda m: bsdf(m, color=srgb(0xc9ccce), rough=rough_noise(0.3, 0.42, 8.0), coat=0.25, coat_rough=0.3)
+_joint = lambda m: bsdf(m, color=srgb(0x585c60), rough=rough_noise(0.32, 0.45, 8.0), coat=0.2, coat_rough=0.3)
+_cap = lambda m: bsdf(m, color=srgb(0x8fb2cb), rough=rough_noise(0.3, 0.4, 8.0), coat=0.35, coat_rough=0.25)
+_blk = lambda m: bsdf(m, color=srgb(0x161718), rough=rough_noise(0.42, 0.62, 12.0))
+_seal = lambda m: bsdf(m, color=srgb(0x1a1b1c), rough=0.7, spec=0.35)
+_gmet = lambda m: bsdf(m, color=srgb(0xb4b8bc), metal=1.0, rough=rough_noise(0.3, 0.45, 15.0))
+RULES.update({'LinkGrey': _link, 'link': _link, 'JointGrey': _joint, 'joint': _joint, 'URBlue': _cap, 'cap': _cap,
+              'Black': _blk, 'black': _blk, 'Material_004': _blk, 'm4': _blk, 'gripperBody': _blk, 'seal': _seal,
+              'grey': _gmet, 'Material_003': _gmet, 'm3': _gmet, 'gripperMetal': _gmet})
+for n in ('rackUpright', 'rackBeam', 'wireDeck', 'wallLow'):
+    RULES[n] = lambda m: bsdf(m, rough=rough_noise(0.4, 0.6, 3.0))
+
 def setup_materials():
-    G = args.grime
-    # ---- floor (A) : scanned concrete
-    if mat('mat_c4c6c6'):
-        ph('hangar_concrete_floor', 2.0, tint=(0.9, 0.9, 0.92, 1), rough_mul=0.5, rough_add=0.45, nstr=0.6)(mat('mat_c4c6c6'))
-    # ---- station structure
-    if mat('alu'): bsdf(mat('alu'), color=srgb(0xd0d3d6), metal=1.0, rough=rough_noise(0.28, 0.42, 4.0), aniso=0.4)
-    if mat('aluDark'): bsdf(mat('aluDark'), color=srgb(0x3b3e41), metal=0.7, rough=rough_noise(0.35, 0.5))
-    if mat('steelPaint'):
-        ph('painted_metal_shutter', 1.2, tint=srgb(0x9aa2a8), rough_mul=0.35, rough_add=0.32, nstr=0.25)(mat('steelPaint'))
-    if mat('roller'): bsdf(mat('roller'), color=srgb(0xc3c7cb), metal=1.0, rough=rough_noise(0.22, 0.38, 20.0))
-    if mat('worktop'): bsdf(mat('worktop'), color=srgb(0x6f7478), rough=rough_noise(0.45, 0.62, 5.0), coat=0.1)
-    if mat('rubber'): bsdf(mat('rubber'), color=srgb(0x1d1e1f), rough=0.82, spec=0.3)
-    if mat('blackPlastic'): bsdf(mat('blackPlastic'), color=srgb(0x1a1b1c), rough=rough_noise(0.45, 0.6))
-    for n in ('tote', 'toteGrey'):
-        if mat(n):
-            c = base_color(mat(n))
-            def make(nt, c=c):
-                cc, r, nm = texset(nt, 'weathered_pvc_tank', 0.8)
-                return cc, r
-            nt, p = bsdf(mat(n), color=c, rough=0.5)
-            _, r, nm = texset(nt, 'weathered_pvc_tank', 0.8)
-            nt.links.new(maprange(nt, r, 0.2, 1.0, 0.38, 0.7), p.inputs['Roughness'])
-            nm.inputs['Strength'].default_value = 0.15; nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
-    if mat('board'): cardboard(mat('board'))
-    if mat('boardInside'): cardboard(mat('boardInside'), inside=True)
-    if mat('tape'): bsdf(mat('tape'), color=srgb(0xb7925c), rough=0.28, coat=0.5, alpha=0.88, keep_image=False)
-    if mat('label'): bsdf(mat('label'), rough=0.55, keep_image=True)
-    # ---- products
-    if mat('hdpeWhite'): bsdf(mat('hdpeWhite'), color=srgb(0xf0eee8), rough=rough_noise(0.28, 0.4, 30), sss=0.25, coat=0.2)
-    if mat('hdpeSage'): bsdf(mat('hdpeSage'), color=srgb(0xc9d3c4), rough=rough_noise(0.28, 0.4, 30), sss=0.25, coat=0.2)
-    if mat('petAmber'): bsdf(mat('petAmber'), color=srgb(0xa0561c), rough=0.06, transmission=1.0, ior=1.57)
-    if mat('glass'): bsdf(mat('glass'), color=(0.95, 0.97, 0.96, 1), rough=0.02, transmission=1.0, ior=1.5)
-    if mat('capWhite'): bsdf(mat('capWhite'), color=srgb(0xe6e4dd), rough=0.45)
-    if mat('capDark'): bsdf(mat('capDark'), color=srgb(0x2b302d), rough=0.45)
-    if mat('jarFill'): bsdf(mat('jarFill'), color=srgb(0xa8642a), rough=0.35, sss=0.3)
-    if mat('jarFill2'): bsdf(mat('jarFill2'), color=srgb(0x6f2a28), rough=0.4, sss=0.3)
-    if mat('lidMetal'): bsdf(mat('lidMetal'), color=srgb(0xd6d4cc), metal=1.0, rough=0.3)
-    if mat('lidGreen'): bsdf(mat('lidGreen'), color=srgb(0x2c4a3a), metal=0.6, rough=0.35, coat=0.6)
-    for n in ('labelA', 'labelB', 'labelC'):
-        if mat(n): bsdf(mat(n), rough=0.5, keep_image=True)
-    # ---- arms: painted aluminium castings, blue caps, black/rubber gripper
-    if mat('LinkGrey'): bsdf(mat('LinkGrey'), color=srgb(0xc9ccce), metal=0.0, rough=rough_noise(0.3, 0.42, 8.0), coat=0.25, coat_rough=0.3)
-    if mat('JointGrey'): bsdf(mat('JointGrey'), color=srgb(0x585c60), metal=0.0, rough=rough_noise(0.32, 0.45, 8.0), coat=0.2, coat_rough=0.3)
-    if mat('URBlue'): bsdf(mat('URBlue'), color=srgb(0x8fb2cb), metal=0.0, rough=rough_noise(0.3, 0.4, 8.0), coat=0.35, coat_rough=0.25)
-    for n in ('Black', 'black', 'Material_004'):
-        if mat(n): bsdf(mat(n), color=srgb(0x161718), rough=rough_noise(0.42, 0.62, 12.0))
-    for n in ('grey', 'Material_003'):
-        if mat(n): bsdf(mat(n), color=srgb(0xb4b8bc), metal=1.0, rough=rough_noise(0.3, 0.45, 15.0))
-    if mat('camBody'): bsdf(mat('camBody'), color=srgb(0x2a2c2e), rough=0.45)
-    if mat('camGlass'): bsdf(mat('camGlass'), color=srgb(0x050607), rough=0.05, coat=1.0)
-    # ---- building (A)
-    if mat('lamp'): bsdf(mat('lamp'), color=(0.1, 0.1, 0.1, 1), emission=(1.0, 0.96, 0.9, 1), estr=60.0)
-    if mat('window'): bsdf(mat('window'), color=(0, 0, 0, 1), emission=(0.9, 0.95, 1.0, 1), estr=6.0)
-    if mat('wall'): bsdf(mat('wall'), rough=0.75, keep_image=True)
-    for n in ('rackUpright', 'rackBeam', 'wireDeck', 'wallLow'):
-        if mat(n): bsdf(mat(n), rough=rough_noise(0.4, 0.6, 3.0))
+    for m in list(bpy.data.materials):
+        base = m.name.split('.')[0]
+        if base in RULES: RULES[base](m)
+        elif base.startswith('plastic:'): _tote(m)
+        else: _generic(m)
 
 setup_materials()
 
+# userData.fixture = true (glTF extras -> object property): a real light fixture. Its emissive material lights the scene.
+FIXTURES = [o for o in O if o.type == 'MESH' and o.get('fixture')]
+for o in FIXTURES:
+    for sl in o.material_slots:
+        p = principled_of(sl.material)
+        if p is None: continue
+        p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * args.fixture_gain
+        sl.material.cycles.emission_sampling = 'AUTO'
+print('fixtures', len(FIXTURES))
+
 # ------------------------------------------------------------------ world (HDRI)
+def _sidecar():
+    import json
+    for f in (args.glb.replace('.glb', '.json'), os.path.join(os.path.dirname(args.glb), 'cam.json')):
+        if os.path.exists(f):
+            d = json.load(open(f)); return d.get('camInfo', d)
+    return {}
+if args.hdri == 'auto':
+    sd = _sidecar(); pt = sd.get('pathtrace') or {}
+    cand = pt.get('hdri') or next((h for h in sd.get('hdris', []) if h.endswith('.hdr')), '')
+    import re as _re
+    args.hdri = _re.sub(r'_\d+k\.(hdr|exr)$', '', cand) if cand else 'empty_warehouse_01'
+    if 'rot' in pt: args.rot = pt['rot']
+    print('HDRI', args.hdri)
+_hp = os.path.join(HDRI, f'{args.hdri}_4k.hdr')
+if not os.path.exists(_hp):  # fetch the 4k file from Poly Haven (CC0)
+    import json, urllib.request
+    op = urllib.request.build_opener(); op.addheaders = [('User-Agent', 'pathtrace-spike/0.1')]
+    url = json.load(op.open(f'https://api.polyhaven.com/files/{args.hdri}'))['hdri']['4k']['hdr']['url']
+    open(_hp, 'wb').write(op.open(url).read()); print('downloaded', url)
+    with open(os.path.join(ROOT, 'assets', 'downloads.log'), 'a') as f: f.write(f'{args.hdri}_4k.hdr\t{url}\tCC0 (Poly Haven)\n')
+
 world = bpy.data.worlds.new('W'); sc.world = world
 world.use_nodes = True
 wt = world.node_tree
@@ -319,7 +380,7 @@ wt.links.new(tc.outputs['Generated'], mp.inputs['Vector']); wt.links.new(mp.outp
 wt.links.new(env.outputs['Color'], bg.inputs['Color']); wt.links.new(bg.outputs['Background'], wo.inputs['Surface'])
 
 # ------------------------------------------------------------------ lights (A): area lights at the code-built high-bay fixtures
-if args.version == 'A':
+if args.version == 'A' and args.lamp_w > 0:
     for ix in range(-2, 3):
         for iz in range(-2, 2):
             lx, lz = ix * 3.6, iz * 3.4 - 1.5
@@ -371,12 +432,18 @@ if args.grime:
 
 # ------------------------------------------------------------------ camera: real lens
 cd = cam.data
+import json as _json
+_side = args.glb.replace('.glb', '.json')
+if not os.path.exists(_side): _side = os.path.join(os.path.dirname(args.glb), 'cam.json')
+CAMINFO = _json.load(open(_side)) if os.path.exists(_side) else {'fov': 27.0, 'focusPoint': [0.0, 0.965, 0.24]}
+if 'camInfo' in CAMINFO: CAMINFO = CAMINFO['camInfo']
 cd.sensor_fit = 'VERTICAL'; cd.sensor_height = 24.0; cd.sensor_width = 24.0 * W / H
-cd.lens = 12.0 / math.tan(math.radians(27.0 / 2))
-cd.dof.use_dof = True
-fp = Vector((0.0, -0.24, 0.965))
+cd.lens = 12.0 / math.tan(math.radians(CAMINFO['fov'] / 2))
+cd.dof.use_dof = args.fstop > 0
+fx, fy, fz = CAMINFO['focusPoint']
+fp = Vector((fx, -fz, fy))
 cd.dof.focus_distance = (fp - cam.matrix_world.translation).length
-cd.dof.aperture_fstop = args.fstop
+cd.dof.aperture_fstop = max(args.fstop, 0.5)
 cd.dof.aperture_blades = 7; cd.dof.aperture_rotation = math.radians(12)
 cd.clip_start = 0.05; cd.clip_end = 200
 
@@ -403,11 +470,13 @@ except Exception as e: print('look', e)
 sc.view_settings.exposure = args.exposure
 r.image_settings.file_format = 'PNG'; r.image_settings.color_depth = '16'
 os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-r.filepath = args.out
+TMP_OUT = args.out[:-4] + '.part.png' if args.out.endswith('.png') else args.out + '.part.png'
+r.filepath = TMP_OUT
 if args.save_blend:
     bpy.ops.wm.save_as_mainfile(filepath=args.out.replace('.png', '.blend'))
 t1 = time.time()
 bpy.ops.render.render(write_still=True)
+os.replace(TMP_OUT, args.out)  # atomic: a restart never sees a half-written frame
 dt = time.time() - t1
 total = time.time() - T_START
 print(f'RENDER_SECONDS {dt:.1f} {W}x{H} samples={args.samples} thr={args.noise}')
