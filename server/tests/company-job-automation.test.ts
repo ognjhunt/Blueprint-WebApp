@@ -471,6 +471,21 @@ describe("the company's page for one job (E3)", () => {
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...north, status: "declined" });
     expect((await realFetch(`${base}${url}`)).status).toBe(404);
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, north);
+    // The site's own list ("Your jobs") loads the same frame with the owning account's ticket, and with no other.
+    const posted = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+    state.docs.set(`inboundRequests/${ID}`, { ...posted, account_owner_uid: "site-owner-1" });
+    const { jobThumbnailOwnerUrl } = await import("../utils/jobThumbnailTicket");
+    const own = jobThumbnailOwnerUrl(ID, "site-owner-1")!;
+    const ownServed = await realFetch(`${base}${own}`);
+    expect(ownServed.status).toBe(200);
+    expect(Buffer.from(await ownServed.arrayBuffer()).toString("base64")).toBe(stored.pngBase64);
+    expect((await realFetch(`${base}${jobThumbnailOwnerUrl(ID, "site-owner-2")!}`)).status).toBe(404);
+    expect((await realFetch(`${base}${own.replace(/signature=[^&]+/, "signature=forged")}`)).status).toBe(404);
+    expect((await realFetch(`${base}${own.replace(`/tasks/${ID}/`, "/tasks/other-job/")}`)).status).toBe(404);
+    // Once the site withdraws its video, the same address gives nothing.
+    state.docs.set(`inboundRequests/${ID}`, { ...posted, account_owner_uid: "site-owner-1", consent_revoked: true });
+    expect((await realFetch(`${base}${own}`)).status).toBe(404);
+    state.docs.set(`inboundRequests/${ID}`, posted);
     await thumbnail.deleteJobThumbnail(ID);
     expect(state.docs.get(`taskThumbnails/${ID}`)).toBeUndefined();
     expect((await page()).body.item.thumbnailUrl).toBeNull();

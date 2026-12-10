@@ -3,7 +3,24 @@ import { useOptionalAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/lib/workspace";
 import { Frame, ActionLink, Empty, Feedback, Tag } from "@/components/workspace/WorkspaceUI";
 import { CompanyHome, CompanyHomeHeading, useCompanyHome, useCompanyOffers } from "@/components/workspace/CompanyHome";
+import { JobDrawing } from "@/components/site/TaskThumbnail";
+import { jobDrawingFor } from "@/lib/jobDrawings";
+import { placeLine, rowTitle } from "@/lib/yourJobsRow";
 import type { WorkspaceTask } from "@/types/workspace";
+
+/**
+ * A row's picture, about 96x64 (64x44 on a phone): the job's own video frame, or the render of its simulation, when the
+ * server gave one (this is the site's own account, so its own footage is fine to show it); else the drawing of its kind,
+ * worked out from the job's words (decoration, never a photo of any site).
+ */
+function RowPicture({ task, title }: { task: WorkspaceTask; title: string }) {
+  const [failed, setFailed] = useState(false);
+  if (task.thumbnailUrl && !failed) {
+    return <img className="ws-task-pic" src={task.thumbnailUrl} alt={task.thumbnailSource === "simulation_render" ? "Simulation of your site" : "Frame from your video"}
+      width={96} height={64} loading="lazy" onError={() => setFailed(true)} />;
+  }
+  return <span className="ws-task-pic" data-drawing=""><JobDrawing kind={jobDrawingFor({ title, taskFamily: "" })} /></span>;
+}
 
 /**
  * The account's one list of jobs. Each job opens on its job page, which says
@@ -32,14 +49,14 @@ export function TaskRows({ tasks, request }: {
   }
   return (
     <div>
-      {tasks.map((task) => (
+      {tasks.map((task) => {
+        const title = rowTitle(task.title, task.createdAt);
+        return (
         <article className="ws-task-row" key={task.id}>
+          <RowPicture task={task} title={task.title.trim() ? task.title : ""} />
           <div className="ws-task-copy">
-            <h3>{task.title}</h3>
-            <p className="ws-muted">
-              {task.siteName}
-              {task.location ? ` · ${task.location}` : ""}
-            </p>
+            <h3 className="ws-task-title" title={title}>{title}</h3>
+            <p className="ws-muted">{placeLine(task.siteName, task.location)}</p>
             {task.recordingPermissionWithdrawn ? (
               <p><Tag>Video withdrawn</Tag></p>
             ) : null}
@@ -54,7 +71,8 @@ export function TaskRows({ tasks, request }: {
             {opening === task.id ? "Opening…" : "Open your job page"}
           </button>
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -37,6 +37,41 @@ afterEach(() => {
   request.mockReset();
 });
 
+describe("the pictures and words of the rows", () => {
+  const row = (extra: Record<string, unknown>) => ({ id: "j", title: "Move totes", siteName: "Office", location: "Austin", archived: false,
+    recordingPermissionWithdrawn: false, createdAt: "2026-12-03T15:00:00Z", ...extra });
+  it("shows the job's own video frame when the server gave one, with a short alt", () => {
+    account.tasks = [row({ thumbnailUrl: "/api/site-worlds/tasks/j/thumbnail?owner=x", thumbnailSource: "company_clip_frame" })];
+    render(<Overview />);
+    const frame = screen.getByRole("img", { name: "Frame from your video" });
+    expect(frame).toHaveAttribute("src", "/api/site-worlds/tasks/j/thumbnail?owner=x");
+  });
+  it("falls back to the drawing of the job's kind, decorative, when there is no frame or it fails to load", () => {
+    account.tasks = [row({ title: "Unload the truck at dock 2" }), row({ id: "k", thumbnailUrl: "/x.png" })];
+    const { container } = render(<Overview />);
+    fireEvent.error(screen.getByRole("img", { name: "Frame from your video" }));
+    const drawings = container.querySelectorAll(".ws-task-pic svg");
+    expect(drawings).toHaveLength(2);
+    expect(drawings[0]).toHaveAttribute("aria-hidden", "true");
+    expect(drawings[0]).toHaveAttribute("data-kind", "unloading");
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+  it("shows the place once, the whole title in a title attribute, and 'Untitled job, posted <date>' for no words", () => {
+    const long = "Pick cartons off the line ".repeat(12).trim();
+    account.tasks = [row({ siteName: "Austin, TX", location: "Austin, TX", title: long }), row({ id: "k", title: "Task statement pending" })];
+    render(<Overview />);
+    expect(screen.getByText("Austin, TX")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: long })).toHaveAttribute("title", long);
+    expect(screen.getByRole("heading", { name: "Untitled job, posted Dec 3, 2026" })).toBeInTheDocument();
+    expect(screen.queryByText(/pending/i)).not.toBeInTheDocument();
+  });
+  it("keeps the 'Video withdrawn' tag", () => {
+    account.tasks = [row({ recordingPermissionWithdrawn: true })];
+    render(<Overview />);
+    expect(screen.getByText("Video withdrawn")).toBeInTheDocument();
+  });
+});
+
 describe("the account's one list of jobs", () => {
   it("lists each open job with the one way to its job page", () => {
     render(<Overview />);

@@ -28,6 +28,9 @@ export type WorkspaceTask = {
   archived: boolean;
   recordingPermissionWithdrawn: boolean;
   createdAt: string | null;
+  /** The job's own video frame (or its simulation render) for the site's own list; absent when it has none. */
+  thumbnailUrl?: string | null;
+  thumbnailSource?: "simulation_render" | "company_clip_frame";
 };
 export type WorkspaceSnapshot = {
   role: WorkspaceRole;

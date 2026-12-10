@@ -6,8 +6,9 @@ import { Request, Response, Router } from "express";
 import { companyViewerForRequest, libraryAccessForRequest, type CompanyViewer } from "../utils/robotTeamLibraryAccess";
 import { loadCompanyJobAccess } from "../utils/teamJobAccess";
 import { loadCompanyJobPage } from "../utils/companyJobPage";
+import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
 import { JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
-import { jobThumbnailViewUrl, verifyJobThumbnailTicket } from "../utils/jobThumbnailTicket";
+import { jobThumbnailOwnerKey, jobThumbnailViewUrl, verifyJobThumbnailOwnerTicket, verifyJobThumbnailTicket } from "../utils/jobThumbnailTicket";
 import { companyMediaRefusal } from "../utils/companyJobPage";
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { companyMaySeeJobs, TERMS_ACCEPTANCE_REQUIRED } from "../utils/companyTerms";
@@ -566,6 +567,16 @@ router.get("/tasks/:taskId/thumbnail", async (req, res) => {
     // An image or a video poster sends no sign-in token: its address carries the company's ticket instead
     // (`jobThumbnailViewUrl`), and the company and the job are checked again on every read.
     const viewer = typeof req.query.viewer === "string" ? req.query.viewer : null;
+    // The site's own list ("Your jobs") loads its own job's picture with the account's ticket (`jobThumbnailOwnerUrl`).
+    const owner = typeof req.query.owner === "string" ? req.query.owner : null;
+    if (owner) {
+      if (!verifyJobThumbnailOwnerTicket(id, owner, req.query.expires, req.query.signature)) return res.status(404).end();
+      const stored = (await db.collection("inboundRequests").doc(id).get()).data() as Record<string, any> | undefined;
+      const uid = typeof stored?.account_owner_uid === "string" ? stored.account_owner_uid : "";
+      if (!stored || !uid || jobThumbnailOwnerKey(uid) !== owner || projectWebsiteCaptureRights(stored).consent_revoked)
+        return res.status(404).end();
+      return await sendJobThumbnail(res, id, stored as unknown as InboundRequest, "private, max-age=600");
+    }
     if (viewer) {
       if (!verifyJobThumbnailTicket(id, viewer, req.query.expires, req.query.signature)) return res.status(404).end();
       const { record } = await loadCompanyJobAccess(id);
