@@ -44,7 +44,7 @@ const T = {
   open: [4.3, 4.5], lift: [4.4, 4.65], relax: [4.6, 5.9],
   ret: [4.45, 10.5],
   reach: [9.8, 10.6], onto: [10.5, 10.78], close: [10.72, 10.97],
-  vanishA: 8.5,                         // parked cart leaves the bay (bay out of frame then)
+  vanishA: 9.5,                         // parked cart leaves the bay (bay out of frame then)
   appearB: 4.3,                         // next cart arrives on the staging spot (spot out of frame then)
 };
 const PR = { x: P.x, z: P.z - BASE_BEHIND }, QR = { x: Q.x, z: Q.z - BASE_BEHIND };
@@ -80,7 +80,7 @@ function aimAt(tau) {
 const HIDDEN = V(0, -40, 0);            // below the floor slab: out of every view
 
 // ---------------------------------------------------------------- scene
-const CAM = { pos: [1.14, 1.42, -1.4], y: 0.92, fov: 50, lead: 0.85, dolly: 0.75, dollyIn: [4.5, 5.6], dollyOut: [7.5, 9.5] };
+const CAM = { pos: [1.14, 1.85, -1.4], y: 0.74, fov: 52, lead: 1.15, wallTan: 0.81, dolly: 0.75, dollyIn: [4.5, 5.6], dollyOut: [7.5, 9.5] };
 /** Camera z: at its spot by the wall for the push, sliding back along the wall while the robot swings past and back. */
 const camZ = (tau) => CAM.pos[2] + CAM.dolly * smooth(seg(tau, ...CAM.dollyIn)) * (1 - smooth(seg(tau, ...CAM.dollyOut)));
 
@@ -192,9 +192,14 @@ export async function createHospitalCarts({ canvas, backdrop = 'site', quality =
 
     // camera: fixed spot at the right-hand wall, periodic pan on the robot
     const a = aimAt(tau);
-    stage.rig.target.set(a.x, CAM.y, a.z);
+    // keep the frame's right edge off the near wall the camera stands at: aim no closer to the wall line than ~39 deg
+    const cz = camZ(tau), lim = CAM.pos[0] - CAM.wallTan * Math.abs(cz - a.z), k = 0.12;
+    const ax = -k * Math.log(Math.exp(-a.x / k) + Math.exp(-lim / k));
+    // tilt so the robot's middle (CAM.y above the floor at the base) sits on the frame's centre line
+    const dA = Math.hypot(ax - CAM.pos[0], a.z - cz), dR = Math.max(0.5, Math.hypot(b.x - CAM.pos[0], b.z + 0.1 - cz));
+    const midY = CAM.y - 0.05 * smooth(seg(tau, 2.6, 3.4)) * (1 - smooth(seg(tau, 4.8, 5.3)));   // a little lower at the bay: room under the base
+    stage.rig.target.set(ax, CAM.pos[1] - ((CAM.pos[1] - midY) * dA) / dR, a.z);
     stage.rig.focusPoint.set(b.x, 1.0, b.z + 0.25);
-    stage.rig.target.y = CAM.y;
     stage.rig.pos.set(CAM.pos[0], CAM.pos[1], camZ(tau));
   }
   stage.post.bokeh.uniforms.aperture.value = 0.0011; stage.post.bokeh.uniforms.maxblur.value = 0.005;

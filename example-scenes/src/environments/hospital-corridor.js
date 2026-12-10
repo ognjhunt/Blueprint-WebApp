@@ -152,7 +152,7 @@ export async function create(ctx, o = {}) {
   // ---- walls: boxes outward of the faces; openings leave gaps with headers above 2.15
   const wallBox = (x0, x1, z0, z1, y0 = 0, y1 = C.ceil + 0.05, mat = paint) => { const m = mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); g.add(m); return m; };
   const leftOpen = [[C.side.z0, C.side.z1], [C.supply.z0, C.supply.z1], [-9.55, -8.6]]; // side passage, supply room, far door
-  const rightOpen = [[0.94, 1.86], [-3.66, -2.74], [-10.06, -9.14]];            // three doors on the right
+  const rightOpen = [[0.94, 1.86], [-4.95, -4.03], [-10.06, -9.14]];            // three doors on the right
   const runs = (opens) => { const s = [...opens].sort((a, b) => b[1] - a[1]); const out = []; let z = C.zNear; for (const [a, b] of s) { out.push([b, z]); z = a; } out.push([C.zFar, z]); return out; };
   const segL = runs(leftOpen), segR = runs(rightOpen);
   for (const [z0, z1] of segL) wallBox(-W - T, -W, z0, z1);
@@ -283,7 +283,7 @@ export async function create(ctx, o = {}) {
   const onRight = (obj, z, y) => { obj.rotation.y = -H; obj.position.set(W, y, z); g.add(obj); };
   const onLeft = (obj, z, y) => { obj.rotation.y = H; obj.position.set(-W, y, z); g.add(obj); };
   onRight(pinBoard({ w: 0.9, h: 0.6, seed: 4 }), 0.25, 1.48);
-  onRight(handSanitiser(), -4.3, 1.28);
+  onRight(handSanitiser(), -5.75, 1.28);
   onRight(fireExtinguisher(), -5.2, 1.0);
   onLeft(handSanitiser(), -7.6, 1.28);
   // glove-box holder on the near left wall: stainless rack, three boxes, slots facing out
@@ -299,7 +299,7 @@ export async function create(ctx, o = {}) {
   onRight(gloveRack(50), -6.9, 1.35);
   // switch plates beside doors, low data outlets
   const plate = (w, h) => mesh(rbox(w, h, 0.01, 0.002, 1), hm.whitePlastic);
-  for (const z of [0.75, -3.85, -10.25]) onRight(place(plate(0.086, 0.086), 0, 0, 0.005), z, 1.15);
+  for (const z of [0.75, -3.86, -10.25]) onRight(place(plate(0.086, 0.086), 0, 0, 0.005), z, 1.15);
   for (const z of [2.2, -5.0, -10.8]) onLeft(place(plate(0.086, 0.086), 0, 0, 0.005), z, 0.3);
   for (const z of [-0.2, -7.2]) onRight(place(plate(0.086, 0.086), 0, 0, 0.005), z, 0.3);
   // wall clock (tick marks only) high on the near left wall
