@@ -110,6 +110,13 @@ details written for it and labelled as made up (owner: "writing made up details 
 The portion-food web copy and poster were re-encoded from v2. If a master changes, re-encode its web copy
 (`-crf 23`, no audio, `+faststart`) and its poster (first frame) the same way.
 
+Live since 2026-12-10 (pull requests 1550 and 1551). The owner found the hero too tall with the clip (751 px at
+1440x900, against 595 before) and chose the "full frame" card of two shown: one head row (the tag with "Computer-made,
+not a real site" under it, previous / "1 of 6" / next, pause), one-line titles and lines, tighter spacing, the clip
+uncropped; the hero is 594 px again. The other, a 16:9 crop, stayed about 27 px taller. The card's example answers
+carry the tags a site's job page shows today (`siteResponseTag`: Sent its offer, Confirmed your request, Applied, Need
+more details); the owner chose them over the three plain answers, so the home card shows no "Not a fit".
+
 ## After all twelve are rendered (as it was planned)
 
 1. Show the owner every clip with what works and what is weak. The owner has asked to see each one as soon
