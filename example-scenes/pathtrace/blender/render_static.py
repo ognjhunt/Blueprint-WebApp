@@ -83,7 +83,7 @@ def set_frame(i):
     fr = json.load(open(os.path.join(sdir, 'frames', f'f{i:04d}.json'))); T = [time.time()]
     for k, e in fr['dyn'].items():
         j = int(k)
-        if j in DYN: by_id[j].matrix_world = C @ m4(e) @ K[j]
+        if j in DYN and j in by_id: by_id[j].matrix_world = C @ m4(e) @ K[j]   # a node that also changes geometry comes per frame, already placed
     T.append(time.time()); hid = set(fr['hidden']) | hidden_always
     for j, o in by_id.items():
         h = j in hid
