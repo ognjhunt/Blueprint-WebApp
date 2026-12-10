@@ -50,5 +50,11 @@
   "version": "B",
   "hdri": "small_hangar_01",
   "note": "open floor: station in the Small Hangar 01 photo (red trusses, window wall); rotation to be set from its test frame"
+ },
+ "fold-towels": {
+  "version": "A",
+  "hdri": "storeroom",
+  "fixture_gain_by": "f2f2f0_r60=8",
+  "note": "enclosed laundry, nine battens (their flag sits on merged groups, so the batten material is named here) at gain 8; terry rule for the towels"
  }
 }

@@ -29,3 +29,4 @@ Added for the per-scene clips (downloaded automatically by `blender/render.py --
 | HDRI Comfy Cafe (4k), cafe-cups world light (closed room; reflections only) | assets/hdri/comfy_cafe_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/comfy_cafe_4k.hdr | Sergej Majboroda | CC0 |
 | HDRI Hospital Room 2 (4k), hospital-carts world light (closed corridor; reflections only) | assets/hdri/hospital_room_2_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_2_4k.hdr | Dimitrios Savva, Jarod Guest | CC0 |
 | HDRI Old Bus Depot (4k), sort-parcels backdrop (version B, rot 120) | assets/hdri/old_bus_depot_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/old_bus_depot_4k.hdr | Sergej Majboroda | CC0 |
+| HDRI Storeroom (4k), fold-towels world light (closed room; reflections only) | assets/hdri/storeroom_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/storeroom_4k.hdr | Greg Zaal | CC0 |
