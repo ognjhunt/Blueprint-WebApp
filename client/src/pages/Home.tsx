@@ -22,7 +22,8 @@ export default function Home() {
   // Preview only: `?hero=b` is the job box in the hero, `?hero=c` the same with a placeholder that follows the clip. No param: today's hero.
   const [variant] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("hero") ?? "");
   const [clip, setClip] = useState<string | null>(null);
-  const box = variant === "b" || variant === "c";
+  const tight = variant === "c" || variant === "c1" || variant === "c2"; // C: no example tiles under the hero
+  const box = variant === "b" || tight;
   return (
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
@@ -33,7 +34,7 @@ export default function Home() {
             <div className="pp-hero-copy">
               <h1 id="home-title">{HOME_TITLE}</h1>
               <p className="pp-hero-sub">{HOME_SUB_LINE}</p>
-              {box ? <HeroJobBox placeholder={variant === "c" ? clipPlaceholder(clip) : undefined} /> : <>
+              {box ? <HeroJobBox examples={variant === "c2" ? "row" : tight ? "grid" : "chips"} placeholder={tight ? clipPlaceholder(clip) : undefined} /> : <>
                 <div className="pp-actions home-start">
                   <PublicButton href={POST_PATH} describedBy="home-free">{POST_JOB}</PublicButton>
                   <PublicButton href={FIND_JOBS_PATH} quiet>{I_DEPLOY_ROBOTS}</PublicButton>
@@ -43,13 +44,13 @@ export default function Home() {
                 <p className="pp-note pp-note-quiet home-region">{captureRegionAheadLine}</p>
               </>}
             </div>
-            <ExampleClipCard clips={HOME_CLIPS} showAnswers onClipChange={variant === "c" ? setClip : undefined} />
+            <ExampleClipCard clips={HOME_CLIPS} showAnswers onClipChange={tight ? setClip : undefined} />
           </div>
         </section>
 
-        <PublicSection id="examples" label={JOB_EXAMPLES_TITLE} lead={JOB_EXAMPLES_LEAD}>
+        {!tight && <PublicSection id="examples" label={JOB_EXAMPLES_TITLE} lead={JOB_EXAMPLES_LEAD}>
           <JobExampleTiles examples={JOB_EXAMPLES} label={JOB_EXAMPLES_TITLE} />
-        </PublicSection>
+        </PublicSection>}
 
         {/* The site's three steps only (2026-12-09); a deployment company's three are on Find jobs, beside its application. */}
         <PublicSection id="how-it-works" label="How it works" className="pp-how">

@@ -158,6 +158,10 @@ export const TRUST_CARDS = [
 export const HERO_BOX_LABEL = "Describe the job";
 export const HERO_BOX_PLACEHOLDER = "What should the robot do?";
 export const HERO_BOX_CONTINUE = "Continue";
+/** Short titles for the hero box's example buttons (C1, C2), by example key. */
+export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
+  pack: "Pack orders", fold: "Fold towels", palletize: "Stack cases", portion: "Portion food", totes: "Move totes", sort: "Sort items",
+};
 export const I_DEPLOY_ROBOTS = "I deploy robots";
 export const HOME_CLOSING_TITLE = "Have a job that repeats, or robots to deploy?";
 /** The small aside under the steps: a video is optional (owner, 2026-11-29). */
