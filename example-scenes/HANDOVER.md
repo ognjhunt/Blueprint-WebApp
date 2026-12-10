@@ -19,25 +19,26 @@ Finished clips are in `example-scenes/clips/photoreal/<scene>.mp4`.
 | Scene | State | Known weak points |
 |---|---|---|
 | pack-orders | Done, reviewed | Warehouse floor is a photo, softer than the conveyor |
-| portion-food | Done, reviewed; renders again as v2 | Grey blotches on the arm's joint caps (fixed for v2 by `renormal_by` in scenes.json). Rice reads as powder |
+| portion-food | Done, reviewed; v2 rendering in the second container | Grey blotches on the arm's joint caps (fixed for v2 by `renormal_by` in scenes.json). Rice reads as powder |
 | move-totes | Done, reviewed | Far racks a little flat |
 | cafe-cups | Done, reviewed | Window is a plain bright panel; foreground jar milky |
-| palletize | Done, reviewed; owner's pick open | At about 9.5 s (frames 229 to 230) two cases vanish as the stack resets |
+| palletize | Done, reviewed; owner kept the pop | At about 9.5 s (frames 229 to 230) two cases vanish as the stack resets |
 | hospital-carts | Done, reviewed | Wall scuffs too even |
-| fold-towels | Rendering; 211 of 264 frames when the container restarted | |
-| datacentre-cables | Queued (24 samples) | |
-| grocery-restock | Queued | |
-| pharmacy | Queued | |
-| sort-parcels | Queued | |
-| greenhouse-tomatoes | Queued | |
+| fold-towels | Done, reviewed | Warm, flat cast over the room; more frame-to-frame noise than the others (faint shimmer on the dryer glass) |
+| datacentre-cables | Done, reviewed (24 samples) | The right hand covers the plug, so the unplug and plug-in are not seen; the wheeled base is below the frame |
+| grocery-restock | Done, reviewed | The single pot added is small among hundreds; a plastic band on the floor reads as a stray bright line |
+| pharmacy | Done, reviewed | The open container reads as a small cardboard box, not a paper bag; the drop is seen from behind |
+| sort-parcels | Done, reviewed | Far background a soft photo with a smear at the left; around 9 s the lifted box passes very close to the box beside it |
+| greenhouse-tomatoes | Done, reviewed; half-second fade at the seam (owner's pick), 10.5 s | During the fade the trolley and arm show faintly in two places; the truss in the tool is small; busy frame |
 
 A clip that the queue commits by itself says "not yet reviewed" in its commit message. Review it before calling
 it done: look at frames 17, 79, 144 and 216 and at the loop seam (frame 263 against frame 0), and say plainly
 what works and what is weak.
 
-Open decision for the owner, palletize: keep the pop (`palletize.mp4`), use the half-second fade
-(`palletize_fade.mp4`), or change the scene so the cases do not have to vanish and render it again
-(recommended, about 1.2 hours). The owner has not answered.
+Decided by the owner on 2026-12-10: palletize keeps the pop (`palletize.mp4`; `palletize_fade.mp4` is not
+used). Greenhouse gets a half-second dissolve at the loop seam: `pathtrace/loop_fade.py` fades the last 12 frames
+into the first 12, so `greenhouse-tomatoes.mp4` is 252 frames (10.5 s). The version without the fade is
+`pathtrace/out/greenhouse-tomatoes/greenhouse-tomatoes_730x450_24fps_pop.mp4` (not committed).
 
 When `portion-food_v2.mp4` exists and looks right, it replaces `portion-food.mp4`.
 
@@ -92,7 +93,21 @@ The renderer on `claude/vigilant-meitner-xyrfp2` fails on frame 1 of greenhouse-
 (KeyError in `render_static.py`: a mesh that both moves and changes shape is moved after it was swapped out). Fixed
 in commit `cc07fa3` on `claude/sharp-thompson-sm351l`. The other ten scenes are not affected.
 
-## After all twelve are rendered
+Five helper cloud sessions rendered sort-parcels, pharmacy, grocery-restock, fold-towels and datacentre-cables, each
+pushing its clip to its own branch (`claude/photoreal-<scene>`); a sync script copied them onto
+`claude/sharp-thompson-sm351l`. All twelve were in by 17:24 UTC on 2026-12-10.
+
+## Where the clips go on the website (owner, 2026-12-10)
+
+Option A of the three shown: the hero's "Example job" card plays the clips instead of the line drawing. The twelve
+are split: the home page card has the six kinds of the "Start from an example" tiles (pack-orders, fold-towels,
+palletize, portion-food, move-totes, sort-parcels); the Find jobs page (`/jobs`) has its own Example job card with the
+other six (pharmacy, grocery-restock, hospital-carts, cafe-cups, datacentre-cables, greenhouse-tomatoes), after the
+sample jobs and not among them (those are real deployments). The site serves web copies from
+`client/public/example-clips/` with posters in `client/public/example-clip-posters/`, encoded from the masters here.
+When portion-food v2 replaces portion-food, re-encode its web copy and poster too.
+
+## After all twelve are rendered (as it was planned)
 
 1. Show the owner every clip with what works and what is weak. The owner has asked to see each one as soon
    as it is ready.
