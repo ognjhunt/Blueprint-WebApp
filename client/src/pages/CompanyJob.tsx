@@ -39,7 +39,8 @@ import { VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
 import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
-import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
+import { jobDescriptionParts, withoutRepeatedAnswers } from "@/lib/jobDescriptionParts";
+import { answersShownIn } from "@/lib/jobValidated";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { askForCompanySignInLink, CompanySignInLinkFailure, EMAIL_LINK_LABEL, emailedLinkShape, LINK_ASK_FAILED, LINK_EXPIRED_HEADING,
   LINK_UNREADABLE_HEADING, LINK_USED_HEADING, NEW_LINK_BY_EMAIL, NEW_LINK_LABEL, NEW_LINK_TO_ITS_ADDRESS, readSignInLinkFromAddress,
@@ -398,6 +399,11 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button></div></div>;
 
   const simulationReady = page.simulationDownload?.state === "ready";
+  // "At a glance" leaves out a row of the site's own words that the labelled answers under the description repeat, and the
+  // header line leaves out the answers "At a glance" already shows.
+  const glanceRows = withoutRepeatedAnswers(page.fitSummary, row => row.source === "site_sentence" && row.value ? row.value : "",
+    jobDescriptionParts(page.sentence ?? "").details);
+  const glanceAnswers = answersShownIn(glanceRows.filter(row => row.state === "stated").map(row => row.key));
   const title = page.headline || jobTitleForDisplay(page.title);
   // One date, said one way: the "Validated" line's "Posted today"; only without that line, the day it was posted.
   const postedOn = sanitizeValidatedFacts(page.validated) ? null : postedOnInWords(page.publishedAtIso);
@@ -419,7 +425,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
           {postedOn && <span>{postedOn}</span>}
         </div>}
         {/* What makes the job real, in one line, as on its Find jobs card (owner-approved, 2026-11-30); it says when it was posted. */}
-        <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} />
+        <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} omitAnswers={glanceAnswers} />
       </div>
     </div>
     {/* Terms agreed: the deployment record leads the job (spec 2026-12-09, "The deployment record"). */}
@@ -477,10 +483,10 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
         <section aria-label="At a glance">
           <h2>{JOB_PAGE_HEADINGS.glance}</h2>
-          <FitSummary rows={page.fitSummary} />
-          {fitRowsHoldSiteAnswers(page.fitSummary) && <p className="ms-field-hint">{SITE_ANSWERS_HINT}</p>}
+          <FitSummary rows={glanceRows} />
+          {fitRowsHoldSiteAnswers(glanceRows) && <p className="ms-field-hint">{SITE_ANSWERS_HINT}</p>}
           {/* Beside the site's recording answers: an answer to a question, never a permission. */}
-          {fitRowsHoldPermissionAnswers(page.fitSummary) && <p className="ms-field-hint" role="note">{SITE_PERMISSION_HINT}</p>}
+          {fitRowsHoldPermissionAnswers(glanceRows) && <p className="ms-field-hint" role="note">{SITE_PERMISSION_HINT}</p>}
         </section>
 
         {/* The Pipeline's facts about the object, only once there are some (or while they are being checked). */}

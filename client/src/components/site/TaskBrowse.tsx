@@ -18,7 +18,8 @@ import { JOB_CARD_TAG } from "@/lib/olderJobCard";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "./SummaryLine";
 import { JobDescriptionDetails } from "./JobDescriptionDetails";
-import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
+import { jobDescriptionParts, withoutRepeatedAnswers } from "@/lib/jobDescriptionParts";
+import { answersShownIn } from "@/lib/jobValidated";
 import { ValidatedLine } from "./ValidatedLine";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
 
@@ -204,7 +205,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         // The job's facts beside its picture (owner, 2026-12-01): up to three of its page's At a glance answers, then the
         // business answers the site gave (owner, 2026-12-07), then the listing's own facts; none, and no row, when there are none.
         const parts = jobDescriptionParts(item.sentence ?? "");
-        const facts = [...(item.keyFacts ?? []).map(fact => [fact.label, fact.value] as const), ...taskFactEntries(item, true)];
+        // A key fact that quotes the same words as one of the labelled answers below is left out: the answer's row says it.
+        const keyFacts = withoutRepeatedAnswers(item.keyFacts ?? [], fact => fact.value, parts.details);
+        const facts = [...keyFacts.map(fact => [fact.label, fact.value] as const), ...taskFactEntries(item, true)];
         // How often and how long, in the line under the title, only where the facts do not say it already (the robots the
         // site wants and the business answers say neither).
         const meta = item.keyFacts?.some(fact => fact.kind !== "robots" && fact.kind !== "business" && fact.kind !== "dates") ? [] : item.headlineFacts ?? [];
@@ -221,7 +224,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
                 {meta.map(fact => <span key={fact}>{fact}</span>)}
               </div>
               {/* What makes the job real, in one line (owner-approved, 2026-11-30); "Video" is said once, by its label below. */}
-              <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} omitVideo={item.hasVideo === true} />
+              <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} omitVideo={item.hasVideo === true}
+                omitAnswers={answersShownIn(keyFacts.filter(fact => fact.kind === "business").map(fact => fact.key))} />
             </div>
             {facts.length > 0 && <dl className="opportunity-facts" aria-label="Key facts">
               {facts.map(([label, value], index) => <div key={`${index}-${label}`}><dt>{label}</dt><dd>{value}</dd></div>)}

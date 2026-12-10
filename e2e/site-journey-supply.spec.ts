@@ -51,10 +51,14 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
     viewport: { width: 1280, height: 900 } });
 
   // 1. The Validated line on the job page and on the Find jobs card, wide and on a phone.
-  const expected = ["Poster's email verified", "Approved to go ahead", "Poster decides", "Wanted within three months", "Posted today"];
+  // The answers (approved, who decides, when) are in the card's facts and the page's At a glance rows, so the line leaves them out.
+  const expected = ["Poster's email verified", "Posted today"];
+  const repeated = ["Approved to go ahead", "Poster decides", "Wanted within three months"];
   const jobLine = page.getByRole("list", { name: "Validated" });
   await expect(jobLine).toBeVisible({ timeout: 30_000 });
   for (const part of expected) await expect(jobLine).toContainText(part);
+  for (const part of repeated) await expect(jobLine).not.toContainText(part);
+  await expect(page.getByLabel("The site's answers")).toContainText("Within three months");
   await expect(jobLine).toContainText(/\d+ questions? answered/);
   await shot(page, "supply-validated-job-1280");
   await page.goto("/contact/robot-team");
@@ -62,6 +66,8 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const cardLine = card.getByRole("list", { name: "Validated" });
   await expect(cardLine).toBeVisible({ timeout: 30_000 });
   for (const part of expected) await expect(cardLine).toContainText(part);
+  for (const part of repeated) await expect(cardLine).not.toContainText(part);
+  await expect(card.getByRole("group", { name: "Key facts" }).or(card.locator(".opportunity-facts"))).toContainText("Within three months");
   await card.screenshot({ path: path.join(SHOTS, "supply-validated-card-1280.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(cardLine).toBeVisible();

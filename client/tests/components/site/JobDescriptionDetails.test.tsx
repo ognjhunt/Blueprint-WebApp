@@ -50,6 +50,19 @@ describe("a Find jobs card's description", () => {
   });
 });
 
+describe("a card's key facts", () => {
+  it("leaves out a key fact that quotes the same words as a labelled answer, and keeps the others", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items: [{ ...card(OWNERS), keyFacts: [
+      { label: "From the table to the container", value: "“From the end of a table to a box.”" }, { label: "Hours", value: "One shift" }] }] }) });
+    render(<TaskBrowse />);
+    const li = (await screen.findByRole("heading", { name: "Move a capsule into a container" })).closest("li") as HTMLElement;
+    const facts = li.querySelector(".opportunity-facts") as HTMLElement;
+    expect(within(facts).queryByText("From the table to the container")).toBeNull();
+    expect(within(facts).getByText("One shift")).toBeInTheDocument();
+    expect(within(li).getByText("From the end of a table to a box")).toBeInTheDocument();
+  });
+});
+
 describe("the site's view of what companies read", () => {
   it("quotes only the words and lists the answers after them", () => {
     render(<CompaniesReadYourWords view={{ sentence: { text: OWNERS } }} />);

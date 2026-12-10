@@ -46,3 +46,18 @@ export function jobDescriptionParts(text: string): JobDescriptionParts {
   if (!details.length) return { words: text.trim(), details: [] };
   return { words: paragraphs.slice(0, end).join("\n\n").trim(), details };
 }
+
+/** An answer's text for comparing: lower case, no quote marks, no closing punctuation, single spaces. */
+const comparable = (text: string) => text.toLowerCase().replace(/[“”"‘’']/g, "").replace(/\s+/g, " ").trim().replace(/[.!?:;,\s]+$/, "");
+
+/** Whether two texts are the same words, ignoring case, quote marks, final punctuation and extra spaces. */
+export const sameAnswerText = (a: string, b: string): boolean => { const left = comparable(a); return left !== "" && left === comparable(b); };
+
+/**
+ * The facts without the ones that only repeat a detail shown beside them: a fact whose value (a site's quoted words)
+ * is the same text as a detail's answer. Text that merely overlaps ("One shift" and "8 hour shifts") is not a repeat.
+ */
+export function withoutRepeatedAnswers<T>(facts: readonly T[], valueOf: (fact: T) => string, details: readonly JobDescriptionDetail[]): T[] {
+  if (!details.length) return [...facts];
+  return facts.filter(fact => !details.some(detail => sameAnswerText(valueOf(fact), detail.answer)));
+}

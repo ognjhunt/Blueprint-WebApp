@@ -138,14 +138,14 @@ describe("a Find jobs card's key facts", () => {
     // The heaviest item and the rate ("Not sure" is no fact), then the business answers the site gave (owner, 2026-12-07),
     // in their order, never in place of a fit fact.
     expect(card.keyFacts).toEqual([{ label: "Weight", value: "5 to 15 kg (11 to 33 lb)" }, { label: "Times an hour", value: "60 to 300" },
-      { label: "When", value: "Within three months", kind: "business" }, { label: "Approval", value: "Yes, approved", kind: "business" },
-      { label: "Who you're talking to", value: "I decide", kind: "business" }]);
+      { label: "When", value: "Within three months", kind: "business", key: "timing" }, { label: "Approval", value: "Yes, approved", kind: "business", key: "funding" },
+      { label: "Who you're talking to", value: "I decide", kind: "business", key: "deciderRole" }]);
     // Each one is a row the job's own page shows, in the same words: nothing a company does not already read there.
     const shown = (await page()).body.fitSummary.map((row: Record<string, unknown>) => `${row.label}: ${row.value}`);
     for (const fact of card.keyFacts) expect(shown).toContain(`${fact.label}: ${fact.value}`);
     // Only an answered business fact is on the card, never "Not sure" or "Not stated".
     await putDescribedJob(ID, { job_facts: { funding: "approved", deciderRole: "unsure", hours: "unsure", updatedAtIso: AT } });
-    expect((await list()).items[0].keyFacts).toEqual([{ label: "Approval", value: "Yes, approved", kind: "business" }]);
+    expect((await list()).items[0].keyFacts).toEqual([{ label: "Approval", value: "Yes, approved", kind: "business", key: "funding" }]);
     await putDescribedJob(ID, { job_facts: { hours: "unsure", updatedAtIso: AT } });
     expect((await list()).items[0]).not.toHaveProperty("keyFacts");
     await putDescribedJob(ID);

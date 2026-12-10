@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { composeJobDescription } from "@/lib/jobDetails";
-import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
+import { jobDescriptionParts, sameAnswerText, withoutRepeatedAnswers } from "@/lib/jobDescriptionParts";
 import { GENERIC_DETAIL_LABELS, jobDetailLabels } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES } from "@/lib/pilotOffers";
 
@@ -62,5 +62,20 @@ describe("jobDescriptionParts", () => {
     expect(part("Really?")).toBe("Really?");
     expect(part("Wait...")).toBe("Wait...");
     expect(part("Name [removed].")).toBe("Name [removed]");
+  });
+});
+
+describe("withoutRepeatedAnswers", () => {
+  const details = [{ label: "Where it picks up and puts down", answer: "From the end of a table to a box" }, { label: "How often, and for how long", answer: "8 hour shifts" }];
+  const facts = [{ label: "From the table to the container", value: "“From the end of a table to a box.”" }, { label: "Hours", value: "One shift" },
+    { label: "When", value: "Within three months" }];
+  it("drops a fact that quotes the same text, ignoring case, quotes, final punctuation and spaces, and keeps one that only overlaps", () => {
+    expect(withoutRepeatedAnswers(facts, fact => fact.value, details).map(fact => fact.label)).toEqual(["Hours", "When"]);
+    expect(sameAnswerText("“From the  end of A table to a box!”", "from the end of a table to a box.")).toBe(true);
+    expect(sameAnswerText("One shift", "8 hour shifts")).toBe(false);
+    expect(sameAnswerText("", "")).toBe(false);
+  });
+  it("changes nothing without details", () => {
+    expect(withoutRepeatedAnswers(facts, fact => fact.value, [])).toEqual(facts);
   });
 });

@@ -132,7 +132,7 @@ describe("a start date answers when", () => {
   });
 
   it("is on the card as a business fact", async () => {
-    expect(await cardOf("req-start")).toContainEqual({ label: "When", value: "As soon as possible", kind: "business" });
+    expect(await cardOf("req-start")).toContainEqual({ label: "When", value: "As soon as possible", kind: "business", key: "timing" });
   });
 });
 
@@ -145,7 +145,7 @@ describe("the site's rough budget, read as the site's own figure", () => {
   });
 
   it("is on the card when answered with an amount, and not when it is Not sure or skipped", async () => {
-    expect(await cardOf("req-both")).toContainEqual({ label: "Site's rough budget", value: "$10,000 to $50,000", kind: "business" });
+    expect(await cardOf("req-both")).toContainEqual({ label: "Site's rough budget", value: "$10,000 to $50,000", kind: "business", key: "budget" });
     for (const id of ["req-none", "req-start"]) expect((await cardOf(id)).some(fact => fact.label === "Site's rough budget")).toBe(false);
   });
 });
