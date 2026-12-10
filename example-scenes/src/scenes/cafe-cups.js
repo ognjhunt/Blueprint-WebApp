@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { createStage } from '../stage/stage.js';
 import { place } from '../stage/geometry.js';
-import { wrap, clamp, minJerk, cyclicTrack, cyclicMoves, lerp } from '../stage/timeline.js';
+import { wrap, clamp, minJerk, cyclicTrack, cyclicMoves } from '../stage/timeline.js';
 import { createHumanoid } from '../humanoid/index.js';
 import { bakeStatic } from '../stage/geometry.js';
 import {
@@ -119,17 +119,21 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
   const theta = (t) => { t = wrap(t, LOOP); if (t < T.pull0 || t > T.back1) return 0; if (t < T.pull1) return HANDLE.pull * minJerk((t - T.pull0) / (T.pull1 - T.pull0)); if (t < T.back0) return HANDLE.pull; return HANDLE.pull * (1 - minJerk((t - T.back0) / (T.back1 - T.back0))); };
   const knob = (th) => pivotW.clone().add(V(0.0175 + HANDLE_R - 0.03, HANDLE.up * Math.cos(th), -HANDLE.up * Math.sin(th)));
   const knob0 = knob(0);
-  const PL = { tuck: V(L.robot.x + 0.3, 1.02, -0.38), pre: knob0.clone().add(V(0.045, 0.01, -0.045)), grasp: knob0 };
+  const PL = { pre: knob0.clone().add(V(0.045, 0.01, -0.045)), grasp: knob0 };
   const kL = [
-    { t: 0.0, q: PL.tuck, stop: true }, { t: 2.5, q: PL.tuck, stop: true }, { t: 4.4, q: PL.pre, stop: true }, { t: 4.75, q: PL.grasp, stop: true },
-    { t: T.pull0, q: PL.grasp, stop: true }, { t: T.back1, q: PL.grasp, stop: true }, { t: 8.15, q: PL.grasp, stop: true }, { t: 8.5, q: PL.pre, stop: true }, { t: 9.8, q: PL.tuck, stop: true },
+    { t: 0.0, q: PL.pre, stop: true }, { t: 4.4, q: PL.pre, stop: true }, { t: 4.75, q: PL.grasp, stop: true },
+    { t: T.pull0, q: PL.grasp, stop: true }, { t: T.back1, q: PL.grasp, stop: true }, { t: 8.15, q: PL.grasp, stop: true }, { t: 8.5, q: PL.pre, stop: true }, { t: 11.0, q: PL.pre, stop: true },
   ];
   const trackL = cyclicTrack(kL.map((k) => ({ ...k, q: k.q.toArray() })), LOOP);
   const relaxR = cyclicMoves([{ t0: 0.6, t1: 1.2, to: 0.0 }, { t0: 10.45, t1: 10.95, to: 0.22 }], LOOP);
   const closeR = cyclicMoves([{ t0: 1.75, t1: E.take, to: 1 }, { t0: E.release, t1: E.open1, to: 0 }], LOOP);
-  const relaxL = cyclicMoves([{ t0: 3.4, t1: 4.3, to: 0.0 }, { t0: 8.6, t1: 9.8, to: 0.3 }], LOOP);
+  const relaxL = cyclicMoves([{ t0: 3.8, t1: 4.4, to: 0.08 }, { t0: 8.2, t1: 9.0, to: 0.3 }], LOOP);
   // the free arm hangs relaxed at the side; it comes up to the tap handle and goes back down (joint-space blend)
-  const hangL = cyclicMoves([{ t0: 0.5, t1: 2.5, to: 0 }, { t0: 9.5, t1: 11.0, to: 1 }], LOOP);
+  // one smooth move from the hang to the handle (arriving as the cup reaches the tap) and back:
+  // 0 = hanging at the side, 1 = at the handle
+  const UP = { t0: 2.0, t1: 4.4 }, DOWN = { t0: 8.5, t1: 10.95 };
+  const reachL = (t) => (t < UP.t0 || t >= DOWN.t1 ? 0 : t < UP.t1 ? minJerk((t - UP.t0) / (UP.t1 - UP.t0)) : t < DOWN.t0 ? 1 : 1 - minJerk((t - DOWN.t0) / (DOWN.t1 - DOWN.t0)));
+  const hangPos = new THREE.Vector3(), hangQ = new THREE.Quaternion(), pathL = new THREE.Vector3();
   const HANG = { shoulder_L: [0.22, 0.1, 0.13], elbow_L: [-0.3, 0, 0], forearm_L: [0, 0.3, 0], wrist_L: [0, 0, -0.08] };
   const closeL = cyclicMoves([{ t0: 4.75, t1: 5.1, to: 1 }, { t0: T.back1, t1: 8.1, to: 0 }], LOOP);
   // finger and thumb poses that close onto the cup wall and onto the tap handle (hand frame)
@@ -183,12 +187,21 @@ export async function createCafeCups({ canvas, backdrop = 'site', quality = 'pan
     if (tw >= T.pull0 && tw <= T.back1) tmpL.copy(knob(th)); else tmpL.fromArray(trackL(tw, arr));
     rx.setFromAxisAngle(V(1, 0, 0), -th * (tw >= T.pull0 && tw <= T.back1 ? 1 : 0));
     qL.copy(rx).multiply(Q_FWD);
+    const sL = reachL(tw);
+    if (sL < 1) {
+      // where the hand hangs now (it moves with the torso)
+      for (const [name, r] of Object.entries(HANG)) bot.joints[name].rotation.set(r[0], r[1], r[2]);
+      bot.joints.grip_L.updateWorldMatrix(true, false); bot.joints.grip_L.getWorldPosition(hangPos); bot.joints.wrist_L.getWorldQuaternion(hangQ);
+      // a straight line up and forward (it passes the counter edge some 0.2 m above the worktop);
+      // the hand turns from hanging to the handle grip on the way
+      pathL.lerpVectors(hangPos, tmpL, sL);
+      qL.copy(hangQ).slerp(Q_FWD, sL);
+      tmpL.copy(pathL);
+    }
     errors.L = bot.reachTo('L', tmpL, qL, V(0.5, -0.8, -0.35)).error;
     errors.Lang = bot.joints.wrist_L.getWorldQuaternion(qTmp).angleTo(qL);
-    const hw = hangL(tw);
-    if (hw > 0) {
-      errors.L = 0; errors.Lang = 0; // off the handle: no target to reach
-      for (const [name, r] of Object.entries(HANG)) { const j = bot.joints[name].rotation; j.set(lerp(j.x, r[0], hw), lerp(j.y, r[1], hw), lerp(j.z, r[2], hw)); }
+    if (sL < 1) {
+      errors.Lfree = errors.L; errors.L = 0; errors.Lang = 0; // free air: no contact to keep
     }
     bot.setGrip('L', relaxL(tw), 'wrap'); applyWrap(bot, 'L', fitL, closeL(tw));
     bot.lookAt(tmp.fromArray(look(tw, arr)));
