@@ -48,7 +48,7 @@ const rim2 = new THREE.DirectionalLight('#e6eeff', 1.0); rim2.position.set(-2.4,
 
 const wheeled = qs.get('base') === 'wheels';
 const bot = createHumanoid({ base: wheeled ? 'wheels' : 'legs' });
-if (wheeled) { bot.setLift(+(qs.get('lift') ?? 1)); }
+if (wheeled) { bot.setLift(+(qs.get('lift') ?? 1)); bot.setLiftForward(+(qs.get('fwd') ?? 0)); }
 scene.add(bot.root);
 if (qs.get('nn')) bot.root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { if (qs.get('nn') === '1') m.normalMap = null; else m.roughnessMap = null; m.needsUpdate = true; } });
 if (qs.get('noshadow')) key.castShadow = false;

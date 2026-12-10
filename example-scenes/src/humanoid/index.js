@@ -585,6 +585,6 @@ export function createHumanoid(options = {}) {
   root.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
 
   const api = { root, height, base: wheeled ? 'wheels' : 'legs', joints: J, limits: lim, reachTo, setGrip, lookAt, setTorso, idle, setJoint, restPose, setStance, setFeet, relaxArms, walk: wheeled ? undefined : walk, planSteps, feetAt: (path, t, opts = {}) => feetAt(planSteps(path, opts), t), pathFromWaypoints, samplePath, carry, carryPose, pickUpFrom, setDownAt, bendFor, solveLeg: wheeled ? undefined : solveLeg, triangles: tris };
-  if (wheeled) Object.assign(api, { setLift: lower.setLift, setBasePose: lower.setBasePose, drive: lower.drive, getLift: lower.getLift });
+  if (wheeled) Object.assign(api, { setLift: lower.setLift, setBasePose: lower.setBasePose, drive: lower.drive, getLift: lower.getLift, setLiftForward: lower.setLiftForward, getLiftForward: lower.getLiftForward });
   return api;
 }

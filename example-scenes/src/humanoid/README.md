@@ -32,6 +32,7 @@ Rotation conventions (rest frames are world-aligned): shoulder `XZY` (x<0 raises
 
 Wheeled extras:
 - `setLift(0..1)`: 0 folded (about 1.25 m tall), 1 full (about 1.75 m). The hip stays straight above the base centre.
+- `setLiftForward(m)` / `getLiftForward()`: carry the hip, and the whole upper body with it, `m` metres forward of the base centre (+z), pelvis level, height unchanged. Use it to stand close and upright at a counter, shelf or rack instead of leaning the torso over the base front. Default 0 (the pose above). Clamped to 0..0.26 m, and per lift to what is clean: 0.26 from lift 0.6 up (0.257 at lift 1), about 0.16 at lift 0.5, 0.05 at 0.3, 0 at lift 0. Kept across `setLift`; `getLiftForward()` returns the offset in effect at the current lift.
 - `setBasePose(x, z, yaw, wheelState?)`: place the base; `wheelState` = `[{steer, spin}] x4` (FL, FR, RL, RR).
 - `drive(t, path)`: `path(t) -> {x, z, yaw}`. Places the base at `path(t)` and sets each wheel's steer and spin by integrating the path from 0 to t in fixed steps (so it is a pure function of t). Returns the wheel state.
 

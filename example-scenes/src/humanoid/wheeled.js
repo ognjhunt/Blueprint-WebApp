@@ -141,6 +141,25 @@ function buildForkPlate(M, len, x) {
   return mk(geo, M.shell);
 }
 
+// Forward offset of the lift (setLiftForward). Limits, at hip height h above the ankle:
+//  - at most FWD_MAX;
+//  - the two links never go straight (the same 1e-4 m margin the height clamp uses);
+//  - the upper link never tips further from vertical than it does today at the lowest lift,
+//    acos(hMin / 2 link) = 1.528 rad. The hip joint angle equals that tip, so the beam never meets
+//    the pelvis at an angle the rig does not already show, and the knee never rises above the hip.
+//    This is what limits low lifts: about 0.16 m at lift 0.5, 0.05 m at lift 0.3, 0 at lift 0.
+export const FWD_MAX = 0.26;
+export function fwdMaxAt(h) {
+  const L = WHEELED.link, r = 2 * L - 1e-4;
+  let f = Math.min(FWD_MAX, Math.sqrt(Math.max(0, r * r - h * h)));
+  const tip = Math.acos(WHEELED.hMin / (2 * L));
+  const s = Math.sin(tip), c = Math.cos(tip);
+  // hip at (f, h), knee at hip - L (sin tip, cos tip) on the circle |knee| = L: smallest such f
+  const disc = L * L * s * s - h * h + 2 * h * L * c;
+  if (disc >= 0) f = Math.min(f, Math.max(0, L * s - Math.sqrt(disc)));
+  return f;
+}
+
 export function buildWheeledBase(M, root, joint) {
   const B = WHEELED;
   if (!M.statusWhite) {
@@ -177,17 +196,34 @@ export function buildWheeledBase(M, root, joint) {
   const ha = actuator(M, 0.052, 0.15, 'x', { bands: [0] }); J.liftHip.add(ha);
 
   let lift = 1;
+  let forward = 0;     // requested hip offset ahead of the ankle (m, along +z), see setLiftForward
+  let fwdApplied = 0;  // the offset in effect after the lift-dependent clamp
   let settle = 0;
   function apply() {
     const h = THREE.MathUtils.clamp(B.hMin + lift * (B.hMax - B.hMin), B.hMin, 2 * B.link - 1e-4);
-    // equal links, hip straight above the ankle pivot: lower link leans back by a, knee bends 2a
-    const a = Math.acos(THREE.MathUtils.clamp(h / (2 * B.link), -1, 1)) + settle;
-    J.liftAnkle.rotation.x = -a;
+    // Equal links, hip target at (forward, h) from the ankle pivot. The chain points at the target
+    // (phi from vertical, toward +z) and folds by a on each side of that line: lower link at phi - a,
+    // knee 2a, hip -(phi + a), so the three rotations sum to zero and the pelvis mount stays level.
+    // forward = 0 gives phi = 0: the lower link leans back by a, knee 2a, hip -a (as before).
+    const f = Math.min(forward, fwdMaxAt(h));
+    fwdApplied = f;
+    const d = f === 0 ? h : Math.hypot(f, h);
+    const phi = f === 0 ? 0 : Math.atan2(f, h);
+    const a = Math.acos(THREE.MathUtils.clamp(d / (2 * B.link), -1, 1)) + settle;
+    J.liftAnkle.rotation.x = phi - a;
     J.liftKnee.rotation.x = 2 * a;
-    J.liftHip.rotation.x = -a;
+    J.liftHip.rotation.x = -(phi + a);
   }
   function setLift(amount) { lift = THREE.MathUtils.clamp(amount, 0, 1); apply(); }
   function getLift() { return lift; }
+  /**
+   * setLiftForward(m): carry the hip (and the whole upper body) m metres ahead of the base centre
+   * along the robot's forward axis (+z), pelvis level, height unchanged. 0 = default (hip over the
+   * ankle). Clamped to [0, FWD_MAX] and, per lift, to what the links reach (see fwdMaxAt).
+   * Kept across setLift calls. getLiftForward() returns the offset in effect at the current lift.
+   */
+  function setLiftForward(m) { forward = THREE.MathUtils.clamp(+m || 0, 0, FWD_MAX); apply(); }
+  function getLiftForward() { return fwdApplied; }
   function idle(t) { settle = 0.0025 * Math.sin((t / 4.4) * PI * 2 + 0.6); apply(); }
 
   function setBasePose(x, z, yaw, wheelState) {
@@ -231,6 +267,6 @@ export function buildWheeledBase(M, root, joint) {
   apply();
   return {
     mount: J.liftHip, pelvisOffset: B.pelvisOffset, joints: J, height: 1.75,
-    setLift, getLift, idle, setBasePose, drive,
+    setLift, getLift, setLiftForward, getLiftForward, idle, setBasePose, drive,
   };
 }

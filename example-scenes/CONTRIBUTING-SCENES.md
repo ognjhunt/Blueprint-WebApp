@@ -17,6 +17,12 @@ Plus one line in each registry it uses: `src/scenes/index.js`,
 scene needs a change there, ask the planner instead of making it on the
 branch.
 
+**Wheeled humanoid at a counter, shelf or rack.** Bring the body over the
+front of the base with `bot.setLiftForward(0.2)` (metres; up to 0.26 at lift
+0.6 and above, less at low lifts) after `setLift`, park the base closer, and
+use a small `setTorso` lean instead of a stoop. At 0, the default, the hip
+stays over the base centre as before. See `src/humanoid/README.md`.
+
 **Saving work.** Commit on your `scene/<id>` branch, locally. Never push a
 `scene/*` branch.
 
