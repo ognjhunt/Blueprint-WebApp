@@ -46,6 +46,8 @@ ap.add_argument('--no-jitter', action='store_true', help='grime: materials only 
 ap.add_argument('--cables', action='store_true', help='grime: guessed cable runs along each arm (off: looked wrong on the new rig)')
 ap.add_argument('--fixture-gain', type=float, default=1.0, help='multiplies the emission of userData.fixture meshes')
 ap.add_argument('--fixture-gain-by', default='', help="per-material fixture gain: 'part=gain,part=gain' (part of the material name), overrides --fixture-gain")
+ap.add_argument('--fill-w', type=float, default=0.0, help='soft fill from the camera side: a ceiling-run area light behind and above the camera, in W (0 = none); follows the camera')
+ap.add_argument('--fill-up', type=float, default=1.0, help='how far above the camera the fill sits, m')
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
@@ -532,6 +534,16 @@ cd.dof.focus_distance = (fp - cam.matrix_world.translation).length
 cd.dof.aperture_fstop = max(args.fstop, 0.5)
 cd.dof.aperture_blades = 7; cd.dof.aperture_rotation = math.radians(12)
 cd.clip_start = 0.05; cd.clip_end = 200
+if args.fill_w > 0:  # motivated as one more lit ceiling run over the aisle behind the camera
+    _ld = bpy.data.lights.new('fill', 'AREA'); _ld.shape = 'RECTANGLE'; _ld.size = 2.0; _ld.size_y = 0.3
+    _ld.energy = args.fill_w; _ld.color = (1.0, 0.98, 0.95)
+    _lo = bpy.data.objects.new('fill', _ld); sc.collection.objects.link(_lo)
+    _cm = cam.matrix_world
+    _pos = _cm.translation - (_cm.to_3x3() @ Vector((0, 0, -1))) * 0.8 + Vector((0, 0, args.fill_up))
+    _dir = (fp - _pos).normalized()
+    _lo.matrix_world = Matrix.Translation(_pos) @ _dir.to_track_quat('-Z', 'Y').to_matrix().to_4x4()
+    _lo.visible_camera = False   # the panel itself is never in shot
+    _w = _lo.matrix_world.copy(); _lo.parent = cam; _lo.matrix_world = _w
 
 # ------------------------------------------------------------------ render settings
 r = sc.render; r.engine = 'CYCLES'; r.resolution_x = W; r.resolution_y = H; r.resolution_percentage = 100
