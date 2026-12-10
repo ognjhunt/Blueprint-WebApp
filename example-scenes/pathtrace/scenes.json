@@ -61,6 +61,8 @@
   "version": "A",
   "hdri": "unfinished_office_night",
   "fixture_gain": 10,
-  "note": "store at night: lit, dimmed and night fixtures keep their authored ratios, all x10"
+  "note": "store at night: fixtures keep their authored ratios, all x10; a soft camera-side fill (one more ceiling run behind the camera, 15 W, 25 deg) lifts the robot about a stop",
+  "fill_w": 15,
+  "fill_spread": 25
  }
 }
