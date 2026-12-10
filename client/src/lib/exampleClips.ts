@@ -2,7 +2,7 @@
  * The twelve computer-made example clips (muted loops, 730x450) and where they go (owner, 2026-12-10: the clips in the
  * hero card, six here and six on /jobs): the home page's hero card shows `HOME_CLIPS`, the six kinds of its "Start from an
  * example" tiles, in that order; Find jobs shows `JOBS_CLIPS` in a section of its own. The files are `client/public/example-clips/`
- * (web copies of the masters in `example-scenes/clips/photoreal/`) with a poster each in `example-clip-posters/`.
+ * (web copies of the masters in `example-scenes/clips/photoreal/`, encoded by `scripts/media/encode-example-clips.sh`) with a poster each in `example-clip-posters/`.
  * Every job, site and answer is made up; the page says so. The home card's example answers carry the tags a site sees on
  * its job page today (owner, 2026-12-10): "Sent its offer", "Confirmed your request", "Applied", "Need more details".
  */
@@ -24,8 +24,19 @@ export const EXAMPLE_CLIP_LOOP_SECONDS = 11;
 export const clipSeconds = (clip: ExampleClip) => clip.seconds ?? EXAMPLE_CLIP_LOOP_SECONDS;
 /** The small second line under the "Example job" tag in the card's head row: every clip is labelled as an example. */
 export const EXAMPLE_CLIPS_HEAD_NOTE = "Computer-made, not a real site";
+/** The H.264 copy, which every browser plays (its address is the one old links use). */
 export const clipSrc = (slug: string) => `/example-clips/${slug}.mp4`;
-export const clipPoster = (slug: string) => `/example-clip-posters/${slug}.jpg`;
+/**
+ * A clip's files, best first: the AV1 copy (about a third of the size) for a browser that decodes it, then the H.264 copy. The
+ * codecs string is the AV1 profile and level `scripts/media/encode-example-clips.sh` produces (ffprobe: Main profile, level
+ * index 4, 8 bit). A `<video>` takes its sources once, when the first is inserted into it; changing them later does nothing.
+ */
+export const AV1_CLIP_TYPE = 'video/mp4; codecs="av01.0.04M.08"';
+export const clipSources = (slug: string): readonly { src: string; type: string }[] => [
+  { src: `/example-clips/${slug}.av1.mp4`, type: AV1_CLIP_TYPE },
+  { src: clipSrc(slug), type: "video/mp4" },
+];
+export const clipPoster = (slug: string) => `/example-clip-posters/${slug}.webp`;
 
 export const EXAMPLE_CLIPS: readonly ExampleClip[] = [
   { slug: "pack-orders", title: "Pack orders into cartons", line: "Warehouse packing station. Two fixed arms.", answers: [SENT_OFFER, APPLIED, MORE] },
