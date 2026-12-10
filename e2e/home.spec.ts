@@ -10,21 +10,33 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
   await expect(main).toContainText("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
-  // The 2026-12-06 redesign: "Post a job" in the header, the hero and the closing band; "I deploy robots" beside it.
+  // The hero (2026-12-10): the "Describe the job" box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
   await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   const starts = main.getByRole("link", { name: "Post a job", exact: true });
-  await expect(starts).toHaveCount(2);
-  for (const start of await starts.all()) await expect(start).toHaveAttribute("href", "/post");
+  await expect(starts).toHaveCount(1);
+  await expect(starts.first()).toHaveAttribute("href", "/post");
   await expect(main.getByRole("link", { name: "I deploy robots" }).first()).toHaveAttribute("href", "/jobs");
-  await expect(main.getByRole("list", { name: "Start from an example" }).getByRole("link")).toHaveCount(6);
+  const hero = main.locator(".pp-hero");
+  await expect(hero.getByRole("textbox", { name: "Describe the job" })).toBeVisible();
+  await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button")).toHaveCount(6);
+  await expect(hero.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(main).not.toContainText("For now, jobs are shown to deployment companies only from sites in the United States.");
   const steps = main.getByRole("list", { name: "How it works for sites" }).getByRole("listitem");
   await expect(steps).toHaveCount(3);
   // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
   await expect(steps).toContainText(["Describe the job", "Approved companies look", "Choose who to meet"]);
   await expect(steps.nth(0)).toContainText("Your own words, the address and an email.");
-  // The company's three steps are on Find jobs (2026-12-09), not here.
+  // The company's three steps are behind the switch (2026-12-10), with a link to the application on Find jobs.
   await expect(main.getByRole("list", { name: "How it works for deployment companies" })).toHaveCount(0);
   await expect(main).toContainText("Add a video any time.");
+  await main.getByRole("tab", { name: "For deployment companies" }).click();
+  const companySteps = main.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem");
+  await expect(companySteps).toHaveCount(3);
+  await expect(companySteps).toContainText(["Apply", "Get approved", "Answer jobs"]);
+  await expect(main.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
+  await expect(main.getByText("Add a video any time.")).toBeHidden();
+  await main.getByRole("tab", { name: "For sites" }).click();
+  await expect(steps).toHaveCount(3);
   // The header (2026-12-09): Find jobs where there is room, no "How it works"; the footer carries Find jobs too.
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
@@ -42,4 +54,27 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await card.getByRole("button", { name: "Next example" }).click();
   await expect(card).toContainText("2 of 6");
   await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|vendor|integrator/);
+});
+
+test("the hero's example button fills the box and Continue opens /post with those words, not in the address", async ({ page }) => {
+  await page.goto("/");
+  const hero = page.locator("main .pp-hero");
+  const box = hero.getByRole("textbox", { name: "Describe the job" });
+  await hero.getByRole("button", { name: "Fold towels" }).click();
+  await expect(box).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size.");
+  await box.press("Control+End");
+  await box.pressSequentially(" Hotel laundry.");
+  await hero.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/post$/);
+  await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. Hotel laundry.");
+  // A full reload keeps the words through the saved draft.
+  await page.reload();
+  await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. Hotel laundry.");
+});
+
+test("Continue with an empty box opens the plain posting form", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("main .pp-hero").getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/post$/);
+  await expect(page.locator("#start-task")).toHaveValue("");
 });

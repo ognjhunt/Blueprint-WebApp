@@ -1,7 +1,6 @@
 /**
  * Six kinds of job that companies deploying AI robots take today, offered as a place to start (2026-12-06 redesign):
- * on the home page as tiles that open the posting form with the box filled through the existing `?job=` link
- * (`jobLink.ts`), and on the posting form itself while the box is empty. The words are only put in the box; the site
+ * in the home page's hero as buttons that fill its box (2026-12-10), and on the posting form itself while the box is empty. The words are only put in the box; the site
  * edits them and presses "Post my job" itself.
  *
  * A starter is the job's one sentence and nothing else (owner, 2026-12-07): the box holds only the site's own words, so a
@@ -33,7 +32,6 @@ export type JobDetailHints = readonly [string, string, string, string];
 export type JobExample = { key: string; title: string; starter: string; icon: JobExampleIcon; drawing: JobDrawingKind; hints: JobDetailHints };
 
 export const JOB_EXAMPLES_TITLE = "Start from an example";
-export const JOB_EXAMPLES_LEAD = "Kinds of job that companies deploying AI robots take today. Pick one and add the details of your site.";
 
 /** The hints when no example was picked. */
 export const GENERIC_DETAIL_HINTS: JobDetailHints = [
