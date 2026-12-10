@@ -24,10 +24,11 @@ import { siteHasForOffer } from "./siteFactsForOffer";
 import { offerMeetsRobotPreference } from "./robotPreference";
 import { ROBOT_KIND_LABELS, type RobotKind } from "./robotKinds";
 import type { PastWorkEntry } from "./companyProfiles";
+import type { FitLines } from "./fitLinesShape";
+
+export { sanitizeFitLines, type FitLines } from "./fitLinesShape";
 
 export type FitReader = "site" | "company";
-/** Sentences ready to show, built for one reader. */
-export interface FitLines { why: string[]; checks: string[]; pastWork?: string }
 export const WHY_IT_FITS_HEADING = "Why it fits";
 export const VISIT_CHECKS_HEADING = "What to check on the visit";
 
@@ -221,20 +222,5 @@ export function fitLinesFor(input: { reader: FitReader; offer: PilotOfferBody; j
   }
   const pastWork = site && input.pastWorkPublic === true ? pastWorkLine(job, input.pastWork ?? []) : null;
   if (!why.length && !checks.length && !pastWork) return null;
-  return { why, checks, ...(pastWork ? { pastWork } : {}) };
-}
-
-const FIT_LINES_MAX = 8;
-const FIT_LINE_MAX_CHARS = 400;
-const isLine = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= FIT_LINE_MAX_CHARS;
-const linesOf = (value: unknown): string[] => Array.isArray(value) ? value.filter(isLine).slice(0, FIT_LINES_MAX) : [];
-
-/** What a page accepts from the server: arrays of strings (each at most 400 characters, at most 8), else undefined. */
-export function sanitizeFitLines(raw: unknown): FitLines | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const value = raw as Record<string, unknown>;
-  const why = linesOf(value.why), checks = linesOf(value.checks);
-  const pastWork = isLine(value.pastWork) ? value.pastWork : undefined;
-  if (!why.length && !checks.length && !pastWork) return undefined;
   return { why, checks, ...(pastWork ? { pastWork } : {}) };
 }

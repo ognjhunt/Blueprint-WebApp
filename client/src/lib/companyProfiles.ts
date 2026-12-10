@@ -78,7 +78,10 @@ export function acceptedOwnSiteUrl(value: unknown, website: unknown): string | n
 /** Who the company is, from its approved record: its own name may be in its words; its person's name and email never. */
 export interface CompanyIdentity { company: string | null; person: string | null; email: string | null }
 
-const STATE_WORDS = new RegExp(`\\b(?:${Object.values(US_STATE_NAMES).map(name => name.replace(/ /g, "\\s+")).join("|")})\\b`, "g");
+// Built on first use, not while the file loads: `pilotOffers` may still be loading then (an import cycle).
+let stateWords: RegExp | null = null;
+const STATE_WORDS = (): RegExp =>
+  stateWords ??= new RegExp(`\\b(?:${Object.values(US_STATE_NAMES).map(name => name.replace(/ /g, "\\s+")).join("|")})\\b`, "g");
 
 /**
  * Why a company's own words may not be shown, or null when they may: `contact` when they hold an email address, a phone
@@ -96,7 +99,7 @@ export function profileTextProblem(text: string, identity: CompanyIdentity, opti
   const held = { names: [identity.person], people: [identity.person], contacts: [identity.email], addresses: [] };
   if (identifyingDetailsRemoved(own, held)) return "contact";
   if (!options.names) return null;
-  const plain = own.replace(STATE_WORDS, "somewhere");
+  const plain = own.replace(STATE_WORDS(), "somewhere");
   return removeNamesNotHeld(plain) !== plain ? "name" : null;
 }
 

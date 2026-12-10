@@ -19,7 +19,8 @@ import { JOB_FACT_CHOICES } from "./jobFacts";
 import { sanitizeDeploymentsAgreed } from "./finalTerms";
 import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 import { ROBOT_KIND_LABELS, isRobotKind, type RobotKind } from "./robotKinds";
-import { sanitizeFitLines, type FitLines } from "./offerFitLines";
+// Not from `./offerFitLines`, which imports this file.
+import { sanitizeFitLines, type FitLines } from "./fitLinesShape";
 
 /**
  * The statement a company agrees to when it publishes its offer: a recorded statement, pinned word for word in
