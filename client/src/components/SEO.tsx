@@ -15,7 +15,7 @@ interface SEOProps {
 const BASE_URL = "https://tryblueprint.io";
 // The one share image: current brand, 1200x630 PNG, which LinkedIn, Slack,
 // Outlook and X all render. Pages use it unless they have a better one.
-const DEFAULT_IMAGE = `${BASE_URL}/brand/og-default.png`;
+const DEFAULT_IMAGE = `${BASE_URL}/brand/og-card-2026-12-10.png`;
 // The image says the home page's title and sub-line, and "Free for everyone." (re-rendered 2026-11-20).
 const DEFAULT_IMAGE_ALT = "Blueprint — Post a job for robots.";
 const SITE_NAME = "Blueprint";
