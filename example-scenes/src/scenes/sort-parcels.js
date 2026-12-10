@@ -16,7 +16,7 @@ import { mesh, place, rbox, bakeStatic } from '../stage/geometry.js';
 import { wrap, clamp, smooth, minJerk, cyclicTrack, cyclicMoves } from '../stage/timeline.js';
 import { rng } from '../stage/rng.js';
 import { createHumanoid } from '../humanoid/index.js';
-import { polybag, paddedMailer, smallBox, instanceHeap, inductionBelt, chuteTray, stationPost, gaylord, cardboardScrap, colorMaterial } from '../props/index.js';
+import { polybag, paddedMailer, smallBox, instanceHeap, inductionBelt, chuteTray, stationPost, cardboardScrap, colorMaterial } from '../props/index.js';
 
 export const LOOP = 11.0;
 export const HARDWARE = 'The humanoid is a generic, unbranded design modelled in code; no real robot is shown. Station, belt, chute, parcels and building are modelled in code; environment light and floor texture from Poly Haven (CC0). Full list: LICENSES.md.';
@@ -77,7 +77,6 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   const tray = chuteTray({ ...TRAY }); statics.add(tray.group);
   const floorY = tray.floorY, slope = TRAY.slope, nFloor = V(Math.sin(slope), Math.cos(slope), 0);
   const post = stationPost({ yaw: -0.5, seed: 3 }); place(post, 0.78, 0, -0.32, 0, -0.55, 0); statics.add(post);
-  const gay = gaylord({ seed: 4 }); place(gay, 1.35, 0, -0.75, 0, 0.12, 0); statics.add(gay);
   const r = rng(23);
 
   // ---- parcel kinds handled this loop (order: poly mailer, padded mailer, small box)
@@ -319,12 +318,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     }
   }
   const heap = instanceHeap(heapTpl.map((tp) => tp.group), heapItems); stage.content.add(heap);
-  // rejects in the gaylord, a scrap and a stray label backing on the floor
-  const ins = gay.userData.inside;
-  [['bag', 0.1, 0.0, 41, 'white'], ['box', -0.18, 0.2, 42], ['env', 0.25, -0.25, 43], ['bag', -0.08, -0.2, 44, 'grey']].forEach(([kind, x, z, seed, color], i) => {
-    const o = kind === 'bag' ? polybag({ seed, color }) : kind === 'env' ? paddedMailer({ seed }) : smallBox({ seed });
-    o.group.position.set(x, ins.y + o.rest + i * 0.03, z); o.group.rotation.set(rng(seed)() * 0.3, seed, 0.15 * (i % 2)); gay.add(o.group);
-  });
+  // a scrap and a stray label backing on the floor
   for (const [x, z, sd] of [[0.55, 0.95, 5], [-1.3, 1.0, 6], [1.0, -0.2, 7]]) { const sc = cardboardScrap({ seed: sd, size: 0.12 }); place(sc, x, 0, z, 0, x * 3, 0); statics.add(sc); }
   const backing = mesh(new THREE.BoxGeometry(0.1, 0.0008, 0.15), colorMaterial(0xe9e3c8, { roughness: 0.35 }), { cast: false }); place(backing, 0.35, 0.0006, 0.75, 0, 0.7, 0); statics.add(backing);
   void r;

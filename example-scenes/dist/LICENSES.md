@@ -86,7 +86,7 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
   `src/scenes/portion-food.js`). No brand, logo or readable name is used.
 - `clips/sort-parcels.mp4`: a frame-by-frame preview recording of the "Feed parcels onto a sorting belt, label up" scene.
   Its induction belt, gravity chute with metering flap, receiving tray, parcels (poly mailers, padded mailers, small
-  boxes, the heap drawn instanced), station post with stack light and colour-block screen, gaylord, columns, racks,
+  boxes, the heap drawn instanced), station post with stack light and colour-block screen, columns, racks,
   totes and the humanoid are modelled in code (`src/props/parcels.js`, `src/props/induction.js`,
   `src/environments/parcel-induction.js`, `src/scenes/sort-parcels.js`). Shipping labels are bars, blocks and
   barcode-style stripes only; no brand, carrier, logo, readable name or address is used.
