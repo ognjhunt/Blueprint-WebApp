@@ -375,7 +375,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
 
   // mailers (kinds 0 and 1)
   for (const P of [k0, k1]) {
-    const rr = rel[plans.indexOf(P)];
+    const k = plans.indexOf(P), rr = rel[k];
     const fR = followPose(P, rr, P.grasp.R), fL = followPose(P, rr, P.grasp.L);
     // right hand: pre-grasp above and outside the edge, down onto it, pinch, carry, let go after the handover
     const g0 = fR(rr - 2.3);
@@ -386,7 +386,8 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     key('R', rr + 0.1, offsetPose(rel0, V(-0.05, -0.02, 0.0)));
     // left hand: approach from its side, pinch the end, lay the mailer on the belt, let go
     const l0 = fL(rr - 1.0);
-    key('L', rr - 1.3, offsetPose(l0, V(0.07, 0.03, -0.04)));
+    // the second mailer's approach starts low and out to the side (the clip camera sees the belly there), the first one's from the old spot
+    key('L', rr - 1.3, offsetPose(l0, k === 1 ? V(0.26, -0.1, -0.07) : V(0.07, 0.03, -0.04)));
     addFollow('L', rr - 1.0, rr + 0.0, fL, true, true);
     const lr = fL(rr + 0.0);
     // let go, then straight up and away: lift first (fingers open on the way), the flat hand comes later
@@ -423,8 +424,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   // rest out to the side of the hip, in front of the body, and a via on the way to the next mailer: the hand never passes close to the waist or hip
   const REST = V(0.22, 0.98, 0.47);
   restKey('L', rel[2] + 1.25, REST);
-  restKey('L', rel[0] + 1.6, REST);
-  restKey('L', rel[0] + 2.05, V(0.22, 1.06, 0.45));
+  restKey('L', rel[0] + 1.6, V(0.32, 0.9, 0.25)); // after the pat: hangs out beside the outer thigh, clear of the belly and waist in the clip camera
   restKey('L', rel[1] + 1.0, REST);
   key('R', rel[1] + 0.6, { p: V(-0.36, 1.1, 0.33), q: hands.R.keys.find((k) => Math.abs(k.t - (rel[1] - 0.42)) < 1e-6).q });
 
@@ -652,26 +652,67 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       const cam = new THREE.PerspectiveCamera(camSpec.fov, camSpec.aspect, 0.05, 50);
       cam.position.fromArray(camSpec.pos); cam.lookAt(V(...camSpec.target)); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
       const skip = new Set(); for (const n of ['L', 'R']) for (const k of ['shoulder', 'hip']) J[`${k}_${n}`].traverse((o) => skip.add(o));
-      const torsoMeshes = [];
-      for (const root of [J.chest, J.waist, J.pelvis]) root.traverse((o) => { if (o.isMesh && !skip.has(o) && !torsoMeshes.includes(o) && !(o.parent && o.parent === J.neck)) { let a = o, bad = false; while (a) { if (a === J.neck || a === J.head) bad = true; a = a.parent; } if (!bad) torsoMeshes.push(o); } });
-      const hull = (pts) => { pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = []; for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); } for (const p of [...pts].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); };
-      const inside = (h, p) => { for (let i = 0; i < h.length; i++) { const a = h[i], b = h[(i + 1) % h.length]; if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) < 0) return false; } return true; };
+      const inSet = (root, set) => root.traverse((o) => { if (o.isMesh && !skip.has(o)) { let a = o, bad = false; while (a) { if (a === J.neck || a === J.head) bad = true; a = a.parent; } if (!bad) set.push(o); } });
+      const upperMeshes = [], pelvisMeshes = []; inSet(J.chest, upperMeshes); inSet(J.waist, upperMeshes);
+      J.pelvis.traverse((o) => { if (o.isMesh && !skip.has(o) && !upperMeshes.includes(o)) { let a = o, under = false; while (a) { if (a === J.waist) under = true; a = a.parent; } if (!under) pelvisMeshes.push(o); } });
+      const W = 365, H = 225, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true });
       const names = ['index', 'middle', 'ring', 'little', 'thumb'], v = V(), out = [];
       const N = Math.round(LOOP * fps);
       for (let i = 0; i < N; i++) {
         const t = i / fps; stage.setTime(t); bot.root.updateMatrixWorld(true);
-        const pts = []; // 2D points of the torso (sub-sampled)
-        for (const o of torsoMeshes) { const a = o.geometry.attributes.position; for (let n = 0; n < a.count; n += 3) { v.fromBufferAttribute(a, n).applyMatrix4(o.matrixWorld).project(cam); pts.push([v.x, v.y]); } }
-        const h = hull(pts), fr = { i, t: +t.toFixed(3) };
+        const fr = { i, t: +t.toFixed(3) }, A = V(), B = V(), C = V();
+        const mask = (list) => {
+          cx.clearRect(0, 0, W, H);
+          for (const o of list) {
+            const g = o.geometry, pa = g.attributes.position, ix = g.index, nT = ix ? ix.count / 3 : pa.count / 3, w = (x) => (x * 0.5 + 0.5) * W, hh = (y) => (0.5 - y * 0.5) * H;
+            for (let k = 0; k < nT; k += 2) {
+              const ia = ix ? ix.getX(k * 3) : k * 3, ib = ix ? ix.getX(k * 3 + 1) : k * 3 + 1, ic = ix ? ix.getX(k * 3 + 2) : k * 3 + 2;
+              A.fromBufferAttribute(pa, ia).applyMatrix4(o.matrixWorld).project(cam); B.fromBufferAttribute(pa, ib).applyMatrix4(o.matrixWorld).project(cam); C.fromBufferAttribute(pa, ic).applyMatrix4(o.matrixWorld).project(cam);
+              cx.beginPath(); cx.moveTo(w(A.x), hh(A.y)); cx.lineTo(w(B.x), hh(B.y)); cx.lineTo(w(C.x), hh(C.y)); cx.closePath(); cx.fill(); cx.stroke();
+            }
+          }
+          const d = cx.getImageData(0, 0, W, H).data;
+          return (x, y) => { const px = Math.round((x * 0.5 + 0.5) * W - 0.5), py = Math.round((0.5 - y * 0.5) * H - 0.5); return px >= 0 && py >= 0 && px < W && py < H && d[(py * W + px) * 4 + 3] > 128; };
+        };
+        cx.fillStyle = '#000'; cx.strokeStyle = '#000'; cx.lineWidth = 1;
+        const inUpper = mask(upperMeshes), inPelvis = mask(pelvisMeshes);
         for (const S of ['L', 'R']) {
           const hp = [J[`wrist_${S}`], J[`hand_${S}`]].map((o) => o.getWorldPosition(V()));
           for (const nm of names) for (const k of [1, 2, 3]) { const j = J[`${nm}_${S}_${k}`]; hp.push(j.localToWorld(V(0, 0, 0)), j.localToWorld(V(0, -0.03, 0))); }
-          let n = 0; for (const p of hp) { v.copy(p).project(cam); if (inside(h, [v.x, v.y])) n++; }
-          fr[S] = { in: n, of: hp.length };
+          let n = 0, m = 0; for (const p of hp) { v.copy(p).project(cam); if (inUpper(v.x, v.y)) n++; else if (inPelvis(v.x, v.y)) m++; }
+          fr[S] = { in: n, pelvis: m, of: hp.length };
         }
         out.push(fr);
       }
       return out;
+    },
+    scanRest(t, cands, camSpec = { pos: [1.4, 1.6, 2.22], target: [-0.24, 0.97, 0.2], fov: 35, aspect: 730 / 450 }) { // try left-hand rest points p at time t: IK error, hand points inside the torso and pelvis silhouettes, closest body vertex
+      const cam = new THREE.PerspectiveCamera(camSpec.fov, camSpec.aspect, 0.05, 50);
+      cam.position.fromArray(camSpec.pos); cam.lookAt(V(...camSpec.target)); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+      stage.setTime(t); bot.root.updateMatrixWorld(true);
+      const skip = new Set(); for (const n of ['L', 'R']) for (const k of ['shoulder', 'hip']) J[`${k}_${n}`].traverse((o) => skip.add(o));
+      const under = (o, r) => { while (o) { if (o === r) return true; o = o.parent; } return false; };
+      const up = [], pv = [], all = [];
+      bot.root.traverse((o) => { if (!o.isMesh) return; if (!skip.has(o) && !under(o, J.neck) && !under(o, J.head)) { if (under(o, J.chest) || under(o, J.waist)) up.push(o); else if (under(o, J.pelvis)) pv.push(o); } });
+      const arm = new Set(); J.shoulder_L.traverse((o) => arm.add(o)); J.shoulder_R.traverse((o) => arm.add(o));
+      bot.root.traverse((o) => { if (o.isMesh && !arm.has(o)) all.push(o); });
+      const W = 365, H = 225, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.fillStyle = '#000'; cx.strokeStyle = '#000'; const A = V(), B = V(), C = V();
+      const mask = (list) => { cx.clearRect(0, 0, W, H); for (const o of list) { const g = o.geometry, pa = g.attributes.position, ix = g.index, nT = ix ? ix.count / 3 : pa.count / 3; for (let k = 0; k < nT; k += 2) { const f = (n) => ix ? ix.getX(k * 3 + n) : k * 3 + n; A.fromBufferAttribute(pa, f(0)).applyMatrix4(o.matrixWorld).project(cam); B.fromBufferAttribute(pa, f(1)).applyMatrix4(o.matrixWorld).project(cam); C.fromBufferAttribute(pa, f(2)).applyMatrix4(o.matrixWorld).project(cam); cx.beginPath(); cx.moveTo((A.x * 0.5 + 0.5) * W, (0.5 - A.y * 0.5) * H); cx.lineTo((B.x * 0.5 + 0.5) * W, (0.5 - B.y * 0.5) * H); cx.lineTo((C.x * 0.5 + 0.5) * W, (0.5 - C.y * 0.5) * H); cx.closePath(); cx.fill(); cx.stroke(); } } const d = cx.getImageData(0, 0, W, H).data; return (x, y) => { const px = Math.round((x * 0.5 + 0.5) * W - 0.5), py = Math.round((0.5 - y * 0.5) * H - 0.5); return px >= 0 && py >= 0 && px < W && py < H && d[(py * W + px) * 4 + 3] > 128; }; };
+      const inUp = mask(up), inPv = mask(pv);
+      const verts = []; for (const o of all) { const a = o.geometry.attributes.position; for (let n = 0; n < a.count; n += 2) verts.push(V().fromBufferAttribute(a, n).applyMatrix4(o.matrixWorld)); }
+      const names = ['index', 'middle', 'ring', 'little', 'thumb'], res = [];
+      const elbow = V(0.6, -0.6, -0.5).applyAxisAngle(Y, ROBOT.yaw);
+      for (const c of cands) {
+        const p = V(...c), r = bot.reachTo('L', p, undefined, elbow); bot.setGrip('L', 0.15, 'wrap'); bot.root.updateMatrixWorld(true);
+        const hp = [J.wrist_L, J.hand_L].map((o) => o.getWorldPosition(V()));
+        for (const nm of names) for (const k of [1, 2, 3]) { const j = J[`${nm}_L_${k}`]; hp.push(j.localToWorld(V(0, 0, 0)), j.localToWorld(V(0, -0.03, 0))); }
+        let nu = 0, np = 0, dmin = 9; const v = V();
+        for (const q of hp) { v.copy(q).project(cam); if (inUp(v.x, v.y)) nu++; else if (inPv(v.x, v.y)) np++; for (const w of verts) { const d = w.distanceTo(q); if (d < dmin) dmin = d; } }
+        res.push([c.join(','), +r.error.toFixed(4), nu, np, +dmin.toFixed(3)]);
+      }
+      stage.setTime(t);
+      return res;
     },
     speeds(S, fps = 60) { const o = []; let p = null; const N = Math.round(LOOP * fps); for (let i = 0; i <= N; i++) { const t = i / fps; stage.setTime(t); const g = J[`grip_${S}`].getWorldPosition(V()); if (p) o.push([+t.toFixed(3), +(g.distanceTo(p) * fps).toFixed(3), +err[S].toFixed(3)]); p = g; } return o; },
   };
