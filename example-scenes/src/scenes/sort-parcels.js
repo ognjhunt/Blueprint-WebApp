@@ -582,6 +582,50 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       }
       return o;
     },
+    clearance(fps = 24) { // per frame, per hand: min distance (m) from hand and finger points to the body (pelvis, torso, head, legs) and the depth they sink into parcels, heap, belt and tray
+      const armSet = new Set(); for (const S of ['L', 'R']) J[`shoulder_${S}`].traverse((o) => armSet.add(o));
+      const bodyBoxes = [];
+      bot.root.traverse((o) => {
+        if (!o.isMesh || !o.geometry || armSet.has(o)) return;
+        o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox, sz = b.getSize(V());
+        if (Math.max(sz.x, sz.y, sz.z) < 0.05) return;
+        bodyBoxes.push({ o, b, name: (o.parent && o.parent.name) || o.name || '?' });
+      });
+      const boxSd = (p, o, b) => { // signed distance of world point p to the mesh's local box (negative inside)
+        const l = o.worldToLocal(p.clone()), c = b.getCenter(V()), h = b.getSize(V()).multiplyScalar(0.5);
+        const sc = V(1, 1, 1).setFromMatrixScale(o.matrixWorld).x;
+        const q = V(Math.abs(l.x - c.x) - h.x, Math.abs(l.y - c.y) - h.y, Math.abs(l.z - c.z) - h.z);
+        return (Math.hypot(Math.max(q.x, 0), Math.max(q.y, 0), Math.max(q.z, 0)) + Math.min(Math.max(q.x, q.y, q.z), 0)) * sc;
+      };
+      const invH = heapBoxes.map((b) => ({ ...b, qi: b.q.clone().invert() }));
+      const names = ['index', 'middle', 'ring', 'little', 'thumb'];
+      const N = Math.round(LOOP * fps), out = [];
+      for (let i = 0; i < N; i++) {
+        const t = i / fps; stage.setTime(t); bot.root.updateMatrixWorld(true);
+        const fr = { i, t: +t.toFixed(3) };
+        for (const S of ['L', 'R']) {
+          const pts = [['wrist', J[`wrist_${S}`].getWorldPosition(V()), 0.03], ['hand', J[`hand_${S}`].getWorldPosition(V()), 0.03], ['grip', J[`grip_${S}`].getWorldPosition(V()), 0.01]];
+          for (const nm of names) for (const k of [1, 2, 3]) { const j = J[`${nm}_${S}_${k}`]; if (!j) continue; for (const y of k === 3 ? [0, -0.015, -0.03] : [0, -0.015]) pts.push([`${nm}${k}`, j.localToWorld(V(0, y, 0)), 0.008]); }
+          let body = { d: 9, w: '' }, pen = { d: 0, w: '' };
+          for (const [nm, p, r] of pts) {
+            for (const B of bodyBoxes) { const d = boxSd(p, B.o, B.b) - r; if (d < body.d) body = { d, w: `${nm}>${B.name}` }; }
+            const pd = (kind, d) => { if (d > pen.d) pen = { d, w: `${nm}>${kind}` }; };
+            if (p.x > BELT.x0 && p.x < BELT.x1 && Math.abs(p.z - BELT.z) < BELT.width / 2) pd('belt', BELT.top - (p.y - r));
+            if (p.x < TRAY.front && p.x > TRAY.back && p.z > TRAY.z0 && p.z < TRAY.z1) pd('tray', -((p.y - floorY(p.x)) * Math.cos(slope) - r));
+            for (const I of insts) {
+              if (!I.o.group.visible) continue;
+              const sz = I.o.size, hy = I.o.rest * (parcelState(I.P, relA(I, t)).flatten ?? 1);
+              const l = p.clone().sub(I.o.group.position).applyQuaternion(I.o.group.quaternion.clone().invert());
+              pd(`parcel${I.P.kind}.${I.n}`, Math.min(sz.w / 2 - Math.abs(l.x), hy - Math.abs(l.y), sz.d / 2 - Math.abs(l.z)) + r);
+            }
+            for (let h = 0; h < invH.length; h++) { const b = invH[h], l = p.clone().sub(b.c).applyQuaternion(b.qi); pd(`heap${h}`, Math.min(b.h.x - Math.abs(l.x), b.h.y - Math.abs(l.y), b.h.z - Math.abs(l.z)) + r); }
+          }
+          fr[S] = { body: +body.d.toFixed(4), bodyW: body.w, pen: +pen.d.toFixed(4), penW: pen.w };
+        }
+        out.push(fr);
+      }
+      return out;
+    },
     speeds(S, fps = 60) { const o = []; let p = null; const N = Math.round(LOOP * fps); for (let i = 0; i <= N; i++) { const t = i / fps; stage.setTime(t); const g = J[`grip_${S}`].getWorldPosition(V()); if (p) o.push([+t.toFixed(3), +(g.distanceTo(p) * fps).toFixed(3), +err[S].toFixed(3)]); p = g; } return o; },
   };
   return Object.assign(stage, { LOOP, debug, bot, hardware: HARDWARE });

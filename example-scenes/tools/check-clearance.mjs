@@ -1,0 +1,13 @@
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { start, DIST } from './serve.mjs';
+const [OUT, EXPR = 's.debug.clearance(24)'] = process.argv.slice(2);
+const srv = await start(DIST, 8794);
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 160, height: 100 } });
+page.on('console', (m) => { if (m.type() === 'error') console.log('page:', m.text()); });
+page.on('pageerror', (e) => console.log('pageerror', e.message));
+await page.goto(`http://127.0.0.1:8794/index.html?shot&scene=sort-parcels&w=160&h=100&quality=panel`);
+await page.waitForFunction('window.__ready === true', null, { timeout: 600000 });
+const out = await page.evaluate((e) => { const s = window.__scene; return JSON.stringify(eval(e)); }, EXPR);
+fs.writeFileSync(OUT, out); await browser.close(); srv.close();
