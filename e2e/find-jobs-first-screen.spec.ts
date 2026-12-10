@@ -34,7 +34,7 @@ test.describe("on an iPhone 13", () => {
     expect(box.y + box.height).toBeLessThan(viewport.height);
     // The hero is short: the first sentence only, the buttons side by side and 44px tall.
     await expect(page.locator(".find-jobs .pp-hero-sub-more")).toBeHidden();
-    const [apply, sample] = await Promise.all(["Apply to see jobs", "See sample jobs"].map(async name => (await page.locator(".find-jobs .pp-hero").getByRole("link", { name, exact: true }).boundingBox())!));
+    const [apply, sample] = await Promise.all(["Apply to see jobs", "See example jobs"].map(async name => (await page.locator(".find-jobs .pp-hero").getByRole("link", { name, exact: true }).boundingBox())!));
     expect(Math.abs(apply.y - sample.y)).toBeLessThan(2);
     expect(apply.height).toBeGreaterThanOrEqual(44);
     expect(sample.height).toBeGreaterThanOrEqual(44);

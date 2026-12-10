@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { NO_RESPONSES_YET, SITE_RESPONSE_LABELS, companyAliasName } from "@/lib/companyResponses";
+import { EXAMPLE_TAG } from "@/lib/publicCopy";
+import { EXAMPLE_CLIPS_NOTE, clipPoster, clipSeconds, clipSrc, type ExampleClip } from "@/lib/exampleClips";
+
+/**
+ * The "Example job" card with computer-made clips (owner, 2026-12-10: the clips in the hero card, six here and six on
+ * /jobs). The home page's hero shows six (the kinds of its "Start from an example" tiles) with the example company
+ * answers; Find jobs shows the other six in a section of its own, with no answers, since there the reader is a company.
+ *
+ * A clip is a muted loop of about 11 seconds. It has no `src` until it is near the screen, plays only while in view, and
+ * under "reduce motion" starts paused on its poster with a Play button. The card moves to the next clip after the
+ * current clip's own length (`clipSeconds`), unless paused, held by keyboard focus, or out of view.
+ */
+
+const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+function useSeen(ref: React.RefObject<Element | null>, options: IntersectionObserverInit): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || !ref.current) { setSeen(true); return; }
+    const observer = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), options);
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return seen;
+}
+
+/** One clip: lazy (no `src` until near the screen), playing only while at least a third of it is in view and the card is not paused. */
+export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const near = useSeen(box, { rootMargin: "300px" });
+  const [everNear, setEverNear] = useState(false);
+  useEffect(() => { if (near) setEverNear(true); }, [near]);
+  const inView = useSeen(box, { threshold: 0.3 });
+  const play = everNear && inView && !paused;
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    if (play) void el.play().catch(() => undefined);
+    else el.pause();
+  }, [play, everNear]);
+  return (
+    <div className="clip-media" ref={box}>
+      <video ref={video} className="clip-video" muted loop playsInline autoPlay={!paused} preload={everNear ? "metadata" : "none"}
+        src={everNear ? clipSrc(clip.slug) : undefined} poster={clipPoster(clip.slug)} aria-label={`${EXAMPLE_TAG}: ${clip.title}. A computer-made example, not a real site.`} />
+    </div>
+  );
+}
+
+/** A clip with its own pause button (the Find jobs example jobs): starts paused on its poster under "reduce motion". */
+export function ClipPlayer({ clip }: { clip: ExampleClip }) {
+  const [paused, setPaused] = useState(reducedMotion);
+  return (
+    <div className="clip-player">
+      <ClipVideo clip={clip} paused={paused} />
+      <button type="button" className="clip-toggle" onClick={() => setPaused(p => !p)} aria-label={`${paused ? "Play" : "Pause"} clip: ${clip.title}`}>
+        {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The card: one clip at a time, rotating through `clips`. `showAnswers` adds the example company answers (Company A, B, C
+ * and the state of each) under the title, as the job page would show them to the site; without it the card is the clip,
+ * its tag, title, line and the note.
+ */
+export function ExampleClipCard({ clips, showAnswers }: { clips: readonly ExampleClip[]; showAnswers: boolean }) {
+  const labelId = useId();
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(reducedMotion);
+  const [held, setHeld] = useState(false);
+  const [inView, setInView] = useState(true);
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || !root.current) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(root.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (paused || held || !inView) return;
+    const id = window.setTimeout(() => setActive(i => (i + 1) % clips.length), clipSeconds(clips[active]) * 1000);
+    return () => window.clearTimeout(id);
+  }, [active, paused, held, inView, clips]);
+  const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);
+  const clip = clips[active];
+  return (
+    <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
+      <div className="bare-example-stage">
+        <div className="bare-example-head">
+          <p className="bare-example-tag" id={labelId}>{EXAMPLE_TAG}</p>
+          <button type="button" className="bare-example-pause" onClick={() => setPaused(p => !p)} aria-label={paused ? "Play examples" : "Pause examples"}>
+            {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+          </button>
+        </div>
+        <ClipVideo key={clip.slug} clip={clip} paused={paused} />
+      </div>
+      <div className="bare-example-content">
+        <div className="clip-card-nav" role="group" aria-label="Example jobs" onFocus={() => setHeld(true)}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeld(false); }}>
+          <button type="button" onClick={() => step(-1)} aria-label="Previous example"><ChevronLeft size={18} aria-hidden="true" /></button>
+          <p aria-live="off">{active + 1} of {clips.length}</p>
+          <button type="button" onClick={() => step(1)} aria-label="Next example"><ChevronRight size={18} aria-hidden="true" /></button>
+        </div>
+        {/* All the panels share one grid cell, so the card keeps the height of the tallest and nothing moves as it rotates. */}
+        <div className="bare-example-panels">
+          {clips.map((item, i) => (
+            <div key={item.slug} className="bare-example-panel" hidden={i !== active} aria-hidden={i !== active}>
+              <h2 className="bare-example-name">{item.title}</h2>
+              <p className="clip-card-line">{item.line}</p>
+              {showAnswers && (item.answers.length > 0
+                ? <ul className="bare-example-answers" aria-label="Example responses">
+                  {item.answers.map((state, n) => (
+                    <li key={n}>
+                      <span>{companyAliasName("ABC"[n])}</span>
+                      <span className="bare-example-status" data-state={state}>{SITE_RESPONSE_LABELS[state]}</span>
+                    </li>
+                  ))}
+                </ul>
+                : <p className="bare-example-by">{NO_RESPONSES_YET}</p>)}
+            </div>
+          ))}
+        </div>
+        <p className="pp-note pp-note-quiet clip-note">{EXAMPLE_CLIPS_NOTE}</p>
+      </div>
+    </section>
+  );
+}

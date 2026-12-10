@@ -9,7 +9,7 @@ import { OPEN_JOBS_NONE_LINE, openJobsJumpLabel } from "@/lib/publicJobs";
 import { PublicButton, PublicSteps } from "@/components/site/PublicParts";
 import {
   FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB,
-  SEE_SAMPLE_JOB, VISIT_WORTH_IT_LINE,
+  SEE_EXAMPLE_JOBS, VISIT_WORTH_IT_LINE,
 } from "@/lib/publicCopy";
 
 // Step 1 is its number and title only here: the form beside it asks the four fields its line names. The company's steps
@@ -18,10 +18,11 @@ const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: s
 
 /**
  * Find jobs (/jobs; /partners lands here): the company's side of the board (2026-12-06 redesign). The hero with
- * "Apply to see jobs" and "See a sample job", and "Already approved? Sign in" (friction audit C-4), one column; the one
+ * "Apply to see jobs" and "See example jobs", and "Already approved? Sign in" (friction audit C-4), one column; the one
  * list of open jobs directly under it (owner, 2026-12-10: no Live jobs box, no Open now counts); one section, "How it works", with the three steps beside the one application (owner, 2026-12-08:
- * the form above the samples, the page shorter, and no "What you get" cards, which said the steps again); then the sample
- * job, with one quiet line when no job is live. The header's "Find jobs" link lands here (owner, 2026-11-20).
+ * the form above the example jobs, the page shorter, and no "What you get" cards, which said the steps again); then the
+ * example jobs (six computer-made clips with made-up job details, which replaced the five real sample jobs; owner,
+ * 2026-12-10), with one quiet line when no job is live. The header's "Find jobs" link lands here (owner, 2026-11-20).
  */
 export default function Partners() {
   const signedIn = Boolean(useOptionalAuth()?.currentUser);
@@ -30,7 +31,7 @@ export default function Partners() {
   // What the list shows once read, for the link under the hero that jumps down to it.
   const [shown, setShown] = useState<{ cards: number; total: number; filtered: boolean } | null>(null);
   const jumpLabel = shown ? openJobsJumpLabel(shown) : null;
-  // The page loads after the browser has looked for the anchor, so /jobs#sample-job opens on the sample here.
+  // The page loads after the browser has looked for the anchor, so /jobs#sample-job opens on the example jobs here.
   useEffect(() => {
     const hash = window.location.hash;
     if (hash === "#sample-job" || hash === "#partner-application") document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "start" });
@@ -41,13 +42,13 @@ export default function Partners() {
       <section className="pp-hero" aria-labelledby="find-jobs-title">
         <div className="pp-wrap">
           <div className="pp-hero-copy">
-            {/* What a company does here, and what the packet is for; how a meeting is made is said once, by the sample job
+            {/* What a company does here, and what the packet is for; how a meeting is made is said once, by the example jobs
                 (owner, 2026-12-01: "find other places like this where we go in super depth on how something works"). */}
             <h1 id="find-jobs-title">{PARTNERS_TITLE}</h1>
             <p className="pp-hero-sub">Review real jobs and apply to the ones you can do.<span className="pp-hero-sub-more"> {VISIT_WORTH_IT_LINE}</span></p>
             <div className="pp-actions">
               <PublicButton href="#partner-application">{SAMPLE_JOB.cta}</PublicButton>
-              <PublicButton href="#sample-job" quiet>{SEE_SAMPLE_JOB}</PublicButton>
+              <PublicButton href="#sample-job" quiet>{SEE_EXAMPLE_JOBS}</PublicButton>
             </div>
             {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
             <p className="pp-note find-jobs-access">Already approved? {signedIn
@@ -79,6 +80,7 @@ export default function Partners() {
           <SampleJob />
         </div>
       </div>
+
     </div>
   </>;
 }
