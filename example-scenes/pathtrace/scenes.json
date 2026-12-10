@@ -16,14 +16,17 @@
  "datacentre-cables": {
   "version": "A",
   "hdri": "unfinished_office",
-  "fixture_gain": 12,
-  "note": "enclosed room, 25 ceiling diffusers; gain 12 from the t=3.3 test (8 leaves the racks too dark)"
+  "fixture_gain": 20,
+  "exposure": 0.3,
+  "small_emit_gain": 8,
+  "diffuse_bounces": 6,
+  "note": "enclosed room, 25 ceiling diffusers at gain 20, +0.3 stop, status LEDs x8, 6 diffuse bounces to light the rack faces; from the t=2.85 test at 730x450"
  },
  "cafe-cups": {
   "version": "A",
   "hdri": "comfy_cafe",
-  "fixture_gain_by": "000000_r100=1.2,fff0d8=70",
+  "fixture_gain_by": "000000_r100=1.2,fff0d8=100",
   "exposure": 0.2,
-  "note": "enclosed room; window daylight plane (material ..._000000_r100) gain 1.2, pendant bulbs (..._fff0d8_...) gain 70, +0.2 stop, from the t=3.3 test"
+  "note": "enclosed room; window daylight plane (material ..._000000_r100) gain 1.2, pendant bulbs (..._fff0d8_...) gain 100 (70 in the approved frame, lifted for the back counter), +0.2 stop"
  }
 }
