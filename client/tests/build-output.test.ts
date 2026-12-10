@@ -479,6 +479,17 @@ describe("build output", () => {
       // A suspended boundary would put the loading screen in the page instead of the page.
       expect(html, file).not.toContain("<!--$!-->");
     }
+    // The hero card's first clip loads without waiting for the scripts: its poster is asked for from the head, and its
+    // video has its sources (AV1 first, then H.264) and `preload="auto"` in the page, with no `autoplay` (reduced motion).
+    const home = fs.readFileSync(distPath("index.html"), "utf8");
+    expect(home).toMatch(/<link[^>]*rel="preload"[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*>/);
+    expect(home).toMatch(/<link[^>]*href="\/example-clip-posters\/pack-orders\.webp"[^>]*fetchpriority="high"/);
+    const firstVideo = home.match(/<video\b[^>]*preload="auto"[^>]*>[\s\S]*?<\/video>/)?.[0] ?? "";
+    expect(firstVideo).toContain('poster="/example-clip-posters/pack-orders.webp"');
+    expect(firstVideo).not.toMatch(/autoplay/i);
+    expect(firstVideo.indexOf("/example-clips/pack-orders.av1.mp4")).toBeGreaterThan(-1);
+    expect(firstVideo.indexOf("/example-clips/pack-orders.av1.mp4")).toBeLessThan(firstVideo.indexOf("/example-clips/pack-orders.mp4"));
+    expect(home.match(/<video\b[^>]*preload="auto"/g)).toHaveLength(1);
     // A path the client answers with a redirect keeps a snapshot the client replaces.
     expect(fs.readFileSync(distPath("signup/robot-team/index.html"), "utf8")).toContain('<div id="root">');
     // The Vite manifest is read by the prerender step and not published.

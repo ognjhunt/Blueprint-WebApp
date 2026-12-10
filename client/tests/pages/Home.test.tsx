@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
 import { siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
@@ -119,12 +119,106 @@ describe("Site-led homepage", () => {
     expect(shownPanel(card())).toHaveTextContent(/Pack orders into cartons.*Company A.*Sent its offer.*Company B.*Applied.*Company C.*Need more details/);
   });
 
-  it("gives each clip a video that loads nothing until it is near the screen, and a poster", () => {
+  // Loading (owner, 2026-12-10: faster clips, most of all on a phone). One video per clip, stacked in one frame. The first has
+  // its sources in the page itself (AV1 first, then H.264), `preload="auto"` and no `autoplay` (a reduced-motion visitor sees
+  // no motion before the page wakes); the others have nothing until they are the active or the next clip.
+  const videos = (container: HTMLElement) => [...container.querySelectorAll<HTMLVideoElement>(".clip-media video")];
+  const sourcesOf = (video: HTMLVideoElement) => [...video.querySelectorAll("source")].map(source => [source.getAttribute("src"), source.getAttribute("type")]);
+  const sourcesOfClip = (slug: string) => [
+    [`/example-clips/${slug}.av1.mp4`, 'video/mp4; codecs="av01.0.04M.08"'],
+    [`/example-clips/${slug}.mp4`, "video/mp4"],
+  ];
+
+  it("gives the first clip its sources, a poster and preload from the start, and every other clip nothing", () => {
     const { container } = render(<Home />);
-    const video = container.querySelector("video")!;
-    expect(video).toHaveAttribute("poster", "/example-clip-posters/pack-orders.jpg");
-    expect(video).toHaveAttribute("aria-label", expect.stringContaining("Example job: Pack orders into cartons"));
-    expect(container.querySelectorAll("video")).toHaveLength(1);
+    const all = videos(container);
+    expect(all).toHaveLength(6);
+    const [first, ...others] = all;
+    expect(first).toHaveAttribute("poster", "/example-clip-posters/pack-orders.webp");
+    expect(first).toHaveAttribute("preload", "auto");
+    expect(first).not.toHaveAttribute("autoplay");
+    expect(first).not.toHaveAttribute("src");
+    expect(first).toHaveAttribute("aria-label", expect.stringContaining("Example job: Pack orders into cartons"));
+    expect(sourcesOf(first)).toEqual(sourcesOfClip("pack-orders"));
+    for (const video of others) {
+      expect(sourcesOf(video)).toEqual([]);
+      expect(video).toHaveAttribute("preload", "none");
+      expect(video).not.toHaveAttribute("poster");
+      expect(video).not.toHaveAttribute("src");
+      expect(video).not.toHaveAttribute("aria-label");
+      expect(video).toHaveAttribute("aria-hidden", "true");
+      expect(video).toHaveAttribute("tabindex", "-1");
+    }
+    expect(first).not.toHaveAttribute("aria-hidden");
+    expect(container.querySelectorAll(".clip-media video:not([aria-hidden])")).toHaveLength(1);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+  // The card is in view (the browser's observer is stood in for) in the tests that follow.
+  const inView = () => vi.stubGlobal("IntersectionObserver", class {
+    constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+    observe() { this.callback([{ isIntersecting: true }]); }
+    disconnect() {}
+  });
+
+  it("starts buffering the next clip only once the active one can play through, and gives each video its sources once", () => {
+    inView();
+    const { container } = render(<Home />);
+    const all = videos(container);
+    expect(sourcesOf(all[1])).toEqual([]);
+    fireEvent.canPlayThrough(all[0]);
+    expect(sourcesOf(all[1])).toEqual(sourcesOfClip("fold-towels"));
+    expect(all[1]).toHaveAttribute("preload", "auto");
+    expect(all[1]).toHaveAttribute("poster", "/example-clip-posters/fold-towels.webp");
+    expect(sourcesOf(all[2])).toEqual([]);
+    // Pressing Next shows the buffered clip: the same source elements, not new ones.
+    const given = [...all[1].querySelectorAll("source")];
+    next();
+    expect(all[1]).not.toHaveAttribute("aria-hidden");
+    expect(all[0]).toHaveAttribute("aria-hidden", "true");
+    expect(all[1]).toHaveAttribute("aria-label", expect.stringContaining("Example job: Fold towels and linens"));
+    expect([...all[1].querySelectorAll("source")]).toEqual(given);
+    expect(sourcesOf(all[0])).toEqual(sourcesOfClip("pack-orders"));
+    // The clip after it waits for this one to play through.
+    expect(sourcesOf(all[2])).toEqual([]);
+    fireEvent.canPlayThrough(all[1]);
+    expect(sourcesOf(all[2])).toEqual(sourcesOfClip("palletize"));
+  });
+
+  it("gives a clip its sources when it is stepped to before it was buffered, and winds a hidden clip back", () => {
+    inView();
+    const { container } = render(<Home />);
+    const all = videos(container);
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    try {
+      all[0].currentTime = 4;
+      next();
+      expect(sourcesOf(all[1])).toEqual(sourcesOfClip("fold-towels"));
+      expect(all[0].currentTime).toBe(0);
+      fireEvent.click(within(card()).getByRole("button", { name: "Previous example" }));
+      expect(all[0]).not.toHaveAttribute("aria-hidden");
+    } finally {
+      play.mockRestore();
+    }
+  });
+
+  it("plays only the shown clip, and none while paused", () => {
+    inView();
+    const { container } = render(<Home />);
+    const all = videos(container);
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { return Promise.resolve(); });
+    const pause = vi.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    try {
+      next();
+      expect(play.mock.instances.at(-1)).toBe(all[1]);
+      play.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Pause examples" }));
+      expect(play).not.toHaveBeenCalled();
+      expect(pause.mock.instances).toContain(all[1]);
+    } finally {
+      play.mockRestore();
+      pause.mockRestore();
+    }
   });
 
   // The card keeps one height: the six panels share one grid cell, the inactive ones hidden from sight and from

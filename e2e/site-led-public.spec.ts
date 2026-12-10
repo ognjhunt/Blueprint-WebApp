@@ -56,7 +56,7 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(examples.locator("video")).toHaveCount(1);
   await examples.getByRole("tab", { name: "Supply carts" }).click();
   await expect(examples.getByRole("heading", { name: "Move a supply cart into its bay" })).toBeVisible();
-  await expect(examples.locator("video")).toHaveAttribute("poster", "/example-clip-posters/hospital-carts.jpg");
+  await expect(examples.locator("video")).toHaveAttribute("poster", "/example-clip-posters/hospital-carts.webp");
   await expect(examples.locator("video")).toHaveCount(1);
   await expect(examples.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
   await expect(examples).not.toContainText(/Sample jobs|real deployment|YouTube/);
