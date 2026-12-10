@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Partners from "@/pages/Partners";
 
 describe("the page for deployment companies", () => {
-  afterEach(() => { cleanup(); window.history.replaceState(null, "", "/"); });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
   it("explains the offer and gives new and approved companies their own next step", () => {
     render(<Partners />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find jobs for the robots you deploy.");
@@ -190,5 +190,41 @@ describe("the page for deployment companies", () => {
     for (const press of [apply, signIn]) expect(press.compareDocumentPosition(sample) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(apply.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.getElementById("partner-application")).toContainElement(screen.getByRole("form", { name: "Deployment company application" }));
+  });
+
+  // Owner, 2026-12-10: one list. No Live jobs box in the hero, no Open now counts; the list is directly under the hero.
+  const jobsBody = (jobs: unknown[], more = 0) => ({ total: jobs.length, page: 1, pages: 1, jobs, moreForApprovedCompanies: more, filters: { robots: [], states: [] } });
+  const oneJob = { slug: `j-${"1".repeat(32)}`, title: "Move a capsule into a container", kind: "Move materials", kindKey: "pick_and_place", robot: "Any kind of robot",
+    robotKinds: [], state: "Maryland", stateCode: "MD", summary: "Move a capsule.", facts: [], postedOn: "2026-12-09", postedAgo: "Posted 1 day ago" };
+
+  it("shows one list of open jobs directly under a one-column hero: no Live jobs box, no Open now counts, one Apply to see jobs in the hero", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).startsWith("/jobs.json")
+      ? new Response(JSON.stringify(jobsBody([oneJob], 2)), { status: 200 }) : new Response("{}", { status: 404 })));
+    render(<Partners />);
+    const jobs = await screen.findByRole("link", { name: "Move a capsule into a container" });
+    expect(screen.getByText("1 open job + 2 more shown only to approved companies")).toBeVisible();
+    const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
+    expect(hero.querySelector(".pp-hero-grid")).toBeNull();
+    expect(within(hero).getAllByRole("link", { name: "Apply to see jobs" })).toHaveLength(1);
+    expect(jobs.compareDocumentPosition(document.getElementById("how-it-works")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hero.compareDocumentPosition(document.getElementById("open-jobs")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.getElementById("open-jobs")!.previousElementSibling).toBe(hero);
+    expect(document.body.textContent).not.toMatch(/Live jobs|Open now|Elsewhere in the US|No open jobs right now/);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says near the sample job that no job is open, once the list was read and holds none", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(jobsBody([])), { status: 200 })));
+    render(<Partners />);
+    expect(await screen.findByText("No open jobs right now. New jobs appear here when a site posts one.")).toBeVisible();
+    expect(document.getElementById("open-jobs")).toBeNull();
+  });
+
+  it("says nothing about empty while the list is unread or cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+    render(<Partners />);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(screen.queryByText(/No open jobs right now/)).toBeNull();
   });
 });
