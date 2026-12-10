@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mesh, place, rbox, bakeStatic } from '../stage/geometry.js';
 import { rng } from '../stage/rng.js';
-import { wireShelf, colorMaterial, commercialDryer, detergentDrum, floorDrain, wallClock, ledFixture, foldedStack, lintBin, laundryBasket, terryMaterial, towelHeap } from '../props/index.js';
+import { wireShelf, colorMaterial, commercialDryer, detergentDrum, floorDrain, wallClock, ledFixture, foldedStack, lintBin, laundryBasket, terryMaterial, tumbledHeap } from '../props/index.js';
 import { keyLight, envFromHDR, loadTexture, cached } from './common.js';
 
 export const ROOM = { x: [-3.0, 3.0], z: [-2.45, 3.4], ceiling: 2.85, dryerFront: -1.56 };
@@ -19,9 +19,9 @@ function blockWall(seed = 3) {
     const row = Math.floor(y / bh), xo = (x + (row % 2) * bw / 2) % bw, yo = y % bh;
     const joint = xo < 4 || yo < 4 ? 1 : 0, edge = (xo < 7 || yo < 7) && !joint ? 1 : 0;
     const n = Math.sin(x * 0.05 + y * 0.031) * 3 + Math.sin(x * 0.27 - y * 0.19) * 2 + Math.sin(y * 0.6 + x * 0.013) * 1.5;
-    let v = 218 + n - joint * 22 - edge * 6, bump = 200 + n * 2 - joint * 120 - edge * 30;
+    let v = 232 + n - joint * 20 - edge * 5, bump = 200 + n * 2 - joint * 120 - edge * 30;
     const grime = Math.max(0, (y / W) - 0.8) * 0; v -= grime;
-    const i = (y * W + x) * 4; d[i] = v + 1; d[i + 1] = v; d[i + 2] = v - 6; d[i + 3] = bump;
+    const i = (y * W + x) * 4; d[i] = v + 2; d[i + 1] = v - 1; d[i + 2] = v - 12; d[i + 3] = bump;
   }
   g.putImageData(img, 0, 0);
   const col = document.createElement('canvas'), bmp = document.createElement('canvas'); col.width = col.height = bmp.width = bmp.height = W;
@@ -35,7 +35,7 @@ function blockWall(seed = 3) {
   return { map: t, bumpMap: b };
 }
 
-/** Painted concrete floor (Poly Haven concrete_floor_painted), turned to a worn mid grey. */
+/** Painted concrete floor (Poly Haven concrete_floor_painted), turned to a worn dark blue-grey epoxy. */
 async function paintedFloor(ctx, { w, d }) {
   const [dm, n, r] = await Promise.all(['diff', 'nor_gl', 'rough'].map((k) => loadTexture(ctx, `concrete_floor_painted_${k}_1k.jpg`)));
   const diff = cached(ctx, 'laundryfloor:diff', () => {
@@ -43,7 +43,7 @@ async function paintedFloor(ctx, { w, d }) {
     const g = c.getContext('2d'); g.drawImage(img, 0, 0); const id = g.getImageData(0, 0, c.width, c.height), a = id.data;
     for (let i = 0; i < a.length; i += 4) { // lift to grey paint; worn patches (lighter, warmer in the source) show as scuffs
       const l = 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2], wear = Math.max(0, l - 70) / 90;
-      const base = 112 + (l - 60) * 0.45; a[i] = base + wear * 18; a[i + 1] = base + 2 + wear * 14; a[i + 2] = base + 4 + wear * 6;
+      const base = 78 + (l - 60) * 0.35; a[i] = base + wear * 16; a[i + 1] = base + 3 + wear * 13; a[i + 2] = base + 7 + wear * 6;
     }
     g.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   });
@@ -62,9 +62,15 @@ export async function terryFor(ctx) {
   });
 }
 
+/** The same terry dyed a soft blue (the hotel's second towel colour). */
+export async function terryBlueFor(ctx) {
+  const white = await terryFor(ctx);
+  return cached(ctx, 'terry:blue', () => { const m = white.clone(); m.color.set(0x9db6cf); m.sheenColor?.set(0xc9d8e6); m.name = 'terryBlue'; return m; });
+}
+
 export async function create(ctx, o = {}) {
   const g = new THREE.Group(), r = rng(o.seed ?? 5), [x0, x1] = ROOM.x, [z0, z1] = ROOM.z, Hc = ROOM.ceiling;
-  const terry = await terryFor(ctx);
+  const terry = await terryFor(ctx), terryBlue = await terryBlueFor(ctx);
   g.add(place(await paintedFloor(ctx, { w: x1 - x0, d: z1 - z0 }), (x0 + x1) / 2, 0, (z0 + z1) / 2));
 
   // walls (block, painted), vinyl cove base, ceiling
@@ -81,11 +87,11 @@ export async function create(ctx, o = {}) {
   g.add(place(mesh(ceil, colorMaterial(0xd9d8d2, { roughness: 0.9 }), { cast: false }), 0, Hc, (z0 + z1) / 2));
 
   // LED battens (real emissive meshes) in two rows
-  for (const z of [-1.3, 0.6]) for (const x of [-1.6, 0, 1.6]) { const f = ledFixture({ length: 1.22 }); place(f, x, Hc, z); g.add(f); }
+  for (const z of [-1.5, -0.35, 0.8]) for (const x of [-1.6, 0, 1.6]) { const f = ledFixture({ length: 1.22 }); place(f, x, Hc, z); g.add(f); }
 
   // dryers along the back wall, exhaust duct above
   const xs = [-1.85, -1.05, -0.25, 0.55], dz = z0 + 0.45;
-  xs.forEach((x, i) => { const d = commercialDryer({ seed: 11 + i, ajar: i === 1 ? 0 : -1, angle: 0.75, laundryMat: terry }); place(d, x, 0, dz); g.add(d); });
+  xs.forEach((x, i) => { const d = commercialDryer({ seed: 11 + i, finish: 'enamel', ajar: i === 1 ? 0 : -1, angle: 0.75, laundryMat: terry }); place(d, x, 0, dz); g.add(d); });
   const galv = colorMaterial(0xb2b6b8, { roughness: 0.38, metalness: 0.9, wear: 0.3, seed: 7 });
   const duct = mesh(new THREE.CylinderGeometry(0.11, 0.11, 3.7, 28), galv); place(duct, -0.65, 2.32, z0 + 0.22, 0, 0, Math.PI / 2); g.add(duct);
   for (const x of xs) {
@@ -108,12 +114,12 @@ export async function create(ctx, o = {}) {
   const onRack = (obj, lv, x, z = 0, ry = 0) => { obj.position.set(x, rack.levels[lv] + 0.004, z); obj.rotation.y = ry; rack.group.add(obj); };
   const fill = [[0, 'bath', [-0.31, 0.3], [6, 7]], [1, 'bath', [-0.31, 0.3], [5, 8]], [2, 'hand', [-0.42, -0.04, 0.36], [7, 5, 8]], [3, 'wash', [-0.45, -0.22, 0.02, 0.27, 0.48], [6, 8, 4, 7, 5]]];
   for (const [lv, kind, xsR, counts] of fill) xsR.forEach((x, i) => {
-    const st = foldedStack({ kind, count: counts[i], seed: 100 + lv * 10 + i, material: terry });
+    const st = foldedStack({ kind, count: counts[i], seed: 100 + lv * 10 + i, material: (lv + i) % 3 === 1 ? terryBlue : terry });
     onRack(st, lv, x + r.range(-0.015, 0.015), r.range(-0.02, 0.02), (kind === 'bath' ? 0 : 0) + r.range(-0.04, 0.04));
   });
   // laundry basket of rumpled towels on the floor by the rack
   const bk = laundryBasket({ seed: 2 }); place(bk, 1.55, 0, -1.25, 0, 0.12, 0); g.add(bk);
-  const bh = towelHeap({ w: 0.54, d: 0.36, floorY: 0.01, peak: 0.27, edge: 0.18, count: 3, seed: 21, material: terry }); place(bh, 1.55, 0, -1.25, 0, 0.12, 0); g.add(bh);
+  const bh = tumbledHeap({ w: 0.52, d: 0.34, floorY: 0.012, rimY: 0.28, base: [0.12, 0.08], count: 4, seed: 21, kinds: ['bath', 'hand', 'bath', 'wash'], materials: [[terry, 2], [terryBlue, 1]] }); place(bh, 1.55, 0, -1.25, 0, 0.12, 0); g.add(bh);
 
   // drum with pump, lint bin, clock
   const drum = detergentDrum({ seed: 4 }); place(drum, 2.55, 0, -1.6, 0, 0.6, 0); g.add(drum);
@@ -135,6 +141,6 @@ export async function create(ctx, o = {}) {
     group: g, lights: [key, fill2],
     envMap: await envFromHDR(ctx, 'storeroom_1k.hdr'), envIntensity: 0.55, envRotation: 0.0,
     background: new THREE.Color(0x9c9b96), backgroundIntensity: 1, exposure: 1, floorY: 0,
-    layout: { room: ROOM, terry, cell: { x: [-1.5, 1.5], z: [-1.3, 0.5] } },
+    layout: { room: ROOM, terry, terryBlue, cell: { x: [-1.5, 1.5], z: [-1.3, 0.5] } },
   };
 }

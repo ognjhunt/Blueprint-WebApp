@@ -128,6 +128,109 @@ export function towelHeap({ w = 0.56, d = 0.86, floorY = 0, peak = 0.62, edge = 
 }
 
 /**
+ * Tumbled towels in a container (local frame, origin at the container's floor centre). Each towel is a full
+ * sheet (hems, edges, both faces): folded over once or twice on soft radii at random lines, wrinkled, then
+ * dropped onto the towels already in, one after another (a height field the next one drapes over). Towels
+ * whose index is in `spill` roll over the rim on the +z side and hang down the outside.
+ *  w, d: inner size; floorY, rimY: bag bottom and rim height; base: mound under the towels (centre, walls)
+ *  materials: [[material, weight], ...]; at: [x, z, y] makes the heap's surface pass through height y at (x, z).
+ */
+export function tumbledHeap({ w = 0.56, d = 0.86, floorY = 0.18, rimY = 0.8, base = [0.7, 0.62], count = 10, seed = 1,
+  materials, kinds = ['hand', 'bath', 'hand', 'wash', 'hand', 'bath', 'hand', 'hand', 'wash', 'hand'], spill = [], outer = d / 2 + 0.04, at = null } = {}) {
+  const g = new THREE.Group(), r = rng(seed), cell = 0.012;
+  const nx = Math.ceil((w + 0.3) / cell), nz = Math.ceil((d + 0.3) / cell), Hm = new Float32Array(nx * nz);
+  const ix = (x) => Math.round((x + w / 2 + 0.15) / cell), iz = (z) => Math.round((z + d / 2 + 0.15) / cell);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = i * cell - w / 2 - 0.15, z = j * cell - d / 2 - 0.15, q = Math.min(1, (x / (w / 2)) ** 2 + (z / (d / 2)) ** 2 * 0.9);
+    Hm[j * nx + i] = floorY + base[1] + (base[0] - base[1]) * (1 - q) ** 1.2;
+  }
+  const hAt = (x, z) => { // bilinear
+    const fx = (x + w / 2 + 0.15) / cell, fz = (z + d / 2 + 0.15) / cell;
+    const i = Math.max(0, Math.min(nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(nz - 2, Math.floor(fz))), a = Math.min(1, Math.max(0, fx - i)), b = Math.min(1, Math.max(0, fz - j));
+    return (Hm[j * nx + i] * (1 - a) + Hm[j * nx + i + 1] * a) * (1 - b) + (Hm[(j + 1) * nx + i] * (1 - a) + Hm[(j + 1) * nx + i + 1] * a) * b;
+  };
+  const total = materials.reduce((s, [, wt]) => s + wt, 0);
+  const pickMat = () => { let x = r() * total; for (const [m, wt] of materials) { if ((x -= wt) <= 0) return m; } return materials[0][0]; };
+  const meshes = [];
+  for (let n = 0; n < count; n++) {
+    const kind = kinds[n % kinds.length], T = TOWEL[kind];
+    const sheet = new TowelSheet({ W: T.W, D: T.D, nu: { bath: 30, hand: 22, wash: 11 }[kind], nv: { bath: 16, hand: 14, wash: 11 }[kind], seed: seed * 29 + n });
+    const N = sheet.N, nu = sheet.nu;
+    // mid-surface per grid node in a local frame: x, z in plane, h above it, (nn) normal as [x, y, z]
+    const P = new Float32Array(N * 3), Nr = new Float32Array(N * 3);
+    for (let k = 0; k < N; k++) { const i = k % nu, j = Math.floor(k / nu); P[3 * k] = (i / (nu - 1)) * T.W - T.W / 2 + sheet.jx[k]; P[3 * k + 2] = (j / (nv_(sheet)) ) * T.D - T.D / 2 + sheet.jz[k]; Nr[3 * k + 1] = 1; }
+    const spills = spill.includes(n), folds = spills ? 1 : kind === 'wash' ? Math.floor(r() * 2) : 1 + Math.floor(r() * 2);
+    for (let f = 0; f < folds; f++) {
+      // a fold line near the middle of what is left, at a random angle; the far side rolls over it
+      let cx = 0, cz = 0; for (let k = 0; k < N; k++) { cx += P[3 * k]; cz += P[3 * k + 2]; } cx /= N; cz /= N;
+      const a = r() * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a), off = r.range(-0.25, 0.15) * Math.sqrt(T.W * T.D) * 0.5;
+      let hmax = 0; for (let k = 0; k < N; k++) hmax = Math.max(hmax, P[3 * k + 1]);
+      const R = hmax / 2 + r.range(0.009, 0.016);
+      for (let k = 0; k < N; k++) {
+        const s = (P[3 * k] - cx) * ux + (P[3 * k + 2] - cz) * uz - off; if (s <= 0) continue;
+        const h = P[3 * k + 1], fx = P[3 * k] - ux * s, fz = P[3 * k + 2] - uz * s;
+        let inp, hy, an;
+        if (s <= Math.PI * R) { an = s / R; inp = R * Math.sin(an) - h * Math.sin(an); hy = R * (1 - Math.cos(an)) + h * Math.cos(an); }
+        else { an = Math.PI; inp = -(s - Math.PI * R); hy = 2 * R - h; }
+        P[3 * k] = fx + ux * inp; P[3 * k + 2] = fz + uz * inp; P[3 * k + 1] = hy;
+        const nn = Nr[3 * k] * ux + Nr[3 * k + 2] * uz, ny = Nr[3 * k + 1], ca = Math.cos(an), sa = Math.sin(an);
+        const nn2 = nn * ca - ny * sa, ny2 = nn * sa + ny * ca, px = Nr[3 * k] - nn * ux, pz = Nr[3 * k + 2] - nn * uz;
+        Nr[3 * k] = px + nn2 * ux; Nr[3 * k + 1] = ny2; Nr[3 * k + 2] = pz + nn2 * uz;
+      }
+    }
+    // gather in a little (tumbled towels never lie spread) and wrinkle: the sheet's own rumple field, deeper
+    const sq = spills ? 0.95 : r.range(0.78, 0.92), sa2 = r() * Math.PI, sqx = Math.cos(sa2), sqz = Math.sin(sa2), amp = r.range(0.016, 0.03);
+    const lobes = [r.range(7, 12), r.range(7, 12), r() * 9, r() * 9];
+    for (let k = 0; k < N; k++) {
+      const along = P[3 * k] * sqx + P[3 * k + 2] * sqz, lost = along * (1 - sq);
+      P[3 * k] -= sqx * lost; P[3 * k + 2] -= sqz * lost;
+      const lob = 0.5 + 0.5 * Math.sin(P[3 * k] * lobes[0] + lobes[2]) * Math.sin(P[3 * k + 2] * lobes[1] + lobes[3]);
+      P[3 * k + 1] += amp * (0.2 * sheet.rum[k] + 0.85 * lob * lob);
+    }
+    // drop it in: random place and turn, then drape onto what is below
+    const yaw = spills ? r.range(-0.4, 0.4) : r() * Math.PI * 2, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const px0 = r.range(-w * 0.25, w * 0.25), pz0 = spills ? d / 2 - r.range(0.0, 0.04) : r.range(-d * 0.3, d * 0.3);
+    const hw = w / 2 - 0.02, hd = d / 2 - 0.02, out = sheet.tmp[0], W3 = new Float32Array(N * 3);
+    let hmin = 1e9; for (let k = 0; k < N; k++) hmin = Math.min(hmin, P[3 * k + 1]);
+    for (let k = 0; k < N; k++) {
+      let x = px0 + P[3 * k] * cy - P[3 * k + 2] * sy, z = pz0 + P[3 * k] * sy + P[3 * k + 2] * cy, y;
+      const lift = P[3 * k + 1] - hmin;
+      let ex = Math.abs(x) - hw; if (ex > 0) { x = Math.sign(x) * (hw - 0.012 * (1 - Math.exp(-ex / 0.012))); }
+      const ez = z - hd, ezb = -z - hd; let hang = 0;
+      if (spills && ez > 0) { // over the front rim and down the outside
+        const ro = outer - hd + 0.008, arc = ro * Math.PI / 2; // rolls over the rim on radius ro, then hangs clear of the wall
+        if (ez < arc) { const t = ez / arc; z = hd + ro * Math.sin(t * Math.PI / 2); hang = -ro * (1 - Math.cos(t * Math.PI / 2)); }
+        else { const dn = Math.min(1, (ez - arc) / 0.08); z = hd + ro + dn * (0.016 * (1 + Math.sin(x * 19 + n)) + 0.008 * (1 + Math.sin(x * 41 + 2 * n))); hang = -ro - (ez - arc); }
+        y = Math.max(rimY + 0.02, hAt(x, hd)) + lift * 0.6 + hang;
+      } else {
+        if (ez > 0) z = hd - 0.012 * (1 - Math.exp(-ez / 0.012)); if (ezb > 0) z = -hd + 0.012 * (1 - Math.exp(-ezb / 0.012));
+        y = hAt(x, z) + lift - Math.max(0, ex, ez, ezb) * 0.6; // tucked down beside the wall
+      }
+      y = Math.max(y, floorY + 0.01);
+      W3[3 * k] = x; W3[3 * k + 1] = y; W3[3 * k + 2] = z;
+    }
+    for (let k = 0; k < sheet.count; k++) {
+      const gk = sheet.J[k] * nu + sheet.I[k], t = sheet.Lr[k] * sheet.th * sheet.tf[gk];
+      out[3 * k] = W3[3 * gk] + Nr[3 * gk] * t; out[3 * k + 1] = W3[3 * gk + 1] + Nr[3 * gk + 1] * t; out[3 * k + 2] = W3[3 * gk + 2] + Nr[3 * gk + 2] * t;
+    }
+    // what lies under the next towel: splat this one into the height field, spread a few cells (cloth bridges gaps)
+    for (let k = 0; k < N; k++) {
+      const x = W3[3 * k], z = W3[3 * k + 2], y = W3[3 * k + 1] + 0.006, i0 = ix(x), j0 = iz(z);
+      for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+        const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
+        const v = y - 0.004 * (di * di + dj * dj); if (v > Hm[j * nx + i]) Hm[j * nx + i] = v;
+      }
+    }
+    sheet.commit(out);
+    const m = sheet.snapshot(pickMat()); m.name = 'towel:heap'; meshes.push(m); g.add(m);
+  }
+  if (at) { const dy = at[2] - hAt(at[0], at[1]); for (const m of meshes) m.position.y += dy; }
+  g.userData.surface = (x, z) => hAt(x, z) + (at ? at[2] - hAt(at[0], at[1]) : 0);
+  return g;
+}
+const nv_ = (s) => s.nv - 1;
+
+/**
  * One folded towel at rest, bottom centre at the origin: folded in half lengthwise, then in half across
  * (as the scene folds them). squash < 1 for towels lower in a stack.
  */
@@ -169,6 +272,7 @@ export function foldedStack({ kind = 'hand', count = 5, seed = 1, material, squa
 }
 
 /** Brushed stainless sheet material (roughness streaks). */
+export function laundrySteel(seed = 1) { return stainless(seed); }
 function stainless(seed = 1) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xc9ccce, metalness: 0.88, roughness: 0.34, roughnessMap: wearMap(seed, 0.35, 0.34), clearcoat: 0.05 });
   m.name = 'stainless'; return m;
@@ -180,10 +284,10 @@ function stainless(seed = 1) {
  */
 export function commercialDryer({ seed = 1, ajar = -1, angle = 0.7, laundryMat = null, finish = 'stainless' } = {}) {
   const g = new THREE.Group(), r = rng(seed), W = 0.79, Ht = 1.93, Dp = 0.86;
-  const body = finish === 'stainless' ? stainless(seed) : colorMaterial(0xdedcd5, { roughness: 0.45, clearcoat: 0.3, wear: 0.3, seed });
+  const body = finish === 'stainless' ? stainless(seed) : colorMaterial(0xe9e8e3, { roughness: 0.4, clearcoat: 0.35, wear: 0.3, seed });
   const dark = colorMaterial(0x1d1f21, { roughness: 0.5 }), chrome = colorMaterial(0xd5d8da, { roughness: 0.18, metalness: 1 });
   const grey = colorMaterial(0x6c7175, { roughness: 0.5, metalness: 0.3 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transmission: 0.9, thickness: 0.006, ior: 1.5, attenuationColor: new THREE.Color(0x9aa29e), attenuationDistance: 0.06 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transmission: 0.9, thickness: 0.006, ior: 1.5, attenuationColor: new THREE.Color(0x353b3a), attenuationDistance: 0.008 }); // smoked
   const drumM = new THREE.MeshStandardMaterial({ color: 0x9fa4a7, metalness: 0.85, roughness: 0.42, side: THREE.DoubleSide });
   const cavity = colorMaterial(0x2a2c2e, { roughness: 0.7 });
   // cabinet: sides, top, back as one shell; front panels per pocket

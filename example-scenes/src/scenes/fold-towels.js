@@ -1,6 +1,6 @@
 /**
  * Scene "fold-towels": a two-arm folding station in a hotel laundry room. Two UR5e arms with 2F-85 grippers
- * on a plain column stand (wheeled base, camera bar on a short mast) behind a 1.5 x 0.75 m table.
+ * on two steel pedestals bolted to the floor and strutted to a 1.5 x 0.75 m stainless table.
  *
  * Cycle (LOOP s): a hand towel lies spread on the table. Both grippers pinch its front corners and fold it
  * in half toward the back; the flap settles. The right arm takes the strip's far corner and folds it in half
@@ -19,25 +19,25 @@ import { wrap, clamp, smooth, lerp } from '../stage/timeline.js';
 import { rng } from '../stage/rng.js';
 import { createArm, downPose, solvePoses, sequence, gripSchedule } from '../rigs/index.js';
 import {
-  colorMaterial, TowelSheet, TOWEL, turnAngle, canvasCart, towelHeap, foldedStack, foldedTowelGeometry, wireCart,
+  colorMaterial, TowelSheet, TOWEL, turnAngle, canvasCart, tumbledHeap, foldedStack, foldedTowelGeometry, wireCart,
   laundryBasket, sprayBottle, bagRoll, cardboardScrap,
 } from '../props/index.js';
 
 export const LOOP = 11.0;
 const H = Math.PI / 2;
-export const HARDWARE = 'Real hardware shown: two Universal Robots UR5e arms with Robotiq 2F-85 grippers. Arm and gripper meshes come from the makers’ public ROS 2 description repositories (BSD-3-Clause), simplified and with the makers’ marks removed; the Storeroom environment light and the floor and terry textures are from Poly Haven (CC0). The stand, table, towels, cart, dryers, shelving and room are modelled in code. Full list: LICENSES.md.';
+export const HARDWARE = 'Real hardware shown: two Universal Robots UR5e arms with Robotiq 2F-85 grippers. Arm and gripper meshes come from the makers’ public ROS 2 description repositories (BSD-3-Clause), simplified and with the makers’ marks removed; the Storeroom environment light and the floor and terry textures are from Poly Haven (CC0). The pedestals, table, towels, cart, dryers, shelving and room are modelled in code. Full list: LICENSES.md.';
 
 // ---------------------------------------------------------------- layout (world, metres)
 const TOP = 0.75;
 const L = {
   table: { x: [-0.75, 0.75], z: [-0.72, 0.03], top: TOP },
   base: { x: 0.27, y: 0.95, z: -0.82 },          // arm base plates (both arms)
-  stand: { z: -1.0 },
   towel: { x0: 0, z0: -0.34, ...TOWEL.hand },      // spread position
   cart: { x: -1.09, z: -0.42, w: 0.6, d: 0.9, h: 0.8 },
   stack: { dx: 0.385, count: 4 },                  // the folded towel moves +dx onto the stack
   edgeX: -0.75, rimX: -0.785, rimY: 0.815, pileY: 0.805,
 };
+const PHASE = 0.75;         // clip time 0 = cycle time 0.75: the first fold is already in the air
 const EPS = 0.015;          // pinch inset from the towel edges
 const PSI0 = 0.2;           // the dragged-out towel lies turned by this angle about its corner
 const RUMPLE = [0.017, 0.0022];
@@ -54,67 +54,50 @@ const T = {
 
 // ---------------------------------------------------------------- stand and table (modelled)
 function buildStand(m) {
-  const g = new THREE.Group(), z0 = L.stand.z, B = L.base;
-  const shell = colorMaterial(0xd6d5cf, { roughness: 0.42, clearcoat: 0.25, wear: 0.25, seed: 4 });
-  const darkS = colorMaterial(0x3b3e41, { roughness: 0.5, metalness: 0.2, wear: 0.3, seed: 5 });
-  const blk = colorMaterial(0x1c1d1e, { roughness: 0.55 }), rubber = colorMaterial(0x232425, { roughness: 0.85 });
-  // wheeled base: low box with four swivel casters and two levelling feet screwed down
-  g.add(place(mesh(rbox(0.62, 0.1, 0.52, 0.02), darkS), 0, 0.17, z0));
-  g.add(place(mesh(rbox(0.6, 0.012, 0.5, 0.004), blk), 0, 0.226, z0));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const c = new THREE.Group(); place(c, sx * 0.24, 0, z0 + sz * 0.19, 0, sx * 0.4 + sz, 0);
-    c.add(place(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 16), darkS), 0, 0.11, 0));
-    for (const s of [-1, 1]) c.add(place(mesh(rbox(0.006, 0.07, 0.05, 0.002), darkS), s * 0.022, 0.075, -0.012));
-    const wh = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 24), rubber); wh.rotation.z = H; wh.position.set(0, 0.045, -0.02); c.add(wh);
-    g.add(c);
-  }
-  for (const sx of [-1, 1]) { // levelling feet
-    g.add(place(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 10), m.steel), sx * 0.33, 0.08, z0 + 0.2));
-    g.add(place(mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.015, 20), rubber), sx * 0.33, 0.0075, z0 + 0.2));
-  }
-  // column with a service panel and vent slots
-  g.add(place(mesh(rbox(0.17, 0.8, 0.2, 0.025), shell), 0, 0.62, z0));
-  g.add(place(mesh(rbox(0.13, 0.3, 0.004, 0.002), colorMaterial(0xcac9c3, { roughness: 0.5 })), 0, 0.5, z0 + 0.101));
-  for (let i = 0; i < 8; i++) g.add(place(mesh(rbox(0.09, 0.005, 0.003, 0.001), blk), 0, 0.37 + i * 0.012, z0 + 0.104));
-  for (const sx of [-1, 1]) g.add(place(mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.003, 10), m.steel), sx * 0.055, 0.64, z0 + 0.103, H, 0, 0));
-  // shoulder yoke: a crossbar forward of the column, arm plates on top
-  const yz = B.z - 0.04;
-  g.add(place(mesh(rbox(0.72, 0.07, 0.17, 0.018), shell), 0, B.y - 0.035, yz));
-  g.add(place(mesh(rbox(0.16, 0.07, 0.22, 0.018), shell), 0, B.y - 0.035, z0 + 0.02));
+  // one welded steel pedestal per arm, bolted to the floor, tied to each other and to the table's back apron
+  const g = new THREE.Group(), B = L.base;
+  const paint = colorMaterial(0x3b4045, { roughness: 0.5, metalness: 0.25, wear: 0.4, seed: 5 });
+  const blk = colorMaterial(0x1c1d1e, { roughness: 0.55 }), zinc = colorMaterial(0xa7aaa8, { roughness: 0.4, metalness: 0.9 });
+  const top = B.y - 0.012, tw = 0.15, apronZ = L.table.z[0] + 0.05;
   for (const sx of [-1, 1]) {
-    g.add(place(mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.012, 40), darkS), sx * B.x, B.y - 0.006, B.z));
-    for (let k = 0; k < 4; k++) { const a = k * H + 0.4; g.add(place(mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 10), m.steel), sx * B.x + Math.cos(a) * 0.083, B.y + 0.001, B.z + Math.sin(a) * 0.083)); }
+    const x = sx * B.x, z = B.z;
+    g.add(place(mesh(rbox(0.34, 0.016, 0.34, 0.004), paint), x, 0.008, z));                    // floor plate
+    for (const [ax, az] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {                               // anchors: washer, nut, stud
+      g.add(place(mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.003, 16), zinc), x + ax * 0.135, 0.0175, z + az * 0.135));
+      g.add(place(mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.01, 6), zinc), x + ax * 0.135, 0.024, z + az * 0.135));
+      g.add(place(mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.024, 10), zinc), x + ax * 0.135, 0.03, z + az * 0.135));
+    }
+    for (const [gx, gz, ry] of [[1, 0, 0], [-1, 0, 0], [0, 1, H], [0, -1, H]]) {                // gussets
+      const gu = mesh(rbox(0.07, 0.09, 0.008, 0.002), paint); place(gu, x + gx * (tw / 2 + 0.035), 0.06, z + gz * (tw / 2 + 0.035), 0, ry, 0); g.add(gu);
+    }
+    g.add(place(mesh(rbox(tw, top - 0.016, tw, 0.012), paint), x, 0.016 + (top - 0.016) / 2, z)); // column
+    g.add(place(mesh(rbox(0.22, 0.02, 0.22, 0.004), paint), x, top - 0.01, z));                    // top flange
+    g.add(place(mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.012, 40), blk), x, B.y - 0.006, z)); // adaptor plate
+    for (let k = 0; k < 4; k++) { const a = k * H + 0.4; g.add(place(mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 10), m.steel), x + Math.cos(a) * 0.083, B.y + 0.001, z + Math.sin(a) * 0.083)); }
+    for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(place(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 6), zinc), x + cx * 0.095, top + 0.002, z + cz * 0.095));
+    // strut to the table's back apron
+    const len = (z - tw / 2) - apronZ; g.add(place(mesh(rbox(0.05, 0.05, Math.abs(len) + 0.03, 0.004), paint), x, TOP - 0.06, (z - tw / 2 + apronZ) / 2));
+    // arm cable out of the column's back, down to the floor
+    g.add(place(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 12), blk), x, B.y - 0.12, z - tw / 2 - 0.012, H, 0, 0));
+    const cab = new THREE.CatmullRomCurve3([new THREE.Vector3(x, B.y - 0.12, z - tw / 2 - 0.02), new THREE.Vector3(x, B.y - 0.2, z - tw / 2 - 0.07), new THREE.Vector3(x + sx * 0.02, 0.2, z - 0.16), new THREE.Vector3(x + sx * 0.05, 0.012, z - 0.3), new THREE.Vector3(-1.4 + (sx + 1) * 0.02, 0.012, -1.7)]);
+    g.add(mesh(new THREE.TubeGeometry(cab, 50, 0.008, 8), blk));
   }
-  // mast with a stereo camera bar looking down at the table, cable clipped along it
-  const mx = 0, mz = z0 + 0.02;
-  g.add(place(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 16), m.alu), mx, 1.02 + 0.31, mz));
-  g.add(place(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 16), darkS), mx, 1.035, mz));
-  const head = new THREE.Group(); place(head, mx, 1.66, mz + 0.03, 0.95, 0, 0); g.add(head);
-  head.add(mesh(rbox(0.27, 0.042, 0.036, 0.01), blk));
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x050607, roughness: 0.05, clearcoat: 1 });
-  for (const x of [-0.1, -0.035, 0.1]) head.add(place(mesh(new THREE.CylinderGeometry(x === -0.035 ? 0.006 : 0.01, 0.01, 0.004, 18), glass), x, 0, 0.019, H, 0, 0));
-  head.add(place(mesh(rbox(0.05, 0.03, 0.03, 0.006), darkS), 0, 0, -0.03));
-  g.add(place(mesh(rbox(0.06, 0.05, 0.04, 0.008), darkS), mx, 1.64, mz));
-  g.add(place(mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.6, 8), blk), mx + 0.026, 1.33, mz - 0.006));
-  for (let i = 0; i < 4; i++) g.add(place(mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.012, 14), blk), mx, 1.12 + i * 0.15, mz));
-  // e-stop on the column's right side, cable glands at the yoke
-  const es = new THREE.Group(); place(es, 0.09, 0.84, z0 + 0.04, 0, H, 0); g.add(es);
-  es.add(place(mesh(rbox(0.06, 0.06, 0.05, 0.008), colorMaterial(0xd9b21f, { roughness: 0.5 })), 0, 0, 0));
-  es.add(place(mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.018, 24), new THREE.MeshPhysicalMaterial({ color: 0xa11f17, roughness: 0.35, clearcoat: 0.6 })), 0, 0, 0.033, H, 0, 0));
-  for (const sx of [-1, 1]) g.add(place(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 12), blk), sx * (B.x + 0.11), B.y - 0.04, B.z - 0.04, 0, 0, H));
-  // power and data cable from the base to the wall side
-  const cab = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.2, 0.2, z0 - 0.26), new THREE.Vector3(-0.35, 0.05, z0 - 0.45), new THREE.Vector3(-0.6, 0.012, z0 - 0.55), new THREE.Vector3(-1.2, 0.012, z0 - 0.62), new THREE.Vector3(-1.4, 0.012, -1.6)]);
-  g.add(mesh(new THREE.TubeGeometry(cab, 60, 0.009, 8), blk));
+  g.add(place(mesh(rbox(2 * B.x - 0.15, 0.06, 0.06, 0.004), paint), 0, 0.45, B.z));           // tie bar
+  g.add(place(mesh(rbox(2 * B.x - 0.15, 0.06, 0.06, 0.004), paint), 0, 0.12, B.z));
+  // e-stop on the tie bar's front
+  const es = new THREE.Group(); place(es, 0, 0.53, B.z + 0.0, 0, 0, 0); g.add(es);
+  es.add(place(mesh(rbox(0.07, 0.1, 0.06, 0.008), colorMaterial(0xd9b21f, { roughness: 0.5 })), 0, 0, 0));
+  es.add(place(mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.018, 24), new THREE.MeshPhysicalMaterial({ color: 0xa11f17, roughness: 0.35, clearcoat: 0.6 })), 0, 0.01, 0.039, H, 0, 0));
   return g;
 }
 
 function buildTable(m) {
   const g = new THREE.Group(), [x0, x1] = L.table.x, [z0, z1] = L.table.z, top = L.table.top;
   const leg = colorMaterial(0x9a9fa3, { roughness: 0.4, metalness: 0.6, wear: 0.35, seed: 12 });
-  const lam = new THREE.MeshPhysicalMaterial({ color: 0x8b8e8d, roughness: 0.55, roughnessMap: m.wearTop, clearcoat: 0.1, clearcoatRoughness: 0.5 });
-  const edge = colorMaterial(0x6e6f6c, { roughness: 0.5 });
+  const lam = new THREE.MeshPhysicalMaterial({ color: 0xc6c5c0, roughness: 0.5, roughnessMap: m.wearTop, clearcoat: 0.15, clearcoatRoughness: 0.45 }); lam.name = 'laminate'; // pale grey laminate top
+  const edge = colorMaterial(0x2b2d2f, { roughness: 0.7 });                    // black rubber edge bumper
   g.add(place(mesh(rbox(x1 - x0, 0.025, z1 - z0, 0.002), lam), (x0 + x1) / 2, top - 0.0125, (z0 + z1) / 2));
-  g.add(place(mesh(rbox(x1 - x0 + 0.003, 0.021, z1 - z0 + 0.003, 0.003), edge), (x0 + x1) / 2, top - 0.0135, (z0 + z1) / 2));
+  g.add(place(mesh(rbox(x1 - x0 + 0.016, 0.03, z1 - z0 + 0.016, 0.006), edge), (x0 + x1) / 2, top - 0.0165, (z0 + z1) / 2));
   const lx = [x0 + 0.05, x1 - 0.05], lz = [z0 + 0.05, z1 - 0.05];
   for (const x of lx) for (const z of lz) {
     g.add(place(mesh(rbox(0.038, top - 0.06, 0.038, 0.003), leg), x, (top - 0.025) / 2 + 0.01, z));
@@ -156,7 +139,7 @@ export async function createFoldTowels({ canvas, backdrop = 'site', quality = 'p
     camera: { pos: [0.36, 1.56, 1.42], target: [-0.04, 0.93, -0.45], fov: 37, focus: [0, 0.9, -0.38] },
     shadow: { centre: [0, 0.8, -0.4], size: 2.4 },
   });
-  const terry = stage.layout.terry;
+  const terry = stage.layout.terry, terryBlue = stage.layout.terryBlue;
   const m = { steel: colorMaterial(0xb9bdc0, { roughness: 0.3, metalness: 0.9 }), alu: colorMaterial(0xc4c8cc, { roughness: 0.32, metalness: 0.9 }) };
   m.wearTop = colorMaterial(0xffffff, { roughness: 0.55, wear: 0.5, seed: 21 }).roughnessMap;
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -205,9 +188,11 @@ export async function createFoldTowels({ canvas, backdrop = 'site', quality = 'p
   const stackTop = TOP + stack.userData.top - 0.002;
   const C = L.cart, cart = canvasCart({ w: C.w, d: C.d, h: C.h, seed: 3 });
   place(cart.group, C.x, 0, C.z); statics.add(cart.group);
-  const heap = towelHeap({ w: C.w - 0.04, d: C.d - 0.04, floorY: cart.bagBottom, peak: 0.675, edge: 0.565, count: 14, seed: 5, material: terry, kinds: ['hand', 'bath', 'hand', 'wash', 'hand', 'bath', 'hand', 'wash', 'hand', 'hand', 'bath', 'hand', 'hand', 'hand'] });
-  place(heap, C.x, 0, C.z); statics.add(heap);
   const Apile = V(-0.93, L.pileY, -0.56), Sdeep = V(C.x + 0.02, 0.42, -0.5);
+  const heap = tumbledHeap({ w: C.w - 0.03, d: C.d - 0.03, floorY: cart.bagBottom, rimY: cart.rimY, base: [0.6, 0.52], count: 13, seed: 5,
+    kinds: ['bath', 'hand', 'bath', 'hand', 'wash', 'hand', 'bath', 'hand', 'hand', 'wash', 'bath', 'hand', 'hand'], spill: [10, 12],
+    materials: [[terry, 3], [terryBlue, 1]] });
+  place(heap, C.x, 0, C.z); statics.add(heap);
 
   // ---- motion: key poses (tool point targets)
   const P = { pinchY: 0.006, hover: 0.045 };
@@ -406,26 +391,26 @@ export async function createFoldTowels({ canvas, backdrop = 'site', quality = 'p
   let placed = null;
 
   stage.onTime((t) => {
-    t = wrap(t, LOOP);
+    t = wrap(t + PHASE, LOOP);
     for (const n of ['left', 'right']) { const a = arms[n]; a.setJoints(plans[n].track(t, qtmp)); a.setGrip(a.gripTrack(t)); }
     stage.robotRoot.updateMatrixWorld(true);
     updateFoldTowel(t); updateNewTowel(t);
     if (placed) placed.visible = t >= T.swap;
   });
 
-  stage.setTime(T.swap - 0.05); // shape at rest on the stack -> static copy
+  stage.setTime(T.swap - 0.05 - PHASE); // shape at rest on the stack -> static copy
   placed = foldSheet.snapshot(terry); placed.name = 'towel:placed'; placed.userData.dynamic = true; stage.content.add(placed);
 
   // ---- surroundings near the cell
   const lc = wireCart({ w: 0.9, d: 0.5, h: 0.95, seed: 4 }); place(lc, 1.32, 0, -0.55, 0, -H + 0.08, 0); statics.add(lc);
   const shelves = lc.userData.shelves, rr = rng(33);
-  [[-0.24, 'bath', 6], [0.22, 'bath', 5]].forEach(([dx, kind, n], i) => { const st = foldedStack({ kind, count: n, seed: 300 + i, material: terry }); place(st, 0, shelves[1] + 0.005, 0, 0, 0, 0); st.position.set(dx, shelves[1] + 0.004, 0); st.rotation.y = H + rr.range(-0.04, 0.04); lc.add(st); });
-  [[-0.3, 'hand', 7], [0.02, 'wash', 6], [0.28, 'hand', 5]].forEach(([dx, kind, n], i) => { const st = foldedStack({ kind, count: n, seed: 320 + i, material: terry }); st.position.set(dx, shelves[0] + 0.004, 0); st.rotation.y = H + rr.range(-0.05, 0.05); lc.add(st); });
+  [[-0.24, 'bath', 6], [0.22, 'bath', 5]].forEach(([dx, kind, n], i) => { const st = foldedStack({ kind, count: n, seed: 300 + i, material: i ? terryBlue : terry }); place(st, 0, shelves[1] + 0.005, 0, 0, 0, 0); st.position.set(dx, shelves[1] + 0.004, 0); st.rotation.y = H + rr.range(-0.04, 0.04); lc.add(st); });
+  [[-0.3, 'hand', 7], [0.02, 'wash', 6], [0.28, 'hand', 5]].forEach(([dx, kind, n], i) => { const st = foldedStack({ kind, count: n, seed: 320 + i, material: i === 0 ? terryBlue : terry }); st.position.set(dx, shelves[0] + 0.004, 0); st.rotation.y = H + rr.range(-0.05, 0.05); lc.add(st); });
   const spray = sprayBottle({ seed: 2 }); place(spray, -0.55, 0.229, -0.5, 0, 0.6, 0); statics.add(spray);
   const roll = bagRoll(); place(roll, 0.35, 0.229, -0.45, 0, 0.2, 0); statics.add(roll);
   const ws = foldedStack({ kind: 'wash', count: 3, seed: 400, material: terry }); place(ws, -0.1, 0.229, -0.3, 0, 0.1, 0); statics.add(ws);
   const basket = laundryBasket({ color: 0x8c9397, seed: 4 }); place(basket, 0.98, 0, 0.42, 0, -0.35, 0); statics.add(basket);
-  const bheap = towelHeap({ w: 0.54, d: 0.36, floorY: 0.01, peak: 0.24, edge: 0.15, count: 2, seed: 77, material: terry }); place(bheap, 0.98, 0, 0.42, 0, -0.35, 0); statics.add(bheap);
+  const bheap = tumbledHeap({ w: 0.52, d: 0.34, floorY: 0.012, rimY: 0.28, base: [0.1, 0.06], count: 3, seed: 77, kinds: ['hand', 'bath', 'wash'], spill: [1], materials: [[terry, 1], [terryBlue, 1]] }); place(bheap, 0.98, 0, 0.42, 0, -0.35, 0); statics.add(bheap);
   const dropped = new TowelSheet({ ...TOWEL.wash, nu: 14, nv: 14, seed: 91 }), dr = dropped.flat(dropped.tmp[0], { x0: -0.55, z0: 0.3, top: 0, rumple: 0.025 });
   dropped.commit(dr); const dm = dropped.snapshot(terry); dm.rotation.y = 0.5; dm.position.set(-0.55 * (1 - Math.cos(0.5)) - 0.3 * Math.sin(0.5) + 0.1, 0, 0); statics.add(dm); // a washcloth dropped on the floor
   for (const [x, z, ry, sd] of [[0.62, 0.62, 0.4, 7]]) { const sc = cardboardScrap({ seed: sd, size: 0.09 }); place(sc, x, 0, z, 0, ry, 0); statics.add(sc); }
