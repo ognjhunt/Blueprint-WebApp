@@ -9,6 +9,19 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-10: the home page's How it works switches between the two sides (owner)
+
+How it works on the home page switches between "For sites" (the default, the
+site's three steps and "Add a video any time") and "For deployment companies"
+(a company's three steps, with a small "Apply →" link to the application on
+Find jobs, `/jobs#partner-application`). It shows three steps at a time; the
+two panels share one grid cell, so the section keeps its height. The step
+wording is unchanged. This replaces item 3 of 2026-12-09, which showed only the
+site's three steps on the home page. The hero changed the same day: the
+"Describe the job" box and six illustrated example buttons sit in it, the
+"Start from an example" section and the hero's United States line are gone
+(the posting form still says it).
+
 ## 2026-12-10: Find jobs shows one list of open jobs (owner)
 
 Find jobs shows one list of open jobs, each a card with its kind's drawing; the
