@@ -15,7 +15,12 @@
  },
  "datacentre-cables": {
   "version": "A",
+  "hdri": "unfinished_office",
   "fixture_gain": 12,
-  "note": "enclosed room, ceiling fixtures and status lights; gain to be set from its test frame"
+  "note": "enclosed room, 25 ceiling diffusers; gain 12 from the t=3.3 test (8 leaves the racks too dark)"
+ },
+ "cafe-cups": {
+  "version": "A",
+  "note": "enclosed room with windows, pendants and under-shelf lights; gain to be set from its test frame"
  }
 }

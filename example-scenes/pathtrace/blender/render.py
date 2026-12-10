@@ -372,13 +372,15 @@ setup_materials()
 
 # userData.fixture = true (glTF extras -> object property): a real light fixture. Its emissive material lights the scene.
 FIXTURES = [o for o in O if o.type == 'MESH' and o.get('fixture')]
+_FIX_MATS = set()  # a material shared by many fixtures gets the gain once
 for o in FIXTURES:
     for sl in o.material_slots:
         p = principled_of(sl.material)
-        if p is None: continue
+        if p is None or sl.material.name in _FIX_MATS: continue
+        _FIX_MATS.add(sl.material.name)
         p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * args.fixture_gain
         sl.material.cycles.emission_sampling = 'AUTO'
-print('fixtures', len(FIXTURES))
+print('fixtures', len(FIXTURES), 'materials', len(_FIX_MATS))
 
 # thin glass panes (greenhouse roof, windows, door lites): a refractive pane blocks direct light in a path tracer
 # (no caustics), so a sunlit room behind glass goes dark. Panes stop casting shadows; bottles and jars (not thin) keep them.

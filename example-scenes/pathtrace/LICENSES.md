@@ -25,3 +25,4 @@ Added for the per-scene clips (downloaded automatically by `blender/render.py --
 | Asset | Local path | URL | Author | Licence |
 |---|---|---|---|---|
 | HDRI Hospital Room (4k), portion-food world light (the room is closed; it mostly shows in reflections) | assets/hdri/hospital_room_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_4k.hdr | see https://polyhaven.com/a/hospital_room | CC0 |
+| HDRI Unfinished Office (4k), datacentre-cables world light (closed room; reflections only) | assets/hdri/unfinished_office_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/unfinished_office_4k.hdr | see https://polyhaven.com/a/unfinished_office | CC0 |
