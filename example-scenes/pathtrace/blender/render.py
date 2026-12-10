@@ -352,6 +352,15 @@ RULES.update({
     'hum_indicator': lambda m: bsdf(m, color=srgb(0xdfe6ee), rough=0.2, emission=srgb(0xe8f0ff), estr=2.0),
 })
 
+# stainless and aluminium structure (food plant, racks): satin with a faint, fine brushing. The scene's brushed
+# roughness map is far too coarse at clip size (zebra stripes on uprights), so it is dropped here.
+_ss = lambda hexc, lo, hi: (lambda m: bsdf(m, color=srgb(hexc), metal=1.0, rough=(lo + hi) / 2, aniso=0.2))  # even satin: no noise, no scuffs
+RULES.update({
+    'stainless:brushed': _ss(0xc9ccce, 0.3, 0.36), 'stainless:satin': _ss(0xcfd2d4, 0.27, 0.33),
+    'stainless:dull': _ss(0xbcbfc1, 0.42, 0.52),
+    'rackAl': _ss(0xbfc3c6, 0.36, 0.44), 'sheetAl': _ss(0xb5b9bc, 0.38, 0.48),
+})
+
 def setup_materials():
     for m in list(bpy.data.materials):
         base = m.name.split('.')[0]
