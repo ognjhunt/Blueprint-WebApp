@@ -382,8 +382,8 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     key('R', rr - 2.5, offsetPose(g0, V(0.05, 0.06, 0.0)));
     addFollow('R', rr - 2.3, rr - 0.62, fR, true, true);
     const rel0 = fR(rr - 0.62);
-    key('R', rr - 0.42, offsetPose(rel0, V(-0.04, 0.03, -0.04)));
-    key('R', rr + 0.1, offsetPose(rel0, V(-0.05, -0.02, -0.08)));
+    key('R', rr - 0.42, offsetPose(rel0, V(-0.04, 0.03, 0.0)));
+    key('R', rr + 0.1, offsetPose(rel0, V(-0.05, -0.02, 0.0)));
     // left hand: approach from its side, pinch the end, lay the mailer on the belt, let go
     const l0 = fL(rr - 1.0);
     key('L', rr - 1.3, offsetPose(l0, V(0.07, 0.03, -0.04)));
@@ -426,7 +426,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   restKey('L', rel[0] + 1.6, REST);
   restKey('L', rel[0] + 2.05, V(0.22, 1.06, 0.45));
   restKey('L', rel[1] + 1.0, REST);
-  key('R', rel[1] + 0.6, { p: V(-0.38, 1.0, 0.24), q: hands.R.keys.find((k) => Math.abs(k.t - (rel[1] - 0.42)) < 1e-6).q });
+  key('R', rel[1] + 0.6, { p: V(-0.36, 1.1, 0.33), q: hands.R.keys.find((k) => Math.abs(k.t - (rel[1] - 0.42)) < 1e-6).q });
 
   for (const S of ['L', 'R']) {
     const H = hands[S];
@@ -445,7 +445,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       ...[0, 1].flatMap((k) => { const rr = rel[k]; return [
         { t0: rr - 2.55, t1: rr - 2.32, to: 0.3, style: 'pinch' }, { t0: rr - 2.3, t1: rr - 2.12, to: 1.0, style: 'pinch' },
         { t0: rr - 0.82, t1: rr - 0.64, to: 0.25, style: 'pinch' }, { t0: rr - 0.4, t1: rr + 0.0, to: 0.05, style: 'pinch' }]; }),
-      { t0: rel[2] - 2.1, t1: rel[2] - 1.8, to: 0.08, style: 'wrap' }, { t0: rel[2] - 1.72, t1: rel[2] - 1.52, to: 0.42, style: 'wrap' },
+      { t0: rel[2] - 2.1, t1: rel[2] - 1.8, to: 0.08, style: 'wrap' }, { t0: rel[2] - 1.72, t1: rel[2] - 1.52, to: 0.1, style: 'wrap' },
       { t0: rel[2] + 0.0, t1: rel[2] + 0.12, to: 0.12, style: 'wrap' }, { t0: rel[2] + 0.2, t1: rel[2] + 0.45, to: 0.04, style: 'wrap' },
     ],
     L: [
@@ -455,7 +455,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
       { t0: rel[0] + 0.44, t1: rel[0] + 0.6, to: 0.0, style: 'wrap' },   // flat hand for the pat
       { t0: rel[0] + 1.0, t1: rel[0] + 1.4, to: 0.03, style: 'wrap' },
       { t0: rel[1] + 0.44, t1: rel[1] + 0.6, to: 0.05, style: 'wrap' },
-      { t0: rel[2] - 2.1, t1: rel[2] - 1.8, to: 0.08, style: 'wrap' }, { t0: rel[2] - 1.72, t1: rel[2] - 1.52, to: 0.42, style: 'wrap' },
+      { t0: rel[2] - 2.1, t1: rel[2] - 1.8, to: 0.08, style: 'wrap' }, { t0: rel[2] - 1.72, t1: rel[2] - 1.52, to: 0.1, style: 'wrap' },
       { t0: rel[2] + 0.0, t1: rel[2] + 0.12, to: 0.12, style: 'wrap' }, { t0: rel[2] + 0.2, t1: rel[2] + 0.45, to: 0.05, style: 'wrap' },
       { t0: rel[2] + 0.5, t1: rel[2] + 1.0, to: 0.03, style: 'pinch' },
     ],
@@ -638,7 +638,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
               if (!I.o.group.visible) continue;
               const sz = I.o.size, hy = I.o.rest * (parcelState(I.P, relA(I, t)).flatten ?? 1);
               const l = p.clone().sub(I.o.group.position).applyQuaternion(I.o.group.quaternion.clone().invert());
-              pd(`parcel${I.P.kind}.${I.n}`, Math.min(sz.w / 2 - Math.abs(l.x), hy - Math.abs(l.y), sz.d / 2 - Math.abs(l.z)) + r);
+              pd(`parcel${I.P.kind}.${I.n}[${[l.x, l.y, l.z].map((v) => v.toFixed(3))}|${[sz.w / 2, hy, sz.d / 2].map((v) => v.toFixed(3))}]`, Math.min(sz.w / 2 - Math.abs(l.x), hy - Math.abs(l.y), sz.d / 2 - Math.abs(l.z)) + r);
             }
             for (let h = 0; h < invH.length; h++) { const b = invH[h], l = p.clone().sub(b.c).applyQuaternion(b.qi); pd(`heap${h}`, Math.min(b.h.x - Math.abs(l.x), b.h.y - Math.abs(l.y), b.h.z - Math.abs(l.z)) + r); }
           }
