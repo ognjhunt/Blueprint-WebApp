@@ -22,6 +22,7 @@ const S1 = 27, BAR = 26, S2 = 33;                // work switches (A in S1, B in
 const COL_A = 4, ROW_A = 1, COL_B = 21, ROW_B = 0; // A: S1 top row, left; B: S2 bottom row, right (about 36 cm apart)
 const BASE = { x: -0.18, z: 0.42, lift: 1.0, yaw: Math.PI - 0.25 }; // parked left of the work, turned a little toward it
 const PSI = 0.6, BETA = 1.1;                     // right-hand approach yaw from the right, pinch-axis tilt
+const MOVED_R = DC.CORD_R * 1.8;                 // the moved aqua cord, a jacketed patch cord, drawn thicker than the fibres around it so it reads
 
 /** Occupancy of the two work switches: free ports around A and B, so the fingers have room. */
 function s1Occ(row, c) {
@@ -77,24 +78,25 @@ export async function createDatacentreCables({ canvas, backdrop = 'site', qualit
     spec: WORK_SPEC.map((s) => (s.u === S1 || s.u === S2 ? { ...s, leds: { skip: (k) => isMoved(s.u, k) } } : s)),
     seed: 7, detail: 'high', plugs, leds,
     excludeCord: (u, p) => (isMoved(u, p) ? 'all' : false),
-    cordOpts: { [BAR]: { loops: 0, extra: { '-1': 1 } }, 24: { noLoop: [-0.16, 0.12] } },
+    cordOpts: { [BAR]: { loops: 0, extra: { 1: 1 } }, 24: { noLoop: [-0.16, 0.12] } },
   });
   statics.add(fill.group);
   const face = fill.ports[S1].find((p) => isA(S1, p)).face;
   A.z = face; B.z = face;
-  // the moved cord's fixed part: enters the left bundle at the anchor, runs along it to the side channel and up
+  // the moved cord's fixed part: enters the right bundle at the anchor (clear of the hand working at A), runs along
+  // it to the right side channel and up the channel's outer side
   const bar = fill.bars[BAR];
-  const nLeft = fill.ports[S1].filter((p) => p.state === 'cord' && p.x < 0 && !isMoved(S1, p)).length + 1;
-  const bun = bundleOn(bar, nLeft);
-  const anchor = V(-0.045, bun.yb + bun.Rb * 0.45, bun.zb + bun.Rb * 0.6), anchorDir = V(0.45, 0.1, 0.88).normalize();
+  const nRight = fill.ports[S1].filter((p) => p.state === 'cord' && p.x >= 0 && !isMoved(S1, p)).length + 1;
+  const bun = bundleOn(bar, nRight);
+  const anchor = V(0.022, bun.yb + bun.Rb * 0.45, bun.zb + bun.Rb * 0.6), anchorDir = V(-0.45, 0.1, 0.88).normalize();
   {
-    const tail = [anchor.clone().addScaledVector(anchorDir, 0.004), anchor.clone(), V(anchor.x - 0.018, bun.yb + bun.Rb * 0.3, bun.zb + bun.Rb * 0.35)];
-    for (let x = anchor.x - 0.05; x > -0.218; x -= 0.04) tail.push(V(x, bun.yb + bun.Rb * 0.35 * Math.sin(x * 40), bun.zb + bun.Rb * 0.4 * Math.cos(x * 40)));
-    tail.push(V(-0.24, bun.yb + 0.004, bun.zb * 0.55), V(-DC.chanX + 0.006, bun.yb + 0.045, 0.006));
-    for (let y = bun.yb + 0.12; y < DC.H + 0.02; y += 0.1) tail.push(V(-DC.chanX + 0.006 + 0.003 * Math.sin(y * 9), y, 0.006));
-    statics.add(mesh(tubeGeometry(resample(tail, 0.01), DC.CORD_R, 8, { up: V(0, 1, 0) }), m.fibreAqua));
-    // a strap right where it joins, and one either side of the left hand
-    statics.add(mesh(mergeAll([-0.053, -0.15].map((x, i) => hookLoopTie(V(x, bun.yb, bun.zb), V(1, 0, 0), bun.Rb + 0.0009, { seed: 61 + i }))), m.velcro));
+    const tail = [anchor.clone().addScaledVector(anchorDir, 0.004), anchor.clone(), V(anchor.x + 0.018, bun.yb + bun.Rb * 0.3, bun.zb + bun.Rb * 0.35)];
+    for (let x = anchor.x + 0.05; x < 0.218; x += 0.04) tail.push(V(x, bun.yb + bun.Rb * 0.35 * Math.sin(x * 40), bun.zb + bun.Rb * 0.4 * Math.cos(x * 40)));
+    tail.push(V(0.24, bun.yb + 0.004, bun.zb * 0.55), V(DC.chanX + 0.008, bun.yb + 0.045, 0.006));
+    for (let y = bun.yb + 0.12; y < DC.H + 0.02; y += 0.1) tail.push(V(DC.chanX + 0.008 + 0.002 * Math.sin(y * 9), y, 0.006));
+    statics.add(mesh(tubeGeometry(resample(tail, 0.01), MOVED_R, 10, { up: V(0, 1, 0) }), m.fibreAqua));
+    // a strap right where it joins, and one further along
+    statics.add(mesh(mergeAll([0.03, 0.13].map((x, i) => hookLoopTie(V(x, bun.yb, bun.zb), V(1, 0, 0), bun.Rb + 0.0009, { seed: 61 + i }))), m.velcro));
   }
   // one cord hanging loose down the right side channel, capped plug at its end
   {
@@ -118,7 +120,7 @@ export async function createDatacentreCables({ canvas, backdrop = 'site', qualit
   const light = { A: portLight(S1, isA), B: portLight(S2, isB) };
 
   // ---- moved plug and cord
-  const plug = makePlug({ body: m.lcBodyAqua }); stage.content.add(plug);
+  const plug = makePlug({ body: m.lcBodyAqua, cordR: MOVED_R }); stage.content.add(plug);
   const plan = createPlan({
     A, B, grip: DC.PLUG_GRIP.clone(), anchor, anchorDir, cordFree: 0.46, cordStart: DC.CORD_START, face,
     keepOut: (x, y, fromEnd) => { // hang clear in front of every boot and bundle; the last cm or so goes into the bundle
@@ -127,7 +129,7 @@ export async function createDatacentreCables({ canvas, backdrop = 'site', qualit
       return anchor.z - 0.004 + (face + 0.095 - anchor.z + 0.004) * sm(0.025, 0.09, fromEnd);
     },
   });
-  const tube = new DeformingTube(plan.NPTS, DC.CORD_R, 10, m.fibreAqua); stage.content.add(tube.mesh);
+  const tube = new DeformingTube(plan.NPTS, MOVED_R, 12, m.fibreAqua); stage.content.add(tube.mesh);
 
   // ---- robot
   const bot = createHumanoid({ base: 'wheels' });

@@ -103,12 +103,12 @@ export function dcMaterials() {
     bailBlack: std({ color: 0x1a1a1b, roughness: 0.45 }, 'dc-bail-black'),
     dustCap: std({ color: 0x0b0b0c, roughness: 0.7 }, 'dc-dust-cap'),
     lcBody: phys({ color: 0x2552b0, roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 'dc-lc-body'),
-    lcBodyAqua: phys({ color: 0x3ec3cc, roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 'dc-lc-body-aqua'),
+    lcBodyAqua: phys({ color: 0x4fe0e6, roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 'dc-lc-body-aqua'),
     lcBoot: std({ color: 0xe6e4dc, roughness: 0.6 }, 'dc-lc-boot'),
     ferrule: std({ color: 0xf2efe6, roughness: 0.25 }, 'dc-ferrule'),
     adapter: std({ color: 0x2c64c4, roughness: 0.45 }, 'dc-adapter'),
     fibre: phys({ color: 0xe9bd17, roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.6 }, 'dc-fibre-yellow'),
-    fibreAqua: phys({ color: 0x3fc0c9, roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.6 }, 'dc-fibre-aqua'),
+    fibreAqua: phys({ color: 0x22dde6, roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.6 }, 'dc-fibre-aqua'),
     velcro: std({ color: 0x151516, roughness: 0.95 }, 'dc-velcro-black'),
     velcroBlue: std({ color: 0x1d3a8a, roughness: 0.95 }, 'dc-velcro-blue'),
     velcroRed: std({ color: 0x8a1f1f, roughness: 0.95 }, 'dc-velcro-red'),
@@ -194,22 +194,28 @@ export function plugParts(detail = 'high') {
   const pg = mergeAll(paddle); pg.translate(0, 0.0004, 0.0185); // pivot at z=0 of the paddle frame; tab runs 0..0.037
   const paddleFrame = new THREE.Matrix4().compose(V(0, 0.0042, -0.0055), new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -0.035), V(1, 1, 1));
   // boot: lathe along z, oval at the clip, round at the cord, ribbed rear half
+  const boot = bootGeometry(detail);
+  const res = { body: mergeAll(body), clip: mergeAll(clip), paddle: pg, paddleFrame, boot, ferrule: ferrule.length ? mergeAll(ferrule) : null };
+  res.clipAll = mergeAll([res.clip, pg.clone().applyMatrix4(paddleFrame)]);
+  PLUG_CACHE[detail] = res; return res;
+}
+/** Boot of an LC uniboot plug: lathe along z, oval at the clip, round at the cord (radius cordR), ribbed rear half. */
+export function bootGeometry(detail = 'high', cordR = DC.CORD_R) {
+  const hi = detail === 'high', md = detail === 'mid';
   const pts = [], z0 = 0.034, z1 = DC.CORD_START, n = hi ? 18 : md ? 8 : 3;
   for (let i = 0; i <= n; i++) {
-    const k = i / n, z = z0 + (z1 - z0) * k, base = 0.0036 + (DC.CORD_R + 0.0003 - 0.0036) * Math.pow(k, 0.8);
+    const k = i / n, z = z0 + (z1 - z0) * k, base = 0.0036 + (cordR + 0.0003 - 0.0036) * Math.pow(k, 0.8);
     const rib = hi && k > 0.35 ? 1 + 0.07 * Math.max(0, Math.sin(k * 60)) : 1;
     pts.push(new THREE.Vector2(base * rib, z));
   }
   const boot = new THREE.LatheGeometry(pts, hi ? 18 : md ? 10 : 5); boot.rotateX(Math.PI / 2);
   { const p = boot.attributes.position; for (let i = 0; i < p.count; i++) { const k = (p.getZ(i) - z0) / (z1 - z0); p.setX(i, p.getX(i) * (1 + 0.6 * Math.pow(1 - k, 2))); } boot.computeVertexNormals(); }
-  const res = { body: mergeAll(body), clip: mergeAll(clip), paddle: pg, paddleFrame, boot, ferrule: ferrule.length ? mergeAll(ferrule) : null };
-  res.clipAll = mergeAll([res.clip, pg.clone().applyMatrix4(paddleFrame)]);
-  PLUG_CACHE[detail] = res; return res;
+  return boot;
 }
 /** One movable plug (high detail) with a separate push-latch paddle (setPress 0..1). */
-export function makePlug({ body = null } = {}) {
+export function makePlug({ body = null, cordR = DC.CORD_R } = {}) {
   const m = dcMaterials(), P = plugParts('high'), g = new THREE.Group(), bm = body || m.lcBody; g.name = 'moved-plug';
-  g.add(mesh(P.body, bm), mesh(P.clip, bm), mesh(P.boot, m.lcBoot), mesh(P.ferrule, m.ferrule));
+  g.add(mesh(P.body, bm), mesh(P.clip, bm), mesh(cordR === DC.CORD_R ? P.boot : bootGeometry('high', cordR), m.lcBoot), mesh(P.ferrule, m.ferrule));
   const pv = new THREE.Group(); pv.matrixAutoUpdate = false; pv.matrix.copy(P.paddleFrame); pv.add(mesh(P.paddle, bm)); g.add(pv);
   g.userData.setPress = (k) => { pv.matrix.compose(V(0, 0.0042, -0.0055), new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -0.035 + 0.05 * k), V(1, 1, 1)); };
   return g;

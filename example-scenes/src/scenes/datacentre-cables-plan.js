@@ -23,7 +23,7 @@ const seg = (u, a, b) => clamp(minJerk((u - a) / (b - a)), 0, 1); // clamped: ge
 export function createPlan({ A, B, grip, anchor, anchorDir, cordFree = 0.3, lead = 0.028, cordStart = 0.062, face, keepOut }) {
   const Z = V(0, 0, 1);
   const rest = (P) => P.clone().add(V(0.06, -0.07, 0.16));
-  const pre = (P) => P.clone().add(grip).add(V(0, 0.004, 0.035));
+  const pre = (P) => P.clone().add(grip).add(V(0, 0.012, 0.035)); // a little high, so the open index passes over the cord
   const graspAt = (P) => P.clone().add(grip);
   const bootAt = (P) => P.clone().add(V(0, 0.0003, 0.044));
   const ends = (t) => { const tt = wrap(t, LOOP), h = tt < HALF ? 0 : 1; return { u: tt - h * HALF, P0: h ? B : A, P1: h ? A : B, h }; };
@@ -63,7 +63,10 @@ export function createPlan({ A, B, grip, anchor, anchorDir, cordFree = 0.3, lead
     if (u < 0.9) pos = approach(P0, 'a' + h).getPointAt(seg(u, 0, 0.9));
     else if (u < 4.4) pos = plug(t).pos.add(grip);
     else if (u < 4.6) pos = graspAt(P1);
-    else { const k = seg(u, 4.6, 5.5); pos = graspAt(P1).lerp(rest(P1), k).add(V(0, 0, 0.012 * Math.sin(Math.PI * k))); }
+    else { // back out of the rack first, then down: the hand stays clear of the bundle and the cord where it joins it
+      const k = seg(u, 4.6, 5.5), kz = seg(u, 4.6, 5.35), g = graspAt(P1), r = rest(P1);
+      pos = V(g.x + (r.x - g.x) * k, g.y + (r.y - g.y) * k, g.z + (r.z - g.z) * kz);
+    }
     // pinch amount
     if (u < 0.9) amount = OPEN; else if (u < 1.15) amount = OPEN + (0.94 - OPEN) * seg(u, 0.9, 1.15);
     else if (u < 4.4) amount = 0.94; else if (u < 4.6) amount = 0.94 - (0.94 - OPEN) * seg(u, 4.4, 4.6); else amount = OPEN;
