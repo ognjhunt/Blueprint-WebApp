@@ -45,6 +45,8 @@ ap.add_argument('--clutter', action='store_true')
 ap.add_argument('--no-jitter', action='store_true', help='grime: materials only (dust, scuffs); no per-object jitter (for clips)')
 ap.add_argument('--cables', action='store_true', help='grime: guessed cable runs along each arm (off: looked wrong on the new rig)')
 ap.add_argument('--fixture-gain', type=float, default=1.0, help='multiplies the emission of userData.fixture meshes')
+ap.add_argument('--fixture-gain-by', default='', help="per-material fixture gain: 'part=gain,part=gain' (part of the material name), overrides --fixture-gain")
+ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
 args = ap.parse_args()
@@ -378,9 +380,21 @@ for o in FIXTURES:
         p = principled_of(sl.material)
         if p is None or sl.material.name in _FIX_MATS: continue
         _FIX_MATS.add(sl.material.name)
-        p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * args.fixture_gain
+        _g = args.fixture_gain
+        for _kv in filter(None, args.fixture_gain_by.split(',')):
+            _k, _v = _kv.split('=')
+            if _k in sl.material.name: _g = float(_v)
+        p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * _g
         sl.material.cycles.emission_sampling = 'AUTO'
 print('fixtures', len(FIXTURES), 'materials', len(_FIX_MATS))
+if args.small_emit_gain != 1.0:
+    _n = 0
+    for m in bpy.data.materials:
+        p = principled_of(m)
+        if m.name in _FIX_MATS or p is None or p.inputs['Emission Strength'].default_value <= 0: continue
+        if max(p.inputs['Emission Color'].default_value[:3]) <= 0: continue
+        p.inputs['Emission Strength'].default_value *= args.small_emit_gain; _n += 1
+    print('small emitters', _n)
 
 # thin glass panes (greenhouse roof, windows, door lites): a refractive pane blocks direct light in a path tracer
 # (no caustics), so a sunlit room behind glass goes dark. Panes stop casting shadows; bottles and jars (not thin) keep them.

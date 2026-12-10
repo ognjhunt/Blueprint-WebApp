@@ -21,6 +21,9 @@
  },
  "cafe-cups": {
   "version": "A",
-  "note": "enclosed room with windows, pendants and under-shelf lights; gain to be set from its test frame"
+  "hdri": "comfy_cafe",
+  "fixture_gain_by": "000000_r100=1.2,fff0d8=70",
+  "exposure": 0.2,
+  "note": "enclosed room; window daylight plane (material ..._000000_r100) gain 1.2, pendant bulbs (..._fff0d8_...) gain 70, +0.2 stop, from the t=3.3 test"
  }
 }
