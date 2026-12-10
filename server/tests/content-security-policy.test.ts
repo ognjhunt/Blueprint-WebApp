@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildContentSecurityPolicy, INLINE_SCRIPT_HASHES } from "../utils/contentSecurityPolicy";
+import { deferStylesheet } from "../../scripts/criticalCss";
 
 function parseDirective(policy: string, directiveName: string) {
   const directive = policy
@@ -83,7 +84,7 @@ describe("content security policy", () => {
 describe("production script-src has no 'unsafe-inline'", () => {
   const repoRoot = path.resolve(__dirname, "..", "..");
 
-  function htmlFiles(): string[] {
+  function htmlSources(): { name: string; html: string }[] {
     const files = [path.join(repoRoot, "client", "index.html")];
     const publicDir = path.join(repoRoot, "client", "public");
     for (const name of fs.readdirSync(publicDir)) {
@@ -99,7 +100,12 @@ describe("production script-src has no 'unsafe-inline'", () => {
       }
     };
     walk(path.join(repoRoot, "dist", "public"));
-    return files;
+    const sources = files.map((file) => ({ name: path.relative(repoRoot, file), html: fs.readFileSync(file, "utf8") }));
+    // The stylesheet link the prerender step writes into every prerendered page (its onload handler), so the handler is
+    // covered on a checkout with no build too: the source HTML has no inline handler since the web fonts are self-hosted.
+    const stylesheet = '<link rel="stylesheet" crossorigin href="/assets/index.css">';
+    sources.push({ name: "deferStylesheet (scripts/criticalCss.ts)", html: deferStylesheet(stylesheet, "/assets/index.css", "") });
+    return sources;
   }
 
   const hash = (value: string) =>
@@ -117,8 +123,7 @@ describe("production script-src has no 'unsafe-inline'", () => {
     const scriptSrc = parseDirective(buildContentSecurityPolicy({ isProduction: true }), "script-src");
     const uncovered: string[] = [];
     let inlineSeen = 0;
-    for (const file of htmlFiles()) {
-      const html = fs.readFileSync(file, "utf8");
+    for (const { name, html } of htmlSources()) {
       for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
         const [, attributes, body] = match;
         if (/\bsrc\s*=/.test(attributes)) continue;
@@ -127,13 +132,13 @@ describe("production script-src has no 'unsafe-inline'", () => {
         if (type && !["text/javascript", "module", "application/javascript"].includes(type)) continue;
         inlineSeen += 1;
         if (!scriptSrc.includes(hash(body))) {
-          uncovered.push(`${path.relative(repoRoot, file)}: <script> ${body.trim().slice(0, 60)}`);
+          uncovered.push(`${name}: <script> ${body.trim().slice(0, 60)}`);
         }
       }
       for (const match of html.matchAll(/\son[a-z]+\s*=\s*"([^"]*)"/gi)) {
         inlineSeen += 1;
         if (!scriptSrc.includes(hash(match[1])) || !scriptSrc.includes("'unsafe-hashes'")) {
-          uncovered.push(`${path.relative(repoRoot, file)}: handler ${match[1]}`);
+          uncovered.push(`${name}: handler ${match[1]}`);
         }
       }
     }
