@@ -1,7 +1,7 @@
 import { minimalMarketingRedirects, queryDroppingRedirects } from "../data/minimalPublicSite";
 import { lazy } from "react";
 import { useParams } from "wouter";
-import { PUBLIC_JOB_SLUG } from "../lib/publicJobs";
+import { PUBLIC_JOB_SLUG } from "../lib/publicJobSlug";
 import type { ComponentType, LazyExoticComponent } from "react";
 import { MarketingRedirect } from "../pages/MarketingRedirect";
 import type { AccessRole } from "../lib/adminAccess";

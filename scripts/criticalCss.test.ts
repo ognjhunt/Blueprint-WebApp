@@ -78,7 +78,7 @@ describe("deferStylesheet", () => {
 
     expect(out).toContain("<style data-critical-css>.title{color:red}</style>");
     expect(out).toContain('<link rel="preload" as="style" crossorigin href="/assets/index-abc.css">');
-    // The same handler as the web-font link, so the CSP's existing hash covers it.
+    // The handler the CSP's hash covers.
     expect(out).toContain(`<link rel="stylesheet" crossorigin href="/assets/index-abc.css" media="print" onload="this.media='all'">`);
     expect(out).toContain('<noscript><link rel="stylesheet" crossorigin href="/assets/index-abc.css"></noscript>');
     expect(out).not.toContain('<link rel="stylesheet" crossorigin href="/assets/index-abc.css">\n</head>');

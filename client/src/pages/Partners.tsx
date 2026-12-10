@@ -53,7 +53,9 @@ export default function Partners() {
             {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
             <p className="pp-note find-jobs-access">Already approved? {signedIn
               ? <a href={BROWSE_JOBS_PATH}>See jobs</a> : <a href={jobLibrarySignInHref()}>Sign in</a>}</p>
-            {jumpLabel && <p className="pp-note find-jobs-access find-jobs-jump"><a href="#open-jobs">{jumpLabel}</a></p>}
+            {/* Its line is held, empty, until the list is read (the prerendered page has it too), so the hero and everything under it stay put. */}
+            {jumpLabel ? <p className="pp-note find-jobs-access find-jobs-jump"><a href="#open-jobs">{jumpLabel}</a></p>
+              : !shown && <p className="pp-note find-jobs-access find-jobs-jump find-jobs-jump-pending" aria-hidden="true" data-pj-pending />}
           </div>
         </div>
       </section>

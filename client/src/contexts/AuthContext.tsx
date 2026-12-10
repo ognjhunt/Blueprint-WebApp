@@ -5,7 +5,9 @@ import type { IdTokenResult, User as FirebaseUser } from "firebase/auth";
 import type { UserData } from "@/lib/firebase";
 import { resolveOperatorQaAuth } from "@/lib/operatorQaAuth";
 import { onFirebaseClientLoaded } from "@/lib/firebaseLoadSignal";
-import { clearSiteCaptureRecoveryForAccount } from "@/lib/siteCaptureDraft";
+// Loaded on demand: the draft module pulls in the job-detail code no first paint needs.
+const clearSiteCaptureRecoveryForAccount = (uid: string) =>
+  import("@/lib/siteCaptureDraft").then((m) => m.clearSiteCaptureRecoveryForAccount(uid));
 import { BROWSE_JOBS_PATH, isApprovedDeploymentCompany } from "@/lib/robotTeamAccess";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { schedulePostLoadIdleTask } from "@/lib/idleTask";
