@@ -27,12 +27,22 @@ export const HARDWARE = 'Real hardware shown: Universal Robots UR5e arms. Arm me
 // ---------------------------------------------------------------- layout (world, metres)
 const PITCH = 0.0254;                 // modular belt pitch
 const S = 13 * PITCH;                 // tray spacing 0.3302 m
-const V = (2 * S) / LOOP;             // belt speed: two trays per loop (0.060 m/s, 10.9 trays a minute)
+const V = (2 * S) / LOOP;             // mean belt speed: two trays per loop (0.060 m/s, 10.9 trays a minute)
+// The belt is servo-driven: it slows to VS while a scoop deposits and tracks the tray, then advances the
+// rest of a tray pitch with a smooth speed bump (peak about 0.12 m/s), so every tray visibly moves on.
+const VS = 0.02, SLOW = [2.9, 4.1], CYC = LOOP / 2, FAST = CYC - (SLOW[1] - SLOW[0]);
+const BUMP = (S - VS * CYC) / (FAST / 2);
+/** Belt travel (m) at time t: increases by S every CYC seconds; pure function of t. */
+function beltD(t) {
+  const u = t - SLOW[0], n = Math.floor(u / CYC), tau = u - n * CYC, w = SLOW[1] - SLOW[0];
+  let d = VS * tau; if (tau > w) { const f = tau - w; d += BUMP * (f / 2 - (FAST / (4 * Math.PI)) * Math.sin((2 * Math.PI * f) / FAST)); }
+  return n * S + d;
+}
 const NT = 16, SPAN = NT * S;         // trays on the belt (wrap length)
 const BELT = { x0: -3.78, x1: 2.3, z: 0, width: 0.457, top: 0.9 };
 const TRAY_X0 = -3.6;                 // trays appear here, inside the tray feeder
 const DRUM_R = (V * LOOP) / (2 * Math.PI * 2); // end drums turn exactly twice a loop
-const STATIONS = [{ id: 'main', X: 0, recipe: 'rice', comp: 'a' }, { id: 'up', X: -4.5 * S, recipe: 'veg', comp: 'b' }];
+const STATIONS = [{ id: 'main', X: 0, recipe: 'rice', comp: 'a' }, { id: 'up', X: -5 * S, recipe: 'veg', comp: 'b' }];
 const BASE = { x: -0.38, y: 1.74, z: -0.2 };    // arm base (inverted), station-local
 const PAN = { z: -0.47, y: 0.83 };              // pan bottom; flange top at 0.93
 const TCPZ = 0.168, R_SCOOP = 0.045, L_SCOOP = 0.075; // flange to hinge axis; bucket radius and length
@@ -84,9 +94,9 @@ function stationPath(st, c0) {
       { t: c + C.close, p: [X + P.x + 0.016, Y.dip - 0.004, P.z + 0.004], v: Z },
       { t: c + C.hold, p: [X + P.x + 0.016, Y.dip - 0.003, P.z + 0.004], v: Z },
       { t: c + C.lift, p: [X + P.x + 0.02, Y.lift, P.z + 0.06], v: 'auto' },
-      { t: c + C.over, p: [xT, Y.over, zD], v: [V, 0, 0] },
-      { t: c + C.trackEnd, p: [xT + V * (C.trackEnd - C.over), Y.over - 0.002, zD], v: [V, 0, 0] },
-      { t: c + C.rise, p: [xT + V * (C.rise - C.over) + 0.006, Y.rise, zD - 0.05], v: 'auto' },
+      { t: c + C.over, p: [xT, Y.over, zD], v: [VS, 0, 0] },
+      { t: c + C.trackEnd, p: [xT + VS * (C.trackEnd - C.over), Y.over - 0.002, zD], v: [VS, 0, 0] },
+      { t: c + C.rise, p: [xT + VS * (C.trackEnd - C.over) + 0.05 * (C.rise - C.trackEnd), Y.rise, zD - 0.05], v: 'auto' },
     );
     void Pn;
   }
@@ -94,9 +104,9 @@ function stationPath(st, c0) {
 }
 
 // ---------------------------------------------------------------- tray kinematics
-const TRAY_PHI = STATIONS[0].X + X_TRACK - TRAY_X0 - V * C.over; // a tray centre is at the main tracking start at t = C.over
-const trayX = (k, t) => TRAY_X0 + wrap(k * S + V * wrap(t, LOOP) + TRAY_PHI, SPAN);
-const depositX = (st) => st.X + X_TRACK + V * (C.open1 + 0.02 - C.over); // tray x when its mound appears
+const TRAY_PHI = STATIONS[0].X + X_TRACK - TRAY_X0 - beltD(C.over); // a tray centre is at the main tracking start at t = C.over
+const trayX = (k, t) => TRAY_X0 + wrap(k * S + beltD(wrap(t, LOOP)) + TRAY_PHI, SPAN);
+const depositX = (st) => st.X + X_TRACK + VS * (C.open1 + 0.02 - C.over); // tray x when its mound appears
 
 // ---------------------------------------------------------------- modelled hardware
 const coverMat = () => new THREE.MeshPhysicalMaterial({ name: 'armCover', color: 0xe4ddca, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.45 });
@@ -311,7 +321,7 @@ function buildBeltFrame() {
 export async function createPortionFood({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'food-plant', loop: LOOP,
-    camera: { pos: [0.34, 1.27, 0.5], target: [-0.03, 0.95, -0.12], fov: 42, focus: [0.0, 1.0, -0.04], drift: 0.6 },
+    camera: { pos: [0.78, 1.82, 1.6], target: [-0.22, 1.22, -0.26], fov: 38, focus: [-0.05, 1.1, -0.15], drift: 0.6 },
     shadow: { centre: [-0.5, 0.9, -0.3], size: 2.8 },
   });
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -332,7 +342,7 @@ export async function createPortionFood({ canvas, backdrop = 'site', quality = '
   });
   const M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), P3 = new THREE.Vector3();
   function setBelt(t) {
-    const d = V * wrap(t, LOOP);
+    const d = beltD(wrap(t, LOOP));
     for (let i = 0; i < nSlat; i++) {
       const u = wrap(i * PITCH + d, slatLen);
       slatsTop.setMatrixAt(i, M4.compose(P3.set(BELT.x0 + 0.04 + u, BELT.top - 0.006, BELT.z), Q0, ONE));
@@ -372,7 +382,7 @@ export async function createPortionFood({ canvas, backdrop = 'site', quality = '
     const solver = await createArm({ model: 'ur5e', tool: 'none', cable: false, assets });
     const sh = new THREE.Group(); sh.position.copy(holder.position); sh.rotation.copy(holder.rotation); sh.add(solver.root); solver.root.rotation.z = -H; sh.updateMatrixWorld(true);
     const stcp = new THREE.Group(); stcp.position.z = TCPZ; stcp.rotation.z = Math.PI; solver.tool0.add(stcp); solver.tcp = stcp;
-    const c0 = st.id === 'main' ? 0 : -2.75;
+    const c0 = 0; // stations 5 pitches apart deposit together while the belt is slow
     const { path, wps } = stationPath(st, c0);
     const jaw = cyclicMoves([0, 1].flatMap((i) => { const c = c0 + i * LOOP / 2; return [
       { t0: wrap(c + C.dip, LOOP), t1: wrap(c + C.dip, LOOP) + (C.close - C.dip), to: 0 },
@@ -446,7 +456,7 @@ export async function createPortionFood({ canvas, backdrop = 'site', quality = '
       const x = trayX(tr.k, t); tr.g.position.set(x, BELT.top, BELT.z);
       tr.g.visible = x < BELT.x1 - 0.15;
       tr.veg.visible = x >= depositX(STATIONS[1]); tr.rice.visible = x >= depositX(STATIONS[0]);
-      const sv = clamp((x - depositX(STATIONS[0])) / (V * 0.25)); tr.rice.scale.set(1, 0.82 + 0.18 * sv, 1);
+      const sv = clamp((x - depositX(STATIONS[0])) / (VS * 0.25)); tr.rice.scale.set(1, 0.82 + 0.18 * sv, 1);
     }
     for (const rg of rigs) {
       rg.arm.setJoints(jointsAt(rg, t));
@@ -457,7 +467,7 @@ export async function createPortionFood({ canvas, backdrop = 'site', quality = '
       rg.clump.visible = c >= C.show && c < land;
       if (rg.clump.visible) {
         if (c < C.drop) rg.clump.matrix.copy(rg.arm.tcp.matrixWorld);
-        else { const s = c - C.drop; rg.path(t - s, pv); mTmp.compose(tcpW.set(pv[0] + V * s, pv[1] - 0.5 * G * s * s, pv[2]), qTcp, ONE); rg.clump.matrix.copy(mTmp); }
+        else { const s = c - C.drop; rg.path(t - s, pv); mTmp.compose(tcpW.set(pv[0] + VS * s, pv[1] - 0.5 * G * s * s, pv[2]), qTcp, ONE); rg.clump.matrix.copy(mTmp); }
       }
       // pieces falling back into the pan during the lift
       for (const f of rg.falling) {

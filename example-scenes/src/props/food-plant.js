@@ -159,12 +159,12 @@ export function mealTray() {
 }
 
 // ---------------------------------------------------------------- food
-const PIECE_GEOS = {
-  grain: () => cachedGeo('grain', () => { const g = new THREE.SphereGeometry(1, 7, 5); g.scale(0.0031, 0.00115, 0.00125); return g; }),
-  carrot: () => cachedGeo('carrot', () => rbox(0.0085, 0.0085, 0.0085, 0.0018, 1)),
-  pea: () => cachedGeo('pea', () => new THREE.SphereGeometry(0.0043, 9, 7)),
-  corn: () => cachedGeo('corn', () => { const g = rbox(0.0068, 0.0052, 0.0058, 0.0019, 1); return g; }),
-  bean: () => cachedGeo('bean', () => { const g = new THREE.CapsuleGeometry(0.0033, 0.014, 3, 8); g.rotateZ(H); return g; }),
+const PIECE_GEOS = { // kept light: thousands of each are instanced (path-trace export carries them)
+  grain: () => cachedGeo('grain', () => { const g = new THREE.SphereGeometry(1, 6, 3); g.scale(0.0031, 0.00115, 0.00125); return g; }),
+  carrot: () => cachedGeo('carrot', () => new THREE.BoxGeometry(0.0085, 0.0085, 0.0085)),
+  pea: () => cachedGeo('pea', () => new THREE.IcosahedronGeometry(0.0043, 1)),
+  corn: () => cachedGeo('corn', () => new THREE.BoxGeometry(0.0068, 0.0052, 0.0058)),
+  bean: () => cachedGeo('bean', () => { const g = new THREE.CapsuleGeometry(0.0033, 0.014, 1, 6); g.rotateZ(H); return g; }),
 };
 /** Recipes: base material and pieces (kind, share of the count, scale jitter). */
 export const RECIPES = {
