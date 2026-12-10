@@ -12,14 +12,14 @@ describe("cardKeyFacts", () => {
     expect(cardKeyFacts(rows)).toEqual([{ label: "Heaviest loaded item", value: "35 lb (about 16 kg)" },
       { label: "Peak incoming rate", value: "8 items/min" }, { label: "Hours a day", value: "Two shifts" },
       // Then the business answers the site gave, in their order (owner, 2026-12-07), never in place of a fit fact.
-      { label: "When", value: "As soon as possible", kind: "business" }, { label: "Approval", value: "Yes, approved", kind: "business" },
-      { label: "Who you're talking to", value: "I decide", kind: "business" }, { label: "People on the job", value: "2 to 3", kind: "business" }]);
+      { label: "When", value: "As soon as possible", kind: "business", key: "timing" }, { label: "Approval", value: "Yes, approved", kind: "business", key: "funding" },
+      { label: "Who you're talking to", value: "I decide", kind: "business", key: "deciderRole" }, { label: "People on the job", value: "2 to 3", kind: "business", key: "peopleOnJob" }]);
   });
 
   it("says only the business answers given, never \"Not sure\" or \"Not stated\", and does not take a fit fact's place", () => {
     const some = cardKeyFacts(fitSummary({ funding: "planned", deciderRole: "unsure", updatedAtIso: "" }, "Palletizing",
       { kind: "palletizing", object: "cartons", others: [] }));
-    expect(some).toEqual([{ label: "Approval", value: "Planned, not approved yet", kind: "business" }]);
+    expect(some).toEqual([{ label: "Approval", value: "Planned, not approved yet", kind: "business", key: "funding" }]);
     const full = cardKeyFacts(fitSummary({ maxLoadedWeightKg: "35lb", peakPerMinute: "8", hours: "one_shift", size: "under_30cm", timing: "asap",
       updatedAtIso: "" }, "Palletizing", { kind: "palletizing", object: "cartons", others: [] }));
     expect(full.map(fact => fact.label)).toEqual(["Heaviest loaded item", "Peak incoming rate", "Hours a day", "When"]);
@@ -30,7 +30,7 @@ describe("cardKeyFacts", () => {
       { kind: "palletizing", object: "cartons", others: [] });
     // Never the object (the title names it); the business answers follow the facts.
     expect(cardKeyFacts(rows)).toEqual([{ label: "Hours a day", value: "One shift" }, { label: "Pallet pattern", value: "One stack pattern" },
-      { label: "When", value: "As soon as possible", kind: "business" }, { label: "Approval", value: "Yes, approved", kind: "business" }]);
+      { label: "When", value: "As soon as possible", kind: "business", key: "timing" }, { label: "Approval", value: "Yes, approved", kind: "business", key: "funding" }]);
   });
 
   it("is empty when the site answered none, or only \"Not sure\"", () => {

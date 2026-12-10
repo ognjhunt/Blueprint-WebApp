@@ -3,7 +3,8 @@
  * the robot handles, where it picks up and puts down, how often and for how long, and anything unusual are labelled
  * fields of the form, so a label is never text the site seems to have written. They are still one description to the
  * server: the words, then, for each field that is filled, a blank line and "Label: answer", in this order, empty fields
- * left out. The 5,000-character limit counts the combined text.
+ * left out. The 5,000-character limit counts the combined text. Pages read the labelled form back with
+ * `jobDescriptionParts` (`jobDescriptionParts.ts`), which shows the words and the labelled answers apart.
  */
 import { JOB_DETAIL_KEYS, type JobDetailKey } from "./jobExamples";
 import { jobDetailLabels } from "./jobDetailKinds";

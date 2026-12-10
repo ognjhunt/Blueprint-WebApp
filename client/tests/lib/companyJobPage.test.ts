@@ -175,7 +175,7 @@ describe("the job's dates as a company reads them", () => {
     ];
     expect(cardKeyFacts(rows)).toEqual([
       { label: "Weight", value: "Under 5 kg (11 lb)" },
-      { label: "Site's rough budget", value: "Under $10,000", kind: "business" },
+      { label: "Site's rough budget", value: "Under $10,000", kind: "business", key: "budget" },
       { label: "Dates", value: "5 Jan 2027 to 2 Feb 2027", kind: "dates" },
       { label: "Robot wanted", value: "Humanoid", kind: "robots" },
     ]);

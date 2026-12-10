@@ -7,9 +7,10 @@
  *   before its poster is proven), for a job posted from its description (`describedJob.posterProven`); it flips once the
  *   poster opens the emailed link or types its code. Never "verified site": only the email is checked. A video job
  *   posted before that rule says nothing here.
- * - the site's own answers that its job page already shows in "At a glance": "Approved to go ahead" (`funding`), the
- *   poster's part in the decision (`deciderRole`) and when it is wanted (`timing`); each only when the answer says so
- *   (an answer that does not, "Not sure" or none, is simply not in the line);
+ * - the site's own answers "Approved to go ahead" (`funding`), the poster's part in the decision (`deciderRole`) and when
+ *   it is wanted (`timing`); each only when the answer says so (an answer that does not, "Not sure" or none, is simply not
+ *   in the line). A view that already shows the same answer in its facts (a card's key facts, the job page's "At a glance")
+ *   leaves it out of the line (`omitAnswers`, `answersShownIn`), so it is said once;
  * - "Video" when the job has one; how many of the quick questions the page shows were answered (`jobFactsInWords`,
  *   "Not sure" not counted);
  * - how long ago it was shared with companies (the page's "Shared" date).
@@ -71,6 +72,20 @@ export const VALIDATED_VIDEO_WORDS = "Video";
 const DECIDER_WORDS = { decide: "Poster decides", recommend: "Poster recommends" } as const;
 const WANTED_WORDS = { asap: "Wanted as soon as possible", "3_months": "Wanted within three months", this_year: "Wanted this year" } as const;
 
+/** The line's three answers of the site's. */
+export type ValidatedAnswer = "approved" | "decider" | "wanted";
+const NO_ANSWERS: ReadonlySet<ValidatedAnswer> = new Set();
+const ANSWER_OF_FACT: Readonly<Record<string, ValidatedAnswer>> = { funding: "approved", deciderRole: "decider", timing: "wanted" };
+/**
+ * Which of the line's answers a view already shows in its facts, from the questions those facts answer (a card's business
+ * key facts, the job page's stated "At a glance" rows, by their catalog key, never by their words): the line leaves those out.
+ */
+export function answersShownIn(factKeys: Iterable<string | null | undefined>): Set<ValidatedAnswer> {
+  const shown = new Set<ValidatedAnswer>();
+  for (const key of factKeys) if (key && ANSWER_OF_FACT[key]) shown.add(ANSWER_OF_FACT[key]);
+  return shown;
+}
+
 const DAY_MS = 86_400_000;
 /** "Posted today", "Posted yesterday", "Posted 5 days ago", "Posted 3 months ago"; null without a date. */
 export function postedAgoInWords(iso: string | null | undefined, nowMs: number): string | null {
@@ -84,14 +99,15 @@ export function postedAgoInWords(iso: string | null | undefined, nowMs: number):
 }
 
 /** The line's parts, in this order: the one thing Blueprint checked, then the site's own answers, then the job's own facts. */
-export function validatedLineParts(validated: ValidatedFacts, publishedAtIso: string | null | undefined, nowMs: number): string[] {
+export function validatedLineParts(validated: ValidatedFacts, publishedAtIso: string | null | undefined, nowMs: number,
+  omitAnswers: ReadonlySet<ValidatedAnswer> = NO_ANSWERS): string[] {
   const posted = postedAgoInWords(publishedAtIso, nowMs);
   const email = posterEmailWords(validated.emailVerified);
   return [
     ...(email ? [email] : []),
-    ...(validated.approved ? ["Approved to go ahead"] : []),
-    ...(validated.decider ? [DECIDER_WORDS[validated.decider]] : []),
-    ...(validated.wanted ? [WANTED_WORDS[validated.wanted]] : []),
+    ...(validated.approved && !omitAnswers.has("approved") ? ["Approved to go ahead"] : []),
+    ...(validated.decider && !omitAnswers.has("decider") ? [DECIDER_WORDS[validated.decider]] : []),
+    ...(validated.wanted && !omitAnswers.has("wanted") ? [WANTED_WORDS[validated.wanted]] : []),
     ...(validated.video ? [VALIDATED_VIDEO_WORDS] : []),
     ...(validated.answered > 0 ? [`${validated.answered} ${validated.answered === 1 ? "question" : "questions"} answered`] : []),
     ...(posted ? [posted] : []),

@@ -250,6 +250,21 @@ describe("what a page shows", () => {
     expect(html).not.toContain("</script>alert");
   });
 
+  it("shows the site's labelled answers as a list under its words, escaped, ", async () => {
+    setSentence("Move a capsule into a small container.\n\nWhat the robot handles: Glass <b>vials</b>.\n\nAnything unusual: Glass containers.");
+    await screened();
+    const html = await (await get(`/jobs/${slug()}`)).text();
+    expect(html).toContain("<h2>The job</h2><p>Move a capsule into a small container.</p><dl><dt>What the robot handles</dt><dd>Glass &lt;b&gt;vials&lt;/b&gt;</dd><dt>Anything unusual</dt><dd>Glass containers</dd></dl>");
+    expect(html).not.toContain("<p>What the robot handles");
+  });
+
+  it("leaves a paragraph whose label it does not know in the words", async () => {
+    setSentence("Move a capsule.\n\nNote: Glass vials.");
+    await screened();
+    const noted = await (await get(`/jobs/${slug()}`)).text();
+    expect(noted).toContain("<p>Move a capsule.</p><p>Note: Glass vials.</p><h2>Details</h2>");
+  });
+
   it("filters /jobs.json by the kind of job, lists the kinds in filters, and answers cross-origin readers on this route only", async () => {
     const all = await (await get("/jobs.json")).json() as { filters: { kinds: Array<{ value: string; count: number }> }; jobs: Array<{ slug: string }> };
     expect(all.filters.kinds).toHaveLength(1);

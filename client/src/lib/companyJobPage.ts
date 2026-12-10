@@ -173,7 +173,9 @@ export function jobDatesRow(dates: JobDates | null | undefined): FitSummaryRow |
  * `robots`: the kinds of robot the site wants, said on the card whenever the site chose (owner, 2026-12-01). `business`: one
  * of the four business answers (when, approved, the site's part in the decision, people on a job; owner, 2026-12-07).
  */
-export interface CardKeyFact { label: string; value: string; kind?: "robots" | "business" | "dates" }
+export interface CardKeyFact { label: string; value: string; kind?: "robots" | "business" | "dates";
+  /** For a business answer, the question it answers (`BUSINESS_JOB_FACT_KEYS`), so a line can tell which answers the card already shows. */
+  key?: string }
 export const CARD_KEY_FACTS_MAX = 3;
 /** A value longer than this does not fit a card's fact; the job's page shows it. */
 export const CARD_KEY_FACT_VALUE_MAX = 48;
@@ -220,7 +222,7 @@ export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
   // site chose: an offer fits the job only with one of them, so the card always says it. Its page's own row, never longer.
   const business = BUSINESS_JOB_FACT_KEYS.flatMap(key => rows.filter(row => row.key === key && row.state === "stated" && row.value
     && row.value.length <= CARD_KEY_FACT_VALUE_MAX).slice(0, 1));
-  for (const row of business) facts.push({ label: row.label, value: row.value!, kind: "business" });
+  for (const row of business) facts.push({ label: row.label, value: row.value!, kind: "business", key: row.key });
   const dates = rows.find(row => row.key === "dates" && row.state === "stated" && row.value && row.value.length <= CARD_KEY_FACT_VALUE_MAX);
   if (dates) facts.push({ label: dates.label, value: dates.value!, kind: "dates" });
   const robots = rows.find(row => row.key === "robots" && row.state === "stated" && row.value);

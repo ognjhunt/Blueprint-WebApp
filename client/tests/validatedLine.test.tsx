@@ -7,7 +7,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
-import { postedAgoInWords, validatedLineParts } from "@/lib/jobValidated";
+import { answersShownIn, postedAgoInWords, validatedLineParts } from "@/lib/jobValidated";
 
 const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test" } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth, useAuth: () => auth }));
@@ -80,5 +80,56 @@ describe("the line on a Find jobs card and on the job page", () => {
     const line = await screen.findByRole("list", { name: "Validated" });
     expect(line).toHaveTextContent("Poster's email verified");
     expect(line).toHaveTextContent("Posted 2 days ago");
+  });
+});
+
+describe("answers a view already shows in its facts", () => {
+  it("leaves out the answers named, keeps the rest, and finds them by catalog key", () => {
+    expect([...answersShownIn(["timing", "funding", "weight", null, undefined])].sort()).toEqual(["approved", "wanted"]);
+    expect(validatedLineParts(VALIDATED, "2026-11-28T09:00:00.000Z", NOW, answersShownIn(["funding", "deciderRole", "timing"])))
+      .toEqual(["Poster's email verified", "5 questions answered", "Posted 2 days ago"]);
+    expect(validatedLineParts(VALIDATED, "2026-11-28T09:00:00.000Z", NOW, answersShownIn(["deciderRole"])))
+      .toEqual(["Poster's email verified", "Approved to go ahead", "Wanted within three months", "5 questions answered", "Posted 2 days ago"]);
+    expect(validatedLineParts({ ...VALIDATED, video: true }, "2026-11-28T09:00:00.000Z", NOW, answersShownIn(["funding", "deciderRole", "timing"])))
+      .toContain("Video");
+  });
+
+  it("leaves them out on a card that shows them in its key facts, and keeps them where the card does not", async () => {
+    const item = (keyFacts: unknown) => ({ id: "job-1", stage: "ready", title: "Carton palletizing opportunity", taskFamily: "Pallet handling",
+      region: "Austin, Texas, United States", evaluationAvailable: false, publishedAtIso: "2026-11-28T09:00:00.000Z", thumbnailUrl: null,
+      headline: "Stack cartons on pallets", sentence: "Stack the cartons.", validated: VALIDATED, keyFacts });
+    const access = { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false };
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ items: [item([
+      { label: "When", value: "Within three months", kind: "business", key: "timing" }, { label: "Approval", value: "Yes, approved", kind: "business", key: "funding" },
+      { label: "Who you're talking to", value: "I decide", kind: "business", key: "deciderRole" }])], access }) });
+    const { unmount } = render(<TaskBrowse />);
+    const line = await screen.findByRole("list", { name: "Validated" });
+    expect(within(line).getAllByRole("listitem").map(entry => entry.textContent)).toEqual(["Poster's email verified", "5 questions answered", "Posted 2 days ago"]);
+    expect(screen.getByText("Within three months")).toBeInTheDocument();
+    unmount();
+    // A fact whose value was too long for the card is not on it, so the line keeps that answer.
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ items: [item([
+      { label: "When", value: "Within three months", kind: "business", key: "timing" }])], access }) });
+    render(<TaskBrowse />);
+    const kept = await screen.findByRole("list", { name: "Validated" });
+    expect(within(kept).getAllByRole("listitem").map(entry => entry.textContent)).toEqual(["Poster's email verified", "Approved to go ahead", "Poster decides",
+      "5 questions answered", "Posted 2 days ago"]);
+  });
+
+  it("leaves them out of the job page's line when its At a glance rows show them", async () => {
+    const page = { schemaVersion: "company_job_page.v1", id: "job-1", title: "Carton palletizing opportunity", taskFamily: "Pallet handling",
+      headline: "Stack cartons on pallets", headlineFacts: [], simulationStatus: null, visitMustConfirm: [], aboutSite: [],
+      fitSummary: [{ key: "timing", label: "When", value: "Within three months", state: "stated" }, { key: "funding", label: "Approval", value: "Yes, approved", state: "stated" },
+        { key: "deciderRole", label: "Who you're talking to", value: null, state: "unsure" }],
+      publishedAtIso: "2026-11-28T09:00:00.000Z", sentence: "Stack cartons onto the pallet.", jobFacts: [],
+      country: "Austin, Texas, United States", video: { state: "none" }, described: true, videoAsk: { askedAtIso: null },
+      simulation: { state: "not_finished" }, simulationDownload: { state: "not_finished" }, myAnswer: null, packetFacts: null,
+      responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }, validated: VALIDATED } as CompanyJobPage;
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: page }) });
+    render(<CompanyJob />);
+    const line = await screen.findByRole("list", { name: "Validated" });
+    // The glance shows "When" and "Approval" as answers and "Not sure" for who decides, so the line keeps only the poster's part.
+    expect(within(line).getAllByRole("listitem").map(entry => entry.textContent)).toEqual(["Poster's email verified", "Poster decides",
+      "5 questions answered", "Posted 2 days ago"]);
   });
 });

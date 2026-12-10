@@ -17,6 +17,9 @@ import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk"
 import { JOB_CARD_TAG } from "@/lib/olderJobCard";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "./SummaryLine";
+import { JobDescriptionDetails } from "./JobDescriptionDetails";
+import { jobDescriptionParts, withoutRepeatedAnswers } from "@/lib/jobDescriptionParts";
+import { answersShownIn } from "@/lib/jobValidated";
 import { ValidatedLine } from "./ValidatedLine";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
 
@@ -201,7 +204,10 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         const siteChip = item.siteRef && (item.siteJobs ?? 0) > 1 ? siteJobsChip(item.siteJobs!) : null;
         // The job's facts beside its picture (owner, 2026-12-01): up to three of its page's At a glance answers, then the
         // business answers the site gave (owner, 2026-12-07), then the listing's own facts; none, and no row, when there are none.
-        const facts = [...(item.keyFacts ?? []).map(fact => [fact.label, fact.value] as const), ...taskFactEntries(item, true)];
+        const parts = jobDescriptionParts(item.sentence ?? "");
+        // A key fact that quotes the same words as one of the labelled answers below is left out: the answer's row says it.
+        const keyFacts = withoutRepeatedAnswers(item.keyFacts ?? [], fact => fact.value, parts.details);
+        const facts = [...keyFacts.map(fact => [fact.label, fact.value] as const), ...taskFactEntries(item, true)];
         // How often and how long, in the line under the title, only where the facts do not say it already (the robots the
         // site wants and the business answers say neither).
         const meta = item.keyFacts?.some(fact => fact.kind !== "robots" && fact.kind !== "business" && fact.kind !== "dates") ? [] : item.headlineFacts ?? [];
@@ -218,14 +224,18 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
                 {meta.map(fact => <span key={fact}>{fact}</span>)}
               </div>
               {/* What makes the job real, in one line (owner-approved, 2026-11-30); "Video" is said once, by its label below. */}
-              <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} omitVideo={item.hasVideo === true} />
+              <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} omitVideo={item.hasVideo === true}
+                omitAnswers={answersShownIn(keyFacts.filter(fact => fact.kind === "business").map(fact => fact.key))} />
             </div>
             {facts.length > 0 && <dl className="opportunity-facts" aria-label="Key facts">
               {facts.map(([label, value], index) => <div key={`${index}-${label}`}><dt>{label}</dt><dd>{value}</dd></div>)}
             </dl>}
             {/* A sentence still in the name check says so, in the job page's words, instead of nothing (C-8). */}
-            {item.sentence ? <p className="opportunity-sentence">{item.sentence}</p>
-              : <p className="opportunity-sentence opportunity-sentence-pending">{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
+            {/* The site's words, then its labelled answers as rows, so a label never reads as the site's own sentence. */}
+            {item.sentence ? <>
+              {parts.words && <p className="opportunity-sentence">{parts.words}</p>}
+              <JobDescriptionDetails details={parts.details} compact />
+            </> : <p className="opportunity-sentence opportunity-sentence-pending">{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
             {/* The job in one standard shape, beside the site's sentence, never in its place (owner, 2026-11-29). */}
             {item.sentence && isJobSummaryFields(item.summaryLine) && <SummaryLine fields={item.summaryLine} label={SUMMARY_LINE_LABEL} compact />}
             {(videoTag || simulationStatus || offerTag || siteChip) && <div className="opportunity-labels">

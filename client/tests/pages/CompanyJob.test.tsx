@@ -981,3 +981,16 @@ describe("opening a job from its email", () => {
     expect(screen.queryByRole("heading", { level: 1, name: "This link has been used." })).toBeNull();
   });
 });
+
+describe("the site's labelled answers on the company's page", () => {
+  it("folds only the site's words and shows its answers whole as a list after them", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({
+      sentence: "Move a capsule into a container.\n\nWhat the robot handles: Glass vials.\n\nAnything unusual: Wet floor." }) }) });
+    render(<CompanyJob />);
+    const job = await screen.findByRole("region", { name: "The job" });
+    expect(job.querySelector(".company-job-description")).toHaveTextContent(/^Move a capsule into a container\.$/);
+    const list = job.querySelector("dl.job-description-details") as HTMLElement;
+    expect(within(list).getByText("What the robot handles").nextElementSibling).toHaveTextContent(/^Glass vials$/);
+    expect(within(list).getByText("Anything unusual").nextElementSibling).toHaveTextContent(/^Wet floor$/);
+  });
+});

@@ -154,15 +154,28 @@
 .opportunities .opportunity-card .opportunity-content > * { margin: 0; }
 .opportunity-head { display: grid; gap: 4px; min-width: 0; }
 .opportunities .opportunity-card .opportunity-head > * { margin: 0; }
-/* A long sentence is clamped to four lines on its card; the job page shows it whole (finding H-10, owner 2026-11-29). */
+/* A long sentence is clamped to three lines on its card; the job page shows it whole (finding H-10, owner 2026-11-29). */
 .opportunity-sentence {
   overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .opportunity-card .opportunity-sentence { font-size: 15.5px; line-height: 1.5; }
+/* The answers a site gave under its description (`JobDescriptionDetails`): a small muted label, then the answer, in the
+   fact labels' look. On a card each is one line with the answer cut by an ellipsis; on a job page they show whole. */
+.job-description-details { display: grid; gap: 8px; margin: 12px 0 0; }
+.job-description-details > div { display: grid; gap: 2px; min-width: 0; }
+.job-description-details dt { color: #646a5f; font-size: 12.5px; font-weight: 500; line-height: 1.3; }
+.job-description-details dd { margin: 0; overflow-wrap: anywhere; }
+/* One label column for every row (the widest label, never more than half), so the answers line up. */
+.job-description-details-compact { grid-template-columns: minmax(0, max-content) minmax(50%, 1fr); gap: 3px 10px; margin: 0; }
+.job-description-details-compact > div { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; row-gap: 0; }
+.job-description-details-compact dt, .job-description-details-compact dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-description-details-compact dt { padding-right: 10px; }
+.job-description-details-compact dd { color: var(--ms-ink); font-size: 14px; line-height: 1.4; }
 .opportunity-content h2 {
   margin: 0;
   font-size: clamp(18px, 2.5vw, 22px);
