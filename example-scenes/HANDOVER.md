@@ -68,13 +68,29 @@ python3 -m venv pathtrace/.venv && pathtrace/.venv/bin/pip install bpy pillow
 PY=$PWD/pathtrace/.venv/bin/python AUTOPUSH=1 nohup pathtrace/queue.sh >> pathtrace/out/queue.log 2>&1 &
 ```
 
-- `mkdir -p pathtrace/out` first if the folder is missing.
+- `mkdir -p pathtrace/out pathtrace/assets/hdri pathtrace/assets/tex` first. Without `assets/hdri` the renderer's own
+  download of a backdrop photo fails with FileNotFoundError and the queue marks the clip FAILED within a minute.
+- Faster and surer: fetch every file in `pathtrace/assets/downloads.json` with curl before starting. Backdrop photos
+  (`.hdr`) go in `assets/hdri/`; each texture goes in its own folder, `assets/tex/<name>/<name>_diff_2k.jpg` (and
+  `_nor_gl_2k`, `_rough_2k`), not loose in `assets/tex/`.
+- `clip.sh` defaults `PY` to a path from the first container; pass `PY=$PWD/pathtrace/.venv/bin/python`.
 - The queue renders only scenes with no mp4 in `pathtrace/out/`. In a fresh container copy the finished clips
   back first so they are skipped: for each file in `clips/photoreal/`, copy it to
   `pathtrace/out/<scene>/<scene>_730x450_24fps.mp4`. Do not copy the `_v2` or `_fade` files.
 - The renderer downloads a scene's backdrop photo from Poly Haven if it is missing (host `dl.polyhaven.org`
   must be allowed). Every file used is listed in `pathtrace/assets/downloads.json` and `pathtrace/LICENSES.md`.
 - The scene export runs in the pre-installed headless Chromium (Playwright); do not install another.
+
+## Second container (2026-12-10, from 14:10 UTC)
+
+A second session renders the missing clips in reverse order (greenhouse-tomatoes, sort-parcels, pharmacy, ...) on
+branch `claude/sharp-thompson-sm351l`, and copies in whatever the first container pushes to
+`claude/vigilant-meitner-xyrfp2`. It does not push to that branch: the first container's queue pushes without pulling,
+so any other push there would make every later push of its own fail.
+
+The renderer on `claude/vigilant-meitner-xyrfp2` fails on frame 1 of greenhouse-tomatoes and sort-parcels
+(KeyError in `render_static.py`: a mesh that both moves and changes shape is moved after it was swapped out). Fixed
+in commit `cc07fa3` on `claude/sharp-thompson-sm351l`. The other ten scenes are not affected.
 
 ## After all twelve are rendered
 
