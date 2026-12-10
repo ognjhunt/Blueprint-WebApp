@@ -331,7 +331,9 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   const poseAt = (P, rr, t) => { const a = t - rr; const s = parcelState(P, a); return { p: s.p, q: s.q, s }; };
   const followPose = (P, rr, spec) => (t) => handFrom(poseAt(P, rr, t), spec);
   const offsetPose = (pose, dp, q) => ({ p: pose.p.clone().add(dp), q: q ? q.clone() : pose.q.clone() });
-  const palmDown = (S) => { const s = S === 'L' ? 1 : -1; const palm = V(0, -1, 0), xh = palm.clone().multiplyScalar(-s), yh = V(-0.25, 0, -1).normalize(); return qBasis(xh, yh, xh.clone().cross(yh)); };
+  const TUNE = { tilt: 0.0, lift: 0.008 };
+  // flat hand, palm toward the belt; tilt lowers the fingertips below the wrist (rad)
+  const palmDown = (S, tilt = 0) => { const s = S === 'L' ? 1 : -1; const palm = V(0, -1, 0), xh0 = palm.clone().multiplyScalar(-s); const yh = V(-0.25, -Math.sin(tilt) * 1.03, -Math.cos(tilt)).normalize(); const xh = xh0.clone().addScaledVector(yh, -xh0.dot(yh)).normalize(); return qBasis(xh, yh, xh.clone().cross(yh)); };
   const restQ = (pitch) => { const xh = V(1, 0, 0), yh = V(0, Math.sin(pitch), -Math.cos(pitch)); return qBasis(xh, yh, xh.clone().cross(yh)); };
   const readyL = (() => { bot.restPose(); bot.setStance(0.3); bot.setTorso(0, 0.15); const p = V(0.2, 0.97, 0.24); bot.reachTo('L', p); bot.root.updateMatrixWorld(true); const q = J.wrist_L.getWorldQuaternion(Q()); bot.restPose(); return { p, q }; })();
 
@@ -387,14 +389,17 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     key('L', rr - 1.3, offsetPose(l0, V(0.07, 0.03, -0.04)));
     addFollow('L', rr - 1.0, rr + 0.0, fL, true, true);
     const lr = fL(rr + 0.0);
-    key('L', rr + 0.14, offsetPose(lr, V(0.012 + BELT.v * 0.14, 0.03, -0.012)));
-    key('L', rr + 0.4, offsetPose(lr, P.pat ? V(0.05 + BELT.v * 0.4, 0.08, -0.04) : V(-0.04, 0.09, -0.05)));
+    // let go, then straight up and away: lift first (fingers open on the way), the flat hand comes later
+    key('L', rr + 0.07, offsetPose(lr, V(0.006 + BELT.v * 0.07, 0.035, -0.006)));
+    key('L', rr + 0.16, offsetPose(lr, V(0.012 + BELT.v * 0.16, 0.075, -0.012)));
     if (P.pat) {
-      const pat = (t) => { const ps = poseAt(P, rr, t); return { p: ps.p.clone().add(V(0.05, P.rest * ps.s.flatten + 0.016, 0)), q: palmDown('L') }; };
-      const hv = pat(rr + PAT.hover); key('L', rr + PAT.hover, { p: hv.p.add(V(0, 0.05, 0)), q: hv.q });
+      const pat = (t) => { const ps = poseAt(P, rr, t); return { p: ps.p.clone().add(V(0.05, P.rest * ps.s.flatten + TUNE.lift, 0)), q: palmDown('L', TUNE.tilt) }; };
+      const hv = pat(rr + PAT.hover);
+      key('L', rr + 0.4, { p: offsetPose(lr, V(0.05 + BELT.v * 0.4, 0.14, -0.04)).p, q: hv.q });
+      key('L', rr + PAT.hover, { p: hv.p.add(V(0, 0.06, 0)), q: hv.q });
       addFollow('L', rr + PAT.t0, rr + PAT.t1, pat, false, false);
-      const up = pat(rr + PAT.up); key('L', rr + PAT.up, { p: up.p.add(V(0.0, 0.07, -0.04)), q: up.q });
-    }
+      const up = pat(rr + PAT.up); key('L', rr + PAT.up, { p: up.p.add(V(0.02, 0.09, 0.0)), q: up.q });
+    } else key('L', rr + 0.4, offsetPose(lr, V(-0.04, 0.12, -0.05)));
   }
   // box (kind 2): both hands
   {
@@ -442,8 +447,8 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     L: [
       ...[0, 1].flatMap((k) => { const rr = rel[k]; return [
         { t0: rr - 1.35, t1: rr - 1.05, to: 0.3, style: 'pinch' }, { t0: rr - 1.0, t1: rr - 0.82, to: 1.0, style: 'pinch' },
-        { t0: rr + 0.0, t1: rr + 0.16, to: 0.45, style: 'pinch' }, { t0: rr + 0.22, t1: rr + 0.42, to: 0.03, style: 'pinch' }]; }),
-      { t0: rel[0] + 0.44, t1: rel[0] + 0.6, to: 0.04, style: 'wrap' },   // flat hand for the pat
+        { t0: rr + 0.0, t1: rr + 0.1, to: 0.3, style: 'pinch' }, { t0: rr + 0.12, t1: rr + 0.32, to: 0.03, style: 'pinch' }]; }),
+      { t0: rel[0] + 0.44, t1: rel[0] + 0.6, to: 0.0, style: 'wrap' },   // flat hand for the pat
       { t0: rel[0] + 1.0, t1: rel[0] + 1.4, to: 0.03, style: 'wrap' },
       { t0: rel[1] + 0.44, t1: rel[1] + 0.6, to: 0.05, style: 'wrap' },
       { t0: rel[2] - 2.1, t1: rel[2] - 1.8, to: 0.08, style: 'wrap' }, { t0: rel[2] - 1.72, t1: rel[2] - 1.52, to: 0.42, style: 'wrap' },
@@ -498,7 +503,16 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
 
   // ---------------------------------------------------------------- checks (tools and shots read these)
   const debug = {
-    plans, pinch, hands,
+    plans, pinch, hands, TUNE,
+    patProbe(t) { // lowest finger/wrist point of the left hand against the top of the mailer being patted, and achieved finger direction
+      stage.setTime(t); bot.root.updateMatrixWorld(true);
+      let low = 9, who = ''; for (const nm of ['index', 'middle', 'ring', 'little', 'thumb']) for (const k of [1, 2, 3]) for (const y of [0, -0.015, -0.03]) { const p = J[`${nm}_L_${k}`].localToWorld(V(0, y, 0)); if (p.y - 0.008 < low) { low = p.y - 0.008; who = nm + k; } }
+      const w = J.wrist_L.getWorldPosition(V()), wl = w.y - 0.03;
+      const m = J.middle_L_3.getWorldPosition(V()), fd = m.sub(w).normalize();
+      const I = insts.find((I) => I.P.pat && relA(I, t) > 0 && relA(I, t) < 2 && I.o.group.visible);
+      const top = I ? I.o.group.position.y + I.o.rest * (parcelState(I.P, relA(I, t)).flatten ?? 1) : BELT.top;
+      return { t, fingerAbove: +(low - top).toFixed(4), who, wristAbove: +(wl - top).toFixed(4), fingerDirY: +fd.y.toFixed(2) };
+    },
     measure(fps = 60) {
       const N = Math.round(LOOP * fps), out = { maxErr: { L: 0, R: 0 }, errAt: { L: 0, R: 0 }, maxSpeed: { L: 0, R: 0 }, speedAt: { L: 0, R: 0 }, seam: 0, worst: [] };
       const gp = (S) => J[`grip_${S}`].getWorldPosition(V());
