@@ -56,5 +56,11 @@
   "hdri": "storeroom",
   "fixture_gain_by": "f2f2f0_r60=8",
   "note": "enclosed laundry, nine battens (their flag sits on merged groups, so the batten material is named here) at gain 8; terry rule for the towels"
+ },
+ "grocery-restock": {
+  "version": "A",
+  "hdri": "unfinished_office_night",
+  "fixture_gain": 10,
+  "note": "store at night: lit, dimmed and night fixtures keep their authored ratios, all x10"
  }
 }
