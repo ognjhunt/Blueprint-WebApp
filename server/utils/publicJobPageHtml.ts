@@ -8,6 +8,7 @@
  * is for hiring people, and these are requests for a robot deployment.
  */
 import { jobDescriptionParts } from "../../client/src/lib/jobDescriptionParts";
+import { jobListSnippet, openJobsCountLine } from "../../client/src/lib/publicJobs";
 import { postedAgo, queryPublicJobs, type PublicJob, type PublicJobIndex, type PublicJobsPage, type PublicJobsQuery } from "./publicJobPages";
 
 export const PUBLIC_BASE_URL = "https://tryblueprint.io";
@@ -147,14 +148,15 @@ export function notFoundJobPage(): PublicPage {
 }
 
 function listItemHtml(job: PublicJob, nowMs: number): string {
-  const flat = job.summary.replace(/\s+/g, " ");
+  // The site's own words only (never its labelled details run into them); with no words, the details' answers on one line.
+  const flat = jobListSnippet(job.summary);
   const text = flat.length > 220 ? `${flat.slice(0, 220).replace(/\s+\S*$/, "")}…` : flat;
   return `<li><h3><a href="${escapeHtml(jobPath(job))}">${escapeHtml(job.title)}</a></h3>`
-    + `<p>${escapeHtml(job.robotLabel)} · ${escapeHtml(job.stateName)} · ${escapeHtml(postedAgo(job.postedAtIso, nowMs))}</p><p>${escapeHtml(text)}</p></li>`;
+    + `<p>${escapeHtml(job.robotLabel)} · ${escapeHtml(job.stateName)} · ${escapeHtml(postedAgo(job.postedAtIso, nowMs))}</p>${text ? `<p>${escapeHtml(text)}</p>` : ""}</li>`;
 }
 
 /** The open-jobs list for `/jobs`: filters, the page of jobs, and links to the other pages; added after `#root`. */
-export function jobsListSectionHtml(page: PublicJobsPage, nowMs = Date.now()): string {
+export function jobsListSectionHtml(page: PublicJobsPage, nowMs = Date.now(), moreForApprovedCompanies = 0): string {
   const filters = [
     ...(page.robotOptions.length ? [`<p>Kind of robot: ${["<a href=\"" + escapeHtml(jobsListHref({ state: page.state })) + "\">Any</a>",
       ...page.robotOptions.map(option => `<a href="${escapeHtml(jobsListHref({ robot: option.value, state: page.state }))}">${escapeHtml(option.label)} (${option.count})</a>`)].join(" · ")}</p>`] : []),
@@ -165,8 +167,10 @@ export function jobsListSectionHtml(page: PublicJobsPage, nowMs = Date.now()): s
     + `Page ${page.page} of ${page.pages}`
     + `${page.page < page.pages ? ` <a rel="next" href="${escapeHtml(jobsListHref({ robot: page.robot, state: page.state, page: page.page + 1 }))}">Older jobs</a>` : ""}</nav>` : "";
   return `<section id="open-jobs-static" data-open-jobs-static aria-labelledby="open-jobs-heading" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:system-ui,sans-serif;line-height:1.5">`
-    + `<h2 id="open-jobs-heading">Open jobs</h2>${filters}`
-    + (page.jobs.length ? `<ul>${page.jobs.map(job => listItemHtml(job, nowMs)).join("")}</ul>` : `<p>No open jobs match right now.</p>`)
+    + `<h2 id="open-jobs-heading">Open jobs</h2>`
+    // The count line first, as the page shows it; the jobs shown only to approved companies are a total of all jobs, so a filtered list leaves them out.
+    + `<p data-open-jobs-count>${escapeHtml(openJobsCountLine(page.total, page.robot || page.state || page.kind ? 0 : moreForApprovedCompanies))}</p>${filters}`
+    + (page.jobs.length ? `<ul>${page.jobs.map(job => listItemHtml(job, nowMs)).join("")}</ul>` : page.robot || page.state || page.kind ? `<p>No open jobs match right now.</p>` : "")
     + `${nav}</section>`;
 }
 
@@ -176,10 +180,10 @@ export function jobsListLd(page: PublicJobsPage) {
       url: `${PUBLIC_BASE_URL}${jobPath(job)}`, name: job.title })) }];
 }
 
-export function jobsListPage(index: PublicJobIndex, query: PublicJobsQuery, nowMs = Date.now()): PublicPage & { data: PublicJobsPage } {
+export function jobsListPage(index: PublicJobIndex, query: PublicJobsQuery, nowMs = Date.now(), moreForApprovedCompanies = 0): PublicPage & { data: PublicJobsPage } {
   const data = queryPublicJobs(index, query);
   return { status: 200, title: "", description: "", canonical: null, noindex: false, jsonLd: jobsListLd(data), placement: "after_root",
-    bodyHtml: jobsListSectionHtml(data, nowMs), data };
+    bodyHtml: jobsListSectionHtml(data, nowMs, moreForApprovedCompanies), data };
 }
 
 /** One job as the React page reads it: the public fields, how long ago it was posted and a few more open jobs. */
@@ -190,11 +194,13 @@ export function jobPageJson(job: PublicJob, index: PublicJobIndex, nowMs = Date.
 }
 
 /** The public projection as `/jobs.json` serves it: the fields a page shows, one page of the filtered list. */
-export function jobsJson(page: PublicJobsPage, nowMs = Date.now()) {
+export function jobsJson(page: PublicJobsPage, nowMs = Date.now(), moreForApprovedCompanies = 0) {
   return { generatedAt: new Date(nowMs).toISOString(), note: "Open jobs listed publicly by their sites. No site name, address or contact details are included.",
     total: page.total, page: page.page, pages: page.pages,
+    // Jobs listed to approved companies that have no public page: a total only, whatever the filters (never negative).
+    moreForApprovedCompanies: Math.max(0, Math.floor(moreForApprovedCompanies) || 0),
     filters: { kinds: page.kindOptions, robots: page.robotOptions, states: page.stateOptions },
-    jobs: page.jobs.map(job => ({ url: `${PUBLIC_BASE_URL}${jobPath(job)}`, slug: job.slug, title: job.title, robot: job.robotLabel, robotKinds: job.robotKinds,
+    jobs: page.jobs.map(job => ({ url: `${PUBLIC_BASE_URL}${jobPath(job)}`, slug: job.slug, title: job.title, kind: job.jobKind, kindKey: job.jobKindKey, robot: job.robotLabel, robotKinds: job.robotKinds,
       state: job.stateName, stateCode: job.stateCode, summary: job.summary, facts: job.facts, postedOn: job.postedOn, postedAgo: postedAgo(job.postedAtIso, nowMs) })) };
 }
 
