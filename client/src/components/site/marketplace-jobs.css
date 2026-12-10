@@ -151,7 +151,7 @@
 
 /* The words beside the picture: blocks 12 px apart, nothing else adding space between them. */
 .opportunity-content { display: grid; gap: 12px; align-content: start; min-width: 0; }
-.opportunities .opportunity-card .opportunity-content > *, .opportunities .opportunity-card .opportunity-content > .job-description-details { margin: 0; }
+.opportunities .opportunity-card .opportunity-content > * { margin: 0; }
 .opportunity-head { display: grid; gap: 4px; min-width: 0; }
 .opportunities .opportunity-card .opportunity-head > * { margin: 0; }
 /* A long sentence is clamped to three lines on its card; the job page shows it whole (finding H-10, owner 2026-11-29). */

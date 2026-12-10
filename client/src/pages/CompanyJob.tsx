@@ -98,10 +98,6 @@ export const DECLINED_COMPANY_LINE = "Only approved deployment companies can see
   + "We will email you if that changes, and you can reach us at";
 export const DECLINED_COMPANY_CONTACT = COMPANY.emails.hello;
 
-/**
- * A public live job's own facts on its gated page (`/jobs/<ref>`): the same kind, country, day and simulation state the
- * public list shows, read from it, nothing more. Nothing for a job address that is not a public reference.
- */
 /** The site's description on the job page: its own words (folded after about six lines), then the labelled answers it gave, whole. */
 function JobDescription({ text }: { text: string }) {
   const parts = jobDescriptionParts(text);
@@ -111,6 +107,10 @@ function JobDescription({ text }: { text: string }) {
   </>;
 }
 
+/**
+ * A public live job's own facts on its gated page (`/jobs/<ref>`): the same kind, country, day and simulation state the
+ * public list shows, read from it, nothing more. Nothing for a job address that is not a public reference.
+ */
 function PublicJobFacts({ jobId }: { jobId: string }) {
   const [facts, setFacts] = useState<string | null>(null);
   useEffect(() => {

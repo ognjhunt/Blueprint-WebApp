@@ -53,11 +53,6 @@ import { agreedFinalTerms } from "@/lib/finalTerms";
 import { JobSection } from "@/components/site/JobPage";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
 
-/**
- * Exactly what deployment companies read of the site's own sentence and success rule (2026-11-24), on the site's own
- * page: the words as a company's page shows them, or a plain line while names and contact details are being taken out
- * (companies read none of them until then). No step to confirm: the site changes its words if it wants to.
- */
 /** The site's description as companies read it: its own words in quotes, folded, then the labelled answers as a list (never in the quotes). */
 function SentenceWithDetails({ text }: { text: string }) {
   const parts = jobDescriptionParts(text);
@@ -67,6 +62,11 @@ function SentenceWithDetails({ text }: { text: string }) {
   </>;
 }
 
+/**
+ * Exactly what deployment companies read of the site's own sentence and success rule (2026-11-24), on the site's own
+ * page: the words as a company's page shows them, or a plain line while names and contact details are being taken out
+ * (companies read none of them until then). No step to confirm: the site changes its words if it wants to.
+ */
 export function CompaniesReadYourWords({ view, token, onChanged }: { view: CompaniesReadSiteWords; token?: string; onChanged?: () => void }) {
   const rows: Array<[string, CompaniesReadText]> = [];
   if (view.sentence) rows.push([COMPANIES_READ_SENTENCE_LABEL, view.sentence]);
