@@ -51,6 +51,9 @@ ap.add_argument('--fill-spread', type=float, default=180.0, help='fill beam spre
 ap.add_argument('--fill-up', type=float, default=1.0, help='how far above the camera the fill sits, m')
 ap.add_argument('--fixture-color', default='', help="replace the fixtures' emission colour, 'r,g,b' linear (e.g. 1,1,1 for neutral LED panels)")
 ap.add_argument('--glow-by', default='', help="'part=strength,...': a faint emission in the material's own base colour (a bright jacket that would read in shadow)")
+ap.add_argument('--keep-mid', action='store_true', help='version B: keep the code-built mid-ground (racks, totes, pallets, cages) and drop only the building shell (anything reaching above --shell-z, large flat floors)')
+ap.add_argument('--shell-z', type=float, default=3.2)
+ap.add_argument('--keep-tape', action='store_true', help='with --keep-mid: keep thin floor markings (tape lines)')
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
@@ -197,7 +200,33 @@ sc.camera = cam
 env_roots = [o for o in (O.get('environment'), O.get('top_5_Group'), O.get('floor')) if o is not None]
 env_objs = [x for r in env_roots for x in descendants(r) + [r]]
 HAS_LAMP_MESH = any(o.type == 'MESH' and o.material_slots and o.material_slots[0].material and o.material_slots[0].material.name.split('.')[0] == 'lamp' for o in env_objs)
-if args.version in ('B', 'H'):
+def _wbox(o):
+    ps = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    return [min(p[i] for p in ps) for i in range(3)], [max(p[i] for p in ps) for i in range(3)]
+def _is_shell(o):
+    lo, hi = _wbox(o)
+    if hi[2] > args.shell_z: return True                                   # walls, columns, ceiling, lamps, overhead runs
+    flat = hi[2] - lo[2] < 0.03 and lo[2] < 0.05
+    if flat and (hi[0] - lo[0]) * (hi[1] - lo[1]) > 20.0: return True      # the floor (the photo has its own)
+    if flat and not args.keep_tape: return True                            # floor markings: off unless asked for
+    return False
+if args.version in ('B', 'H') and args.keep_mid:
+    # merged (baked) meshes can mix shell and props: split those that reach the shell into loose parts first
+    meshes = [o for o in env_objs if o.type == 'MESH' and o.name in O]
+    split = [o for o in meshes if _is_shell(o) and len(o.data.polygons) > 64]
+    if split:
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in split:
+            o.data = o.data.copy(); o.select_set(True)
+        bpy.context.view_layer.objects.active = split[0]
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.separate(type='LOOSE'); bpy.ops.object.mode_set(mode='OBJECT')
+    roots = set(env_roots)
+    env_now = [x for r in env_roots if r.name in O for x in descendants(r)]
+    shell = [o for o in env_now if o.type == 'MESH' and _is_shell(o)]
+    print('keep-mid: shell parts', len(shell), 'kept meshes', sum(1 for o in env_now if o.type == 'MESH') - len(shell))
+    delete(shell)
+elif args.version in ('B', 'H'):
     delete(env_objs)
 else:
     # open the building to the HDRI: the ceiling and anything above 5 m stop casting shadows (still seen and bounced)
