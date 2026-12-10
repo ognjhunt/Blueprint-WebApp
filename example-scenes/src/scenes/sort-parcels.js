@@ -390,8 +390,8 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     addFollow('L', rr - 1.0, rr + 0.0, fL, true, true);
     const lr = fL(rr + 0.0);
     // let go, then straight up and away: lift first (fingers open on the way), the flat hand comes later
-    key('L', rr + 0.07, offsetPose(lr, V(0.006 + BELT.v * 0.07, 0.035, -0.006)));
-    key('L', rr + 0.16, offsetPose(lr, V(0.012 + BELT.v * 0.16, 0.075, -0.012)));
+    key('L', rr + 0.07, offsetPose(lr, V(0.006 + BELT.v * 0.07, 0.05, -0.006)));
+    key('L', rr + 0.16, offsetPose(lr, V(0.012 + BELT.v * 0.16, 0.09, -0.012)));
     if (P.pat) {
       const pat = (t) => { const ps = poseAt(P, rr, t); return { p: ps.p.clone().add(V(0.05, P.rest * ps.s.flatten + TUNE.lift, 0)), q: palmDown('L', TUNE.tilt) }; };
       const hv = pat(rr + PAT.hover);
@@ -420,8 +420,12 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
     bot.reachTo(S, p); bot.root.updateMatrixWorld(true);
     key(S, t, { p, q: J[`wrist_${S}`].getWorldQuaternion(Q()) });
   };
-  restKey('L', rel[2] + 1.25, V(0.14, 0.93, 0.4));
-  restKey('L', rel[0] + 1.6, V(0.14, 0.93, 0.4));
+  // rest out to the side of the hip, in front of the body, and a via on the way to the next mailer: the hand never passes close to the waist or hip
+  const REST = V(0.22, 0.98, 0.47);
+  restKey('L', rel[2] + 1.25, REST);
+  restKey('L', rel[0] + 1.6, REST);
+  restKey('L', rel[0] + 2.05, V(0.22, 1.06, 0.45));
+  restKey('L', rel[1] + 1.0, REST);
   key('R', rel[1] + 0.6, { p: V(-0.38, 1.0, 0.24), q: hands.R.keys.find((k) => Math.abs(k.t - (rel[1] - 0.42)) < 1e-6).q });
 
   for (const S of ['L', 'R']) {
