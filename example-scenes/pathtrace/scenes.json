@@ -33,9 +33,13 @@
  },
  "sort-parcels": {
   "version": "B",
+  "keep_mid": true,
+  "shell_z": 6,
   "hdri": "old_bus_depot",
-  "rot": 150,
-  "note": "open parcel hub: station in the Old Bus Depot photo, rot 150 (120 showed a parked car, 95 a bus)"
+  "rot": 330,
+  "fill_w": 12,
+  "fill_spread": 30,
+  "note": "hybrid: the scene's racks, totes and pallets on the shadow catcher in the Old Bus Depot photo, its bright side behind the camera, plus a camera-side fill on the robot and tray"
  },
  "hospital-carts": {
   "version": "A",
