@@ -17,6 +17,7 @@ import {
 } from '../props/transfer.js';
 
 export const LOOP = 11.0;
+const PHASE = 2.7; // the loop starts mid-carry (scene time 2.7 s), so the first frames show a robot walking with a tote
 export const HARDWARE = 'No maker’s robot is shown: the legged humanoid is a generic design modelled in code, and so are the building, racking, flow lane, belt conveyor, cart, totes and goods; environment light and floor texture from Poly Haven (CC0, empty_warehouse_01, smooth_concrete_floor). Full list: LICENSES.md.';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -45,7 +46,7 @@ const BEND = { pick: { crouch: 0.2, lean: 0.24 }, place: { crouch: 0.13, lean: 0
 export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'warehouse-transfer', loop: LOOP,
-    camera: { pos: [2.25, 2.05, 2.9], target: [0.3, 0.88, 0.0], fov: 28, focus: [0.3, 1.0, 0.15], drift: 0.6 },
+    camera: { pos: [3.05, 1.9, 1.95], target: [0.22, 0.92, 0.02], fov: 26, focus: [0.25, 1.0, 0.05], drift: 0.6 },
     shadow: { centre: [0.2, 0.8, -0.4], size: 3.4 },
   });
   const statics = new THREE.Group(); statics.name = 'statics'; stage.content.add(statics);
@@ -91,8 +92,13 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
 
   // stacks by the station: full totes waiting, empties, a carton or two, a strip of floor mess
   const r = rng(404);
-  const st1 = toteStack({ n: 3, seed: 91, topGoods: 0.9 }); place(st1, 1.75, 0, 0.95, 0, 1.62, 0); statics.add(st1);
-  const st2 = toteStack({ n: 2, seed: 92, topGoods: 0.5, mixed: true }); place(st2, 1.78, 0, 0.3, 0, 1.53, 0); statics.add(st2);
+  const st1 = toteStack({ n: 3, seed: 91, topGoods: 0.9 }); place(st1, 1.6, 0, -1.45, 0, 1.62, 0); statics.add(st1);
+  const st2 = toteStack({ n: 2, seed: 92, topGoods: 0.5, mixed: true }); place(st2, -0.75, 0, -0.55, 0, 0.12, 0); statics.add(st2);
+  // stacks of full and empty totes around the station, not quite square
+  [[-2.25, -0.35, 5, 0.6], [-2.23, 0.1, 4, 0], [-2.9, -0.15, 6, 0], [-0.55, -2.55, 4, 0.5], [0.15, -1.6, 3, 0.7]].forEach(([x, z, n, goods], i) => {
+    const st = toteStack({ n, seed: 50 + i, topGoods: goods, mixed: i % 2 === 1 }); place(st, x, 0, z, 0, r.range(-0.08, 0.08) + (i === 2 ? Math.PI / 2 : 0), 0); statics.add(st);
+  });
+  const flip = dividedTote({ seed: 3, goods: false, dividers: false }); place(flip, -1.95, 0.25, 0.85, Math.PI, 0.3, 0); statics.add(flip);
   const leanTote = dividedTote({ seed: 95, goods: { seed: 95, fill: 0.45 } }); place(leanTote, -0.95, 0, 1.05, 0, 0.35, 0); statics.add(leanTote);
   const ct = closedCarton({ w: 0.4, d: 0.3, h: 0.25, label: true, seed: 12 }); place(ct, -0.6, 0, 1.25, 0, -0.4, 0); statics.add(ct);
   const fp = flatPack({ w: 0.6, d: 0.4, count: 7, seed: 9 }); place(fp, 1.55, 0, -0.55, 0, 0.2, 0); statics.add(fp);
@@ -135,8 +141,9 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
     { t: 3.2, x: B.x * 0.35, z: B.z - 0.08, yaw: YAW_B * 0.5 }, // turning, the hip keeps clear of the lane's end
     { t: 4.45, x: B.x, z: B.z, yaw: YAW_B },
     { t: 6.95, x: B.x, z: B.z, yaw: YAW_B },
-    { t: 8.2, x: B.x * 0.4, z: B.z - 0.18, yaw: YAW_B * 0.45 },
-    { t: 9.35, x: 0, z: 0, yaw: 0 },
+    { t: 8.0, x: 0.2, z: B.z - 0.12, yaw: 1.15 }, // step back from the belt, starting to turn
+    { t: 9.3, x: 0.04, z: B.z - 0.12, yaw: 0 }, // turn to face the lane, clear of the lane rollers
+    { t: 10.0, x: 0, z: 0, yaw: 0 }, // a last step up to the pick spot
     { t: LOOP, x: 0, z: 0, yaw: 0 },
   ];
   let GAIT = { stepTime: 0.58, maxStep: 0.34, lead: 1.2 };
@@ -207,7 +214,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
     const p = J.pelvis.getWorldPosition(new THREE.Vector3());
     const f = V3(0, 0, 1).applyQuaternion(J.pelvis.getWorldQuaternion(new THREE.Quaternion())); f.y = 0; f.normalize();
     const ahead = p.clone().add(f.multiplyScalar(1.6)).setY(0.85);
-    const kCart = Math.min(1, 1 - sm(ph(t, 1.9, 2.6)) + sm(ph(t, 9.3, 10.3)));
+    const kCart = Math.min(1, 1 - sm(ph(t, 1.9, 2.6)) + sm(ph(t, 8.0, 9.0)));
     const kConv = sm(ph(t, 3.6, 4.4)) * (1 - sm(ph(t, 6.4, 7.2)));
     bot.lookAt(ahead.clone().lerp(PICK.clone().setY(PICK.y - 0.05), kCart).lerp(PLACE, kConv));
     bot.root.updateMatrixWorld(true);
@@ -215,7 +222,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
 
   const rot = new THREE.Quaternion();
   function update(t) {
-    t = ((t % LOOP) + LOOP) % LOOP;
+    t = (((t + PHASE) % LOOP) + LOOP) % LOOP; // scene time: t = 0 shows the robot already walking with a tote
     const boxPose = poseRobot(t);
     gaze(t);
     const bm = beltMove(t), qm = queueMove(t);
@@ -247,6 +254,25 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
 
   // ---------------------------------------------------------------- checks (tools/move-totes-check.mjs)
   const FOOT = { toe: 0.135, heel: -0.075, ankleY: 0.085 };
+  /** distance of q outside the convex hull of pts (0 inside), as in preview/humanoid-carry.js */
+  function outsideHull(pts, q) {
+    if (pts.length < 3) return 0;
+    const P = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of P.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    const h = lo.slice(0, -1).concat(up.slice(0, -1));
+    let inside = true, best = Infinity;
+    for (let i = 0; i < h.length; i++) {
+      const a = h[i], b = h[(i + 1) % h.length];
+      if (cr(a, b, q) < 0) inside = false;
+      const ab = [b[0] - a[0], b[1] - a[1]], l2 = ab[0] ** 2 + ab[1] ** 2;
+      const u = Math.max(0, Math.min(1, ((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / l2));
+      best = Math.min(best, Math.hypot(q[0] - a[0] - u * ab[0], q[1] - a[1] - u * ab[1]));
+    }
+    return inside ? 0 : best;
+  }
   const debug = {
     bot, path, GAIT, PICK, PLACE, reach,
     /** planted-foot drift, knee rate, torso tilt, reach misses, finger-in-wall, seam of every moving thing. */
@@ -258,6 +284,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
       const hold = DIVIDED_TOTE.hold;
       const fingerMeshes = [], robotMeshes = []; bot.root.traverse((o) => { if (o.isMesh) robotMeshes.push(o); });
       res.clash = { maxMm: 0, at: null };
+      res.support = { frames: 0, outside: 0, maxMm: 0, at: null, list: [] };
       const solids = [
         { name: 'laneRollers', min: [LANE.x0, lane.laneY(LANE.x1) - 0.07, LANE.z - LANE.width / 2 - 0.005], max: [LANE.x1, lane.laneY(0) + 0.002, LANE.z + LANE.width / 2 + 0.035] },
         { name: 'laneGuide', min: [LANE.x0 + 0.1, lane.laneY(0) + 0.03, LANE.z - LANE.width / 2 - 0.033], max: [LANE.x1 - 0.1, lane.laneY(0) + 0.07, LANE.z - LANE.width / 2 - 0.027] },
@@ -268,7 +295,7 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
       ];
       for (const S of ['L', 'R']) J[`hand_${S}`].traverse((o) => { if (!o.isMesh) return; let p = o, f = false; while (p && p !== J[`hand_${S}`]) { if (/^(index|middle|ring|little)_/.test(p.name)) f = true; p = p.parent; } if (f) fingerMeshes.push(o); });
       for (let i = 0; i <= Math.round(LOOP * fps); i++) {
-        const t = i / fps; stage.setTime(t); stage.scene.updateMatrixWorld(true);
+        const t = i / fps; stage.setTime(t - PHASE); stage.scene.updateMatrixWorld(true);
         const F = bot.feetAt(path, t, GAIT);
         for (const S of ['L', 'R']) {
           const st = F[S];
@@ -279,6 +306,14 @@ export async function createMoveTotes({ canvas, backdrop = 'site', quality = 'pa
             const d = p.distanceTo(anchors[S][name]);
             if (d > res.drift[name]) { res.drift[name] = d; res.driftAt[name] = `${S}@${t.toFixed(2)}`; }
           }
+        }
+        // pelvis over the support area (convex hull of the feet in contact) while walking
+        if ((t >= TM.lift1 && t <= TM.down0) || (t >= 7.0 && t <= 9.7)) {
+          const pv = J.pelvis.getWorldPosition(new THREE.Vector3()), pts = [];
+          for (const S of ['L', 'R']) if (F[S].contact) for (const f of [FOOT.toe, FOOT.heel]) for (const sx of [-1, 1]) { const q = J[`ankle_${S}`].localToWorld(V3(sx * 0.045, -FOOT.ankleY, f)); pts.push([q.x, q.z]); }
+          const out = outsideHull(pts, [pv.x, pv.z]);
+          res.support.frames++; if (out > 0.005) { res.support.outside++; res.support.list.push(`${t.toFixed(2)}:${(out * 1000).toFixed(0)}`); }
+          if (out > res.support.maxMm / 1000) { res.support.maxMm = +(out * 1000).toFixed(1); res.support.at = t.toFixed(2); }
         }
         const k = [J.knee_L.rotation.x, J.knee_R.rotation.x];
         if (prevK) { const dk = Math.max(Math.abs(k[0] - prevK[0]), Math.abs(k[1] - prevK[1])) * 57.2958; if (dk > res.kneeMaxDeltaDegPerFrame) { res.kneeMaxDeltaDegPerFrame = +dk.toFixed(2); res.kneeAt = t.toFixed(3); } }

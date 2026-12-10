@@ -73,8 +73,8 @@ export async function create(ctx, o = {}) {
   corners(yellow, -1.35, -1.35, 1.25, 0.9);
   corners(yellow, -1.35, -2.45, 1.25, 0.9);
   for (const [x, z] of [[-2.05, 0.85], [2.35, 1.25]]) { const s = 0.72, h = s / 2; for (const [a, b, c, d] of [[-h, -h, h, -h], [h, -h, h, h], [h, h, -h, h], [-h, h, -h, -h]]) g.add(tapeLine(green, x + a, z + b, x + c, z + d, 0.05)); }
-  // hatched keep-clear patch at the conveyor's drive end of the right line
-  for (let i = 0; i < 6; i++) g.add(tapeLine(yellow, 2.05 + i * 0.16, -0.4, 2.05 + i * 0.16 + 0.3, -0.1, 0.05));
+  // hatched keep-clear patch at the drive end of the second line
+  for (let i = 0; i < 6; i++) g.add(tapeLine(yellow, -3.75 + i * 0.16, -0.25, -3.75 + i * 0.16 + 0.3, 0.05, 0.05));
   // scuffed tyre marks: thin dark strips with low opacity are decals; use a few long faint ones
   const scuffM = new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 0.9, transparent: true, opacity: 0.18, polygonOffset: true, polygonOffsetFactor: -1 });
   for (let i = 0; i < 7; i++) { const s = mesh(new THREE.PlaneGeometry(0.06, r.range(1.5, 4)).rotateX(-Math.PI / 2), scuffM, { cast: false }); place(s, r.range(-3, 3), 0.0008, r.range(1.2, 3.4), 0, r.range(1.3, 1.8), 0); g.add(s); }
@@ -87,13 +87,13 @@ export async function create(ctx, o = {}) {
   for (const x of [0.2, 1.9]) g.add(place(mesh(rbox(0.12, 0.4, 1.0, 0.01, 1), colorMaterial(0xd6a925, { roughness: 0.5, wear: 0.7, seed: 8 })), x, 0.2, -4.05));
 
   // second conveyor line along the right, running back, carrying totes (static)
-  const line2 = beltLine({ x: 2.55, z0: 0.9, z1: -3.2, width: 0.5, top: 0.8, seed: 9 });
+  const line2 = beltLine({ x: -3.2, z0: -0.35, z1: -3.2, width: 0.5, top: 0.8, seed: 9 });
   g.add(line2.group);
-  const rl = guardRail({ x0: -3.2, x1: 0.9, posts: 1.37, seed: 4 }); place(rl, 3.05, 0, 0, 0, -Math.PI / 2, 0); g.add(rl);
-  for (const [z, s] of [[0.25, 3], [-1.15, 5], [-2.4, 7]]) {
-    const t = dividedTote({ seed: s, goods: { seed: 100 + s, fill: 0.75 }, low: s > 3 }); place(t, 2.55 + (s % 3 - 1) * 0.01, 0.8, z, 0, Math.PI / 2 + (s - 5) * 0.01, 0); g.add(t);
+  const rl = guardRail({ x0: -3.2, x1: -0.35, posts: 1.37, seed: 4 }); place(rl, -3.7, 0, 0.55, 0, -Math.PI / 2, 0); g.add(rl);
+  for (const [z, s] of [[-0.75, 3], [-1.75, 5], [-2.7, 7]]) {
+    const t = dividedTote({ seed: s, goods: { seed: 100 + s, fill: 0.75 }, low: s > 3 }); place(t, -3.2 + (s % 3 - 1) * 0.01, 0.8, z, 0, Math.PI / 2 + (s - 5) * 0.01, 0); g.add(t);
   }
-  const tg = fiducialTag({ size: 0.12, seed: 77 }); place(tg, 2.55 - 0.258, 0.69, -0.6, 0, -Math.PI / 2, 0); g.add(tg);
+  const tg = fiducialTag({ size: 0.12, seed: 77 }); place(tg, -3.2 + 0.258, 0.69, -1.3, 0, Math.PI / 2, 0); g.add(tg);
 
   // building columns with yellow guards
   for (const [cx, cz] of [[-3.6, -2.1], [4.2, -2.1], [-3.6, 4.6]]) {
@@ -103,9 +103,8 @@ export async function create(ctx, o = {}) {
   // aisle clutter: an empty pallet stack, a wrapped pallet, stacks of light-blue totes, an empty tote upside down
   const p1 = palletLoad({ cols: 2, rows: 2, layers: 3, box: [0.56, 0.36, 0.38], seed: 5, wrap: true }); place(p1, 4.9, 0, -0.8, 0, 0.08, 0); g.add(p1);
   for (let i = 0; i < 4; i++) { const p = pallet({ seed: 9 + i }); place(p, -4.6 + r.range(-0.03, 0.03), i * 0.144, -0.9 + r.range(-0.03, 0.03), 0, -0.05 + r.range(-0.05, 0.05), 0); g.add(p); }
-  const stacks = [[-2.25, -0.35, 5, 0.6], [-2.25 + 0.02, 0.1, 4, 0], [-2.9, -0.15, 6, 0], [3.7, 1.2, 3, 0.8], [3.75, 0.7, 5, 0], [-0.55, -2.55, 4, 0.5]];
-  stacks.forEach(([x, z, n, goods], i) => { const s = toteStack({ n, seed: 50 + i, topGoods: goods, mixed: i % 2 === 1, low: i !== 1 && i !== 3 }); place(s, x, 0, z, 0, r.range(-0.08, 0.08) + (i === 2 ? Math.PI / 2 : 0), 0); g.add(s); });
-  const flip = dividedTote({ seed: 3, goods: false, dividers: false }); place(flip, -1.95, 0.25, 0.85, Math.PI, 0.3, 0); g.add(flip);
+  const stacks = [[3.7, 1.2, 3, 0.8], [3.75, 0.7, 5, 0]]; // the stacks near the station belong to the scene (kept in the path-traced version)
+  stacks.forEach(([x, z, n, goods], i) => { const s = toteStack({ n, seed: 50 + i, topGoods: goods, mixed: i % 2 === 1, low: true }); place(s, x, 0, z, 0, r.range(-0.08, 0.08), 0); g.add(s); });
 
   // walls, windows, ceiling, dock doors, high-bay lights
   const back = mesh(new THREE.PlaneGeometry(30, 9), m.wall, { cast: false }); place(back, 0, 4.5, -9.5); g.add(back);

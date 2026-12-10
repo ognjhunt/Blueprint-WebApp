@@ -95,6 +95,11 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
   cage, chest freezers, dry-goods gondola, ceiling pendants, exit sign and the store are modelled in code
   (`src/props/grocery.js`, `src/environments/grocery-night.js`, `src/scenes/grocery-restock.js`). Product prints and tags
   are plain colour blocks and bars: no brand, store name, price or readable word.
+- `clips/move-totes.mp4`: a frame-by-frame preview recording of the "Move totes from a cart lane onto a conveyor" scene.
+  Its gravity flow lane cart with escapement, belt conveyor, scan tunnel, photo eyes, divided totes with hand-holds and
+  polybagged goods, plain autonomous carts, fiducial tags, guard rails, rack rows and the legged humanoid are modelled
+  in code (`src/props/transfer.js`, `src/environments/warehouse-transfer.js`, `src/scenes/move-totes.js`). Labels,
+  tags and screens are colour blocks; no brand, logo or readable name is used.
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product
