@@ -15,7 +15,7 @@ EXTRA=${EXTRA:---grime --no-jitter}; MODE=${MODE:-static}
 # per-scene settings (version, hdri, fixture gain, ...) from scenes.json; flags given in EXTRA come later and win
 read -r SVER SARGS < <(node -e '
   const s = (require(process.argv[1])[process.argv[2]]) || {}; const a = [];
-  for (const [k, v] of Object.entries(s)) if (k !== "version" && k !== "note") a.push("--" + k.replace(/_/g, "-"), Array.isArray(v) ? v.join(",") : String(v));
+  for (const [k, v] of Object.entries(s)) if (k !== "version" && !k.endsWith("note")) a.push("--" + k.replace(/_/g, "-"), Array.isArray(v) ? v.join(",") : String(v));
   console.log(s.version || "-", a.join(" "));' "$HERE/scenes.json" "$SCENE")
 VERSION=${VERSION_ENV:-$([[ $SVER != - ]] && echo "$SVER" || echo B)}
 OUT=$HERE/out/$SCENE; GLB=$OUT/glb; ST=$OUT/static; FR=$OUT/frames_${RES}

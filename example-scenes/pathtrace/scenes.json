@@ -20,7 +20,9 @@
   "exposure": 0.3,
   "small_emit_gain": 8,
   "diffuse_bounces": 6,
-  "note": "enclosed room, 25 ceiling diffusers at gain 20, +0.3 stop, status LEDs x8, 6 diffuse bounces to light the rack faces; from the t=2.85 test at 730x450"
+  "note": "enclosed room, 25 ceiling diffusers at gain 20, +0.3 stop, status LEDs x8, 6 diffuse bounces to light the rack faces; from the t=2.85 test at 730x450",
+  "glow_by": "fibre-aqua=0.06,lc-body-aqua=0.06",
+  "glow_note": "glow_by: the moved aqua cord hangs in the rack's shadow; 0.06 makes it read about as it would under the aisle lights, the lowest value that helps, never sampled as a light"
  },
  "cafe-cups": {
   "version": "A",
