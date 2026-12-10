@@ -50,7 +50,11 @@
  "palletize": {
   "version": "B",
   "hdri": "machine_shop_02",
-  "note": "open floor: station in the Machine Shop 02 photo (warm, yellow gantry); rotation to be set from its test frame"
+  "note": "open floor: station in the Machine Shop 02 photo, mid-ground and floor tape kept; rot 120 gives clean concrete under the station (0 shows debris, 240 a steel part at lower left)",
+  "keep_mid": true,
+  "shell_z": 6,
+  "keep_tape": true,
+  "rot": 120
  },
  "move-totes": {
   "version": "B",
