@@ -129,10 +129,25 @@ describe("Site-led homepage", () => {
     [`/example-clips/${slug}.mp4`, "video/mp4"],
   ];
 
-  it("gives the first clip its sources, a poster and preload from the start, and every other clip nothing", () => {
+  it("gives no clip sources until the card is seen (so the page hydrates fast), only the first poster", () => {
+    // The observer never reports the card (the test environment's own): this is the page as it first renders.
     const { container } = render(<Home />);
     const all = videos(container);
     expect(all).toHaveLength(6);
+    expect(all[0]).toHaveAttribute("poster", "/example-clip-posters/pack-orders.webp");
+    for (const video of all) {
+      expect(sourcesOf(video)).toEqual([]);
+      expect(video).toHaveAttribute("preload", "none");
+      expect(video).not.toHaveAttribute("autoplay");
+      expect(video).not.toHaveAttribute("src");
+    }
+    for (const video of all.slice(1)) expect(video).not.toHaveAttribute("poster");
+  });
+
+  it("gives the shown clip its sources once the card is seen, and every other clip nothing", () => {
+    inView();
+    const { container } = render(<Home />);
+    const all = videos(container);
     const [first, ...others] = all;
     expect(first).toHaveAttribute("poster", "/example-clip-posters/pack-orders.webp");
     expect(first).toHaveAttribute("preload", "auto");

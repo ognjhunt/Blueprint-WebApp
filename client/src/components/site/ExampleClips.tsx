@@ -15,8 +15,9 @@ import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type Exa
  *
  * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
  * children once, when the first is inserted into it with no `src`; changing them afterwards does nothing. So each video is
- * given its sources one time. The hero card's first clip has them in the prerendered HTML (`preload="auto"`, no `autoplay`,
- * so a reduced-motion visitor sees no motion before the page loads), and once hydrated the card plays it from its buffer.
+ * given its sources one time. The hero card has none in the prerendered HTML, so the scripts that wake the page are not slowed
+ * by a video download: only the first clip's poster is there (preloaded from the head). Once hydrated and seen, the active clip
+ * is given its sources. There is no `autoplay` attribute anywhere; the effect plays the clip unless paused (reduced motion).
  * The card keeps one `<video>` per clip, stacked; only the active one shows and plays. Once the active clip can play
  * through, and only while the card is in view, the next clip is given its sources and buffers, so the turn to it is instant.
  * The Find jobs clips (`ClipVideo`) stay lazy: no sources until near the screen.
@@ -69,8 +70,8 @@ export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean
 }
 
 /**
- * The hero card's clips: one `<video>` each, stacked in one frame so the card never changes height. The first has its
- * sources from the start (also on the server); the active one gets them when it becomes active; the next gets them once
+ * The hero card's clips: one `<video>` each, stacked in one frame so the card never changes height. None has
+ * sources on the server or in the first client render (so it hydrates); the active one gets them once the card is seen; the next gets them once
  * the active clip can play through and the card is in view. Hidden ones are paused (and wound back), `aria-hidden` and not focusable.
  */
 function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; active: number; paused: boolean }) {
@@ -78,17 +79,15 @@ function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; a
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
   const visible = useSeen(box, { threshold: 0.3 });
   const [ready, setReady] = useState<ReadonlySet<number>>(() => new Set());
-  const [given, setGiven] = useState<ReadonlySet<number>>(() => new Set([0]));
+  const [given, setGiven] = useState<ReadonlySet<number>>(() => new Set());
   const next = (active + 1) % clips.length;
-  const gets = (i: number) => given.has(i) || i === active || (i === next && visible && ready.has(active));
+  const gets = (i: number) => given.has(i) || (i === active && visible) || (i === next && visible && ready.has(active));
   const markReady = useCallback((i: number) => setReady(prev => (prev.has(i) ? prev : new Set(prev).add(i))), []);
   useEffect(() => {
     const add = clips.map((_, i) => i).filter(i => !given.has(i) && gets(i));
     if (add.length) setGiven(prev => new Set([...prev, ...add]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, visible, ready, clips.length]);
-  // The first clip may have been buffered before the page woke up: its event is gone, its state is not.
-  useEffect(() => { videos.current.forEach((el, i) => { if (el && el.readyState >= 4) markReady(i); }); }, [markReady]);
   useEffect(() => {
     videos.current.forEach((el, i) => {
       if (!el) return;
@@ -106,7 +105,7 @@ function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; a
         const has = gets(i);
         return (
           <video key={clip.slug} ref={el => { videos.current[i] = el; }} className={shown ? "clip-video clip-stacked" : "clip-video clip-stacked clip-off"}
-            muted loop playsInline preload={has ? "auto" : "none"} poster={has ? clipPoster(clip.slug) : undefined}
+            muted loop playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
             aria-hidden={shown ? undefined : true} tabIndex={shown ? undefined : -1} aria-label={shown ? clipLabel(clip) : undefined}
             onCanPlayThrough={() => markReady(i)}>
             {has && <ClipSources slug={clip.slug} />}
