@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { HeroJobBox, clipPlaceholder } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { JobExampleTiles, PublicButton, PublicCards, PublicSection, PublicSteps } from "@/components/site/PublicParts";
 import { SEO } from "@/components/SEO";
@@ -17,6 +19,10 @@ import { captureRegionAheadLine } from "@/data/captureResidency";
  * and the two buttons again. The example job card beside the hero plays six computer-made clips with example company answers (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs); it is invented and says so.
  */
 export default function Home() {
+  // Preview only: `?hero=b` is the job box in the hero, `?hero=c` the same with a placeholder that follows the clip. No param: today's hero.
+  const [variant] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("hero") ?? "");
+  const [clip, setClip] = useState<string | null>(null);
+  const box = variant === "b" || variant === "c";
   return (
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
@@ -27,15 +33,17 @@ export default function Home() {
             <div className="pp-hero-copy">
               <h1 id="home-title">{HOME_TITLE}</h1>
               <p className="pp-hero-sub">{HOME_SUB_LINE}</p>
-              <div className="pp-actions home-start">
-                <PublicButton href={POST_PATH} describedBy="home-free">{POST_JOB}</PublicButton>
-                <PublicButton href={FIND_JOBS_PATH} quiet>{I_DEPLOY_ROBOTS}</PublicButton>
-              </div>
-              <p className="pp-note" id="home-free">{FREE_FOR_BOTH}</p>
-              {/* Before a site starts (owner, 2026-12-02): jobs are listed only from the United States for now. */}
-              <p className="pp-note pp-note-quiet home-region">{captureRegionAheadLine}</p>
+              {box ? <HeroJobBox placeholder={variant === "c" ? clipPlaceholder(clip) : undefined} /> : <>
+                <div className="pp-actions home-start">
+                  <PublicButton href={POST_PATH} describedBy="home-free">{POST_JOB}</PublicButton>
+                  <PublicButton href={FIND_JOBS_PATH} quiet>{I_DEPLOY_ROBOTS}</PublicButton>
+                </div>
+                <p className="pp-note" id="home-free">{FREE_FOR_BOTH}</p>
+                {/* Before a site starts (owner, 2026-12-02): jobs are listed only from the United States for now. */}
+                <p className="pp-note pp-note-quiet home-region">{captureRegionAheadLine}</p>
+              </>}
             </div>
-            <ExampleClipCard clips={HOME_CLIPS} showAnswers />
+            <ExampleClipCard clips={HOME_CLIPS} showAnswers onClipChange={variant === "c" ? setClip : undefined} />
           </div>
         </section>
 

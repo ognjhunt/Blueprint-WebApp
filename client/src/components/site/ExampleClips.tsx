@@ -99,7 +99,7 @@ export function ClipPlayer({ clip, paused, onTogglePaused }: { clip: ExampleClip
  * its tag, title and line. One head row holds the "Example job" tag with its second line ("Computer-made, not a real site"),
  * the previous and next buttons with "1 of 6", and the pause button.
  */
-export function ExampleClipCard({ clips, showAnswers }: { clips: readonly ExampleClip[]; showAnswers: boolean }) {
+export function ExampleClipCard({ clips, showAnswers, onClipChange }: { clips: readonly ExampleClip[]; showAnswers: boolean; onClipChange?: (slug: string) => void }) {
   const labelId = useId();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(reducedMotion);
@@ -109,6 +109,9 @@ export function ExampleClipCard({ clips, showAnswers }: { clips: readonly Exampl
     onAdvance: () => setActive(i => (i + 1) % clips.length) });
   const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);
   const clip = clips[active];
+  const changed = useRef(onClipChange);
+  changed.current = onClipChange;
+  useEffect(() => { changed.current?.(clips[active].slug); }, [active, clips]);
   return (
     <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
       <div className="bare-example-stage">

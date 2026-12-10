@@ -419,3 +419,20 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .find-jobs .open-jobs-section { padding-top: 16px; }
   .find-jobs .open-jobs-section > .pp-wrap { padding-top: 16px; }
 }
+
+/* Preview: the hero's job box (?hero=b, ?hero=c). */
+.hero-box { margin-top: 24px; max-width: 520px; }
+.hero-box label { display: block; font-size: 15px; font-weight: 600; color: var(--pp-ink); margin-bottom: 6px; }
+.hero-box textarea { display: block; width: 100%; min-height: 0; padding: 10px 12px; border: 1.5px solid var(--pp-rule, #c9cec1); border-radius: 8px;
+  background: #fff; color: var(--pp-ink); font: inherit; font-size: 16px; line-height: 1.4; resize: vertical; }
+.hero-box textarea:focus-visible { outline: 2px solid var(--pp-green); outline-offset: 2px; }
+.hero-box .job-example-chips { margin-top: 10px; }
+.hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 14px; }
+.hero-box-row .pp-button { gap: 8px; cursor: pointer; min-height: 48px; }
+.hero-box-link { color: var(--pp-green); font-size: 16px; font-weight: 600; text-decoration: none; }
+.hero-box-link:hover { text-decoration: underline; }
+.pp-hero .hero-box + .pp-note { margin-top: 12px; }
+@media (max-width: 480px) { .hero-box-row .pp-button { flex: 1 1 100%; } }
+.pp-hero-copy { min-width: 0; }
+.hero-box { min-width: 0; }
+@media (min-width: 960px) { .hero-box { margin-top: 20px; } .hero-box textarea { padding-block: 8px; } .hero-box .job-example-chips > p { display: none; } }

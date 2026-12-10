@@ -154,6 +154,10 @@ export const TRUST_CARDS = [
     line: "Posting a job, answering it and agreeing to meet cost nothing." },
 ] as const;
 /** The second action beside "Post a job" on the home page: the company's way in. */
+/** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label, placeholder and button. */
+export const HERO_BOX_LABEL = "Describe the job";
+export const HERO_BOX_PLACEHOLDER = "What should the robot do?";
+export const HERO_BOX_CONTINUE = "Continue";
 export const I_DEPLOY_ROBOTS = "I deploy robots";
 export const HOME_CLOSING_TITLE = "Have a job that repeats, or robots to deploy?";
 /** The small aside under the steps: a video is optional (owner, 2026-11-29). */

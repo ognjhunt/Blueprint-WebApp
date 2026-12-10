@@ -38,7 +38,7 @@ import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, Bare
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
-import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
+import { exampleFromLink, jobFromHandoff, jobFromLink } from "@/lib/jobLink";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -396,7 +396,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
    * True when it filled.
    */
   function fillFromLink(base: SiteCaptureRecovery): boolean {
-    const words = jobFromLink(window.location.search);
+    // Words from a link, else words the home page's job box handed over in the history state (never in the URL).
+    const words = jobFromLink(window.location.search) ?? jobFromHandoff();
     if (!words || base.pending) return false;
     const linked = exampleFromLink(window.location.search);
     if (base.draft.task.trim() === words) return false;
