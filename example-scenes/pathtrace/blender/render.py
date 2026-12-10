@@ -53,6 +53,7 @@ ap.add_argument('--fixture-color', default='', help="replace the fixtures' emiss
 ap.add_argument('--glow-by', default='', help="'part=strength,...': a faint emission in the material's own base colour (a bright jacket that would read in shadow)")
 ap.add_argument('--keep-mid', action='store_true', help='version B: keep the code-built mid-ground (racks, totes, pallets, cages) and drop only the building shell (anything reaching above --shell-z, large flat floors)')
 ap.add_argument('--shell-z', type=float, default=5.5, help='keep-mid: anything reaching above this is building shell')
+ap.add_argument('--keep-floor', action='store_true', help="with --keep-mid: keep the scene's own floor slab (the photo's floor then shows only beyond it)")
 ap.add_argument('--keep-tape', action='store_true', help='with --keep-mid: keep thin floor markings (tape lines)')
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
@@ -73,10 +74,14 @@ O = bpy.data.objects
 
 # ------------------------------------------------------------------ helpers
 def descendants(o):
+    # one pass over all objects: Object.children scans every object on each call, which is quadratic on big scenes
+    kids = {}
+    for x in O:
+        if x.parent is not None: kids.setdefault(x.parent.name, []).append(x)
     out = []
-    st = list(o.children)
+    st = list(kids.get(o.name, ()))
     while st:
-        c = st.pop(); out.append(c); st.extend(c.children)
+        c = st.pop(); out.append(c); st.extend(kids.get(c.name, ()))
     return out
 
 def delete(objs):
@@ -210,7 +215,7 @@ def _is_shell(o):
     lo, hi = _wbox(o)
     if hi[2] > args.shell_z: return True                                   # walls, columns, ceiling, lamps, overhead runs
     flat = hi[2] - lo[2] < 0.03 and lo[2] < 0.05
-    if flat and (hi[0] - lo[0]) * (hi[1] - lo[1]) > 20.0: return True      # the floor (the photo has its own)
+    if flat and (hi[0] - lo[0]) * (hi[1] - lo[1]) > 20.0: return not args.keep_floor  # the floor (the photo has its own)
     if flat and not args.keep_tape: return True                            # floor markings: off unless asked for
     return False
 if args.version in ('B', 'H') and args.keep_mid:
@@ -585,9 +590,10 @@ if args.version in ('B', 'H'):
     dome.data.materials.append(dm)
     for k in ('visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_volume_scatter', 'visible_shadow'):
         setattr(dome, k, False)
-    bpy.ops.mesh.primitive_plane_add(size=24, location=(0, 0, 0))
-    catcher = bpy.context.active_object; catcher.name = 'shadow_catcher'; catcher.is_shadow_catcher = True
-    cm = bpy.data.materials.new('catcher'); bsdf(cm, color=(0.3, 0.3, 0.3, 1), rough=0.7); catcher.data.materials.append(cm)
+    if not (args.keep_mid and args.keep_floor):  # a kept floor slab takes the shadows itself
+        bpy.ops.mesh.primitive_plane_add(size=24, location=(0, 0, 0))
+        catcher = bpy.context.active_object; catcher.name = 'shadow_catcher'; catcher.is_shadow_catcher = True
+        cm = bpy.data.materials.new('catcher'); bsdf(cm, color=(0.3, 0.3, 0.3, 1), rough=0.7); catcher.data.materials.append(cm)
 
 # ------------------------------------------------------------------ humanoid (optional): replace the arms
 if args.humanoid:
