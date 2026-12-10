@@ -44,10 +44,14 @@ export function PublicJobCard({ job }: { job: PublicJobView }) {
 /**
  * The one list of open jobs on /jobs (owner, 2026-12-10), newest first, from `/jobs.json` (the same public projection the
  * server writes into the page for crawlers): a count line, then a card for each job, filtered by the kind of robot and the
- * state when that helps, a page at a time. `onEmptyChange` says, once the unfiltered list is read, whether no job is open
+ * state when that helps, a page at a time. `onShownChange` says how many cards show. `onEmptyChange` says, once the unfiltered list is read, whether no job is open
  * at all and none is shown only to approved companies. Nothing is shown while the list is unread or cannot be read.
  */
-export function PublicJobsList({ onEmptyChange }: { onEmptyChange?: (empty: boolean) => void } = {}) {
+export function PublicJobsList({ onEmptyChange, onShownChange }: {
+  onEmptyChange?: (empty: boolean) => void;
+  /** Says how many job cards the list shows, the public total, and whether a filter is set; Find jobs' jump link reads it. */
+  onShownChange?: (shown: { cards: number; total: number; filtered: boolean }) => void;
+} = {}) {
   const [query, setQuery] = useState(readQuery);
   const [list, setList] = useState<PublicJobsListView | null>(null);
   useEffect(() => {
@@ -63,6 +67,9 @@ export function PublicJobsList({ onEmptyChange }: { onEmptyChange?: (empty: bool
   useEffect(() => {
     if (list && !filtered) onEmptyChange?.(list.total === 0 && list.moreForApprovedCompanies === 0);
   }, [list, filtered, onEmptyChange]);
+  useEffect(() => {
+    if (list) onShownChange?.({ cards: list.jobs.length, total: list.total, filtered });
+  }, [list, filtered, onShownChange]);
   const go = (next: { robot?: string; state?: string; page?: number }) => {
     const merged = { ...query, ...next };
     window.history.replaceState(window.history.state, "", `${jobsListHref(merged)}${window.location.hash}`);

@@ -5,7 +5,7 @@ import { SEO } from "@/components/SEO";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { SampleJob } from "@/components/site/SampleJob";
 import { PublicJobsList } from "@/components/site/PublicJobsList";
-import { OPEN_JOBS_NONE_LINE } from "@/lib/publicJobs";
+import { OPEN_JOBS_NONE_LINE, openJobsJumpLabel } from "@/lib/publicJobs";
 import { PublicButton, PublicSteps } from "@/components/site/PublicParts";
 import {
   FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB,
@@ -27,6 +27,9 @@ export default function Partners() {
   const signedIn = Boolean(useOptionalAuth()?.currentUser);
   // Set once the open-jobs list has been read without a filter: true when no job is open and none is shown only to approved companies.
   const [noOpenJobs, setNoOpenJobs] = useState(false);
+  // What the list shows once read, for the link under the hero that jumps down to it.
+  const [shown, setShown] = useState<{ cards: number; total: number; filtered: boolean } | null>(null);
+  const jumpLabel = shown ? openJobsJumpLabel(shown) : null;
   // The page loads after the browser has looked for the anchor, so /jobs#sample-job opens on the sample here.
   useEffect(() => {
     const hash = window.location.hash;
@@ -41,7 +44,7 @@ export default function Partners() {
             {/* What a company does here, and what the packet is for; how a meeting is made is said once, by the sample job
                 (owner, 2026-12-01: "find other places like this where we go in super depth on how something works"). */}
             <h1 id="find-jobs-title">{PARTNERS_TITLE}</h1>
-            <p className="pp-hero-sub">{`Review real jobs and apply to the ones you can do. ${VISIT_WORTH_IT_LINE}`}</p>
+            <p className="pp-hero-sub">Review real jobs and apply to the ones you can do.<span className="pp-hero-sub-more"> {VISIT_WORTH_IT_LINE}</span></p>
             <div className="pp-actions">
               <PublicButton href="#partner-application">{SAMPLE_JOB.cta}</PublicButton>
               <PublicButton href="#sample-job" quiet>{SEE_SAMPLE_JOB}</PublicButton>
@@ -49,12 +52,13 @@ export default function Partners() {
             {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
             <p className="pp-note find-jobs-access">Already approved? {signedIn
               ? <a href={BROWSE_JOBS_PATH}>See jobs</a> : <a href={jobLibrarySignInHref()}>Sign in</a>}</p>
+            {jumpLabel && <p className="pp-note find-jobs-access find-jobs-jump"><a href="#open-jobs">{jumpLabel}</a></p>}
           </div>
         </div>
       </section>
 
       {/* The open jobs, one card and one public page each (owner, 2026-12-08 and 2026-12-10); read after the page loads. */}
-      <PublicJobsList onEmptyChange={setNoOpenJobs} />
+      <PublicJobsList onEmptyChange={setNoOpenJobs} onShownChange={setShown} />
 
       {/* How it works and Apply in one section: the steps beside the form, so step 1 is only its number and title. */}
       <section className="pp-section find-jobs-apply" id="how-it-works" aria-labelledby="how-it-works-heading">

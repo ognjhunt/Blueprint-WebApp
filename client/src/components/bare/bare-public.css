@@ -399,3 +399,21 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .job-example-chips ul::-webkit-scrollbar { display: none; }
   .job-example-chips li { flex: none; }
 }
+
+/* Find jobs: the quiet link under the hero that jumps to the list (owner, 2026-12-10), at every width; the heading keeps a little room above it. */
+.find-jobs .pp-hero .pp-note.find-jobs-jump { margin-top: 0; }
+.open-jobs-section { scroll-margin-top: 16px; }
+
+/* Find jobs on a phone (owner, 2026-12-10): a shorter hero so the first job card shows on the first screen. The second
+   sentence of the lead stays on wider screens; the buttons sit side by side; less air above the list. */
+@media (max-width: 640px) {
+  .pp-hero-sub-more { display: none; }
+  .find-jobs .pp-hero { padding-block: 24px 0; }
+  .pp .find-jobs .pp-hero h1, .find-jobs .pp-hero h1 { font-size: 34px; max-width: none; }
+  .find-jobs .pp-hero .pp-hero-sub { margin-top: 12px; font-size: 17px; }
+  .find-jobs .pp-hero .pp-actions { margin-top: 16px; gap: 8px; flex-wrap: nowrap; }
+  .find-jobs .pp-hero .pp-actions .pp-button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 10px 8px; font-size: 15px; }
+  .find-jobs .pp-hero .pp-note.find-jobs-access { margin-top: 0; }
+  .find-jobs .open-jobs-section { padding-top: 16px; }
+  .find-jobs .open-jobs-section > .pp-wrap { padding-top: 16px; }
+}
