@@ -2,16 +2,15 @@
  * Motion and cord plan for "datacentre-cables": where the moved plug is, where each hand goes, and the shape of
  * the moved cord, all as pure functions of t (loop LOOP). No IK here; the scene applies it.
  *
- * Half cycle (HALF = 5.5 s), from port P0 to port P1 (A -> B, then B -> A):
- *   0.00-1.00  right hand from rest in front of P0 to the plug (curved approach, last 3.5 cm straight in)
- *   1.00-1.30  pinch closes on the plug body (thumb on the latch, index under the body)
- *   1.30-1.50  thumb presses the push latch
- *   1.50-2.00  pull straight out 30 mm
- *   2.00-3.40  carry, cord trailing: out to about 90 mm, across, to 35 mm in front of P1
- *   3.40-3.90  push home
- *   3.90-4.15  pinch opens
- *   4.15-4.45  hand slides back to the boot; 4.45-4.65 pinches it; 4.65-4.95 light tug (3 mm); 4.95-5.10 opens
- *   5.10-5.50  back to rest in front of P1
+ * Half cycle (HALF = 5.5 s), from port P0 to port P1 (A -> B, then B -> A), the ports about 36 cm apart:
+ *   0.00-0.90  right hand from rest (well back from P0) to the plug (curved approach, last 3.5 cm straight in)
+ *   0.90-1.15  pinch closes on the plug body (thumb on the latch, index under the body)
+ *   1.15-1.35  thumb presses the push latch
+ *   1.35-1.75  pull straight out 30 mm
+ *   1.75-3.95  carry in an arc out from the rack face, cord trailing, to 35 mm in front of P1
+ *   3.95-4.40  push home
+ *   4.40-4.60  pinch opens
+ *   4.60-5.50  hand back to rest, well clear of P1
  */
 import * as THREE from 'three';
 import { minJerk, clamp, wrap, smooth } from '../stage/timeline.js';
@@ -19,11 +18,11 @@ import { minJerk, clamp, wrap, smooth } from '../stage/timeline.js';
 export const LOOP = 11.0, HALF = LOOP / 2;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const OPEN = 0.74;
-const seg = (u, a, b) => minJerk((u - a) / (b - a));
+const seg = (u, a, b) => clamp(minJerk((u - a) / (b - a)), 0, 1); // clamped: getPointAt must not see 1 + 1e-16
 
 export function createPlan({ A, B, grip, anchor, anchorDir, cordFree = 0.3, lead = 0.028, cordStart = 0.062, face, keepOut }) {
   const Z = V(0, 0, 1);
-  const rest = (P) => P.clone().add(V(0.03, -0.02, 0.1));
+  const rest = (P) => P.clone().add(V(0.06, -0.07, 0.16));
   const pre = (P) => P.clone().add(grip).add(V(0, 0.004, 0.035));
   const graspAt = (P) => P.clone().add(grip);
   const bootAt = (P) => P.clone().add(V(0, 0.0003, 0.044));
@@ -35,8 +34,8 @@ export function createPlan({ A, B, grip, anchor, anchorDir, cordFree = 0.3, lead
     if (carryCurve[h]) return carryCurve[h];
     const P0 = h ? B : A, P1 = h ? A : B, d = P1.clone().sub(P0);
     const c = new THREE.CatmullRomCurve3([
-      P0.clone().addScaledVector(Z, 0.03), P0.clone().add(V(d.x * 0.12, 0.006, 0.075)), P0.clone().add(V(d.x * 0.5, 0.014, 0.095)),
-      P0.clone().add(V(d.x * 0.88, 0.006, 0.08)), P1.clone().addScaledVector(Z, 0.035)], false, 'centripetal');
+      P0.clone().addScaledVector(Z, 0.03), P0.clone().add(V(d.x * 0.1, d.y * 0.1 + 0.012, 0.09)), P0.clone().add(V(d.x * 0.5, d.y * 0.5 + 0.035, 0.15)),
+      P0.clone().add(V(d.x * 0.9, d.y * 0.9 + 0.012, 0.09)), P1.clone().addScaledVector(Z, 0.035)], false, 'centripetal');
     c.arcLengthDivisions = 400; return (carryCurve[h] = c);
   }
   const approachCurve = {};
@@ -49,37 +48,34 @@ export function createPlan({ A, B, grip, anchor, anchorDir, cordFree = 0.3, lead
   /** Plug origin (seat plane centre) and whether it is in a port. */
   function plug(t) {
     const { u, P0, P1, h } = ends(t);
-    if (u < 1.5) return { pos: P0.clone(), seated: P0, out: 0 };
-    if (u < 2.0) { const d = 0.03 * seg(u, 1.5, 2.0); return { pos: P0.clone().addScaledVector(Z, d), seated: d < 0.004 ? P0 : null, out: d }; }
-    if (u < 3.4) return { pos: carry(h).getPointAt(seg(u, 2.0, 3.4)), seated: null, out: 1 };
-    if (u < 3.9) { const d = 0.035 * (1 - seg(u, 3.4, 3.9)); return { pos: P1.clone().addScaledVector(Z, d), seated: d < 0.004 ? P1 : null, out: d }; }
+    if (u < 1.35) return { pos: P0.clone(), seated: P0, out: 0 };
+    if (u < 1.75) { const d = 0.03 * seg(u, 1.35, 1.75); return { pos: P0.clone().addScaledVector(Z, d), seated: d < 0.004 ? P0 : null, out: d }; }
+    if (u < 3.95) return { pos: carry(h).getPointAt(seg(u, 1.75, 3.95)), seated: null, out: 1 };
+    if (u < 4.4) { const d = 0.035 * (1 - seg(u, 3.95, 4.4)); return { pos: P1.clone().addScaledVector(Z, d), seated: d < 0.004 ? P1 : null, out: d }; }
     return { pos: P1.clone(), seated: P1, out: 0 };
   }
 
   /** Right hand: pinch-point target, pinch amount, which closed pinch it is placed for (0 plug, 1 boot), latch press. */
   function right(t) {
     const { u, P0, P1, h } = ends(t);
-    let pos, amount = OPEN, which = 0, press = 0;
-    if (u < 1.0) pos = approach(P0, 'a' + h).getPointAt(seg(u, 0, 1.0));
-    else if (u < 3.9) pos = plug(t).pos.add(grip);
-    else if (u < 4.15) pos = graspAt(P1);
-    else if (u < 4.45) { const k = seg(u, 4.15, 4.45); pos = graspAt(P1).lerp(bootAt(P1), k).add(V(0, 0.004 * Math.sin(Math.PI * k), 0.006 * Math.sin(Math.PI * k))); which = k; }
-    else if (u < 5.1) { pos = bootAt(P1).addScaledVector(Z, u > 4.65 && u < 4.95 ? 0.003 * Math.sin(Math.PI * (u - 4.65) / 0.3) : 0); which = 1; }
-    else { const k = seg(u, 5.1, 5.5); pos = bootAt(P1).lerp(rest(P1), k); which = 1 - k; }
+    let pos, amount = OPEN, press = 0;
+    const which = 0;
+    if (u < 0.9) pos = approach(P0, 'a' + h).getPointAt(seg(u, 0, 0.9));
+    else if (u < 4.4) pos = plug(t).pos.add(grip);
+    else if (u < 4.6) pos = graspAt(P1);
+    else { const k = seg(u, 4.6, 5.5); pos = graspAt(P1).lerp(rest(P1), k).add(V(0, 0, 0.012 * Math.sin(Math.PI * k))); }
     // pinch amount
-    if (u < 1.0) amount = OPEN; else if (u < 1.3) amount = OPEN + (0.94 - OPEN) * seg(u, 1.0, 1.3);
-    else if (u < 3.9) amount = 0.94; else if (u < 4.15) amount = 0.94 - (0.94 - OPEN) * seg(u, 3.9, 4.15);
-    else if (u < 4.45) amount = OPEN; else if (u < 4.65) amount = OPEN + (1 - OPEN) * seg(u, 4.45, 4.65);
-    else if (u < 4.95) amount = 1.0; else if (u < 5.1) amount = 1.0 - (1 - OPEN) * seg(u, 4.95, 5.1); else amount = OPEN;
-    if (u >= 1.3 && u < 2.15) press = u < 1.5 ? seg(u, 1.3, 1.5) : u < 2.0 ? 1 : 1 - seg(u, 2.0, 2.15);
+    if (u < 0.9) amount = OPEN; else if (u < 1.15) amount = OPEN + (0.94 - OPEN) * seg(u, 0.9, 1.15);
+    else if (u < 4.4) amount = 0.94; else if (u < 4.6) amount = 0.94 - (0.94 - OPEN) * seg(u, 4.4, 4.6); else amount = OPEN;
+    if (u >= 1.15 && u < 1.9) press = u < 1.35 ? seg(u, 1.15, 1.35) : u < 1.75 ? 1 : 1 - seg(u, 1.75, 1.9);
     amount += 0.03 * press;
     return { pos, amount, which, press, u, h };
   }
 
-  /** Where the robot looks. */
+  /** Where the robot looks: at the plug, ahead of the hand during the carry. */
   function look(t) {
-    const { u, P0, P1 } = ends(t), k = smooth((u - 1.9) / 1.2);
-    const p = P0.clone().lerp(P1, k); p.y += 0.004; return p;
+    const { u, P1 } = ends(t);
+    const p = plug(t + 0.25).pos; if (u > 4.6) p.lerp(P1, smooth((u - 4.6) / 0.6)); p.y += 0.004; return p;
   }
 
   /** Left hand on the bundle: settles at the start of each half, eases off a little at its end. Returns offset 0..1 (1 = backed off). */
@@ -88,8 +84,8 @@ export function createPlan({ A, B, grip, anchor, anchorDir, cordFree = 0.3, lead
   /** Link light state of a port: dark while empty, back on `delay` s after the plug is seated. */
   function linkUp(P, t, delay = 0.85) {
     const { u, P0, P1 } = ends(t);
-    if (P === P0) return u < 1.58; // goes dark as the plug leaves
-    if (P === P1) return u > 3.9 + delay;
+    if (P === P0) return u < 1.43; // goes dark as the plug leaves
+    if (P === P1) return u > 4.4 + delay;
     return false;
   }
 

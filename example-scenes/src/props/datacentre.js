@@ -103,11 +103,12 @@ export function dcMaterials() {
     bailBlack: std({ color: 0x1a1a1b, roughness: 0.45 }, 'dc-bail-black'),
     dustCap: std({ color: 0x0b0b0c, roughness: 0.7 }, 'dc-dust-cap'),
     lcBody: phys({ color: 0x2552b0, roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 'dc-lc-body'),
+    lcBodyAqua: phys({ color: 0x3ec3cc, roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 'dc-lc-body-aqua'),
     lcBoot: std({ color: 0xe6e4dc, roughness: 0.6 }, 'dc-lc-boot'),
     ferrule: std({ color: 0xf2efe6, roughness: 0.25 }, 'dc-ferrule'),
     adapter: std({ color: 0x2c64c4, roughness: 0.45 }, 'dc-adapter'),
     fibre: phys({ color: 0xe9bd17, roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.6 }, 'dc-fibre-yellow'),
-    fibreAqua: phys({ color: 0x46b9c2, roughness: 0.48 }, 'dc-fibre-aqua'),
+    fibreAqua: phys({ color: 0x3fc0c9, roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.6 }, 'dc-fibre-aqua'),
     velcro: std({ color: 0x151516, roughness: 0.95 }, 'dc-velcro-black'),
     velcroBlue: std({ color: 0x1d3a8a, roughness: 0.95 }, 'dc-velcro-blue'),
     velcroRed: std({ color: 0x8a1f1f, roughness: 0.95 }, 'dc-velcro-red'),
@@ -206,10 +207,10 @@ export function plugParts(detail = 'high') {
   PLUG_CACHE[detail] = res; return res;
 }
 /** One movable plug (high detail) with a separate push-latch paddle (setPress 0..1). */
-export function makePlug() {
-  const m = dcMaterials(), P = plugParts('high'), g = new THREE.Group(); g.name = 'moved-plug';
-  g.add(mesh(P.body, m.lcBody), mesh(P.clip, m.lcBody), mesh(P.boot, m.lcBoot), mesh(P.ferrule, m.ferrule));
-  const pv = new THREE.Group(); pv.matrixAutoUpdate = false; pv.matrix.copy(P.paddleFrame); pv.add(mesh(P.paddle, m.lcBody)); g.add(pv);
+export function makePlug({ body = null } = {}) {
+  const m = dcMaterials(), P = plugParts('high'), g = new THREE.Group(), bm = body || m.lcBody; g.name = 'moved-plug';
+  g.add(mesh(P.body, bm), mesh(P.clip, bm), mesh(P.boot, m.lcBoot), mesh(P.ferrule, m.ferrule));
+  const pv = new THREE.Group(); pv.matrixAutoUpdate = false; pv.matrix.copy(P.paddleFrame); pv.add(mesh(P.paddle, bm)); g.add(pv);
   g.userData.setPress = (k) => { pv.matrix.compose(V(0, 0.0042, -0.0055), new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -0.035 + 0.05 * k), V(1, 1, 1)); };
   return g;
 }
