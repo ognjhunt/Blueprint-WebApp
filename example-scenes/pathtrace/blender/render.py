@@ -363,6 +363,20 @@ RULES.update({
     'rackAl': _ss(0xbfc3c6, 0.36, 0.44), 'sheetAl': _ss(0xb5b9bc, 0.38, 0.48),
 })
 
+# terry cloth (fold-towels): matte, soft sheen at grazing angles, no hard highlight, a fine pile bump that follows the
+# cloth (UV space, so it does not swim on the deforming towel)
+def _terry(hexc):
+    def f(m):
+        nt, p = bsdf(m, color=srgb(hexc), rough=0.95, spec=0.15)
+        p.inputs['Sheen Weight'].default_value = 1.0; p.inputs['Sheen Roughness'].default_value = 0.45
+        p.inputs['Sheen Tint'].default_value = (1, 1, 1, 1)
+        bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.25; bump.inputs['Distance'].default_value = 0.002
+        nt.links.new(noise(nt, 300.0, 2.0, 0.6, coords='UV'), bump.inputs['Height'])
+        nt.links.new(bump.outputs['Normal'], p.inputs['Normal'])
+        return nt, p
+    return f
+RULES.update({'terry': _terry(0xeeede6), 'terryBlue': _terry(0x9cb4cf)})
+
 def setup_materials():
     for m in list(bpy.data.materials):
         base = m.name.split('.')[0]
@@ -373,19 +387,27 @@ def setup_materials():
 setup_materials()
 
 # userData.fixture = true (glTF extras -> object property): a real light fixture. Its emissive material lights the scene.
-FIXTURES = [o for o in O if o.type == 'MESH' and o.get('fixture')]
-_FIX_MATS = set()  # a material shared by many fixtures gets the gain once
-for o in FIXTURES:
-    for sl in o.material_slots:
-        p = principled_of(sl.material)
-        if p is None or sl.material.name in _FIX_MATS: continue
-        _FIX_MATS.add(sl.material.name)
-        _g = args.fixture_gain
-        for _kv in filter(None, args.fixture_gain_by.split(',')):
-            _k, _v = _kv.split('=')
-            if _k in sl.material.name: _g = float(_v)
-        p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * _g
-        sl.material.cycles.emission_sampling = 'AUTO'
+def _flagged(o):  # userData.fixture on the mesh or on a group above it (laundry battens flag the group)
+    while o is not None:
+        if o.get('fixture'): return True
+        o = o.parent
+    return False
+FIXTURES = [o for o in O if o.type == 'MESH' and _flagged(o)]
+_GAIN_BY = [(kv.split('=')[0], float(kv.split('=')[1])) for kv in args.fixture_gain_by.split(',') if kv]
+# fixture materials: those on flagged meshes, plus any named in --fixture-gain-by (for scenes whose baked meshes lost
+# the flag, e.g. a fixture group merged by bakeStatic). A material shared by many fixtures gets the gain once.
+_cands = {sl.material for o in FIXTURES for sl in o.material_slots if sl.material}
+_cands |= {m for m in bpy.data.materials if any(k in m.name for k, _ in _GAIN_BY)}
+_FIX_MATS = set()
+for mt in _cands:
+    p = principled_of(mt)
+    if p is None: continue
+    _FIX_MATS.add(mt.name)
+    _g = args.fixture_gain
+    for _k, _v in _GAIN_BY:
+        if _k in mt.name: _g = _v
+    p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * _g
+    mt.cycles.emission_sampling = 'AUTO'
 print('fixtures', len(FIXTURES), 'materials', len(_FIX_MATS))
 if args.small_emit_gain != 1.0:
     _n = 0
