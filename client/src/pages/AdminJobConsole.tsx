@@ -19,6 +19,7 @@ import { MarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
 import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
+import { BrandLogo } from "@/components/site/BrandLogo";
 import type { AdminJobDetail, AdminJobListResponse, AdminJobRow, AdminJobStop, AdminJobTotals } from "@/types/jobConsole";
 
 /** A time in words, in the viewer's own zone; null when the record holds none that reads. */
@@ -419,7 +420,7 @@ export default function AdminJobConsole() {
     // Bare shell, like the site's own job page: the minimal site's theme and header, then one centred column.
     <div className="minimal-site">
       <header className="ms-container ms-capture-header" style={{ maxWidth: "680px" }}>
-        <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" /><img className="ms-wordmark" src="/brand/wordmark.svg" alt="" /></a>
+        <BrandLogo />
         <span className="ms-back" style={{ marginBottom: 0 }}>Staff</span>
       </header>
       <main className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>

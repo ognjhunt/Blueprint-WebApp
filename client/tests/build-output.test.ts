@@ -318,9 +318,9 @@ describe("build output", () => {
     expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
-    // The 2026-12-06 redesign: the six example jobs, each side's steps.
+    // The six example jobs and the site's three steps; a company's steps are on Find jobs (2026-12-09).
     expect(homeHtml).toContain("Start from an example");
-    expect(homeHtml).toContain("Answer jobs");
+    expect(homeHtml).not.toContain("Answer jobs");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
     // Nothing here is a test at your site or a safety check. is this just outdated?"); the Terms keep their own sentence.
     expect(homeHtml).not.toContain("We take pick-up-and-put-down jobs best.");
@@ -417,10 +417,12 @@ describe("build output", () => {
     expect(html).toContain("Browse robot deployment companies approved on Blueprint");
     expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
     expect(html).toContain('class="minimal-site"');
-    expect(html).toContain('href="/companies"');
     expect(html).not.toMatch(/\bpilot\b/i);
-    // Linked from the footer on every page (the home page's own link went with the 2026-12-06 redesign).
-    expect(fs.readFileSync(distPath("index.html"), "utf8")).toContain('href="/companies"');
+    // The footer links the list only once the browser reads that it lists a company (2026-12-09), so no prerendered
+    // page carries the link; Find jobs is in every footer.
+    const homeHtml = fs.readFileSync(distPath("index.html"), "utf8");
+    expect(homeHtml).not.toContain('href="/companies"');
+    expect(homeHtml).toMatch(/<footer[^>]*>[\s\S]*href="\/jobs"[\s\S]*<\/footer>/);
     const { patterns } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-route-patterns.json"), "utf8")) as { patterns: string[] };
     expect(patterns).toEqual(expect.arrayContaining(["/companies", "/companies/:slug"]));
   });

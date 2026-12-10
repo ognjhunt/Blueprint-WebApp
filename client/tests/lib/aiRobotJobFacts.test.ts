@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   JOB_FACT_CHOICES, JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, JOB_FACT_WHY, KIND_JOB_FACT_KEYS, NOT_SURE_LABEL,
-  SITE_JOB_FACT_KEYS, isJobFactCode, jobFactKeysFor, jobFactsInWords, siteJobFactRows,
+  DESCRIPTION_READ_KEYS, SITE_JOB_FACT_KEYS, SPACE_JOB_FACT_KEYS, isJobFactCode, isSpaceJobFactKey, jobFactKeysFor, jobFactsInWords, siteJobFactRows,
 } from "@/lib/jobFacts";
 import { jobPageQuestions, postingTapKeys } from "@/lib/adaptiveTaps";
 import { NOT_A_PERMISSION, SITE_PERMISSION_HINT, cardKeyFacts, fitRowMarks, fitRowsHoldPermissionAnswers, fitSummary } from "@/lib/companyJobPage";
@@ -20,15 +20,15 @@ import { JOB_DRAWING_KINDS, offerJobTypeDrawing } from "@/lib/jobDrawings";
  */
 describe("the five about the site", () => {
   it("are fixed choices with Not sure, in plain words, each with a short line", () => {
-    expect(SITE_JOB_FACT_KEYS).toEqual(["recording", "training", "peopleNear", "mistakeCost", "siteKind"]);
-    expect(SITE_JOB_FACT_KEYS.map(key => JOB_FACT_QUESTIONS[key])).toEqual([
+    expect(SITE_JOB_FACT_KEYS).toEqual(["recording", "training", "peopleNear", "mistakeCost", "siteKind", ...SPACE_JOB_FACT_KEYS]);
+    expect(SITE_JOB_FACT_KEYS.filter(key => !isSpaceJobFactKey(key)).map(key => JOB_FACT_QUESTIONS[key])).toEqual([
       "Could a deployment company record video at the work area while its robot works?",
       "Could the company use those recordings to improve its robot?",
       "Who is near the work area while the job runs?",
       "What happens when the job is done wrong once?",
       "What kind of place is it?",
     ]);
-    expect(SITE_JOB_FACT_KEYS.map(key => JOB_FACT_CHOICES[key].map(choice => choice.label))).toEqual([
+    expect(SITE_JOB_FACT_KEYS.filter(key => !isSpaceJobFactKey(key)).map(key => JOB_FACT_CHOICES[key].map(choice => choice.label))).toEqual([
       ["Yes", "Yes, with faces and screens kept out", "No", NOT_SURE_LABEL],
       ["Yes", "Only for the robot working here", "No", NOT_SURE_LABEL],
       ["No one", "Staff pass by", "Staff work alongside", "Customers or the public", NOT_SURE_LABEL],
@@ -99,6 +99,52 @@ describe("the five about the site", () => {
       { key: "siteKind", label: "Kind of place", value: "Laundry", state: "stated", source: "site" },
     ]);
     expect(sanitizeJobBriefRow({ id: "rec", label: "Recording", evidence: "site_answer", answer_key: "recording" })).toBeNull();
+  });
+});
+
+// Spec 2026-12-09, "Site facts": four more about the space where the work is, their own short group on the site's page.
+describe("the four about the space", () => {
+  it("are fixed choices with Not sure, in the spec's words", () => {
+    expect(SPACE_JOB_FACT_KEYS).toEqual(["floorSpace", "power", "network", "conditions"]);
+    expect(SPACE_JOB_FACT_KEYS.map(key => JOB_FACT_QUESTIONS[key])).toEqual([
+      "How much clear floor is there by the work?",
+      "What power is near the work?",
+      "Can a robot get on a network there?",
+      "What is it like where the work is?",
+    ]);
+    expect(SPACE_JOB_FACT_KEYS.map(key => JOB_FACT_CHOICES[key].map(choice => [choice.code, choice.label]))).toEqual([
+      [["under_parking_space", "Less than a parking space"], ["parking_space", "About a parking space"],
+        ["two_parking_spaces", "About two parking spaces"], ["more", "More than that"], ["unsure", NOT_SURE_LABEL]],
+      [["wall_outlet", "Ordinary wall outlets"], ["higher_voltage", "Higher-voltage power too (240-volt or three-phase)"],
+        ["none_near", "None nearby"], ["unsure", NOT_SURE_LABEL]],
+      [["wifi_open", "Wi-Fi a visitor's device can join"], ["wifi_it", "Wi-Fi, but IT must approve each device"],
+        ["wired_only", "Wired only"], ["none", "No network there"], ["unsure", NOT_SURE_LABEL]],
+      [["ordinary", "An ordinary indoor room, dry"], ["cold", "Chilled or frozen"], ["wet", "Wet or washed down"],
+        ["hot_dusty_outdoor", "Hot, dusty or outdoors"], ["unsure", NOT_SURE_LABEL]],
+    ]);
+    expect(isJobFactCode("power", "wall_outlet")).toBe(true);
+    expect(isJobFactCode("power", "wifi_open")).toBe(false);
+  });
+
+  it("are site facts only: never in the kinds' catalog, the description reads or the job's own questions", () => {
+    for (const key of SPACE_JOB_FACT_KEYS) {
+      expect(SITE_JOB_FACT_KEYS).toContain(key);
+      expect(KIND_JOB_FACT_KEYS).not.toContain(key);
+      expect(DESCRIPTION_READ_KEYS as readonly string[]).not.toContain(key);
+      for (const family of [undefined, "Palletizing", "Cleaning", "Transport", "Other"]) {
+        expect(postingTapKeys({ taskFamily: family, answers: {} })).not.toContain(key);
+        expect(jobFactKeysFor(family, null)).not.toContain(key);
+        expect(jobPageQuestions({ taskFamily: family, answers: {}, applied: true }).map(question => question.slot)).not.toContain(key);
+      }
+    }
+  });
+
+  it("are read by a company in words, and in the site block rather than the job's rows, so never twice", () => {
+    const facts = { floorSpace: "parking_space", power: "unsure", conditions: "cold" };
+    expect(jobFactsInWords(facts, "Other")).toEqual([`${JOB_FACT_SHORT_LABELS.floorSpace}: About a parking space`,
+      `${JOB_FACT_SHORT_LABELS.power}: ${NOT_SURE_LABEL}`, `${JOB_FACT_SHORT_LABELS.conditions}: Chilled or frozen`]);
+    expect(siteJobFactRows(facts)).toEqual([]);
+    expect(fitSummary(facts, "Other", null).some(row => (SPACE_JOB_FACT_KEYS as readonly string[]).includes(row.key))).toBe(false);
   });
 });
 

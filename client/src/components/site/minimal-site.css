@@ -23,7 +23,7 @@
 .ms-header { position: relative; z-index: 10; height: 87px; display: flex; align-items: center; justify-content: space-between; }
 .ms-brand { display: inline-flex; align-items: center; gap: 18px; }
 .ms-wordmark { display: block; height: 20px; width: auto; aspect-ratio: 425.4 / 50.09; flex-shrink: 0; }
-.ms-brand-mark { display: block; flex-shrink: 0; width: 35px; height: 35px; background: url("/brand/mark.svg") center / contain no-repeat; }
+.ms-brand-mark { display: block; flex-shrink: 0; width: 35px; height: 35px; }
 .ms-desktop-nav { display: flex; align-items: center; gap: 36px; font-size: 14px; }
 .ms-desktop-nav > a:not(.ms-button), .ms-footer a, .ms-back { transition: color 160ms ease; }
 .ms-desktop-nav > a:not(.ms-button):hover, .ms-footer a:hover, .ms-back:hover { color: #46705a; }

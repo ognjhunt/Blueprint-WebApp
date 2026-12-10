@@ -31,11 +31,17 @@ import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
   from "../../client/src/lib/pilotOffers";
 import { FINAL_TERMS_FAILED, FINAL_TERMS_INVALID } from "../../client/src/lib/finalTerms";
+import { STOPPED_EARLY_REASON_CODES, STOPPED_ENDING_CODES } from "../../client/src/lib/deploymentRecord";
+import { PROBLEM_INVALID, PROBLEM_REFUSED, pressProblemFor, problemBodyComplete, problemBodySchema, type ProblemRefusal } from "../utils/deploymentProblems";
+import { REVIEW_INVALID, REVIEW_REFUSED, companyReviewBodySchema, type ReviewRefusal } from "../utils/deploymentReviews";
 import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
 import { VIDEO_ASK_FAILED } from "../../client/src/lib/videoAsk";
 import { registerCompanyTextAlertRoutes } from "./site-text-alerts";
+import { COMPANY_STATEMENTS_FAILED, COMPANY_STATEMENTS_RELOAD, COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_UNREADABLE }
+  from "../../client/src/lib/standsBehind";
+import { companyStatementsOf, saveCompanyStatements } from "../utils/companyStatements";
 import { confirmPilotRequest, offerCompanyShownToSite, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
 const router = Router();
 // A company's optional text alerts (owner, 2026-11-28): every route 404s while the feature is off.
@@ -224,7 +230,9 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
       statement: { version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT },
       website: typeof company.access.website === "string" ? company.access.website : null,
       // The company's name and website exactly as a site sees them beside its offer, for the form's header and mark.
-      company: offerCompanyShownToSite(company.access) });
+      company: offerCompanyShownToSite(company.access),
+      // Its own standing statements as sites see them now, for the block beside its offers (`company-statements` below).
+      standsBehind: companyStatementsOf(company.access, Date.now()) });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); }
 });
 
@@ -273,6 +281,38 @@ router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
     }
     return res.json({ ok: true, offer: result.offer });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be saved just now. Try again." }); }
+});
+
+/**
+ * The company's own standing statements (spec 2026-12-09; `companyStatements.ts`): on its own record, said with its own
+ * press under its own statement, apart from its offers. The same account checks as the offer routes; a company with no
+ * offer may state them. Saving touches no offer.
+ */
+router.get("/company-statements", csrfProtection, verifyFirebaseToken, async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("Vary", "Authorization");
+  try {
+    const company = await pilotOfferCompany(res);
+    if (!company) return;
+    return res.json({ standsBehind: companyStatementsOf(company.access, Date.now()), statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION });
+  } catch { return res.status(503).json({ error: "Your statements could not be read just now. Try again." }); }
+});
+const companyStatementsSchema = z.object({ statements: z.unknown(), statementVersion: z.string().trim().max(100) }).strict();
+router.put("/company-statements", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const input = companyStatementsSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: COMPANY_STATEMENTS_UNREADABLE });
+  try {
+    const company = await pilotOfferCompany(res);
+    if (!company) return;
+    const saved = await saveCompanyStatements({ companyId: company.companyId, uid: company.uid, statements: input.data.statements,
+      statementVersion: input.data.statementVersion });
+    if (!saved.ok) return saved.reason === "statement" ? res.status(409).json({ error: COMPANY_STATEMENTS_RELOAD })
+      : res.status(400).json({ error: COMPANY_STATEMENTS_UNREADABLE });
+    // The same time-filtered view as the GET (an insurance month already past is not shown as stated).
+    return res.json({ standsBehind: companyStatementsOf({ standsBehind: { ...saved.standsBehind, statementVersion: input.data.statementVersion } },
+      Date.now()) });
+  } catch { return res.status(503).json({ error: COMPANY_STATEMENTS_FAILED }); }
 });
 
 /**
@@ -363,16 +403,53 @@ router.post("/jobs/:taskId/final-terms/withdraw", csrfProtection, verifyFirebase
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
 router.post("/jobs/:taskId/deployment-mark", csrfProtection, verifyFirebaseToken, async (req, res) => {
-  const body = z.object({ state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional() }).strict().safeParse(req.body);
+  const body = z.object({ state: z.enum(["robot_on_site", "robot_working", "robot_stopped"]), date: z.string().trim().max(10).optional(),
+    ending: z.enum(STOPPED_ENDING_CODES).optional(), stoppedReason: z.enum(STOPPED_EARLY_REASON_CODES).optional() }).strict().safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Pick a mark and a date." });
   try {
     const actor = await finalTermsCompany(req, res);
     if (!actor) return;
     const { markDeployment } = await import("../utils/finalTerms");
-    const result = await markDeployment({ requestId: actor.taskId, companyId: actor.companyId, side: "company", state: body.data.state, date: body.data.date });
+    const result = await markDeployment({ requestId: actor.taskId, companyId: actor.companyId, side: "company", state: body.data.state,
+      date: body.data.date, ending: body.data.ending, stoppedReason: body.data.stoppedReason });
     if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason,
       error: result.reason === "invalid" ? "Pick a date that is not in the future." : FINAL_TERMS_REFUSALS[result.reason] ?? FINAL_TERMS_FAILED });
     return res.json({ ok: true, atIso: result.atIso });
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+
+/** Once agreed, the company reports a problem, says "We're on it" or marks one fixed (`deploymentProblems.ts`). */
+const COMPANY_PROBLEM_REFUSALS: Readonly<Record<Exclude<ProblemRefusal, "invalid">, string>> = { ...PROBLEM_REFUSED,
+  not_met: "You can report a problem once the site has agreed to meet you on this job.", withdrawn: "The site withdrew this job.",
+  not_agreed: "You can report a problem once the site has agreed the terms." };
+router.post("/jobs/:taskId/deployment-problem", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  const body = problemBodySchema.safeParse(req.body ?? {});
+  if (!body.success || !problemBodyComplete(body.data)) return res.status(400).json({ error: PROBLEM_INVALID });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const result = await pressProblemFor({ requestId: actor.taskId, companyId: actor.companyId, side: "company" }, body.data);
+    if (!result.ok) return res.status(result.reason === "invalid" ? 400 : 409).json({ reason: result.reason,
+      error: result.reason === "invalid" ? PROBLEM_INVALID : COMPANY_PROBLEM_REFUSALS[result.reason] });
+    return res.json({ problems: result.problems });
+  } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
+});
+
+/** The end questions, once the deployment stopped or its agreed end passed (`deploymentReviews.ts`). */
+const COMPANY_REVIEW_REFUSALS: Readonly<Record<Exclude<ReviewRefusal, "invalid">, string>> = { ...REVIEW_REFUSED,
+  not_met: "You can answer once the site has agreed to meet you on this job.", withdrawn: "The site withdrew this job." };
+router.post("/jobs/:taskId/deployment-review", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  const body = companyReviewBodySchema.safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ code: "deployment_review_invalid", error: REVIEW_INVALID });
+  try {
+    const actor = await finalTermsCompany(req, res);
+    if (!actor) return;
+    const { recordReview, reviewViewOf } = await import("../utils/deploymentReviews");
+    const target = { requestId: actor.taskId, companyId: actor.companyId, side: "company" as const };
+    const result = await recordReview({ ...target, again: body.data.again, statementVersion: body.data.statementVersion });
+    if (result.ok) return res.json({ review: await reviewViewOf(target) });
+    if (result.reason === "invalid") return res.status(400).json({ code: "deployment_review_invalid", error: REVIEW_INVALID });
+    return res.status(409).json({ code: "deployment_review_refused", reason: result.reason, error: COMPANY_REVIEW_REFUSALS[result.reason] });
   } catch { return res.status(503).json({ error: FINAL_TERMS_FAILED }); }
 });
 

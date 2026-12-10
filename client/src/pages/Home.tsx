@@ -2,8 +2,8 @@ import { PilotPreview } from "@/components/site/PilotPreview";
 import { JobExampleTiles, PublicButton, PublicCards, PublicSection, PublicSteps } from "@/components/site/PublicParts";
 import { SEO } from "@/components/SEO";
 import {
-  FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE, HOW_COMPANY_STEPS,
-  HOW_FOR_COMPANIES, HOW_FOR_SITES, HOW_STEPS, HOW_VIDEO_ASIDE, I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
+  FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
+  HOW_STEPS, HOW_VIDEO_ASIDE, I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_LEAD, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
@@ -11,8 +11,9 @@ import { captureRegionAheadLine } from "@/data/captureResidency";
 
 /**
  * The home page (2026-12-06 redesign): a two-sided job board in one look. The hero says who it is for, with the site's
- * button and the company's way in; then six example jobs to start from, each side's three steps, three cards on privacy,
- * approval and cost, and the two buttons again. The example job card beside the hero is invented and says so.
+ * button and the company's way in; then six example jobs to start from, each with its line drawing, the site's three
+ * steps (the company's are on Find jobs since 2026-12-09), three points on privacy, approval and cost as a plain list,
+ * and the two buttons again. The example job card beside the hero is invented and says so.
  */
 export default function Home() {
   return (
@@ -41,18 +42,10 @@ export default function Home() {
           <JobExampleTiles examples={JOB_EXAMPLES} label={JOB_EXAMPLES_TITLE} />
         </PublicSection>
 
+        {/* The site's three steps only (2026-12-09); a deployment company's three are on Find jobs, beside its application. */}
         <PublicSection id="how-it-works" label="How it works" className="pp-how">
-          <div className="pp-tracks">
-            <div className="pp-track">
-              <h3 className="pp-track-title">{HOW_FOR_SITES}</h3>
-              <PublicSteps steps={HOW_STEPS} label={`How it works ${HOW_FOR_SITES.toLowerCase()}`} titleAs="h4" />
-              <p className="pp-note pp-note-quiet">{HOW_VIDEO_ASIDE}</p>
-            </div>
-            <div className="pp-track">
-              <h3 className="pp-track-title">{HOW_FOR_COMPANIES}</h3>
-              <PublicSteps steps={HOW_COMPANY_STEPS} label={`How it works ${HOW_FOR_COMPANIES.toLowerCase()}`} titleAs="h4" />
-            </div>
-          </div>
+          <PublicSteps steps={HOW_STEPS} label="How it works for sites" />
+          <p className="pp-note pp-note-quiet">{HOW_VIDEO_ASIDE}</p>
         </PublicSection>
 
         <PublicSection id="trust" label="What you can count on">

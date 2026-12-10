@@ -189,6 +189,24 @@
 .of-preview-card { display: grid; gap: 16px; padding: 20px; border: 1px solid #d9ddd3; border-radius: 12px; background: #fff; }
 .of-auto-introduce { padding: 4px 0 8px; }
 .of-statement { max-width: 72ch; font-size: 12.5px !important; line-height: 1.55; }
+
+/* The company's own standing statements (spec 2026-12-09): one block apart from the offers, tap choices that wrap, and once
+   saved five short rows with one "Change". */
+.of-statements { display: grid; gap: 16px; margin-top: 24px; padding: 24px; border: 1px solid var(--of-line); border-radius: 16px;
+  background: var(--of-card); scroll-margin-top: 24px; }
+.workspace-shell .of-statements-title { margin: 0; font-size: 18px !important; font-weight: 650 !important; line-height: 1.3 !important; }
+.ws-pilot-offer.of-statements-form { gap: 20px; margin-top: 0; }
+.ws-pilot-offer.of-statements-form .if-it-stops-fields > label,
+.ws-pilot-offer.of-statements-form .of-statements-insurance > label:not(.ws-check-row) { display: grid; gap: 6px; font-weight: 600; }
+.ws-pilot-offer.of-statements-form .if-it-stops-fields select { max-width: 100%; }
+.ws-pilot-offer.of-statements-form .of-statements-insurance input[type="month"] { max-width: 220px; }
+.of-statement-rows { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.of-statement-rows li { display: grid; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 0;
+  border-top: 1px solid var(--of-line); font-size: 14.5px; line-height: 1.45; }
+.of-statement-rows li:first-child { border-top: 0; }
+.of-statement-label { font-weight: 600; }
+.of-statement-rows li.is-not-stated > span:last-child { color: var(--of-muted); }
+.of-statements > .ws-secondary { justify-self: start; }
 .of-message { font-weight: 600; }
 
 @media (max-width: 760px) {
@@ -223,4 +241,6 @@
   .of-more > summary::before { left: 18px; }
   .of-more .ws-offer-more-fields { padding: 0 16px 8px; }
   .of-offers a { min-width: 0; }
+  .of-statements { padding: 16px; }
+  .of-statement-rows li { grid-template-columns: minmax(0, 1fr); }
 }

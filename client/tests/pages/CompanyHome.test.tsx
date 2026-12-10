@@ -267,6 +267,25 @@ describe("your company page", () => {
     expect(screen.getAllByRole("link", { name: "Add a booking link" })).toHaveLength(1);
   });
 
+  it("nudges to the company's statements while any of the five is not stated, and not once all are", async () => {
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({ standsBehind: { riskAssessment: "own_staff" } }));
+    render(<Overview />);
+    const nudge = (await screen.findByText("Sites see 'Not stated' for insurance, safety, repairs and cameras until you fill them in.")).closest("section")!;
+    expect(within(nudge).getByRole("link")).toHaveAttribute("href", "/settings/deployment-offer#company-statements");
+    cleanup();
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({ standsBehind: { insurance: { validTo: "2099-01" },
+      riskAssessment: "own_staff", ifItStops: { answer: "within_2_hours" }, remoteOperation: "none", footage: "not_kept" } }));
+    render(<Overview />);
+    await section("Your company page");
+    expect(screen.queryByText(/Sites see 'Not stated'/)).toBeNull();
+    cleanup();
+    // A read that did not say: no nudge.
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, null);
+    render(<Overview />);
+    await section("Your company page");
+    expect(screen.queryByText(/Sites see 'Not stated'/)).toBeNull();
+  });
+
   it("keeps the row's press while the callout is not shown (no published offer)", () => {
     const base = { state: "ready" as const, company: null, markSrc: null, hasMark: false };
     const unpublished = { ...base, offer: OFFER_1 as any, lines: [{ ...line(1), published: false }] as any };

@@ -869,3 +869,42 @@ companies; union, safety-review or IT-review timings.
   - paths A, B and C for the new walk.
 - Every finding the walk reported was read against the code before it was
   used here. One was dropped: the extra "applied" email (section 3a).
+
+## Counted again, 2026-12-09
+
+After the build of the deployment record and profiles (branch
+`claude/cool-hypatia-yq094u`, first merge). Counted from the code as built:
+the typed US address is in; the folded questions on the job page are not
+built, so the job page still asks its questions one at a time as before. A
+press is a click or tap on Blueprint's pages; a field is something a person
+types or picks; "at Blueprint" means a person at Blueprint must act before
+the flow can go on. The 2026-12-07 counts are those of sections 3a and 3b.
+
+| Flow | Required fields | Optional fields | Presses | Waits on a person at Blueprint | 2026-12-07 | How it was checked |
+|---|---|---|---|---|---|---|
+| A site posts a job | 3: the description, the address, an email | under "Add details": what counts as success, a start date, an end date, the kind of robot; once the box has text, the kind's few detail fields; after posting, the optional taps (at most three fit taps, one screen of the business questions, up to two of the brief's own) | 2: a suggestion and "Post my job"; 1 when the typed address carries a US state and a ZIP code that agree. "Skip for now" ends the taps in 1 | none | 3 required, 1 optional; 2 presses (the suggestion, "Post my job") | code; browser at 390 px (iPhone 13) and 1440 px, not 1280 (`e2e/description-first-intake.spec.ts`); the typed address taken without a pick only in component tests |
+| A site agrees to meet | none, or 1 (the 6-digit code) when the browser has no proof | none | 1 ("Ask to meet" or "Accept this offer"); 2 with the code ("Use code", and the press is carried out) | none | path A: 3 presses and 1 field for the code and the press; B and C: 1 press | code; browser at 1440 px (Accept on an application) and 390 px (the job page) (`e2e/site-answer.spec.ts`) |
+| A company gets in | 4: name, work email, company, website | name and company on the approval screen, prefilled | 3: "Apply to see jobs", "Apply", "Accept and see jobs"; 1 tap on the approval email | the approval, when the rule does not approve at once: the owner's press | 4 required and 1 tick; 3 presses (Apply to see jobs, Apply, Create account) and the tick, and 1 tap on the email | code only: no spec mocks this screen with the API |
+| A company applies | 1: the answer (a note where the answer asks for one) | a note, how it charges, a figure, similar jobs, earliest start, what a visit must confirm, a question for the site, as the answer shows them; some filled from its offer | 3: "View job", the answer, "Send" | none | 1 required, 5 optional; 3 presses (View job, the answer, Send) | code; browser at 1280 and 390 px (`e2e/job-companies.spec.ts`) |
+| A company publishes an offer | 1: a kind of job | the rest folded, each with its default; new: its own statements in their own block, 8 optional fields (insurance and its month, risk assessment, three parts of "If a robot stops", remote operation, camera footage) | 3 to publish, 1 more for "Agree to meet as soon as a site asks"; the statements, if it wants, 1 "Save" of their own | none | 1 required; 3 presses and 1 for the toggle | code only: no spec mocks the offer page |
+| A company sends its offer | none | none | 1 ("Send my offer"); then the site's 1 ("Accept this offer") | none | no row of its own; the nearest, "a site asks", 1 press (Confirm) | code only |
+
+- **What this build changed in these counts:** posting needs one press fewer
+  when the typed address carries its state and ZIP code, and a company's offer
+  page has one optional block more. Nothing else in these six flows gained a
+  required field or a press. The other changes since 2026-12-07 in the table
+  (one screen to get in, no press again after the code) came before this
+  build.
+- **What comes after these flows, not counted above:** once terms are agreed,
+  every press on the deployment record is optional: a mark, "Report a
+  problem" (one of six kinds and "Send"), "We're on it", "Mark as fixed", and
+  one question to each side when it stops (the site: two taps; the company:
+  one; then "Send"). The four questions of "The space" are optional taps on
+  the site's job page, never at posting.
+- **Seen in a browser,** through Playwright specs that answer the API with
+  `page.route` and no database, on 2026-12-09: the flows marked so in the
+  table, the deployment record on both job pages at 1280 and 390 px
+  (`e2e/job-companies.spec.ts`), and a company's page with and without a
+  record at 390 and 1280 px (`e2e/company-profile-record.spec.ts`). The
+  rest is measured from the code only. The specs check what they assert;
+  presses were counted from the code, not timed in a browser.

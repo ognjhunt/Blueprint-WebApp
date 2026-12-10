@@ -110,13 +110,13 @@ describe("the place a company is shown, from the start route's stored record", (
   });
 
   // Owner, 2026-12-02: a US address typed when no provider could answer for it comes as source "typed". The server reads the
-  // typed text itself, so a company sees only what the rule reads: a full address's city, the state and the country.
-  it("a typed US address (no provider answered) reads a full address's city and its state, whatever the browser sent", async () => {
+  // typed text itself, so a company sees only the state and the country: typed text can put a name where a city stands.
+  it("a typed US address (no provider answered) reads its state and no city, whatever the browser sent", async () => {
     const { row, stored } = await storedJob(startBody(`place-typed-us-${crypto.randomUUID()}`, "12 Testfield Road, Austin, TX 78701",
       { source: "typed", city: "Acme Foods", state: "Ohio", country: "US" }));
-    expect(row.request.siteLocationMetadata).toMatchObject({ source: "typed", city: "Austin", state: "Texas", country: "US",
+    expect(row.request.siteLocationMetadata).toMatchObject({ source: "typed", city: null, state: "Texas", country: "US",
       placeId: null, formattedAddress: null, lat: null, lng: null, postalCode: null });
-    expect(await placeShown(stored)).toBe("Austin, Texas, United States");
+    expect(await placeShown(stored)).toBe("Texas, United States");
     // "Acme Foods, TX 78701": the part before the state could be the site's own name, so no city is read.
     const { row: named, stored: namedStored } = await storedJob(startBody(`place-typed-named-${crypto.randomUUID()}`, "Acme Foods, TX 78701",
       { source: "typed", city: "Acme Foods", state: "Texas", country: "US" }));
@@ -126,6 +126,42 @@ describe("the place a company is shown, from the start route's stored record", (
     const { row: unread } = await storedJob(startBody(`place-typed-unread-${crypto.randomUUID()}`, "12 Testfield Road",
       { source: "typed", city: "Austin", state: "Texas", country: "US" }));
     expect(unread.request.siteLocationMetadata).toBeNull();
+  });
+
+  it("a name typed where a city stands reaches no company and no model provider", async () => {
+    const { jobCityState } = await import("../utils/companyJobPage");
+    for (const [typed, state, shownPlace] of [["Warehouse B, Acme Robotics, CA 94103", "California", "California, United States"],
+      ["12 Main St, Maria Lopez, TX 78701", "Texas", "Texas, United States"]] as const) {
+      const { row, stored } = await storedJob(startBody(`place-typed-name-${crypto.randomUUID()}`, typed, { source: "typed", state, country: "US" }));
+      expect(row.request.siteLocationMetadata).toMatchObject({ source: "typed", city: null, state, country: "US" });
+      expect(await placeShown(stored)).toBe(shownPlace);
+      // The job brief's context, which a model provider receives.
+      expect(await jobCityState(stored)).toEqual({ city: null, state });
+    }
+  });
+
+  // Typed jobs stored before the city was dropped at the start route can still hold a name where the city stands; on
+  // reading, a typed place gives no city to a company, to a model provider or to the match run. A picked place is unchanged.
+  it("a city already stored for a typed place is not read by a company, a model provider or the match run", async () => {
+    const { encryptLocationMetadata } = await import("../utils/field-encryption");
+    const { jobCityState } = await import("../utils/companyJobPage");
+    const { toSiteRequirement } = await import("../utils/siteMatchRun");
+    const { stored: base } = await storedJob(startBody(`place-typed-old-${crypto.randomUUID()}`, "Austin, TX, USA",
+      { source: "google_places", city: "Austin", state: "Texas", country: "US" }));
+    const withPlace = async (metadata: Record<string, unknown>) => ({ ...base, request: { ...base.request,
+      siteLocationMetadata: await encryptLocationMetadata(metadata as any) } });
+    const typed = { source: "typed", city: "Acme Robotics", state: "California", country: "US" };
+    const oldTyped = await withPlace(typed);
+    expect(await placeShown(oldTyped)).toBe("California, United States");
+    expect(await jobCityState(oldTyped)).toEqual({ city: null, state: "California" });
+    const typedRequest = { ...base, request: { ...base.request, siteLocationMetadata: typed } } as any;
+    expect(toSiteRequirement(typedRequest).location).toMatchObject({ city: null, state: "California", country: "US" });
+
+    const picked = { source: "google_places", city: "San Jose", state: "California", country: "US" };
+    expect(await placeShown(await withPlace(picked))).toBe("San Jose, California, United States");
+    expect(await jobCityState(await withPlace(picked))).toEqual({ city: "San Jose", state: "California" });
+    const pickedRequest = { ...base, request: { ...base.request, siteLocationMetadata: picked } } as any;
+    expect(toSiteRequirement(pickedRequest).location).toMatchObject({ city: "San Jose", state: "California", country: "US" });
   });
 
   it("a picked place's extra parts sent by a hand-made request still reach a company only as city and state", async () => {

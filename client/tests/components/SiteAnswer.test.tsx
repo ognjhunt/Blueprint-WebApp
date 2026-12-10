@@ -894,6 +894,23 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(within(companies()).queryByRole("link", { name: "Book a call with Northwind Robotics" })).toBeNull();
   });
 
+  // Spec 2026-12-09, "Company profile": an applicant that shows its name carries one line of its own statements; none
+  // under an alias, and none from a server that sends no statements.
+  it("shows the applicant's own statements in one line beside its name, and nothing without a name or without statements", () => {
+    const named = (standsBehind?: object) => ({ ...activity, entries: [{ ...activity.entries[1],
+      applicant: { name: "Northwind Robotics", website: null }, ...(standsBehind ? { standsBehind } : {}) }] });
+    const { unmount } = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE,
+      companies: named({ insurance: { validTo: "2099-06" }, ifItStops: { answer: "within_2_hours" } }) }} />);
+    expect(companies()).toHaveTextContent("Stated: insurance (to Jun 2099), if a robot stops · Not stated: risk assessment, remote operation, camera footage");
+    unmount();
+    const second = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: named() }} />);
+    expect(companies()).not.toHaveTextContent("Not stated:");
+    second.unmount();
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { ...activity, entries: [{ ...activity.entries[1],
+      standsBehind: {} }] } }} />);
+    expect(companies()).not.toHaveTextContent("Not stated:");
+  });
+
   // Owner, 2026-11-23: a company's question carries a reply date; past it, the site is told it can still reply.
   it("shows the reply date beside a company's question, and says plainly when it has passed", () => {
     const asking = (replyByIso: string) => ({ ...activity, entries: [{ ...activity.entries[0],

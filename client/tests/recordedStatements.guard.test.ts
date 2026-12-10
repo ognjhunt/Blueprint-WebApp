@@ -26,6 +26,10 @@ import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "
 import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_STATEMENTS, AUTO_INTRODUCE_STATEMENT_VERSIONS, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION,
   PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION,
   PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS, pilotOfferStatementLists, pilotOfferStatementNamesIcon } from "@/lib/pilotOffers";
+import { FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE,
+  FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, finalTermsSiteStatementFor } from "@/lib/finalTerms";
+import { REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION, reviewSiteStatement } from "@/lib/deploymentRecord";
+import { COMPANY_STATEMENTS_STATEMENT, COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_VERSIONS_IN_FORCE } from "@/lib/standsBehind";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
 import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
@@ -120,6 +124,20 @@ const CONSTANT_STATEMENTS = [
   // with the verified number beside the phone field on a site's job page and in a company's Settings.
   { name: "site text alerts", version: "site-text-alerts-2026-11-28.1", actual: SITE_TEXT_ALERTS_STATEMENT_VERSION === "site-text-alerts-2026-11-28.1" ? SITE_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number about your job: when a company applies, when an offer fits, and to send your link if you lose it. A few messages a month. Message and data rates may apply. Reply STOP to stop, HELP for help." },
   { name: "company text alerts", version: "company-text-alerts-2026-11-28.1", actual: COMPANY_TEXT_ALERTS_STATEMENT_VERSION === "company-text-alerts-2026-11-28.1" ? COMPANY_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number when a site asks for your deployment offer. Message frequency varies. Message and data rates may apply. Reply STOP to stop, HELP for help." },
+  // Final terms (owner, 2026-12-08): the company's words beside "Send final terms" and the site's beside "Agree to these
+  // terms", the site's with the company's name (`{company}` here). `.2` (2026-12-09) adds how a deployment ended and the
+  // end questions; `.1` stays for the terms pressed under it.
+  { name: "final terms, company", version: "final-terms-company-2026-12-08.1", actual: FINAL_TERMS_COMPANY_STATEMENT_TEXTS["final-terms-company-2026-12-08.1"] ?? "", text: "By pressing Send final terms, you offer these terms to the site as your own. Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this deployment by kind of job, length, robots and how it went, never with the site's name, place or contact details." },
+  { name: "final terms, company, how it ended", version: "final-terms-company-2026-12-09.2", actual: FINAL_TERMS_COMPANY_STATEMENT_TEXTS["final-terms-company-2026-12-09.2"] ?? "", text: "By pressing Send final terms, you offer these terms to the site as your own. Blueprint is not a party to them, does not check or guarantee them, and takes no fee or percentage. Any payment goes directly between you and the site. If the site agrees, Blueprint records it, and your Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with the site's name, place or contact details. When it stops or its agreed length ends, we ask each of you how it went. Once three sites have answered, your page shows how many said the success rule was met and how many said they would work with you again." },
+  { name: "final terms, site", version: "final-terms-site-2026-12-08.1", actual: finalTermsSiteStatementFor("final-terms-site-2026-12-08.1", "{company}") ?? "", text: "By pressing Agree to these terms, you record that you agree these terms with {company}. They are {company}'s own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and {company}. If you also sign a contract with {company}, that contract governs. {company}'s Blueprint page may list this deployment by kind of job, length, robots and how it went, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint, never with whom." },
+  { name: "final terms, site, how it ended", version: "final-terms-site-2026-12-09.2", actual: finalTermsSiteStatementFor("final-terms-site-2026-12-09.2", "{company}") ?? "", text: "By pressing Agree to these terms, you record that you agree these terms with {company}. They are {company}'s own terms: Blueprint is not a party to them, does not check or guarantee them, and charges nothing. Any payment goes directly between you and {company}. If you also sign a contract with {company}, that contract governs. {company}'s Blueprint page may list this deployment by kind of job, length, robots and how it went, including whether it finished as agreed or stopped early and the reason each of you recorded, never with your name, place or contact details, and companies reading your later jobs see how many deployments you have agreed through Blueprint, never with whom. When it stops or its agreed length ends, we ask each of you how it went." },
+  // The end questions (spec 2026-12-09, "How it went"): the words under the site's two questions, with the company's name
+  // (`{company}` here), and under the company's one question, recorded with each answer.
+  { name: "deployment review, site", version: "deployment-review-site-2026-12-09.1", actual: REVIEW_SITE_STATEMENT_VERSION === "deployment-review-site-2026-12-09.1" ? reviewSiteStatement("{company}") : "", text: "{company} sees your answer about the success rule once it has answered too, or after 14 days, and its page counts it. We do not show {company} your answer about working with it again on its own: its page shows only a count, such as \"4 of 6\", once three sites have answered." },
+  { name: "deployment review, company", version: "deployment-review-company-2026-12-09.1", actual: REVIEW_COMPANY_STATEMENT_VERSION === "deployment-review-company-2026-12-09.1" ? REVIEW_COMPANY_STATEMENT : "", text: "We do not show your answer to the site or to anyone else. You see the site's answer about the success rule once you have answered, or after 14 days." },
+  // A company's standing statements (spec 2026-12-09): beside Save in "Insurance, safety, repairs and cameras" on its offer
+  // page, recorded with the statements it saves.
+  { name: "company statements", version: "company-statements-2026-12-09.1", actual: COMPANY_STATEMENTS_STATEMENT_VERSION === "company-statements-2026-12-09.1" ? COMPANY_STATEMENTS_STATEMENT : "", text: "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them." },
   // The site's agreement beside "Introduce us" (planner, 2026-11-12, 18:25Z): the recorded text is the template.
   { name: "introduction request", version: "introduction-request-2026-11-12",
     actual: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT_2026_11_12 : "",
@@ -305,6 +323,38 @@ describe("recorded statements keep their exact text under their version", () => 
     expect(form).toMatch(/autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION \}/);
     expect(form).toMatch(/\{AUTO_INTRODUCE_CURRENT_LABEL\}<\/label>/);
     expect(form).toMatch(/\{draft\.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">\{COMPANY_RESPONSE_STATEMENT\}<\/p>\}/);
+  });
+
+  it("covers every company-statements version in force, and the block shows and sends the current one", () => {
+    for (const version of COMPANY_STATEMENTS_VERSIONS_IN_FORCE)
+      expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
+    expect([...COMPANY_STATEMENTS_VERSIONS_IN_FORCE]).toEqual(["company-statements-2026-12-09.1"]);
+    const block = sourceText("client/src/components/workspace/CompanyStatementsBlock.tsx");
+    expect(block).toMatch(/statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION \}/);
+    expect(block).toMatch(/id="company-statements-statement">\{COMPANY_STATEMENTS_STATEMENT\}<\/p>/);
+    expect(sourceText("server/routes/site-worlds.ts")).toMatch(/statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION \}/);
+  });
+
+  it("covers every final-terms version in force, and both forms show and send the current one", () => {
+    for (const version of [...FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE, ...FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE])
+      expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
+    expect([...FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-company-2026-12-08.1", "final-terms-company-2026-12-09.2"]);
+    expect([...FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE]).toEqual(["final-terms-site-2026-12-08.1", "final-terms-site-2026-12-09.2"]);
+    expect([FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION])
+      .toEqual(["final-terms-company-2026-12-09.2", "final-terms-site-2026-12-09.2"]);
+    // The server keeps `statementVersion` at `.1` for a page loaded before the release and hands the new script the current
+    // version in `statementVersionNow` (the site's: the one that pairs with the open version's); each form shows the words of
+    // the version it sends.
+    expect(sourceText("server/utils/finalTerms.ts")).toMatch(/statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION,/);
+    expect(sourceText("server/utils/finalTerms.ts")).toMatch(/statementVersionNow: FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION,/);
+    expect(sourceText("server/utils/finalTermsRecord.ts")).toMatch(/statementVersion: FINAL_TERMS_SITE_STATEMENT_VERSION,/);
+    expect(sourceText("server/utils/finalTermsRecord.ts")).toMatch(/statementVersionNow \?\? finalTermsSiteStatementVersionFor\(open\?\.companyStatementVersion\)/);
+    const company = sourceText("client/src/components/site/FinalTermsCompany.tsx");
+    expect(company).toMatch(/post\("final-terms", \{ terms, statementVersion \}\)/);
+    expect(company).toMatch(/id="final-terms-company-statement">\{FINAL_TERMS_COMPANY_STATEMENT_TEXTS\[statementVersion\]\}<\/p>/);
+    const site = sourceText("client/src/components/site/FinalTerms.tsx");
+    expect(site).toMatch(/answer\(\{ kind: "agree", statementVersion \}\)/);
+    expect(site).toMatch(/id=\{`final-terms-statement-\$\{alias\}`\}>\{finalTermsSiteStatementFor\(statementVersion, company\)\}<\/p>/);
   });
 
   it("shows the introduction statement word for word beside the button, and the button records its version", () => {

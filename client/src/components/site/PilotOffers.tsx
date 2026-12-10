@@ -1,4 +1,5 @@
 import { DeploymentsAgreedLine } from "@/components/site/FinalTerms";
+import { StandsBehindLine } from "@/components/site/RecordBlocks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -230,7 +231,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
     const { line, state, StateIcon, button, sheet } = cardOf(offer);
     const markUrl = offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : undefined;
     const profile: CompanyProfileView = loaded && loaded !== "failed" ? loaded
-      : { name: offer.company.name, website: offer.company.website, domainChecked: false, listed: false, ...(markUrl ? { markUrl } : {}) };
+      : { name: offer.company.name, website: offer.company.website, domainChecked: false, listed: false, standsBehind: {}, ...(markUrl ? { markUrl } : {}) };
     // An offer its company's card under Applicants carries is pressed there, behind this page, and nowhere else (F3).
     const action = underApplicants.has(offerRef) ? <p className="bare-helper">{pilotOffersUnderApplicants(1)}</p> : <>
       {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
@@ -275,6 +276,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
               introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit} answersWithin={offer.answersWithin}
               onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown} />
             <DeploymentsAgreedLine deployments={offer.deployments} />
+            <StandsBehindLine standsBehind={offer.standsBehind} />
             {foot && <div className="jp-offer-foot">
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
                 <StateIcon size={15} aria-hidden="true" />{line}</p>}

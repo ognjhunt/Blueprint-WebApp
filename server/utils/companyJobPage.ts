@@ -15,7 +15,7 @@ import { siteSeenAtOf } from "./siteSawApplication";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
-import { jobFactsInWords } from "../../client/src/lib/jobFacts";
+import { JOB_FACT_SHORT_LABELS, SPACE_JOB_FACT_KEYS, jobFactLabel, jobFactsInWords, sanitizeJobFacts } from "../../client/src/lib/jobFacts";
 import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, fitObjectRow, fitSummary,
   jobDatesRow, jobHeadline, rateInWords, robotsWantedRow, visitMustConfirm, type FitSummaryRow } from "../../client/src/lib/companyJobPage";
 import { jobDatesOf } from "./jobDates";
@@ -55,6 +55,7 @@ import { usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { companySimulationStatus, simulationBuildUntilEpoch } from "./simulationRequest";
 import { companyValidatedFacts } from "./jobValidated";
 import { companyJobTitle } from "./companyJobTitle";
+import { storedCityOf } from "./typedPlaceState";
 
 /**
  * The company still stands approved as a deployment company (never a technology partner: the site agreed to share its
@@ -159,7 +160,7 @@ async function placeField(stored: unknown): Promise<string | null> {
  */
 export async function jobCityState(record: Record<string, any>): Promise<{ city: string | null; state: string | null } | null> {
   const metadata = record.request?.siteLocationMetadata;
-  const [city, state] = await Promise.all([placeField(metadata?.city), placeField(metadata?.state)]);
+  const [city, state] = await Promise.all([placeField(storedCityOf(metadata)), placeField(metadata?.state)]);
   return city || state ? { city, state } : null;
 }
 
@@ -177,7 +178,7 @@ export async function companyPlaceOf(record: Record<string, any>,
   const metadata = record.request?.siteLocationMetadata;
   const state = await placeField(metadata?.state);
   if (!state) return country;
-  const city = level === "city" ? await placeField(metadata?.city) : null;
+  const city = level === "city" ? await placeField(storedCityOf(metadata)) : null;
   return city ? `${city}, ${state}, ${country}` : `${state}, ${country}`;
 }
 
@@ -365,11 +366,17 @@ export function companyJobHeadline(record: Record<string, any>, taskFamily: stri
  * About the site, with nothing that identifies it: that its identity comes only with an introduction it asks for, and
  * how quickly it has answered companies' questions here (the median, from questions asked and answered on this job;
  * nothing when none has been). That the site agreed to share the job is not said to the company (owner, 2026-11-25:
- * the page said more than a company acts on).
+ * the page said more than a company acts on). Then the site's answers about the space (`SPACE_JOB_FACT_KEYS`, spec
+ * 2026-12-09), each once given, from `facts`: the caller passes none for a job shown as its card only.
  */
-export async function aboutTheSite(requestId: string): Promise<string[]> {
+export async function aboutTheSite(requestId: string, facts?: unknown): Promise<string[]> {
+  const answers = sanitizeJobFacts(facts);
+  const space = SPACE_JOB_FACT_KEYS.flatMap(key => {
+    const value = answers?.[key] ? jobFactLabel(key, answers[key]!) : null;
+    return value ? [`${JOB_FACT_SHORT_LABELS[key]}: ${value}`] : [];
+  });
   const lines: string[] = [SITE_IDENTITY_RULE];
-  if (!db) return lines;
+  if (!db) return [...lines, ...space];
   try {
     // One row per company that answered this job; bounded, as the job page reads it on every visit.
     const replies = await db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").limit(200).get();
@@ -388,7 +395,7 @@ export async function aboutTheSite(requestId: string): Promise<string[]> {
   } catch (error) {
     logger.warn({ error, requestId }, "Could not read how quickly the site answers questions");
   }
-  return lines;
+  return [...lines, ...space];
 }
 
 /** The site's sentence as the deterministic pass reads it: the brief's summary, at most the one description limit. */
@@ -498,16 +505,16 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   if ("described" in access && access.described === true)
     return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief, listedAsCardOnly(access));
   const { captureId } = siteWalkthroughIdentity(requestId, record);
+  const facts = readJobFacts(record);
   const [answerRow, country, known, about, stage, screenings, introduction] = await Promise.all([
     db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
     companyPlaceOf(record),
     knownSiteIdentity(record).catch(() => null),
-    aboutTheSite(requestId),
+    aboutTheSite(requestId, facts),
     import("./taskBrowse").then(({ libraryJobStage }) => libraryJobStage(requestId, record)).catch(() => null),
     loadScreenings(requestId),
     companyIntroductionOf(requestId, viewer.companyId),
   ]);
-  const facts = readJobFacts(record);
   const storedFacts = storedPacketFacts(session?.website_preparation);
   const reading = jobReadingOf(record);
   // The job's brief, when it was written from what the record holds now; a job with a reading and none gets one
@@ -708,17 +715,17 @@ export async function companyVideoNotPrepared(requestId: string, record: Record<
 async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyId: string }, record: Record<string, any>,
   details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined, card = false): Promise<CompanyJobPage> {
   const jobRef = db!.collection("inboundRequests").doc(requestId);
+  // A card shows no answers (`olderJobCard.ts`).
+  const facts = card ? null : readJobFacts(record);
   const [answerRow, country, known, about, askRow, introduction] = await Promise.all([
     jobRef.collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
     companyPlaceOf(record),
     knownSiteIdentity(record).catch(() => null),
-    aboutTheSite(requestId),
+    aboutTheSite(requestId, facts),
     import("./videoAsks").then(({ VIDEO_ASKS_COLLECTION }) => jobRef.collection(VIDEO_ASKS_COLLECTION).doc(viewer.companyId).get())
       .then(doc => doc.data()).catch(() => undefined),
     companyIntroductionOf(requestId, viewer.companyId),
   ]);
-  // A card shows no answers (`olderJobCard.ts`).
-  const facts = card ? null : readJobFacts(record);
   const taskFamily = details.taskFamily;
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;

@@ -29,13 +29,16 @@ test("on a small phone both entry points are visible before scrolling", async ({
   // The header's "Post a job" and the hero's (2026-12-06 redesign); the header's is checked here.
   const start = page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Post a job", exact: true });
   await expect(page.locator("main").getByRole("link", { name: "Post a job", exact: true }).first()).toBeInViewport({ ratio: 1 });
-  const companies = page.getByRole("link", { name: "Find jobs", exact: true });
+  // A company's way in on the first screen: the hero's "I deploy robots" (the header's Find jobs is not on a phone,
+  // 2026-12-09; it is in the footer).
+  const companies = page.locator("main").getByRole("link", { name: "I deploy robots", exact: true }).first();
   await expect(start).toBeInViewport({ ratio: 1 });
   await expect(companies).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await start.click();
   await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
+  await page.goto("/");
   await companies.click();
   // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Apply to see jobs", to the application, and
   // "Already approved? Sign in"; the sample job comes after them, before the application.
@@ -50,16 +53,28 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
 });
 
-// The 2026-12-06 redesign: the steps follow the hero and the examples; the header's link brings them on screen.
-test("on a phone How it works is one link away, and both sides' steps are there", async ({ page }) => {
+// The phone header (2026-12-09): one row, the brand, Sign in and "Post a job"; Find jobs from the footer. The site's
+// steps are on the home page, a deployment company's on Find jobs.
+test("on a phone the header is one row, Find jobs is in the footer, and each side's steps are on its page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
-  await page.getByRole("link", { name: "How it works", exact: true }).click();
-  await expect(page).toHaveURL(/\/#how-it-works$/);
-  await expect(page.getByRole("list", { name: "How it works for sites" })).toBeInViewport();
-  await expect(page.getByRole("list", { name: "How it works for deployment companies" })).toBeVisible();
+  const header = page.locator("header.bare-site-head");
+  await expect(header.getByRole("link", { name: "How it works" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "Find jobs" })).toBeHidden();
+  const brand = await header.getByRole("link", { name: "Blueprint home" }).boundingBox();
+  for (const name of ["Sign in", "Post a job"]) {
+    const box = (await header.getByRole("link", { name, exact: true }).boundingBox())!;
+    expect(Math.abs(box.y + box.height / 2 - (brand!.y + brand!.height / 2))).toBeLessThan(4);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByRole("list", { name: "How it works for sites" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Find jobs" }).click();
+  await expect(page).toHaveURL(/\/jobs$/);
+  // A deployment company's three steps are on Find jobs, beside its application (2026-12-09).
+  await expect(page.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
+    .toContainText(["Apply", "Get approved", "Answer jobs"]);
 });
 
 test("old marketing links resolve to the minimal website without losing source context", async ({ page }) => {

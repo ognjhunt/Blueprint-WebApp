@@ -7,23 +7,35 @@
  *
  * One other reading of typed text exists (owner, 2026-12-02): a US address the start form sent as typed because no
  * address provider could answer for it (`siteLocationMetadata.source` "typed"). The server reads that text itself with
- * the form's own rule (`typedPlaceMetadata`, `client/src/lib/typedUsAddress.ts`), which takes a city only from the place a
- * city has in a full address, after a street part, and only when it reads as a city's name.
+ * the form's own rule (`typedPlaceMetadata`, `client/src/lib/typedUsAddress.ts`) and keeps its state and country, never a
+ * city: the site's own page may show what it typed, but no company or model provider reads a city out of typed text.
  */
 import type { PlaceLocationMetadata } from "../types/inbound-request";
 import { typedUsAddress } from "../../client/src/lib/typedUsAddress";
 
 /**
  * The stored place for a US address typed when no provider could answer for it (source "typed"): only what the server
- * itself reads from the typed place (`typedUsAddress`): the city when a full address gives one, the state and the
- * country, whatever else the browser sent. Text that does not read as a US address gives no place. Any other source
+ * itself reads from the typed place (`typedUsAddress`): the state and the country, never a city, whatever else the
+ * browser sent. Text that does not read as a US address gives no place. Any other source
  * is unchanged.
  */
 export function typedPlaceMetadata(metadata: PlaceLocationMetadata | null, typedPlace: string): PlaceLocationMetadata | null {
   if (metadata?.source !== "typed") return metadata;
   const read = typedUsAddress(typedPlace);
-  return read ? { source: "typed", placeId: null, formattedAddress: null, lat: null, lng: null, city: read.city ?? null,
+  // No city from typed text: a name can stand where a city does ("Warehouse B, Acme Robotics, CA 94103"), and every approved
+  // company would read it on the job before any introduction. The state and the country only.
+  return read ? { source: "typed", placeId: null, formattedAddress: null, lat: null, lng: null, city: null,
     state: read.state, country: read.country, postalCode: null } : null;
+}
+
+/**
+ * The stored city as a company, a model provider or the match run may read it: none for a typed place (source "typed"),
+ * whatever is stored, since typed jobs stored before the start route dropped the city can still hold a name there. Any
+ * other source gives the stored value as it is (encrypted or not). Writes nothing.
+ */
+export function storedCityOf<T>(metadata: { source?: unknown; city?: T | null } | null | undefined): T | null {
+  if (!metadata || metadata.source === "typed") return null;
+  return metadata.city ?? null;
 }
 
 export const US_STATES: Readonly<Record<string, string>> = {

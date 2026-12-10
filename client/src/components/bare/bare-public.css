@@ -19,16 +19,17 @@
 .bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; color: var(--ms-muted, #5d5f58); text-decoration: none; }
 .bare-site-head-link:hover { color: var(--ms-ink, #22251e); text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 640px) {
-  /* A phone: the logo and "Post a job" on the first row, the three links under them. */
-  .bare-site-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand post" "nav account"; gap: 0 12px; }
-  .bare-site-head .ms-brand { grid-area: brand; min-height: 52px; gap: 12px; }
-  .bare-site-head .ms-brand-mark { width: 26px; height: 26px; }
-  .bare-site-head .ms-wordmark { height: 15px; }
-  .bare-site-nav { grid-area: nav; gap: 18px; }
-  .bare-site-account { display: contents; }
-  .bare-site-account > .bare-site-head-link { grid-area: account; justify-self: end; }
-  .bare-site-account > .bare-site-head-post { grid-area: post; justify-self: end; min-height: 44px; padding: 8px 14px; font-size: 15px; }
-  .bare-site-head-link { font-size: 15px; }
+  /* A phone (2026-12-09): one row, the brand, the account link and "Post a job"; Find jobs is in the footer here. The
+     brand takes the room the other two leave, and its name narrows a little (from 102 to 82 px wide) before the row
+     breaks; where even that does not fit, the account link and the button move to a second row, at the right. */
+  .bare-site-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 64px; padding-block: 6px; }
+  .bare-site-head .ms-brand { flex: 1 1 0; min-width: 112px; min-height: 52px; gap: 8px; }
+  .bare-site-head .ms-brand-mark { width: 22px; height: 22px; }
+  .bare-site-head .ms-wordmark { flex: 0 1 102px; width: 102px; min-width: 0; height: auto; }
+  .bare-site-nav { display: none; }
+  .bare-site-account { gap: 8px; margin-left: auto; border-left: 0; padding-left: 0; }
+  .bare-site-head-link { font-size: 14px; }
+  .minimal-site .bare-site-account > a.bare-site-head-post { padding: 8px 12px; font-size: 14px; }
 }
 .bare-site-foot { width: min(100% - 40px, 1120px); margin: 48px auto 0; padding: 8px 0 24px; border-top: 1px solid #cfd1c8;
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; font-size: 14px; color: var(--ms-muted, #5d5f58); }
@@ -152,13 +153,18 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-example-tabs [role="tab"] { min-height: 44px; padding: 4px 7px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit;
   font-size: 13px; color: var(--ms-muted); cursor: pointer; }
 .bare-example-tabs [role="tab"][aria-selected="true"] { border-color: var(--ms-green); color: var(--ms-green); font-weight: 600; }
-.bare-example-panel { margin-top: 16px; }
-.bare-example-panel .bare-example-name { margin: 0; font-size: clamp(19px, 2vw, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
-.bare-example-panel .bare-example-by { margin: 5px 0 0; font-size: 14px; color: var(--ms-muted); }
-.bare-example-answers { list-style: none; margin: 12px 0 0; padding: 0; }
+/* The three examples' panels in one grid cell: the card is as tall as the tallest, whichever is shown. */
+.bare-example-panels { display: grid; margin-top: 16px; }
+.bare-example-panel { grid-area: 1 / 1; min-width: 0; }
+.bare-example-panel[hidden] { display: block; visibility: hidden; }
+.bare-example-panel .bare-example-name { margin: 0 0 12px; font-size: clamp(19px, 2vw, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+.bare-example-panel .bare-example-by { margin: 0; font-size: 14px; color: var(--ms-muted); }
+/* The title keeps a 12 px gap above the answers or the empty line (2026-12-09: the count line used to sit there). */
+.bare-example-panel .bare-example-answers { list-style: none; margin: 0; padding: 0; }
 .bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 7px; border-top: 1px solid #e0e1d8; font-size: 14px; }
-.bare-example-status { padding: 3px 8px; border-radius: 4px; background: #efefe7; color: #4b5046; }
-.bare-example-status[data-state="interested"], .bare-example-status[data-state="tested_can_do"] { background: #e5ebdf; color: var(--ms-green); }
+/* The tag as the site's job page draws it beside an applicant (`job-page.css`, `.site-company-response-title`). */
+.bare-example-status { padding: 2px 9px; border-radius: 999px; background: #eceee7; color: #4e594e; font-size: 12.5px; font-weight: 650; line-height: 1.45; }
+.bare-example-status[data-state="interested"], .bare-example-status[data-state="tested_can_do"] { background: #e4f1e4; color: #1f4d36; }
 
 .bare-forms .ms-beta-access { margin-top: 16px; }
 .ms-early-access .ms-task-empty { padding-bottom: 0; }
@@ -198,7 +204,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .auth-shell.auth-bare .auth-description + .auth-form, .auth-shell.auth-bare .auth-form + .auth-description { margin-top: var(--bare-s3, 16px); }
 @media (max-width: 760px) {
   .auth-shell.auth-bare .auth-art { display: flex; position: relative; top: 0; height: 140px; overflow: hidden; order: -1; margin: 0 -20px; }
-  .auth-shell.auth-bare .auth-art .robot-scene { max-width: 260px; }
+  /* As wide as fits the 140 px band (320 x 196 artwork), so the band clips neither the drawing nor its pause button. */
+  .auth-shell.auth-bare .auth-art .robot-scene { max-width: 228px; }
   .auth-shell.auth-bare .auth-body { min-height: 0; }
   .auth-shell.auth-bare .auth-content { padding-block: 16px 40px; }
   .auth-shell.auth-bare .auth-header { height: 64px; }
@@ -246,8 +253,9 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 /*
  * The public pages (2026-12-06 redesign): home, Find jobs, the companies list. Blueprint's own look: paper, ink, deep
- * green, DM Sans. One container (1120 px, the header's), one section rhythm (a rule, then 96 px above each section on a
- * desktop, 64 px on a phone), one card style for cards and tiles, small capitals for section labels. Left-aligned.
+ * green, DM Sans. One container (1120 px, the header's), one section rhythm (`--pp-gap`, 64 px on a phone to 96 px on a
+ * desktop, above every section's rule, the first after the hero, the closing band and the footer's rule included; 28 px
+ * from the rule to the label, 32 px from the section's head to its body), small capitals for section labels. Left-aligned.
  */
 .pp {
   --pp-paper: var(--ms-paper, #f6f5ef); --pp-ink: var(--ms-ink, #22251e); --pp-muted: #55584f; --pp-green: var(--ms-green, #203d2e);
@@ -263,8 +271,6 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 /* Hero: the sentence, the two actions, the two small lines; the example job card beside it. */
 .pp-hero { padding-block: clamp(36px, 6vw, 80px) 0; }
-/* The first section begins just below the hero; later sections keep the full gap. */
-.pp-hero + .pp-section { padding-top: clamp(40px, 5vw, 64px); }
 .pp-hero-grid { display: grid; gap: 40px; align-items: center; }
 .pp .pp-hero h1 { color: var(--pp-green); font-size: clamp(44px, 6.4vw, 80px); font-weight: 600; line-height: 1.02; letter-spacing: -.05em; text-wrap: balance; max-width: 11ch; }
 .pp-hero-sub { margin-top: 20px; max-width: 34ch; color: var(--pp-muted); font-size: clamp(18px, 1.9vw, 22px); line-height: 1.45; letter-spacing: -.01em; }
@@ -294,24 +300,35 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp .pp-section-head h2:not(.pp-label) { font-size: clamp(28px, 3.4vw, 40px); font-weight: 600; line-height: 1.12; letter-spacing: -.035em; text-wrap: balance; }
 .pp-lead { color: var(--pp-muted); font-size: 17px; }
 
-/* Cards and tiles share one surface. */
-.pp-card, .pp-tile { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 22px; border: 1px solid var(--pp-rule);
+/* The example tiles' surface. */
+.pp-tile { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 22px; border: 1px solid var(--pp-rule);
   border-radius: 12px; background: var(--pp-card); }
-.pp-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 10px;
-  background: var(--pp-wash); color: var(--pp-green); flex: none; }
-.pp-cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+/* The three things a site can count on (2026-12-09): a plain list on hairlines, like the steps without numbers; side by
+   side on a wide screen. */
+.pp-cards { display: grid; }
+.pp-card { display: grid; gap: 4px; padding-block: 20px; border-top: 1px solid var(--pp-rule); }
+.pp-card:first-child { border-top-color: var(--pp-rule-strong); }
 .pp .pp-card h3 { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
 .pp-card p { color: var(--pp-muted); font-size: 16px; }
+@media (min-width: 860px) {
+  .pp-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
+  .pp-card { align-content: start; border-top-color: var(--pp-rule-strong); }
+}
 
+/* An example tile: the line drawing of its kind of job (the one Find jobs shows) beside its title and line. */
 .pp-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-.pp-tile { color: inherit; text-decoration: none; transition: border-color 160ms ease, background-color 160ms ease; }
+.pp-tile { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; column-gap: 16px; row-gap: 4px;
+  color: inherit; text-decoration: none; transition: border-color 160ms ease, background-color 160ms ease; }
 .pp-tile:hover { border-color: var(--pp-green); background: #fffffb; }
+.pp-tile-picture { grid-row: span 2; }
+.pp-tile-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; }
 .pp-tile-title { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
 .pp-tile-line { color: var(--pp-muted); font-size: 15px; line-height: 1.45; }
 @media (max-width: 640px) {
   .pp-tiles { grid-template-columns: 1fr; }
-  .pp-tile { display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; row-gap: 2px; padding: 16px; }
-  .pp-tile .pp-icon { grid-row: span 2; margin: 0; }
+  /* No taller than the icon tiles were (2026-12-09): a 72 px drawing, its line a point smaller, a little less padding. */
+  .pp-tile { grid-template-columns: 72px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 14px; }
+  .pp-tile-line { font-size: 14px; }
 }
 
 /* Steps: a large numeral on a rule, the title, the fact in green, one line. */
@@ -323,11 +340,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp-step-fact { margin-top: 4px; color: var(--pp-green); font-size: 15px; font-weight: 600; }
 .pp-step-line { margin-top: 4px; color: var(--pp-muted); font-size: 16px; }
 
-/* How it works: two tracks side by side, one per side of the board. */
-.pp-tracks { display: grid; gap: 48px; }
-.pp .pp-track-title { margin-bottom: 16px; font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
-.pp-track .pp-note { margin-top: 4px; }
-@media (min-width: 860px) { .pp-tracks { grid-template-columns: 1fr 1fr; gap: clamp(40px, 6vw, 80px); } }
+/* How it works on the home page: the site's three steps, then the small line on a video. */
+.pp-how .pp-steps + .pp-note { margin-top: 4px; }
 
 /* The closing band: the two buttons again, on the green wash. */
 .pp-band > .pp-wrap { border-top: 0; padding: clamp(32px, 5vw, 56px); border-radius: 16px; background: var(--pp-wash); }
@@ -368,15 +382,17 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp-steps-stacked .pp-step-fact, .pp-steps-stacked .pp-step-line { font-size: 15px; }
 .find-jobs .pp-hero h1 { max-width: 14ch; }
 .pp .pp-section > .pp-wrap > .pp-steps { max-width: 760px; }
-/* Find jobs: the company's three steps side by side on a wide screen, each under its numeral; stacked on a phone. */
+/* Three steps across a section's width side by side on a wide screen, each under its numeral; stacked on a phone. The
+   home page's How it works uses it (2026-12-09); Find jobs' steps sit stacked beside its form. */
 @media (min-width: 860px) {
-  .pp.find-jobs .pp-section > .pp-wrap > .pp-steps { max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
-  .pp.find-jobs .pp-steps .pp-step { grid-template-columns: 1fr; align-content: start; gap: 10px; border-top-color: var(--pp-rule-strong); }
+  .pp .pp-section > .pp-wrap > .pp-steps { max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
+  .pp .pp-section > .pp-wrap > .pp-steps .pp-step { grid-template-columns: 1fr; align-content: start; gap: 10px; border-top-color: var(--pp-rule-strong); }
 }
 .pp .sample-job { scroll-margin-top: 24px; }
 
-/* The last section sits a little above the footer. */
-.pp > :last-child { padding-bottom: 24px; }
+/* The last section ends one gap above the footer's rule, as every section starts one gap below the last (the footer keeps
+   48 px above its rule on every page; 2026-12-09). */
+.pp > :last-child { padding-bottom: calc(var(--pp-gap) - 48px); }
 
 /* The posting form's example jobs, while the box is empty: small outlined chips under it. */
 .job-example-chips { margin-top: 8px; }

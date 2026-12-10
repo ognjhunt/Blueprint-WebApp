@@ -49,19 +49,21 @@ describe("Site-led homepage", () => {
     });
   });
 
-  it("shows each side's three steps, each with its title, fact and line", () => {
-    render(<Home />);
+  // The site's three steps only (2026-12-09): a deployment company's three are on Find jobs, beside its application.
+  it("shows the site's three steps, each with its title, fact and line, and the video aside", () => {
+    const { container } = render(<Home />);
     expect(document.getElementById("how-it-works")).not.toBeNull();
-    for (const [name, steps] of [["How it works for sites", HOW_STEPS], ["How it works for deployment companies", HOW_COMPANY_STEPS]] as const) {
-      const items = within(screen.getByRole("list", { name })).getAllByRole("listitem");
-      expect(items).toHaveLength(3);
-      steps.forEach((step, index) => {
-        expect(items[index]).toHaveTextContent(`0${index + 1}`);
-        expect(items[index]).toHaveTextContent(step.title);
-        expect(items[index]).toHaveTextContent(step.fact);
-        expect(items[index]).toHaveTextContent(step.line);
-      });
-    }
+    const items = within(screen.getByRole("list", { name: "How it works for sites" })).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    HOW_STEPS.forEach((step, index) => {
+      expect(items[index]).toHaveTextContent(`0${index + 1}`);
+      expect(items[index]).toHaveTextContent(step.title);
+      expect(items[index]).toHaveTextContent(step.fact);
+      expect(items[index]).toHaveTextContent(step.line);
+    });
+    expect(document.getElementById("how-it-works")).toHaveTextContent("Add a video any time.");
+    expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
+    for (const step of HOW_COMPANY_STEPS) expect(container).not.toHaveTextContent(step.line);
   });
 
   it("shows the three cards on privacy, approval and cost", () => {
@@ -72,24 +74,19 @@ describe("Site-led homepage", () => {
   });
 
   // The card: a small job page once companies answer. Every example says "Example" in words, its accessible name says
-  // it is an example, and its answers use only the real labels and aliases a site sees.
+  // it is an example, and its answers use only the real labels a site sees. The job page shows no count of views or
+  // responses (owner, 2026-12-01), so the card shows none (2026-12-09).
   it("marks every example as an example and uses only the real answer labels", () => {
     render(<Home />);
     const card = screen.getByRole("region", { name: "Example job" });
     expect(within(card).getByText("Example job")).toBeVisible();
     expect(within(card).getAllByRole("tab").map(tab => tab.textContent)).toEqual(SITES);
     const labels = Object.values(SITE_RESPONSE_LABELS);
-    const counts = new Set<number>();
     for (const tab of within(card).getAllByRole("tab")) {
       fireEvent.click(tab);
       const panel = within(card).getByRole("tabpanel");
       expect(within(panel).getByRole("heading", { level: 2 })).toBeVisible();
-      const sent = (panel.textContent ?? "").match(/(\d) views/);
-      expect(sent, tab.textContent!).not.toBeNull();
-      const count = Number(sent![1]);
-      expect(count).toBeGreaterThanOrEqual(3);
-      expect(count).toBeLessThanOrEqual(8);
-      counts.add(count);
+      expect(panel).not.toHaveTextContent(/views|\d responses?/i);
       const answers = within(panel).queryAllByRole("listitem");
       expect(answers.length).toBeLessThanOrEqual(3);
       answers.forEach((answer, i) => {
@@ -99,10 +96,9 @@ describe("Site-led homepage", () => {
       });
       expect(panel).not.toHaveTextContent(/did best|AI robot|AI software|how sure|confidence|held|%|\$|tries/i);
     }
-    expect(counts.size).toBeGreaterThan(1);
     fireEvent.click(within(card).getByRole("tab", { name: "Warehouse" }));
     expect(within(card).getByRole("tabpanel")).toHaveTextContent(
-      /Picking small parcels.*6 views.*3 responses.*Company A.*Applied.*Company B.*Need more details.*Company C.*Not a fit/);
+      /Picking small parcels.*Company A.*Applied.*Company B.*Need more details.*Company C.*Not a fit/);
     // No example shows a "Tested it" answer: no company can give one (owner, 2026-11-25).
     for (const tab of within(card).getAllByRole("tab")) {
       fireEvent.click(tab);
@@ -110,7 +106,22 @@ describe("Site-led homepage", () => {
     }
     // One example shows the state before any answer.
     fireEvent.click(within(card).getByRole("tab", { name: "Lab" }));
-    expect(within(card).getByRole("tabpanel")).toHaveTextContent(/5 views.*0 responses.*No responses yet\./);
+    expect(within(card).getByRole("tabpanel")).toHaveTextContent(/Placing sample tubes.*No responses yet\./);
+  });
+
+  // The card keeps one height (2026-12-09): the three panels share one grid cell, the inactive two hidden from sight
+  // and from assistive tech, so nothing under the card moves as it rotates.
+  it("keeps all three examples' panels in the card, one shown and tied to its tab", () => {
+    const { container } = render(<Home />);
+    const panels = [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    expect(panels).toHaveLength(3);
+    for (const tab of screen.getAllByRole("tab")) {
+      fireEvent.click(tab);
+      const shown = panels.filter(panel => !panel.hidden);
+      expect(shown).toHaveLength(1);
+      expect(shown[0].id).toBe(tab.getAttribute("aria-controls"));
+      expect(shown[0]).toHaveAttribute("aria-labelledby", tab.id);
+    }
   });
 
   it.each([

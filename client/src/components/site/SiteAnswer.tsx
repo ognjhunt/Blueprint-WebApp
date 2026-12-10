@@ -7,6 +7,8 @@ import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
 import { ApplicantOffer } from "@/components/site/PilotOffers";
 import { DeploymentsAgreedLine, SiteFinalTermsCard } from "@/components/site/FinalTerms";
+import { SiteDeploymentRecord } from "@/components/site/DeploymentRecord";
+import { StandsBehindLine } from "@/components/site/RecordBlocks";
 import { SiteVisitCard } from "@/components/site/SiteVisit";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -45,6 +47,7 @@ import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
 import { robotsWantedFact } from "@/lib/robotPreference";
 import { jobDatesInWords } from "@/lib/jobDates";
+import { agreedFinalTerms } from "@/lib/finalTerms";
 import { JobSection } from "@/components/site/JobPage";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
 
@@ -685,6 +688,8 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
     // Only answers are listed (a send recorded by hand left the site's view on 2026-12-01).
     if (entry.kind !== "answered") return null;
     const offer = offerOf(entry);
+    // Terms agreed with this company: the deployment record leads its entry (spec 2026-12-09, "The deployment record").
+    const deploymentAgreed = Boolean(entry.finalTerms && entry.company && agreedFinalTerms(entry.finalTerms.versions));
     const answeredOn = <p className="site-company-reply-date">Answered <time dateTime={entry.atIso}>{dateInWords(entry.atIso)}</time></p>;
     // Changed after the introduction was made (the server's own times): said even when this browser holds no earlier
     // estimate to compare.
@@ -706,7 +711,8 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
         company={shownName(entry)} view={entry.siteVisit} onChanged={onIntroduced} />}
       {/* The company's final terms and the site's three presses on them (owner, 2026-12-08). */}
       {entry.finalTerms && entry.company && <SiteFinalTermsCard token={token} alias={entry.alias.replace(/^Company /, "")}
-        company={shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced} />}
+        company={shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced}
+        recordShown={deploymentAgreed} />}
       {/* Asked, not made yet: the company's email has not been sent, so the site is told it is in progress (H2). */}
       {!entry.company && entry.introductionPending === true
         && <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>}
@@ -728,7 +734,11 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
           {siteResponseTag(entry, offer?.request?.origin === "company")}
         </span>
       </div>
+      {deploymentAgreed && entry.finalTerms && <SiteDeploymentRecord token={token} alias={entry.alias.replace(/^Company /, "")}
+        company={entry.company?.name?.trim() || shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced} />}
       {!offer && <DeploymentsAgreedLine deployments={entry.deployments} />}
+      {/* The company's own statements in one line, beside its name (spec 2026-12-09). */}
+      {entry.applicant && <StandsBehindLine standsBehind={entry.standsBehind} />}
       {entry.applicant?.website && !entry.company && <p className="site-company-website">
         <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
       {/* The company's offer in its own card: its terms and its one press, "Accept this offer" (F3); else the card's Accept. */}

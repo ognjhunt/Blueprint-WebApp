@@ -281,7 +281,7 @@ describe("the three questions a company's first call asks", () => {
     // The five about the site (`SITE_JOB_FACT_KEYS`, owner brief 2026-12-06) are kept out the same way.
     // The site's rough budget (2026-12-08) is kept out the same way.
     expect(KIND_JOB_FACT_KEYS).toEqual(JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key) && key !== "budget"
-      && !["recording", "training", "peopleNear", "mistakeCost", "siteKind"].includes(key)));
+      && !["recording", "training", "peopleNear", "mistakeCost", "siteKind", "floorSpace", "power", "network", "conditions"].includes(key)));
     for (const kind of [undefined, "Palletizing", "Cleaning"]) for (const key of DECISION_JOB_FACT_KEYS) expect(jobFactKeysForType(kind)).not.toContain(key);
   });
 

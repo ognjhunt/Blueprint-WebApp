@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { LocationAutocomplete } from "@/components/site/LocationAutocomplete";
+import { LocationAutocomplete, googleCountryCode } from "@/components/site/LocationAutocomplete";
 
 const fetchMock = vi.fn();
 // Google's loader, as the component imports it on demand: records each load and never finishes unless told to.
@@ -778,5 +778,25 @@ describe("text typed before the page's script ran", () => {
       expect(fetchMock).not.toHaveBeenCalled();
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     } finally { cleanup(); }
+  });
+});
+
+// Fix round 2 (2026-12-09): Google leaves the country off a place in the region it is asked for ("us"), so a prediction
+// whose last part is a US state's code in capitals, alone or with its ZIP code, is known to be in the United States.
+describe("a Google suggestion's country, from its own text", () => {
+  it.each(["12 Main St, Springfield, IL", "Springfield, IL 62701", "Springfield, IL 62701-1234", "Washington, DC",
+    "350 5th Ave, New York, NY, USA", "Austin, TX, United States"])("%j is in the US", (text) => {
+    expect(googleCountryCode(text)).toBe("US");
+  });
+
+  it.each(["Tbilisi, Georgia", "Trento, TN, Italy", "Toronto, ON, Canada", "Springfield, il",
+    "Piazza del Duomo, Trento, Province of Trento, Italy", "", "   ", "Springfield, IL 6270", "Springfield, XX 62701"])(
+    "%j is unknown", (text) => {
+      expect(googleCountryCode(text)).toBeNull();
+    });
+
+  it("is in the US when any of its texts says so", () => {
+    expect(googleCountryCode("12 Main St", "Springfield, IL")).toBe("US");
+    expect(googleCountryCode(null, undefined)).toBeNull();
   });
 });

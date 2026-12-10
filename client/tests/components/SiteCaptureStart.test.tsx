@@ -425,6 +425,153 @@ describe("the country comes only from the address picked", () => {
     expect(sentBody().siteLocationMetadata).not.toHaveProperty("city");
   });
 
+  // Owner, 2026-12-09: with suggestions showing, a typed US address is taken without a pick when a state is typed beside
+  // its ZIP code and agrees with it, a suggestion is not all outside the US, and the text did not change while it was
+  // looked up. It is sent as an unanswered lookup's typed address is: the country, the state and, in a full address, the city.
+  describe("a typed US address with suggestions showing", () => {
+    const usSuggestion = [{ name: "Testfield Road", type: "street", city: "Austin", state: "Texas", countrycode: "US" }];
+
+    it("posts one with its state and ZIP code on the first press, and closes the list", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      const location = document.querySelector<HTMLInputElement>("#start-location")!;
+      answerPlaces(usSuggestion);
+      fireEvent.focus(location);
+      fireEvent.change(location, { target: { value: "12 Testfield Road, Austin, TX 78701" } });
+      await screen.findByRole("listbox");
+      fireEvent.submit(screen.getByRole("form"));
+      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+      expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
+      expect(screen.queryByText(PLACE_NOT_FOUND)).toBeNull();
+      expect(screen.queryByRole("listbox")).toBeNull();
+      expect(sentBody()).toMatchObject({ siteLocation: "12 Testfield Road, Austin, TX 78701", captureRegion: "us" });
+      expect(sentBody().siteLocationMetadata).toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
+      noCountrySelect();
+    });
+
+    it.each(["12 Main St 78701", "Berlin 10115", "Paris, France 75001", "Austin, TX"])(
+      "asks to choose %j from the list and sends nothing", async (typed) => {
+        answerPosts();
+        await renderReady(<SiteCaptureStart />);
+        readyToPost();
+        fireEvent.change(document.querySelector("#start-location")!, { target: { value: typed } });
+        answerPlaces(usSuggestion);
+        fireEvent.submit(screen.getByRole("form"));
+        expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toHaveAttribute("id", "start-location-error");
+        expect(postsTo("/api/inbound-request")).toHaveLength(0);
+        noCountrySelect();
+      });
+
+    it("asks to choose when every suggestion is outside the US", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "5 Pine St, Seattle, WA 98101" } });
+      answerPlaces([{ name: "Pine Street", type: "street", city: "Perth", state: "Western Australia", countrycode: "AU" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+
+    // A foreign address typed in US form: Trento, Italy, where "TN" and 381xx agree as Tennessee. Only the suggestions,
+    // all Italian, tell it apart.
+    it("asks to choose an address typed in US form when every suggestion is in another country", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Piazza Duomo 1, Trento, TN 38122" } });
+      answerPlaces([{ name: "Piazza Duomo", type: "street", city: "Trento", state: "Trentino-Alto Adige", countrycode: "IT" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+
+    // Fix round 1: the check fails closed. A typed address is taken only beside a suggestion known to be in the United
+    // States: Photon's code "US", or Google's text ending "USA" or "United States". Unknown is not US.
+    function googleAnswers(suggestions: { label: string; secondaryText?: string }[]) {
+      places.answer = (url) => url.startsWith("/api/location-autocomplete")
+        ? { ok: true, json: async () => ({ suggestions: suggestions.map((suggestion, index) => ({ placeId: `fixture-${index}`,
+          mainText: suggestion.label.split(", ")[0], ...suggestion })) }) }
+        : url.startsWith("https://photon.komoot.io/") ? photon([]) : null;
+    }
+
+    it.each([
+      ["Google's text ending with USA", [{ label: "12 Testfield Rd, Austin, TX 78701, USA", secondaryText: "Austin, TX 78701, USA" }]],
+      ["a mix that includes one known US suggestion", [{ label: "Testfield Road, Toronto, ON, Canada" }, { label: "Testfield Lane" },
+        { label: "12 Testfield Rd, Austin, TX, United States" }]],
+    ])("takes a full US address beside %s", async (_case, suggestions) => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX 78701" } });
+      googleAnswers(suggestions);
+      fireEvent.submit(screen.getByRole("form"));
+      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+      expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
+      expect(sentBody()).toMatchObject({ captureRegion: "us",
+        siteLocationMetadata: { source: "typed", city: "Austin", state: "Texas", country: "US" } });
+    });
+
+    // Google leaves "USA" off a place in the region asked for ("us"): a state's code at the end says it is in the US.
+    it("takes a full US address beside a Google suggestion that ends with a state's code", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Main Street, Springfield, IL 62701" } });
+      googleAnswers([{ label: "12 Main St, Springfield, IL", secondaryText: "Springfield, IL" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+      expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
+      expect(sentBody()).toMatchObject({ siteLocation: "12 Main Street, Springfield, IL 62701", captureRegion: "us",
+        siteLocationMetadata: { source: "typed", city: "Springfield", state: "Illinois", country: "US" } });
+    });
+
+    it.each([
+      ["Piazza Duomo 1, Trento, TN 38122", [{ label: "Piazza del Duomo, 1, 38122 Trento TN, Italy", secondaryText: "38122 Trento TN, Italy" }]],
+      ["Piazza Duomo 1, Trento, TN 38122", [{ label: "Piazza del Duomo, Trento, Province of Trento, Italy",
+        secondaryText: "Trento, Province of Trento, Italy" }]],
+      ["12 Testfield Road, Austin, TX 78701", [{ label: "Testfield Road", secondaryText: "Austin" }, { label: "Testfield Depot" }]],
+    ])("asks to choose %j beside Google suggestions not known to be in the US, and sends nothing", async (typed, suggestions) => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: typed } });
+      googleAnswers(suggestions);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+
+    it("asks to choose a full US address when the suggestions carry no country at all", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX 78701" } });
+      answerPlaces([{ name: "Testfield Road", type: "street", city: "Austin", state: "Texas" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+
+    it("does not take text edited while it was looked up", async () => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      const location = document.querySelector<HTMLInputElement>("#start-location")!;
+      fireEvent.change(location, { target: { value: "12 Testfield Road, Austin, TX 78701" } });
+      let answer: (() => void) | undefined;
+      places.answer = (url) => url.startsWith("/api/location-autocomplete") ? { ok: false, status: 503, json: async () => ({}) }
+        : url.startsWith("https://photon.komoot.io/") ? new Promise((resolve) => { answer = () => resolve(photon(usSuggestion)); }) : null;
+      fireEvent.submit(screen.getByRole("form"));
+      await waitFor(() => expect(answer).toBeTypeOf("function"));
+      fireEvent.change(location, { target: { value: "14 Testfield Road, Austin, TX 78701" } });
+      await act(async () => { answer?.(); });
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument();
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    });
+  });
+
   // Owner, 2026-12-07: a second job from the same browser keeps the email, like a remembered sign-in email.
   it("prefills the email on a second job from a browser that posted, and editable", async () => {
     answerPosts();

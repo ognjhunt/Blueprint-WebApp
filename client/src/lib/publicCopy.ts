@@ -200,7 +200,8 @@ export const SAMPLE_JOB = {
 // Describe and post (owner, 2026-11-29: "remove all outdated rules"): a sentence and a few taps post a job, and approved
 // companies see it as soon as it is posted (owner, 2026-12-02: no trip to the inbox first); a video is optional,
 // added any time ("Add a video any time", the small aside). No time is claimed.
-// The 2026-12-06 redesign: each side's three steps, each with one short fact under its title. Every fact is what the
+// The 2026-12-06 redesign: each side's three steps, each with one short fact under its title. Since 2026-12-09 the home
+// page shows the site's (`HOW_STEPS`) and Find jobs the company's (`HOW_COMPANY_STEPS`), step 1 there beside its form. Every fact is what the
 // code does: three fields and no account (`SiteCaptureStart`), city and state only (`teamJobAccess.ts`), the site's
 // press before any contact detail (`requestIntroduction`), four fields (`PartnerApplication`), approval once and the
 // Terms before the first job (`companyCheck.ts`, `companyTerms.ts`), the three answers (`companyResponses.ts`).
@@ -218,16 +219,14 @@ export const HOW_COMPANY_STEPS: readonly HowStep[] = [
   { key: "answer", title: "Answer jobs", fact: `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}.`,
     line: "Use the job packet to decide if a site visit is worth making. You meet when the site agrees." },
 ] as const;
-export const HOW_FOR_SITES = "For sites";
-export const HOW_FOR_COMPANIES = "For deployment companies";
 
 /** The home page's three cards (2026-12-06 redesign): privacy, approval and cost, each as the code has it. */
 export const TRUST_CARDS = [
-  { key: "private", icon: "lock", title: "Your identity stays private",
+  { key: "private", title: "Your identity stays private",
     line: "Companies see your city and state. Your name, address and contact details are shared only when you choose to meet." },
-  { key: "approved", icon: "badge", title: "Every company is approved",
+  { key: "approved", title: "Every company is approved",
     line: "A company sees jobs only after Blueprint approves it and it accepts the Terms." },
-  { key: "free", icon: "free", title: "Free for both sides",
+  { key: "free", title: "Free for both sides",
     line: "Posting a job, answering it and agreeing to meet cost nothing." },
 ] as const;
 /** The second action beside "Post a job" on the home page: the company's way in. */

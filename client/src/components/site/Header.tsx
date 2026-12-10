@@ -6,8 +6,8 @@ import { ACCOUNT_LINK, primaryNavLinks, SIGN_IN_LABEL } from "./navigation";
 
 /**
  * The Runway header (staff operations pages, and a moment on a redirect). It carries the same links as the public
- * pages' header (`MinimalSiteLayout`), from the same model (`navigation.ts`): How it works, Find jobs, and Your account
- * or Sign in (launch copy, 2026-11-20).
+ * pages' header (`MinimalSiteLayout`), from the same model (`navigation.ts`): Find jobs, and Your account or Sign in
+ * (launch copy, 2026-11-20; "How it works" left both headers on 2026-12-09).
  */
 export function Header() {
   const [location] = useLocation();

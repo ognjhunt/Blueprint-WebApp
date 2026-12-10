@@ -20,7 +20,7 @@ function savingServer(initial: Record<string, string> = {}) {
 describe("SiteFacts", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it("shows all five at once, says companies see the answers with the job, and saves one tap as a fixed code", async () => {
+  it("shows all nine at once, says companies see the answers with the job, and saves one tap as a fixed code", async () => {
     const fetchMock = savingServer();
     vi.stubGlobal("fetch", fetchMock);
     render(<SiteFacts token="tok" />);
@@ -30,7 +30,7 @@ describe("SiteFacts", () => {
     expect(recording).toHaveAccessibleDescription("Your answer is not a permission. Any recording is agreed between you and the company.");
     const place = within(block).getByRole("group", { name: "What kind of place is it?" });
     expect(place).toHaveAccessibleDescription("Companies see this with the city and state.");
-    expect(within(block).getAllByRole("group")).toHaveLength(5);
+    expect(within(block).getAllByRole("group")).toHaveLength(9);
     // No typing anywhere.
     expect(within(block).queryByRole("textbox")).toBeNull();
     fireEvent.click(within(place).getByRole("button", { name: "Laundry" }));
@@ -53,5 +53,34 @@ describe("SiteFacts", () => {
     fireEvent.click(within(near).getByRole("button", { name: "Staff work alongside" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(SITE_FACTS_NOT_SAVED);
     expect(within(near).getByRole("button", { name: "Staff work alongside" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  // Spec 2026-12-09, "Site facts": four more about the space, their own short group under the five, each saved as tapped.
+  it("asks the four about the space in their own short group, all shown, one tap each, saved at once", async () => {
+    const fetchMock = savingServer();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SiteFacts token="tok" facts={{ conditions: "wet", updatedAtIso: "2026-12-06T10:00:00.000Z" }} />);
+    const space = screen.getByRole("region", { name: "The space" });
+    expect(within(space).getByText("4 quick taps. Companies see these with your job.")).toBeVisible();
+    const questions = within(space).getAllByRole("group");
+    expect(questions).toHaveLength(4);
+    expect(questions.map(group => group.querySelector(".site-job-fact-question")?.textContent)).toEqual([
+      "How much clear floor is there by the work?", "What power is near the work?", "Can a robot get on a network there?",
+      "What is it like where the work is?"]);
+    // Comes after the five, nothing to type, nothing required.
+    const five = screen.getByRole("group", { name: "What kind of place is it?" });
+    expect(five.compareDocumentPosition(space) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(space).queryByRole("textbox")).toBeNull();
+    const conditions = within(space).getByRole("group", { name: "What is it like where the work is?" });
+    expect(within(conditions).getByRole("button", { name: "Wet or washed down" })).toHaveAttribute("aria-pressed", "true");
+    const power = within(space).getByRole("group", { name: "What power is near the work?" });
+    fireEvent.click(within(power).getByRole("button", { name: "Higher-voltage power too (240-volt or three-phase)" }));
+    expect(await within(power).findByRole("button", { name: "Higher-voltage power too (240-volt or three-phase)", pressed: true })).toBeVisible();
+    const [, init] = fetchMock.mock.calls[0] as unknown as Call;
+    expect(JSON.parse(String(init.body))).toEqual({ key: "power", code: "higher_voltage" });
+    const network = within(space).getByRole("group", { name: "Can a robot get on a network there?" });
+    fireEvent.click(within(network).getByRole("button", { name: "Not sure" }));
+    expect(await within(network).findByRole("button", { name: "Not sure", pressed: true })).toBeVisible();
+    expect(JSON.parse(String((fetchMock.mock.calls[1] as unknown as Call)[1].body))).toEqual({ key: "network", code: "unsure" });
   });
 });

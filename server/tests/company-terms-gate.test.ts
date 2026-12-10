@@ -9,7 +9,7 @@
  */
 import express from "express";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
-  DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION }
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION }
   from "../../client/src/lib/legalAcceptance";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -528,6 +528,32 @@ describe("the 2026-12-08.1 Terms ask no approved company to agree again", () => 
   it("a company that was already asked again is still asked", () => {
     expect(companyMaySeeJobs(record("2026-11-12.1", MEET_WORDS_VERSION) as never)).toBe(false);
     expect(companyMaySeeJobs(record(FREE_FOR_ALL_TERMS_VERSION, "2026-11-02.1") as never)).toBe(false);
+    expect(companyMaySeeJobs(record("2026-11-25.1", "2026-11-25.1") as never)).toBe(false);
+  });
+});
+
+describe("the 2026-12-09.1 Terms and Privacy ask no approved company to agree again", () => {
+  // Owner, 2026-12-09: Terms and Privacy 2026-12-09.1 carry the words for a site's record, a company's record and its own
+  // statements, and a deployment followed on Blueprint. They change nothing a company may
+  // do with a job (`COMPANY_USE_SENTENCE` stays word for word), and everything new shown about a company rests on a press
+  // it makes afterwards, so `LEGAL_VERSIONS_THAT_ASK_AGAIN` stays empty and every acceptance that let a company see jobs
+  // before still does.
+  const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
+    termsAcceptedByUid: "uid-company", termsAcceptance: { ...currentTermsAcceptance(), terms_version: termsVersion, privacy_version: privacyVersion } });
+  it("a company holding Terms 2026-12-08.1 with Privacy 2026-12-01.1 keeps seeing jobs", () => {
+    expect(companyMaySeeJobs(record("2026-12-08.1", "2026-12-01.1") as never)).toBe(true);
+  });
+  it("a company holding any acceptance that counted under Terms 2026-12-08.1 keeps seeing jobs, and one under 2026-12-09.1 sees them", () => {
+    for (const terms of ["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
+      COMPANY_ESTIMATE_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION,
+      NO_CHARGE_TERMS_VERSION, FREE_FOR_ALL_TERMS_VERSION, DEPLOYMENT_RECORD_VERSION])
+      for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
+        COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, DEPLOYMENT_RECORD_VERSION])
+        expect(companyMaySeeJobs(record(terms, privacy) as never), `${terms} ${privacy}`).toBe(true);
+  });
+  it("a company that was already asked again is still asked", () => {
+    expect(companyMaySeeJobs(record("2026-11-12.1", DEPLOYMENT_RECORD_VERSION) as never)).toBe(false);
+    expect(companyMaySeeJobs(record(DEPLOYMENT_RECORD_VERSION, "2026-11-02.1") as never)).toBe(false);
     expect(companyMaySeeJobs(record("2026-11-25.1", "2026-11-25.1") as never)).toBe(false);
   });
 });

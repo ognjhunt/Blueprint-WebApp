@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profiles mockup, version 2 | Blueprint</title>
+<style>
+/*
+  Version 2: the same information as version 1, with six block types that look different from each other.
+  Brand from the product: paper #f6f5ef, ink #22251e, green #203d2e (minimal-site.css), chips and cards from
+  company-profiles.css and job-page.css.
+
+  1 Identity band ... dark green, white type, one per screen
+  2 Record .......... filled sage panel, big numerals, round "Recorded on Blueprint" seal
+  3 Own statement ... no fill, dashed outline, speech tag "Their own statement"
+  4 Terms ........... white sheet, green margin rule on the left, label column, a ruled top
+  5 Action .......... a separate card with a thick green border and the one filled button
+  6 Alert ........... clay red: tinted panel with a solid left bar
+*/
+:root {
+  --paper: #f6f5ef; --outside: #e7e5dc; --ink: #22251e; --muted: #5f625a; --green: #203d2e; --green-2: #2c5240;
+  --on-green: #f3f2ea; --on-green-muted: #b9c6bb;
+  --record: #e1eadf; --record-edge: #bccdb9; --record-ink: #1f3a2b; --record-row: #f7faf5;
+  --claim-edge: #9a9d90; --claim-ink: #4a4d44;
+  --sheet: #ffffff; --sheet-rule: #e4e6de;
+  --alert: #f6e4dc; --alert-bar: #a5432e; --alert-ink: #6d2a1c;
+  --run: #2f6b47; --run-bg: #dcebdc; --done: #34546a; --done-bg: #dde7ee; --stop: #8a3d2c; --stop-bg: #f4e0d8;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: auto; }
+body { margin: 0; background: var(--outside); color: var(--ink);
+  font-family: "DM Sans", "Helvetica Neue", "Segoe UI", Inter, Arial, system-ui, sans-serif; font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+svg { flex: none; }
+h1, h2, h3, p { margin: 0; }
+ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+
+.mock-banner { padding: 7px 20px; background: #2b3127; color: #eef0e8; font-size: 13px; text-align: center; }
+.wrap { width: min(100% - 48px, 1160px); margin-inline: auto; }
+.toc { display: flex; flex-wrap: wrap; gap: 10px; padding: 22px 0 0; }
+.toc a { padding: 8px 14px; border: 1px solid #c9ccc0; border-radius: 999px; background: var(--paper); color: var(--green); font-size: 14.5px;
+  font-weight: 600; text-decoration: none; }
+.toc a:hover { border-color: var(--green); }
+
+/* caption above each frame */
+.screen { padding-top: 64px; }
+.caption { display: grid; gap: 4px; margin-bottom: 18px; }
+.caption h2 { font-size: 32px; font-weight: 650; letter-spacing: -.03em; line-height: 1.15; }
+.caption p { color: var(--muted); font-size: 17px; max-width: 72ch; }
+.sub-caption { margin: 36px 0 12px; font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
+
+/* frame = a screenshot of a page */
+.frame { border: 1px solid #c4c7ba; border-radius: 14px; background: var(--paper); overflow: hidden;
+  box-shadow: 0 18px 40px -26px rgba(34, 37, 30, .45); }
+.frame-bar { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 14px; background: #e1dfd5; }
+.frame-bar i { width: 9px; height: 9px; border-radius: 50%; background: #c6c8bd; }
+.frame.small { max-width: 780px; }
+.frame-inner { padding: 28px 32px 36px; }
+
+/* ---------- 1. identity band */
+.identity { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: start; padding: 30px 32px 28px;
+  background: var(--green); color: var(--on-green); }
+.identity .mark { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 14px; background: #dde8d8; color: #20291f;
+  font-size: 25px; font-weight: 700; letter-spacing: .02em; }
+.identity .mark.site { background: #e7e0cd; }
+.identity h1 { font-size: 34px; font-weight: 650; letter-spacing: -.035em; line-height: 1.1; color: #fff; }
+.id-body { display: grid; gap: 10px; min-width: 0; }
+.website { width: fit-content; color: var(--on-green-muted); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.trust { display: flex; flex-wrap: wrap; gap: 6px; }
+.trust li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 9px; border-radius: 999px; background: rgba(255,255,255,.12);
+  color: #fff; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.trust li svg { color: #a9d3b3; }
+.keyfacts { display: grid; grid-template-columns: repeat(3, minmax(0, auto)); justify-content: start; gap: 8px 36px; margin-top: 4px; }
+.keyfacts div { display: grid; gap: 1px; min-width: 0; }
+.keyfacts dt { color: var(--on-green-muted); font-size: 13px; }
+.keyfacts dd { color: #fff; font-size: 15.5px; font-weight: 600; }
+.id-line { display: flex; gap: 8px; align-items: flex-start; color: var(--on-green-muted); font-size: 15px; }
+.id-line svg { margin-top: 3px; }
+.identity .status { margin-top: 2px; }
+
+/* legend under the band */
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 12px 32px; border-bottom: 1px solid #dddfd4; font-size: 13.5px; color: var(--muted); }
+.legend > span:first-child { color: var(--ink); font-weight: 600; }
+
+/* tags used in block headers and in the legend */
+.tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 650;
+  line-height: 1.45; white-space: nowrap; }
+.tag-record { background: var(--record-ink); color: #eef4ec; }
+.tag-claim { border: 1.5px dashed var(--claim-edge); color: var(--claim-ink); background: transparent; }
+.tag-terms { border: 1px solid var(--sheet-rule); background: var(--sheet); color: var(--ink); }
+
+/* page body layout */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 40px; align-items: start; }
+.layout.one { grid-template-columns: minmax(0, 1fr); }
+.stack { display: grid; gap: 52px; min-width: 0; }
+.block { display: grid; gap: 14px; min-width: 0; }
+.block-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
+.block-head h2 { font-size: 24px; font-weight: 680; letter-spacing: -.025em; line-height: 1.2; }
+.block-head p { margin-top: 2px; color: var(--muted); font-size: 15px; }
+.foot { color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+/* ---------- 2. record */
+.record { position: relative; display: grid; gap: 18px; padding: 22px 22px 18px; border: 1px solid var(--record-edge); border-radius: 14px; background: var(--record); }
+.seal { position: absolute; top: -14px; right: 18px; display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 6px; border-radius: 999px;
+  background: var(--record-ink); color: #eef4ec; font-size: 12.5px; font-weight: 650; box-shadow: 0 0 0 4px var(--paper); }
+.seal b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #eef4ec; color: var(--record-ink); }
+.big { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+.big.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.big li { display: grid; gap: 2px; align-content: start; padding: 4px 18px 4px 0; min-width: 0; }
+.big li + li { padding-left: 18px; border-left: 1px solid var(--record-edge); }
+.big b { color: var(--record-ink); font-size: 46px; font-weight: 700; letter-spacing: -.045em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.big b small { font-size: 22px; font-weight: 600; letter-spacing: -.02em; margin-left: 4px; color: #4c6b57; }
+.big span { color: #34483b; font-size: 14px; line-height: 1.3; }
+.small-row { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-top: 14px; border-top: 1px solid var(--record-edge); font-size: 14px; color: #34483b; }
+.small-row b { color: var(--record-ink); font-size: 18px; font-weight: 700; margin-right: 5px; font-variant-numeric: tabular-nums; }
+.rec-list { border-radius: 10px; background: var(--record-row); overflow: hidden; }
+.rec-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 13px 16px; }
+.rec-list > li + li { border-top: 1px solid #e2e9df; }
+.r-title { font-size: 15px; font-weight: 650; }
+.r-meta { color: var(--muted); font-size: 14px; }
+.r-reasons { grid-column: 1 / -1; font-size: 14px; color: var(--ink); }
+.r-reasons span { display: block; }
+.status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 650; line-height: 1.4; white-space: nowrap; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.status.run { background: var(--run-bg); color: var(--run); }
+.status.run::before { box-shadow: 0 0 0 3px rgba(47, 107, 71, .2); }
+.status.done { background: var(--done-bg); color: var(--done); }
+.status.stop { background: var(--stop-bg); color: var(--stop); }
+.status.todo { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px #b9bcb0; }
+.status.todo::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+.identity .status.run { background: #d3e8d2; }
+
+/* ---------- 3. own statement */
+.claim { display: grid; gap: 0; border: 1.5px dashed var(--claim-edge); border-radius: 14px; background: transparent; }
+.claim-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-bottom: 1px dashed #c3c5ba; }
+.claim-head .who { color: var(--claim-ink); font-size: 13.5px; }
+.claim-rows > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 20px; padding: 14px 18px; }
+.claim-rows > div + div { border-top: 1px dashed #d4d6cc; }
+.claim-rows dt { color: var(--claim-ink); font-size: 14px; font-weight: 600; }
+.claim-rows dd { font-size: 15px; line-height: 1.5; }
+.claim-rows dd.none { color: var(--muted); }
+.claim-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.claim-grid > div { display: grid; gap: 2px; align-content: start; padding: 13px 18px; border-top: 1px dashed #d4d6cc; min-width: 0; }
+.claim-grid > div:nth-child(-n+2) { border-top: 0; }
+.claim-grid > div:nth-child(2n) { border-left: 1px dashed #d4d6cc; }
+.claim-grid dt { color: var(--claim-ink); font-size: 13px; }
+.claim-grid dd { font-size: 15px; font-weight: 600; }
+.claim-grid dd.unsure { color: var(--muted); font-weight: 500; }
+.claim-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 13px 18px; }
+.claim-list > li + li { border-top: 1px dashed #d4d6cc; }
+.robots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.robots > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px 18px; }
+.robots > li + li { border-left: 1px dashed #d4d6cc; }
+.robot-art { display: grid; place-items: center; height: 54px; border-radius: 10px; background: #ebebe3; color: #3f463d; }
+.claim-foot { padding: 10px 18px 12px; border-top: 1px dashed #c3c5ba; }
+.link { color: var(--green); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+
+/* comparison strip (derived: the site's answers against the company's own offer) */
+.match { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; padding: 16px 18px; border-radius: 14px; background: #2b3127; color: #f1f0e8; }
+.match-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: rgba(255,255,255,.1); }
+.match p { font-size: 15.5px; }
+.match ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.match li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.match .yes { background: rgba(169, 211, 179, .18); color: #bfe3c6; }
+.match .maybe { background: rgba(255,255,255,.08); color: #d9d8cf; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+
+/* ---------- 4. terms */
+.terms { position: relative; padding: 8px 22px 16px 30px; border: 1px solid var(--sheet-rule); border-top: 3px double #8fa394; border-radius: 4px;
+  background: var(--sheet); box-shadow: 0 1px 0 #e9eae3, 0 6px 0 -3px #fbfbf8, 0 6px 0 -2px #e4e6de; }
+.terms::before { content: ""; position: absolute; top: 0; bottom: 0; left: 14px; width: 2px; background: #c9d6cb; }
+.terms-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; padding: 12px 0 10px; border-bottom: 1px solid var(--sheet-rule); }
+.terms-title h3 { font-size: 18px; font-weight: 650; letter-spacing: -.015em; }
+.terms-title span { color: var(--muted); font-size: 13.5px; }
+.terms dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 2px 18px; padding: 11px 0; border-bottom: 1px solid #eff0ea; }
+.terms dt { color: var(--muted); font-size: 14px; }
+.terms dd { font-size: 15px; line-height: 1.5; }
+.terms dd strong { font-weight: 650; }
+.terms .foot { padding-top: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { padding: 2px 10px; border-radius: 4px; background: #eef2ea; color: #2f5a43; font-size: 13px; font-weight: 600; line-height: 1.5; }
+
+/* ---------- 5. action */
+.action { position: sticky; top: 16px; display: grid; gap: 12px; padding: 20px; border: 2px solid var(--green); border-radius: 14px; background: #fff;
+  box-shadow: 0 10px 24px -18px rgba(32, 61, 46, .6); }
+.action h2 { font-size: 16px; font-weight: 650; }
+.action .sub { color: var(--muted); font-size: 14px; margin-top: -6px; }
+.btn { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding: 12px 20px; border: 1px solid var(--green);
+  border-radius: 8px; background: var(--green); color: #f6f5ef; font-size: 15.5px; font-weight: 650; line-height: 1.3; text-decoration: none; }
+.btn.second { background: #fff; color: var(--green); border-color: #b9c0b2; }
+.btn.alert-btn { background: #fff; color: var(--alert-bar); border-color: #d9a898; }
+.helper { color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.action .facts { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid #e6e8e0; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- 6. alert */
+.alert { display: grid; gap: 6px; padding: 12px 14px 12px 16px; border-left: 4px solid var(--alert-bar); border-radius: 0 10px 10px 0; background: var(--alert); color: var(--alert-ink); }
+.alert .what { font-weight: 700; }
+.alert q { font-style: normal; }
+.alert .quote { width: fit-content; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,.6); font-size: 14px; }
+
+/* deployment: steps and the dated record */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.step { position: relative; display: grid; gap: 1px; align-content: start; padding: 28px 12px 0 0; font-size: 14px; }
+.step::before { content: ""; position: absolute; top: 9px; left: 0; right: 0; height: 3px; border-radius: 2px; background: #c6d3c3; }
+.step.done::before { background: var(--record-ink); }
+.step:last-child::before { right: auto; width: 20px; }
+.step i { position: absolute; top: 0; left: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--record); border: 2px solid #9fb39d; }
+.step.done i { background: var(--record-ink); border-color: var(--record-ink); }
+.step.done i::after { content: ""; position: absolute; left: 6px; top: 2px; width: 4px; height: 9px; border: solid #eef4ec; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.step b { font-size: 15px; font-weight: 700; color: var(--record-ink); }
+.step span { color: #3f5446; font-size: 13px; }
+.step.todo b { color: #6b7a6d; font-weight: 600; }
+.events { display: grid; gap: 0; padding: 6px 16px; border-radius: 10px; background: var(--record-row); }
+.events > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 10px 0; align-items: start; }
+.events > li + li { border-top: 1px solid #e2e9df; }
+.e-date { color: #3f5446; font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.e-text { font-size: 14.5px; }
+.e-text .who { color: var(--muted); }
+.events .alert { margin: -2px 0; }
+
+/* forms in the extra frames */
+.form-card { display: grid; gap: 16px; padding: 22px; border: 2px solid var(--green); border-radius: 14px; background: #fff; }
+.form-card.alerting { border-color: var(--alert-bar); }
+.form-card h3 { font-size: 17px; font-weight: 650; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 13px; border: 1px solid #c3c8bb; border-radius: 8px; background: #fff;
+  font-size: 14px; font-weight: 600; line-height: 1.3; }
+.field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.textarea { height: 80px; border: 1px solid #bac0b2; border-radius: 6px; background: #fcfcf8; }
+.q { display: grid; gap: 10px; }
+.q + .q { padding-top: 16px; border-top: 1px solid #e6e8e0; }
+.q h4 { margin: 0; font-size: 15.5px; font-weight: 650; }
+.btn.inline { justify-self: start; }
+.alert-head { display: flex; align-items: center; gap: 8px; color: var(--alert-bar); }
+
+@media (max-width: 860px) {
+  .wrap { width: min(100% - 24px, 1160px); }
+  .caption h2 { font-size: 25px; }
+  .caption p { font-size: 15.5px; }
+  .identity { grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 22px 16px; }
+  .identity .mark { width: 52px; height: 52px; font-size: 19px; border-radius: 12px; }
+  .identity h1 { font-size: 25px; }
+  .keyfacts { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .legend { padding: 10px 16px; }
+  .frame-inner { padding: 22px 14px 28px; }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .action { position: static; order: -1; }
+  .stack { gap: 40px; }
+  .block-head h2 { font-size: 21px; }
+  .record { padding: 22px 14px 14px; }
+  .big, .big.three { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+  .big li, .big li + li { padding: 0 10px 0 0; border-left: 0; }
+  .big b { font-size: 36px; }
+  .rec-list > li, .claim-list > li { grid-template-columns: minmax(0, 1fr); padding: 12px 14px; }
+  .rec-list .status, .claim-list .link { justify-self: start; }
+  .claim-rows > div { grid-template-columns: minmax(0, 1fr); padding: 12px 14px; }
+  .claim-grid { grid-template-columns: minmax(0, 1fr); }
+  .claim-grid > div { padding: 12px 14px; }
+  .claim-grid > div:nth-child(2) { border-top: 1px dashed #d4d6cc; }
+  .claim-grid > div:nth-child(2n) { border-left: 0; }
+  .robots { grid-template-columns: minmax(0, 1fr); }
+  .robots > li + li { border-left: 0; border-top: 1px dashed #d4d6cc; }
+  .terms { padding: 6px 14px 14px 24px; }
+  .terms::before { left: 10px; }
+  .terms dl > div { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .step:nth-child(2)::before { right: 0; }
+  .events > li { grid-template-columns: 52px minmax(0, 1fr); gap: 10px; }
+  .form-card { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="mock-banner">Mockup. Example data. Not real companies, sites or results.</div>
+<main class="wrap">
+  <nav class="toc" aria-label="The three screens">
+    <a href="#company">1. Company profile</a>
+    <a href="#site">2. Site profile</a>
+    <a href="#deployment">3. Deployment</a>
+  </nav>
+
+  <!-- ================================================================== 1. COMPANY PROFILE -->
+  <section class="screen" id="company" aria-labelledby="cap-company">
+    <div class="caption">
+      <h2 id="cap-company">1. Company profile</h2>
+      <p>Anyone can open it. This is what a site sees before it asks to meet.</p>
+    </div>
+    <div class="frame">
+      <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <header class="identity">
+        <span class="mark" aria-hidden="true">ER</span>
+        <div class="id-body">
+          <h1>Example Robotics Co.</h1>
+          <span class="website">examplerobotics.example</span>
+          <ul class="trust">
+            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>Approved by Blueprint</li>
+            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Work email on this website's domain</li>
+            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Usually answers within a day</li>
+          </ul>
+          <dl class="keyfacts">
+            <div><dt>Takes</dt><dd>moving totes and boxes · loading machines · sorting</dd></div>
+            <div><dt>Works in</dt><dd>OH, MI, IN, KY, PA</dd></div>
+            <div><dt>Robots</dt><dd>wheeled arm, fixed arm</dd></div>
+          </dl>
+        </div>
+      </header>
+      <div class="legend"><span>How to read this page</span>
+        <span class="tag tag-record"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Recorded on Blueprint</span><span>what both sides pressed</span>
+        <span class="tag tag-claim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg>Their own statement</span><span>what they say, not checked</span>
+      </div>
+      <div class="frame-inner">
+        <div class="layout">
+          <div class="stack">
+
+            <section class="block" aria-labelledby="c-rec">
+              <div class="block-head"><div><h2 id="c-rec">Track record on Blueprint</h2><p>What both sides pressed on Blueprint.</p></div></div>
+              <div class="record">
+                <span class="seal"><b><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></b>Recorded on Blueprint</span>
+                <ul class="big">
+                  <li><b>6</b><span>Deployments agreed</span></li>
+                  <li><b>5</b><span>Reached "Doing the job"</span></li>
+                  <li><b>4<small>of 5</small></b><span>Success rule met, by the site's own answer</span></li>
+                  <li><b>4<small>of 5</small></b><span>Sites would work with them again</span></li>
+                </ul>
+                <p class="small-row"><span><b>14</b>meetings agreed</span><span><b>9</b>site visits</span><span><b>3</b>working past 90 days</span><span><b>1</b>finished as agreed</span><span><b>1</b>stopped early</span></p>
+                <ul class="rec-list">
+                  <li><div><p class="r-title">Moving totes</p><p class="r-meta">8 weeks, 2 wheeled arms, agreed Oct 2026</p></div><span class="status run">Doing the job since Oct 2026</span></li>
+                  <li><div><p class="r-title">Loading a machine</p><p class="r-meta">12 weeks, 1 fixed arm, agreed Jun 2026</p></div><span class="status run">Working past 90 days</span></li>
+                  <li><div><p class="r-title">Sorting parcels</p><p class="r-meta">6 weeks, 1 wheeled arm, agreed May 2026</p></div><span class="status done">Finished as agreed</span></li>
+                  <li><div><p class="r-title">Moving cartons</p><p class="r-meta">8 weeks, 1 humanoid, agreed Apr 2026</p></div><span class="status stop">Stopped early</span>
+                    <p class="r-reasons"><span>The site recorded: the robot could not do the job well enough.</span><span>The company recorded: the job or the site's needs changed.</span></p></li>
+                </ul>
+                <p class="foot">Showing 4 of 6. The rates are shown once three sites have answered. Blueprint has not checked how any deployment went.</p>
+              </div>
+            </section>
+
+            <section class="block" aria-labelledby="c-claim">
+              <div class="block-head"><div><h2 id="c-claim">Insurance, safety and repairs</h2><p>What the company says about itself.</p></div></div>
+              <div class="claim">
+                <div class="claim-head"><span class="tag tag-claim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg>Their own statement</span><span class="who">Example Robotics Co.</span></div>
+                <dl class="claim-rows">
+                  <div><dt>Insurance</dt><dd>Says it carries general liability insurance, valid to June 2027.</dd></div>
+                  <div><dt>If the robot stops</dt><dd>A person answers within 2 hours on working days. On site by the next working day. The site does not pay for days the robot is stopped.</dd></div>
+                  <div><dt>Risk assessment</dt><dd>Done before the robot runs, by the company's own safety engineer together with the site's safety lead.</dd></div>
+                </dl>
+                <p class="foot claim-foot">Blueprint has not checked these. "If the robot stops" is also part of the company's offer below.</p>
+              </div>
+            </section>
+
+            <section class="block" aria-labelledby="c-robots">
+              <div class="block-head"><div><h2 id="c-robots">Robots and past work</h2><p>The robots it uses and work it describes elsewhere.</p></div></div>
+              <div class="claim">
+                <div class="claim-head"><span class="tag tag-claim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg>Their own statement</span><span class="who">Example Robotics Co.</span></div>
+                <ul class="robots">
+                  <li><span class="robot-art" aria-hidden="true"><svg width="50" height="40" viewBox="0 0 66 54" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="32" width="38" height="12" rx="3"/><circle cx="18" cy="47" r="4"/><circle cx="40" cy="47" r="4"/><path d="M26 32v-8l14-12 10 6"/><path d="M50 18l4-3M50 18l4 3"/></svg></span>
+                    <div><p class="r-title">Wheeled arm</p><p class="r-meta">Runs on its own, with remote help when it is stuck</p></div></li>
+                  <li><span class="robot-art" aria-hidden="true"><svg width="50" height="40" viewBox="0 0 66 54" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 48h26"/><rect x="20" y="38" width="14" height="10" rx="2"/><path d="M27 38V26l16-12 8 8"/><path d="M51 22l4-2M51 22l1 4"/></svg></span>
+                    <div><p class="r-title">Fixed arm</p><p class="r-meta">Runs on its own</p></div></li>
+                </ul>
+                <ul class="claim-list" style="border-top:1px dashed #c3c5ba">
+                  <li><div><p class="r-title">Moving totes, wheeled arm, 2025</p><p class="r-meta">Totes from a picking line to outbound carts at a regional warehouse, two shifts.</p></div><span class="link">Link</span></li>
+                  <li><div><p class="r-title">Loading machines, fixed arm, 2025</p><p class="r-meta">Blanks into a press brake and finished parts onto a rack, one shift.</p></div><span class="link">Link</span></li>
+                  <li><div><p class="r-title">Sorting, wheeled arm, 2024</p><p class="r-meta">Returned parcels sorted into six bins by size.</p></div><span class="link">Link</span></li>
+                </ul>
+                <p class="foot claim-foot">Blueprint has not checked these.</p>
+              </div>
+            </section>
+
+            <section class="block" aria-labelledby="c-terms">
+              <div class="block-head"><div><h2 id="c-terms">Deployment offer</h2><p>The terms it offers for this kind of job.</p></div></div>
+              <div class="terms">
+                <div class="terms-title"><h3>Moving totes and boxes</h3><span>Example Robotics Co.'s own terms</span></div>
+                <dl>
+                  <div><dt>Length</dt><dd>8 weeks</dd></div>
+                  <div><dt>Earliest start</dt><dd>3 weeks after you agree</dd></div>
+                  <div><dt>The site provides</dt><dd><ul class="chips"><li>Floor space</li><li>Power</li><li>Wi-Fi</li><li>A person for the first week</li></ul></dd></div>
+                  <div><dt>What follows</dt><dd>Monthly, either side can end with 30 days' notice</dd></div>
+                  <div><dt>If it stops</dt><dd>A person answers within 2 hours on working days. On site by the next working day. The site does not pay for days the robot is stopped.</dd></div>
+                  <div><dt>The site pays</dt><dd>The company's own figure, paid directly to the company</dd></div>
+                </dl>
+                <p class="foot">Not a quote. Blueprint does not check these terms.</p>
+              </div>
+            </section>
+          </div>
+
+          <aside class="action" aria-label="Next step">
+            <h2>Meet Example Robotics Co.</h2>
+            <span class="btn">Ask to meet</span>
+            <p class="helper">You each get the other's contact details when you both agree to meet.</p>
+            <div class="facts"><span>Usually answers within a day</span></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="sub-caption">The same page for a company new to Blueprint</h3>
+    <div class="frame small">
+      <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <header class="identity">
+        <span class="mark" aria-hidden="true">ER</span>
+        <div class="id-body">
+          <h1>Example Robotics Co.</h1>
+          <span class="website">examplerobotics.example</span>
+          <ul class="trust"><li>Approved by Blueprint</li><li>Work email on this website's domain</li></ul>
+        </div>
+      </header>
+      <div class="frame-inner">
+        <div class="stack">
+          <section class="block" aria-labelledby="n-rec">
+            <div class="block-head"><div><h2 id="n-rec">Track record on Blueprint</h2><p>What both sides pressed on Blueprint.</p></div></div>
+            <div class="record">
+              <span class="seal"><b><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></b>Recorded on Blueprint</span>
+              <p style="font-size:17px;font-weight:600;color:var(--record-ink)">No deployments agreed on Blueprint yet.</p>
+              <p class="foot" style="margin-top:-12px">Joined December 2026.</p>
+            </div>
+          </section>
+          <section class="block" aria-labelledby="n-claim">
+            <div class="block-head"><div><h2 id="n-claim">Insurance, safety and repairs</h2><p>What the company says about itself.</p></div></div>
+            <div class="claim">
+              <div class="claim-head"><span class="tag tag-claim">Their own statement</span><span class="who">Example Robotics Co.</span></div>
+              <dl class="claim-rows">
+                <div><dt>Insurance</dt><dd class="none">Not stated</dd></div>
+                <div><dt>If the robot stops</dt><dd>A person answers within 2 hours on working days. On site by the next working day. The site does not pay for days the robot is stopped.</dd></div>
+                <div><dt>Risk assessment</dt><dd>Done before the robot runs, by the company's own safety engineer together with the site's safety lead.</dd></div>
+              </dl>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================================== 2. SITE PROFILE -->
+  <section class="screen" id="site" aria-labelledby="cap-site">
+    <div class="caption">
+      <h2 id="cap-site">2. Site profile</h2>
+      <p>Only approved deployment companies see it, at the top of the job they are reading. The site is never named.</p>
+    </div>
+    <div class="frame">
+      <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <header class="identity">
+        <span class="mark site" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#20291f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-7h10v7M7 17h10"/></svg></span>
+        <div class="id-body">
+          <h1>A cold-storage warehouse in Columbus, OH</h1>
+          <ul class="trust">
+            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Poster's email verified</li>
+            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>On Blueprint since August 2026</li>
+            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Usually answers within 2 days</li>
+          </ul>
+          <p class="id-line"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Name, street address and contact details are shared only when you both agree to meet.</p>
+        </div>
+      </header>
+      <div class="legend"><span>How to read this page</span>
+        <span class="tag tag-record"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Recorded on Blueprint</span><span>what both sides pressed</span>
+        <span class="tag tag-claim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg>Their own statement</span><span>what they say, not checked</span>
+      </div>
+      <div class="frame-inner">
+        <div class="layout">
+          <div class="stack">
+            <section class="block" aria-labelledby="s-rec">
+              <div class="block-head"><div><h2 id="s-rec">This site on Blueprint</h2><p>What both sides pressed on Blueprint.</p></div></div>
+              <div class="record">
+                <span class="seal"><b><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></b>Recorded on Blueprint</span>
+                <ul class="big three">
+                  <li><b>2</b><span>Deployments agreed</span></li>
+                  <li><b>1</b><span>Doing the job now</span></li>
+                  <li><b>3<small>of 3</small></b><span>Companies would work with this site again</span></li>
+                </ul>
+                <p class="small-row"><span><b>3</b>jobs posted</span><span><b>4</b>companies met</span><span><b>2</b>site visits</span><span><b>1</b>finished as agreed</span></p>
+                <p class="foot">Blueprint has not checked how any deployment went.</p>
+              </div>
+            </section>
+
+            <section class="block" aria-labelledby="s-claim">
+              <div class="block-head"><div><h2 id="s-claim">The site</h2><p>What the site says about the place where the robot would work.</p></div></div>
+              <div class="claim">
+                <div class="claim-head"><span class="tag tag-claim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg>Their own statement</span><span class="who">The site's own answers</span></div>
+                <dl class="claim-grid">
+                  <div><dt>Floor space by the work</dt><dd>About two parking spaces, clear</dd></div>
+                  <div><dt>Power</dt><dd>Wall outlets within 10 feet. 240-volt available.</dd></div>
+                  <div><dt>Network</dt><dd class="unsure">Not sure. Ask at the visit.</dd></div>
+                  <div><dt>How a robot gets in</dt><dd>Ground-level dock door. No stairs.</dd></div>
+                  <div><dt>People nearby</dt><dd>Staff work alongside</dd></div>
+                  <div><dt>Hours it may run</dt><dd>Two shifts</dd></div>
+                  <div><dt>May record video here</dt><dd>Yes, for this job</dd></div>
+                  <div><dt>Kind of place</dt><dd>Cold storage, 36°F</dd></div>
+                </dl>
+              </div>
+              <div class="match">
+                <span class="match-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/></svg></span>
+                <div>
+                  <p>Your offer needs floor space, power and Wi-Fi. This site has two of the three; network is not sure.</p>
+                  <ul><li class="yes">Floor space: yes</li><li class="yes">Power: yes</li><li class="maybe">Wi-Fi: not sure</li></ul>
+                </div>
+              </div>
+            </section>
+
+            <section class="block" aria-labelledby="s-dec">
+              <div class="block-head"><div><h2 id="s-dec">How a decision gets made here</h2><p>What the site says about who decides and when.</p></div></div>
+              <div class="claim">
+                <div class="claim-head"><span class="tag tag-claim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg>Their own statement</span><span class="who">The site's own answers</span></div>
+                <dl class="claim-rows">
+                  <div><dt>Approved to go ahead</dt><dd>Yes</dd></div>
+                  <div><dt>Who decides</dt><dd>The poster decides with one other person</dd></div>
+                  <div><dt>When</dt><dd>Wants to start within 3 months</dd></div>
+                </dl>
+              </div>
+            </section>
+
+            <section class="block" aria-labelledby="s-jobs">
+              <div class="block-head"><div><h2 id="s-jobs">This site's other jobs</h2><p>Other open jobs from the same site.</p></div></div>
+              <ul class="rec-list" style="border:1px solid #dcded4;background:#fff">
+                <li><div><p class="r-title">Stacking cases onto pallets</p><p class="r-meta">Posted Dec 2026, no answers yet</p></div><span class="link">Open</span></li>
+              </ul>
+            </section>
+          </div>
+
+          <aside class="action" aria-label="Next step">
+            <h2>This job</h2>
+            <p class="sub">Moving totes from the conveyor to carts</p>
+            <span class="btn">Apply</span>
+            <span class="btn second">Send my offer</span>
+            <p class="helper">Name, street address and contact details are shared only when you both agree to meet.</p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================================== 3. DEPLOYMENT -->
+  <section class="screen" id="deployment" aria-labelledby="cap-dep">
+    <div class="caption">
+      <h2 id="cap-dep">3. Deployment</h2>
+      <p>Both sides see it on the job's page once terms are agreed. Shown here from the site's side.</p>
+    </div>
+    <div class="frame">
+      <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <header class="identity">
+        <span class="mark" aria-hidden="true">ER</span>
+        <div class="id-body">
+          <h1>Moving totes from the conveyor to carts</h1>
+          <dl class="keyfacts">
+            <div><dt>With</dt><dd>Example Robotics Co.</dd></div>
+            <div><dt>Length</dt><dd>8 weeks</dd></div>
+            <div><dt>Robots</dt><dd>2 wheeled arms</dd></div>
+          </dl>
+          <span class="status run" style="width:fit-content">Doing the job since 14 Oct 2026</span>
+        </div>
+      </header>
+      <div class="legend"><span>How to read this page</span>
+        <span class="tag tag-record"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Recorded on Blueprint</span><span>what both sides pressed</span>
+        <span class="tag tag-terms"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>Agreed terms</span><span>the company's own terms, as agreed</span>
+      </div>
+      <div class="frame-inner">
+        <div class="layout">
+          <div class="stack">
+            <section class="block" aria-labelledby="d-rec">
+              <div class="block-head"><div><h2 id="d-rec">Where it stands</h2><p>Each mark, with its date and who pressed it.</p></div></div>
+              <div class="record">
+                <span class="seal"><b><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></b>Recorded on Blueprint</span>
+                <ol class="steps">
+                  <li class="step done"><i></i><b>Terms agreed</b><span>2 Oct</span><span>by the site</span></li>
+                  <li class="step done"><i></i><b>Robots on site</b><span>9 Oct</span><span>marked by the company</span></li>
+                  <li class="step done"><i></i><b>Doing the job</b><span>14 Oct</span><span>marked by the site</span></li>
+                  <li class="step todo"><i></i><b>Stopped</b><span>not yet</span></li>
+                </ol>
+                <ol class="events" aria-label="What has happened">
+                  <li><span class="e-date">2 Oct</span><p class="e-text">Terms agreed <span class="who">by the site</span></p></li>
+                  <li><span class="e-date">9 Oct</span><p class="e-text">Robots on site <span class="who">marked by the company</span></p></li>
+                  <li><span class="e-date">14 Oct</span><p class="e-text">Doing the job <span class="who">marked by the site</span></p></li>
+                  <li><span class="e-date">3 Nov</span>
+                    <div class="alert">
+                      <p class="alert-head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="what">Problem reported by the site: the robot stopped</span></p>
+                      <p class="quote">"The gripper drops wet totes."</p>
+                    </div></li>
+                  <li><span class="e-date">3 Nov</span><p class="e-text">Example Robotics Co. said it is on it, <span class="who">40 minutes later</span></p></li>
+                  <li><span class="e-date">4 Nov</span><p class="e-text">Marked fixed by the site, <span class="who">22 hours after the report</span></p></li>
+                </ol>
+              </div>
+            </section>
+
+            <section class="block" aria-labelledby="d-terms">
+              <div class="block-head"><div><h2 id="d-terms">What you agreed</h2><p>The terms both sides agreed on 2 Oct.</p></div></div>
+              <div class="terms">
+                <div class="terms-title"><h3>Agreed terms</h3><span>Example Robotics Co.'s own terms</span></div>
+                <dl>
+                  <div><dt>Work</dt><dd>Moving totes from the conveyor to carts. 8 weeks, 2 wheeled arms.</dd></div>
+                  <div><dt>Success rule</dt><dd><strong>120 totes an hour, fewer than 1 in 200 dropped, across a full shift</strong></dd></div>
+                  <div><dt>The site provides</dt><dd><ul class="chips"><li>Floor space</li><li>Power</li><li>Wi-Fi</li><li>A person for the first week</li></ul></dd></div>
+                  <div><dt>The site pays</dt><dd>The company's own figure, paid directly to the company</dd></div>
+                  <div><dt>What follows</dt><dd>Monthly, either side can end with 30 days' notice</dd></div>
+                  <div><dt>If it stops</dt><dd>A person answers within 2 hours on working days. On site by the next working day. The site does not pay for days the robot is stopped.</dd></div>
+                  <div><dt>Contract</dt><dd><span class="link">Example Robotics Co.'s own document</span></dd></div>
+                </dl>
+                <p class="foot">Blueprint is not a party to these terms.</p>
+              </div>
+            </section>
+          </div>
+
+          <aside class="action" aria-label="Next step">
+            <h2>Something to record?</h2>
+            <span class="btn">Mark as stopped</span>
+            <span class="btn alert-btn">Report a problem</span>
+            <p class="helper">Each press is dated, shows who pressed it, and goes to the other side by email.</p>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="sub-caption">What opens when you press Report a problem</h3>
+    <div class="frame small">
+      <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="frame-inner">
+        <div class="form-card alerting">
+          <h3 class="alert-head"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span style="color:var(--ink)">What happened? Press one.</span></h3>
+          <div class="choices">
+            <span class="choice">The robot stopped</span><span class="choice">It is not meeting the success rule</span><span class="choice">It damaged something</span>
+            <span class="choice">A safety concern</span><span class="choice">It is not getting what it needs here (space, power, network, access)</span><span class="choice">Something else</span>
+          </div>
+          <div class="field">A note (optional, up to 300 characters)<div class="textarea"></div></div>
+          <span class="btn inline">Send to Example Robotics Co.</span>
+          <p class="helper">This goes to the other side by email and stays on this page. If someone is hurt or in danger, call emergency services first.</p>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="sub-caption">What the site is asked when the deployment stops or its agreed length ends</h3>
+    <div class="frame small">
+      <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="frame-inner" style="display:grid;gap:14px">
+        <div class="form-card">
+          <h3>How did it go?</h3>
+          <div class="q"><h4>1. Was the success rule met?</h4><div class="choices"><span class="choice">Yes</span><span class="choice">Partly</span><span class="choice">No</span></div></div>
+          <div class="q"><h4>2. How did it end?</h4><div class="choices"><span class="choice">It ran its agreed length</span><span class="choice">We extended it or kept the robots</span><span class="choice">It stopped early</span></div>
+            <p class="helper">"It stopped early" asks for one reason: the robot could not do the job well enough, it broke down too often, it cost too much, our needs changed, a safety concern, something else, or rather not say.</p></div>
+          <div class="q"><h4>3. Would you work with Example Robotics Co. again?</h4><div class="choices"><span class="choice">Yes</span><span class="choice">No</span></div>
+            <p class="helper">We do not show them your answer. Their page shows only a count, once three sites have answered.</p></div>
+        </div>
+        <p class="helper">Each side sees the other's answers only after both have answered, or after 14 days. The company is asked the same about the site.</p>
+      </div>
+    </div>
+  </section>
+  <div style="height:80px"></div>
+</main>
+</body>
+</html>

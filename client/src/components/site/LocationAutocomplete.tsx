@@ -7,13 +7,14 @@
  * streets as well as its places, each labelled with its house number and street; "Use my location" fills the nearest
  * street address. The address stays with the site: companies see the city and state only. A picked place reports its
  * city, state and country from the provider's own structured parts (`placeParts.ts`), never its street, postal code,
- * place id or coordinates. This field reads no country from typed text: the form does that only when `settle` finds no
- * provider can answer for it (owner, 2026-12-02; `typedUsAddress.ts`).
+ * place id or coordinates. This field reads no country from typed text: the form does that from what `settle` finds
+ * (owner, 2026-12-02 and 2026-12-09; `typedUsAddress.ts`).
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { getGoogleMapsApiKey } from "@/lib/client-env";
 import { NEARBY_RADIUS_METERS, US_LOCATION_BIAS, rankLocations, type LocationOrigin } from "@/lib/location-preferences";
 import { googlePlaceParts, photonPlaceParts, type PlaceParts, type SiteLocationParts } from "@/lib/placeParts";
+import { US_STATE_NAMES } from "@/lib/pilotOffers";
 
 interface Suggestion {
   label: string;
@@ -41,10 +42,13 @@ export interface ChosenPlace {
 
 /**
  * What the field holds when the form is sent (`settle`): nothing; a place the person picked (a suggestion or "Use my
- * location"); typed text with suggestions to choose from, now open; or typed text no provider could answer for (Google
- * and Photon both failed or found nothing), the one case the form sends typed text with no country.
+ * location"); typed text with suggestions to choose from (`countries`: the suggestions' known country codes; Google's only
+ * from its text, `googleCountryCode`), or typed on while it was looked up (`changed`); or typed text no provider could answer for (Google and
+ * Photon both failed or found nothing). The form decides from these whether to take a typed US address (owner,
+ * 2026-12-02 and 2026-12-09).
  */
-export type SettledPlace = { kind: "empty" } | { kind: "picked"; place: ChosenPlace } | { kind: "choose" } | { kind: "unanswered" };
+export type SettledPlace = { kind: "empty" } | { kind: "picked"; place: ChosenPlace }
+  | { kind: "choose"; changed?: true; countries?: string[] } | { kind: "unanswered" };
 
 /** What the form may ask of the field (`fieldRef`). */
 export interface LocationFieldHandle {
@@ -108,6 +112,24 @@ function loadGoogleMaps(key: string): Promise<boolean> {
   return googleMapsLoad;
 }
 
+/**
+ * A Google suggestion's country, from its own text: "US" when any of its texts (its description, its secondary text)
+ * ends either with "USA" or "United States", or with a US state's two-letter code in capitals, alone or with its ZIP
+ * code ("Springfield, IL", "Springfield, IL 62701"). Both Google requests ask for region "us", and Google then leaves the
+ * country off a place in the United States and keeps it on a place anywhere else ("Trento, TN, Italy"), so a state's
+ * code at the end means a US place. Anything else is unknown (null): a state's full name ("Tbilisi, Georgia") or a code
+ * in lower case is not enough. Google's predictions carry no country of their own, and the form takes a typed address
+ * only beside a suggestion known to be in the United States, so unknown is never read as US.
+ */
+export function googleCountryCode(...texts: (string | null | undefined)[]): "US" | null {
+  return texts.some((raw) => {
+    const text = (raw ?? "").trim();
+    if (/(?:^|[\s,])(?:usa|united states)$/i.test(text)) return true;
+    const last = /(?:^|,)\s*([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?$/.exec(text);
+    return Boolean(last && US_STATE_NAMES[last[1]]);
+  }) ? "US" : null;
+}
+
 async function browserSuggestions(input: string, sessionToken: google.maps.places.AutocompleteSessionToken, origin: LocationOrigin | null): Promise<Suggestion[] | null> {
   const places = googlePlaces();
   if (!places?.AutocompleteSuggestion) return null;
@@ -121,7 +143,7 @@ async function browserSuggestions(input: string, sessionToken: google.maps.place
     mainText: placePrediction.mainText?.toString(),
     secondaryText: placePrediction.secondaryText?.toString(),
     distanceMeters: placePrediction.distanceMeters,
-    countryCode: null,
+    countryCode: googleCountryCode(placePrediction.text.toString(), placePrediction.secondaryText?.toString()),
     googlePrediction: placePrediction,
   }] : []).slice(0, 5) ?? null;
 }
@@ -208,7 +230,7 @@ async function googleSuggestions(
       if (!response.ok) return null;
       const data = await response.json() as { suggestions?: Omit<Suggestion, "countryCode">[] };
       return Array.isArray(data.suggestions)
-        ? data.suggestions.map((suggestion) => ({ ...suggestion, countryCode: null })).slice(0, 5)
+        ? data.suggestions.map((suggestion) => ({ ...suggestion, countryCode: googleCountryCode(suggestion.label, suggestion.secondaryText) })).slice(0, 5)
         : null;
     })(), 1500, null);
     return result;
@@ -385,12 +407,16 @@ export function LocationAutocomplete(props: {
     const controller = new AbortController();
     const results = await lookUp(text, controller, true).catch(() => null);
     // Typed on while it looked: what the field holds is not settled, so nothing is sent; the list follows the new text.
-    if (read() !== text) return { kind: "choose" };
+    if (read() !== text) return { kind: "choose", changed: true };
     if (results?.length) {
       allowRefresh.current = false;
       setSuggestions(rankLocations(text, results, Boolean(nearbyOrigin.current)));
       setActive(-1);
-      return { kind: "choose" };
+      // Closed until the form asks for them (`showSuggestions`): a typed US address the form takes needs no list.
+      setOpen(false);
+      // The known codes only: a suggestion whose country is unknown is never counted as in the United States.
+      const countries = results.flatMap((result) => result.countryCode ? [result.countryCode] : []);
+      return { kind: "choose", ...(countries.length ? { countries } : {}) };
     }
     setSuggestions([]);
     setOpen(false);

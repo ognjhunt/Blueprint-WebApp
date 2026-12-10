@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { ArrowRight, BellRing, CalendarDays, Building2, Check, CircleHelp, CircleX, ExternalLink, Eye, Handshake, History, Layers, MapPin, Pencil, Plus,
-  Send, Sparkles, Video, type LucideIcon } from "lucide-react";
+  Send, ShieldCheck, Sparkles, Video, type LucideIcon } from "lucide-react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
@@ -11,6 +11,7 @@ import { SITE_SAW_APPLICATION_TAG } from "@/lib/companyJobActivity";
 import { RESPONDED_TAGS, STANDING_FILTER_PARAM, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
 import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, robotKindsShown, type RobotKind } from "@/lib/companyProfiles";
 import { websiteHost } from "@/lib/companyMark";
+import { STANDS_BEHIND_NUDGE, STANDS_BEHIND_NUDGE_PRESS, anyNotStated, sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
 import { jobTitleForDisplay, type TaskBrowseCard } from "@/types/taskBrowse";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { JobDrawing, TaskThumbnail } from "@/components/site/TaskThumbnail";
@@ -126,7 +127,9 @@ export function useCompanyHome(enabled: boolean): CompanyHomeState {
 }
 
 export type CompanyOffersState = { state: "reading" } | { state: "ready"; offer: PilotOfferView | null; lines: PilotOfferLine[];
-  company: { name: string; website: string | null } | null; markSrc: string | null; hasMark: boolean };
+  company: { name: string; website: string | null } | null; markSrc: string | null; hasMark: boolean;
+  /** The company's own standing statements as sites see them (spec 2026-12-09); absent when the read did not say. */
+  standsBehind?: StandsBehind };
 
 const isLine = (value: unknown): value is PilotOfferLine => Boolean(value) && typeof value === "object"
   && [1, 2, 3].includes((value as { index?: unknown }).index as number) && Array.isArray((value as { kinds?: unknown }).kinds);
@@ -153,7 +156,8 @@ export function useCompanyOffers(enabled: boolean): CompanyOffersState {
       const company = typeof body?.company?.name === "string" && body.company.name.trim()
         ? { name: body.company.name as string, website: typeof body.company.website === "string" ? body.company.website as string : null } : null;
       const digest = typeof body?.mark?.digest === "string" && /^[a-f0-9]{64}$/.test(body.mark.digest) ? body.mark.digest as string : null;
-      setRead({ state: "ready", offer, lines, company, markSrc: null, hasMark: Boolean(digest) });
+      setRead({ state: "ready", offer, lines, company, markSrc: null, hasMark: Boolean(digest),
+        ...(body && "standsBehind" in body ? { standsBehind: sanitizeStandsBehind(body.standsBehind) } : {}) });
       if (digest && typeof URL.createObjectURL === "function") {
         // Any failure leaves the initials.
         const image = await withFirebaseAuthHeaders(currentUser)
@@ -413,6 +417,11 @@ export function bookingNudgeShown(offers: CompanyOffersState): boolean {
   return offers.state === "ready" && offers.lines.some(line => line.published) && !offers.offer?.bookingUrl;
 }
 
+/** Any of the company's five standing statements not stated, from a read that said them: the one nudge to its block. */
+export function statementsNudgeShown(offers: CompanyOffersState): boolean {
+  return offers.state === "ready" && offers.standsBehind !== undefined && anyNotStated(offers.standsBehind);
+}
+
 /** The company's public page, when anyone can see it: its address, or null. */
 export function listedPagePath(offers: CompanyOffersState): string | null {
   if (offers.state !== "ready" || !offers.offer?.publicSlug) return null;
@@ -495,6 +504,12 @@ export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: 
       <span className="ch-callout-icon" aria-hidden="true"><CalendarDays size={20} /></span>
       <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>
       <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}
+        <ArrowRight size={17} aria-hidden="true" /></Link>
+    </section>}
+    {statementsNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-statements-nudge">
+      <span className="ch-callout-icon" aria-hidden="true"><ShieldCheck size={20} /></span>
+      <p id="ch-statements-nudge">{STANDS_BEHIND_NUDGE}</p>
+      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#company-statements`} aria-describedby="ch-statements-nudge">{STANDS_BEHIND_NUDGE_PRESS}
         <ArrowRight size={17} aria-hidden="true" /></Link>
     </section>}
     <div className="ch-columns">

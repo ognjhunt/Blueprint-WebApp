@@ -20,7 +20,7 @@
  * so the refusal is tested on the server, not on the page.
  */
 import express from "express";
-import { FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION } from "../../client/src/lib/legalAcceptance";
+import { DEPLOYMENT_RECORD_VERSION } from "../../client/src/lib/legalAcceptance";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -391,7 +391,7 @@ describe("description-only owner can explicitly authorize future footage", () =>
       expect(record.public_task_listing).toMatchObject(LISTING);
       expect(record.public_task_listing.approvedAtIso).toBe(record.request.consent_attestation.recorded_at_iso);
       expect(record.summary_shared_notice).toEqual({ owed: true });
-      expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: FREE_FOR_ALL_TERMS_VERSION, privacy_version: MEET_WORDS_VERSION });
+      expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION });
     });
   });
   // Finding D-7 (owner, 2026-11-30): "Add a video" on a described job, agreed under v8 ("By continuing, you agree to our
@@ -421,7 +421,7 @@ describe("description-only owner can explicitly authorize future footage", () =>
   }
   it("a described job agreeing to v8 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
     const { after, posted } = await describedJobAgrees("req-v8-described", "2026-11-30.v8");
-    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: FREE_FOR_ALL_TERMS_VERSION, privacy_version: MEET_WORDS_VERSION,
+    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION,
       terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
     expect(after.terms_acceptance_earlier).toEqual([posted]);
   });
@@ -429,7 +429,7 @@ describe("description-only owner can explicitly authorize future footage", () =>
   // our Terms and Privacy Policy" too, so it records the acceptance as v8 does.
   it("a described job agreeing to v6 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
     const { after, posted } = await describedJobAgrees("req-v6-described", "2026-11-23.v6");
-    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: FREE_FOR_ALL_TERMS_VERSION, privacy_version: MEET_WORDS_VERSION,
+    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: DEPLOYMENT_RECORD_VERSION, privacy_version: DEPLOYMENT_RECORD_VERSION,
       terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
     expect(after.terms_acceptance_earlier).toEqual([posted]);
   });

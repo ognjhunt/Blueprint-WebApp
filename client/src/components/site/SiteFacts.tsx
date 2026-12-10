@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import {
-  JOB_FACT_CHOICES, JOB_FACT_QUESTIONS, JOB_FACT_WHY, SITE_FACTS_HEADING, SITE_FACTS_LEAD, SITE_JOB_FACT_KEYS, sanitizeJobFacts,
-  type JobFacts as JobFactsValue,
+  JOB_FACT_CHOICES, JOB_FACT_QUESTIONS, JOB_FACT_WHY, SITE_FACTS_HEADING, SITE_FACTS_LEAD, SITE_JOB_FACT_KEYS, SPACE_FACTS_HEADING,
+  SPACE_FACTS_LEAD, SPACE_JOB_FACT_KEYS, isSpaceJobFactKey, sanitizeJobFacts, type JobFacts as JobFactsValue,
 } from "@/lib/jobFacts";
 
 export const SITE_FACTS_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
@@ -25,7 +25,8 @@ const answersOf = (facts: unknown): Answers => {
  * under the quick questions: every question shown at once, each one tap from a fixed list, none required, a tap saves at
  * once through the quick questions' route (`/api/job-facts`) and a tap on another choice changes it. The block says that
  * companies see the answers with the job; the recording questions say an answer is not a permission, and the kind of
- * place that companies see it with the city and state.
+ * place that companies see it with the city and state. Under them, the four about the space (`SPACE_JOB_FACT_KEYS`, spec
+ * 2026-12-09) in a short group of their own, headed "The space", working the same way; its lead says companies see them.
  */
 export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: unknown; onSaved?: (facts: JobFactsValue) => void }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
@@ -59,20 +60,28 @@ export function SiteFacts({ token, facts, onSaved }: { token: string; facts?: un
     }
   }
 
+  // One question: its words, its line when it has one, and its choices, a tap on one saving it.
+  const question = (key: SiteKey) => <div key={key} role="group" aria-labelledby={`${groupId}-${key}`}
+    aria-describedby={JOB_FACT_WHY[key] ? `${groupId}-${key}-why` : undefined} className="site-facts-question">
+    <p id={`${groupId}-${key}`} className="site-job-fact-question">{JOB_FACT_QUESTIONS[key]}</p>
+    {JOB_FACT_WHY[key] && <p id={`${groupId}-${key}-why`} className="ms-field-hint site-job-fact-why">{JOB_FACT_WHY[key]}</p>}
+    <div className="site-job-fact-choices">
+      {JOB_FACT_CHOICES[key].map(choice => <button key={choice.code} type="button" className="site-job-fact-choice"
+        aria-pressed={answers[key] === choice.code} aria-disabled={status === "saving" || undefined}
+        onClick={() => void choose(key, choice.code)}>{choice.label}</button>)}
+    </div>
+  </div>;
+
   return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid="site-facts">
     <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{SITE_FACTS_HEADING}</h2>
     <div className="jp-card jp-facts-card">
       <p className="ms-field-hint">{SITE_FACTS_LEAD}</p>
-      {SITE_JOB_FACT_KEYS.map(key => <div key={key} role="group" aria-labelledby={`${groupId}-${key}`}
-        aria-describedby={`${groupId}-${key}-why`} className="site-facts-question">
-        <p id={`${groupId}-${key}`} className="site-job-fact-question">{JOB_FACT_QUESTIONS[key]}</p>
-        <p id={`${groupId}-${key}-why`} className="ms-field-hint site-job-fact-why">{JOB_FACT_WHY[key]}</p>
-        <div className="site-job-fact-choices">
-          {JOB_FACT_CHOICES[key].map(choice => <button key={choice.code} type="button" className="site-job-fact-choice"
-            aria-pressed={answers[key] === choice.code} aria-disabled={status === "saving" || undefined}
-            onClick={() => void choose(key, choice.code)}>{choice.label}</button>)}
-        </div>
-      </div>)}
+      {SITE_JOB_FACT_KEYS.filter(key => !isSpaceJobFactKey(key)).map(question)}
+      <section aria-labelledby={`${groupId}-space`} className="site-facts-space">
+        <h3 id={`${groupId}-space`} className="site-facts-space-heading">{SPACE_FACTS_HEADING}</h3>
+        <p className="ms-field-hint">{SPACE_FACTS_LEAD}</p>
+        {SPACE_JOB_FACT_KEYS.map(question)}
+      </section>
       {/* Takes no room while empty, and stays on the page so what it says is read out. */}
       <p role="status" aria-live="polite" className="ms-field-hint jp-facts-saving">
         {status === "saving" ? "Saving…" : status === "saved" ? SITE_FACTS_SAVED : ""}
