@@ -105,9 +105,8 @@ export function criticalCss(css: string, html: string): string {
 /**
  * Inlines `critical` before the stylesheet link for `href` and makes that
  * link non-blocking: it is preloaded, applied as `media="print"` and switched
- * to all media once loaded (the same handler the web-font link uses, so the production
- * CSP's existing hash covers it), with a plain link for browsers without
- * JavaScript.
+ * to all media once loaded (the handler the production CSP's hash covers),
+ * with a plain link for browsers without JavaScript.
  */
 export function deferStylesheet(html: string, href: string, critical: string): string {
   const link = new RegExp(`<link rel="stylesheet" crossorigin href="${href.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}">`);

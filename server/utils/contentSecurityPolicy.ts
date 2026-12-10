@@ -7,7 +7,7 @@
  * inline script or inline event handler is not covered. JSON-LD
  * (type="application/ld+json") is data, not script, and needs no hash.
  *
- * - this.media='all': the non-blocking web-font link onload in index.html
+ * - this.media='all': the non-blocking stylesheet link onload the prerender step writes
  *   (needs 'unsafe-hashes'; main.tsx also flips it for browsers without it).
  * - the comment-only inline script in public/onedrive-redirect.html.
  */
@@ -71,9 +71,9 @@ export function buildContentSecurityPolicy({
     } 'wasm-unsafe-eval' ${
       isProduction ? "" : "'unsafe-eval' http://localhost:5173"
     } ${cspScriptAllowlist.join(" ")}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
-    "font-src 'self' https://fonts.gstatic.com data:",
+    "font-src 'self' data:",
     `frame-src 'self' https://www.youtube-nocookie.com https://*.firebaseapp.com${
       recaptchaEnterprise ? ` ${RECAPTCHA_FRAME_HOSTS.join(" ")}` : ""}`,
     "worker-src 'self' blob:",

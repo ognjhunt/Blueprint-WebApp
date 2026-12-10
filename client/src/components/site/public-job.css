@@ -49,3 +49,9 @@
 @media (max-width: 640px) { .pj-filter { flex: 1 1 calc(50% - 9px); } .pj-filter .bare-select { width: 100%; min-width: 0; } }
 .pj-pages { display: flex; gap: 16px; align-items: center; margin-top: 14px; font-size: 14px; }
 .open-jobs-section { padding: 36px 0 12px; }
+/* The space the list takes once read, held while it loads (an empty card's outline, no words): the heading, the count line and one
+   card, as high as a job whose title and words fit the width, per width. The page under it then does not jump when the jobs arrive. */
+.pj-pending-card { margin-top: 78px; height: 197px; background: #fdfdf8; border: 1px solid #d7dbd2; border-radius: 12px; opacity: .55; }
+@media (min-width: 441px) { .pj-pending-card { height: 155px; } }
+@media (min-width: 641px) { .pj-pending-card { height: 131px; } }
+@media (min-width: 1001px) { .pj-pending-card { height: 110px; } }

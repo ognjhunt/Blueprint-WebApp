@@ -41,6 +41,14 @@ describe("content security policy", () => {
     expect(connectSrc).toContain("https://photon.komoot.io");
   });
 
+  it("loads fonts and styles from this site only (self-hosted fonts, 2026-12-10)", () => {
+    for (const isProduction of [true, false]) {
+      const policy = buildContentSecurityPolicy({ isProduction });
+      expect(parseDirective(policy, "style-src")).toEqual(["'self'", "'unsafe-inline'"]);
+      expect(parseDirective(policy, "font-src")).toEqual(["'self'", "data:"]);
+    }
+  });
+
   it("keeps development-only script sources out of production", () => {
     const policy = buildContentSecurityPolicy({ isProduction: true });
 

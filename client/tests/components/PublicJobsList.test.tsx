@@ -115,6 +115,30 @@ describe("the one list of open jobs on Find jobs", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  it("holds the list's space, with no words, while it is read, and lets it go for the cards, for none open, and when it cannot be read", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { answer = resolve; })));
+    const onShownChange = vi.fn();
+    const { container } = render(<PublicJobsList onShownChange={onShownChange} />);
+    const held = container.querySelector("[data-pj-pending]")!;
+    expect(held).not.toBeNull();
+    expect(held.textContent).toBe("");
+    expect(held).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("#open-jobs")).toBeNull();
+    answer(new Response(JSON.stringify(list([job(1)]))));
+    expect(await screen.findByRole("link", { name: "Job number 1" })).toBeVisible();
+    expect(container.querySelector("[data-pj-pending]")).toBeNull();
+  });
+
+  it("lets the held space go when the read comes back unusable, and says no card shows", async () => {
+    serve({}, 503);
+    const onShownChange = vi.fn();
+    const { container } = render(<PublicJobsList onShownChange={onShownChange} />);
+    expect(container.querySelector("[data-pj-pending]")).not.toBeNull();
+    await waitFor(() => expect(container.innerHTML).toBe(""));
+    expect(onShownChange).toHaveBeenCalledWith({ cards: 0, total: 0, filtered: false });
+  });
+
   it("is not empty when jobs are shown only to approved companies", async () => {
     serve(list([], { moreForApprovedCompanies: 2 }));
     const onEmptyChange = vi.fn();
@@ -129,8 +153,8 @@ describe("the one list of open jobs on Find jobs", () => {
     serve({}, 503);
     const onEmptyChange = vi.fn();
     const { container } = render(<PublicJobsList onEmptyChange={onEmptyChange} />);
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(container.innerHTML).toBe("");
+    // The space held while the list is read goes once the read has failed.
+    await waitFor(() => expect(container.innerHTML).toBe(""));
     expect(onEmptyChange).not.toHaveBeenCalled();
   });
 

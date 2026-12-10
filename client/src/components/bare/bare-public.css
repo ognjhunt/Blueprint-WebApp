@@ -403,6 +403,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 /* Find jobs: the quiet link under the hero that jumps to the list (owner, 2026-12-10), at every width; the heading keeps a little room above it. */
 .find-jobs .pp-hero .pp-note.find-jobs-jump { margin-top: 0; }
 .open-jobs-section { scroll-margin-top: 16px; }
+/* The link's line, held empty (44px, as the link) until the list is read. */
+.find-jobs-jump-pending { min-height: 44px; }
 
 /* Find jobs on a phone (owner, 2026-12-10): a shorter hero so the first job card shows on the first screen. The second
    sentence of the lead stays on wider screens; the buttons sit side by side; less air above the list. */

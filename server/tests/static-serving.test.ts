@@ -20,6 +20,7 @@ async function createStaticServer(routePatterns?: string[] | null) {
   await fs.mkdir(path.join(root, "brand"), { recursive: true });
   await fs.writeFile(path.join(root, "index.html"), "home shell", "utf8");
   await fs.writeFile(path.join(root, "assets", "index-abc123.js"), "export {};", "utf8");
+  await fs.writeFile(path.join(root, "assets", "dm-sans-latin-wght-normal-Xz1IZZA0.woff2"), "wOF2", "utf8");
   await fs.writeFile(path.join(root, "brand", "mark.svg"), "<svg/>", "utf8");
   await fs.writeFile(path.join(root, "version.json"), '{"git_sha":"x"}', "utf8");
   await fs.writeFile(
@@ -112,6 +113,11 @@ describe("serveStatic", () => {
     const asset = await fetch(`${baseUrl}/assets/index-abc123.js`);
     expect(asset.status).toBe(200);
     expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+
+    // The self-hosted web fonts are hashed under /assets/, so they cache for a year too.
+    const font = await fetch(`${baseUrl}/assets/dm-sans-latin-wght-normal-Xz1IZZA0.woff2`);
+    expect(font.status).toBe(200);
+    expect(font.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
 
     for (const page of ["/", "/pricing", "/sites/any-site", "/no-such-page"]) {
       expect((await fetch(`${baseUrl}${page}`)).headers.get("cache-control"), page).toBe("no-cache");
