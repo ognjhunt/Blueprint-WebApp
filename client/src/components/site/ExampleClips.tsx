@@ -2,17 +2,25 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { NO_RESPONSES_YET, companyAliasName, siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
-import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSrc, type ExampleClip } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type ExampleClip } from "@/lib/exampleClips";
 
 /**
  * The "Example job" card with computer-made clips (owner, 2026-12-10: the clips in the hero card, six here and six on
  * /jobs). The home page's hero shows six (the kinds of its "Start from an example" tiles) with the example company
  * answers; Find jobs shows the other six in a section of its own, with no answers, since there the reader is a company.
  *
- * A clip is a muted loop of about 11 seconds. It has no `src` until it is near the screen, plays only while in view, and
- * under "reduce motion" starts paused on its poster with a Play button. The card moves to the next clip after the
- * current clip's own length (`clipSeconds`), unless paused, held by keyboard focus, or out of view or hidden (`useAutoAdvance`,
- * which the Find jobs example jobs share).
+ * A clip is a muted loop of about 11 seconds. It plays only while in view and, under "reduce motion", starts paused on its
+ * poster with a Play button. The card moves to the next clip after the current clip's own length (`clipSeconds`), unless
+ * paused, held by keyboard focus, or out of view or hidden (`useAutoAdvance`, which the Find jobs example jobs share).
+ *
+ * Loading (owner, 2026-12-10: make the clips load and play fast, most of all on a phone). A `<video>` takes its `<source>`
+ * children once, when the first is inserted into it with no `src`; changing them afterwards does nothing. So each video is
+ * given its sources one time. The hero card has none in the prerendered HTML, so the scripts that wake the page are not slowed
+ * by a video download: only the first clip's poster is there (preloaded from the head). Once hydrated and seen, the active clip
+ * is given its sources. There is no `autoplay` attribute anywhere; the effect plays the clip unless paused (reduced motion).
+ * The card keeps one `<video>` per clip, stacked; only the active one shows and plays. Once the active clip can play
+ * through, and only while the card is in view, the next clip is given its sources and buffers, so the turn to it is instant.
+ * The Find jobs clips (`ClipVideo`) stay lazy: no sources until near the screen.
  */
 
 export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -29,7 +37,14 @@ function useSeen(ref: React.RefObject<Element | null>, options: IntersectionObse
   return seen;
 }
 
-/** One clip: lazy (no `src` until near the screen), playing only while at least a third of it is in view and the card is not paused. */
+/** The two files of a clip, AV1 first, as `<source>` children (see `clipSources`). */
+function ClipSources({ slug }: { slug: string }) {
+  return <>{clipSources(slug).map(source => <source key={source.src} src={source.src} type={source.type} />)}</>;
+}
+
+const clipLabel = (clip: ExampleClip) => `${EXAMPLE_TAG}: ${clip.title}. A computer-made example, not a real site.`;
+
+/** One clip: lazy (no sources until near the screen, then once), playing only while at least a third of it is in view and the card is not paused. */
 export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -46,8 +61,57 @@ export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean
   }, [play, everNear]);
   return (
     <div className="clip-media" ref={box}>
-      <video ref={video} className="clip-video" muted loop playsInline autoPlay={!paused} preload={everNear ? "metadata" : "none"}
-        src={everNear ? clipSrc(clip.slug) : undefined} poster={clipPoster(clip.slug)} aria-label={`${EXAMPLE_TAG}: ${clip.title}. A computer-made example, not a real site.`} />
+      <video ref={video} className="clip-video" muted loop playsInline preload={everNear ? "metadata" : "none"}
+        poster={clipPoster(clip.slug)} aria-label={clipLabel(clip)}>
+        {everNear && <ClipSources slug={clip.slug} />}
+      </video>
+    </div>
+  );
+}
+
+/**
+ * The hero card's clips: one `<video>` each, stacked in one frame so the card never changes height. None has
+ * sources on the server or in the first client render (so it hydrates); the active one gets them once the card is seen; the next gets them once
+ * the active clip can play through and the card is in view. Hidden ones are paused (and wound back), `aria-hidden` and not focusable.
+ */
+function ClipStack({ clips, active, paused }: { clips: readonly ExampleClip[]; active: number; paused: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const videos = useRef<(HTMLVideoElement | null)[]>([]);
+  const visible = useSeen(box, { threshold: 0.3 });
+  const [ready, setReady] = useState<ReadonlySet<number>>(() => new Set());
+  const [given, setGiven] = useState<ReadonlySet<number>>(() => new Set());
+  const next = (active + 1) % clips.length;
+  const gets = (i: number) => given.has(i) || (i === active && visible) || (i === next && visible && ready.has(active));
+  const markReady = useCallback((i: number) => setReady(prev => (prev.has(i) ? prev : new Set(prev).add(i))), []);
+  useEffect(() => {
+    const add = clips.map((_, i) => i).filter(i => !given.has(i) && gets(i));
+    if (add.length) setGiven(prev => new Set([...prev, ...add]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, visible, ready, clips.length]);
+  useEffect(() => {
+    videos.current.forEach((el, i) => {
+      if (!el) return;
+      if (i === active && visible && !paused) void el.play().catch(() => undefined);
+      else {
+        el.pause();
+        if (i !== active && el.currentTime > 0) el.currentTime = 0;
+      }
+    });
+  }, [active, visible, paused]);
+  return (
+    <div className="clip-media" ref={box}>
+      {clips.map((clip, i) => {
+        const shown = i === active;
+        const has = gets(i);
+        return (
+          <video key={clip.slug} ref={el => { videos.current[i] = el; }} className={shown ? "clip-video clip-stacked" : "clip-video clip-stacked clip-off"}
+            muted loop playsInline preload={has ? "auto" : "none"} poster={has || shown ? clipPoster(clip.slug) : undefined}
+            aria-hidden={shown ? undefined : true} tabIndex={shown ? undefined : -1} aria-label={shown ? clipLabel(clip) : undefined}
+            onCanPlayThrough={() => markReady(i)}>
+            {has && <ClipSources slug={clip.slug} />}
+          </video>
+        );
+      })}
     </div>
   );
 }
@@ -108,7 +172,6 @@ export function ExampleClipCard({ clips, showAnswers }: { clips: readonly Exampl
   useAutoAdvance(root, { delayMs: clipSeconds(clips[active]) * 1000, stopped: paused || held, key: active,
     onAdvance: () => setActive(i => (i + 1) % clips.length) });
   const step = useCallback((by: number) => setActive(i => (i + by + clips.length) % clips.length), [clips.length]);
-  const clip = clips[active];
   return (
     <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
       <div className="bare-example-stage">
@@ -129,7 +192,7 @@ export function ExampleClipCard({ clips, showAnswers }: { clips: readonly Exampl
             </button>
           </div>
         </div>
-        <ClipVideo key={clip.slug} clip={clip} paused={paused} />
+        <ClipStack clips={clips} active={active} paused={paused} />
       </div>
       <div className="bare-example-content">
         {/* All the panels share one grid cell, so the card keeps the height of the tallest and nothing moves as it rotates. */}

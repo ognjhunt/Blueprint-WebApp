@@ -391,6 +391,40 @@ describe("the list on /jobs: kinds, the count of jobs shown only to approved com
     expect(body).toMatchObject({ total: 1, moreForApprovedCompanies: 0 });
   });
 
+  describe("the space the Find jobs page holds for the list (data-pj-pending)", () => {
+    const HIDE = "<style data-no-open-jobs>[data-pj-pending]{display:none}</style>";
+
+    it("is not hidden when a job is open, filtered or not", async () => {
+      await screened();
+      for (const path of ["/jobs", "/jobs?state=TX"]) {
+        const html = await (await get(path)).text();
+        expect(html, path).not.toContain("data-no-open-jobs");
+        expect(html, path).toContain('id="open-jobs-static"');
+      }
+    });
+
+    it("is hidden from the first paint when no job is open at all, and the page is otherwise the prerendered one", async () => {
+      state.docs.clear();
+      forgetSharedReads();
+      for (const path of ["/jobs", "/jobs?state=TX"]) {
+        const response = await get(path);
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get("cache-control"), path).toBe("no-cache");
+        expect(await response.text(), path).toBe(SHELL.replace("</head>", `${HIDE}</head>`));
+      }
+    });
+
+    it("is hidden the same way when the open jobs cannot be read", async () => {
+      await screened();
+      const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation((() => { throw new Error("read failed"); }) as never);
+      forgetSharedReads();
+      const response = await get("/jobs");
+      spy.mockRestore();
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(SHELL.replace("</head>", `${HIDE}</head>`));
+    });
+  });
+
   it("writes the crawler copy in the page's order: the count line, then each job with its title link, meta and the site's words only", async () => {
     setSentence("Move a capsule into a small container.\n\nWhat the robot handles: Glass vials.\n\nAnything unusual: Glass containers.");
     await screened();

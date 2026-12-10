@@ -29,3 +29,8 @@
 .clip-toggle:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 /* The job page's `.company-job video` rule (contain, dark, height: auto) must not touch the clip: it fills its 730:450 frame. */
 .company-job .clip-media .clip-video { height: 100%; max-height: none; object-fit: cover; background: transparent; border-radius: 0; }
+
+/* The hero card keeps one video per clip in the one frame (no change of height); only the active one shows. */
+.clip-stacked { position: absolute; inset: 0; }
+/* display: none, not hidden or transparent: Chrome counts a hidden video's first frame as the page's largest paint. Its data still loads and its first frame is still decoded. */
+.clip-video.clip-off { display: none; }

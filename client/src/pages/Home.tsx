@@ -1,11 +1,12 @@
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { JobExampleTiles, PublicButton, PublicCards, PublicSection, PublicSteps } from "@/components/site/PublicParts";
 import { SEO } from "@/components/SEO";
+import { Helmet } from "@/lib/helmet";
 import {
   FIND_JOBS_PATH, FREE_FOR_BOTH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
   HOW_STEPS, HOW_VIDEO_ASIDE, I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
-import { HOME_CLIPS } from "@/lib/exampleClips";
+import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
 import { JOB_EXAMPLES, JOB_EXAMPLES_LEAD, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
 import { captureRegionAheadLine } from "@/data/captureResidency";
@@ -21,6 +22,10 @@ export default function Home() {
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
         webPageJsonLd({ path: "/", name: "Blueprint", description: HOME_SEO_DESCRIPTION })]} />
+      {/* The hero card's first poster is the page's largest paint: ask for it from the head, before the scripts reach the card. */}
+      <Helmet>
+        <link rel="preload" as="image" href={clipPoster(HOME_CLIPS[0].slug)} {...{ fetchpriority: "high" }} />
+      </Helmet>
       <div className="pp">
         <section className="pp-hero" aria-labelledby="home-title">
           <div className="pp-wrap pp-hero-grid">
