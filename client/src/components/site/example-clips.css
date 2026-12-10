@@ -32,4 +32,5 @@
 
 /* The hero card keeps one video per clip in the one frame (no change of height); only the active one shows. */
 .clip-stacked { position: absolute; inset: 0; }
-.clip-off { visibility: hidden; }
+/* display: none, not hidden or transparent: Chrome counts a hidden video's first frame as the page's largest paint. Its data still loads and its first frame is still decoded. */
+.clip-video.clip-off { display: none; }
