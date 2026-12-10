@@ -71,18 +71,31 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
     }
   });
 
+  // The Find jobs page holds empty space for the list while /jobs.json loads (`data-pj-pending`). With no job to list, or no
+  // way to tell, the page is sent as it was prerendered with one style that hides that space from the first paint, so it
+  // does not collapse after the read. The elements stay in the document, so hydration still matches.
+  const NO_OPEN_JOBS_STYLE = "<style data-no-open-jobs>[data-pj-pending]{display:none}</style>";
+  async function sendWithoutList(req: Request, res: Response, next: NextFunction) {
+    const shell = await shellFor("/jobs", req.originalUrl);
+    if (!shell || !shell.includes("</head>")) return next();
+    res.status(200).set("Cache-Control", "no-cache").type("html").send(shell.replace("</head>", () => `${NO_OPEN_JOBS_STYLE}</head>`));
+  }
+
   router.get("/jobs", limited, async (req, res, next) => {
     try {
       const index = await publicJobIndex();
       const more = await moreForApprovedCompanies().catch(() => 0);
+      // No job open at all (none with a page, none shown only to approved companies): the app's own page, without the held space.
+      if (!index.open.length && more <= 0) return await sendWithoutList(req, res, next);
       const page = jobsListPage(index, { robot: one(req.query.robot), state: one(req.query.state), page: Number(one(req.query.page)) || 1 }, Date.now(), more);
       const shell = await shellFor("/jobs", req.originalUrl);
-      // Nothing to start from, or no job open at all (none with a page, none shown only to approved companies): the app's own page.
-      if (!shell || (!index.open.length && more <= 0)) return next();
+      // Nothing to start from: the app's own page.
+      if (!shell) return next();
       res.status(200).set("Cache-Control", "no-cache").type("html").send(injectPublicPage(shell, page));
     } catch (error) {
       logger.warn({ err: error }, "Could not read the public jobs for /jobs");
-      next();
+      // The index cannot be read, so nothing is known to list: the same page, without the held space.
+      try { await sendWithoutList(req, res, next); } catch { next(); }
     }
   });
 

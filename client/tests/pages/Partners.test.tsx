@@ -47,6 +47,12 @@ describe("the page for deployment companies", () => {
   });
 
   it("gives each example its job, what counts as done and facts, in the site's words, with its own clip", () => {
+    // Every clip is near the screen (the browser's observer is stood in for): each is given its sources.
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+      observe() { this.callback([{ isIntersecting: true }]); }
+      disconnect() {}
+    });
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
     expect(SAMPLE_JOBS.map(entry => entry.tab)).toEqual(TABS);
@@ -66,7 +72,14 @@ describe("the page for deployment companies", () => {
       // The clip: only this tab's video exists; it is muted, looping, has its poster and says it is a computer-made example.
       const videos = sample.querySelectorAll("video");
       expect(videos).toHaveLength(1);
-      expect(videos[0]).toHaveAttribute("poster", `/example-clip-posters/${entry.slug}.jpg`);
+      expect(videos[0]).toHaveAttribute("poster", `/example-clip-posters/${entry.slug}.webp`);
+      // Lazy: within 300 px it is given its sources once, the AV1 copy first and the H.264 copy after it, and no `src` of its own.
+      expect(videos[0]).not.toHaveAttribute("src");
+      expect([...videos[0]!.querySelectorAll("source")].map(source => [source.getAttribute("src"), source.getAttribute("type")])).toEqual([
+        [`/example-clips/${entry.slug}.av1.mp4`, 'video/mp4; codecs="av01.0.04M.08"'],
+        [`/example-clips/${entry.slug}.mp4`, "video/mp4"],
+      ]);
+      expect(videos[0]).not.toHaveAttribute("autoplay");
       expect(videos[0]!.muted).toBe(true);
       expect(videos[0]!.loop).toBe(true);
       expect(videos[0]).toHaveAttribute("aria-label", `Example job: ${entry.title}. A computer-made example, not a real site.`);

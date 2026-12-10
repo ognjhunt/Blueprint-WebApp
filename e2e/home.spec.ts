@@ -46,7 +46,10 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const card = main.getByRole("region", { name: "Example job" });
   await expect(card).toBeVisible();
   await expect(card).toContainText("Computer-made, not a real site");
-  await expect(card.locator("video")).toHaveCount(1);
+  // One video per clip, stacked; only the active one is shown to anyone (the others are aria-hidden and not visible).
+  await expect(card.locator("video")).toHaveCount(6);
+  await expect(card.locator("video:not([aria-hidden])")).toHaveCount(1);
+  await expect(card.locator("video:not([aria-hidden])")).toBeVisible();
   await expect(card).toContainText("1 of 6");
   // A small job page: the real answer labels, and no count of views or responses, which the job page does not show.
   await expect(card).toContainText("Applied");
