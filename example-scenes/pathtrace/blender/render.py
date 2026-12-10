@@ -50,6 +50,7 @@ ap.add_argument('--fill-w', type=float, default=0.0, help='soft fill from the ca
 ap.add_argument('--fill-spread', type=float, default=180.0, help='fill beam spread in degrees (smaller keeps it on the subject)')
 ap.add_argument('--fill-up', type=float, default=1.0, help='how far above the camera the fill sits, m')
 ap.add_argument('--fixture-color', default='', help="replace the fixtures' emission colour, 'r,g,b' linear (e.g. 1,1,1 for neutral LED panels)")
+ap.add_argument('--glow-by', default='', help="'part=strength,...': a faint emission in the material's own base colour (a bright jacket that would read in shadow)")
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
@@ -416,6 +417,16 @@ for mt in _cands:
     if args.fixture_color and not p.inputs['Emission Color'].is_linked:
         p.inputs['Emission Color'].default_value = (*map(float, args.fixture_color.split(',')), 1.0)
 print('fixtures', len(FIXTURES), 'materials', len(_FIX_MATS))
+for _kv in filter(None, args.glow_by.split(',')):
+    _k, _v = _kv.split('=')
+    for m in bpy.data.materials:
+        p = principled_of(m)
+        if _k not in m.name or p is None: continue
+        if p.inputs['Base Color'].is_linked: nt = m.node_tree; nt.links.new(p.inputs['Base Color'].links[0].from_socket, p.inputs['Emission Color'])
+        else: p.inputs['Emission Color'].default_value = p.inputs['Base Color'].default_value
+        p.inputs['Emission Strength'].default_value = float(_v)
+        m.cycles.emission_sampling = 'NONE'   # never sampled as a light: it only shows, it lights nothing
+        print('glow', m.name, _v)
 if args.small_emit_gain != 1.0:
     _n = 0
     for m in bpy.data.materials:
