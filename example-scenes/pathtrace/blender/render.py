@@ -406,7 +406,8 @@ for mt in _cands:
     _g = args.fixture_gain
     for _k, _v in _GAIN_BY:
         if _k in mt.name: _g = _v
-    p.inputs['Emission Strength'].default_value = max(1.0, p.inputs['Emission Strength'].default_value) * _g
+    _e = p.inputs['Emission Strength'].default_value  # keep dimmed fixtures dim (ratios as authored); 0 means 1
+    p.inputs['Emission Strength'].default_value = (_e if _e > 0 else 1.0) * _g
     mt.cycles.emission_sampling = 'AUTO'
 print('fixtures', len(FIXTURES), 'materials', len(_FIX_MATS))
 if args.small_emit_gain != 1.0:
