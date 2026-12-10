@@ -300,9 +300,6 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp .pp-section-head h2:not(.pp-label) { font-size: clamp(28px, 3.4vw, 40px); font-weight: 600; line-height: 1.12; letter-spacing: -.035em; text-wrap: balance; }
 .pp-lead { color: var(--pp-muted); font-size: 17px; }
 
-/* The example tiles' surface. */
-.pp-tile { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 22px; border: 1px solid var(--pp-rule);
-  border-radius: 12px; background: var(--pp-card); }
 /* The three things a site can count on (2026-12-09): a plain list on hairlines, like the steps without numbers; side by
    side on a wide screen. */
 .pp-cards { display: grid; }
@@ -315,21 +312,6 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .pp-card { align-content: start; border-top-color: var(--pp-rule-strong); }
 }
 
-/* An example tile: the line drawing of its kind of job (the one Find jobs shows) beside its title and line. */
-.pp-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-.pp-tile { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; column-gap: 16px; row-gap: 4px;
-  color: inherit; text-decoration: none; transition: border-color 160ms ease, background-color 160ms ease; }
-.pp-tile:hover { border-color: var(--pp-green); background: #fffffb; }
-.pp-tile-picture { grid-row: span 2; }
-.pp-tile-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; }
-.pp-tile-title { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
-.pp-tile-line { color: var(--pp-muted); font-size: 15px; line-height: 1.45; }
-@media (max-width: 640px) {
-  .pp-tiles { grid-template-columns: 1fr; }
-  /* No taller than the icon tiles were (2026-12-09): a 72 px drawing, its line a point smaller, a little less padding. */
-  .pp-tile { grid-template-columns: 72px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 14px; }
-  .pp-tile-line { font-size: 14px; }
-}
 
 /* Steps: a large numeral on a rule, the title, the fact in green, one line. */
 .pp-steps { display: grid; gap: 0; counter-reset: none; }
@@ -419,3 +401,41 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .find-jobs .open-jobs-section { padding-top: 16px; }
   .find-jobs .open-jobs-section > .pp-wrap { padding-top: 16px; }
 }
+
+/* The home hero's job box (2026-12-10): label, box, six example buttons with the tiles' line drawings, Continue, the company's way in. */
+.pp-hero-copy { min-width: 0; }
+.hero-box { margin-top: 18px; min-width: 0; }
+.hero-box label { display: block; font-size: 15px; font-weight: 600; color: var(--pp-ink); margin-bottom: 4px; }
+.hero-box textarea { display: block; width: 100%; padding: 7px 12px; border: 1.5px solid var(--pp-rule, #c9cec1); border-radius: 8px;
+  background: #fff; color: var(--pp-ink); font: inherit; font-size: 16px; line-height: 1.4; resize: none; overflow-y: auto; }
+.hero-box textarea:focus-visible { outline: 2px solid var(--pp-green); outline-offset: 2px; }
+.hero-examples { margin-top: 8px; }
+.hero-examples ul { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hero-examples button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 3px 8px 3px 4px; border: 1px solid #c9cec1;
+  border-radius: 8px; background: transparent; color: var(--pp-ink); font: inherit; font-size: 14px; font-weight: 550; line-height: 1.15; cursor: pointer; text-align: left; }
+.hero-examples button:hover { border-color: var(--pp-green); background: #e5ebdf; }
+.hero-example-picture { flex: none; width: 44px; }
+.hero-example-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 4px; }
+.hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 10px; }
+.hero-box-row .pp-button { gap: 8px; cursor: pointer; min-height: 46px; padding-block: 8px; }
+.hero-box-link { color: var(--pp-green); font-size: 16px; font-weight: 600; text-decoration: none; }
+.hero-box-link:hover { text-decoration: underline; }
+.pp-hero .pp-note.hero-free { max-width: none; margin-top: 8px; font-size: 14px; }
+@media (max-width: 480px) { .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hero-box-row .pp-button { flex: 1 1 100%; } }
+/* From about 900 px: a taller box (about 5 rows), a shorter top, the card's bottom level with the left column's, and the next section close under. */
+@media (min-width: 900px) {
+  .hero-box textarea { min-height: 120px; }
+  .home-hero { padding-top: 32px; }
+  .home-hero .pp-hero-grid { align-items: end; }
+  .home-hero + .pp-section { padding-top: 40px; }
+}
+
+/* Home "How it works" switch (2026-12-10): two tabs; the two panels share one grid cell so the section keeps the taller one's height. */
+.how-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.how-tabs button { padding: 9px 16px; min-height: 40px; border: 1px solid #c9cec1; border-radius: 999px; background: #fff; color: var(--pp-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.how-tabs button[aria-selected="true"] { background: var(--pp-green); border-color: var(--pp-green); color: #fff; }
+.how-panels { display: grid; }
+.how-panel { grid-area: 1 / 1; min-width: 0; }
+.how-panel[hidden] { display: block; visibility: hidden; }
+.how-apply { color: var(--pp-green); font-weight: 600; text-decoration: none; }
+.how-apply:hover { text-decoration: underline; }

@@ -154,9 +154,23 @@ export const TRUST_CARDS = [
     line: "Posting a job, answering it and agreeing to meet cost nothing." },
 ] as const;
 /** The second action beside "Post a job" on the home page: the company's way in. */
+/** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label, placeholder and button. */
+export const HERO_BOX_LABEL = "Describe the job";
+export const HERO_BOX_PLACEHOLDER = "What should the robot do?";
+export const HERO_BOX_CONTINUE = "Continue";
+/** Short titles for the hero box's example buttons (C1, C2), by example key. */
+export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
+  pack: "Pack orders", fold: "Fold towels", palletize: "Stack cases", portion: "Portion food", totes: "Move totes", sort: "Sort items",
+};
 export const I_DEPLOY_ROBOTS = "I deploy robots";
 export const HOME_CLOSING_TITLE = "Have a job that repeats, or robots to deploy?";
 /** The small aside under the steps: a video is optional (owner, 2026-11-29). */
+/** The home page's "How it works" switch (owner, 2026-12-10): the site's three steps or a deployment company's three. */
+export const HOW_TAB_SITES = "For sites";
+export const HOW_TAB_COMPANIES = "For deployment companies";
+export const HOW_COMPANY_APPLY = "Apply";
+/** Where a company's application sits on Find jobs (`Partners.tsx`, `id="partner-application"`). */
+export const COMPANY_APPLICATION_PATH = "/jobs#partner-application";
 export const HOW_VIDEO_ASIDE = "Add a video any time.";
 
 /** The Questions page's "Jobs" row: Blueprint takes every job (owner, 2026-11-17), so the line says what kind of job to post. */

@@ -6,7 +6,9 @@ import { siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
 import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
-import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
+import { jobFromHandoff } from "@/lib/jobLink";
+import { CLIP_EXAMPLE, clipPlaceholder } from "@/components/site/HeroJobBox";
+import { HERO_EXAMPLE_SHORT_TITLES } from "@/lib/publicCopy";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 
 describe("Site-led homepage", () => {
@@ -16,36 +18,147 @@ describe("Site-led homepage", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Post a job for robots.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
+    // The hero holds the box and Continue (2026-12-10); the only "Post a job" link left is the closing band's.
+    expect(screen.getByRole("button", { name: "Continue" }).closest(".pp-hero")).not.toBeNull();
     const posts = screen.getAllByRole("link", { name: "Post a job" });
-    expect(posts).toHaveLength(2);
-    for (const post of posts) expect(post).toHaveAttribute("href", "/post");
-    const deploys = screen.getAllByRole("link", { name: "I deploy robots" });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toHaveAttribute("href", "/post");
+    expect(posts[0].closest(".pp-hero")).toBeNull();
+    const deploys = screen.getAllByRole("link", { name: /I deploy robots/ });
     expect(deploys).toHaveLength(2);
     for (const deploy of deploys) expect(deploy).toHaveAttribute("href", "/jobs");
-    expect(screen.getByText("Free for sites and for deployment companies. No account needed to post.")).toBeInTheDocument();
-    // Owner, 2026-12-02: a site outside the United States learns it by the button, before it starts.
-    const region = screen.getByText("For now, jobs are shown to deployment companies only from sites in the United States.");
-    expect(region.closest(".pp-hero")).toBe(posts[0].closest(".pp-hero"));
+    expect(deploys[0].closest(".pp-hero")).not.toBeNull();
+    expect(screen.getByText("Free for sites and for deployment companies. No account needed to post.").closest(".pp-hero")).not.toBeNull();
+    // The United States line left the hero (2026-12-10); the posting form still says it.
+    expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);
     // No price, no invented test result, no model or product names.
     expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI software|how sure|confidence|%|pilot|vendor|integrator|\bOEM\b/i);
     expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
   });
 
-  it("offers six example jobs, each opening the posting form with its words in the box", () => {
+  const box = () => screen.getByRole("textbox", { name: "Describe the job" }) as HTMLTextAreaElement;
+  const goTo = (to: string) => { window.history.replaceState(null, "", to); };
+  afterEach(() => { window.history.replaceState(null, "", "/"); });
+
+  it("has the labelled description box, two rows, with no example section under the hero", () => {
     render(<Home />);
-    const tiles = within(screen.getByRole("list", { name: JOB_EXAMPLES_TITLE })).getAllByRole("link");
-    expect(tiles.map(tile => tile.querySelector(".pp-tile-title")?.textContent)).toEqual(JOB_EXAMPLES.map(example => example.title));
-    tiles.forEach((tile, index) => {
-      const href = new URL(tile.getAttribute("href")!, "https://tryblueprint.io");
-      expect(href.pathname).toBe("/post");
-      expect(jobFromLink(href.search)).toBe(JOB_EXAMPLES[index].starter);
-      expect(new URLSearchParams(href.search).get("job")).toBe(JOB_EXAMPLES[index].starter);
-      // The starter is the job's one sentence, with no label and no bracket; the example's key rides along for its hints.
-      expect(JOB_EXAMPLES[index].starter).not.toMatch(/[\[\]\n:]/);
-      expect(exampleFromLink(href.search)).toBe(JOB_EXAMPLES[index].key);
-      expect(JOB_EXAMPLES[index].starter.length).toBeLessThan(JOB_DESCRIPTION_MAX_LENGTH);
+    expect(box().tagName).toBe("TEXTAREA");
+    expect(box()).toHaveAttribute("rows", "2");
+    expect(box()).toHaveValue("");
+    expect(document.getElementById("examples")).toBeNull();
+    expect(screen.queryByRole("list", { name: JOB_EXAMPLES_TITLE })).toBeNull();
+  });
+
+  it("offers six example buttons with a drawing and a short title each; a press fills the box with the starter and puts the cursor at its end", () => {
+    render(<Home />);
+    const buttons = within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getAllByRole("button");
+    expect(buttons).toHaveLength(6);
+    expect(buttons.map(button => button.textContent)).toEqual(JOB_EXAMPLES.map(example => HERO_EXAMPLE_SHORT_TITLES[example.key]));
+    buttons.forEach((button, index) => {
+      expect(button.querySelector("svg.job-drawing")).not.toBeNull();
+      fireEvent.click(button);
+      const starter = JOB_EXAMPLES[index].starter;
+      expect(box()).toHaveValue(starter);
+      expect(box()).toHaveFocus();
+      expect([box().selectionStart, box().selectionEnd]).toEqual([starter.length, starter.length]);
+      expect(starter).not.toMatch(/[\[\]\n:]/);
+      expect(starter.length).toBeLessThan(JOB_DESCRIPTION_MAX_LENGTH);
     });
+  });
+
+  it("Continue carries the words to /post in the history state, never in the address", () => {
+    render(<Home />);
+    fireEvent.change(box(), { target: { value: "We fold towels from a laundry cart and stack them by size." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(window.location.pathname).toBe("/post");
+    expect(window.location.search).toBe("");
+    expect(decodeURIComponent(window.location.href)).not.toContain("fold towels");
+    expect(window.history.state).toMatchObject({ bpJob: "We fold towels from a laundry cart and stack them by size." });
+    expect(jobFromHandoff()).toBe("We fold towels from a laundry cart and stack them by size.");
+  });
+
+  it("Continue with an empty box (or only spaces) goes to plain /post with nothing handed over", () => {
+    render(<Home />);
+    fireEvent.change(box(), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(window.location.pathname + window.location.search).toBe("/post");
+    expect(jobFromHandoff()).toBeNull();
+  });
+
+  it("keeps the page's ref and utm tags on the address Continue opens", () => {
+    goTo("/?ref=Robot-Week&utm_source=newsletter");
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(window.location.pathname).toBe("/post");
+    expect(window.location.search).toBe("?ref=robot-week&utm_source=newsletter");
+  });
+
+  it("grows the box with the words, up to six rows", () => {
+    render(<Home />);
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join("\n");
+    const heights: number[] = [];
+    for (const n of [1, 3, 8]) {
+      Object.defineProperty(box(), "scrollHeight", { configurable: true, value: 20 * n + 14 });
+      fireEvent.change(box(), { target: { value: lines(n) } });
+      heights.push(parseFloat(box().style.height));
+    }
+    expect(heights[1]).toBeGreaterThan(heights[0]);
+    expect(heights[2]).toBeGreaterThanOrEqual(heights[1]);
+    expect(heights[2]).toBeLessThanOrEqual(6 * 22);
+  });
+
+  // The placeholder follows the clip on the right, so the card's own pause button stops it too (2026-12-10).
+  const starterOf = (key: string) => JOB_EXAMPLES.find(example => example.key === key)!.starter;
+  it("shows the first clip's example as the placeholder, and follows the clip as the card steps on", () => {
+    render(<Home />);
+    expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("pack")}`);
+    // HOME_CLIPS order: pack-orders, fold-towels, palletize, portion-food, move-totes, sort-parcels.
+    const order = ["fold", "palletize", "portion", "totes", "sort", "pack"];
+    for (const key of order) {
+      next();
+      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf(key)}`);
+    }
+  });
+
+  it("maps each clip to its example", () => {
+    expect(HOME_CLIPS.map(clip => CLIP_EXAMPLE[clip.slug])).toEqual(["pack", "fold", "palletize", "portion", "totes", "sort"]);
+    expect(clipPlaceholder(null)).toBe("What should the robot do?");
+  });
+
+  it("changes the placeholder as the clip rotates by itself, and not once the card is paused", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Home />);
+      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
+      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("fold")}`);
+      fireEvent.click(screen.getByRole("button", { name: "Pause examples" }));
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("fold")}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the first example as the placeholder under reduced motion", () => {
+    vi.useFakeTimers();
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      matches: query === "(prefers-reduced-motion: reduce)", media: query }) as MediaQueryList);
+    try {
+      render(<Home />);
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("pack")}`);
+    } finally {
+      matchMedia.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("once words are typed the placeholder is not shown, whatever the clip", () => {
+    render(<Home />);
+    fireEvent.change(box(), { target: { value: "Sort returned parcels" } });
+    next();
+    expect(box()).toHaveValue("Sort returned parcels");
   });
 
   // The site's three steps only (2026-12-09): a deployment company's three are on Find jobs, beside its application.
@@ -62,7 +175,62 @@ describe("Site-led homepage", () => {
     });
     expect(document.getElementById("how-it-works")).toHaveTextContent("Add a video any time.");
     expect(screen.queryByRole("list", { name: "How it works for deployment companies" })).toBeNull();
-    for (const step of HOW_COMPANY_STEPS) expect(container).not.toHaveTextContent(step.line);
+    // A deployment company's three are behind the switch, not shown until it is chosen.
+    for (const step of HOW_COMPANY_STEPS) expect(screen.queryByText(step.line)).not.toBeVisible();
+  });
+
+  // The "How it works" switch (owner, 2026-12-10): the site's three steps (default) or a deployment company's three.
+  describe("the How it works switch", () => {
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    it("shows the site's steps first, with the video line, and no company step", () => {
+      render(<Home />);
+      expect(screen.getAllByRole("tab").map(t => t.textContent)).toEqual(["For sites", "For deployment companies"]);
+      expect(tab("For sites")).toHaveAttribute("aria-selected", "true");
+      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "false");
+      expect(screen.getByRole("tabpanel", { name: "For sites" })).toHaveTextContent("Add a video any time.");
+      expect(screen.getByRole("list", { name: "How it works for sites" })).toBeVisible();
+    });
+    it("switches to the company's three steps, unchanged, with the Apply link and no video line", () => {
+      render(<Home />);
+      fireEvent.click(tab("For deployment companies"));
+      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
+      const panel = screen.getByRole("tabpanel", { name: "For deployment companies" });
+      const items = within(within(panel).getByRole("list", { name: "How it works for deployment companies" })).getAllByRole("listitem");
+      expect(items).toHaveLength(3);
+      HOW_COMPANY_STEPS.forEach((step, i) => {
+        expect(items[i]).toHaveTextContent(step.title);
+        expect(items[i]).toHaveTextContent(step.fact);
+        expect(items[i]).toHaveTextContent(step.line);
+      });
+      expect(within(panel).getByRole("link", { name: "Apply" })).toHaveAttribute("href", "/jobs#partner-application");
+      expect(panel).not.toHaveTextContent("Add a video any time.");
+      expect(screen.queryByRole("list", { name: "How it works for sites" })).toBeNull();
+      fireEvent.click(tab("For sites"));
+      expect(screen.getByRole("tabpanel", { name: "For sites" })).toHaveTextContent("Add a video any time.");
+    });
+    it("moves between the two with the arrow keys, Home and End, the selected tab alone in the tab order", () => {
+      render(<Home />);
+      act(() => tab("For sites").focus());
+      fireEvent.keyDown(tab("For sites"), { key: "ArrowRight" });
+      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
+      expect(tab("For deployment companies")).toHaveFocus();
+      expect(tab("For deployment companies")).toHaveAttribute("tabindex", "0");
+      expect(tab("For sites")).toHaveAttribute("tabindex", "-1");
+      fireEvent.keyDown(tab("For deployment companies"), { key: "ArrowRight" });
+      expect(tab("For sites")).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(tab("For sites"), { key: "ArrowLeft" });
+      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(tab("For deployment companies"), { key: "Home" });
+      expect(tab("For sites")).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(tab("For sites"), { key: "End" });
+      expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
+    });
+    it("keeps both panels in the page, one shown, so the section keeps its height", () => {
+      const { container } = render(<Home />);
+      const panels = [...container.querySelectorAll<HTMLElement>(".how-panel")];
+      expect(panels).toHaveLength(2);
+      expect(panels.filter(panel => !panel.hidden)).toHaveLength(1);
+    });
   });
 
   it("shows the three cards on privacy, approval and cost", () => {
