@@ -41,9 +41,9 @@ const res = await page.evaluate((DT) => {
     }
   }
   // seam
-  // queue element q at the end of the loop stands where q - 2 stood at the start
-  const snap = (t, from, to) => { s.setTime(t); const o = [...arm.q, ...tcp().toArray(), ...s.camera.position.toArray()]; for (const c of D.queue.slice(from, to)) if (c.visible) o.push(...c.matrix.elements.slice(12, 15)); else o.push(0, 0, 0); return o; };
-  const a = snap(0, 0, 8), b = snap(L - 1e-7, 2, 10), seam = Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  // every case (on the line, held, or on the pallet): same element, same place, at t = 0 and t = LOOP
+  const snap = (t) => { s.setTime(t); const o = [...arm.q, ...tcp().toArray(), ...s.camera.position.toArray()]; for (const c of D.queue) if (c.visible) o.push(...c.matrix.elements.slice(12, 15)); else o.push(0, 0, 0); return o; };
+  const a = snap(0), b = snap(L - 1e-7), seam = Math.max(...a.map((v, i) => Math.abs(v - b[i])));
   accs.sort((x, y) => y[0] - x[0]); const accTop = []; for (const a of accs) if (accTop.length < 6 && accTop.every((b) => Math.abs(b[1] - a[1]) > 0.15)) accTop.push(a);
   spd.sort((x, y) => y[0] - x[0]); const spdTop = []; for (const a of spd) if (spdTop.length < 6 && spdTop.every((b) => Math.abs(b[1] - a[1]) > 0.4)) spdTop.push(a);
   return { spdTop, accTop, tcpMaxSpeed: vmax, tcpMaxAccel: amax, fastestJoint: jmax, seam, carriedCaseClearance: caseMin, linkClearance: linkMin, events: D.E };

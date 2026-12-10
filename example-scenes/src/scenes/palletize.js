@@ -14,9 +14,11 @@ import { rbox, mesh, place, bakeStatic } from '../stage/geometry.js';
 import { materials } from '../stage/materials.js';
 import { wrap, clamp } from '../stage/timeline.js';
 import { rng } from '../stage/rng.js';
-import { createArm, downPose, solvePoses, gripSchedule, settle } from '../rigs/index.js';
+import { createArm, downPose, solvePoses, gripSchedule, settle, cableRun } from '../rigs/index.js';
+import { palletGripper, slipSheet, stretchWrapRoll } from '../props/palletizing.js';
 import { rollerConveyor, colorMaterial, shippingCase, CASE, pallet4840, palletDolly, mobileArmBase, conveyorEndStop, photoEye, tapeRoll, clipboard, tapeGun } from '../props/index.js';
 import { HDRI } from '../environments/plant-end-of-line.js';
+import { tapeLine, tapeMaterial } from '../environments/common.js';
 
 export const LOOP = 11.0;
 const CYCLE = LOOP / 2, H = Math.PI / 2;
@@ -32,7 +34,7 @@ const L = {
 const xStop = L.stopFace - CASE.w / 2 - 0.001;     // centre of the case resting on the stop
 const GAPS = [0.47, 7 * 2 * Math.PI * 0.024 - 0.47]; // centre spacing behind case q (alternating); the pair sums to 7 roller turns
 const VEL = 0.3, RAMP = 0.25;                      // conveyor speed (m/s), start ramp (s)
-const PHASE = 0.0;                                 // where the cycle sits in the loop (see seam note above)
+const PHASE = -1.45;                               // the loop opens with a case on its way to the pallet; local time 0 (the seam) falls at t = 9.55
 
 /**
  * Like rigs/choreography sequence(), but the joint track is a quintic Hermite with zero acceleration at every
@@ -85,8 +87,8 @@ function caseSealer(x, C) {
 /** Layer patterns on a 1.016 (x) x 1.219 (z) deck, layer-local (centre of the deck). Labels on the case's +x end, turned out where it can be. */
 function pattern(kind) {
   const out = [], s = kind === 'A' ? 1 : -1; // A: cross row on the robot side (-x)
-  for (const z of [-0.459, -0.153, 0.153, 0.459]) out.push({ x: s * -0.303, z, yaw: s > 0 ? Math.PI : 0, row: 'cross' });
-  for (const x of [0.053, 0.359]) for (const z of [-0.404, 0, 0.404]) out.push({ x: s * x, z, yaw: z < 0 ? H : -H, row: 'block' });
+  for (const z of [-0.462, -0.154, 0.154, 0.462]) out.push({ x: s * -0.308, z, yaw: s > 0 ? Math.PI : 0, row: 'cross' });
+  for (const x of [0.05, 0.358]) for (const z of [-0.408, 0, 0.408]) out.push({ x: s * x, z, yaw: z < 0 ? H : -H, row: 'block' });
   return out;
 }
 
@@ -94,7 +96,7 @@ function pattern(kind) {
 export async function createPalletize({ canvas, backdrop = 'site', quality = 'panel', assets = './assets/' } = {}) {
   const stage = await createStage({
     canvas, backdrop, quality, assets, place: 'plant-end-of-line', loop: LOOP,
-    camera: { pos: [0.3, 2.8, 3.8], target: [0.5, 0.85, -0.35], fov: 35, focus: [0.6, 1.0, -0.3], drift: 0.45 },
+    camera: { pos: [0.35, 2.75, 3.7], target: [0.55, 0.82, -0.3], fov: 33, focus: [0.6, 1.0, -0.3], drift: 0.45 },
     shadow: { centre: [0.4, 0.8, -0.3], size: 3.2 },
   });
   const m = materials(), C = L.conveyor;
@@ -102,11 +104,19 @@ export async function createPalletize({ canvas, backdrop = 'site', quality = 'pa
 
   // ---- robot: base, arm
   const base = mobileArmBase({}); statics.add(base.group);
-  const arm = await createArm({ model: 'ur10e', tool: 'suction', assets });
+  const arm = await createArm({ model: 'ur10e', tool: 'none', assets });
+  const grip = palletGripper(); arm.tool0.add(grip.group); // a plate-sized case gripper in place of the rig's small cup bar
+  arm.tcp = new THREE.Group(); arm.tcp.position.set(0, 0, grip.tcpZ); arm.tcp.rotation.z = Math.PI; arm.tool0.add(arm.tcp);
+  arm.setVacuum = grip.setVacuum;
   const holder = new THREE.Group(); holder.position.copy(base.armMount); holder.rotation.set(-H, 0, 0); holder.add(arm.root);
   arm.root.rotation.z = Math.PI; // cable exit toward -x (the mast side)
   stage.robotRoot.add(holder); stage.robotRoot.updateMatrixWorld(true);
   if (arm.cable) arm.cable.mesh.userData.deforms = true; // the shared cable run rewrites its tube vertices every frame
+  // vacuum hose: from the base up the arm beside the dress cable to the gripper's port (re-shaped every frame, like the cable)
+  const J = arm.joints, hose = cableRun(arm.root, [[arm.base, [0.05, -0.12, 0.06]], [J[0], [0.05, 0.09, 0.1]], [J[1], [-0.12, 0.05, 0.26]], [J[1], [-0.32, 0.05, 0.26]], [J[1], [-0.52, 0.05, 0.26]],
+    [J[2], [-0.05, 0.05, 0.11]], [J[2], [-0.22, 0.05, 0.11]], [J[2], [-0.42, 0.05, 0.11]], [J[3], [0, 0.05, 0.075]], [arm.tool0, [-0.09, 0.0, 0.08]], [arm.tool0, grip.hosePort.toArray()]],
+    { radius: 0.011, color: 0x3b3f44, clipsOn: [3, 6] });
+  hose.mesh.userData.deforms = true; hose.mesh.material.name = 'vacuumHose';
 
   // ---- conveyor, end stop, photo-eye, sealer
   const conv = rollerConveyor({ x0: C.x0, x1: C.x1, z: C.z, width: C.width, top: C.top });
@@ -119,25 +129,38 @@ export async function createPalletize({ canvas, backdrop = 'site', quality = 'pa
   const gun = tapeGun(); place(gun, -1.3, C.top + 0.03, C.z + C.width / 2 + 0.06, 0, 0.4, 0); // tape gun on the guard's ledge
   statics.add(place(mesh(rbox(0.18, 0.01, 0.12, 0.003), m.steelPaint), -1.3, C.top + 0.025, C.z + C.width / 2 + 0.06)); statics.add(gun);
 
+  // ---- beside the cell: floor tape (cell outline, pallet spot), empty pallets, stretch film. These are part of the
+  // scene, not the place, so they stay when the path tracer swaps the building for a photo.
+  const yellow = tapeMaterial([214, 176, 52]); yellow.name = 'floorTape';
+  const cellX = [-0.7, 1.9], cellZ = [-1.2, 0.98];
+  for (const [a, b, c, d] of [[cellX[0], cellZ[0], cellX[1], cellZ[0]], [cellX[1], cellZ[0], cellX[1], cellZ[1]], [cellX[1], cellZ[1], cellX[0], cellZ[1]], [cellX[0], cellZ[1], cellX[0], cellZ[0]]]) stage.content.add(tapeLine(yellow, a, b, c, d, 0.075));
+  const ps = { x: [0.42, 1.7], z: [-0.6, 0.8] }, kk = 0.25;
+  for (const [x, sx] of [[ps.x[0], 1], [ps.x[1], -1]]) for (const [z, sz] of [[ps.z[0], 1], [ps.z[1], -1]]) { stage.content.add(tapeLine(yellow, x, z, x + sx * kk, z, 0.05)); stage.content.add(tapeLine(yellow, x, z, x, z + sz * kk, 0.05)); }
+  const empties = new THREE.Group(); place(empties, 2.75, 0, -1.05, 0, H + 0.06, 0); statics.add(empties);
+  for (let i = 0; i < 6; i++) { const p = pallet4840({ seed: 70 + i }); place(p, 0.012 * Math.sin(i * 2.3), i * 0.127, 0.01 * Math.cos(i * 1.7), 0, 0.018 * Math.sin(i * 3.1), 0); empties.add(p); }
+  const roll = stretchWrapRoll({ dispenser: true, seed: 2 }); place(roll, 0.1, 6 * 0.127 + 0.06, 0.15, 0, 0.5, H); empties.add(roll); // lying on the empty stack
+  const roll2 = stretchWrapRoll({ seed: 3 }); place(roll2, 2.05, 0.25, 0.62, 0, 0.8, 0); statics.add(roll2); // a spare standing on the floor
+
   // ---- dolly, pallet, lower layers, top layer (part-built)
   const dolly = palletDolly({ seed: 4 }); place(dolly, L.dolly.x, 0, L.dolly.z, 0, H + 0.012, 0); statics.add(dolly);
   const pal = pallet4840({ seed: 12 }); place(pal, L.dolly.x + 0.004, dolly.userData.top, L.dolly.z - 0.006, 0, H + 0.018, 0); statics.add(pal);
   const deckY = dolly.userData.top + pal.userData.top;
   const r = rng(303);
   const layerFrame = (k) => { // a slight, human-looking skew per layer
-    const f = new THREE.Group(); place(f, L.dolly.x + [0.004, -0.006, 0.009][k], deckY + k * L.layerH, L.dolly.z + [-0.003, 0.005, -0.007][k], 0, [0.01, -0.006, 0.014][k], 0);
+    const f = new THREE.Group(); place(f, L.dolly.x + [0.004, -0.006, 0.009][k], deckY + k * L.layerH + (k > 0 ? 0.003 : 0), L.dolly.z + [-0.003, 0.005, -0.007][k], 0, [0.01, -0.006, 0.014][k], 0);
     f.updateMatrixWorld(true); return f;
   };
-  const SLOTS = { first: { x: 0.053, z: -0.404 }, second: { x: -0.303, z: -0.459 } }; // filled this loop (back, away from the camera)
+  const SLOTS = { first: { x: 0.05, z: -0.408 }, second: { x: -0.308, z: -0.462 } }; // filled this loop (back, away from the camera)
   const isSlot = (p, k) => k === 2 && Object.values(SLOTS).some((s) => Math.abs(s.x - p.x) < 1e-6 && Math.abs(s.z - p.z) < 1e-6);
   let top = null;
   for (let k = 0; k < 3; k++) {
     const f = layerFrame(k); statics.add(f); if (k === 2) top = f;
+    if (k === 1) { const sh = slipSheet({ seed: 5 }); sh.position.y = -0.003; sh.rotation.y = 0.004; f.add(sh); } // tier sheet between the first and second layer
     for (const p of pattern(k === 1 ? 'B' : 'A')) {
       if (isSlot(p, k)) continue;
       const c = shippingCase({ seed: 400 + k * 20 + Math.round((p.x + 1) * 7 + (p.z + 1) * 31) });
       const out = r() < 0.12 ? r.range(0.006, 0.013) : 0; // one in eight stands proud of the face
-      place(c, p.x + r.range(-0.003, 0.003) + Math.sign(p.x) * out, 0.0015 * (k > 0 ? r() : 0), p.z + r.range(-0.003, 0.003), 0, p.yaw + r.range(-0.012, 0.012), 0);
+      place(c, p.x + r.range(-0.004, 0.004) + Math.sign(p.x) * out, 0.001 * r(), p.z + r.range(-0.004, 0.004), 0, p.yaw + r.range(-0.024, 0.024), 0); // a few mm and a degree or so, like a real stack
       f.add(c);
     }
   }
@@ -154,12 +177,12 @@ export async function createPalletize({ canvas, backdrop = 'site', quality = 'pa
   }
 
   // ---- arm plan: hover over the stop, take the case, put it in the slot, back
-  const caseTop = C.top + CASE.h, squash = 0.0039; // bellows compression at full vacuum
+  const caseTop = C.top + CASE.h, squash = grip.squash; // lip travel at full vacuum
   const pickYaw = 0; // cup row along the case's long side (world x)
   const caseOnStop = new THREE.Matrix4().compose(new THREE.Vector3(xStop, C.top, C.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(0)), new THREE.Vector3(1, 1, 1));
-  const sealPose = downPose(new THREE.Vector3(xStop, caseTop - 0.004, C.z), pickYaw);
+  const sealPose = downPose(new THREE.Vector3(xStop, caseTop - squash, C.z), pickYaw);
   // offset of the case from the tool point while held (tool point 3.9 mm below the case top when squashed)
-  const tcpSeal = new THREE.Matrix4().compose(sealPose.p.clone().add(new THREE.Vector3(0, 0.004 - squash, 0)), sealPose.q, new THREE.Vector3(1, 1, 1));
+  const tcpSeal = new THREE.Matrix4().compose(sealPose.p.clone(), sealPose.q, new THREE.Vector3(1, 1, 1));
   const offset = tcpSeal.clone().invert().multiply(caseOnStop), offInv = offset.clone().invert();
   const slotMatrix = (s, drop = 0) => { // world matrix of the case at rest in slot s (+ a small robot placing error)
     const local = new THREE.Matrix4().compose(new THREE.Vector3(s.x + 0.002, drop, s.z - 0.0015), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (s.row === 'cross' ? Math.PI : H) + 0.006), new THREE.Vector3(1, 1, 1));
@@ -181,7 +204,7 @@ export async function createPalletize({ canvas, backdrop = 'site', quality = 'pa
       ['down10' + c]: poseFrom(tcpPlace, 0.1),
       ['pre' + c]: poseFrom(tcpPlace, 0.035),
       ['place' + c]: poseFrom(tcpPlace),
-      ['release' + c]: poseFrom(tcpPlace, 0.004),
+      ['release' + c]: poseFrom(tcpPlace, squash),
       ['retreat' + c]: poseFrom(tcpPlace, 0.15),
     });
   });
@@ -231,6 +254,7 @@ export async function createPalletize({ canvas, backdrop = 'site', quality = 'pa
   const qtmp = [0, 0, 0, 0, 0, 0];
   stage.onTime((t) => {
     arm.setJoints(seq.track(t, qtmp)); arm.setVacuum(vacuum(t));
+    stage.robotRoot.updateMatrixWorld(true); hose.update();
     stage.robotRoot.updateMatrixWorld(true);
     const tl = loc(t), T = travel(tl), tip = bump(tl);
     conv.setTravel(T);

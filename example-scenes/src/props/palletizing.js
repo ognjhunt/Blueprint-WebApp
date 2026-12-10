@@ -349,3 +349,70 @@ export function clipboard({ seed = 1 } = {}) {
   g.add(place(mesh(new THREE.TorusGeometry(0.012, 0.002, 6, 16), colorMaterial(0x6a6e72, { metalness: 0.8, roughness: 0.4 })), 0, -0.01, 0.0));
   return g;
 }
+
+// ---------------------------------------------------------------- palletizing gripper
+/**
+ * Case vacuum gripper for a cobot palletizer, built in the tool-flange frame (+z out of the flange): flange
+ * adapter, a 150 mm extension tube so the wrist clears the stack, a vacuum generator block with a muffler, a
+ * 380 x 280 mm plate (about a case top) on two stiffening ribs, and 3 x 4 bellows cups. Returns
+ * { group, tcpZ (cup lips, relaxed), squash (lip travel at full vacuum, m), setVacuum(v 0..1), hosePort (Vector3 in the frame) }.
+ */
+export function palletGripper({ plate = [0.38, 0.28], cols = 4, rows = 3, ext = 0.15 } = {}) {
+  const g = new THREE.Group(), alu = named(colorMaterial(0xb9bdc0, { roughness: 0.35, metalness: 0.85 }), 'gripperAlu');
+  const anod = named(colorMaterial(0x2c2f33, { roughness: 0.45, metalness: 0.5 }), 'gripperAnodised');
+  const cupMat = named(colorMaterial(0x2b4f86, { roughness: 0.6 }), 'suctionCup'), black = colorMaterial(0x161718, { roughness: 0.6 });
+  const zc = (geo) => geo.rotateX(H); // cylinders along +z
+  let z = 0;
+  g.add(place(mesh(zc(new THREE.CylinderGeometry(0.0315, 0.0315, 0.014, 32)), alu), 0, 0, z + 0.007)); z += 0.014;
+  g.add(place(mesh(zc(new THREE.CylinderGeometry(0.025, 0.025, ext, 28)), anod), 0, 0, z + ext / 2)); // extension tube
+  for (const zz of [z + 0.01, z + ext - 0.01]) g.add(place(mesh(zc(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 28)), alu), 0, 0, zz)); z += ext;
+  g.add(place(mesh(rbox(0.12, 0.07, 0.05, 0.006), anod), 0, 0, z + 0.025)); // vacuum generator block
+  g.add(place(mesh(zc(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 16)), black), 0.075, 0.02, z + 0.025, 0, H, 0)); // muffler
+  const hosePort = new THREE.Vector3(-0.07, 0.0, z + 0.03);
+  g.add(place(mesh(zc(new THREE.CylinderGeometry(0.011, 0.011, 0.03, 16)), alu), -0.07, 0, z + 0.03, 0, H, 0));
+  g.add(place(mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.006, 10), new THREE.MeshStandardMaterial({ color: 0x3a8a55, emissive: 0x3a8a55, emissiveIntensity: 0.8 })), 0.03, 0.036, z + 0.02)); // status LED
+  z += 0.05;
+  for (const s of [-1, 1]) g.add(place(mesh(rbox(plate[0] - 0.04, 0.012, 0.03, 0.003), alu), 0, s * 0.06, z + 0.015)); z += 0.03; // ribs
+  g.add(place(mesh(rbox(plate[0], plate[1], 0.012, 0.004), alu), 0, 0, z + 0.006)); z += 0.012;
+  // bellows: 2.5 folds, lathe profile, 40 mm tall, with a fitting into the plate
+  const cupR = 0.021, bh = 0.04, pts = [new THREE.Vector2(0.006, 0), new THREE.Vector2(0.01, 0)];
+  for (let i = 0; i <= 12; i++) { const s = i / 12; pts.push(new THREE.Vector2(cupR * (0.62 + 0.3 * Math.abs(Math.sin(s * Math.PI * 2.5))), 0.004 + s * (bh - 0.008))); }
+  pts.push(new THREE.Vector2(cupR * 1.05, bh - 0.002), new THREE.Vector2(cupR * 1.1, bh - 0.0005), new THREE.Vector2(cupR * 0.92, bh));
+  const bellowGeo = new THREE.LatheGeometry(pts, 24).rotateX(H), bellows = [];
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const x = (i - (cols - 1) / 2) * (plate[0] - 0.07) / (cols - 1), y = (j - (rows - 1) / 2) * (plate[1] - 0.07) / (rows - 1);
+    g.add(place(mesh(zc(new THREE.CylinderGeometry(0.008, 0.008, 0.008, 12)), alu), x, y, z + 0.004));
+    const b = mesh(bellowGeo, cupMat); place(b, x, y, z + 0.008); g.add(b); bellows.push(b);
+  }
+  // a short hose run across the plate to every second row (manifold tubes)
+  for (const y of [-(plate[1] - 0.07) / 2, (plate[1] - 0.07) / 2]) g.add(place(mesh(new THREE.CylinderGeometry(0.005, 0.005, plate[0] - 0.08, 10).rotateZ(H), black), 0, y, z - 0.035));
+  const tcpZ = z + 0.008 + bh, squash = 0.12 * bh;
+  return { group: g, tcpZ, squash, hosePort, setVacuum(v) { for (const b of bellows) b.scale.z = 1 - 0.12 * v; } };
+}
+
+/** Roll of hand stretch film (500 mm), optionally on a hand dispenser (core shaft, two grips, brake knob). Origin at the roll's centre, axis along y. */
+export function stretchWrapRoll({ dispenser = false, r = 0.058, seed = 1 } = {}) {
+  const g = new THREE.Group(), film = filmBandMat(), core = colorMaterial(0xb39a74, { roughness: 0.85 }), rr = rng(seed);
+  g.add(mesh(new THREE.CylinderGeometry(r, r, 0.5, 36), film));
+  g.add(mesh(new THREE.CylinderGeometry(0.0385, 0.0385, 0.504, 24), core));
+  const tail = mesh(new THREE.BoxGeometry(0.42, 0.0004, 0.16, 1, 1, 4), filmMat(), { cast: false }); // a flap of film off the roll
+  const tp = tail.geometry.attributes.position; for (let i = 0; i < tp.count; i++) tp.setY(i, tp.getY(i) - 0.15 * (tp.getZ(i) + 0.08) ** 2 * 4); tail.geometry.computeVertexNormals();
+  place(tail, 0, 0, r + 0.08, 0, 0, H); tail.rotation.set(0, rr.range(-0.3, 0.3), H); g.add(tail);
+  if (dispenser) {
+    const steel = colorMaterial(0x8e9399, { roughness: 0.35, metalness: 0.8 }), grip = colorMaterial(0x2a2c2e, { roughness: 0.7 });
+    g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 12), steel));
+    for (const s of [-1, 1]) { g.add(place(mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 16), grip), 0, s * 0.37, 0)); g.add(place(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 18), steel), 0, s * 0.255, 0)); }
+    g.add(place(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 12), colorMaterial(0xa82a20, { roughness: 0.5 })), 0, 0.3, 0.03, H, 0, 0));
+  }
+  return g;
+}
+
+/** Slip sheet (tier sheet): a 3 mm board sheet, edges curling up a little. Origin at the bottom centre. */
+export function slipSheet({ w = 1.035, d = 1.235, foot = [1.016, 1.216], seed = 1 } = {}) {
+  // lies flat on the layer below; only the few millimetres that overhang the layer droop
+  const geo = new THREE.BoxGeometry(w, 0.003, d, 30, 1, 34), p = geo.attributes.position, r = rng(seed), k = r.range(0.4, 0.9);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), ox = Math.max(0, Math.abs(x) - foot[0] / 2), oz = Math.max(0, Math.abs(z) - foot[1] / 2); p.setY(i, p.getY(i) + 0.0015 - k * (ox + oz)); }
+  geo.computeVertexNormals();
+  const m = mesh(geo, caseBoard(1, 0.4, seed % 3)); m.name = 'slipSheet'; return m;
+}
+export { filmMat as stretchFilmMaterial };

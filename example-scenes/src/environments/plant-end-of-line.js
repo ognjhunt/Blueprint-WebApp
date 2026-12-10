@@ -86,11 +86,9 @@ export async function create(ctx, o = {}) {
   const yellow = tapeMaterial([214, 176, 52]), white = tapeMaterial([222, 222, 214]);
   // pallet spot: corner marks around the dolly position, walkway edge in front, line along the conveyor
   const ps = { x: [0.38, 1.76], z: [-0.6, 0.8] }, k = 0.3;
-  for (const [x, sx] of [[ps.x[0], 1], [ps.x[1], -1]]) for (const [z, sz] of [[ps.z[0], 1], [ps.z[1], -1]]) {
-    g.add(tapeLine(yellow, x, z, x + sx * k, z, 0.05)); g.add(tapeLine(yellow, x, z, x, z + sz * k, 0.05));
-  }
+  // (the pallet spot and cell outline are drawn by the scene, so they stay when the building is swapped out)
   g.add(tapeLine(yellow, -7, 1.75, 7, 1.75, 0.075)); g.add(tapeLine(yellow, -7, 2.95, 7, 2.95, 0.075)); // walkway
-  g.add(tapeLine(yellow, -7, -1.25, 0.75, -1.25, 0.05)); // behind the line
+  g.add(tapeLine(yellow, -7, -1.25, -0.75, -1.25, 0.05)); // behind the line
   g.add(tapeLine(white, 0.6, -1.9, 4.6, -1.9, 0.05)); g.add(tapeLine(white, 0.6, -1.9, 0.6, -3.3, 0.05)); // staging lane for finished pallets
   // back wall: painted block to 1.4 m, insulated panels above; left wall the same
   const blocks = blockWallTexture(); blocks.repeat.set(16 / 1.6, 1.4 / 1.6);
