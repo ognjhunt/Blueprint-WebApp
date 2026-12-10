@@ -425,7 +425,7 @@ export async function createSortParcels({ canvas, backdrop = 'site', quality = '
   const REST = V(0.22, 0.98, 0.47);
   restKey('L', rel[2] + 1.25, REST);
   restKey('L', rel[0] + 1.6, V(0.32, 0.9, 0.25)); // after the pat: hangs out beside the outer thigh, clear of the belly and waist in the clip camera
-  restKey('L', rel[1] + 1.0, REST);
+  restKey('L', rel[1] + 0.85, V(0.32, 0.9, 0.25));
   key('R', rel[1] + 0.6, { p: V(-0.36, 1.1, 0.33), q: hands.R.keys.find((k) => Math.abs(k.t - (rel[1] - 0.42)) < 1e-6).q });
 
   for (const S of ['L', 'R']) {
