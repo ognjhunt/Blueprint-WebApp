@@ -51,6 +51,8 @@ for (const width of [390, 1440]) {
       if (path === "/api/location-autocomplete" && route.request().method() === "GET") return route.fulfill({ json: { features: [] } });
       if (path === "/api/analytics/ingest") return route.fulfill({ status: 204, body: "" });
       if (path === "/api/workspace/setup") return route.fulfill({ json: { workspaceType: "robot_team" } });
+      // The footer asks once whether `/companies` lists a company (`useCompaniesListed`, 2026-12-09): none here.
+      if (path === "/api/public/companies" && !post) return route.fulfill({ json: { companies: [], total: 0 } });
       if (path === "/api/inbound-request" && post) {
         expect(body).toMatchObject({ descriptionOnly: true, consentAttestation: null, accountSignup: false,
           taskDescription: "Cartons reach the pallet without damage", taskStatement: "Cartons reach the pallet without damage",
