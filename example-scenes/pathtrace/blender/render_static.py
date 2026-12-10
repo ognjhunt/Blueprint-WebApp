@@ -98,6 +98,8 @@ def set_frame(i):
         if gcol is not None: sc.collection.children.unlink(gcol)   # out of the scene first: removal is then cheap
         bpy.data.batch_remove(list(set(recursive(old))) + ([gcol] if gcol is not None else []))
         for j in GEOM: by_id.pop(j, None)
+        orphans = [me for me in bpy.data.meshes if me.users == 0]   # last frame's swapped meshes: drop, do not pile up
+        if orphans: bpy.data.batch_remove(orphans)
         T.append(time.time())
         if fr.get('geom'):
             before = set(bpy.data.objects); mats_before = set(bpy.data.materials)
@@ -121,7 +123,7 @@ def set_frame(i):
             for m in set(bpy.data.materials) - mats_before:
                 if m.users == 0: bpy.data.materials.remove(m)
     T.append(time.time())
-    if os.environ.get('PT_TIMING'): print('TIMING', len(geom_objs), ' '.join(f'{b - a:.2f}' for a, b in zip(T, T[1:])), flush=True)
+    if os.environ.get('PT_TIMING'): print('TIMING', len(geom_objs), ' '.join(f'{b - a:.2f}' for a, b in zip(T, T[1:])), 'data', ' '.join(f'{k}={len(getattr(bpy.data, k))}' for k in ('objects', 'meshes', 'materials', 'collections', 'images', 'scenes')), flush=True)
     # lens: focus on the rig's focus point from where the camera is now
     fx, fy, fz = meta['cam']['focusPoint']
     from mathutils import Vector
