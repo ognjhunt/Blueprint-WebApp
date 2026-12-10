@@ -58,6 +58,7 @@ ap.add_argument('--keep-tape', action='store_true', help='with --keep-mid: keep 
 ap.add_argument('--small-emit-gain', type=float, default=1.0, help='multiplies every other emissive material (status LEDs, indicators): small points, separate from the room fixtures')
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--pane-shadows', action='store_true', help='keep shadows from thin glass panes (default: panes let light through)')
+ap.add_argument('--renormal-by', default='', help="'part,...': meshes with a material whose name contains part get their imported normals dropped and are re-shaded smooth up to 30 degrees (lathe caps whose pole normals shade as a dark smudge)")
 ap.add_argument('--pane-mats', default='', help="'glass,...': meshes whose materials all have one of these base names are panes too (a merged glasshouse skin is not thin overall)")
 ap.add_argument('--translucent-by', default='', help="'part=f,...': mix a thin translucent layer (light through a leaf) into materials whose name contains part")
 ap.add_argument('--sss-by', default='', help="'part=w,...': subsurface weight with a red-biased radius (fruit flesh)")
@@ -439,6 +440,16 @@ def setup_materials():
         else: _generic(m)
 
 setup_materials()
+
+_RN = [k for k in args.renormal_by.split(',') if k]
+if _RN:
+    _n = 0
+    for o in O:
+        if o.type != 'MESH' or not ('ALL' in _RN or any(sl.material and any(k in sl.material.name for k in _RN) for sl in o.material_slots)): continue
+        me = o.data
+        if 'custom_normal' in me.attributes: me.attributes.remove(me.attributes['custom_normal'])
+        me.set_sharp_from_angle(angle=math.radians(30)); _n += 1
+    print('renormal', _RN, _n)
 
 # thin leaves: a single sheet seen from both sides lets some light through (back-lit leaves glow green, not dark card)
 for _kv in filter(None, args.translucent_by.split(',')):

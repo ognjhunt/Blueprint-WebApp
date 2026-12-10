@@ -11,7 +11,9 @@
   "hdri": "hospital_room",
   "fixture_gain": 9,
   "exposure": -0.33,
-  "note": "enclosed room lit by its ceiling LED fittings; gain 9 and -1/3 stop from the t=3.3 tests (arm separates from the wall, belt stays blue)"
+  "note": "enclosed room lit by its ceiling LED fittings; gain 9 and -1/3 stop from the t=3.3 tests (arm separates from the wall, belt stays blue)",
+  "renormal_by": "armCover",
+  "renormal_note": "the arm covers are lathe cylinders; their imported normals shade each end cap with a dark smudge (not depth of field: it shows at f/0 too); re-shading them smooth up to 30 degrees clears it"
  },
  "datacentre-cables": {
   "version": "A",
