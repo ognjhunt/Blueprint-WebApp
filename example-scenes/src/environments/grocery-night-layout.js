@@ -5,18 +5,20 @@ export const CASE = {
   decks: [{ y: 0.32, depth: 0.62 }, { y: 0.66, depth: 0.58 }, { y: 0.98, depth: 0.54 }, { y: 1.3, depth: 0.5 }, { y: 1.62, depth: 0.46 }],
   blinds: [0], dead: [[2, 2], [4, 3]], dim: [[1, 3]],
 };
-// The shelf being restocked: module 3, level 1 (deck top 0.66). Six facings of the berry cup.
-export const WORK = {
-  module: 3, level: 1, deckY: 0.66, variant: 0,
-  front: -0.092,                         // usable front edge of the deck (behind the up-stand)
-  colX: (i) => 0.001 + 0.078 * i,       // facing centres, i = 0..5
-  slotZ: (k) => -0.133 - 0.078 * k,     // cup centres front to back, k = 0..6
-  cols: 6, depth: 7,
-  // first filled k per column: the robot puts one cup at k = 2 in columns 3 and 4 each loop (behind a
-  // two-deep gap that stays visible); column 5 keeps a two-deep gap, column 2 a one-deep one
-  firstFilled: [0, 0, 1, 3, 3, 2],
-  fillSlot: 2,
-};
-// Crate dolly at the robot's right: four crates stacked, the top one partly emptied.
-export const DOLLY = { x: 0.575, z: 0.37, crates: 3, top: 0.14 };
+// The two shelves being restocked, both in module 3: a low block on level 1 (deck top 0.66) and a high
+// block on level 3 (deck top 1.30), six facings of the berry cup each. In each block the robot sets one
+// cup down at k = 1 in column `spot`, pulls it to the front (k = 0) and lets go; column `spot` starts with
+// a two-deep gap, so the front fills and the empty slot behind it stays hidden. Other gaps stay open.
+const block = (level, deckY, front, x0, firstFilled, spot, depth) => ({
+  module: 3, level, deckY, variant: 0, front,
+  colX: (i) => x0 + 0.078 * i,          // facing centres, i = 0..5
+  slotZ: (k) => front - 0.041 - 0.078 * k, // cup centres front to back
+  cols: 6, depth, firstFilled, spot,
+});
+export const WORK_LOW = block(1, 0.66, -0.092, -0.28, [0, 0, 2, 1, 0, 0], 2, 7);
+export const WORK_HIGH = block(3, 1.3, -0.172, 0.27, [0, 1, 2, 0, 0, 2], 2, 6);
+export const WORK_BLOCKS = [WORK_LOW, WORK_HIGH];
+export const WORK = WORK_LOW; // variant and the low block (older name)
+// Crate dolly at the robot's right: three crates stacked, the top one partly emptied.
+export const DOLLY = { x: 0.82, z: 0.4, crates: 3, top: 0.14 };
 export const FREEZER = { x: -2.75, z: 1.62, yaw: 0 };

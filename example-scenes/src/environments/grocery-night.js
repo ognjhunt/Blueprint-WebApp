@@ -1,8 +1,8 @@
-// Place: a grocery aisle after closing. An open-front dairy multideck along one side (black, orange price
-// rails, shelf-edge light strips: most on, one dead, one dim; the far module's night blind pulled down),
+// Place: a grocery aisle after closing. An open-front dairy multideck along one side (light grey, white price
+// strips, a few yellow offer tags, shelf-edge light strips: most on, one dead, one dim; the far module's night blind pulled down),
 // an island chest freezer with sliding glass lids down the aisle, a roll cage of crates, a gondola of dry
-// goods across the aisle, polished concrete, most ceiling lights off, a green exit sign at the aisle end.
-// The working shelf (module 3, level 1) is stocked here with its gap (see WORK in grocery-night-layout.js).
+// goods across the aisle, polished concrete, the ceiling run over this aisle on and the far ones off, a green exit sign at the aisle end.
+// The two working blocks (module 3, levels 1 and 3) are stocked here with their gaps (WORK_BLOCKS in grocery-night-layout.js).
 import * as THREE from 'three';
 import { mesh, place, rbox, bakeStatic } from '../stage/geometry.js';
 import { rng } from '../stage/rng.js';
@@ -12,17 +12,17 @@ import {
 } from '../props/grocery.js';
 import { colorMaterial } from '../props/wear.js';
 import { concreteFloor, keyLight, envFromHDR } from './common.js';
-import { CASE, WORK, FREEZER } from './grocery-night-layout.js';
+import { CASE, WORK, WORK_BLOCKS, FREEZER } from './grocery-night-layout.js';
 
 const PI = Math.PI;
 
-/** The working shelf's berry block: six facings, filled from the back, with the gap at columns 2-4. */
+/** The two working blocks of berry cups (see WORK_BLOCKS), each with its gaps. */
 export function workShelfStock() {
   const list = [], r = rng(77);
-  for (let i = 0; i < WORK.cols; i++) for (let k = WORK.firstFilled[i]; k < WORK.depth; k++) {
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(WORK.colX(i) + r.range(-0.002, 0.002), WORK.deckY, WORK.slotZ(k) + r.range(-0.002, 0.002)),
+  for (const W of WORK_BLOCKS) for (let i = 0; i < W.cols; i++) for (let k = W.firstFilled[i]; k < W.depth; k++) {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(W.colX(i) + r.range(-0.002, 0.002), W.deckY, W.slotZ(k) + r.range(-0.002, 0.002)),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r.range(-0.05, 0.05), 0)), new THREE.Vector3(1, 1, 1));
-    list.push({ kind: 'cup', variant: WORK.variant, matrix: m });
+    list.push({ kind: 'cup', variant: W.variant, matrix: m });
   }
   return list;
 }
@@ -44,13 +44,13 @@ export async function create(ctx, o = {}) {
   const tagsGroup = new THREE.Group();
   for (const sh of cs.shelves) {
     if (CASE.blinds.includes(sh.module)) continue;
-    const work = sh.module === WORK.module && sh.level === WORK.level;
-    const workX0 = WORK.colX(0) - caseX - 0.045, workX1 = WORK.colX(WORK.cols - 1) - caseX + 0.045;
+    const work = WORK_BLOCKS.find((W) => sh.module === W.module && sh.level === W.level);
+    const workX0 = work && work.colX(0) - caseX - 0.045, workX1 = work && work.colX(work.cols - 1) - caseX + 0.045;
     const P = plans[sh.level], s = stockShelf(sh, { seed: 100 + sh.module * 10 + sh.level, ...P, gapRate: sh.module === 2 ? 0.25 : 0.1, skip: work ? (cx) => cx > workX0 - 0.03 && cx < workX1 + 0.03 : null });
     stock.push(...s.list.map((it) => ({ ...it, matrix: new THREE.Matrix4().makeTranslation(caseX, 0, 0).multiply(it.matrix) })));
     if (sh.railZ) {
       const tags = s.tags;
-      if (work) tags.push({ x: WORK.colX(0) - caseX + 0.02, variant: WORK.variant, kind: 'price' }, { x: WORK.colX(5) - caseX, variant: 0, kind: 'empty' });
+      if (work) tags.push({ x: work.colX(0) - caseX + 0.02, variant: work.variant, kind: 'price' }, { x: work.colX(work.level === 1 ? 3 : 5) - caseX, variant: 0, kind: 'empty' });
       tagsGroup.add(railTags(sh, tags));
     }
   }
@@ -73,7 +73,7 @@ export async function create(ctx, o = {}) {
     for (const it of f.list) stock.push({ ...it, matrix: crate.matrix.clone().multiply(it.matrix) }); }
 
   // ---- a gondola of dry goods across the aisle (backs onto the far wall), facing -z
-  const gond = new THREE.Group(), gm = colorMaterial(0x2a2d31, { roughness: 0.5, metalness: 0.3 });
+  const gond = new THREE.Group(), gm = colorMaterial(0xc9cccd, { roughness: 0.5, metalness: 0.15 });
   const GX = [-7.5, 4.5], GZ = 3.05, GH = 1.85;
   gond.add(place(mesh(rbox(GX[1] - GX[0], GH, 0.03, 0.004), gm), (GX[0] + GX[1]) / 2, GH / 2, GZ + 0.4));
   gond.add(place(mesh(rbox(GX[1] - GX[0], 0.12, 0.42, 0.004), gm), (GX[0] + GX[1]) / 2, 0.06, GZ + 0.2));
@@ -102,10 +102,10 @@ export async function create(ctx, o = {}) {
   // a door at the aisle end, the exit sign above it
   g.add(place(mesh(rbox(0.06, 2.1, 1.0, 0.01), colorMaterial(0x6a6e72, { roughness: 0.5, metalness: 0.4, wear: 0.5, seed: 4 })), -8.17, 1.05, 1.5));
   const ex = exitSign(); place(ex, -8.15, 2.45, 1.5, 0, PI / 2, 0); g.add(ex);
-  // ceiling pendants along the aisle: one on (night light) far down, the rest off
+  // ceiling pendants: the run over the work aisle is on, one further down at night level, the far ones off
   const fixtures = [...cs.fixtures, ex.userData.face];
-  for (const [x, on] of [[-6.2, true], [-3.6, false], [-1.0, false], [1.6, false], [4.2, true]]) {
-    const p = linearPendant({ on, len: 1.5, drop: 1.0 }); place(p, x, 3.3, 1.5); g.add(p); if (on) fixtures.push(p.userData.diffuser);
+  for (const [x, on, dim] of [[-6.2, false, false], [-3.6, false, true], [-1.0, true, false], [1.6, true, false], [4.2, false, false]]) {
+    const p = linearPendant({ on, dim, len: 1.5, drop: 1.0 }); place(p, x, 3.3, 1.5); g.add(p); if (on || dim) fixtures.push(p.userData.diffuser);
   }
 
   // ---- floor clutter: a torn shrink tray, a plastic band
@@ -125,10 +125,14 @@ export async function create(ctx, o = {}) {
   const shelfGlow = new THREE.PointLight(0xe6eeff, 1.1, 2.6, 1.6); shelfGlow.position.set(0.45, 0.93, 0.02);
   const shelfGlow2 = new THREE.PointLight(0xe6eeff, 1.0, 3.0, 1.6); shelfGlow2.position.set(-1.6, 1.35, 0.4);
   const exitGlow = new THREE.PointLight(0x3fd27a, 0.5, 2.5, 2); exitGlow.position.set(-7.8, 2.45, 1.5);
+  // live stand-ins for the lit pendants over the work aisle and the dim one further down
+  const runA = new THREE.PointLight(0xeef2fa, 5.0, 6.5, 1.4); runA.position.set(-1.0, 2.2, 1.1);
+  const runB = new THREE.PointLight(0xeef2fa, 5.0, 6.5, 1.4); runB.position.set(1.6, 2.2, 1.1);
+  const runC = new THREE.PointLight(0xc8d4ea, 1.6, 4.5, 1.6); runC.position.set(-3.6, 2.2, 1.2);
   return {
-    group: g, lights: [key, fill, shelfGlow, shelfGlow2, exitGlow],
+    group: g, lights: [key, fill, shelfGlow, shelfGlow2, exitGlow, runA, runB, runC],
     envMap: await envFromHDR(ctx, 'unfinished_office_night_1k.hdr'), envIntensity: 0.32, envRotation: 0.6,
     background: new THREE.Color(0x0b0c0e), backgroundIntensity: 1, exposure: 1.0, floorY: 0,
-    layout: { cell: { x: [-0.6, 0.9], z: [0.05, 1.0] }, work: WORK, case: CASE, fixtures: fixtureMeshes },
+    layout: { cell: { x: [-0.65, 1.05], z: [0.05, 1.0] }, work: WORK, case: CASE, fixtures: fixtureMeshes },
   };
 }

@@ -90,6 +90,11 @@ The `--keep-marks` switch leaves the marks in place; do not ship its output.
   totes and the humanoid are modelled in code (`src/props/parcels.js`, `src/props/induction.js`,
   `src/environments/parcel-induction.js`, `src/scenes/sort-parcels.js`). Shipping labels are bars, blocks and
   barcode-style stripes only; no brand, carrier, logo, readable name or address is used.
+- `clips/grocery-restock.mp4`: a frame-by-frame recording of the "Restock the dairy shelves overnight" scene. Its light grey
+  multideck case, white price strips and shelf tags, yogurt cups, tubs, cartons, bottles and jugs, crates, dolly, roll
+  cage, chest freezers, dry-goods gondola, ceiling pendants, exit sign and the store are modelled in code
+  (`src/props/grocery.js`, `src/environments/grocery-night.js`, `src/scenes/grocery-restock.js`). Product prints and tags
+  are plain colour blocks and bars: no brand, store name, price or readable word.
 - Everything else in the scenes is modelled in code in `src/`: the station frame, casters, cameras, the suction tool,
   cables, totes, stack bins, wire shelving, flow rack, side tables, cartons, flat-packs, tape, label printer, labels,
   conveyor, bottles, jars, product boxes, pallets, the cart, the building and the studio sweep. Labels and product

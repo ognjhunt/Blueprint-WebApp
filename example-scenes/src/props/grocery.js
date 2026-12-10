@@ -165,25 +165,26 @@ let CM = null;
 /** Materials of the case, crates and fixtures (named for the exporter). */
 export function groceryMaterials() {
   if (CM) return CM;
-  const perf = (() => { // perforated back panel: dark dots on black
-    const [c, g] = canvas(128, 128); g.fillStyle = '#151618'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#060607';
+  const perf = (() => { // perforated back panel: grey dots on light grey
+    const [c, g] = canvas(128, 128); g.fillStyle = '#c7cacb'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#7e8386';
     for (let y = 4; y < 128; y += 8) for (let x = (y / 8) % 2 ? 8 : 4; x < 128; x += 8) { g.beginPath(); g.arc(x, y, 1.8, 0, PI * 2); g.fill(); }
     const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   })();
   const grille = (() => { // kick-plate vent slots
-    const [c, g] = canvas(256, 32); g.fillStyle = '#1b1c1e'; g.fillRect(0, 0, 256, 32); g.fillStyle = '#050505';
+    const [c, g] = canvas(256, 32); g.fillStyle = '#9da2a5'; g.fillRect(0, 0, 256, 32); g.fillStyle = '#3c4044';
     for (let x = 6; x < 256; x += 10) g.fillRect(x, 8, 5, 16);
     const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   })();
   CM = {
-    caseBlack: named(new THREE.MeshPhysicalMaterial({ color: 0x141517, roughness: 1, roughnessMap: wearMap(21, 0.6, 0.42), metalness: 0.25, clearcoat: 0.25, clearcoatRoughness: 0.5 }), 'case_black_paint'),
-    caseBlackMatte: named(new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.75, metalness: 0.1 }), 'case_black_matte'),
+    casePaint: named(new THREE.MeshPhysicalMaterial({ color: 0xd3d6d7, roughness: 1, roughnessMap: wearMap(21, 0.6, 0.4), metalness: 0.1, clearcoat: 0.3, clearcoatRoughness: 0.45 }), 'case_paint_light_grey'),
+    caseTrim: named(new THREE.MeshStandardMaterial({ color: 0xa4a9ac, roughness: 0.6, metalness: 0.2 }), 'case_trim_grey'),
+    darkMatte: named(new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.75, metalness: 0.1 }), 'dark_matte'),
     perforated: named(new THREE.MeshStandardMaterial({ color: 0xffffff, map: perf, roughness: 0.7, metalness: 0.15 }), 'case_back_perforated'),
     kick: named(new THREE.MeshStandardMaterial({ color: 0xffffff, map: grille, roughness: 0.6, metalness: 0.2 }), 'case_kick_grille'),
-    rail: named(new THREE.MeshPhysicalMaterial({ color: 0xa8521e, roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.3 }), 'price_rail_orange'),
+    rail: named(new THREE.MeshPhysicalMaterial({ color: 0xeeeeea, roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3 }), 'price_strip_white'),
     railClear: named(new THREE.MeshPhysicalMaterial({ color: 0xdfe6ea, roughness: 0.12, transmission: 0.85, thickness: 0.002, ior: 1.49 }), 'price_rail_cover'),
     steel: named(new THREE.MeshPhysicalMaterial({ color: 0xb9bec2, metalness: 0.9, roughness: 0.3 }), 'stainless'),
-    bumper: named(new THREE.MeshStandardMaterial({ color: 0x2a2c2f, roughness: 0.5, metalness: 0.4 }), 'case_bumper'),
+    bumper: named(new THREE.MeshStandardMaterial({ color: 0x80868b, roughness: 0.5, metalness: 0.3 }), 'case_bumper_grey'),
     stripOn: named(new THREE.MeshStandardMaterial({ color: 0xf4f7ff, emissive: 0xe8f0ff, emissiveIntensity: 2.4, roughness: 0.3 }), 'led_strip_on'),
     stripDead: named(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.1 }), 'led_strip_dead'),
     stripDim: named(new THREE.MeshStandardMaterial({ color: 0xc8d2e0, emissive: 0x9fb0c8, emissiveIntensity: 0.35, roughness: 0.3 }), 'led_strip_flicker_dim'),
@@ -210,7 +211,8 @@ export function groceryMaterials() {
       const t = tex(c);
       return named(new THREE.MeshStandardMaterial({ color: 0xffffff, map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1.6, roughness: 0.3 }), 'exit_sign_face');
     })(),
-    panelOn: named(new THREE.MeshStandardMaterial({ color: 0xe6ecf6, emissive: 0xb8c8e8, emissiveIntensity: 0.9, roughness: 0.6 }), 'ceiling_light_night'),
+    panelOn: named(new THREE.MeshStandardMaterial({ color: 0xeef2f8, emissive: 0xe4ecfa, emissiveIntensity: 3.2, roughness: 0.6 }), 'ceiling_light_on'),
+    panelDim: named(new THREE.MeshStandardMaterial({ color: 0xe6ecf6, emissive: 0xb8c8e8, emissiveIntensity: 1.0, roughness: 0.6 }), 'ceiling_light_night'),
     panelOff: named(new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.6 }), 'ceiling_light_off'),
     cardboard: named(new THREE.MeshStandardMaterial({ color: 0x9a7a54, roughness: 0.92 }), 'tray_cardboard'),
   };
@@ -224,11 +226,16 @@ export function tagMaterial(variant, kind = 'price') {
   const key = kind + variant;
   if (tagCache.has(key)) return tagCache.get(key);
   const [c, g] = canvas(128, 64);
-  if (kind === 'empty') {
+  if (kind === 'empty') { // out-of-stock ticket: white card, red block, grey bars
+    g.fillStyle = '#f6f5f1'; g.fillRect(0, 0, 128, 64);
+    g.fillStyle = '#c4302a'; g.fillRect(8, 10, 40, 44);
+    g.fillStyle = '#f6f5f1'; g.fillRect(16, 29, 24, 6);
+    g.fillStyle = '#9a9a96'; g.fillRect(58, 16, 56, 5); g.fillRect(58, 28, 40, 5); g.fillRect(58, 42, 48, 4);
+  } else if (kind === 'offer') { // yellow offer tag: a dark block and grey bars, no digits
     g.fillStyle = '#f2c522'; g.fillRect(0, 0, 128, 64);
-    g.fillStyle = '#1d1d1d'; for (let x = -64; x < 128; x += 22) { g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 11, 64); g.lineTo(x + 75, 0); g.lineTo(x + 64, 0); g.closePath(); g.fill(); }
-    g.fillStyle = '#f2c522'; g.fillRect(20, 16, 88, 32); g.fillStyle = '#c0281f'; g.beginPath(); g.arc(64, 32, 12, 0, PI * 2); g.fill();
-    g.fillStyle = '#f2c522'; g.fillRect(56, 29, 16, 6);
+    g.fillStyle = '#c4302a'; g.fillRect(0, 0, 128, 9);
+    g.fillStyle = '#262626'; g.fillRect(66, 18, 52, 32);
+    g.fillStyle = '#6e5a12'; g.fillRect(10, 20, 44, 5); g.fillRect(10, 32, 34, 4); g.fillRect(10, 44, 26, 4);
   } else {
     const [, band] = DAIRY_PALETTES[variant % DAIRY_PALETTES.length];
     g.fillStyle = '#f4f3ef'; g.fillRect(0, 0, 128, 64);
@@ -256,17 +263,17 @@ export function multideckCase({ modules = 4, width = 1.25, depth = 0.7, height =
   // carcass: kick plate, front panel with bumper, base deck, back panel, top, canopy
   add(rbox(L, 0.16, 0.02, 0.003), M.kick, 0, 0.08, -0.05);
   M.kick.map.repeat.set(L / 0.6, 1);
-  add(rbox(L, 0.28, 0.025, 0.004), M.caseBlack, 0, 0.30, -0.0125);                       // front panel 0.16..0.44
+  add(rbox(L, 0.28, 0.025, 0.004), M.casePaint, 0, 0.30, -0.0125);                       // front panel 0.16..0.44
   add(rbox(L, 0.03, 0.05, 0.01), M.bumper, 0, 0.19, 0.01);                                // kick bumper
   add(rbox(L, 0.025, 0.035, 0.008), M.steel, 0, 0.4475, -0.0125);                         // top trim of the front panel
-  add(rbox(L, 0.02, decks[0].depth, 0.003), M.caseBlack, 0, decks[0].y - 0.01, -0.025 - decks[0].depth / 2);
+  add(rbox(L, 0.02, decks[0].depth, 0.003), M.casePaint, 0, decks[0].y - 0.01, -0.025 - decks[0].depth / 2);
   const backH = canopyY - decks[0].y;
   const bp = add(rbox(L, backH, 0.012, 0.002), M.perforated, 0, decks[0].y + backH / 2, back - 0.006);
   M.perforated.map.repeat.set(L / 0.25, backH / 0.25);
-  add(rbox(L, 0.16, 0.012, 0.003), M.caseBlack, 0, 0.08, -depth + 0.02);                 // back of the plinth
-  add(rbox(L, 0.02, depth + 0.06, 0.004), M.caseBlack, 0, height - 0.01, -depth / 2 + 0.03); // top
-  add(rbox(L, height - canopyY - 0.02, 0.03, 0.006), M.caseBlack, 0, (height + canopyY) / 2 - 0.01, 0.015); // canopy fascia
-  add(rbox(L, 0.01, 0.16, 0.003), M.caseBlackMatte, 0, canopyY + 0.005, -0.06);           // canopy underside (air-curtain honeycomb)
+  add(rbox(L, 0.16, 0.012, 0.003), M.casePaint, 0, 0.08, -depth + 0.02);                 // back of the plinth
+  add(rbox(L, 0.02, depth + 0.06, 0.004), M.casePaint, 0, height - 0.01, -depth / 2 + 0.03); // top
+  add(rbox(L, height - canopyY - 0.02, 0.03, 0.006), M.casePaint, 0, (height + canopyY) / 2 - 0.01, 0.015); // canopy fascia
+  add(rbox(L, 0.01, 0.16, 0.003), M.caseTrim, 0, canopyY + 0.005, -0.06);           // canopy underside (air-curtain honeycomb)
   add(rbox(L, 0.012, 0.03, 0.003), M.steel, 0, height - 0.06, 0.033);                     // fascia trim
   // canopy light strip, facing down at the front (on)
   const cl = add(rbox(L - 0.04, 0.012, 0.03, 0.004), M.stripOn, 0, canopyY - 0.002, -0.17, { cast: false }); cl.userData.fixture = true; fixtures.push(cl);
@@ -275,12 +282,12 @@ export function multideckCase({ modules = 4, width = 1.25, depth = 0.7, height =
     const ep = new THREE.Shape(); ep.moveTo(0, 0); ep.lineTo(0, 0.46); ep.lineTo(-0.02, 0.5); ep.lineTo(-0.02, height); ep.lineTo(-depth, height); ep.lineTo(-depth, 0); ep.closePath();
     const eg = new THREE.ExtrudeGeometry(ep, { depth: 0.04, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 1 });
     eg.rotateY(PI / 2); eg.translate(s * (L / 2 + 0.02) - 0.02, 0, 0);
-    const em = mesh(eg, M.caseBlack); g.add(em);
+    const em = mesh(eg, M.casePaint); g.add(em);
   }
   // module joints: uprights at the back, shelf brackets
   for (let i = 0; i <= modules; i++) {
     const x = x0 + i * width;
-    add(rbox(0.03, backH, 0.03, 0.004), M.caseBlackMatte, x, decks[0].y + backH / 2, back + 0.016);
+    add(rbox(0.03, backH, 0.03, 0.004), M.caseTrim, x, decks[0].y + backH / 2, back + 0.016);
   }
   const deadKey = new Set(dead.map(([a, b]) => a + ':' + b)), dimKey = new Set(dim.map(([a, b]) => a + ':' + b));
   for (let i = 0; i < modules; i++) {
@@ -288,11 +295,11 @@ export function multideckCase({ modules = 4, width = 1.25, depth = 0.7, height =
     shelves.push({ y: decks[0].y, front: -0.03, back: back, x0: mx0 + 0.012, x1: mx1 - 0.012, module: i, level: 0 });
     for (let k = 1; k < decks.length; k++) {
       const d = decks[k], front = back + d.depth, sw = width - 0.012;
-      add(rbox(sw, 0.018, d.depth, 0.003), M.caseBlack, cx, d.y - 0.009, back + d.depth / 2);           // shelf sheet (folded, 18 mm)
-      add(rbox(sw, 0.012, 0.012, 0.002), M.caseBlack, cx, d.y + 0.004, front - 0.008);                   // front up-stand (stops product sliding off)
-      add(rbox(sw, 0.03, 0.012, 0.002), M.caseBlack, cx, d.y - 0.012, back + 0.006);                     // back up-stand
-      for (const s of [-1, 1]) add(rbox(0.012, 0.05, d.depth - 0.04, 0.003), M.caseBlackMatte, cx + s * (sw / 2 - 0.006), d.y - 0.04, back + d.depth / 2 - 0.02); // brackets
-      // price rail: orange channel on the shelf front, clear cover
+      add(rbox(sw, 0.018, d.depth, 0.003), M.casePaint, cx, d.y - 0.009, back + d.depth / 2);           // shelf sheet (folded, 18 mm)
+      add(rbox(sw, 0.012, 0.012, 0.002), M.casePaint, cx, d.y + 0.004, front - 0.008);                   // front up-stand (stops product sliding off)
+      add(rbox(sw, 0.03, 0.012, 0.002), M.casePaint, cx, d.y - 0.012, back + 0.006);                     // back up-stand
+      for (const s of [-1, 1]) add(rbox(0.012, 0.05, d.depth - 0.04, 0.003), M.caseTrim, cx + s * (sw / 2 - 0.006), d.y - 0.04, back + d.depth / 2 - 0.02); // brackets
+      // price strip: white channel on the shelf front
       add(rbox(sw, 0.04, 0.014, 0.003), M.rail, cx, d.y - 0.012, front + 0.007);
       // shelf-edge light strip under the front edge, facing down into the shelf below
       const key = i + ':' + k, strip = add(rbox(sw - 0.06, 0.008, 0.016, 0.003), deadKey.has(key) ? M.stripDead : dimKey.has(key) ? M.stripDim : M.stripOn, cx, d.y - 0.022, front - 0.024, { cast: false });
@@ -303,9 +310,9 @@ export function multideckCase({ modules = 4, width = 1.25, depth = 0.7, height =
       const bh = canopyY - 0.47;
       add(rbox(width - 0.02, bh, 0.0012, 0.0005), M.blind, cx, 0.47 + bh / 2, 0.035);
       add(rbox(width - 0.02, 0.02, 0.012, 0.004), M.steel, cx, 0.47, 0.035);
-      for (let r = 0; r < 18; r++) add(rbox(width - 0.02, 0.003, 0.0012, 0.0005), M.caseBlackMatte, cx, 0.5 + r * bh / 18, 0.0365, { cast: false }); // fold creases
+      for (let r = 0; r < 18; r++) add(rbox(width - 0.02, 0.003, 0.0012, 0.0005), M.caseTrim, cx, 0.5 + r * bh / 18, 0.0365, { cast: false }); // fold creases
     }
-    add(rbox(width - 0.02, 0.07, 0.05, 0.01), M.caseBlackMatte, cx, canopyY - 0.04, 0.005); // blind cassette
+    add(rbox(width - 0.02, 0.07, 0.05, 0.01), M.caseTrim, cx, canopyY - 0.04, 0.005); // blind cassette
   }
   return { group: g, fixtures, shelves, decks, length: L, x0, back };
 }
@@ -320,7 +327,7 @@ export function stockShelf(shelf, { seed = 1, kinds = ['cup'], stack = 1, fill =
   while (true) {
     const kind = r.pick(kinds), S = DAIRY[kind], variant = Math.floor(r() * DAIRY_PALETTES.length), n = 2 + Math.floor(r() * 4);
     const runW = n * S.pitch; if (x + runW > shelf.x1 - 0.005) break;
-    tags.push({ x: x + Math.min(runW / 2, 0.05), variant, kind: 'price' });
+    tags.push({ x: x + Math.min(runW / 2, 0.05), variant, kind: r() < 0.12 ? 'offer' : 'price' });
     const nd = Math.floor((shelf.front - shelf.back) / (S.d + 0.004));
     for (let i = 0; i < n; i++) {
       const cx = x + S.pitch * (i + 0.5);
@@ -349,7 +356,7 @@ export function railTags(shelf, tags) {
   const g = new THREE.Group(), geo = rbox(0.075, 0.034, 0.0008, 0.0003, 1);
   for (const t of tags) {
     const m = mesh(geo, tagMaterial(t.variant, t.kind), { cast: false });
-    place(m, t.x, shelf.y - 0.012 + (t.kind === 'empty' ? -0.002 : 0), shelf.railZ + 0.0015, 0, 0, t.kind === 'empty' ? 0.04 : 0);
+    place(m, t.x, shelf.y - 0.012 + (t.kind === 'offer' ? -0.004 : 0), shelf.railZ + 0.0015 + (t.kind === 'offer' ? 0.0012 : 0), 0, 0, t.kind === 'offer' ? 0.03 : 0);
     g.add(m);
   }
   return g;
@@ -438,7 +445,7 @@ export function rollCage({ seed = 1 } = {}) {
 export function chestFreezer({ L = 1.86, D = 0.86, H = 0.84, open = 0.42, seed = 1 } = {}) {
   const M = groceryMaterials(), g = new THREE.Group(), wall = 0.08, floor = 0.38;
   const add = (geo, m, x, y, z, o) => { const me = mesh(geo, m, o); place(me, x, y, z); g.add(me); return me; };
-  add(rbox(L - 0.06, 0.1, D - 0.06, 0.01), M.caseBlackMatte, 0, 0.05, 0);                 // plinth (recessed)
+  add(rbox(L - 0.06, 0.1, D - 0.06, 0.01), M.darkMatte, 0, 0.05, 0);                 // plinth (recessed)
   for (const s of [-1, 1]) {
     add(rbox(L, H - 0.1, wall, 0.012), M.freezerBody, 0, 0.1 + (H - 0.1) / 2, s * (D / 2 - wall / 2));
     add(rbox(wall, H - 0.1, D - 2 * wall, 0.012), M.freezerBody, s * (L / 2 - wall / 2), 0.1 + (H - 0.1) / 2, 0);
@@ -488,17 +495,17 @@ export function chestFreezer({ L = 1.86, D = 0.86, H = 0.84, open = 0.42, seed =
 /** Exit sign: housing with an emissive green face (door and arrow pictogram, no figure). Faces +z. */
 export function exitSign() {
   const M = groceryMaterials(), g = new THREE.Group();
-  g.add(place(mesh(rbox(0.38, 0.2, 0.05, 0.008), M.caseBlackMatte), 0, 0, 0));
+  g.add(place(mesh(rbox(0.38, 0.2, 0.05, 0.008), M.darkMatte), 0, 0, 0));
   const f = mesh(rbox(0.34, 0.16, 0.004, 0.001), M.exitFace, { cast: false }); place(f, 0, 0, 0.026); f.userData.fixture = true; g.add(f);
   g.userData.face = f;
   return g;
 }
 
 /** Linear pendant light, 1.5 m, hung on two wires. on: emissive diffuser (fixture). */
-export function linearPendant({ on = false, len = 1.5, drop = 0.6 } = {}) {
+export function linearPendant({ on = false, dim = false, len = 1.5, drop = 0.6 } = {}) {
   const M = groceryMaterials(), g = new THREE.Group();
-  g.add(place(mesh(rbox(len, 0.06, 0.08, 0.01), M.caseBlackMatte), 0, 0, 0));
-  const d = mesh(rbox(len - 0.02, 0.01, 0.06, 0.003), on ? M.panelOn : M.panelOff, { cast: false }); place(d, 0, -0.032, 0); if (on) d.userData.fixture = true; g.add(d);
+  g.add(place(mesh(rbox(len, 0.06, 0.08, 0.01), M.caseTrim), 0, 0, 0));
+  const d = mesh(rbox(len - 0.02, 0.01, 0.06, 0.003), on ? M.panelOn : dim ? M.panelDim : M.panelOff, { cast: false }); place(d, 0, -0.032, 0); if (on || dim) d.userData.fixture = true; g.add(d);
   for (const s of [-1, 1]) g.add(place(mesh(new THREE.CylinderGeometry(0.0015, 0.0015, drop, 4), M.wire, { cast: false }), s * (len / 2 - 0.1), drop / 2 + 0.03, 0));
   g.userData.diffuser = d;
   return g;
