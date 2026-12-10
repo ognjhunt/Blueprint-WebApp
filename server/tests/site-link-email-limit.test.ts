@@ -7,7 +7,7 @@
  */
 import express from "express";
 import { createServer, type Server } from "node:http";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 
 const seams = vi.hoisted(() => ({
@@ -25,6 +25,19 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   };
 });
 vi.mock("../utils/email", () => ({ sendEmail: seams.sendEmail }));
+// A press sends its queued email in a pass it does not wait for (`void deliverOutbox(...)`). Each test waits for its own
+// passes before the next one clears the store: the fake store's transactions write when they end, so a pass still in one
+// would put this test's outbox row back into the next test, whose press then finds it queued already (CI, 2026-12-10).
+const passes = vi.hoisted(() => new Set<Promise<unknown>>());
+vi.mock("../utils/captureOutbox", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/captureOutbox")>();
+  return { ...actual, deliverOutbox: (...args: Parameters<typeof actual.deliverOutbox>) => {
+    const pass = actual.deliverOutbox(...args);
+    passes.add(pass);
+    void pass.catch(() => undefined).finally(() => passes.delete(pass));
+    return pass;
+  } };
+});
 vi.mock("../agents/runtime", () => ({ runAgentTask: vi.fn(() => { throw new Error("No model calls here"); }) }));
 
 const VICTIM = "dana@harborfresh.example.com";
@@ -58,6 +71,9 @@ beforeAll(async () => {
   server = createServer(app);
   await new Promise<void>(resolve => server!.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+});
+afterEach(async () => {
+  await Promise.allSettled([...passes]);
 });
 afterAll(async () => {
   if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
