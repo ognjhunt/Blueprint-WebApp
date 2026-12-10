@@ -55,7 +55,12 @@
  "move-totes": {
   "version": "B",
   "hdri": "small_hangar_01",
-  "note": "open floor: station in the Small Hangar 01 photo (red trusses, window wall); rotation to be set from its test frame"
+  "note": "open floor: station in the Small Hangar 01 photo, mid-ground kept; rot 120 puts the window light on the robot's chest, plus a soft camera-side fill",
+  "keep_mid": true,
+  "shell_z": 6,
+  "rot": 120,
+  "fill_w": 12,
+  "fill_spread": 30
  },
  "fold-towels": {
   "version": "A",

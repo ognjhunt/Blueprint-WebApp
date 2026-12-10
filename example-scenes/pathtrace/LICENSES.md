@@ -32,3 +32,5 @@ Added for the per-scene clips (downloaded automatically by `blender/render.py --
 | HDRI Storeroom (4k), fold-towels world light (closed room; reflections only) | assets/hdri/storeroom_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/storeroom_4k.hdr | Greg Zaal | CC0 |
 | HDRI Unfinished Office Night (4k), grocery-restock world light (closed store; reflections only) | assets/hdri/unfinished_office_night_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/unfinished_office_night_4k.hdr | Sergej Majboroda | CC0 |
 | HDRI Gear Store (4k), pharmacy world light (closed room; reflections only) | assets/hdri/gear_store_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/gear_store_4k.hdr | Dimitrios Savva, Jarod Guest | CC0 |
+| HDRI Small Hangar 01 (4k), move-totes backdrop and world light | assets/hdri/small_hangar_01_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/small_hangar_01_4k.hdr | Sergej Majboroda | CC0 |
+| HDRI Rostock-Laage Airport (4k), tested, not used in finals | assets/hdri/rostock_laage_airport_4k.hdr | https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/rostock_laage_airport_4k.hdr | Greg Zaal | CC0 |
