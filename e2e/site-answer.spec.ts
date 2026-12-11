@@ -116,7 +116,10 @@ test("the job page leads with deployment companies and the first look, and shows
   // The recorded statement (47 words since v6 named the city and state, 2026-11-23, 7 more than v4), the share question, the first
   // look's source and the limits line may not be dropped, and a drafted job sentence adds its own. This pins it from
   // growing. (140 before 2026-11-12, when the test result led and the first look sat behind Details; 160 under v4.)
-  expect(await visibleWords(page)).toBeLessThanOrEqual(167);
+  // Bench's workspace (2026-12-11) adds 31 words to this page (141 to 172): 5 for its chapter rows (Companies, Job packet,
+  // First look), 1 for the job's kind under the title, 6 for the label under the job's picture and 19 for "Who sees your
+  // details" in the side column.
+  expect(await visibleWords(page)).toBeLessThanOrEqual(172);
   const jobText = await job.textContent();
   expect(jobText).not.toMatch(/episode|candidate|screening|DROID|jointpos|[a-z]_[a-z]|sha256|payload|anonymi[sz]ed|AI robot|paper check|which did best/i);
 
