@@ -402,7 +402,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .find-jobs .open-jobs-section > .pp-wrap { padding-top: 16px; }
 }
 
-/* The home hero's job box (2026-12-10): label, box, six example buttons with the tiles' line drawings, Continue, the company's way in. */
+/* The home hero's job box (2026-12-10): label, box, six example buttons with the tiles' line drawings, Continue, the company's way in (2026-12-11: an outlined button beside Continue, full width under it on a phone). */
 .pp-hero-copy { min-width: 0; }
 .hero-box { margin-top: 18px; min-width: 0; }
 .hero-box label { display: block; font-size: 15px; font-weight: 600; color: var(--pp-ink); margin-bottom: 4px; }
@@ -418,10 +418,14 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .hero-example-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 4px; }
 .hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 10px; }
 .hero-box-row .pp-button { gap: 8px; cursor: pointer; min-height: 46px; padding-block: 8px; }
-.hero-box-link { color: var(--pp-green); font-size: 16px; font-weight: 600; text-decoration: none; }
-.hero-box-link:hover { text-decoration: underline; }
+.hero-box-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: 46px; padding: 8px 20px;
+  border: 1.5px solid var(--pp-green); border-radius: 8px; background: transparent; color: var(--pp-green); font-size: 16px; font-weight: 600; text-decoration: none; }
+.hero-box-link:hover { background: #e5ebdf; text-decoration: none; }
+.hero-box-link:focus-visible { outline: 2px solid var(--pp-green); outline-offset: 2px; }
 .pp-hero .pp-note.hero-free { max-width: none; margin-top: 8px; font-size: 14px; }
-@media (max-width: 480px) { .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hero-box-row .pp-button { flex: 1 1 100%; } }
+@media (max-width: 480px) { .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hero-box-row .pp-button, .hero-box-link { flex: 1 1 100%; } }
+/* On the smallest phones (320 px wide) the stacked buttons sit a little closer, so "I deploy robots" stays on the first screen. */
+@media (max-width: 360px) { .hero-box-row { gap: 6px 20px; margin-top: 6px; } }
 /* From about 900 px: a taller box (about 5 rows), a shorter top, the card's bottom level with the left column's, and the next section close under. */
 @media (min-width: 900px) {
   .hero-box textarea { min-height: 120px; }
