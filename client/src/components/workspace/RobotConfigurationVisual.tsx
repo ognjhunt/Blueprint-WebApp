@@ -5,23 +5,28 @@ import photographs from "@/data/deploymentEmbodimentImages.json";
 type ProductImage = { src: string; source_url: string; credit: string; visual_kind: string; portrayal: string; license_note: string; notice_url?: string; alt: string };
 export const deploymentRobotImages = photographs as Record<string, ProductImage>;
 
+/** The site's palette (`--site-*` in index.css), for the schematic's parts. */
+const C = { paper: "var(--site-paper)", panel: "var(--site-panel)", panelStrong: "var(--site-panel-strong)", line: "var(--site-line)",
+  control: "var(--site-control)", ink: "var(--site-ink)", green: "var(--site-green)", greenMid: "var(--site-green-mid)",
+  greenPale: "var(--site-green-pale)", amber: "var(--site-amber)" };
+
 const configurations: Record<string, { shell: string; joint: string; family: "industrial" | "cobot" | "tabletop" | "torso" }> = {
-  universal_robots_ur5e: { shell: "#d7dfe0", joint: "#6f9cad", family: "cobot" },
-  universal_robots_ur5e_bimanual: { shell: "#d7dfe0", joint: "#6f9cad", family: "cobot" },
-  trlc_dk1_bimanual: { shell: "#e2e6df", joint: "#596965", family: "tabletop" },
-  almond_axol: { shell: "#54645d", joint: "#283a32", family: "torso" },
-  fanuc_crx_10ia_l: { shell: "#e7e8df", joint: "#719077", family: "cobot" },
-  fanuc_m710ic_45m: { shell: "#d0b45c", joint: "#626250", family: "industrial" },
-  yaskawa_gp12: { shell: "#6f99af", joint: "#486674", family: "industrial" },
-  yaskawa_gp20: { shell: "#6f99af", joint: "#486674", family: "industrial" },
-  i2rt_yam_bimanual: { shell: "#dce0d9", joint: "#4b6572", family: "tabletop" },
-  agilex_piper_bimanual: { shell: "#a8bdc7", joint: "#425b66", family: "tabletop" },
-  standard_bots_ro1: { shell: "#d5d9d1", joint: "#4b5a52", family: "industrial" },
-  standard_bots_core: { shell: "#d5d9d1", joint: "#4b5a52", family: "industrial" },
-  franka_research_3_bimanual: { shell: "#e3e3dc", joint: "#536360", family: "cobot" },
-  kinova_gen3_bimanual: { shell: "#737f7a", joint: "#394941", family: "cobot" },
-  ufactory_xarm7_bimanual: { shell: "#dcded6", joint: "#627269", family: "cobot" },
-  kuka_lbr_iiwa_14: { shell: "#dedbd0", joint: "#b78a5e", family: "cobot" },
+  universal_robots_ur5e: { shell: C.greenPale, joint: C.greenMid, family: "cobot" },
+  universal_robots_ur5e_bimanual: { shell: C.greenPale, joint: C.greenMid, family: "cobot" },
+  trlc_dk1_bimanual: { shell: C.panel, joint: C.green, family: "tabletop" },
+  almond_axol: { shell: C.greenMid, joint: C.ink, family: "torso" },
+  fanuc_crx_10ia_l: { shell: C.paper, joint: C.greenMid, family: "cobot" },
+  fanuc_m710ic_45m: { shell: C.amber, joint: C.ink, family: "industrial" },
+  yaskawa_gp12: { shell: C.greenMid, joint: C.green, family: "industrial" },
+  yaskawa_gp20: { shell: C.greenMid, joint: C.green, family: "industrial" },
+  i2rt_yam_bimanual: { shell: C.panelStrong, joint: C.greenMid, family: "tabletop" },
+  agilex_piper_bimanual: { shell: C.line, joint: C.green, family: "tabletop" },
+  standard_bots_ro1: { shell: C.panelStrong, joint: C.ink, family: "industrial" },
+  standard_bots_core: { shell: C.panelStrong, joint: C.ink, family: "industrial" },
+  franka_research_3_bimanual: { shell: C.paper, joint: C.green, family: "cobot" },
+  kinova_gen3_bimanual: { shell: C.control, joint: C.ink, family: "cobot" },
+  ufactory_xarm7_bimanual: { shell: C.panel, joint: C.greenMid, family: "cobot" },
+  kuka_lbr_iiwa_14: { shell: C.paper, joint: C.amber, family: "cobot" },
 };
 
 function SchematicArm({ x, paired, index, shell, joint, family }: {
@@ -34,14 +39,14 @@ function SchematicArm({ x, paired, index, shell, joint, family }: {
   const path = points.map(point => point.join(",")).join(" ");
   const last = points[points.length - 1];
   return <g transform={`translate(${x} 135)`}>
-    <ellipse cx="0" cy="7" rx="23" ry="5" fill="#b8c3b8" opacity=".35" />
-    <rect x="-18" y="-3" width="36" height="10" rx="3" fill={joint} />
-    <polyline points={path} fill="none" stroke="#64746b" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round" />
-    <polyline points={path} fill="none" stroke={shell} strokeWidth={family === "industrial" ? "17" : "14"} strokeLinecap="round" strokeLinejoin="round" />
-    {points.slice(0, -1).map(([cx, cy], i) => <g key={i}><circle cx={cx} cy={cy} r={i === 0 ? 10 : 8} fill={joint} /><circle cx={cx} cy={cy} r="3.3" fill="#edf0e9" opacity=".7" /></g>)}
+    <ellipse cx="0" cy="7" rx="23" ry="5" style={{ fill: C.line }} opacity=".6" />
+    <rect x="-18" y="-3" width="36" height="10" rx="3" style={{ fill: joint }} />
+    <polyline points={path} fill="none" style={{ stroke: C.ink }} strokeWidth="20" strokeLinecap="round" strokeLinejoin="round" />
+    <polyline points={path} fill="none" style={{ stroke: shell }} strokeWidth={family === "industrial" ? "17" : "14"} strokeLinecap="round" strokeLinejoin="round" />
+    {points.slice(0, -1).map(([cx, cy], i) => <g key={i}><circle cx={cx} cy={cy} r={i === 0 ? 10 : 8} style={{ fill: joint }} /><circle cx={cx} cy={cy} r="3.3" style={{ fill: C.paper }} opacity=".8" /></g>)}
     <g transform={`translate(${last[0]} ${last[1]}) rotate(${direction * -12})`}>
-      <rect x="-9" y="-5" width="18" height="10" rx="2" fill={joint} />
-      <path d="M-6 4v13h4M6 4v13H2" fill="none" stroke={joint} strokeWidth="4" strokeLinejoin="round" />
+      <rect x="-9" y="-5" width="18" height="10" rx="2" style={{ fill: joint }} />
+      <path d="M-6 4v13h4M6 4v13H2" fill="none" style={{ stroke: joint }} strokeWidth="4" strokeLinejoin="round" />
     </g>
   </g>;
 }
@@ -58,9 +63,9 @@ export function RobotConfigurationVisual({ embodimentId }: { embodimentId: strin
     {photo && !failed ? <img className="embodiment-product-image" src={photo.src} width="480" height="320" loading="lazy" decoding="async"
       alt={`${robot.display_name}: ${photo.alt}`} onError={() => setFailed(true)} />
       : <svg className="embodiment-configuration-svg" viewBox="0 0 320 180" role="img" aria-label={`${robot.display_name}: schematic ${paired ? "two-arm" : "single-arm"} configuration, not exact model geometry`}>
-        <ellipse cx="165" cy="147" rx="117" ry="13" fill="#ccd5cb" opacity=".35" />
-        <path d="M39 144H285M62 154H266" stroke="#c8d2c7" strokeWidth="1" />
-        {trait.family === "torso" && <g><path d="M135 140V81Q160 65 185 81V140" fill={trait.shell} /><rect x="149" y="53" width="22" height="20" rx="5" fill={trait.joint} /><circle cx="160" cy="61" r="3" fill="#b4c6bd" /></g>}
+        <ellipse cx="165" cy="147" rx="117" ry="13" style={{ fill: C.line }} opacity=".5" />
+        <path d="M39 144H285M62 154H266" style={{ stroke: C.line }} strokeWidth="1.5" />
+        {trait.family === "torso" && <g><path d="M135 140V81Q160 65 185 81V140" style={{ fill: trait.shell, stroke: C.ink, strokeWidth: 3 }} /><rect x="149" y="53" width="22" height="20" rx="5" style={{ fill: trait.joint }} /><circle cx="160" cy="61" r="3" style={{ fill: C.greenPale }} /></g>}
         {paired ? <><SchematicArm x={trait.family === "torso" ? 137 : 96} paired index={0} {...trait} /><SchematicArm x={trait.family === "torso" ? 183 : 230} paired index={1} {...trait} /></>
           : <SchematicArm x={120} paired={false} index={0} {...trait} />}
       </svg>}

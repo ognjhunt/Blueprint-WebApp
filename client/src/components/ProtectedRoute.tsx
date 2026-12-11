@@ -72,12 +72,12 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
 
   if (waitingForRecord && recordLate) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div role="alert" className="max-w-md space-y-4">
+      <div className="app-error">
+        <div role="alert" className="app-error-box">
           <p>We could not load your account. Reload the page to try again. If it keeps happening, sign out and sign in again, or email hello@tryblueprint.io.</p>
-          <div className="flex gap-3">
-            <button type="button" className="ms-button" onClick={() => window.location.reload()}>Reload</button>
-            <button type="button" className="ms-button" onClick={() => { void logout?.(); }}>Sign out</button>
+          <div className="app-error-actions">
+            <button type="button" onClick={() => window.location.reload()}>Reload</button>
+            <button type="button" onClick={() => { void logout?.(); }}>Sign out</button>
           </div>
         </div>
       </div>
@@ -86,7 +86,7 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
 
   if (loading || waitingForRecord) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="app-loading">
         <Loader2 className="h-8 w-8 animate-spin" />
       </div>
     );
@@ -98,7 +98,7 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
 
   return (
     <ErrorBoundary
-      fallback={<div role="alert" className="p-6">Something went wrong. Reload the page to try again. If it keeps happening, email hello@tryblueprint.io.</div>}
+      fallback={<div className="app-error"><div role="alert" className="app-error-box">Something went wrong. Reload the page to try again. If it keeps happening, email hello@tryblueprint.io.</div></div>}
     >
       {children}
     </ErrorBoundary>
