@@ -22,13 +22,13 @@
   --bare-paper: var(--ms-paper, #f6f5ef); --bare-rule: #cfd1c8; --bare-tint: #f3eedf; --bare-amber: #8a6d1f;
   width: 100%; max-width: 560px; margin: 0 auto; color: var(--bare-ink); font-size: 17px; line-height: 1.45; overflow-wrap: break-word;
 }
-.bare-screen h1 { margin: var(--bare-s3) 0 var(--bare-s2); font-size: 26px; font-weight: 500; letter-spacing: -.6px; line-height: 1.2; }
+.bare-screen h1 { margin: var(--bare-s3) 0 var(--bare-s2); font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
 .bare-screen p { margin: 0; }
 /* Prefixed with .bare-screen so the rhythm wins over the plain `.bare-screen p { margin: 0 }` reset. */
 .bare-screen .bare-group, .bare-group { margin-top: var(--bare-s4); }
 .bare-screen .bare-group > * + *, .bare-group > * + * { margin-top: var(--bare-s2); }
-.bare-label, .bare-screen .bare-label { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: .7px; text-transform: uppercase; color: var(--bare-muted); }
-.bare-screen .bare-big { margin: var(--bare-s2) 0 0; font-size: clamp(32px, 9.5vw, 44px); line-height: 1.08; font-weight: 600; letter-spacing: -1px; }
+.bare-label, .bare-screen .bare-label { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--bare-ink); }
+.bare-screen .bare-big { margin: var(--bare-s2) 0 0; font-size: clamp(32px, 9.5vw, 44px); line-height: 1.05; font-weight: 700; letter-spacing: -.025em; }
 /* An answer in two parts (a robot, then "+ its AI software") breaks on purpose: each part on its own line. */
 .bare-screen .bare-big .bare-part { display: block; }
 .bare-screen .bare-sub { margin-top: var(--bare-s2); font-size: 16px; color: var(--bare-muted); }
@@ -39,7 +39,7 @@
 /* A tick list after a headline in the same group. */
 .bare-screen .bare-group > * + ul.bare-ticks { margin-top: var(--bare-s3); }
 .bare-screen .bare-sure > * + * { margin-top: var(--bare-s2); }
-.bare-screen .bare-lead { font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -.3px; }
+.bare-screen .bare-lead { font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
 /* The job page's sections (frame of 2026-11-12): each opens 48 px below the last, 32 px below the job's sentence; its
    title sits 8 px above its first group. */
 .bare-screen .site-answer-section { margin-top: var(--bare-s5); }
@@ -57,8 +57,9 @@ ul.bare-ticks { list-style: none; margin: 0; padding: 0; }
 .bare-dot-on { background: var(--bare-green); }
 .bare-screen .bare-action > * + *, .bare-action > * + * { margin-top: var(--bare-s12); }
 .bare-button { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; padding: 12px 16px;
-  border: 0; border-radius: 4px; background: var(--bare-green); color: var(--bare-paper); font: inherit; font-size: 17px; font-weight: 500;
+  border: 1.5px solid var(--bare-green); border-radius: var(--site-radius); background: var(--bare-green); color: #fff; font: inherit; font-size: 17px; font-weight: 600;
   line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer; }
+.bare-button:hover { background: var(--site-green-hover); border-color: var(--site-green-hover); }
 .bare-button:disabled, .bare-button[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .bare-quiet-button, .bare-link, .bare-back { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none;
   font: inherit; font-size: 17px; color: var(--bare-ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
@@ -69,11 +70,11 @@ ul.bare-ticks { list-style: none; margin: 0; padding: 0; }
 .bare-helper { font-size: 14px; line-height: 1.45; color: var(--bare-muted); }
 .bare-links { display: flex; flex-wrap: wrap; gap: var(--bare-s2) var(--bare-s4); margin-top: var(--bare-s4); }
 .bare-link { text-decoration: none; border-bottom: 1px solid var(--bare-ink); }
-.bare-notice { padding: 10px 12px; border-left: 3px solid var(--bare-amber); background: var(--bare-tint); font-size: 16px; }
-.bare-done { padding: 14px 16px; border-left: 3px solid var(--bare-green); background: #e9efe6; font-size: 17px; }
+.bare-notice { padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-amber-pale); color: var(--site-ink); font-size: 16px; }
+.bare-done { padding: 14px 16px; border-radius: var(--site-radius); background: var(--site-green-pale); color: var(--site-ink); font-size: 17px; }
 .bare-screen .bare-fine { margin-top: var(--bare-s5); font-size: 14px; color: var(--bare-muted); }
 .bare-rows { margin-top: var(--bare-s4); }
-.bare-rows-title, .bare-screen .bare-rows-title { margin: 0 0 var(--bare-s2); font-size: 15px; font-weight: 650; letter-spacing: 0; }
+.bare-rows-title, .bare-screen .bare-rows-title { margin: 0 0 var(--bare-s2); font-size: 15px; font-weight: 600; letter-spacing: 0; }
 .bare-rows dl { margin: 0; }
 .bare-row { display: grid; grid-template-columns: minmax(84px, 30%) 1fr; gap: var(--bare-s3); padding: var(--bare-s1) 0; }
 .bare-row-plain { display: block; }
@@ -89,7 +90,7 @@ ul.bare-menu { list-style: none; margin: var(--bare-s4) 0 0; padding: 0; border-
 .bare-menu li details[open] > summary::after { content: "⌄"; }
 .bare-menu li details { margin: 0; padding: 0; border: 0; }
 .bare-menu li details > :not(summary) { padding-bottom: var(--bare-s3); }
-.bare-screen :focus-visible { outline: 2px solid var(--bare-green); outline-offset: 3px; }
+.bare-screen :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
 .bare-spinner { width: 36px; height: 36px; border: 4px solid var(--bare-rule); border-top-color: var(--bare-green); border-radius: 50%; animation: bare-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .bare-spinner { animation: none; } }
 @keyframes bare-spin { to { transform: rotate(360deg); } }
@@ -150,3 +151,29 @@ ul.bare-menu { list-style: none; margin: var(--bare-s4) 0 0; padding: 0; border-
 .bare-screen.admin-job table.admin-numbers-table td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--bare-rule); }
 .bare-screen.admin-job table.admin-numbers-table thead th { font-weight: 600; white-space: nowrap; }
 .bare-screen.admin-job table.admin-numbers-table tbody th { font-weight: 400; overflow-wrap: anywhere; min-width: 10ch; }
+
+/* The page a site or a company sees when a signed-in screen fails (`ProtectedRoute`, `ErrorBoundary`): the site's light
+   look, whatever the page under it was. */
+.app-error { min-height: 60vh; display: flex; align-items: center; justify-content: center; padding: 32px 20px; background: var(--site-paper);
+  color: var(--site-ink); font-family: var(--site-font); }
+.app-error-box { width: 100%; max-width: 480px; display: grid; gap: 16px; padding: 24px; border: 1.5px solid var(--site-line);
+  border-radius: var(--site-radius); background: var(--site-paper); font-size: 17px; line-height: 1.5; }
+.app-error-box > p { margin: 0; }
+.app-error-mark { display: inline-flex; align-items: center; gap: 10px; }
+.app-error-mark svg { flex: none; color: var(--site-ink); }
+.app-error-mark::before { content: ""; flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: var(--site-amber); }
+.app-error h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.app-error-muted { color: var(--site-muted); font-size: 15px; }
+.app-error-message { margin: 0; padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-panel); font-size: 15px; overflow-wrap: anywhere; }
+.app-error code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+.app-error-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.app-error-actions button, .app-error .app-error-button { display: inline-flex; flex: 1 1 160px; align-items: center; justify-content: center; min-height: 48px;
+  padding: 10px 18px; border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink);
+  font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.app-error-actions button:first-child { border-color: var(--site-green); background: var(--site-green); color: #fff; }
+.app-error-actions button:first-child:hover { background: var(--site-green-hover); }
+.app-error-link { justify-self: start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--site-green); font: inherit; font-size: 15px;
+  text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.app-error :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+/* The wait while a signed-in screen reads the account. */
+.app-loading { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--site-paper); color: var(--site-green); }
