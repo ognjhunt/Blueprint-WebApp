@@ -83,7 +83,7 @@
 .bare-screen .jp-hero-text > h1:focus { outline: none; }
 .bare-screen .jp-hero .bare-job { margin: 0; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
 /* Bench's small line under the title: the kind of job and the day it was posted. */
-.bare-screen .jp-hero .jp-hero-meta { margin: -4px 0 0; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
+.bare-screen .jp-hero .jp-hero-meta { margin: 0; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
 /* The status inside the header: its chip, then any line or press it owes, 8 px apart. */
 .jp-hero .dj-status { width: 100%; margin: 0; gap: var(--jp-2); }
 .jp-hero .dj-status:focus { outline: none; }
@@ -137,9 +137,12 @@
 .bare-screen .jp-chapter-body > .jp-section > .jp-section-title + *, .bare-screen .jp-chapter-body > .jp-section > .jp-section-lead + * { margin-top: 0; }
 .bare-screen .jp-chapter-body > .jp-section > .jp-section-lead { margin: 0 0 12px; color: var(--site-muted); font-size: 16px; line-height: 1.5; }
 .bare-screen .jp-chapter-body > .jp-section > .jp-section-lead:last-child { margin-bottom: 0; }
-/* A chapter's first heading that only repeats the chapter's own name is kept for screen readers only (Bench hides it). */
-.bare-screen .jp-chapter-first-look .site-first-look > .jp-section-title, .bare-screen .jp-chapter-companies .site-company-panel > h2 {
-  position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A chapter's first heading that only repeats the chapter's own name is kept for screen readers only (Bench hides it). Its
+   1 px box sits up in the chapter's top padding, clear of the first line drawn under it. */
+.bare-screen .jp-chapter-first-look .site-first-look > .jp-section-title, .bare-screen .jp-chapter-companies .site-company-panel > h2,
+.bare-screen .jp-chapter-first-look .site-answer-section > h2.bare-label {
+  position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  transform: translateY(-10px); }
 .bare-screen .jp-chapter-first-look .site-first-look > .jp-section-lead { margin-top: 0; }
 /* Inside a chapter, no card: Bench's content sits on the paper. */
 .bare-screen .jp-chapter-body > .jp-section .jp-card:not(.jp-tracker-card), .bare-screen .jp-chapter-body > .jp-section > .jp-card { padding: 0; border: 0;
@@ -186,14 +189,11 @@
 .bare-screen .jp-chapter-body > .site-answer-section > .bare-label + .bare-group { margin-top: 0; }
 .bare-screen .jp-chapter-packet .site-answer-section .bare-lead { margin: 0; color: var(--site-ink); font-size: 16px; font-weight: 400; line-height: 1.5;
   letter-spacing: 0; }
-.bare-screen .jp-chapter-first-look .site-answer-section > h2.bare-label { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; }
 .bare-screen .jp-chapter-first-look .jp-chapter-body > .bare-fine { margin-top: 20px; max-width: 70ch; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
 /* The first look's one sentence as Bench's quote: large and plain. */
 .bare-screen .jp-chapter-first-look .jp-chapter-body .bare-lead { color: var(--site-ink); font-size: clamp(21px, 1.88vw, 30px); font-weight: 400;
   line-height: 1.38; letter-spacing: -0.01em; }
 /* "Stop using my video", last in the job packet, as Bench's link: bold, green, underlined, 44 px tall. */
-.bare-screen .jp-chapter-packet .job-more { margin: 0; }
 .bare-screen .jp-chapter-packet .job-more .owner-withdrawal { margin: 0; }
 .bare-screen .jp-chapter-packet .job-more details { border: 0; }
 .bare-screen .jp-chapter-packet .job-more summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; color: var(--site-green);

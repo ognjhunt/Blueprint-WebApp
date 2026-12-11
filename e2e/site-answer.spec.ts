@@ -95,8 +95,9 @@ test("the job page leads with deployment companies and the first look, and shows
   const job = page.getByRole("region", { name: "Your job" });
   const companies = page.getByRole("region", { name: "Applicants" });
   await expect(companies.getByText(OLDER, { exact: true })).toBeVisible();
-  // The first look's one sentence leads; what it rests on is under "Why", closed (owner, 2026-11-28).
-  await expect(job.locator("h2, summary")).toHaveText(["Applicants", "First look", "Why", "Simulation of your site"]);
+  // The first look's one sentence leads; what it rests on is under "Why", closed (owner, 2026-11-28). Bench's chapters
+  // (2026-12-11): Companies, then the job packet (the simulation and the way to stop using the video), then the first look.
+  await expect(job.locator("h2, summary")).toHaveText(["Applicants", "Simulation of your site", "Stop using my video", "First look", "Why"]);
   const titleBox = await page.getByRole("heading", { level: 1, name: "Your job" }).boundingBox();
   expect(titleBox!.y).toBeLessThan((await job.boundingBox())!.y);
   const firstLook = page.getByRole("region", { name: "First look" });
@@ -174,9 +175,9 @@ test("an older job agrees to v8 once, under the sentence itself, and is then sha
   await expect(page.getByText(V8, { exact: true })).toBeVisible();
   await expect(button).toHaveAttribute("aria-describedby", await page.getByText(V8, { exact: true }).getAttribute("id") ?? "");
   await button.dblclick();
-  // Shared: Applicants opens with the tracker. "Posted for approved deployment companies" went with Blueprint's counts
-  // (owner, 2026-12-01).
-  const tracker = page.getByRole("region", { name: "Applicants" }).getByRole("list", { name: "Where your job stands" });
+  // Shared: the tracker shows, in Bench's side column, "Job progress" (2026-12-11). "Posted for approved deployment
+  // companies" went with Blueprint's counts (owner, 2026-12-01).
+  const tracker = page.getByRole("complementary", { name: "Job progress" }).getByRole("list", { name: "Where your job stands" });
   await expect(tracker).toBeVisible();
   await expect(page.getByText(SHARED, { exact: true })).toHaveCount(0);
   await expect(button).toHaveCount(0);

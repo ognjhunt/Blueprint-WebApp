@@ -167,9 +167,9 @@ async function expectFirstLook(page: Page) {
   await expect(source).toBeVisible();
   await expect(firstLook).toContainText(/How sure are we\?/);
   // Posted only once an approved company may see jobs (L1-N1); an earlier test in this run may have approved one. A posted
-  // job's section opens with the tracker: "Posted for approved deployment companies" went with Blueprint's counts (owner,
-  // 2026-12-01).
-  await expect(companies(page).getByRole("list", { name: "Where your job stands" })).toBeVisible();
+  // job shows the tracker, in Bench's side column, "Job progress" (2026-12-11): "Posted for approved deployment companies"
+  // went with Blueprint's counts (owner, 2026-12-01).
+  await expect(page.getByRole("complementary", { name: "Job progress" }).getByRole("list", { name: "Where your job stands" })).toBeVisible();
   await expect(companies(page)).not.toContainText("Posted for approved deployment companies");
   await expect(answer(page)).not.toContainText(/answered on|\bAccept\b|early trial|Simulation test/i);
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
