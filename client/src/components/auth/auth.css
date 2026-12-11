@@ -80,6 +80,7 @@
 .auth-back + h1 { margin-top: 0; }
 .auth-done { display: flex; flex-direction: column; gap: 21px; }
 .auth-done > * { margin-block: 0; }
+.auth-done .auth-description + .auth-primary { margin-top: 14px; }
 
 /* The invitation and the site's account forms (`RobotTeamSignUpFlow`, `ClaimSite`), in the same column. */
 .auth-eyebrow { margin-bottom: 12px; color: var(--site-muted); font-size: 15px; font-weight: 700; }

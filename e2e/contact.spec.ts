@@ -207,9 +207,12 @@ test("posting shows the v10 sharing line, the rest one tap away, no share box, a
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 
-test("robot teams are pointed to the one application before approval, without seeing private jobs", async ({ page }) => {
+// Bench's Apply to see jobs (2026-12-11): the company application beside the intro, and "‹ Find jobs" back to its place on
+// Find jobs.
+test("robot teams get the application before approval, and the way back to it on Find jobs, without seeing private jobs", async ({ page }) => {
   await page.goto("/contact/robot-team");
-  await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
+  await expect(page.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Find jobs" })).toHaveCount(0);
   await expect(page.locator("main").getByRole("link", { name: "Post a job", exact: true })).toBeVisible();

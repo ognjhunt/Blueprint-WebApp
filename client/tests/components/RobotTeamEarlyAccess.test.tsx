@@ -23,12 +23,16 @@ describe("robot-team verification from the job library", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/verification email sent/i);
   });
 
-  it("points a company that has not applied to the one application form, on the page for deployment companies", () => {
+  // Bench's Apply to see jobs (2026-12-11): the company application itself (the one on Find jobs, `PartnerApplication`)
+  // sits beside the intro, under "Your company"; the page's "‹ Find jobs" goes back to its place there (`Contact.tsx`).
+  it("gives a company that has not applied the company application, and no early-access form", () => {
     render(<RobotTeamEarlyAccess access={null} email={null} />);
-    expect(screen.getByRole("region", { name: "Apply to see jobs" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Apply" })).toHaveAttribute("href", "/jobs#partner-application");
+    const region = screen.getByRole("region", { name: "Apply to see jobs" });
+    expect(region).toHaveTextContent("Approved deployment companies can see jobs and respond.");
+    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your company" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Your name/ })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Early access application" })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: /Your name/ })).toBeNull();
   });
 
   it("says approval will be emailed while an application is pending, without printing the viewer's address", () => {

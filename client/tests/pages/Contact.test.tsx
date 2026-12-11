@@ -66,20 +66,24 @@ describe("the site page", () => {
 describe("the robot page", () => {
   const APPLY = "/jobs#partner-application";
 
-  it("points a visitor to the one application form while access is loading", async () => {
+  // Bench's Apply to see jobs (2026-12-11): the application itself beside the intro, and "‹ Find jobs" back to its place
+  // on Find jobs.
+  it("gives a visitor the application, and the way back to it on Find jobs, while access is loading", async () => {
     mockLocation = "/contact/robot-team";
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
     render(<Contact />);
-    expect(screen.getByRole("link", { name: "Apply" })).toHaveAttribute("href", APPLY);
+    expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
+    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Early access application" })).toBeNull();
   });
 
-  it("still points to the application when the task lookup fails", async () => {
+  it("still gives the application when the task lookup fails", async () => {
     mockLocation = "/contact/robot-team";
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("unavailable")));
     render(<Contact />);
     await act(async () => {});
-    expect(screen.getByRole("link", { name: "Apply" })).toHaveAttribute("href", APPLY);
+    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
     expect(screen.queryByText("Loading…")).toBeNull();
   });
 
@@ -90,7 +94,8 @@ describe("the robot page", () => {
       json: async () => ({ items: [], access: { status: "none", signedIn: false, emailVerified: false, allowed: false, staff: false } }),
     }));
     render(<Contact />);
-    expect(await screen.findByRole("link", { name: "Apply" })).toHaveAttribute("href", APPLY);
+    expect(await screen.findByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
     expect(screen.getByRole("heading", { level: 1, name: "Apply to see jobs" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Find jobs" })).toBeNull();
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute(

@@ -105,6 +105,7 @@
 .fj-pitch { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; column-gap: var(--b-gap); }
 .find-jobs .fj-pitch h1 { grid-row: 1 / 4; max-width: 18ch; }
 .find-jobs .fj-lead { margin: 0; max-width: 47ch; color: var(--site-muted); font-size: var(--b-intro); line-height: 1.44; letter-spacing: -0.018em; }
+@media (max-width: 640px) { .find-jobs .fj-lead-more { display: none; } }
 .fj-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 20px 0 12px; }
 .find-jobs .fj-access { margin: 0; }
 .find-jobs .fj-access .fj-link { display: inline-flex; }

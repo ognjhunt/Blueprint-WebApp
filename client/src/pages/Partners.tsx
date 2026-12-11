@@ -8,25 +8,18 @@ import { PublicJobsList } from "@/components/site/PublicJobsList";
 import { OPEN_JOBS_NONE_LINE } from "@/lib/publicJobs";
 import { PublicButton } from "@/components/site/PublicParts";
 import {
-  EVERYDAY_ANSWERS, FIND_JOBS_PATH, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB, SEE_EXAMPLE_JOBS,
+  EVERYDAY_ANSWERS, FIND_JOBS_PATH, HOW_COMPANY_STEPS, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, SAMPLE_JOB, SEE_EXAMPLE_JOBS,
   VISIT_WORTH_IT_LINE,
 } from "@/lib/publicCopy";
 
-/**
- * A deployment company's three steps on this page (the Bench look, 2026-12-11), each as the code has it: one application,
- * approved once by the published rule (`companyCheck.ts`); the Terms before the first job (`companyTerms.ts`); the three
- * answers, and a meeting only when both sides agree (`requestIntroduction`).
- */
-export const FIND_JOBS_STEPS = [
-  { key: "apply", title: "Apply once", line: "Tell us about your deployment company. We check that you put robots to work at customer sites." },
-  { key: "read", title: "Read the job packet", line: "Once approved, accept the Terms to see listed jobs. Review the work, the answers and any video." },
-  { key: "answer", title: "Answer the site", line: `Choose ${EVERYDAY_ANSWERS}. You meet when you and the site both agree.` },
-] as const;
+// A deployment company's three steps (`HOW_COMPANY_STEPS`, the same words as the home page's switch), in Bench's numbered
+// rows (2026-12-11). Step 1 is its number and title only here: the form beside it asks the four fields its line names.
+const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: step.key, title: step.title } : step);
 
 /**
  * Find jobs (/jobs; /partners lands here): the company's side of the board, in the Bench look (owner, 2026-12-11). The
- * intro: the title on the left, the lead (`VISIT_WORTH_IT_LINE`), "Apply to see jobs", "See example jobs" and "Already
- * approved? Sign in" (friction audit C-4) on the right; the one list of open jobs directly under it (owner, 2026-12-10: no
+ * intro: the title, the lead (its second sentence, `VISIT_WORTH_IT_LINE`, left out on a phone), "Apply to see jobs", "See
+ * example jobs" and "Already approved? Sign in" (friction audit C-4); the one list of open jobs directly under it (owner, 2026-12-10: no
  * Live jobs box, no Open now counts); "How it works" beside the one application (owner, 2026-12-08: the form above the
  * example jobs); the example jobs (six computer-made clips with made-up details; owner, 2026-12-10), with one quiet line
  * when no job is live; then what else a live job shows and how a company answers. The header's "Find jobs" lands here.
@@ -48,7 +41,8 @@ export default function Partners() {
           {/* What a company does here, and what the packet is for; how a meeting is made is said once, under the example jobs
               (owner, 2026-12-01: "find other places like this where we go in super depth on how something works"). */}
           <h1 id="find-jobs-title">{PARTNERS_TITLE}</h1>
-          <p className="fj-lead">{VISIT_WORTH_IT_LINE}</p>
+          {/* The second sentence has its own element so a phone can leave it out (owner, 2026-12-10); the words are the same. */}
+          <p className="fj-lead">Review real jobs and apply to the ones you can do.<span className="fj-lead-more"> {VISIT_WORTH_IT_LINE}</span></p>
           <div className="fj-actions">
             <PublicButton href="#partner-application">{SAMPLE_JOB.cta}</PublicButton>
             <a className="fj-link" href="#sample-job">{SEE_EXAMPLE_JOBS}</a>
@@ -67,9 +61,9 @@ export default function Partners() {
         <div>
           <h2 id="how-it-works-heading">How it works</h2>
           <ol className="fj-steps" aria-label="How it works for deployment companies">
-            {FIND_JOBS_STEPS.map((step, index) => <li key={step.key}>
+            {PAGE_STEPS.map((step, index) => <li key={step.key}>
               <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              <div><h3>{step.title}</h3><p>{step.line}</p></div>
+              <div><h3>{step.title}</h3>{"line" in step && <p>{step.fact} {step.line}</p>}</div>
             </li>)}
           </ol>
         </div>
