@@ -1,6 +1,7 @@
 /**
- * The admin job page (`/admin/jobs`, `/admin/jobs?job=<id>`), built the way the site's own job page is built: the
- * minimal site's theme and header, and the bare-bones parts (`@/components/bare/Bare`).
+ * The admin job page (`/admin/jobs`, `/admin/jobs?job=<id>`), in the staff shell (`StaffShell`) with the bare-bones parts
+ * (`@/components/bare/Bare`). The list: three numbers to watch, the jobs, the privacy requests. A job: where it stands,
+ * and the one staff tool, Deployment companies.
  *
  * It works out nothing. The server says where each job stands, from the same outlook the site's job page shows, and
  * every other line is a record (`server/utils/jobConsoleData.ts`). Each part shows only when it has something true
@@ -11,16 +12,16 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 
 import { BareBack, BareButton, BareLead, BareMenu, BareNotice, BareRows, BareScreen } from "@/components/bare/Bare";
 import { JobCompaniesConsole } from "@/components/admin/JobCompaniesConsole";
-import { SiteMeasurementsConsole } from "@/components/admin/SiteMeasurementsConsole";
-import { JobWorkflowPanel } from "@/components/admin/JobWorkflowPanel";
-import { RobotFitConsole } from "@/components/admin/RobotFitConsole";
 import { AccountDeletionQueue } from "@/components/admin/AccountDeletionQueue";
-import { MarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
+import { HeadlineThree } from "@/components/admin/MarketplaceNumbers";
+import { StaffShell } from "@/components/admin/StaffShell";
+import { PACKAGE_URL_REVOKE_DELAY_MS, saveResponse, useAdminFetch } from "@/components/admin/adminFetch";
 import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
-import { BrandLogo } from "@/components/site/BrandLogo";
-import type { AdminJobDetail, AdminJobListResponse, AdminJobRow, AdminJobStop, AdminJobTotals } from "@/types/jobConsole";
+import type { AdminJobDetail, AdminJobListResponse, AdminJobRow, AdminJobStop } from "@/types/jobConsole";
+
+export { PACKAGE_URL_REVOKE_DELAY_MS };
 
 /** A time in words, in the viewer's own zone; null when the record holds none that reads. */
 export function timeInWords(value: string | null | undefined, withTime = true): string | null {
@@ -65,28 +66,6 @@ function writeJobParam(requestId: string | null) {
   }
 }
 
-function useAdminFetch() {
-  const { currentUser } = useAuth();
-  return {
-    currentUser,
-    get: async <T,>(path: string): Promise<T> => {
-      const response = await fetch(path, {
-        credentials: "include",
-        headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({})),
-      });
-      const value = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(String(value.error || `Request failed (${response.status})`));
-      return value as T;
-    },
-  };
-}
-
-/**
- * How long the saved package's object URL lives after the save starts. Revoking it at once can cancel the save in
- * Safari and older Firefox; FileSaver.js waits 40 seconds for the same reason.
- */
-export const PACKAGE_URL_REVOKE_DELAY_MS = 40_000;
-
 /**
  * Fetches the package with the admin's sign-in (an address alone cannot carry it) and saves it under the job's id and the
  * package's version (`companySimulationFileName`), so staff can tell jobs and versions apart in a Downloads folder.
@@ -108,14 +87,7 @@ function SimulationPackageDownload({ fileName, url, helper }: { fileName: string
         const value = await response.json().catch(() => ({}));
         throw new Error(String(value.error || `Download failed (${response.status})`));
       }
-      const objectUrl = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = fileName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), PACKAGE_URL_REVOKE_DELAY_MS);
+      await saveResponse(response, fileName);
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
@@ -292,74 +264,12 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
       </ol>
     </BareRows> : null}
 
-    {/* Staff actions that exist nowhere else. */}
-    <BareRows title="Staff tools">
-      <BareMenu label="Staff tools" items={[
-        ...(job.internalTest ? [] : [{ key: "companies", label: "Deployment companies", body:
-          <StaffTool id={`${requestId}:companies`} label="Deployment companies">{() => <JobCompaniesConsole requestId={requestId} currentUser={api.currentUser}
-            // A hold changes the sharing line, the stops and the events above: read them again.
-            onChanged={() => void queryClient.invalidateQueries({ queryKey: ["admin-job-console", "detail", requestId] })} />}</StaffTool> }]),
-        { key: "measurements", label: "Site measurements", body:
-          <StaffTool id={`${requestId}:measurements`} label="Site measurements">{() => <SiteMeasurementsConsole requestId={requestId} currentUser={api.currentUser} />}</StaffTool> },
-        { key: "evidence", label: "Evidence questions", body:
-          <StaffTool id={`${requestId}:evidence`} label="Evidence questions">{() => <JobWorkflowPanel requestId={requestId} currentUser={api.currentUser} />}</StaffTool> },
-        { key: "robot-fit", label: "Robot fit", body:
-          <StaffTool id={`${requestId}:robot-fit`} label="Robot fit">{() => <RobotFitConsole requestId={requestId} currentUser={api.currentUser} />}</StaffTool> },
-      ]} />
-    </BareRows>
+    {/* The one staff tool: which companies it went to, their answers, and the hold for a privacy or rights reason. */}
+    {job.internalTest ? null : <BareMenu label="Staff tools" items={[{ key: "companies", label: "Deployment companies", body:
+      <StaffTool id={`${requestId}:companies`} label="Deployment companies">{() => <JobCompaniesConsole requestId={requestId} currentUser={api.currentUser}
+        // A hold changes the sharing line, the stops and the events above: read them again.
+        onChanged={() => void queryClient.invalidateQueries({ queryKey: ["admin-job-console", "detail", requestId] })} />}</StaffTool> }]} />}
   </>;
-}
-
-/** The owner's totals in one line; a number that could not be read says so. */
-export function totalsLine(totals: AdminJobTotals): string {
-  const n = (value: number | null) => value == null ? "?" : String(value);
-  return [
-    `${totals.siteJobs} site jobs (${totals.siteJobsThisWeek} in the last 7 days)`,
-    `${n(totals.withVideo)} with a video`,
-    `${n(totals.shownToCompanies)} shown to companies`,
-    `${n(totals.answered)} with an answer`,
-    `${n(totals.introductionsAsked)} introductions asked`,
-    `${n(totals.introductionsMade)} made`,
-    `${n(totals.outcomeAnswers)} outcome answers`,
-    `${n(totals.billableEvents)} billable events`,
-    // Owner, 2026-11-23: only a made introduction counts; one recorded but not made is shown apart, never counted.
-    `${n(totals.billableEventsNotMade)} recorded but not made (not counted)`,
-    `${n(totals.approvedNotYetIn)} approved companies not in yet`,
-  ].join(" · ");
-}
-
-/** The totals strip and the billable events CSV, fetched with the admin's sign-in (an address alone cannot carry it). */
-function JobTotals() {
-  const api = useAdminFetch();
-  const [error, setError] = useState<string | null>(null);
-  const totals = useQuery({ queryKey: ["admin-job-console", "totals"], enabled: Boolean(api.currentUser),
-    queryFn: () => api.get<AdminJobTotals>("/api/admin/jobs/totals") });
-  async function downloadCsv() {
-    setError(null);
-    try {
-      const response = await fetch("/api/admin/jobs/billable-events.csv", {
-        credentials: "include",
-        headers: await withFirebaseAuthHeaders(api.currentUser, await withCsrfHeader({})),
-      });
-      if (!response.ok) throw new Error(`Download failed (${response.status})`);
-      const objectUrl = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = "billable-events.csv";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), PACKAGE_URL_REVOKE_DELAY_MS);
-    } catch (caught) {
-      setError((caught as Error).message);
-    }
-  }
-  // The CSV reads only the billable events, so it stays available while the totals load or fail.
-  const line = totals.data ? totalsLine(totals.data) : totals.error ? "The totals are unavailable." : "Loading totals…";
-  return <p className="bare-helper" aria-label="Totals">
-    {line} · <button type="button" className="bare-quiet-button" onClick={() => void downloadCsv()}>Billable events (CSV)</button>
-    {error ? <span role="alert"> {error}</span> : null}
-  </p>;
 }
 
 function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
@@ -380,8 +290,7 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
 
   return <>
     <h1>Jobs</h1>
-    <JobTotals />
-    <MarketplaceNumbers />
+    <HeadlineThree />
     {jobs.isLoading ? <p className="bare-helper" role="status">Loading jobs…</p> : null}
     {jobs.error ? <BareNotice role="alert">{(jobs.error as Error).message}</BareNotice> : null}
     {!jobs.isLoading && !jobs.error && !rows.length ? <p className="bare-helper">No jobs yet.</p> : null}
@@ -393,7 +302,7 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
             onClick={event => { event.preventDefault(); onOpen(row.requestId); }}>
             <span className="admin-job-row">
               <span className="admin-job-row-job">{jobLine(row)}</span>
-              <span className="bare-helper">{row.standing}{received ? ` · Received ${received}` : ""}</span>
+              <span className="staff-row-meta"><span className="staff-tag">{row.standing}</span>{received ? <span>Received {received}</span> : null}</span>
             </span>
           </a>
         </li>;
@@ -417,17 +326,10 @@ export default function AdminJobConsole() {
   useEffect(() => { window.scrollTo?.(0, 0); }, [selected]);
 
   return (
-    // Bare shell, like the site's own job page: the minimal site's theme and header, then one centred column.
-    <div className="minimal-site">
-      <header className="ms-container ms-capture-header" style={{ maxWidth: "680px" }}>
-        <BrandLogo />
-        <span className="ms-back" style={{ marginBottom: 0 }}>Staff</span>
-      </header>
-      <main className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>
-        <BareScreen className="admin-job">
-          {selected ? <JobPage requestId={selected} onBack={() => setSelected(null)} /> : <JobList onOpen={setSelected} />}
-        </BareScreen>
-      </main>
-    </div>
+    <StaffShell current="jobs">
+      <BareScreen className="admin-job">
+        {selected ? <JobPage requestId={selected} onBack={() => setSelected(null)} /> : <JobList onOpen={setSelected} />}
+      </BareScreen>
+    </StaffShell>
   );
 }
