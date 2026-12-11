@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, MapPin, Users } from "lucide-react";
+import { MapPin, Users } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { BareButton } from "@/components/bare/Bare";
 import { CompanyMark } from "@/components/site/CompanyMark";
@@ -48,7 +48,7 @@ function Card({ company }: { company: CompanyCard }) {
         {robotKindsShown(company.robots).map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul>}
       <p className="cd-fact"><MapPin size={15} aria-hidden="true" />{statesShort(company.states)}</p>
       {company.introductions && <p className="cd-fact"><Users size={15} aria-hidden="true" />{cardOnBlueprintLine(company.introductions)}</p>}
-      <span className="cd-open">{COMPANY_CARD_OPEN}<ArrowRight size={16} aria-hidden="true" /></span>
+      <span className="cd-open">{COMPANY_CARD_OPEN}</span>
     </a>
   </li>;
 }
