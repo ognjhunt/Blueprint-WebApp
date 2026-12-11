@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
 import { PRIVACY_URL } from "@/lib/legalAcceptance";
 import { applyForEarlyAccess, EarlyAccessApplicationError } from "@/lib/robotTeamAccess";
 import { companyJobReturnPath } from "@/lib/authReturnPath";
@@ -82,7 +81,7 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
           maxLength={300} required placeholder="example.com" defaultValue={initial?.website} /></label>
       </fieldset>
       {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
-      <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : submitLabel}<ArrowRight size={18} aria-hidden="true" /></button>
+      <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : submitLabel}</button>
       {/* A notice, not a tick: nothing is agreed on this form (owner, 2026-11-23). */}
       <p className="ms-form-note"><a className="ms-form-note-link" href={PRIVACY_URL}>Privacy Policy</a></p>
       <noscript><p>Enable JavaScript to apply, or email your name, your company and its website to <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p></noscript>

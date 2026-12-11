@@ -93,6 +93,14 @@ export function openJobsJumpLabel(shown: { cards: number; total: number; filtere
   return `See ${shown.total} open ${shown.total === 1 ? "job" : "jobs"} ↓`;
 }
 
+/** When a job was posted, as it reads after a comma in a meta line: "posted 2 days ago". */
+export const postedAgoInLine = (postedAgo: string) => postedAgo.replace(/^Posted\b/, "posted");
+
+/** A job's short meta line, as a list in words (2026-12-11): "Any kind of robot, Maryland, posted 2 days ago". */
+export function publicJobMeta(job: { robot: string; state: string; postedAgo: string }): string {
+  return [job.robot, job.state, job.postedAgo ? postedAgoInLine(job.postedAgo) : ""].filter(Boolean).join(", ");
+}
+
 /**
  * What a job's row says of it, in the site's own words only: the words (never the labelled details run into them), on one
  * line of text; with no words, the details' answers joined by " · ". Empty when there is neither.

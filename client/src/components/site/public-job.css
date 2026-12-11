@@ -1,41 +1,48 @@
-.pj { max-width: 46rem; margin: 0 auto; padding: 28px 18px 64px; color: var(--ms-ink, #1b1f1c); line-height: 1.55; }
-.pj-crumbs { font-size: 13px; color: var(--ms-muted, #5b625d); margin-bottom: 18px; }
+.pj { max-width: 46rem; margin: 0 auto; padding: 28px 20px 64px; color: var(--site-ink); font-size: 18px; line-height: 1.5; }
+.pj-crumbs { font-size: 15px; color: var(--site-muted); margin-bottom: 18px; }
 .pj-crumbs a { text-decoration: underline; text-underline-offset: 3px; }
-.pj h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.12; letter-spacing: -.03em; margin: 0 0 10px; }
-.pj h2 { font-size: 19px; margin: 28px 0 8px; letter-spacing: -.02em; }
-.pj-meta { color: var(--ms-muted, #5b625d); font-size: 15px; margin: 0 0 6px; }
-.pj-summary p { margin: 0 0 12px; font-size: 17px; }
-.pj-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; font-size: 15px; }
-.pj-facts dt { color: var(--ms-muted, #5b625d); }
+.pj h1 { font-size: clamp(36px, 4.6vw, 56px); font-weight: 700; line-height: 1.02; letter-spacing: -.035em; margin: 0 0 14px; text-wrap: balance; }
+.pj h2 { font-size: 24px; font-weight: 700; line-height: 1.2; margin: 40px 0 12px; letter-spacing: -.01em; }
+.pj-meta { color: var(--site-muted); font-size: 18px; margin: 0 0 6px; }
+.pj-summary p { margin: 0 0 12px; font-size: 18px; }
+.pj-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0; margin: 0; font-size: 18px; }
+.pj-facts dt, .pj-facts dd { padding-block: 10px; border-top: 1.5px solid var(--site-line); }
+.pj-facts dt { padding-right: 24px; }
+.pj-facts dt { color: var(--site-muted); }
 .pj-facts dd { margin: 0; }
-.pj .job-description-details { margin: 6px 0 12px; font-size: 15px; }
-.pj-apply { margin: 26px 0 8px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.pj-apply a.pj-primary { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; background: var(--ms-green, #1f5a3a); color: #fff; border-radius: 3px; font-weight: 600; text-decoration: none; }
-.pj-apply a.pj-quiet { font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
-.pj-note { color: var(--ms-muted, #5b625d); font-size: 14px; }
+.pj .job-description-details { margin: 6px 0 12px; font-size: 16px; }
+.pj-apply { margin: 32px 0 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.pj-apply a.pj-primary { display: inline-flex; align-items: center; min-height: 52px; padding: 0 28px; border: 1.5px solid var(--site-green); background: var(--site-green); color: var(--site-paper); border-radius: var(--site-radius); font-size: 17px; font-weight: 600; text-decoration: none; }
+.pj-apply a.pj-primary:hover { background: var(--site-green-hover); border-color: var(--site-green-hover); }
+.pj-apply a.pj-quiet { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-green); font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pj-note { color: var(--site-muted); font-size: 15px; }
+.pj :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.pj-more a { color: var(--site-green); text-underline-offset: 3px; }
 .pj-more ul, .pj-list { list-style: none; padding: 0; margin: 0; }
-.pj-more li { margin: 6px 0; }
+.pj-more li { margin: 8px 0; }
 /* The one list on Find jobs (owner, 2026-12-10): a count line, then one card for each open job in the approved companies'
    list card's look (`.opportunity-card`): the drawing of the job's kind, the title as the link stretched over the card,
    the meta line, the site's own words in two lines, and "See job" at the right (under the words on a phone). */
 .pp .pj-count { margin: 12px 0 0; color: var(--pp-muted); font-size: 16px; }
 .pj-list { display: grid; gap: 12px; margin-top: 20px; }
 .pj-card { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 4px 20px; padding: 16px;
-  background: #fdfdf8; border: 1px solid #d7dbd2; border-radius: 12px; }
-.pj-card:hover, .pj-card:focus-within { border-color: #a0b3a3; }
-.pj-card:has(.pj-card-link:focus-visible) { outline: 2px solid var(--ms-green, #203d2e); outline-offset: 2px; }
+  background: var(--site-paper); border: 1.5px solid var(--site-line); border-radius: var(--site-radius); }
+.pj-card:hover, .pj-card:focus-within { border-color: var(--site-ink); }
+.pj-card:has(.pj-card-link:focus-visible) { outline: 2px solid var(--site-ink); outline-offset: 2px; }
 .pj-card-picture { display: block; width: 100%; }
-.pj-card-picture svg { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; border: 1px solid #dfe3da; }
+.pj-card-picture svg { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: var(--site-radius); background: var(--site-panel); }
+.pj-card-picture .job-drawing > rect { fill: transparent; }
 .pj-card-body { display: grid; gap: 4px; min-width: 0; }
-.pp .pj-card-body h3 { font-size: clamp(18px, 2.2vw, 20px); font-weight: 670; letter-spacing: -.02em; line-height: 1.25; overflow-wrap: anywhere; }
-.pj-card-link { color: var(--ms-ink, #22251e); text-decoration: none; }
+.pp .pj-card-body h3 { font-size: clamp(20px, 2.2vw, 22px); font-weight: 700; letter-spacing: -.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.pj-card-link { color: var(--site-ink); text-decoration: none; }
 .pj-card-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .pj-card-link:focus-visible { outline: none; }
-.pj-card-link::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
-.pp .pj-card .pj-meta { margin: 0; color: var(--ms-muted, #62645d); font-size: 14px; line-height: 1.4; }
+.pj-card-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--site-radius); }
+.pp .pj-card .pj-meta { margin: 0; color: var(--site-muted); font-size: 15px; line-height: 1.4; }
 .pj-snippet { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
-  margin: 0; font-size: 15.5px; line-height: 1.5; }
-.pj-card-open { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--ms-green, #203d2e); white-space: nowrap; }
+  margin: 0; font-size: 16px; line-height: 1.5; }
+.pj-card-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); font-size: 16px; font-weight: 600; color: var(--site-ink); white-space: nowrap; }
+.pj-card:hover .pj-card-open { background: var(--site-panel); }
 @media (max-width: 640px) {
   .pj-card { grid-template-columns: 80px minmax(0, 1fr); align-items: start; padding: 14px; gap: 6px 14px; }
   .pj-card-picture { grid-row: span 2; }
@@ -43,15 +50,15 @@
 }
 .pj-filters { display: flex; flex-wrap: wrap; gap: 12px 18px; margin: 16px 0 0; }
 .pj-filter { display: grid; gap: 8px; min-width: 0; }
-.pj-filter label { font-size: 12px; font-weight: 650; letter-spacing: .7px; text-transform: uppercase; color: var(--bare-muted, #5d5f58); }
+.pj-filter label { font-size: 15px; font-weight: 600; color: var(--site-ink); }
 .pj-filter .bare-select { width: auto; min-width: 220px; min-height: 48px; font-size: 16px; }
 /* On a phone the two filters share one row, half each. */
 @media (max-width: 640px) { .pj-filter { flex: 1 1 calc(50% - 9px); } .pj-filter .bare-select { width: 100%; min-width: 0; } }
-.pj-pages { display: flex; gap: 16px; align-items: center; margin-top: 14px; font-size: 14px; }
+.pj-pages { display: flex; gap: 16px; align-items: center; margin-top: 14px; font-size: 16px; }
 .open-jobs-section { padding: 36px 0 12px; }
 /* The space the list takes once read, held while it loads (an empty card's outline, no words): the heading, the count line and one
    card, as high as a job whose title and words fit the width, per width. The page under it then does not jump when the jobs arrive. */
-.pj-pending-card { margin-top: 78px; height: 197px; background: #fdfdf8; border: 1px solid #d7dbd2; border-radius: 12px; opacity: .55; }
-@media (min-width: 441px) { .pj-pending-card { height: 155px; } }
-@media (min-width: 641px) { .pj-pending-card { height: 131px; } }
-@media (min-width: 1001px) { .pj-pending-card { height: 110px; } }
+.pj-pending-card { margin-top: 78px; height: 188px; background: var(--site-paper); border: 1.5px solid var(--site-line); border-radius: var(--site-radius); opacity: .55; }
+@media (min-width: 441px) { .pj-pending-card { height: 167px; } }
+@media (min-width: 641px) { .pj-pending-card { height: 122px; } }
+@media (min-width: 1001px) { .pj-pending-card { height: 134px; } }
