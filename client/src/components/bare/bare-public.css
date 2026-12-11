@@ -507,5 +507,13 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 @media (max-width: 372px) {
   .hero-describe small, .hero-box-describe small { max-width: 105px; }
   .hero-starter { gap: 4px; font-size: 13px; }
+  /* On the smallest phones the six are one row that scrolls sideways (the cut-off last one shows there are more), so
+     Continue and "I deploy robots" stay on the first screen at 320 x 640 (e2e/site-led-public.spec.ts). Bench stacks
+     them two to a row there. The padding keeps each one's focus ring inside the row. */
+  .hero-examples { margin: 2px -8px -8px; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; }
+  .hero-examples::-webkit-scrollbar { display: none; }
+  .hero-examples ul { display: flex; gap: 8px; width: max-content; padding-top: 8px; margin-top: 0; }
+  .hero-examples li { flex: none; }
+  .hero-starter { gap: 6px; padding: 7px 10px; white-space: nowrap; }
   .pp-button { padding-inline: 16px; }
 }

@@ -154,9 +154,64 @@
 .bare-screen .jp-mainwork .site-job-company-waiting > li, .bare-screen .jp-mainwork .site-job-company-waiting > li:last-child { padding: 24px 30px;
   border: 0; border-radius: var(--site-radius); background: var(--site-panel); }
 .bare-screen .jp-mainwork .site-job-company-waiting + * { margin-top: 0; }
-/* Its small bold line, as Bench's "Waiting on you": the list's own name. */
-.bare-screen .jp-mainwork .site-job-company-waiting > li::before { content: "Waiting on you"; display: block; margin-bottom: 7px; color: var(--site-green);
-  font-size: 14px; font-weight: 700; line-height: 1.5; }
+/* Bench's decision row: what the company did on a small line over its name (our tag, set as Bench's `small`), the name
+   at 22 px, its lines under it at 16 px, and the row's one button on the right on a wide screen. The company's mark (its
+   own icon or initials) stays beside the name: Bench draws none, we have one. */
+.bare-screen .jp-mainwork .site-job-company-entries .site-company-response-title { row-gap: 7px; column-gap: 10px; }
+.bare-screen .jp-mainwork .site-job-company-entries .site-company-response-title > span:not(.company-mark) { order: -1; flex-basis: 100%; margin: 0;
+  padding: 0; border-radius: 0; background: none; color: var(--site-muted); font-size: 14px; font-weight: 400; line-height: 1.5; letter-spacing: 0; }
+/* In the panel, the small line is bold green and says first that it waits on the site (Bench's "Waiting on you · …"). */
+.bare-screen .jp-mainwork .site-job-company-waiting .site-company-response-title > span:not(.company-mark) { color: var(--site-green); font-weight: 700; }
+.bare-screen .jp-mainwork .site-job-company-waiting .site-company-response-title > span:not(.company-mark)::before { content: "Waiting on you · "; }
+.bare-screen .jp-mainwork .site-job-company-entries .site-company-website { margin-top: 6px; font-size: 14px; line-height: 1.5; }
+.bare-screen .jp-mainwork .site-job-company-entries .site-company-reply-date { margin-top: 0; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
+.bare-screen .jp-mainwork .site-job-company-entries .site-job-company-reason { margin-top: 6px; color: var(--site-ink); font-size: 16px; line-height: 1.5; }
+/* Outside the panel a row's button is Bench's outlined one; the panel's is filled. */
+.bare-screen .jp-mainwork .site-job-company-entries:not(.site-job-company-waiting) .bare-action .bare-button { border-color: var(--site-control);
+  background: transparent; color: var(--site-green); }
+.bare-screen .jp-mainwork .site-job-company-entries:not(.site-job-company-waiting) .bare-action .bare-button:hover { border-color: var(--site-green);
+  background: var(--site-panel); color: var(--site-green); }
+.bare-screen .jp-mainwork .site-job-company-entries:not(.site-job-company-waiting) .bare-action .bare-button:disabled { border-color: var(--site-line);
+  background: var(--site-panel); color: var(--site-muted); }
+/* What pressing the panel's button shares, word for word, under a rule with Bench's lock. */
+.bare-screen .jp-mainwork .site-job-company-waiting > li > .bare-action > .bare-helper { position: relative; margin: 18px 0 0; padding: 14px 0 0 22px;
+  border-top: 1px solid var(--site-line); color: var(--site-ink); font-size: 14px; line-height: 1.5; }
+.bare-screen .jp-mainwork .site-job-company-waiting > li > .bare-action > .bare-helper::before { content: ""; position: absolute; top: 17px; left: 0;
+  width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11h14v10H5zM8 11V7a4 4 0 018 0v4M12 15v2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11h14v10H5zM8 11V7a4 4 0 018 0v4M12 15v2'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (min-width: 801px) {
+  /* The button beside the row's first lines, centred on them; what it shares across the row's foot. */
+  .bare-screen .jp-mainwork .site-job-company-entries:not(.jp-offers) > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px;
+    align-items: start; }
+  .bare-screen .jp-mainwork .site-job-company-entries:not(.jp-offers) > li > * { grid-column: 1; }
+  .bare-screen .jp-mainwork .site-job-company-entries:not(.jp-offers) > li > .bare-action { display: contents; }
+  .bare-screen .jp-mainwork .site-job-company-entries:not(.jp-offers) > li > .bare-action > .bare-button { grid-column: 2; grid-row: 1 / span 3;
+    align-self: center; width: auto; }
+  .bare-screen .jp-mainwork .site-job-company-entries:not(.jp-offers) > li > .bare-action > .bare-helper { grid-column: 1 / -1; }
+  .bare-screen .jp-mainwork .site-job-company-entries:not(.jp-offers) > li > :is(.proof-refusal, [role="alert"], .site-applicant-offer) { grid-column: 1 / -1; }
+}
+@media (max-width: 800px) {
+  /* Bench's rows stack on a phone and the button takes the width. */
+  .bare-screen .jp-mainwork .site-job-company-entries .bare-action { flex-direction: column; align-items: stretch; }
+  .bare-screen .jp-mainwork .site-job-company-entries .bare-action .bare-button { width: 100%; }
+  .bare-screen .jp-mainwork .site-job-company-entries > li > .bare-action, .bare-screen .jp-mainwork .site-job-company-entries .jp-offer-foot { margin-top: 14px; }
+}
+/* An offer that fits is a decision row too: the company's name and site, its terms under them on the tone (data Bench's
+   one line stands for), and "Ask to meet" outlined on the right of the name. Its foot keeps to the column. */
+.bare-screen .jp-mainwork .jp-offers > li.jp-offer { gap: 14px 24px; }
+.bare-screen .jp-mainwork .jp-offer-head .company-mark { border-radius: 50%; }
+.bare-screen .jp-mainwork .jp-offer .pilot-offer-name h3 { font-size: 22px; letter-spacing: -0.035em; line-height: 1.2; }
+.bare-screen .jp-mainwork .jp-offer-foot { margin: 0; padding: 0; border-top: 0; }
+.bare-screen .jp-mainwork .jp-offer-foot .bare-action > .bare-helper { color: var(--site-muted); font-size: 14px; line-height: 1.5; }
+@media (min-width: 801px) {
+  .bare-screen .jp-mainwork .jp-offers > li.jp-offer { grid-template-columns: minmax(0, 1fr) auto; }
+  .bare-screen .jp-mainwork .jp-offers > li.jp-offer > * { grid-column: 1 / -1; }
+  .bare-screen .jp-mainwork .jp-offers > li.jp-offer > .jp-offer-head { grid-column: 1; }
+  .bare-screen .jp-mainwork .jp-offers > li.jp-offer > .jp-offer-foot, .bare-screen .jp-mainwork .jp-offer-foot > .bare-action { display: contents; }
+  .bare-screen .jp-mainwork .jp-offer-foot > * { grid-column: 1 / -1; }
+  .bare-screen .jp-mainwork .jp-offer-foot > .bare-action > .bare-button { grid-column: 2; grid-row: 1; align-self: center; width: auto; }
+}
 /* A box inside the panel (a company's question, an offer's terms) sits on the sheet, not on a second tone. */
 .bare-screen .jp-mainwork .site-job-company-waiting > li [class*="question"], .bare-screen .jp-mainwork .site-job-company-waiting .pilot-term-tiles {
   background: var(--site-sheet); }
