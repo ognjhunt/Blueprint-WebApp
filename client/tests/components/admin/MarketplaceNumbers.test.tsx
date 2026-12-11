@@ -6,7 +6,7 @@ import { DEFINITIONS, MarketplaceNumbers, NO_DATA, durationInWords } from "@/com
 import type { MarketplaceNumbers as Numbers } from "@/types/marketplaceNumbers";
 
 /**
- * "Marketplace numbers" on the staff job page (owner, 2026-11-25): the three headline numbers first, each with its
+ * "Marketplace numbers" on the staff Numbers page (owner, 2026-11-25): the headline numbers first, each with its
  * definition; then the secondary numbers; then one row per job. Nothing measured says "No data yet", never 0.
  */
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: { uid: "staff" } }) }));
@@ -77,7 +77,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe("Marketplace numbers", () => {
   it("shows the three headline numbers first, each with its one-sentence definition", async () => {
     renderSection();
-    expect(screen.getByRole("heading", { level: 2, name: "Marketplace numbers" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Marketplace numbers" })).toBeInTheDocument();
     const headline = await screen.findByRole("group", { name: "Headline numbers" });
     const labels = within(headline).getAllByRole("heading", { level: 3 }).map(heading => heading.textContent);
     // Owner, 2026-11-28: two numbers from the site's own marks after introductions.
@@ -114,7 +114,7 @@ describe("Marketplace numbers", () => {
     expect(secondary).not.toHaveTextContent("Installed");
     expect(secondary).toHaveTextContent("Median $12.34 · 90th percentile $12.34 · largest $12.34, over 1 job");
     expect(secondary).toHaveTextContent("Left out: 1 job with no ledger entry.");
-    expect(within(screen.getByRole("table", { name: "Spend by lane" })).getByRole("row", { name: /Preparation \(Pipeline\)/ }))
+    expect(within(screen.getByRole("table", { name: "Spend by step" })).getByRole("row", { name: /Preparation \(Pipeline\)/ }))
       .toHaveTextContent("$10.00");
     expect(secondary).toHaveTextContent(DEFINITIONS.cost(40));
     expect(secondary).toHaveTextContent("Viewer opens: 4 on 1 job, by 2 companies");
@@ -173,6 +173,13 @@ describe("Marketplace numbers", () => {
     renderSection();
     expect(await screen.findByText("The marketplace numbers are unavailable. Try again.")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Headline numbers" })).toBeNull();
+  });
+
+  // The product's pages say "deployment", never "pilot" (the outcome the server reads as `pilotAtIso` is "Deployment agreed").
+  it("defines every number without the word pilot", () => {
+    const words = [...Object.values(DEFINITIONS).filter(value => typeof value === "string"), DEFINITIONS.cost(40)].join(" ");
+    expect(words).not.toMatch(/pilot/i);
+    expect(DEFINITIONS.outcomes).toBe("On the introductions made: the site's own marks for a visit and an agreed deployment, and each answer either side gave to \"How did it go?\".");
   });
 
   it("says a duration in plain words", () => {

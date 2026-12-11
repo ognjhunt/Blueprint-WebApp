@@ -45,63 +45,32 @@
   line-gap-override: 0%;
 }
 
-/* The faces the app's own screens name (index.css body, .font-editorial, tailwind font-sans, font-display and
-   font-mono), self-hosted from @fontsource (SIL OFL 1.1, licences in /licenses/fonts/). Latin and latin-ext only.
-   The public pages set Schibsted Grotesk (declared in index.html, so it is known at first paint); these are fetched only
-   when a page's text uses one, so a visitor who never meets them downloads none. */
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 400; src: url(./assets/fonts/barlow-latin-ext-400-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 400; src: url(./assets/fonts/barlow-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 500; src: url(./assets/fonts/barlow-latin-ext-500-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 500; src: url(./assets/fonts/barlow-latin-500-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 600; src: url(./assets/fonts/barlow-latin-ext-600-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 600; src: url(./assets/fonts/barlow-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 700; src: url(./assets/fonts/barlow-latin-ext-700-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 700; src: url(./assets/fonts/barlow-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-display: swap; font-weight: 500; src: url(./assets/fonts/barlow-condensed-latin-ext-500-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-display: swap; font-weight: 500; src: url(./assets/fonts/barlow-condensed-latin-500-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-display: swap; font-weight: 600; src: url(./assets/fonts/barlow-condensed-latin-ext-600-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-display: swap; font-weight: 600; src: url(./assets/fonts/barlow-condensed-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-display: swap; font-weight: 700; src: url(./assets/fonts/barlow-condensed-latin-ext-700-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Barlow Condensed"; font-style: normal; font-display: swap; font-weight: 700; src: url(./assets/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-display: swap; font-weight: 400; src: url(./assets/fonts/ibm-plex-mono-latin-ext-400-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-display: swap; font-weight: 400; src: url(./assets/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-display: swap; font-weight: 500; src: url(./assets/fonts/ibm-plex-mono-latin-ext-500-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-display: swap; font-weight: 500; src: url(./assets/fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-display: swap; font-weight: 600; src: url(./assets/fonts/ibm-plex-mono-latin-ext-600-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-display: swap; font-weight: 600; src: url(./assets/fonts/ibm-plex-mono-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-
 @layer base {
   :root {
-    /* ============================================================
-       shadcn/ui HSL role vars — REMAPPED to the Runway instrument
-       surface, so every primitive built on these roles (inputs,
-       selects, dialogs, toasts, the admin and product surfaces)
-       inherits the dark ground without touching each component.
-       Format is "H S% L%" (no hsl() wrapper); Tailwind wraps them.
-       ============================================================ */
-    --background: 160 9% 7%; /* runway.deep   #101312 */
-    --foreground: 49 19% 89%; /* runway.text   #e8e6dd */
-    --card: 150 9% 9%; /* runway.panel  #141816 */
-    --card-foreground: 49 19% 89%;
-    --popover: 150 9% 9%;
-    --popover-foreground: 49 19% 89%;
-    --primary: 41 100% 50%; /* runway.signal #ffb000 */
-    --primary-foreground: 47 100% 5%; /* signal-ink    #171200 */
-    --secondary: 144 9% 11%; /* runway.raised #1a1f1c */
-    --secondary-foreground: 49 19% 89%;
-    --muted: 144 9% 11%;
-    --muted-foreground: 111 4% 62%; /* runway.mute   #9ba19a */
-    --accent: 144 9% 11%;
-    --accent-foreground: 41 100% 50%;
-    --destructive: 7 100% 64%; /* runway.red    #ff5c45 */
-    --destructive-foreground: 47 100% 5%;
-    --border: 150 7% 18%; /* runway.line   #2a302d */
-    --input: 150 6% 24%; /* line-strong   #3a423e */
-    --ring: 41 100% 50%;
-    /* Square chrome. Every radius token below resolves to 0 except the
-       handful of product cards that opt into `rounded-md` explicitly. */
+    /* shadcn/ui HSL role vars ("H S% L%", Tailwind wraps them), set to the
+       site's light look (--site-* below). Still read by the body and link
+       colour, ::selection and .tile-grid. */
+    --background: 0 0% 100%; /* --site-paper */
+    --foreground: 150 23% 10%; /* --site-ink #14201a */
+    --card: 0 0% 100%;
+    --card-foreground: 150 23% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 150 23% 10%;
+    --primary: 152 42% 19%; /* --site-green #1c4532 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 100 12% 95%; /* --site-panel #f2f4f1 */
+    --secondary-foreground: 150 23% 10%;
+    --muted: 100 12% 95%;
+    --muted-foreground: 142 6% 36%; /* --site-muted #56615a */
+    --accent: 45 90% 88%; /* --site-amber-pale #fcefc7 */
+    --accent-foreground: 150 23% 10%;
+    --destructive: 5 60% 38%; /* --site-danger #9b3027 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 111 8% 84%; /* --site-line #d3d9d2 */
+    --input: 138 5% 52%; /* --site-control #7f8c83 */
+    --ring: 152 42% 19%;
     --radius: 0rem;
-    --heading: 49 19% 89%;
+    --heading: 150 23% 10%;
 
     /* ============================================================
        Blueprint — Layer 1: raw brand scales
@@ -270,16 +239,10 @@
     color-scheme: light;
   }
 
-  html[data-surface="dark"] {
-    --canvas-ground: #101312; /* runway.deep */
-    --canvas-ink: #e8e6dd; /* runway.text */
-    color-scheme: dark;
-  }
-
   body {
     @apply text-foreground font-sans antialiased;
     background-color: transparent;
-    font-family: "Barlow", "Helvetica Neue", system-ui, sans-serif;
+    font-family: var(--site-font);
     font-feature-settings: "liga" 1, "kern" 1;
     -webkit-tap-highlight-color: transparent;
   }
@@ -292,7 +255,6 @@
     color: var(--canvas-ink);
     font-family: var(--site-font);
   }
-  html[data-surface="dark"] .route-loading { font-family: "Barlow", "Helvetica Neue", system-ui, sans-serif; }
 
   h1,
   h2,
@@ -349,12 +311,6 @@
   opacity: 0;
   transform: translateY(16px);
   animation: fade-up 0.6s ease forwards;
-}
-
-.font-editorial {
-  font-family: "Barlow Condensed", "Arial Narrow", "Barlow", sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.005em;
 }
 
 @keyframes fade-up {
@@ -473,209 +429,6 @@
 
   .mobile-snap-row::-webkit-scrollbar {
     display: none;
-  }
-}
-
-/* ============================================================
-   Runway — the public deployment surface.
-
-   Dark instrument base, one high-visibility signal colour, mono
-   numerals. Everything here is scoped to `runway-*` so product and
-   admin surfaces keep their existing semantic tokens untouched.
-   ============================================================ */
-
-@layer components {
-  .runway-eyebrow {
-    @apply font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-runway-signal;
-  }
-
-  .runway-eyebrow-muted {
-    @apply font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-runway-faint;
-  }
-
-  /* Display type. Barlow Condensed, uppercase, square corners on the page.
-     Every heading on the site goes through this or its smaller siblings, so
-     the condensed voice is consistent rather than per-page. */
-  .runway-display {
-    @apply font-display font-bold uppercase leading-[0.94] tracking-[0.005em] text-runway-text;
-  }
-
-  .runway-display-sm {
-    @apply font-display font-semibold uppercase leading-[1.02] tracking-[0.005em] text-runway-text;
-  }
-
-  /* Primary action. signal-ink on signal is 11.4:1. Square, not pill: this is
-     a control on an instrument, not a bubble. */
-  .runway-cta {
-    @apply inline-flex min-h-[3.25rem] items-center justify-center gap-3 rounded-none border border-runway-signal bg-runway-signal px-6 text-[14px] font-semibold uppercase tracking-[0.04em] text-runway-signal-ink transition-colors duration-200 ease-out hover:border-runway-signal-lit hover:bg-runway-signal-lit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-runway-signal focus-visible:ring-offset-2 focus-visible:ring-offset-runway-deep;
-  }
-
-  .runway-cta-ghost {
-    @apply inline-flex min-h-[3.25rem] items-center justify-center gap-3 rounded-none border border-runway-line-strong px-6 text-[14px] font-semibold uppercase tracking-[0.04em] text-runway-text transition-colors duration-200 hover:border-runway-signal hover:text-runway-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-runway-signal focus-visible:ring-offset-2 focus-visible:ring-offset-runway-deep;
-  }
-
-  .runway-cta-onlight {
-    @apply inline-flex min-h-[3.25rem] items-center justify-center gap-3 rounded-none border border-runway-paper-line px-6 text-[14px] font-semibold uppercase tracking-[0.04em] text-runway-black transition-colors duration-200 hover:border-runway-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-runway-signal focus-visible:ring-offset-2;
-  }
-
-  /* Instrument panel: the card every figure sits in. */
-  .runway-panel {
-    @apply rounded-none border border-runway-line bg-runway-panel;
-  }
-
-  .runway-meta {
-    @apply font-mono text-[10px] uppercase tracking-[0.16em] text-runway-faint;
-  }
-
-  /* Tabular numerals so columns of figures line up. */
-  .runway-num {
-    @apply font-mono tabular-nums;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Status chip. Outlined, never filled — a filled control on this surface
-     always means "primary action", so states have to read a different way.
-     Colour comes from a `runway-chip-*` modifier. */
-  .runway-chip {
-    @apply inline-flex items-center gap-2 whitespace-nowrap border px-[9px] py-[6px] font-mono text-[10px] font-semibold uppercase tracking-[0.08em];
-  }
-
-  .runway-chip-open {
-    @apply border-runway-signal-dim text-runway-signal;
-  }
-
-  .runway-chip-live {
-    @apply border-runway-green-dim text-runway-green;
-  }
-
-  .runway-chip-neutral {
-    @apply border-runway-sky-dim text-runway-sky;
-  }
-
-  .runway-chip-fail {
-    @apply border-runway-red-dim text-runway-red;
-  }
-
-  .runway-chip-quiet {
-    @apply border-runway-line-strong text-runway-mute;
-  }
-
-  /* Provenance tag. Every published figure carries where it came from; this
-     is the shape that carries it, so grade is never a footnote. */
-  .runway-prov {
-    @apply inline-flex items-center gap-[6px] whitespace-nowrap border border-runway-line px-[7px] py-[4px] font-mono text-[9px] font-medium uppercase tracking-[0.1em] text-runway-mute;
-  }
-
-  /* Section label with a rule running to the end of the measure. */
-  .runway-rule-head {
-    @apply flex items-center gap-3;
-  }
-
-  .runway-rule-head::after {
-    @apply block h-px flex-1 bg-runway-line;
-    content: "";
-  }
-
-  /* Data table. Used for the eval board, comparisons, and every admin list,
-     so a figure looks the same wherever it is read. */
-  .runway-table {
-    @apply w-full border-collapse border border-runway-line;
-  }
-
-  .runway-table thead tr {
-    @apply bg-runway-black;
-  }
-
-  .runway-table th {
-    @apply border-b border-runway-line px-[14px] py-3 text-left font-mono text-[10px] font-semibold uppercase leading-tight tracking-[0.12em] text-runway-faint;
-  }
-
-  .runway-table td {
-    @apply border-b border-runway-line-soft px-[14px] py-[15px] align-middle text-[13px] leading-[1.35] text-runway-body;
-  }
-
-  .runway-table tbody tr:hover td {
-    @apply bg-runway-raised;
-  }
-
-  /* Form control. Square, hairline, signal on focus. */
-  .runway-input {
-    @apply w-full rounded-none border border-runway-line-strong bg-runway-panel px-3 py-[11px] text-[14px] text-runway-text placeholder:text-runway-faint focus:border-runway-signal focus:outline-none focus:ring-1 focus:ring-runway-signal;
-  }
-
-  .runway-label {
-    @apply mb-2 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-runway-faint;
-  }
-}
-
-/* Measurement grid — reads as a plotting field, not decoration. */
-.runway-grid {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 3.5rem 3.5rem;
-}
-
-/* Hazard rule — the six-month bottleneck marker. */
-.runway-hazard {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 176, 0, 0.8) 0,
-    rgba(255, 176, 0, 0.8) 6px,
-    transparent 6px,
-    transparent 12px
-  );
-}
-
-/* Indeterminate fill — a quantity the public record does not establish. */
-.runway-hatch {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(111, 195, 212, 0.5) 0,
-    rgba(111, 195, 212, 0.5) 3px,
-    transparent 3px,
-    transparent 7px
-  );
-}
-
-/* Slow pulse on live indicators. */
-@keyframes runway-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.35;
-    transform: scale(0.82);
-  }
-}
-
-.runway-pulse {
-  animation: runway-pulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-/* Bars and rules grow from zero when their figure scrolls into view. */
-@keyframes runway-grow-x {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-.runway-grow-x {
-  transform-origin: left center;
-  animation: runway-grow-x 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .runway-pulse,
-  .runway-grow-x {
-    animation: none;
-    transform: none;
-    opacity: 1;
   }
 }
 

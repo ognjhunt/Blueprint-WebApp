@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Header } from "@/components/site/Header";
-import { Footer } from "@/components/site/Footer";
+import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
+
+/**
+ * The public pages' header and footer (`MinimalSiteLayout`), the one frame left once the Runway header and footer were
+ * removed with the dark look (2026-12-11). These cases are the ones the Runway frame's test held, on the frame that
+ * carries the same links (`navigation.ts`).
+ */
+const Frame = () => <MinimalSiteLayout>page</MinimalSiteLayout>;
 
 const authStateMock = vi.hoisted(() => ({
   currentUser: null as null | { uid: string },
@@ -19,7 +25,6 @@ vi.mock("@/contexts/AuthContext", () => ({
   useOptionalAuth: () => authStateMock,
 }));
 
-// Launch copy (2026-11-20): the Runway header and footer carry the public pages' links, in the same words.
 describe("Header", () => {
   beforeEach(() => {
     authStateMock.currentUser = null;
@@ -30,7 +35,7 @@ describe("Header", () => {
 
   // "How it works" left the header on 2026-12-09: it only jumped down the home page.
   it("has the public pages' one link and Sign in, and nothing from the old frame", () => {
-    render(<Header />);
+    render(<Frame />);
 
     const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
     expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Find jobs"]);
@@ -38,14 +43,6 @@ describe("Header", () => {
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" }))
       .toHaveAttribute("href", "/sign-in");
     expect(document.body.textContent).not.toMatch(/Sign up|Robot team|Site operator|Task Evaluation Run|pilot|Choose access path|Explore|Signed in as/);
-  });
-
-  it("shows the same links in the phone menu", () => {
-    render(<Header />);
-
-    fireEvent.click(screen.getByRole("button", { name: /Toggle navigation/i }));
-    expect(within(screen.getByRole("navigation", { name: "Menu" })).getAllByRole("link").map((link) => link.textContent))
-      .toEqual(["Find jobs", "Sign in"]);
   });
 
   it.each([
@@ -57,7 +54,7 @@ describe("Header", () => {
     authStateMock.currentUser = { uid: "account-uid" };
     authStateMock.userData = { ...userData, organizationName: "Brightleaf Ops" };
 
-    render(<Header />);
+    render(<Frame />);
 
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Your account" }))
       .toHaveAttribute("href", "/app");
@@ -74,7 +71,7 @@ describe("Footer", () => {
 
   it("has the public pages' footer links and no Refunds link", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ companies: [], total: 0, nextPage: null }) })));
-    render(<Footer />);
+    render(<Frame />);
 
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
     expect(footer.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
@@ -93,7 +90,7 @@ describe("Footer", () => {
   it("takes a signed-in account's Find jobs where the header's goes", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ companies: [], total: 0, nextPage: null }) })));
     authStateMock.currentUser = { uid: "account-uid" };
-    render(<><Header /><Footer /></>);
+    render(<Frame />);
 
     const header = within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Find jobs" });
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" })).getByRole("link", { name: "Find jobs" });
@@ -117,8 +114,8 @@ describe("Footer link to the companies list", () => {
     vi.resetModules();
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ companies: [{}], total: 1, nextPage: null }) }));
     vi.stubGlobal("fetch", fetchMock);
-    const { Footer: FreshFooter } = await import("@/components/site/Footer");
-    render(<FreshFooter />);
+    const { MinimalSiteLayout: FreshLayout } = await import("@/components/site/MinimalSiteLayout");
+    render(<FreshLayout>page</FreshLayout>);
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
     expect(await footer.findByRole("link", { name: "Deployment companies" })).toHaveAttribute("href", "/companies");
     expect(fetchMock).toHaveBeenCalledWith("/api/public/companies");
@@ -129,8 +126,8 @@ describe("Footer link to the companies list", () => {
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const { Footer: FreshFooter } = await import("@/components/site/Footer");
-    render(<FreshFooter />);
+    const { MinimalSiteLayout: FreshLayout } = await import("@/components/site/MinimalSiteLayout");
+    render(<FreshLayout>page</FreshLayout>);
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("link", { name: "Deployment companies" })).toBeNull();
@@ -141,8 +138,8 @@ describe("Footer link to the companies list", () => {
       vi.resetModules();
       const fetchMock = vi.fn(async () => answer);
       vi.stubGlobal("fetch", fetchMock);
-      const { Footer: FreshFooter } = await import("@/components/site/Footer");
-      const { unmount } = render(<FreshFooter />);
+      const { MinimalSiteLayout: FreshLayout } = await import("@/components/site/MinimalSiteLayout");
+      const { unmount } = render(<FreshLayout>page</FreshLayout>);
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
       await Promise.resolve();
       expect(screen.queryByRole("link", { name: "Deployment companies" })).toBeNull();

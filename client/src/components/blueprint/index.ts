@@ -1,7 +1,0 @@
-// Blueprint redesign primitives — barrel.
-// Import from "@/components/blueprint" (e.g. import { Button, StatusChip } from "@/components/blueprint").
-export * from "./Button";
-export * from "./StatusChip";
-export * from "./Eyebrow";
-export * from "./Card";
-export * from "./Field";

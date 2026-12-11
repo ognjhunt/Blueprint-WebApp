@@ -66,57 +66,25 @@ test("Approved, not in yet: the owner sees when the set-up link lapses and sends
   expect(errors).toEqual([]);
 });
 
-test("The outreach page: AI-robot list tags, Web form and Would look, Add a company, and the counts by source", async ({ page }) => {
+test("The staff pages share one nav, and the retired outreach address opens the jobs", async ({ page }) => {
   const errors = await blockOutside(page);
-  const row = (teamId: string, name: string, website: string, referenceGroup: string | null, outreach: Record<string, unknown> | null = null) =>
-    ({ teamId, name, website, status: "prospect", outreach, flags: [], referenceGroup });
-  const rows = [
-    row("team-alpha-arms", "Alpha Arms", "https://alpha-arms.example", null),
-    row("team-north-humanoid", "North Humanoid", "https://north-humanoid.example", "C"),
-    row("team-quick-rent", "Quick Rent Robots", "https://quick-rent.example", "A", { contactedOn: "2026-12-05", channel: "web_form",
-      messageVersion: "company-first.v1", goAheadEntryOn: "2026-12-05", answer: "would_look", nextStep: "Send a job that fits", nextStepOn: "2026-12-09",
-      doNotContact: false, doNotContactSince: null, recordedBy: "operator-qa@tryblueprint.local", recordedAtIso: "2026-12-05T15:00:00.000Z" }),
-  ];
-  const posts: Array<{ path: string; body: unknown }> = [];
   await page.route("**/api/**", async route => {
-    const request = route.request();
-    const url = new URL(request.url());
+    const url = new URL(route.request().url());
     if (!["127.0.0.1", "localhost"].includes(url.hostname)) return route.fulfill({ status: 204, body: "" });
     if (url.pathname === "/api/csrf") return route.fulfill({ json: { csrfToken: "fixture" } });
-    if (url.pathname === "/api/admin/robot-teams/outreach" && request.method() === "GET") {
-      return route.fulfill({ json: { ok: true, rows, contacted: 1, doNotContact: 0 } });
-    }
-    if (url.pathname === "/api/admin/robot-teams/outreach/sources") {
-      return route.fulfill({ json: { ok: true, counts: { applicationsBySource: { none: 3, "ref=meetup": 1 }, approvedBySource: { none: 2 },
-        siteJobsBySource: { none: 4, "utm_source=linkedin|utm_campaign=dec": 1 } } } });
-    }
-    if (url.pathname === "/api/admin/robot-teams/outreach/companies" && request.method() === "POST") {
-      const body = request.postDataJSON();
-      posts.push({ path: url.pathname, body });
-      rows.push(row("team-west-arms", body.name, "https://west-arms.example", null));
-      return route.fulfill({ status: 201, json: { ok: true } });
-    }
+    if (url.pathname === "/api/admin/jobs") return route.fulfill({ json: { jobs: [], nextCursor: null } });
     return route.fulfill({ status: 503, json: { error: "No live API calls in browser fixture" } });
   });
-
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The outreach page was removed (owner, 2026-12-11); an old bookmark lands on the jobs, never a 404.
   await page.goto("/admin/outreach");
-  const quick = page.getByLabel("Outreach for Quick Rent Robots", { exact: true });
-  await expect(quick.getByText("AI-robot list A · Direct")).toBeVisible();
-  await expect(quick.getByText("Would look", { exact: true }).first()).toBeVisible();
-  await expect(quick.getByLabel("Channel")).toHaveValue("web_form");
-  await expect(page.getByLabel("Outreach for Alpha Arms", { exact: true }).getByText(/AI-robot list/)).toHaveCount(0);
-  await expect(page.getByRole("table", { name: "Site jobs by source" })).toContainText("utm_source=linkedin|utm_campaign=dec");
-  await page.getByLabel("Order").selectOption("list_first");
-  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /Alpha Arms|North Humanoid|Quick Rent Robots/ }))
-    .toHaveText(["Quick Rent Robots", "North Humanoid", "Alpha Arms"]);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/outreach-1440.png`, fullPage: true });
-  const form = page.getByRole("form", { name: "Add a company" });
-  await form.getByLabel("Name").fill("West Arms");
-  await form.getByLabel("Website").fill("west-arms.example");
-  await form.getByRole("button", { name: "Add company" }).click();
-  await expect(form.getByText("Added.")).toBeVisible();
-  await expect(page.getByLabel("Outreach for West Arms", { exact: true })).toBeVisible();
-  expect(posts).toEqual([{ path: "/api/admin/robot-teams/outreach/companies", body: { name: "West Arms", website: "west-arms.example" } }]);
+  await expect(page).toHaveURL(/\/admin\/jobs$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Jobs" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Staff pages" });
+  await expect(nav.getByRole("link")).toHaveText(["Jobs", "Companies", "Numbers"]);
+  await expect(nav.getByRole("link", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
+  // No public header or footer on a staff page, and nothing wider than a phone.
+  await expect(page.getByRole("link", { name: "Find jobs" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(errors).toEqual([]);
 });
