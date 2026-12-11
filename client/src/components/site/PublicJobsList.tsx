@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
-import { ArrowRight } from "lucide-react";
 import { taskFamilyOfCategoryTitle } from "@/types/taskBrowse";
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 import {
-  OPEN_JOBS_EMPTY, OPEN_JOBS_HEADING, jobListSnippet, jobsListHref, openJobsCountLine, publicJobHref, publicJobsListRead,
+  OPEN_JOBS_EMPTY, OPEN_JOBS_HEADING, jobListSnippet, jobsListHref, openJobsCountLine, publicJobHref, publicJobMeta, publicJobsListRead,
   type PublicJobView, type PublicJobsListView,
 } from "@/lib/publicJobs";
 import { JobDrawing, jobIllustrationKind, type JobIllustrationKind } from "./TaskThumbnail";
@@ -34,10 +33,10 @@ export function PublicJobCard({ job }: { job: PublicJobView }) {
     <span className="pj-card-picture"><JobDrawing kind={liveJobDrawingKind(job)} /></span>
     <div className="pj-card-body">
       <h3><a className="pj-card-link" href={publicJobHref(job.slug)}>{job.title}</a></h3>
-      <p className="pj-meta">{[job.robot, job.state, job.postedAgo].filter(Boolean).join(" · ")}</p>
+      <p className="pj-meta">{publicJobMeta(job)}</p>
       {snippet && <p className="pj-snippet">{snippet}</p>}
     </div>
-    <span className="pj-card-open" aria-hidden="true">{PUBLIC_JOB_OPEN}<ArrowRight size={16} aria-hidden="true" /></span>
+    <span className="pj-card-open" aria-hidden="true">{PUBLIC_JOB_OPEN}</span>
   </li>;
 }
 

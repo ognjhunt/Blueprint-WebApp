@@ -5,7 +5,7 @@ import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { companyApplicationHref, companyJobSignInHref } from "@/lib/authReturnPath";
 import { isApprovedDeploymentCompany } from "@/lib/robotTeamAccess";
-import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, OPEN_JOBS_LINK_LABEL, PUBLIC_PAGE_PRIVACY_LINE, publicJobHref, publicJobRead,
+import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, OPEN_JOBS_LINK_LABEL, PUBLIC_PAGE_PRIVACY_LINE, postedAgoInLine, publicJobHref, publicJobRead,
   type PublicJobPageView, type PublicJobView } from "@/lib/publicJobs";
 import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
 import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
@@ -66,7 +66,7 @@ function JobBody({ job, more, jobId, signInHref, signedIn }: { job: PublicJobVie
     <SEO title={`${job.title} | ${job.state}`} description={description} canonical={`${BASE_URL}${publicJobHref(job.slug)}`} />
     <nav className="pj-crumbs" aria-label="Breadcrumb"><a href="/">Blueprint</a> / <a href="/jobs">Jobs</a> / <span>{job.title}</span></nav>
     <h1>{job.title}</h1>
-    <p className="pj-meta">{job.robot} · {job.state} · <time dateTime={job.postedOn}>{job.postedAgo}</time></p>
+    <p className="pj-meta">{job.robot}, {job.state}, <time dateTime={job.postedOn}>{postedAgoInLine(job.postedAgo)}</time></p>
     <h2>The job</h2>
     <div className="pj-summary">{paragraphs.map((part, at) => <p key={at}>{part}</p>)}</div>
     <JobDescriptionDetails details={parts.details} />

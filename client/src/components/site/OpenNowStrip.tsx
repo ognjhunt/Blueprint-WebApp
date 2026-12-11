@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { FIND_JOBS_PATH } from "@/lib/publicCopy";
-import { OPEN_JOBS_LINK_LABEL, publicJobHref, publicJobsListRead, type PublicJobView } from "@/lib/publicJobs";
+import { OPEN_JOBS_LINK_LABEL, publicJobHref, publicJobMeta, publicJobsListRead, type PublicJobView } from "@/lib/publicJobs";
 
 export const OPEN_NOW_LABEL = "Open now";
 
 /** The newest public job's meta line, worded as its card on Find jobs words it: kind of robot, state, when posted. */
-export const openNowMeta = (job: Pick<PublicJobView, "robot" | "state" | "postedAgo">) => [job.robot, job.state, job.postedAgo].filter(Boolean).join(" · ");
+export const openNowMeta = (job: Pick<PublicJobView, "robot" | "state" | "postedAgo">) => publicJobMeta(job);
 
 /** Runs `work` once the page has loaded and the browser is idle, so it is never in the first paint's way. */
 function afterIdle(work: () => void): () => void {

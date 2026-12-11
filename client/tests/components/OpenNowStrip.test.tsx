@@ -31,7 +31,7 @@ describe("the home page's Open now strip", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(new URL(fetchMock.mock.calls[0][0], "http://x").pathname).toBe("/jobs.json");
     expect(await screen.findByRole("link", { name: "Move a capsule into a container" })).toHaveAttribute("href", `/jobs/${slug}`);
-    expect(screen.getByRole("region", { name: OPEN_NOW_LABEL })).toHaveTextContent("Any kind of robot · Maryland · Posted 2 days ago");
+    expect(screen.getByRole("region", { name: OPEN_NOW_LABEL })).toHaveTextContent("Any kind of robot, Maryland, posted 2 days ago");
     // Only the title, kind of robot, state and age: not the site's words or its answers, no price, never "pilot".
     expect(container).not.toHaveTextContent(/capsule from one side|Under 10 g|\$|pilot/i);
     expect(screen.getAllByRole("link")).toHaveLength(2);
@@ -52,7 +52,7 @@ describe("the home page's Open now strip", () => {
   });
 
   it("words the meta line as the Find jobs card does, leaving out what is missing", () => {
-    expect(openNowMeta({ robot: "Fixed arm", state: "Ohio", postedAgo: "Posted today" })).toBe("Fixed arm · Ohio · Posted today");
-    expect(openNowMeta({ robot: "Fixed arm", state: "Ohio", postedAgo: "" })).toBe("Fixed arm · Ohio");
+    expect(openNowMeta({ robot: "Fixed arm", state: "Ohio", postedAgo: "Posted today" })).toBe("Fixed arm, Ohio, posted today");
+    expect(openNowMeta({ robot: "Fixed arm", state: "Ohio", postedAgo: "" })).toBe("Fixed arm, Ohio");
   });
 });

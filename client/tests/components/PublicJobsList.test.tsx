@@ -26,7 +26,7 @@ describe("the one list of open jobs on Find jobs", () => {
     expect(within(card).getAllByRole("link")).toHaveLength(1);
     expect(card.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "pick_and_place");
     expect(card.querySelector("img")).toBeNull();
-    expect(card.querySelector(".pj-meta")).toHaveTextContent("Any kind of robot · Maryland · Posted 1 day ago");
+    expect(card.querySelector(".pj-meta")).toHaveTextContent("Any kind of robot, Maryland, posted 1 day ago");
     const snippet = card.querySelector(".pj-snippet")!;
     expect(snippet.textContent).toBe("I need the robot to move a capsule from one side of table and put it in a small container.");
     // The labelled details are never run into the words.
