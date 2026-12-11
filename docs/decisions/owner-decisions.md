@@ -9,6 +9,65 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-11: one look for the whole website, and a simpler staff console (owner)
+
+The owner felt the site looked machine-made next to other startups' sites
+while liking how simple it is to use. Four directions were mocked (A
+"Finished", B, C and D). The owner picked A: "lets go with A: Finished -
+throughout the whole website". These are the choices made for this piece of
+work; they are a record, not a new set of rules.
+
+What A is, as built:
+
+- One typeface, Schibsted Grotesk, in place of DM Sans, Barlow, Barlow
+  Condensed and IBM Plex Mono. Its files and licence are in the repo.
+- White paper, a dark green for the main button, links and the closing band,
+  amber for small marks only (never as text on white), ink for text.
+- One corner radius of 8 px (4 px on tags), no pills, no drop shadows, no
+  arrow after a button's words, no small capital-letter labels above headings.
+- The colours, the radius and the font are named once, as `--site-*` on
+  `:root` in `client/src/index.css`. Each page's own names (`--pp-*`,
+  `--ms-*`, `--bare-*`, `--ws-*` and the rest) point at them.
+- No `tabular-nums` anywhere: in this typeface it also widens commas and full
+  stops, which opens gaps in ordinary sentences.
+
+What the owner said along the way:
+
+- About the example job on the home page: "can we keep the size/all 6
+  looping/showing in the hero? ... the change in UI is fine tho". The card
+  keeps its six clips and their controls and the clip keeps its size; only
+  the styling changed.
+- About where that card sits: "can we not make the example jobs/videos card
+  on the right the same 'height' as where Post a job starts? without making
+  the section taller/longer? ... still want same dimensions on video", and
+  then "dont we need to make the example card larger? so that its bottom now
+  matches the bottom of the 2nd button row of options?". Side by side (960 px
+  and wider) the card's top edge is level with the top of the headline's
+  capital letters and its bottom edge is level with the bottom of the second
+  row of example buttons. The clip is the same size; the three response rows
+  share the extra height. The hero is no taller. Before, the card's bottom
+  was level with the left column's bottom.
+- "keep the open now strip". Under the home hero a strip shows the newest
+  public job, or only "See open jobs" when there is none.
+- About the staff console: "do the admin console too - it needs to be made
+  MUCH more simplistic and same branding as rest of page - its too convoluted
+  today". The console now has three pages in the site's look: Jobs, Companies
+  and Numbers. The dark look it had is gone.
+- Asked which of four console tools to remove (Site measurements, Evidence
+  questions, Robot fit and the Outreach page), the owner said "delete all
+  four". They are gone from the console's screens. The server code and the
+  stored data behind them were left alone. `/admin/outreach` now goes to
+  `/admin/jobs`.
+
+Not changed in this work: emails, the PDF, link-preview images, the favicon,
+the files in `client/public/brand/` and the 3D viewer.
+
+One thing was guessed and is the agent's own reading: the Jobs page of the
+console shows three numbers, and which three the owner wants was not on
+record. It shows the first three in the order the old page had (video to first
+response, video to first Apply, shared jobs with at least one Apply, over the
+last 7 days). All the numbers are on the Numbers page.
+
 ## 2026-12-11: the home hero's placeholder types itself out (owner)
 
 The owner asked for the placeholder in the home hero's job box to type itself

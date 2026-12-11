@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { BellRing, CalendarDays, Building2, Check, CircleHelp, CircleX, ExternalLink, Eye, Handshake, History, Layers, MapPin, Pencil, Plus,
-  Send, ShieldCheck, Sparkles, Video, type LucideIcon } from "lucide-react";
+import { BellRing, Check, CircleHelp, CircleX, ExternalLink, Eye, Handshake, Layers, MapPin, Pencil, Plus,
+  Send, Video, type LucideIcon } from "lucide-react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
@@ -51,7 +51,6 @@ export const STAT_NOTES: Readonly<Record<StatKey, string>> = {
   new: "Fit on paper, nothing sent yet", waiting: "Sites that asked for your offer", responded: "Applied or asked a question",
   introduced: "Sites you agreed to meet",
 };
-const STAT_ICONS: Readonly<Record<StatKey, LucideIcon>> = { new: Sparkles, waiting: BellRing, responded: Send, introduced: Handshake };
 /** Each count opens Find jobs filtered to exactly the jobs it counts (`TaskBrowse`'s `standing=`; `companyHome.ts`). */
 const STAT_FILTERS: Readonly<Record<StatKey, StandingFilter>> = { new: "new", waiting: "waiting", responded: "responded", introduced: "introduced" };
 
@@ -241,11 +240,10 @@ export function recentActivity(items: readonly TaskBrowseCard[], lines: readonly
 
 /* ------------------------------------------------------------------ pieces */
 
-function Section({ id, icon: Icon, title, action, children, className = "" }: { id: string; icon: LucideIcon; title: string;
+function Section({ id, title, action, children, className = "" }: { id: string; title: string;
   action?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={`ch-section ${className}`} aria-labelledby={id}>
     <div className="ch-section-head">
-      <span className="ch-section-icon" aria-hidden="true"><Icon size={18} /></span>
       <h2 id={id}>{title}</h2>
       {action && <div className="ch-section-action">{action}</div>}
     </div>
@@ -272,12 +270,10 @@ function StatTiles({ home }: { home: CompanyHomeState }) {
   const counts = home.state === "ready" ? statCounts(home) : null;
   return <ul className="ch-stats" aria-label={STATS_LABEL} aria-busy={home.state === "reading" || undefined}>
     {(Object.keys(STAT_LABELS) as StatKey[]).map(key => {
-      const Icon = STAT_ICONS[key];
       const count = counts?.[key];
       return <li key={key}>
         <Link className={`ch-stat ch-stat-${key}${count ? " ch-stat-some" : ""}`} href={standingJobsPath(STAT_FILTERS[key])}
           aria-label={counts ? `${STAT_LABELS[key]}: ${count}` : STAT_LABELS[key]}>
-          <span className="ch-stat-icon" aria-hidden="true"><Icon size={18} /></span>
           <span className="ch-stat-value" aria-hidden="true">{counts ? count : "–"}</span>
           <span className="ch-stat-label" aria-hidden="true">{STAT_LABELS[key]}</span>
           <span className="ch-stat-note" aria-hidden="true">{STAT_NOTES[key]}</span>
@@ -291,13 +287,12 @@ function WaitingOnYou({ home }: { home: Extract<CompanyHomeState, { state: "read
   const waiting = home.items.filter(item => item.standing === "waiting").sort((a, b) =>
     (Date.parse(String(b.tag === "asked" ? b.tagAtIso : "")) || publishedMs(b)) - (Date.parse(String(a.tag === "asked" ? a.tagAtIso : "")) || publishedMs(a)));
   const shown = waiting.slice(0, 5);
-  return <Section id="ch-waiting" icon={BellRing} title={WAITING_HEADING} className="ch-waiting"
+  return <Section id="ch-waiting" title={WAITING_HEADING} className="ch-waiting"
     action={waiting.length > shown.length ? <SeeAll href={standingJobsPath("waiting")} label="waiting on you" /> : undefined}>
     {!shown.length ? <Empty>{WAITING_EMPTY}</Empty> : <ul className="ch-list">
       {shown.map(item => {
         const title = cardTitle(item), when = item.tag === "asked" ? whenWords(item.tagAtIso) : null, place = placeOf(item);
         return <li key={item.id} className="ch-row">
-          <span className="ch-row-icon" aria-hidden="true"><BellRing size={16} /></span>
           <div className="ch-row-text">
             <p className="ch-row-kicker">{SITE_ASKED_LINE}{when ? ` ${when}` : ""}</p>
             <p className="ch-row-title"><Link href={jobPath(item)}>{title}</Link></p>
@@ -314,7 +309,7 @@ function WaitingOnYou({ home }: { home: Extract<CompanyHomeState, { state: "read
 function NewJobs({ home }: { home: Extract<CompanyHomeState, { state: "ready" }> }) {
   const fresh = home.items.filter(item => item.standing === "new").sort((a, b) => publishedMs(b) - publishedMs(a));
   const shown = fresh.slice(0, 3);
-  return <Section id="ch-new-jobs" icon={Sparkles} title={NEW_JOBS_HEADING}
+  return <Section id="ch-new-jobs" title={NEW_JOBS_HEADING}
     action={fresh.length ? <SeeAll href={standingJobsPath("new")} label="new jobs that fit" /> : undefined}>
     {!home.offerPublished ? <Empty>{NEW_JOBS_NO_OFFER}</Empty>
       : !shown.length ? <Empty action={<Link className="ws-link" href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>}>
@@ -339,7 +334,7 @@ function NewJobs({ home }: { home: Extract<CompanyHomeState, { state: "ready" }>
 
 function YourOffers({ offers, publishFirst }: { offers: CompanyOffersState; publishFirst: boolean }) {
   const lines = offers.state === "ready" ? [...offers.lines].sort((a, b) => a.index - b.index).slice(0, 3) : [];
-  return <Section id="ch-offers" icon={Layers} title={OFFERS_HEADING}>
+  return <Section id="ch-offers" title={OFFERS_HEADING}>
     {offers.state === "reading" ? <p className="ch-muted" role="status">Loading…</p>
       : !lines.length ? <Empty action={publishFirst ? undefined : <Link className="ws-link" href={DEPLOYMENT_OFFER_PATH}>{PUBLISH_OFFER_LABEL}</Link>}>{PILOT_OFFER_NONE_YET}</Empty>
       : <ul className="ch-offers">
@@ -369,7 +364,7 @@ function YourOffers({ offers, publishFirst }: { offers: CompanyOffersState; publ
 
 function RecentActivity({ home, offers }: { home: CompanyHomeState; offers: CompanyOffersState }) {
   const entries = recentActivity(home.state === "ready" ? home.items : [], offers.state === "ready" ? offers.lines : []);
-  return <Section id="ch-activity" icon={History} title={ACTIVITY_HEADING}>
+  return <Section id="ch-activity" title={ACTIVITY_HEADING}>
     {!entries.length ? <Empty>{ACTIVITY_EMPTY}</Empty> : <ol className="ch-timeline">
       {entries.map(entry => {
         const Icon = entry.icon;
@@ -430,7 +425,7 @@ export function listedPagePath(offers: CompanyOffersState): string | null {
 
 function CompanyPage({ offers }: { offers: CompanyOffersState }) {
   const page = listedPagePath(offers);
-  return <Section id="ch-page" icon={Building2} title={PAGE_HEADING}
+  return <Section id="ch-page" title={PAGE_HEADING}
     action={page ? <a className="ch-see-all" href={page} target="_blank" rel="noreferrer">See it<span className="sr-only"> (opens in a new tab)</span>
       <ExternalLink size={14} aria-hidden="true" /></a> : undefined}>
     {offers.state === "reading" ? <p className="ch-muted" role="status">Loading…</p> : <>
@@ -484,7 +479,6 @@ export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: 
   const publishFirst = home.state === "ready" && !home.offerPublished;
   return <div className="ch-home">
     {publishFirst && <section className="ch-callout ch-publish" aria-labelledby="ch-publish">
-      <span className="ch-callout-icon" aria-hidden="true"><Layers size={20} /></span>
       <div>
         <h2 id="ch-publish">{PUBLISH_CALLOUT_HEADING}</h2>
         <p id="publish-offer-why">{PUBLISH_OFFER_WHY}</p>
@@ -498,12 +492,10 @@ export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: 
     </>}
     <YourOffers offers={offers} publishFirst={publishFirst} />
     {bookingNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-booking-nudge">
-      <span className="ch-callout-icon" aria-hidden="true"><CalendarDays size={20} /></span>
       <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>
       <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}</Link>
     </section>}
     {statementsNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-statements-nudge">
-      <span className="ch-callout-icon" aria-hidden="true"><ShieldCheck size={20} /></span>
       <p id="ch-statements-nudge">{STANDS_BEHIND_NUDGE}</p>
       <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#company-statements`} aria-describedby="ch-statements-nudge">{STANDS_BEHIND_NUDGE_PRESS}</Link>
     </section>}

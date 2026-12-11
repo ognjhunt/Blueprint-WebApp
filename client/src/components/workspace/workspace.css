@@ -796,72 +796,30 @@
 }
 /* Existing capture, request, result, and evidence surfaces inherit the same light system. */
 .workspace-shell .font-display,
-.workspace-shell .font-mono,
-.workspace-shell .runway-num,
-.workspace-shell .runway-meta {
+.workspace-shell .font-mono {
   font-family: inherit;
   text-transform: none;
   letter-spacing: 0;
 }
-.workspace-shell [class*="text-ink-"],
-.workspace-shell .text-runway-text,
-.workspace-shell .text-runway-body {
+.workspace-shell [class*="text-ink-"] {
   color: var(--ws-ink);
 }
 .workspace-shell .text-ink-400,
 .workspace-shell .text-ink-500,
-.workspace-shell .text-ink-600,
-.workspace-shell .text-runway-mute,
-.workspace-shell .text-runway-faint {
+.workspace-shell .text-ink-600 {
   color: var(--ws-muted);
 }
-.workspace-shell .text-runway-signal,
-.workspace-shell .text-runway-green,
-.workspace-shell .text-runway-sky,
 .workspace-shell .text-info-fg {
   color: var(--ws-green);
 }
-.workspace-shell [class*="bg-runway-"],
 .workspace-shell .bg-canvas,
-.workspace-shell .bg-paper-0,
-.workspace-shell .runway-panel {
+.workspace-shell .bg-paper-0 {
   background: var(--ws-paper);
   box-shadow: none;
 }
-.workspace-shell [class*="border-runway-"],
 .workspace-shell .border-line,
 .workspace-shell .border-line-soft {
   border-color: var(--ws-line);
-}
-.workspace-shell .runway-cta,
-.workspace-shell .runway-cta-ghost {
-  font: inherit;
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: 0;
-  border-width: 1.5px;
-  border-radius: var(--ws-radius);
-  box-shadow: none;
-  min-height: 48px;
-}
-.workspace-shell .runway-cta,
-.workspace-shell button.bg-runway-signal,
-.workspace-shell a.bg-runway-signal {
-  background: var(--ws-green);
-  color: #fff;
-  border-color: var(--ws-green);
-}
-.workspace-shell .runway-cta-ghost {
-  color: var(--ws-ink);
-  background: var(--ws-paper);
-  border-color: var(--ws-ink);
-}
-.workspace-shell .runway-input {
-  background: var(--ws-paper);
-  border: 1.5px solid var(--ws-control);
-  color: var(--ws-ink);
-  border-radius: var(--ws-radius);
-  font: inherit;
 }
 .workspace-shell input::placeholder,
 .workspace-shell textarea::placeholder {
@@ -879,9 +837,6 @@
 .workspace-shell .bg-info-bg,
 .workspace-shell .bg-proof-bg {
   background: var(--site-green-pale);
-}
-.workspace-shell .text-runway-red {
-  color: var(--site-danger);
 }
 .workspace-shell .shadow,
 .workspace-shell .shadow-sm,
@@ -1048,10 +1003,6 @@
   }
   .ws-main > div.mx-auto {
     padding: 0;
-  }
-  .workspace-shell .runway-panel {
-    max-width: 100%;
-    overflow-wrap: anywhere;
   }
   .workspace-shell .min-w-\[48rem\] {
     min-width: 42rem;

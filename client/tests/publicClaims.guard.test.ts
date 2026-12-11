@@ -27,7 +27,6 @@ const CLAIM_FILES = [
   "client/src/components/site/SiteCaptureStart.tsx",
   "server/routes/site-content.ts",
   "client/src/components/site/RobotScene.tsx",
-  "client/src/components/site/Footer.tsx",
   "client/src/components/site/MinimalSiteLayout.tsx",
   // Launch copy (2026-11-20): the header and footer links, the Find jobs example jobs and the home page's example card.
   "client/src/components/site/navigation.ts",
@@ -77,7 +76,6 @@ const FRAME_FILES = [
   "client/src/components/site/CaptureLiveStatus.tsx",
   "client/src/components/site/CaptureRecorder.tsx",
   "client/src/components/site/FilmLinkHandoff.tsx",
-  "client/src/components/site/Header.tsx",
   "client/src/components/site/LegalVersionNotes.tsx",
   "client/src/components/site/LoadingScreen.tsx",
   "client/src/components/site/LocationAutocomplete.tsx",
