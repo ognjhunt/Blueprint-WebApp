@@ -104,7 +104,6 @@
   font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--site-ink); text-underline-offset: 4px; cursor: pointer; }
 .pilot-offer-profile-link:hover { color: var(--ms-green); text-decoration-color: currentColor; }
 .pilot-offer-profile-link svg { flex: none; color: var(--site-green-mid); }
-.pilot-offer-profile-link:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; border-radius: 2px; }
 .cp-overlay { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: flex-end; background: rgb(20 32 26 / 40%); }
 .cp-drawer { display: grid; align-content: start; gap: 16px; width: min(720px, 100%); height: 100%; overflow-y: auto; overscroll-behavior: contain;
   padding: 0 28px 0; background: var(--site-paper); border-left: 1.5px solid var(--site-line); font-size: 16px; }
@@ -112,7 +111,6 @@
   border-bottom: 1.5px solid var(--site-line); background: var(--site-paper); }
 .cp-back, .bare-screen button.cp-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border: 0;
   background: none; color: var(--ms-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-.cp-back:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
 .cp-loading, .cp-load-failed, .bare-screen .cp-loading, .bare-screen .cp-load-failed { margin: 0; color: var(--ms-muted); font-size: 14px; }
 .cp-drawer .cp-action { position: sticky; bottom: 0; z-index: 2; margin: 0 -28px; padding: 14px 28px calc(14px + env(safe-area-inset-bottom));
   border-top: 1.5px solid var(--site-line); border-radius: 0; background: var(--site-paper); }

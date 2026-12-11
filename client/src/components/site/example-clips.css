@@ -11,7 +11,6 @@
 .clip-toggle { position: absolute; right: 4px; bottom: 4px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
   border: 0; border-radius: var(--site-radius); background: transparent; color: var(--site-paper); cursor: pointer; isolation: isolate; }
 .clip-toggle::before { content: ""; position: absolute; inset: 7px; border-radius: var(--site-radius-tag); background: rgb(20 32 26 / 70%); z-index: -1; }
-.clip-toggle:focus-visible { outline: 2px solid var(--site-paper); outline-offset: -4px; }
 /* The job page's `.company-job video` rule (contain, dark, height: auto) must not touch the clip: it fills its 730:450 frame. */
 .company-job .clip-media .clip-video { height: 100%; max-height: none; object-fit: cover; background: transparent; border-radius: 0; }
 

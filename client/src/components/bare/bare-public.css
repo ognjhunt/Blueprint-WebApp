@@ -348,7 +348,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .job-example-chips button .bench-task { flex: none; width: 25px; height: 28px; color: var(--site-green); }
 .job-example-chips button:hover { border-color: var(--site-green); }
 .job-example-chips button:active { transform: translateY(1px); }
-.job-example-chips button:focus-visible { outline: 3px solid var(--site-focus); outline-offset: 4px; }
 @media (max-width: 960px) {
   .job-example-chips ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job-example-chips button { gap: 10px; }
@@ -363,6 +362,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .job-example-chips li { flex: none; }
   .job-example-chips button { min-height: 46px; padding: 7px 12px; gap: 8px; white-space: nowrap; }
   .job-example-chips button .bench-task { width: 25px; height: 25px; }
+  /* The row scrolls sideways, so it clips anything outside it: the global ring is drawn just inside the button here. */
   .job-example-chips button:focus-visible { outline-offset: -3px; }
 }
 

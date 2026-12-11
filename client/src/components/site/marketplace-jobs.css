@@ -75,10 +75,11 @@
   background: transparent;
 }
 
-.opportunities-search input:focus-visible { outline: 0; }
+/* The search box shows the ring (the global one), so the bare input inside draws none. */
+.opportunities-search input:focus-visible { outline: none !important; box-shadow: none; }
 .opportunities-search input::placeholder,
 .company-job-ready #your-response textarea::placeholder { color: var(--site-muted); opacity: 1; }
-.opportunities-search:focus-within { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.opportunities-search:focus-within { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
 .opportunities-filters select { padding-inline: 10px; }
 .opportunities-ready {
   position: relative; flex: none; min-height: 44px; padding-inline: 14px; border-radius: var(--site-radius); border-color: var(--site-control);
@@ -86,7 +87,7 @@
 }
 .opportunities-ready:has(input:checked) { color: var(--site-green); background: var(--site-green-pale); border-color: var(--site-green); }
 .opportunities-ready input { /* The real checkbox stays, covering the chip, invisible: Space toggles it. */ position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.opportunities-ready:has(input:focus-visible), .opportunities-ready:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.opportunities-ready:has(input:focus-visible), .opportunities-ready:focus-visible { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
 .opportunities-tick { display: none; flex: none; }
 .opportunities-ready:has(input:checked) .opportunities-tick { display: block; }
 
@@ -320,7 +321,6 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .company-job-description-toggle { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; padding: 0; border: 0;
   background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--site-green); text-decoration: underline;
   text-underline-offset: 4px; cursor: pointer; }
-.company-job-description-toggle:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
 .company-job-ready video { max-height: min(54vh, 340px); border-radius: var(--site-radius); }
 .company-job-ready #your-response { background: var(--site-panel); border-color: var(--site-panel); }
 .company-job-ready #your-response .company-answer-options { display: grid; gap: 5px; }
