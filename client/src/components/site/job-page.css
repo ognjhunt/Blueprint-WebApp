@@ -117,8 +117,9 @@
 /* Bench's chapters (`JobChapter`): a rule over each, its title on a 68 px row that opens and closes it, the open one in
    green over a 2 px green rule with the chevron up; its content 12 px in from the row's edges and 28 px above the next
    rule. The sections inside keep their own headings, at Bench's sub size, 32 px apart. */
-.bare-screen .jp-mainwork > .jp-chapter { border-top: 1px solid var(--site-line); }
-.bare-screen .jp-mainwork > .jp-chapter:not(:has(+ .jp-chapter)) { border-bottom: 1px solid var(--site-line); }
+.bare-screen :is(.jp-mainwork, .jp-binder) > .jp-chapter { border-top: 1px solid var(--site-line); }
+.bare-screen :is(.jp-mainwork, .jp-binder) > .jp-chapter:not(:has(+ .jp-chapter)) { border-bottom: 1px solid var(--site-line); }
+.bare-screen .jp-binder > .jp-chapter + :is(.text-alerts-row, .jp-links) { border-top: 0; }
 .bare-screen .jp-chapter-button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 68px;
   margin: 0; padding: 16px 10px; border: 0; border-radius: 0; background: none; color: var(--site-ink); font: inherit; font-size: 20px; font-weight: 660;
   line-height: 1.25; letter-spacing: 0; text-align: left; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease); }
@@ -144,6 +145,70 @@
 .bare-screen .jp-chapter-body > .jp-section .jp-card:not(.jp-tracker-card), .bare-screen .jp-chapter-body > .jp-section > .jp-card { padding: 0; border: 0;
   border-radius: 0; background: none; }
 .bare-screen .jp-mainwork .jp-tracker-card:empty { display: none; }
+
+/* Bench's fold row (`JobFold`): a rule above and below, its bold label in green with a short muted line under it, "+" at
+   the right ("−" open), 56 px tall at least. "About your site" is one, closed on load; opened, its questions at once. */
+.bare-screen .jp-fold { padding: 0; border-block: 1px solid var(--site-line); }
+.bare-screen .jp-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 9px 0;
+  color: var(--site-green); cursor: pointer; list-style: none; }
+.bare-screen .jp-fold > summary::-webkit-details-marker { display: none; }
+.bare-screen .jp-fold > summary::after { content: "+" / ""; flex: none; color: var(--site-green); font-size: 24px; font-weight: 400; line-height: 24px; }
+.bare-screen .jp-fold[open] > summary::after { content: "\2212" / ""; }
+.bare-screen .jp-fold > summary:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.bare-screen .jp-fold-text { display: grid; gap: 2px; min-width: 0; }
+.bare-screen .jp-fold-label { font-size: 16px; font-weight: 700; line-height: 1.5; }
+.bare-screen .jp-fold-line { color: var(--site-muted); font-size: 14px; font-weight: 400; line-height: 1.5; }
+.bare-screen .jp-fold-body { padding: 4px 0 24px; }
+/* Its own heading and lead are the row's label and line: kept for screen readers, not drawn twice. */
+.bare-screen .jp-fold-site-facts .site-job-facts.jp-section { margin: 0; }
+.bare-screen .jp-fold-site-facts .site-job-facts-heading { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+.bare-screen .jp-fold-site-facts .jp-facts-card { margin-top: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.bare-screen .jp-fold-site-facts .jp-facts-card > .ms-field-hint:first-child { display: none; }
+.bare-screen .jp-fold-site-facts .jp-facts-card > .ms-field-hint:first-child + * { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* ------------------------------------------------------------------------------------------------ a job with a video */
+/* Bench's `record` (2026-12-11): the same workspace as a described job's page. The chapters sit in the job's own region
+   ("Your job", `.jp-binder`), drawn as the main column's own. */
+.bare-screen.site-job-status.jp-screen .jp-hero-text > h1 { font-size: clamp(38px, 3.8vw, 58px); line-height: 1.04; letter-spacing: var(--site-track); }
+.bare-screen.site-job-status.jp-screen .jp-hero .bare-job { max-width: 64ch; font-size: 14px; }
+.bare-screen .jp-binder { margin: 0; }
+/* What waits on the site, from the job's status (a step of its own, a new video, an ended job): Bench's priority panel. */
+.bare-screen .jp-status-card { margin: 32px 0 0; padding: 24px 30px; border: 0; border-radius: var(--site-radius); background: var(--site-panel); }
+.bare-screen .jp-status-card > strong { display: block; color: var(--site-ink); font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.035em; }
+.bare-screen .jp-status-card > .ms-field-hint, .bare-screen .jp-status-card > p { margin: 6px 0 0; color: var(--site-ink); font-size: 16px; line-height: 1.5; }
+.bare-screen .jp-status-card > * + * { margin-top: 6px; }
+.bare-screen .jp-video-page > [role="status"].ms-field-hint { margin: 24px 0 0; }
+@media (max-width: 800px) { .bare-screen .jp-status-card { margin-top: 24px; padding: 20px; } }
+/* A chapter's sections at Bench's sub size; the first look's own heading only repeats the chapter's name. */
+.bare-screen .jp-chapter-body > .site-answer-section > h2.bare-label { margin: 0 0 12px; color: var(--site-ink); font-size: var(--site-sub); font-weight: 700;
+  line-height: 1.2; letter-spacing: -0.035em; }
+.bare-screen .jp-chapter-body > .site-answer-section > .bare-label + .bare-group { margin-top: 0; }
+.bare-screen .jp-chapter-packet .site-answer-section .bare-lead { margin: 0; color: var(--site-ink); font-size: 16px; font-weight: 400; line-height: 1.5;
+  letter-spacing: 0; }
+.bare-screen .jp-chapter-first-look .site-answer-section > h2.bare-label { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+.bare-screen .jp-chapter-first-look .jp-chapter-body > .bare-fine { margin-top: 20px; max-width: 70ch; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
+/* The first look's one sentence as Bench's quote: large and plain. */
+.bare-screen .jp-chapter-first-look .jp-chapter-body .bare-lead { color: var(--site-ink); font-size: clamp(21px, 1.88vw, 30px); font-weight: 400;
+  line-height: 1.38; letter-spacing: -0.01em; }
+/* "Stop using my video", last in the job packet, as Bench's link: bold, green, underlined, 44 px tall. */
+.bare-screen .jp-chapter-packet .job-more { margin: 0; }
+.bare-screen .jp-chapter-packet .job-more .owner-withdrawal { margin: 0; }
+.bare-screen .jp-chapter-packet .job-more details { border: 0; }
+.bare-screen .jp-chapter-packet .job-more summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; color: var(--site-green);
+  font-size: 16px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; list-style: none; }
+.bare-screen .jp-chapter-packet .job-more summary::-webkit-details-marker { display: none; }
+.bare-screen .jp-chapter-packet .job-more summary:hover { text-decoration-thickness: 2px; }
+/* The deployment record's chapter: "Deployment record" at the workspace's section size, the company and the day agreed under
+   it, then the record's own blocks, each in its own look (owner, 2026-12-09). */
+.bare-screen .jp-deployment + .jp-deployment { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--site-line); }
+.bare-screen .jp-deployment-title { margin: 0; color: var(--site-ink); font-size: clamp(28px, 2.3vw, 34px); font-weight: 700; line-height: 1.1;
+  letter-spacing: -0.055em; }
+.bare-screen .jp-deployment-meta { margin: 14px 0 0; max-width: 680px; color: var(--site-ink); font-size: 16px; line-height: 1.5; }
+.bare-screen .jp-deployment > .rb-deployment { margin-top: 24px; }
+/* The link's own state under the chapters: only when it says something. */
+.bare-screen .jp-link-status > :not(:empty) { margin-top: 24px; }
 
 /* A response is one of Bench's decision rows: 22 px above and below, a rule under it; its title 22 px. */
 .bare-screen .jp-mainwork ul.site-job-company-entries { gap: 0; }
@@ -262,18 +327,19 @@
   min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; }
 
 /* Text alerts: one quiet row between rules. */
-.bare-screen .jp-mainwork > .text-alerts-row { padding: 18px 10px; border: 0; border-top: 1px solid var(--site-line); border-radius: 0; background: none; }
+.bare-screen :is(.jp-mainwork, .jp-binder) > .text-alerts-row { padding: 18px 10px; border: 0; border-top: 1px solid var(--site-line); border-radius: 0; background: none; }
 
 /* The page's links ("Job settings", "Your jobs") are Bench's closed chapters: 20 px on a 68 px row, a rule over each. */
-.bare-screen .jp-mainwork > .jp-card.jp-links { padding: 0; border: 0; border-top: 1px solid var(--site-line); border-radius: 0; background: none; }
+.bare-screen :is(.jp-mainwork, .jp-binder) > .jp-card.jp-links { padding: 0; border: 0; border-top: 1px solid var(--site-line); border-radius: 0; background: none; }
 .bare-screen .jp-links .bare-links { display: grid; gap: 0; margin: 0; }
-.bare-screen .jp-links .bare-links + .bare-links { border-top: 1px solid var(--site-line); }
+.bare-screen .jp-links .bare-links + .bare-links, .bare-screen .jp-links .bare-link + .bare-link { border-top: 1px solid var(--site-line); }
 .bare-screen .jp-links .bare-link { display: flex; justify-content: flex-start; width: 100%; min-height: 68px; padding: 16px 10px; border: 0;
   color: var(--site-ink); font-size: 20px; font-weight: 660; line-height: 1.25; text-decoration: none; }
 .bare-screen .jp-links .bare-link:hover { background: var(--site-panel); color: var(--site-ink); text-decoration: none; }
 .bare-screen .jp-links .site-your-jobs p:empty { display: block; height: 0; overflow: hidden; }
 .bare-screen .jp-links .site-your-jobs p:not(:empty) { padding: 14px 10px; }
-.bare-screen .jp-mainwork > :last-child { border-bottom: 1px solid var(--site-line); }
+.bare-screen :is(.jp-mainwork, .jp-binder) > :last-child { border-bottom: 1px solid var(--site-line); }
+.bare-screen .jp-mainwork > .jp-binder, .bare-screen .jp-mainwork > .jp-link-status { border-bottom: 0; }
 .bare-screen .jp-mainwork > .dj-video-card:last-child { border-bottom: 0; }
 
 /* ------------------------------------------------------------------------------------------------ Job progress */

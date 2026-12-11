@@ -151,8 +151,9 @@ export const appRoutes: AppRoute[] = [
   { path: "/companies", layout: "public", component: Companies },
   { path: "/companies/:slug", layout: "public", component: CompanyPublicPage },
   // The site's own capture link and claim.
-  // The link in a dispatch email. Bare shell and no nav: whoever opens this was
-  // sent here to do one thing, and has no account to navigate with.
+  // The link in a dispatch email. Bare shell: the page draws Bench's public header
+  // and footer itself (`MinimalSiteLayout`, its footer without "Companies"), so
+  // whoever opens it reaches the site's job with no account to navigate with.
   { path: "/capture-upload/:token", layout: "public", shell: "bare", component: SelfCaptureUpload },
   // A site's list of all its jobs, behind the link we email to its own address (owner, 2026-11-28).
   { path: "/your-jobs/:token", layout: "public", shell: "bare", component: YourJobs },

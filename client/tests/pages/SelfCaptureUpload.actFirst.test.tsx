@@ -203,7 +203,8 @@ describe("a job with a video puts what waits on the site first", () => {
     expect(responses).toHaveAttribute("id", "responses");
     expect(screen.getAllByRole("region", { name: "Applicants" })).toHaveLength(1);
     expect(before(responses, pilot)).toBe(true);
-    expect(before(pilot, screen.getByRole("heading", { name: "First look" }))).toBe(true);
+    // A company has answered, so the first look is its closed chapter (Bench, 2026-12-11): its row comes after the offers.
+    expect(before(pilot, screen.getByRole("button", { name: "First look" }))).toBe(true);
     expect(before(responses, screen.getByTestId("job-facts"))).toBe(true);
   });
 
@@ -214,7 +215,10 @@ describe("a job with a video puts what waits on the site first", () => {
     const responses = await screen.findByRole("region", { name: "Applicants" });
     const pilot = screen.getByRole("region", { name: "Deployment offers that fit your job" });
     expect(before(pilot, responses)).toBe(true);
-    expect(responses.nextElementSibling).toBe(screen.getByTestId("job-facts"));
+    // Bench's chapters (2026-12-11): Applicants closes the Companies chapter, the quick questions are in the job packet
+    // after it, and the first look's chapter follows.
+    expect(before(responses, screen.getByTestId("job-facts"))).toBe(true);
+    expect(before(screen.getByTestId("job-facts"), screen.getByRole("button", { name: "First look" }))).toBe(true);
   });
 });
 
