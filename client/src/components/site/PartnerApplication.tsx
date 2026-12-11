@@ -20,9 +20,9 @@ export type PartnerApplicationInitial = Partial<{ name: string; email: string; c
  * fields: your name, work email, company and company website. Nothing is agreed here; the signed-in agreement before
  * the first job is what counts (`companyTerms.ts`).
  */
-export function PartnerApplication({ returnToJob: forJob, heading = "Apply to see jobs", initial, submitLabel = "Apply" }: {
+export function PartnerApplication({ returnToJob: forJob, heading = "Apply to see jobs", headingAs: Heading = "h2", initial, submitLabel = "Apply" }: {
   /** The job the application was started from (a job's gated page): the approval email brings the company back to it. */
-  returnToJob?: string; heading?: string; initial?: PartnerApplicationInitial; submitLabel?: string } = {}) {
+  returnToJob?: string; heading?: string; headingAs?: "h2" | "h3"; initial?: PartnerApplicationInitial; submitLabel?: string } = {}) {
   const [interactive, setInteractive] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "saved" | "error">("idle");
   const [error, setError] = useState("");
@@ -67,8 +67,8 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
   );
 
   return (
-    <form className="ms-form ms-partner-form" onSubmit={submit} method="post" aria-label="Deployment company application">
-      <h2>{heading}</h2>
+    <form className="ms-form ms-partner-form b-form" onSubmit={submit} method="post" aria-label="Deployment company application">
+      <Heading className="ms-partner-form-title">{heading}</Heading>
       <fieldset disabled={!interactive || state === "sending"}>
         <legend className="sr-only">Your company</legend>
         <div className="ms-form-row">
@@ -81,9 +81,11 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
           maxLength={300} required placeholder="example.com" defaultValue={initial?.website} /></label>
       </fieldset>
       {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
-      <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : submitLabel}</button>
-      {/* A notice, not a tick: nothing is agreed on this form (owner, 2026-11-23). */}
-      <p className="ms-form-note"><a className="ms-form-note-link" href={PRIVACY_URL}>Privacy Policy</a></p>
+      {/* The button and, beside it, the Privacy Policy: a notice, not a tick; nothing is agreed on this form (owner, 2026-11-23). */}
+      <div className="ms-form-actions">
+        <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : submitLabel}</button>
+        <a className="ms-form-note-link" href={PRIVACY_URL}>Privacy Policy</a>
+      </div>
       <noscript><p>Enable JavaScript to apply, or email your name, your company and its website to <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p></noscript>
     </form>
   );

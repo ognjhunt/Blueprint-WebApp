@@ -36,17 +36,24 @@ export function PublicButton({ href, children, quiet = false, describedBy }: { h
   return <a className={quiet ? "pp-button pp-button-quiet" : "pp-button"} href={href} aria-describedby={describedBy}>{children}</a>;
 }
 
-/** Numbered steps (1, 2, 3), each with its title, then its short fact in bold run into its one line. */
-export function PublicSteps({ steps, label, titleAs: Title = "h3", stacked }: {
+/**
+ * Numbered steps (01, 02, 03: Bench, 2026-12-11), each with its title, then its line, with its short fact (where it has one)
+ * run into the line. `after` adds words after a step's line, in the same paragraph, and `titleLinks` makes a step's title
+ * a link, each by the step's key.
+ */
+export function PublicSteps({ steps, label, titleAs: Title = "h3", stacked, after, titleLinks }: {
   steps: readonly (Omit<HowStep, "fact" | "line"> & Partial<Pick<HowStep, "fact" | "line">>)[]; label: string; titleAs?: "h3" | "h4"; stacked?: boolean;
+  after?: Record<string, ReactNode>; titleLinks?: Record<string, { href: string; className?: string }>;
 }) {
   return <ol className={stacked ? "pp-steps pp-steps-stacked" : "pp-steps"} aria-label={label}>
     {steps.map((step, index) => <li key={step.key} className="pp-step">
-      <span className="pp-step-number" aria-hidden="true">{index + 1}</span>
+      <span className="pp-step-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
       <div className="pp-step-body">
-        <Title className="pp-step-title">{step.title}</Title>
-        {(step.fact || step.line) && <p className="pp-step-line">
-          {step.fact && <strong className="pp-step-fact">{step.fact}</strong>}{step.fact && step.line ? " " : null}{step.line && <span>{step.line}</span>}
+        <Title className="pp-step-title">{titleLinks?.[step.key]
+          ? <a className={titleLinks[step.key].className} href={titleLinks[step.key].href}>{step.title}</a> : step.title}</Title>
+        {(step.fact || step.line || after?.[step.key]) && <p className="pp-step-line">
+          {step.fact && <span className="pp-step-fact">{step.fact}</span>}{step.fact && step.line ? " " : null}{step.line && <span>{step.line}</span>}
+          {after?.[step.key] ? <> {after[step.key]}</> : null}
         </p>}
       </div>
     </li>)}

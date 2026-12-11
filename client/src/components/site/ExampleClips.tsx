@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { LineIcon } from "@/components/site/BenchArt";
 import { NO_RESPONSES_YET, companyAliasName, siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
 import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type ExampleClip } from "@/lib/exampleClips";
@@ -145,18 +145,6 @@ export function useAutoAdvance(root: React.RefObject<Element | null>, { delayMs,
   }, [key, stopped, inView, visible, delayMs]);
 }
 
-/** A clip with a pause button (the Find jobs example jobs). `paused` is the page's: it also stops the examples moving on. */
-export function ClipPlayer({ clip, paused, onTogglePaused }: { clip: ExampleClip; paused: boolean; onTogglePaused: () => void }) {
-  return (
-    <div className="clip-player">
-      <ClipVideo clip={clip} paused={paused} />
-      <button type="button" className="clip-toggle" onClick={onTogglePaused} aria-label={paused ? "Play examples" : "Pause examples"}>
-        {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-      </button>
-    </div>
-  );
-}
-
 /**
  * The card: one clip at a time, rotating through `clips`. `showAnswers` adds the example company answers (Company A, B, C
  * and the tag the site's job page shows for each, `siteResponseTag`) under the title, as the job page would show them to the site; without it the card is the clip,
@@ -179,19 +167,19 @@ export function ExampleClipCard({ clips, showAnswers, onClipChange }: { clips: r
     <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
       <div className="bare-example-stage">
         <div className="bare-example-head clip-head">
-          <div>
+          <div className="clip-head-title">
             <p className="bare-example-tag" id={labelId}>{EXAMPLE_TAG}</p>
             <p className="clip-head-note">{EXAMPLE_CLIPS_HEAD_NOTE}</p>
           </div>
           <div className="clip-head-controls">
             <div className="clip-card-nav" role="group" aria-label="Example jobs" onFocus={() => setHeld(true)}
               onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeld(false); }}>
-              <button type="button" onClick={() => step(-1)} aria-label="Previous example"><ChevronLeft size={18} aria-hidden="true" /></button>
+              <button type="button" onClick={() => step(-1)} aria-label="Previous example"><LineIcon name="prev" /></button>
               <p aria-live="off">{active + 1} of {clips.length}</p>
-              <button type="button" onClick={() => step(1)} aria-label="Next example"><ChevronRight size={18} aria-hidden="true" /></button>
+              <button type="button" onClick={() => step(1)} aria-label="Next example"><LineIcon name="next" /></button>
             </div>
             <button type="button" className="bare-example-pause" onClick={() => setPaused(p => !p)} aria-label={paused ? "Play examples" : "Pause examples"}>
-              {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+              <LineIcon name={paused ? "play" : "pause"} />
             </button>
           </div>
         </div>
@@ -202,18 +190,20 @@ export function ExampleClipCard({ clips, showAnswers, onClipChange }: { clips: r
         <div className="bare-example-panels">
           {clips.map((item, i) => (
             <div key={item.slug} className="bare-example-panel" hidden={i !== active} aria-hidden={i !== active}>
-              <h2 className="bare-example-name">{item.title}</h2>
-              <p className="clip-card-line">{item.line}</p>
+              <div className="clip-legend">
+                <h2 className="bare-example-name">{item.title}</h2>
+                <p className="clip-card-line">{item.line}</p>
+              </div>
               {showAnswers && (item.answers.length > 0
                 ? <ul className="bare-example-answers" aria-label="Example responses">
                   {item.answers.map((answer, n) => (
                     <li key={n}>
                       <span>{companyAliasName("ABC"[n])}</span>
-                      <span className="bare-example-status" data-state={answer.state}>{siteResponseTag(answer, answer.sentOffer)}</span>
+                      <strong className="bare-example-status" data-state={answer.state}>{siteResponseTag(answer, answer.sentOffer)}</strong>
                     </li>
                   ))}
                 </ul>
-                : <p className="bare-example-by">{NO_RESPONSES_YET}</p>)}
+                : <div className="bare-example-answers"><p className="bare-example-by">{NO_RESPONSES_YET}</p></div>)}
             </div>
           ))}
         </div>

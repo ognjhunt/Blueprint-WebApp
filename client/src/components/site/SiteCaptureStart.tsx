@@ -33,7 +33,8 @@ import { robotKindsOf, type RobotKind } from "@/lib/robotKinds";
 import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
 import { JobDatesFields } from "@/components/site/JobDatesFields";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
-import { FileText, Mail, MapPin } from "lucide-react";
+import { PrivacyPanel, WHO_YOU_MEET_LINE, WHO_YOU_MEET_TITLE } from "@/components/site/JobPage";
+import { AssemblyPlate, LineIcon } from "@/components/site/BenchArt";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -1155,13 +1156,18 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
   if (state.status === "done") {
     const done = state;
+    // Bench `saved` (2026-12-11): the heading and why companies cannot see the job beside the assembly drawing. Bench's
+    // "Review address" is left out: a saved job's address is not changed from here.
     if (!done.regionApproved) return (
-      <BareScreen>
-        <div aria-live="polite">
-          <BareGroup><BareLabel>Saved</BareLabel><h1>Your job is saved.</h1></BareGroup>
-          <BareGroup><BareNotice>{captureRegionHeldNotice}</BareNotice></BareGroup>
-          {savedLinks(done)}
-        </div>
+      <BareScreen className="dj-saved">
+        <section className="dj-jobsintro" aria-live="polite">
+          <div className="dj-jobsintro-text">
+            <h1>Your job is saved.</h1>
+            <p className="dj-lead">{captureRegionHeldNotice}</p>
+            {savedLinks(done)}
+          </div>
+          <div className="dj-diagram"><AssemblyPlate /></div>
+        </section>
       </BareScreen>
     );
     if (done.selfRecording && done.captureUrl && captureReceived) return (
@@ -1267,11 +1273,21 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Post a job">
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
           drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
-      <BareScreen className={ready ? undefined : "dj-start-pending"}>
-        <BareBack href="/" />
-        <StartProgress step={0} />
-        {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-        <h1>Post a job</h1>
+      <BareScreen className={ready ? "dj-post" : "dj-post dj-start-pending"}>
+        {/* Bench (2026-12-11): the page's side column, Back, the heading, the three steps, the United States line and who
+            sees the site's details; the form beside it. On a phone the column comes first and the details panel after the
+            form, so "Post my job" stays on the first screen (e2e/site-journey-fold-390.spec.ts). */}
+        <div className="dj-post-side">
+          <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
+          {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
+          <h1>Post a job</h1>
+          <StartProgress step={0} />
+          {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
+              for now, said above the box rather than only under the button once the form is filled. */}
+          <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
+          <PrivacyPanel className="dj-post-privacy" title={WHO_YOU_MEET_TITLE}>{WHO_YOU_MEET_LINE}</PrivacyPanel>
+        </div>
+        <div className="dj-post-form">
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
@@ -1303,16 +1319,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           </BareCheck>
         )}
 
-        <div className="dj-card">
-        {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States for
-            now, said above the box rather than only under the button once the form is filled. */}
-        <p className="bare-helper dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
         {/* The job, described (owner, 2026-11-20: a job reaches deployment companies only with it; 2026-11-30: "as descriptive
             as possible"). A box that grows with the text, what helps behind one quiet line (never required; S2-8), a counter
             only near the limit. Nothing under it asks to be agreed to: pressing the button under the one line confirms the
             description as the job (owner, 2026-12-01). */}
-        <div className="dj-field">
-          <span className="dj-field-icon" aria-hidden="true"><FileText size={20} /></span>
           <div className="bare-field dj-describe">
             {linkOffer && !pending && <p className="bare-helper" id="start-task-link-offer">
               {jobFromLinkOffer(linkOffer.example ? jobExampleByKey(linkOffer.example)?.title ?? null : null)}{" "}
@@ -1386,6 +1396,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               </details>
               <details className="dj-describe-more dj-more">
                 <summary>Add details</summary>
+                <div className="dj-reveal">
                 <BareField label="What counts as success?" htmlFor="start-success">
                   <BareInput id="start-success" name="startSuccess" type="text" maxLength={1000}
                     defaultValue={recovery.current.draft.successDefinition ?? ""}
@@ -1397,13 +1408,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                   error={datesError} onInput={() => { if (datesError) setDatesError(null); }} disabled={!interactive} />
                 {/* The kind of robot, optional (owner, 2026-12-01): "Any kind of robot" unless the site picks one or more. */}
                 <RobotPreferenceTiles id="start-robots" value={robotKinds} onChange={setRobotKinds} disabled={!interactive} />
+                </div>
               </details>
             </div>
           </div>
-        </div>
 
-        <div className="dj-field">
-          <span className="dj-field-icon" aria-hidden="true"><MapPin size={20} /></span>
+        <div className="dj-address">
           {/* The site's street address (owner, 2026-12-01): it stays with the site; companies see the city and state only. */}
           <BareField label="Site address" htmlFor="start-location" helper="Companies see the city and state only." error={placeError}>
           <LocationAutocomplete
@@ -1445,20 +1455,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         </div>
 
         {!currentUser && (
-          <div className="dj-field">
-          <span className="dj-field-icon" aria-hidden="true"><Mail size={20} /></span>
           <BareField label="Your email" htmlFor="start-email" helper={emailHint ?? "We send your private job link here."} error={emailError}>
             <BareInput id="start-email" name="startEmail" type="email" defaultValue={recovery.current.draft.email || rememberedEmail.current} required autoComplete="email" maxLength={320}
+              placeholder="you@example.com"
               aria-describedby={describedBy("start-email", { helper: true, error: emailError })} aria-invalid={emailError ? true : undefined}
               onChange={() => { if (emailError) setEmailError(null); if (emailHint) setEmailHint(null); }}
               onBlur={(event) => setEmailHint(hintFor(event.currentTarget.value))} />
           </BareField>
-          </div>
         )}
         {currentUser && workspaceType !== undefined && <p className="bare-helper dj-account-line">{siteWorkspace
           ? "This job will be saved to your account."
           : "This account isn't set up for sites. We'll email you a private link to your job instead."}</p>}
-        </div>
 
         {/* Bot bait, honoured by the server. Rendered, so a script that fills every rendered input still fills it, but
             off-screen and clipped, out of the accessibility tree, off the Tab order, and with no text a person could
@@ -1483,7 +1490,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               {/* The rest of what pressing agrees to opens in place, under the line it adds to (owner, 2026-11-12).
                   The line itself is the recorded statement, so it is not repeated inside. */}
               <details className="bare-disclosure" data-agreeing>
-                <summary style={{ fontSize: 15 }}>What you're agreeing to</summary>
+                <summary>What you're agreeing to</summary>
                 <div className="bare-disclosure-body">
                   <BareLabel>Your details</BareLabel>
                   <p>{AGREEING_ALSO_LINE}</p>
@@ -1500,6 +1507,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         </div>
         </fieldset>
         <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
+        </div>
       </BareScreen>
     </form>
   );

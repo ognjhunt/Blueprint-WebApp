@@ -83,10 +83,17 @@ export function moreJobsHtml(index: PublicJobIndex, job: PublicJob): string {
     + `<p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></section>`;
 }
 
+/** The first paint's page box, in Bench's look (owner, 2026-12-11): the app's page width between its gutters, its padding under
+ *  the header, its type and ink; the values after each token are Bench's own, for a document without the app's styles. */
+const PAGE_STYLE = "width:min(calc(100% - 2 * var(--site-gutter,clamp(22px,5.6vw,92px))),var(--site-page,1160px));margin:0 auto;padding:52px 0 100px;"
+  + "font-family:var(--site-font,'Schibsted Grotesk','Helvetica Neue',sans-serif);font-size:16px;color:var(--site-ink,#15241c);line-height:1.5";
+/** The open jobs list without scripts, after the page: the same box with Bench's list padding. */
+const LIST_STYLE = PAGE_STYLE.replace("padding:52px 0 100px", "padding:36px 0 40px");
+
 /** The job page's content, as plain HTML for the first paint and for crawlers. */
 export function jobPageBodyHtml(job: PublicJob, index: PublicJobIndex, nowMs = Date.now()): string {
   const words = jobDescriptionParts(job.summary);
-  return `<main data-public-job-page="${escapeHtml(job.slug)}" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
+  return `<main data-public-job-page="${escapeHtml(job.slug)}" style="${PAGE_STYLE}">`
     + `<nav aria-label="Breadcrumb"><a href="/">Blueprint</a> / <a href="/jobs">Jobs</a> / <span>${escapeHtml(job.title)}</span></nav>`
     + `<article><h1>${escapeHtml(job.title)}</h1>`
     + `<p>${escapeHtml(robotsInLine(job.robotLabel))}, ${escapeHtml(job.stateName)}, <time datetime="${escapeHtml(job.postedOn)}">${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</time></p>`
@@ -136,14 +143,14 @@ export function jobPage(job: PublicJob, index: PublicJobIndex, nowMs = Date.now(
 export function gonePage(): PublicPage {
   return { status: 410, title: `${JOB_GONE_HEADING} | Blueprint`, description: `${JOB_GONE_HEADING}. ${JOB_GONE_LINE}`, canonical: null, noindex: true, jsonLd: [],
     placement: "root",
-    bodyHtml: `<main data-public-job-gone style="max-width:46rem;margin:0 auto;padding:2rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
+    bodyHtml: `<main data-public-job-gone style="${PAGE_STYLE}">`
       + `<h1>${JOB_GONE_HEADING}</h1><p>${JOB_GONE_LINE}</p><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
 }
 
 export function notFoundJobPage(): PublicPage {
   return { status: 404, title: "Job not found | Blueprint", description: "This job page does not exist.", canonical: null, noindex: true, jsonLd: [],
     placement: "root",
-    bodyHtml: `<main data-public-job-missing style="max-width:46rem;margin:0 auto;padding:2rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
+    bodyHtml: `<main data-public-job-missing style="${PAGE_STYLE}">`
       + `<h1>We could not find that job</h1><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
 }
 
@@ -166,7 +173,7 @@ export function jobsListSectionHtml(page: PublicJobsPage, nowMs = Date.now(), mo
   const nav = page.pages > 1 ? `<nav aria-label="Pages">${page.page > 1 ? `<a rel="prev" href="${escapeHtml(jobsListHref({ robot: page.robot, state: page.state, page: page.page - 1 }))}">Newer jobs</a> ` : ""}`
     + `Page ${page.page} of ${page.pages}`
     + `${page.page < page.pages ? ` <a rel="next" href="${escapeHtml(jobsListHref({ robot: page.robot, state: page.state, page: page.page + 1 }))}">Older jobs</a>` : ""}</nav>` : "";
-  return `<section id="open-jobs-static" data-open-jobs-static aria-labelledby="open-jobs-heading" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
+  return `<section id="open-jobs-static" data-open-jobs-static aria-labelledby="open-jobs-heading" style="${LIST_STYLE}">`
     + `<h2 id="open-jobs-heading">Open jobs</h2>`
     // The count line first, as the page shows it; the jobs shown only to approved companies are a total of all jobs, so a filtered list leaves them out.
     + `<p data-open-jobs-count>${escapeHtml(openJobsCountLine(page.total, page.robot || page.state || page.kind ? 0 : moreForApprovedCompanies))}</p>${filters}`

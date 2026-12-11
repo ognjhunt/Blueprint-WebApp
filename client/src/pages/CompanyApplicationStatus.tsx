@@ -35,7 +35,8 @@ export default function CompanyApplicationStatus() {
   }, [token, retry]);
   return <MinimalSiteLayout>
     <Helmet><title>Your application | Blueprint</title><meta name="robots" content="noindex,nofollow" /></Helmet>
-    <div className="bare-page"><div className="bare-screen company-application" role="region" aria-label={APPLICATION_STATUS_TITLE}>
+    {/* Bench's page box and type (2026-12-11): the title, where the application stands in the lead's size, then its lines. */}
+    <div className="bench-page bench-width b-pad application-status" role="region" aria-label={APPLICATION_STATUS_TITLE}>
       <h1>{APPLICATION_STATUS_TITLE}</h1>
       {state === "loading" && <p role="status">Loading…</p>}
       {state === "ended" && <><p>{APPLICATION_LINK_ENDED}</p><p><a href="/sign-in">{APPLICATION_LINK_ENDED_NEXT}</a></p></>}
@@ -48,14 +49,14 @@ export default function CompanyApplicationStatus() {
         {view.state === "approved" && <>
           <p role="status">{APPLICATION_APPROVED}</p>
           {view.setUpUrl && <p><a className="ms-button" href={view.setUpUrl}>{APPLICATION_SET_UP}</a></p>}
-          <p>{APPLICATION_SIGN_IN_LEAD} <a href={APPLICATION_SIGN_IN_HREF}>Sign in</a></p>
+          <p>{APPLICATION_SIGN_IN_LEAD} <a className="b-link" href={APPLICATION_SIGN_IN_HREF}>Sign in</a></p>
         </>}
         {view.state === "declined" && <>
           <p role="status">{applicationDeclinedLine(view.decidedAtIso)}</p>
           {view.note && <blockquote className="company-application-note"><p>{APPLICATION_NOTE_LEAD}</p><p>{view.note}</p></blockquote>}
-          <PartnerApplication heading={APPLY_AGAIN} submitLabel={APPLY_AGAIN} initial={view.application} />
+          <div className="b-panel application-status-form"><PartnerApplication heading={APPLY_AGAIN} submitLabel={APPLY_AGAIN} initial={view.application} /></div>
         </>}
       </>}
-    </div></div>
+    </div>
   </MinimalSiteLayout>;
 }

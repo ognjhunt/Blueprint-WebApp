@@ -30,19 +30,19 @@ describe("cookie settings", () => {
   it("shows no banner on a first visit", () => {
     window.history.pushState({}, "", "/");
     renderAndElapse();
-    expect(screen.queryByRole("region", { name: "Cookie preferences" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Cookie preferences" })).not.toBeInTheDocument();
   });
 
   it("opens from cookie settings, says only essential storage is used and offers no choice", () => {
     window.history.pushState({}, "", "/privacy");
     renderAndElapse();
     act(() => openCookieSettings());
-    const panel = screen.getByRole("region", { name: "Cookie preferences" });
+    const panel = screen.getByRole("dialog", { name: "Cookie preferences" });
     expect(panel).toHaveTextContent(/only essential cookies and browser storage/);
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Accept|Reject|Save/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close cookie settings" }));
-    expect(screen.queryByRole("region", { name: "Cookie preferences" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Cookie preferences" })).not.toBeInTheDocument();
     expect(window.localStorage.length).toBe(0);
   });
 });

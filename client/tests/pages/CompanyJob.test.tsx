@@ -69,7 +69,7 @@ describe("the company's page for one job", () => {
     expect(screen.getByText("Two shifts", { selector: ".opportunity-meta span" })).toBeInTheDocument();
     const account = within(screen.getByRole("navigation", { name: "Account" }));
     expect(account.queryByRole("link", { name: "Sign in" })).toBeNull();
-    expect(account.getByRole("link", { name: "Your account" })).toHaveAttribute("href", "/app");
+    expect(account.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(fetchMock.mock.calls[0][0]).toBe("/api/site-worlds/jobs/job-1");
     expect(screen.getByText("Stack 12 kg cartons onto the pallet. Call [removed]")).toBeInTheDocument();
     // At a glance: each question as a field, the skipped ones said, never dropped.

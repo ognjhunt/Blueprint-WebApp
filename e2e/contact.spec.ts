@@ -105,12 +105,14 @@ test("phone: the first screen holds the description box, the place, the email an
   // The site's street address (owner, 2026-12-01).
   await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
   await expect(page.locator("#start-location")).toHaveAttribute("placeholder", "Street address");
-  // "What helps ›" and "Add details ›" are each underlined by one rule across the whole summary, text and chevron, never
-  // a text underline that breaks under a descender and stops before the chevron (owner, 2026-12-01).
+  // "What helps" and "Add details" are Bench's accordion rows (2026-12-11): no text underline (one that broke under a
+  // descender was the owner's complaint, 2026-12-01), a rule above and below the row, and "+" at its right.
   for (const summary of await page.locator(".dj-describe-more > summary").all()) {
     expect(await summary.evaluate(element => { const style = getComputedStyle(element);
-      return { line: style.textDecorationLine, rule: style.backgroundImage.startsWith("linear-gradient"), size: style.backgroundSize }; }))
-      .toEqual({ line: "none", rule: true, size: "100% 1px" });
+      const rule = getComputedStyle(element.parentElement!);
+      return { line: style.textDecorationLine, display: style.display, marker: getComputedStyle(element, "::after").content,
+        rule: rule.borderBottomWidth }; }))
+      .toEqual({ line: "none", display: "flex", marker: '"+"', rule: "1px" });
   }
   await expect(page.locator("#start-email")).toBeVisible();
   // The job is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details.

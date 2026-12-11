@@ -6,6 +6,7 @@ import {
   type PublicJobView, type PublicJobsListView,
 } from "@/lib/publicJobs";
 import { JobDrawing, jobIllustrationKind, type JobIllustrationKind } from "./TaskThumbnail";
+import { TaskIcon, type TaskIconKey } from "./BenchArt";
 
 const PAGE_SIZE = 20;
 export const PUBLIC_JOB_OPEN = "See job";
@@ -26,11 +27,29 @@ export function liveJobDrawingKind(job: { kind: string; kindKey?: unknown }): Jo
   return (READER_JOB_KINDS as readonly unknown[]).includes(job.kindKey) ? job.kindKey as JobIllustrationKind : jobIllustrationKind(job.kind, "");
 }
 
-/** One open job as a card: its kind's drawing, the title as the one link (stretched over the card), the meta line, the site's own words. */
+/**
+ * The Bench job icon for a kind of job, where one of its six plainly draws it (2026-12-11): picking and sorting, stacking
+ * and unloading, moving things, folding, packing and portioning. Any other kind keeps its own line drawing.
+ */
+const TASK_ICON_OF: Partial<Record<string, TaskIconKey>> = {
+  pick_and_place: "sort-items", sorting: "sort-items", palletizing: "stack-cases", unloading: "stack-cases", transport: "move-totes",
+  laundry_folding: "fold-towels", packing_kitting: "pack-orders", food_portioning: "portion-food",
+};
+
+/** A kind of job's picture on its row: the Bench icon for it, else its line drawing. Never a site's photo or words. */
+export function JobKindPicture({ kind }: { kind: JobIllustrationKind }) {
+  const icon = TASK_ICON_OF[kind];
+  return <span className="pj-card-picture" data-kind={kind}>{icon ? <TaskIcon kind={icon} /> : <JobDrawing kind={kind} />}</span>;
+}
+
+/**
+ * One open job as a row (the Bench look, 2026-12-11): its kind's icon, the title as the one link (stretched over the row),
+ * the meta line, the site's own words, and "See job" drawn as the row's button (the link is the row).
+ */
 export function PublicJobCard({ job }: { job: PublicJobView }) {
   const snippet = jobListSnippet(job.summary);
   return <li className="pj-card">
-    <span className="pj-card-picture"><JobDrawing kind={liveJobDrawingKind(job)} /></span>
+    <JobKindPicture kind={liveJobDrawingKind(job)} />
     <div className="pj-card-body">
       <h3><a className="pj-card-link" href={publicJobHref(job.slug)}>{job.title}</a></h3>
       <p className="pj-meta">{publicJobMeta(job)}</p>
@@ -43,15 +62,11 @@ export function PublicJobCard({ job }: { job: PublicJobView }) {
 /**
  * The one list of open jobs on /jobs (owner, 2026-12-10), newest first, from `/jobs.json` (the same public projection the
  * server writes into the page for crawlers): a count line, then a card for each job, filtered by the kind of robot and the
- * state when that helps, a page at a time. `onShownChange` says how many cards show. `onEmptyChange` says, once the unfiltered list is read, whether no job is open
+ * state when that helps, a page at a time. `onEmptyChange` says, once the unfiltered list is read, whether no job is open
  * at all and none is shown only to approved companies. While the list is unread only its empty space is held (no words); nothing is
  * shown when it cannot be read.
  */
-export function PublicJobsList({ onEmptyChange, onShownChange }: {
-  onEmptyChange?: (empty: boolean) => void;
-  /** Says how many job cards the list shows, the public total, and whether a filter is set; Find jobs' jump link reads it. */
-  onShownChange?: (shown: { cards: number; total: number; filtered: boolean }) => void;
-} = {}) {
+export function PublicJobsList({ onEmptyChange }: { onEmptyChange?: (empty: boolean) => void } = {}) {
   const [query, setQuery] = useState(readQuery);
   const [list, setList] = useState<PublicJobsListView | null>(null);
   // Set once a read has come back unusable, so the space held while the list loads is let go.
@@ -70,10 +85,6 @@ export function PublicJobsList({ onEmptyChange, onShownChange }: {
   useEffect(() => {
     if (list && !filtered) onEmptyChange?.(list.total === 0 && list.moreForApprovedCompanies === 0);
   }, [list, filtered, onEmptyChange]);
-  useEffect(() => {
-    if (list) onShownChange?.({ cards: list.jobs.length, total: list.total, filtered });
-    else if (unread) onShownChange?.({ cards: 0, total: 0, filtered });
-  }, [list, unread, filtered, onShownChange]);
   const go = (next: { robot?: string; state?: string; page?: number }) => {
     const merged = { ...query, ...next };
     window.history.replaceState(window.history.state, "", `${jobsListHref(merged)}${window.location.hash}`);
@@ -81,8 +92,8 @@ export function PublicJobsList({ onEmptyChange, onShownChange }: {
   };
   // While the list is read, its space is held (an empty card's outline, no words) so the page below does not jump when it arrives.
   // The prerendered page has it too.
-  if (!list && !unread) return <section className="pp-section open-jobs-section open-jobs-pending" aria-hidden="true" data-pj-pending>
-    <div className="pp-wrap"><div className="pj-pending-card" /></div>
+  if (!list && !unread) return <section className="open-jobs-section open-jobs-pending" aria-hidden="true" data-pj-pending>
+    <div className="pj-pending-card" />
   </section>;
   if (!list || (!list.jobs.length && !filtered && list.total === 0 && list.moreForApprovedCompanies === 0)) return null;
   // A filter is offered only when it has a choice to make (2 or more options), and always when the address sets it, so it can be cleared.
@@ -90,10 +101,13 @@ export function PublicJobsList({ onEmptyChange, onShownChange }: {
   const showState = list.filters.states.length >= 2 || Boolean(query.state);
   // The jobs shown only to approved companies are a total of all jobs, so a filtered count does not carry them.
   const count = openJobsCountLine(list.total, filtered ? 0 : list.moreForApprovedCompanies);
-  return <section className="pp-section open-jobs-section" id="open-jobs" aria-labelledby="open-jobs-heading" data-open-jobs>
-    <div className="pp-wrap">
-      <h2 className="pp-label" id="open-jobs-heading">{OPEN_JOBS_HEADING}</h2>
-      <p className="pj-count" data-open-jobs-count>{count}</p>
+  // The heading's number is the public jobs; the count line says it in words, and is shown when it says more (the jobs shown
+  // only to approved companies), else it is for screen readers only.
+  const countSaysMore = count !== openJobsCountLine(list.total);
+  return <section className="open-jobs-section" id="open-jobs" aria-labelledby="open-jobs-heading" data-open-jobs>
+    <div>
+      <h2 id="open-jobs-heading">{OPEN_JOBS_HEADING}{list.total > 0 && <> <span className="pj-counter" aria-hidden="true">{list.total}</span></>}</h2>
+      <p className={countSaysMore || list.total === 0 ? "pj-count" : "pj-count sr-only"} data-open-jobs-count>{count}</p>
       {(showRobot || showState) && <div className="pj-filters">
         {showRobot && <div className="pj-filter"><label htmlFor="pj-robot">Kind of robot</label>
           <select id="pj-robot" className="bare-select" value={query.robot} onChange={event => go({ robot: event.target.value, page: 1 })}>

@@ -434,7 +434,10 @@ function shortDate(value: string): string {
  * sentence as the home page's example job): how many companies the job went to and how many opened it are Blueprint's,
  * not the site's (owner, 2026-12-01: "we don't need to tell them everything").
  */
-export function JobTracker({ sharing, activity }: { sharing: JobSharing; activity: SiteCompanyActivity | undefined }) {
+export function JobTracker({ sharing, activity, part = "both" }: { sharing: JobSharing; activity: SiteCompanyActivity | undefined;
+  /** The steps and the line under them (default), or one of the two: the described job's page draws the steps in its side
+   *  column (Bench's "Job progress", 2026-12-11) and keeps the line under Applicants. */
+  part?: "both" | "steps" | "now" }) {
   const read = isSiteCompanyActivity(activity) ? activity : undefined;
   const steps = jobTrackerSteps(sharing, read);
   const current = steps.find(step => step.state === "current");
@@ -445,7 +448,7 @@ export function JobTracker({ sharing, activity }: { sharing: JobSharing; activit
     && entry.canIntroduce === true && entryWaitsOnSite(entry));
   const now = sharing.state === "visible" && !answered ? NO_RESPONSES_YET : acceptAbove ? null : current?.detail ?? null;
   return <>
-    <ol className="site-job-tracker" aria-label="Where your job stands">
+    {part !== "now" && <ol className="site-job-tracker" aria-label="Where your job stands">
       {steps.map(step => <li key={step.key} className={`site-job-tracker-${step.state}`} aria-current={step.state === "current" ? "step" : undefined}>
         <span className="site-job-tracker-dot" aria-hidden="true" />
         <span className="site-job-tracker-label">{step.label}<span className="sr-only">{step.state === "done" ? " (done)"
@@ -453,8 +456,8 @@ export function JobTracker({ sharing, activity }: { sharing: JobSharing; activit
         {step.state === "done" && step.detail && <span className="site-job-tracker-detail">{step.detail}</span>}
         {step.atIso && <time className="site-job-tracker-date" dateTime={step.atIso}>{shortDate(step.atIso)}</time>}
       </li>)}
-    </ol>
-    {now && <p className="jp-tracker-now">{now}</p>}
+    </ol>}
+    {part !== "steps" && now && <p className="jp-tracker-now">{now}</p>}
   </>;
 }
 
@@ -805,7 +808,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
  * and the introductions. An older job says what changed and offers v4 once, as the agreement that shares it.
  */
 export function JobCompanyResponses({ token, sharing = { state: "not_shared", sharedAtIso: null }, activity, onChanged, ended = null,
-  pilot = null }: {
+  pilot = null, trackerApart = false }: {
   token: string;
   sharing?: JobSharing;
   activity?: SiteCompanyActivity;
@@ -816,6 +819,8 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
    * offer is drawn in its own card here and left out there (one card per company, walk 2026-12-02, F3).
    */
   pilot?: SitePilotOffers | null;
+  /** The page draws the tracker's steps elsewhere (`JobTracker part="steps"`): here only the line under them. */
+  trackerApart?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -845,7 +850,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   // The tracker, while the job is being posted or is posted; a withdrawn, closed or hidden job says so instead. It is drawn
   // under what waits on the site (S2-6), so the entries draw it.
   const tracked = !ends && (sharing.state === "visible" || sharing.state === "preparing");
-  const tracker = tracked ? <JobTracker sharing={sharing} activity={activity} /> : null;
+  const tracker = tracked ? <JobTracker sharing={sharing} activity={activity} part={trackerApart ? "now" : "both"} /> : null;
   // Every state's lines sit in the job page's one card (owner, 2026-12-01).
   const card = (children: ReactNode) => <div className="jp-card jp-tracker-card">{children}</div>;
   if (ends) body = card(<BareLead>{NOTHING_IS_SHARED}</BareLead>);

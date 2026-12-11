@@ -129,7 +129,8 @@ test("inside Applicants, an application to Accept, a question to Reply to and a 
     firAccept: await boxOf(page, item(fir.name).getByRole("button", { name: "Accept", exact: true })),
     sentOfferAccept: await boxOf(page, item(birch.name).getByRole("button", { name: "Accept this offer", exact: true })),
     reply: await boxOf(page, item(ash.name).getByText("Reply", { exact: true })),
-    stepper: await boxOf(page, section.getByRole("list", { name: "Where your job stands" })),
+    // The steps sit in the page's "Job progress" column (Bench, 2026-12-11), after the sections on a phone.
+    stepper: await boxOf(page, page.getByRole("list", { name: "Where your job stands" })),
     compare: await boxOf(page, section.getByRole("region", { name: "Compare applicants" })),
     companyMet: await boxOf(page, item(elm.name)),
     acceptThisOffer: await boxOf(page, page.getByRole("button", { name: "Accept this offer", exact: true })),

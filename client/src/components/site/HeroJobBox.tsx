@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { JobDrawing } from "@/components/site/TaskThumbnail";
-import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
+import { TaskIcon, type TaskIconKey } from "@/components/site/BenchArt";
+import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, HOME_US_ONLY, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS } from "@/lib/jobExamples";
 import { HERO_HANDOFF_KEY } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
@@ -11,7 +11,12 @@ import { currentArrivalSource, withArrivalTags } from "@/lib/arrivalSource";
 /** The sentences the box's placeholder types out, in order: twelve, each hero example's starter alternating with one more real job (owner, 2026-12-11). */
 const TYPED_SENTENCES = TYPED_STARTERS;
 
-/** The six example buttons, a 3x2 grid with the example's line drawing as a thumbnail. A press fills the box and puts the cursor at its end. */
+/** Each example's drawn task (Bench's starters, 2026-12-11), by the example's key. */
+const STARTER_ICONS: Record<string, TaskIconKey> = {
+  pack: "pack-orders", fold: "fold-towels", palletize: "stack-cases", portion: "portion-food", totes: "move-totes", sort: "sort-items",
+};
+
+/** The six example buttons (Bench's starters): a 3x2 grid, each with its drawn task. A press fills the box and puts the cursor at its end. */
 function HeroExamples({ textareaId }: { textareaId: string }) {
   function fill(words: string) {
     const box = document.getElementById(textareaId);
@@ -25,8 +30,8 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
   return <div className="hero-examples" role="group" aria-label={JOB_EXAMPLES_TITLE}>
     <ul>
       {JOB_EXAMPLES.map(example => <li key={example.key}>
-        <button type="button" onClick={() => fill(example.starter)} title={example.title}>
-          <span className="hero-example-picture" aria-hidden="true"><JobDrawing kind={example.drawing} /></span>
+        <button type="button" className="hero-starter" onClick={() => fill(example.starter)} title={example.title}>
+          {STARTER_ICONS[example.key] && <TaskIcon kind={STARTER_ICONS[example.key]} className="bench-task hero-starter-icon" />}
           <span className="hero-example-title">{HERO_EXAMPLE_SHORT_TITLES[example.key] ?? example.title}</span>
         </button>
       </li>)}
@@ -70,18 +75,19 @@ export function HeroJobBox() {
     else navigate(to);
   }
   return (
-    <>
-      <form className="hero-box" onSubmit={submit}>
+    <form className="hero-box" onSubmit={submit}>
+      <div className="hero-box-describe">
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
-        <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
-          onChange={event => setText(event.target.value)} aria-describedby="home-free" />
-        <HeroExamples textareaId={boxId} />
-        <div className="hero-box-row">
-          <button type="submit" className="pp-button">{HERO_BOX_CONTINUE}</button>
-          <a className="hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
-        </div>
-      </form>
+        <small id="home-us">{HOME_US_ONLY}</small>
+      </div>
+      <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
+        onChange={event => setText(event.target.value)} aria-describedby="home-us home-free" />
+      <HeroExamples textareaId={boxId} />
+      <div className="hero-box-row">
+        <button type="submit" className="pp-button">{HERO_BOX_CONTINUE}</button>
+        <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
+      </div>
       <p className="pp-note hero-free" id="home-free">{FREE_FOR_BOTH}</p>
-    </>
+    </form>
   );
 }

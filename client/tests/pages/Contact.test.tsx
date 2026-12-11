@@ -58,7 +58,7 @@ describe("the site page", () => {
 
   it("leads nowhere but the job: no partner or contact links beside the form", async () => {
     render(<Contact />);
-    expect(await screen.findByRole("link", { name: "‹ Back" })).toHaveAttribute("href", "/");
+    expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: /become a partner/i })).toBeNull();
   });
 });

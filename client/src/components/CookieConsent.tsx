@@ -1,5 +1,12 @@
-import { useState, useEffect } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { LineIcon } from "@/components/site/BenchArt";
+
+/** A press on a modal panel's dimmed surround (the dialog's own box, outside its edges), not on the panel. */
+export function pressedOutside(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const box = event.currentTarget.getBoundingClientRect();
+  return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+}
 
 /** Dispatched by the footer's "Cookie settings" link to reopen these choices. */
 export const OPEN_COOKIE_SETTINGS_EVENT = "blueprint:open-cookie-settings";
@@ -13,39 +20,58 @@ export function openCookieSettings() {
  * (sign-in, form protection, an unsent job draft), which need no consent, so
  * nothing is asked on a first visit. The panel opens only from the footer's
  * "Cookie settings" link or the Privacy Policy's "open cookie settings" button,
- * and says what is used.
+ * and says what is used. Bench (2026-12-11): a modal panel over a dimmed page, closed by its close button, the
+ * "Close" button under the text, Escape or a press outside; the keyboard returns to what opened it.
  */
 export function CookieConsent() {
   const [isVisible, setIsVisible] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const open = () => setIsVisible(true);
+    const open = () => {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setIsVisible(true);
+    };
     window.addEventListener(OPEN_COOKIE_SETTINGS_EVENT, open);
     return () => window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, open);
   }, []);
 
+  useEffect(() => {
+    const element = dialog.current;
+    if (!isVisible || !element || element.open) return;
+    if (typeof element.showModal === "function") element.showModal();
+    else element.setAttribute("open", "");
+  }, [isVisible]);
+
+  const close = () => {
+    const element = dialog.current;
+    if (element?.open && typeof element.close === "function") element.close();
+    setIsVisible(false);
+    opener.current?.focus();
+  };
+
   if (!isVisible) return null;
 
   return (
-    <div className="ms-cookie-consent pointer-events-none fixed inset-x-0 bottom-0 z-50 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
-      <div className="ms-cookie-panel pointer-events-auto mx-auto max-w-xl p-6 sm:ml-auto sm:mr-0" role="region" aria-labelledby="cookie-preferences-title">
-        <div className="mb-4 flex items-start justify-between">
-          <h2 id="cookie-preferences-title" className="text-lg font-bold text-[color:var(--site-ink)]">Cookie preferences</h2>
-          <button
-            onClick={() => setIsVisible(false)}
-            className="flex h-11 w-11 items-center justify-center text-[color:var(--site-muted)] transition hover:bg-[color:var(--site-panel)] hover:text-[color:var(--site-ink)]"
-            aria-label="Close cookie settings"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <p className="text-[15px] leading-normal text-[color:var(--site-muted)]">
+    <dialog ref={dialog} className="site-dialog ms-cookie-panel" aria-labelledby="cookie-preferences-title"
+      onCancel={event => { event.preventDefault(); close(); }}
+      onClick={event => { if (pressedOutside(event)) close(); }}>
+      <div className="site-dialog-head">
+        <h2 id="cookie-preferences-title">Cookie preferences</h2>
+        <button type="button" onClick={close} className="site-iconbtn" aria-label="Close cookie settings">
+          <LineIcon name="close" />
+        </button>
+      </div>
+      <div className="site-dialog-body">
+        <p>
           We use only essential cookies and browser storage: they keep you signed in, protect forms from forgery and
           keep an unsent job draft on your device. We use no analytics or marketing cookies, so there is nothing to
           choose. Read our{" "}
-          <a href="/privacy" className="font-semibold text-[color:var(--site-green)] underline underline-offset-4">Privacy Policy</a>.
+          <a href="/privacy">Privacy Policy</a>.
         </p>
+        <button type="button" className="site-button-alt" onClick={close}>Close</button>
       </div>
-    </div>
+    </dialog>
   );
 }

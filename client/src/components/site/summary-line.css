@@ -1,6 +1,7 @@
 /*
  * The job's summary line (owner, 2026-11-29; `SummaryLine.tsx`): four chips with icons, the visual centre; the label above
- * them quiet. Chips wrap on a narrow screen and never scroll the page sideways.
+ * them quiet. Chips wrap on a narrow screen and never scroll the page sideways. Bench's chips (2026-12-11): the tone ground,
+ * a 1 px line, 9 px corners, bold 15 px.
  */
 .summary-line { margin: 14px 0 12px; min-width: 0; }
 .summary-line-label { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 14px; font-weight: 600;
@@ -10,21 +11,22 @@
 .summary-line .summary-line-chips > li { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 0; max-width: 100%; min-width: 0; flex-wrap: wrap; }
 .summary-line .summary-line-chips > li::before, .summary-line .summary-line-chips > li::marker { content: none; }
 .summary-line-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 36px; padding: 6px 13px;
-  box-sizing: border-box; border-radius: var(--site-radius); border: 1.5px solid var(--site-line); background: var(--site-green-pale); color: var(--site-ink); font-size: 16px;
-  font-weight: 600; line-height: 1.25; }
+  box-sizing: border-box; border-radius: var(--site-radius); border: 1px solid var(--site-line); background: var(--site-panel); color: var(--site-ink); font-size: 15px;
+  font-weight: 700; line-height: 1.25; }
 .summary-line-chip span { min-width: 0; overflow-wrap: anywhere; }
-.summary-line-chip svg { flex: 0 0 auto; color: var(--site-green-mid); }
+.summary-line-chip svg { flex: 0 0 auto; color: var(--site-green); }
 .summary-line-chip-action { background: var(--site-green); border-color: var(--site-green); color: var(--site-paper); }
-.summary-line-chip-action svg { color: var(--site-green-pale); }
-.summary-line-chip-from, .summary-line-chip-to { background: var(--site-paper); }
+.summary-line-chip-action svg { color: var(--site-shade); }
+.summary-line-chip-from, .summary-line-chip-to { background: var(--site-sheet); }
 .summary-line-arrow { display: inline-flex; align-items: center; color: var(--site-muted); }
 .summary-line-compact { margin: 10px 0 10px; }
 .summary-line-compact .summary-line-label { margin-bottom: 5px; font-size: 13px; }
 .summary-line-compact .summary-line-chip { min-height: 30px; padding: 4px 10px; gap: 6px; font-size: 14px; }
 .summary-line-compact .summary-line-chips, .summary-line-compact .summary-line-chips > li { gap: 6px; }
 /* The site's page: the remove press under the chips, small and plain. */
-.summary-line-remove { display: inline-flex; align-items: center; gap: 4px; margin: 8px 0 0; padding: 6px 0; min-height: 32px; border: 0;
-  background: none; font: inherit; font-size: 14px; color: var(--site-muted); text-decoration: underline;
-  text-underline-offset: 3px; cursor: pointer; }
+.summary-line-remove { display: inline-flex; align-items: center; gap: 4px; margin: 8px 0 0; padding: 0; min-height: 44px; border: 0;
+  background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--site-green); text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 4px; cursor: pointer; }
+.summary-line-remove:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
 .summary-line-remove:disabled { opacity: .6; cursor: wait; }
 .summary-line-note { margin: 8px 0 0; font-size: 14px; color: var(--site-muted); }

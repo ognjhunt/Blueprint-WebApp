@@ -18,5 +18,6 @@ export function ConsentWithLinks({ line }: { line: string }) {
   if (!terms || !privacy) return <>{line}</>;
   const [before] = terms;
   const [middle, after] = privacy;
-  return <>{before}<a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a>{middle}<a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>{after}</>;
+  // The two links and the words between them keep to one line (Bench's `agreementLinks`, 2026-12-11); the text is unchanged.
+  return <>{before}<span className="bench-agreement-links"><a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a>{middle}<a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a></span>{after}</>;
 }

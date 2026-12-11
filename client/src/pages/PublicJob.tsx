@@ -1,13 +1,14 @@
-import { Fragment, Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useParams } from "wouter";
 import { SEO } from "@/components/SEO";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { companyApplicationHref, companyJobSignInHref } from "@/lib/authReturnPath";
 import { isApprovedDeploymentCompany } from "@/lib/robotTeamAccess";
-import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, OPEN_JOBS_LINK_LABEL, PUBLIC_PAGE_PRIVACY_LINE, postedAgoInLine, publicJobHref, robotsInLine, publicJobRead,
+import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, OPEN_JOBS_HEADING, OPEN_JOBS_LINK_LABEL, PUBLIC_PAGE_PRIVACY_LINE, postedAgoInLine, publicJobHref, robotsInLine, publicJobRead,
   type PublicJobPageView, type PublicJobView } from "@/lib/publicJobs";
 import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
+import { AssemblyPlate, LineIcon } from "@/components/site/BenchArt";
 import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
 const CompanyJob = lazy(() => import("./CompanyJob"));
 
@@ -52,8 +53,9 @@ export default function PublicJob() {
   const signInHref = companyJobSignInHref(jobId);
   return <MinimalSiteLayout signInHref={signInHref}>
     {state === "ready" && view ? <JobBody job={view.job} more={view.more} jobId={jobId} signInHref={signInHref} signedIn={Boolean(user)} />
-      : state === "loading" ? <div className="pj"><p role="status">Loading…</p></div>
-      : state === "gone" ? <Gone /> : state === "missing" ? <Missing /> : <div className="pj"><p role="alert">This job could not be loaded. Try again shortly.</p>
+      : state === "loading" ? <div className="pj bench-page bench-width b-pad"><p role="status">Loading…</p></div>
+      : state === "gone" ? <Gone /> : state === "missing" ? <Missing /> : <div className="pj bench-page bench-width b-pad">
+        <p role="alert">This job could not be loaded. Try again shortly.</p>
         <p><a href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></p></div>}
   </MinimalSiteLayout>;
 }
@@ -62,39 +64,61 @@ function JobBody({ job, more, jobId, signInHref, signedIn }: { job: PublicJobVie
   const parts = jobDescriptionParts(job.summary);
   const paragraphs = parts.words.split(/\n+/).map(part => part.trim()).filter(Boolean);
   const description = `${job.robot} job in ${job.state}. ${job.summary.replace(/\s+/g, " ").slice(0, 120)}`;
-  return <article className="pj" data-public-job-page={job.slug}>
+  // Bench's job page (owner, 2026-12-11): the way back to the list, the title, the meta line; the site's words and its labelled
+  // answers on the left; the details, "Apply to see the full job", the sign-in line and the privacy line in a panel on the right.
+  return <article className="pj bench-page bench-width b-pad" data-public-job-page={job.slug}>
     <SEO title={`${job.title} | ${job.state}`} description={description} canonical={`${BASE_URL}${publicJobHref(job.slug)}`} />
-    <nav className="pj-crumbs" aria-label="Breadcrumb"><a href="/">Blueprint</a> / <a href="/jobs">Jobs</a> / <span>{job.title}</span></nav>
+    <a className="b-back" href="/jobs"><LineIcon name="prev" />{OPEN_JOBS_HEADING}</a>
     <h1>{job.title}</h1>
-    <p className="pj-meta">{robotsInLine(job.robot)}, {job.state}, <time dateTime={job.postedOn}>{postedAgoInLine(job.postedAgo)}</time></p>
-    <h2>The job</h2>
-    <div className="pj-summary">{paragraphs.map((part, at) => <p key={at}>{part}</p>)}</div>
-    <JobDescriptionDetails details={parts.details} />
-    <h2>Details</h2>
-    <dl className="pj-facts">
-      <dt>Kind of robot</dt><dd>{job.robot}</dd>
-      <dt>State</dt><dd>{job.state}</dd>
-      {job.facts.map(fact => <Fragment key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></Fragment>)}
-    </dl>
-    <div className="pj-apply">
-      <a className="pj-primary" href={companyApplicationHref(jobId)} data-apply>{APPLY_TO_SEE_LABEL}</a>
-      {!signedIn && <a className="pj-quiet" href={signInHref}>Already approved? Sign in</a>}
+    <p className="b-lead pj-meta">{robotsInLine(job.robot)}, {job.state}, <time dateTime={job.postedOn}>{postedAgoInLine(job.postedAgo)}</time></p>
+    <div className="b-split pj-split">
+      <section className="pj-job" aria-labelledby="pj-job-heading">
+        <h2 id="pj-job-heading">The job</h2>
+        <div className="pj-summary">{paragraphs.map((part, at) => <p key={at}>{part}</p>)}</div>
+        <JobDescriptionDetails details={parts.details} className="b-facts" />
+      </section>
+      <aside className="b-panel pj-panel" aria-labelledby="pj-details-heading">
+        <h2 id="pj-details-heading">Details</h2>
+        <dl className="b-facts pj-facts">
+          <div><dt>Kind of robot</dt><dd>{job.robot}</dd></div>
+          <div><dt>State</dt><dd>{job.state}</dd></div>
+          {job.facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
+        </dl>
+        <a className="pj-primary" href={companyApplicationHref(jobId)} data-apply>{APPLY_TO_SEE_LABEL}</a>
+        {!signedIn && <p className="pj-signin">Already approved? <a className="b-link" href={signInHref}>Sign in</a></p>}
+        <small className="pj-note"><LineIcon name="lock" /> {PUBLIC_PAGE_PRIVACY_LINE}</small>
+      </aside>
     </div>
-    <p className="pj-note">{PUBLIC_PAGE_PRIVACY_LINE}</p>
     {more.length > 0 && <section className="pj-more" aria-labelledby="pj-more"><h2 id="pj-more">More open jobs</h2>
-      <ul>{more.map(item => <li key={item.slug}><a href={publicJobHref(item.slug)}>{item.title}</a> ({item.state})</li>)}</ul>
-      <p><a href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></p></section>}
+      <ul>{more.map(item => <li key={item.slug}><a className="b-link" href={publicJobHref(item.slug)}>{item.title}</a> <span>{item.state}</span></li>)}</ul>
+      <p><a className="b-link" href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></p></section>}
   </article>;
 }
 
+/** The job no longer listed and the job that never was: Bench's intro with the drawing beside it. */
+function JobIntro({ title, line, data }: { title: string; line?: string; data: Record<string, string> }) {
+  return <div className="pj bench-page bench-width b-pad" {...data}>
+    <section className="b-intro pj-intro" aria-labelledby="pj-intro-heading">
+      <div className="b-intro-copy">
+        <h1 id="pj-intro-heading">{title}</h1>
+        {line && <p className="b-lead">{line}</p>}
+        <div className="b-actions"><a className="pj-primary" href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></div>
+      </div>
+      <div className="b-diagram"><AssemblyPlate /></div>
+    </section>
+  </div>;
+}
+
 function Gone() {
-  return <div className="pj" data-public-job-gone>
+  return <>
     <SEO title={JOB_GONE_HEADING} description={`${JOB_GONE_HEADING}. ${JOB_GONE_LINE}`} noIndex />
-    <h1>{JOB_GONE_HEADING}</h1><p>{JOB_GONE_LINE}</p><p><a href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></p></div>;
+    <JobIntro title={JOB_GONE_HEADING} line={JOB_GONE_LINE} data={{ "data-public-job-gone": "" }} />
+  </>;
 }
 
 function Missing() {
-  return <div className="pj" data-public-job-missing>
+  return <>
     <SEO title="Job not found" description="This job page does not exist." noIndex />
-    <h1>We could not find that job</h1><p><a href="/jobs">{OPEN_JOBS_LINK_LABEL}</a></p></div>;
+    <JobIntro title="We could not find that job" data={{ "data-public-job-missing": "" }} />
+  </>;
 }

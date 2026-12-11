@@ -56,7 +56,8 @@ describe("Site-led homepage", () => {
     expect(buttons).toHaveLength(6);
     expect(buttons.map(button => button.textContent)).toEqual(JOB_EXAMPLES.map(example => HERO_EXAMPLE_SHORT_TITLES[example.key]));
     buttons.forEach((button, index) => {
-      expect(button.querySelector("svg.job-drawing")).not.toBeNull();
+      // Bench's drawn job icons (2026-12-11).
+      expect(button.querySelector("svg.bench-task")).not.toBeNull();
       fireEvent.click(button);
       const starter = JOB_EXAMPLES[index].starter;
       expect(box()).toHaveValue(starter);
@@ -307,16 +308,17 @@ describe("Site-led homepage", () => {
   });
 
   // The site's three steps only (2026-12-09): a deployment company's three are on Find jobs, beside its application.
-  it("shows the site's three steps, each with its title, fact and line, and the video aside", () => {
+  it("shows the site's three steps, each with its title and line, and the video aside", () => {
     const { container } = render(<Home />);
     expect(document.getElementById("how-it-works")).not.toBeNull();
     const items = within(screen.getByRole("list", { name: "How it works for sites" })).getAllByRole("listitem");
     expect(items).toHaveLength(3);
     HOW_STEPS.forEach((step, index) => {
-      // Numerals 1, 2, 3 with no leading zero (2026-12-11; they were 01, 02, 03).
-      expect(items[index].querySelector(".pp-step-number")).toHaveTextContent(new RegExp(`^${index + 1}$`));
+      // Numerals 01, 02, 03, as Bench draws them (2026-12-11).
+      expect(items[index].querySelector(".pp-step-number")).toHaveTextContent(new RegExp(`^0${index + 1}$`));
       expect(items[index]).toHaveTextContent(step.title);
-      expect(items[index]).toHaveTextContent(step.fact);
+      // Bench's site steps have a title and a line, no separate fact (2026-12-11).
+      expect(step.fact).toBeUndefined();
       expect(items[index]).toHaveTextContent(step.line);
     });
     expect(document.getElementById("how-it-works")).toHaveTextContent("Add a video any time.");
@@ -345,7 +347,7 @@ describe("Site-led homepage", () => {
       expect(items).toHaveLength(3);
       HOW_COMPANY_STEPS.forEach((step, i) => {
         expect(items[i]).toHaveTextContent(step.title);
-        expect(items[i]).toHaveTextContent(step.fact);
+        expect(items[i]).toHaveTextContent(step.fact!);
         expect(items[i]).toHaveTextContent(step.line);
       });
       expect(within(panel).getByRole("link", { name: "Apply" })).toHaveAttribute("href", "/jobs#partner-application");
@@ -383,7 +385,7 @@ describe("Site-led homepage", () => {
     render(<Home />);
     const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
     expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
-      .toEqual(["Your identity stays private", "Every company is approved", "Free for both sides"]);
+      .toEqual(["Your identity stays private", "Every company is approved", "Free for sites and for deployment companies."]);
   });
 
   // The card (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs): a small job page once companies

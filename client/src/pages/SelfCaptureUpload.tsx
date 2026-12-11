@@ -28,7 +28,7 @@ import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, ty
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
 import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
-import { CompaniesReadYourWords, DescribedFirstLook, JobCompanyResponses, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, endedBySiteOf, type DetailScreen } from "@/components/site/SiteAnswer";
+import { CompaniesReadYourWords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, endedBySiteOf, type DetailScreen } from "@/components/site/SiteAnswer";
 import { SITE_OFFERS_SECTION, SITE_RESPONSES_SECTION, offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import { isCompaniesReadSiteWords, type CompaniesReadSiteWords } from "@/lib/companiesRead";
@@ -41,7 +41,7 @@ import { robotCheckOf } from "@/lib/simulationProof";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, REWORD_SAVE_CHANGE, REWORD_SAVED, RewordForm, questionsLeft,
   sanitizeDescribedView, type DescribedView } from "@/components/site/DescribedJob";
-import { JobHeader, JobLinks, YOUR_JOB_TITLE } from "@/components/site/JobPage";
+import { JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE, WHO_YOU_MEET_LINE, YOUR_JOB_TITLE } from "@/components/site/JobPage";
 /**
  * The page an operator or filmer opens from a private job link.
  *
@@ -1182,7 +1182,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
   const describedResponses = described && companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed
     ? <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh}
-      pilot={companyStatus.pilotOffers} /> : null;
+      pilot={companyStatus.pilotOffers} trackerApart /> : null;
+  // Where the job stands, as Bench's "Job progress" (2026-12-11): the tracker's steps in the page's side column, beside the
+  // sections; the line under them stays under Applicants. Drawn while the job is being posted or is posted, as Applicants
+  // draws it.
+  const describedProgress = describedResponses && companyStatus
+    && (companyStatus.sharing.state === "visible" || companyStatus.sharing.state === "preparing")
+    ? <JobTracker sharing={companyStatus.sharing} activity={companyStatus.companies} part="steps" /> : null;
   // What waits on the site comes first (owner, 2026-11-30; S-11): an application to accept or a question to answer
   // (Applicants), then the offers it can ask for; or the offers first when only they wait. With nothing waiting, the
   // order stays: the sentence, the status, the offers, Applicants.
@@ -1219,6 +1225,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
           sentence={brief?.summary ?? null} onChanged={refresh} listedLine={false} />
       </JobHeader>
+      {/* Bench's workspace (2026-12-11): the sections in the main column, "Job progress" and who sees the site's details in
+          the side column; on a phone the side column comes after the sections. */}
+      <div className="jp-workgrid">
+      <div className="jp-mainwork">
       {describedActFirst && (describedRespondFirst ? <>{describedResponses}{describedOffers}</> : <>{describedOffers}{describedResponses}</>)}
       {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
       {!describedActFirst && describedOffers}
@@ -1242,6 +1252,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         {settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}
         {yourJobs}
       </JobLinks>}
+      </div>
+      <aside className="jp-aside" aria-label={describedProgress ? "Job progress" : WHO_SEES_TITLE}>
+        {describedProgress && <><h2 className="jp-aside-title">Job progress</h2>{describedProgress}</>}
+        <PrivacyPanel title={WHO_SEES_TITLE}>{WHO_YOU_MEET_LINE}</PrivacyPanel>
+      </aside>
+      </div>
     </div>;
 
   return (
@@ -1253,12 +1269,17 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // buttons (the "Open the camera" control rendered cream-on-cream). The wrapper
     // carries the theme only -- no header or footer -- so the bare shell is intact.
     <div className="minimal-site">
-      <header className="ms-container ms-capture-header" style={{ maxWidth: "680px" }}>
-        <BrandLogo />
-        <a className="ms-back" href="/">Back to Blueprint</a>
+      {/* Bench's header bar (2026-12-11): the rule under it, the brand at the left and the way back at the right, on the
+          site's page width. */}
+      <header className="bare-site-head jp-frame-head">
+        <div className="bare-site-row ms-capture-header">
+          <BrandLogo />
+          <a className="ms-back bare-site-head-link" href="/">Back to Blueprint</a>
+        </div>
       </header>
-      {/* The page's main landmark (the bare shell has none of its own): the header above stays outside it. */}
-      <main className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>
+      {/* The page's main landmark (the bare shell has none of its own): the header above stays outside it. Bench's
+          workspace width for the job's own page; a focused step keeps its narrow column (`.jp-frame > .bare-screen`). */}
+      <main className="ms-capture-body jp-frame">
         <Helmet>
         <title>Your job | Blueprint</title>
         <meta name="robots" content="noindex,nofollow" />

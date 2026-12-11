@@ -5,7 +5,8 @@ import { PILOT_OFFER_FORM_LEAD, PILOT_OFFER_SETTINGS_LINK } from "@/lib/pilotOff
 import AccountDeletion from "@/components/AccountDeletion";
 import { CompanyTextAlerts } from "@/components/site/TextAlertsRow";
 import { Link, useSearch } from "wouter";
-import { AppShell } from "@/components/blueprint/app/AppShell";
+import { AppShell, SignOutButton } from "@/components/blueprint/app/AppShell";
+import { LineIcon } from "@/components/site/BenchArt";
 import { WorkspaceSetup } from "@/components/workspace/WorkspaceSetup";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/lib/workspace";
@@ -35,6 +36,7 @@ function useOfferPublished(enabled: boolean): boolean | null {
   return published;
 }
 
+/** Bench's account page (2026-12-11): one column, the forms, then privacy and deletion folded, and Sign out. */
 function WorkspaceSettings() {
   const query = useWorkspace(),
     action = useAction(query),
@@ -42,118 +44,121 @@ function WorkspaceSettings() {
   const robot = query.data?.role === "robot_team";
   const offerPublished = useOfferPublished(robot);
   return (
-    <Frame query={query} active="settings" title="Settings">
+    <Frame query={query} active="settings" title="Account settings" layout="narrow" back={{ href: "/app", label: "Overview" }}>
       <Feedback error={action.error} notice={action.notice} />
-      <>
-          <h2>Account</h2>
-          <form
-            method="post"
-            className="ws-form ws-account-form ws-section"
-            key={query.data?.profile.email}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const values = new FormData(event.currentTarget);
-              void action.perform(
-                "/profile",
-                {
-                  name: String(values.get("name") || ""),
-                  organization: String(values.get("organization") || ""),
-                },
-                undefined,
-                "PATCH",
-              );
-            }}
-          >
-            <Field label="Your name">
-              <input
-                name="name"
-                autoComplete="name"
-                required
-                maxLength={160}
-                defaultValue={query.data?.profile.name}
-              />
-            </Field>
-            <Field label={robot ? "Company" : "Business name"}>
-              <input
-                name="organization"
-                autoComplete="organization"
-                required
-                maxLength={160}
-                defaultValue={query.data?.profile.organization}
-              />
-            </Field>
-            <Field label="Email" hint="Your sign-in email">
-              <input
-                type="email"
-                value={query.data?.profile.email || ""}
-                readOnly
-              />
-            </Field>
-            <div className="ws-form-actions">
-              <button className="ws-primary" disabled={action.pending}>
-                {action.pending ? "Saving…" : "Save changes"}
-              </button>
-            </div>
-          </form>
-          <UpdatePreferencesForm preferences={query.data?.profile.updatePreferences} pending={action.pending} jobEmails={robot}
-            offerPublished={offerPublished} save={input => { void action.perform("/update-preferences", input, undefined, "PATCH"); }} />
-          {robot && <section className="ws-section">
-            <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
-            <p className="ws-note">{PILOT_OFFER_FORM_LEAD}</p>
-            <p className="ws-note"><Link className="ws-link" href="/settings/deployment-offer">{PILOT_OFFER_SETTINGS_LINK}</Link></p>
-            {/* Optional texts (owner, 2026-11-28): renders nothing while the feature is off. */}
-            <CompanyTextAlerts />
-          </section>}
-          <section className="ws-section">
-            <h2>Security</h2>
-            <p className="ws-note"><Link className="ws-link" href="/settings?privacy=1">Delete my account and data</Link></p>
-            <dl className="ws-facts">
-              <div>
-                <dt>Password</dt>
-                <dd>
-                  <Link href="/forgot-password" className="ws-link">
-                    Reset password
-                  </Link>
-                </dd>
-              </div>
-              <div>
-                <dt>Email status</dt>
-                <dd>
-                  {currentUser?.emailVerified ? (
-                    "Verified"
-                  ) : (
-                    <button
-                      className="ws-link"
-                      onClick={async () => {
-                        try {
-                          if (!currentUser) return;
-                          const { sendEmailVerification } =
-                            await import("firebase/auth");
-                          await sendEmailVerification(currentUser);
-                          action.setNotice(
-                            "Verification email sent. Follow the link, then sign in again.",
-                          );
-                        } catch {
-                          action.setError(
-                            "Could not send a verification email. Please try again.",
-                          );
-                        }
-                      }}
-                    >
-                      Send verification email
-                    </button>
-                  )}
-                </dd>
-              </div>
-            </dl>
-          </section>
-          <section className="ws-section">
-            <h2>Account type</h2>
-            <p className="ws-section">
-              {robot ? "Deployment company account" : "Site account"}
-            </p>
-          </section>
-      </>
+      <h2 className="sr-only">Account</h2>
+      <form
+        method="post"
+        className="ws-form ws-account-form ws-section"
+        aria-label="Account"
+        key={query.data?.profile.email}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          void action.perform(
+            "/profile",
+            {
+              name: String(values.get("name") || ""),
+              organization: String(values.get("organization") || ""),
+            },
+            undefined,
+            "PATCH",
+          );
+        }}
+      >
+        <Field label="Your name">
+          <input
+            name="name"
+            autoComplete="name"
+            required
+            maxLength={160}
+            defaultValue={query.data?.profile.name}
+          />
+        </Field>
+        <Field label={robot ? "Company" : "Business name"}>
+          <input
+            name="organization"
+            autoComplete="organization"
+            required
+            maxLength={160}
+            defaultValue={query.data?.profile.organization}
+          />
+        </Field>
+        <Field label="Email" hint="Your sign-in email">
+          <input
+            type="email"
+            value={query.data?.profile.email || ""}
+            readOnly
+          />
+        </Field>
+        <button className="ws-primary cw-btn-wide" disabled={action.pending}>
+          {action.pending ? "Saving…" : "Save changes"}
+        </button>
+      </form>
+      <UpdatePreferencesForm preferences={query.data?.profile.updatePreferences} pending={action.pending} jobEmails={robot}
+        offerPublished={offerPublished} save={input => { void action.perform("/update-preferences", input, undefined, "PATCH"); }} />
+      {robot && <section className="ws-section ws-settings-part">
+        <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
+        <p className="ws-muted">{PILOT_OFFER_FORM_LEAD}</p>
+        <Link className="ws-link" href="/settings/deployment-offer">{PILOT_OFFER_SETTINGS_LINK}</Link>
+        {/* Optional texts (owner, 2026-11-28): renders nothing while the feature is off. */}
+        <CompanyTextAlerts />
+      </section>}
+      <section className="ws-section ws-settings-part">
+        <h2>Security</h2>
+        <dl className="ws-facts">
+          <div>
+            <dt>Password</dt>
+            <dd>
+              <Link href="/forgot-password" className="ws-link">
+                Reset password
+              </Link>
+            </dd>
+          </div>
+          <div>
+            <dt>Email status</dt>
+            <dd>
+              {currentUser?.emailVerified ? (
+                "Verified"
+              ) : (
+                <button
+                  className="ws-link"
+                  onClick={async () => {
+                    try {
+                      if (!currentUser) return;
+                      const { sendEmailVerification } =
+                        await import("firebase/auth");
+                      await sendEmailVerification(currentUser);
+                      action.setNotice(
+                        "Verification email sent. Follow the link, then sign in again.",
+                      );
+                    } catch {
+                      action.setError(
+                        "Could not send a verification email. Please try again.",
+                      );
+                    }
+                  }}
+                >
+                  Send verification email
+                </button>
+              )}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section className="ws-section ws-settings-part">
+        <h2>Account type</h2>
+        <p className="ws-section">
+          {robot ? "Deployment company account" : "Site account"}
+        </p>
+      </section>
+      <details className="cw-fold">
+        <summary>Privacy and account deletion</summary>
+        <div className="cw-reveal">
+          <Link className="ws-link" href="/settings?privacy=1">Delete my account and data</Link>
+        </div>
+      </details>
+      <SignOutButton />
     </Frame>
   );
 }
@@ -161,13 +166,20 @@ function WorkspaceSettings() {
 export default function Settings() {
   const search = useSearch();
   if (new URLSearchParams(search).get("privacy") === "1")
-    return <AppShell active="settings" breadcrumb="Account privacy"><AccountDeletion /></AppShell>;
+    return <AppShell active="settings" breadcrumb="Account privacy">
+      <div className="cw-narrow cw-pad cw-stack ws-privacy-page">
+        <Link className="cw-back" href="/settings"><LineIcon name="prev" />Account settings</Link>
+        <AccountDeletion />
+      </div>
+    </AppShell>;
   const manage = new URLSearchParams(search).get("setup") === "1";
   if (manage)
     return (
       <AppShell active="settings" breadcrumb="Account setup">
-        <WorkspaceSetup manage />
-        <p className="ws-note"><Link className="ws-link" href="/settings?privacy=1">Delete my account and data</Link></p>
+        <div className="cw-narrow cw-pad cw-stack">
+          <WorkspaceSetup manage />
+          <Link className="ws-link" href="/settings?privacy=1">Delete my account and data</Link>
+        </div>
       </AppShell>
     );
   return <WorkspaceSettings />;

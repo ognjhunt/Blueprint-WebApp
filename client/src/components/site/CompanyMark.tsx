@@ -14,7 +14,8 @@ export function CompanyMark({ name, size = 44, src }: { name: string | null | un
   const [failed, setFailed] = useState<string | null>(null);
   const shown = src && failed !== src ? src : null;
   const initials = companyInitials(name);
-  const style = { width: size, height: size, background: companyTint(name), color: COMPANY_MARK_INK,
+  // The initials in the site's ink (Bench, 2026-12-11), the stored ink where the page has no tokens.
+  const style = { width: size, height: size, background: companyTint(name), color: `var(--site-ink, ${COMPANY_MARK_INK})`,
     fontSize: Math.round(size * (initials.length > 1 ? 0.36 : 0.42)) };
   return <span className="company-mark" aria-hidden="true" style={style} data-initials={!shown && initials ? initials : undefined}>
     {shown ? <img src={shown} alt="" width={size} height={size} decoding="async" onError={() => setFailed(shown)} /> : null}

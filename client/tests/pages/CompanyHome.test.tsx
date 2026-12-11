@@ -4,11 +4,12 @@ import { PILOT_OFFER_STATEMENT_3_VERSION } from "@/lib/pilotOffers";
 
 /**
  * The company's home (`/app`), rebuilt as the home of a deployment team (owner, 2026-12-01: "very bland - need more
- * visuals/icons, sections where needed/makes sense - needs to be a typical 'home page' for your deployment team"): its
- * mark and name with Find jobs and its public page, four counts that each open Find jobs filtered to them, what waits on
- * its press, the new jobs that fit, its offers, what it did lately and what its public page shows, each section with an
- * empty state that says what to do next. Only the company's own data: Find jobs' own cards and counts and its own offers.
- * With no published offer, publishing it stays the one primary action (C2-4, owner-approved 2026-11-30).
+ * visuals/icons, sections where needed/makes sense - needs to be a typical 'home page' for your deployment team"), drawn
+ * as Bench's company screen (2026-12-11): its name with Find jobs, its links and its public page on the left, what waits
+ * on its press, the new jobs that fit, its responses and meetings in two folds that open Find jobs filtered to them, its
+ * offers and what it did lately, each with an empty state that says what to do next. Only the company's own data: Find
+ * jobs' own cards and counts and its own offers. With no published offer, publishing it stays the one primary action
+ * (C2-4, owner-approved 2026-11-30).
  */
 const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test", emailVerified: true } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth, useAuth: () => auth }));
@@ -59,19 +60,26 @@ const company = (extra: Record<string, unknown> = {}) => ({ offer: OFFER_1, offe
 const fetchMock = vi.fn();
 beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); workspace.role = "robot_team"; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const section = async (name: string) => (await screen.findByRole("heading", { name, level: 2 })).closest("section")!;
+// A heading may carry Bench's count after its words (2026-12-11: "New jobs that fit 4"), read with it.
+const section = async (name: string) => (await screen.findByRole("heading", { level: 2,
+  name: (accessible: string) => accessible === name || new RegExp(`^${name} \\d+$`).test(accessible) })).closest("section")!;
+// The public page sits in the left column under its own smaller heading (Bench, 2026-12-11).
+const pageSection = async () => (await screen.findByRole("heading", { name: "Public company page", level: 3 })).closest("section")!;
+// Bench's folds (2026-12-11): a summary row that opens the rest.
+const fold = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`details#${id}`)!;
 
 describe("the header", () => {
-  it("shows the company's mark and name, Find jobs as the primary press, and its public page once it is listed", async () => {
+  it("shows the company's name, Find jobs as the primary press, and its public page once it is listed", async () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
     const { container } = render(<Overview />);
     expect(await screen.findByRole("heading", { name: "Elm Robotics", level: 1 })).toBeVisible();
-    expect(container.querySelector(".ch-hero .company-mark")).toHaveAttribute("data-initials", "ER");
-    expect(screen.getByText("elm-robotics.example.test")).toBeVisible();
+    // Bench (2026-12-11): the name alone in the title row; the mark and website are on the offer form and the public page.
+    expect(container.querySelector(".ch-hero .company-mark")).toBeNull();
     const find = within(container.querySelector<HTMLElement>(".ch-hero")!).getByRole("link", { name: "Find jobs" });
     expect(find).toHaveAttribute("href", "/contact/robot-team");
-    expect(find).toHaveClass("ws-primary");
-    expect(screen.getAllByRole("link", { name: /^Your company page/ })[0]).toHaveAttribute("href", `/companies/${SLUG}`);
+    expect(find).toHaveClass("cw-btn");
+    expect(find).not.toHaveClass("cw-btn-alt");
+    expect(within(await pageSection()).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
     expect(fetchMock).toHaveBeenCalledWith("/api/site-worlds/pilot-offer", expect.objectContaining({
       headers: expect.objectContaining({ Authorization: "Bearer test-token" }) }));
   });
@@ -80,26 +88,35 @@ describe("the header", () => {
     serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
     render(<Overview />);
     expect(await screen.findByRole("heading", { name: "Elm Robotics", level: 1 })).toBeVisible();
-    expect(screen.queryByRole("link", { name: /^Your company page/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^See it/ })).toBeNull();
   });
 });
 
-describe("the four counts", () => {
-  it("say each count without a decorative icon and open Find jobs filtered to exactly those jobs", async () => {
+describe("the counts", () => {
+  it("count the responses and the meetings in two folds, each opening Find jobs filtered to exactly those jobs", async () => {
+    // Bench (2026-12-11): no row of count tiles; the two counts that had no section of their own are Bench's folds.
     serve({ items: [card("a", { standing: "new", offerFit: "fits" }), card("b", { tag: "applied" }), card("c", { tag: "asked_question" }),
-      card("d", { tag: "sent" }), card("e", { tag: "not_a_fit" })], access: APPROVED, offerPublished: true,
-    home: { ...ZERO, waiting: 1, firstWaitingJobId: "w", newFits: 3, introduced: 2, fits: 4 } }, company());
-    render(<Overview />);
-    const stats = await screen.findByRole("list", { name: "Your jobs at a glance" });
-    const links = within(stats).getAllByRole("link");
-    expect(links.map(link => [link.getAttribute("aria-label"), link.getAttribute("href")])).toEqual([
-      ["New jobs that fit your offers: 3", "/contact/robot-team?standing=new"],
-      ["Waiting on you: 1", "/contact/robot-team?standing=waiting"],
-      // Applied, sent its offer, asked a question; a Not a fit is not a response that waits.
-      ["Responses you sent: 3", "/contact/robot-team?standing=responded"],
-      ["Agreed to meet: 2", "/contact/robot-team?standing=introduced"],
-    ]);
-    for (const link of links) expect(link.querySelector("svg")).toBeNull();
+      card("d", { tag: "sent" }), card("e", { tag: "not_a_fit" }), card("f", { standing: "introduced", tag: "introduced", headline: "Scrub floors" })],
+    access: APPROVED, offerPublished: true, home: { ...ZERO, newFits: 1, introduced: 1, fits: 4 } }, company());
+    const { container } = render(<Overview />);
+    await section("New jobs that fit");
+    expect(screen.queryByRole("list", { name: "Your jobs at a glance" })).toBeNull();
+    // Applied, sent its offer, asked a question; a Not a fit is not a response that waits.
+    const responded = fold(container, "ch-responded");
+    expect(responded.querySelector("summary")).toHaveTextContent("Responses sent · 3");
+    expect(within(responded).getByRole("link", { name: "Open them in Find jobs" })).toHaveAttribute("href", "/contact/robot-team?standing=responded");
+    const met = fold(container, "ch-met");
+    expect(met.querySelector("summary")).toHaveTextContent("Agreed to meet · 1");
+    expect(within(met).getByRole("link", { name: "Scrub floors" })).toHaveAttribute("href", "/jobs/f");
+    expect(within(met).getByRole("link", { name: "Open them in Find jobs" })).toHaveAttribute("href", "/contact/robot-team?standing=introduced");
+  });
+
+  it("say so in the fold when there is nothing to count", async () => {
+    serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
+    const { container } = render(<Overview />);
+    await section("New jobs that fit");
+    expect(fold(container, "ch-responded")).toHaveTextContent("Responses sent · 0No responses sent yet.");
+    expect(fold(container, "ch-met")).toHaveTextContent("Agreed to meet · 0No meetings yet.");
   });
 
   it("filter Find jobs by the company's responses the way the count counts them", () => {
@@ -112,20 +129,23 @@ describe("the four counts", () => {
 });
 
 describe("waiting on you", () => {
-  it("lists the jobs whose site asked for the offer, newest request first, each with Confirm at the job's response", async () => {
+  it("lists the jobs whose site asked for the offer, newest request first, each with Review request at the job's response", async () => {
     serve({ items: [card("old", { standing: "waiting", tag: "asked", tagAtIso: "2026-11-20T10:00:00.000Z", headline: "Stack cartons" }),
       card("new", { standing: "waiting", tag: "asked", tagAtIso: "2026-11-30T10:00:00.000Z", headline: "Scrub floors", region: "Phoenix, AZ, United States" }),
       card("other", { standing: "new" })], access: APPROVED, offerPublished: true, home: { ...ZERO, waiting: 2 } }, company());
     render(<Overview />);
     const waiting = await section("Waiting on you");
+    expect(within(waiting).getByRole("heading", { level: 2 })).toHaveTextContent("Waiting on you 2");
     const rows = within(waiting).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByRole("link", { name: "Scrub floors" })).toHaveAttribute("href", "/jobs/new");
+    // Bench's decision row (2026-12-11): the title, the line under it, and the one press, to the job's response.
+    expect(within(rows[0]).getByRole("heading", { level: 3 })).toHaveTextContent("Scrub floors");
     expect(rows[0]).toHaveTextContent("A site asked for your offer");
     expect(rows[0]).toHaveTextContent("Phoenix, AZ");
     expect(rows[0]).not.toHaveTextContent("United States");
-    expect(within(rows[0]).getByRole("link", { name: "Confirm on Scrub floors" })).toHaveAttribute("href", "/jobs/new#your-response");
-    expect(within(rows[1]).getByRole("link", { name: "Confirm on Stack cartons" })).toHaveAttribute("href", "/jobs/old#your-response");
+    expect(within(rows[0]).getAllByRole("link")).toHaveLength(1);
+    expect(within(rows[0]).getByRole("link", { name: "Review request on Scrub floors" })).toHaveAttribute("href", "/jobs/new#your-response");
+    expect(within(rows[1]).getByRole("link", { name: "Review request on Stack cartons" })).toHaveAttribute("href", "/jobs/old#your-response");
   });
 
   it("says what shows there when nothing waits", async () => {
@@ -138,7 +158,7 @@ describe("waiting on you", () => {
 });
 
 describe("new jobs that fit", () => {
-  it("shows the three newest with their picture, place and day, and See all opens the rest in Find jobs", async () => {
+  it("shows the three newest with their place and day, and See all opens the rest in Find jobs", async () => {
     const items = ["2026-11-25", "2026-11-28", "2026-11-26", "2026-11-27"].map((day, at) =>
       card(`n${at}`, { standing: "new", offerFit: "fits", publishedAtIso: `${day}T10:00:00.000Z`, headline: `New job ${at}` }));
     serve({ items, access: APPROVED, offerPublished: true, home: { ...ZERO, newFits: 4, fits: 4 } }, company());
@@ -146,10 +166,9 @@ describe("new jobs that fit", () => {
     const fresh = await section("New jobs that fit");
     const cards = within(fresh).getAllByRole("listitem");
     expect(cards.map(item => within(item).getByRole("heading", { level: 3 }).textContent)).toEqual(["New job 1", "New job 3", "New job 2"]);
-    expect(within(cards[0]).getByRole("link", { name: "New job 1" })).toHaveAttribute("href", "/jobs/n1");
-    // Every card has a picture: here the labelled drawing of its kind of job, never a photo.
-    expect(within(cards[0]).getByRole("img", { name: "Job illustration: palletizing" })).toBeInTheDocument();
-    expect(cards[0]).toHaveTextContent("Job illustration · not a site photo");
+    // Bench's decision row (2026-12-11): the title and its line, and Review job; the job's picture is on Find jobs.
+    expect(within(cards[0]).getByRole("link", { name: "Review job on New job 1" })).toHaveAttribute("href", "/jobs/n1");
+    expect(within(fresh).getByRole("heading", { level: 2 })).toHaveTextContent("New jobs that fit 4");
     expect(cards[0]).toHaveTextContent("Columbus, OH");
     expect(cards[0]).toHaveTextContent(/Posted (Nov 28|\d+ days ago|yesterday|today)/);
     expect(within(fresh).getByRole("link", { name: /^See all/ })).toHaveAttribute("href", "/contact/robot-team?standing=new");
@@ -173,34 +192,34 @@ describe("new jobs that fit", () => {
 });
 
 describe("your offers", () => {
-  it("shows each offer with its kind's drawing, its robots by name, where it stands and Edit, and Add another offer under three", async () => {
+  it("shows each offer with its kind's icon, its robots by name, where it stands and Edit, and Add another offer under three", async () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({ offers: [
       line(1, { robotKinds: ["arm", "humanoid_wheeled"] }), line(2, { kinds: ["cleaning"], published: false, robotKinds: [] })] }));
     render(<Overview />);
-    const offers = await section("Your offers");
-    const [first, second, add] = within(offers).getAllByRole("listitem").filter(item => item.parentElement?.classList.contains("ch-offers"));
-    expect(within(first).getByRole("heading", { name: "Offer 1" })).toBeVisible();
-    expect(first.querySelector(".job-drawing")).toHaveAttribute("data-kind", "palletizing");
-    expect(first).toHaveTextContent("Published");
-    expect(within(first).getByRole("list", { name: "Robots this offer uses" })).toHaveTextContent("Fixed robot armHumanoid on wheels");
-    expect(first.querySelectorAll(".ch-robot-icons svg[data-kind]")).toHaveLength(2);
+    const offers = await section("Your deployment offers");
+    const [first, second] = within(offers).getAllByRole("listitem");
+    // Bench (2026-12-11): each offer a row named by its kind of job, with Bench's icon for it; its robots in words.
+    expect(within(first).getByRole("heading", { level: 3 })).toHaveTextContent("Palletizing");
+    expect(first.querySelector("svg.bench-task")).toHaveClass("bench-task-stack-cases");
+    expect(first).toHaveTextContent("Fixed robot arm, Humanoid on wheels · Published");
     expect(within(first).getByRole("link", { name: "Edit offer 1" })).toHaveAttribute("href", "/settings/deployment-offer");
-    expect(second.querySelector(".job-drawing")).toHaveAttribute("data-kind", "cleaning");
-    expect(second).toHaveTextContent("Paused");
-    expect(second).toHaveTextContent("No robots said yet");
+    expect(within(second).getByRole("heading", { level: 3 })).toHaveTextContent("Cleaning");
+    expect(second.querySelector("svg.bench-task")).toHaveClass("bench-task-move-totes");
+    expect(second).toHaveTextContent("No robots said yet · Paused");
     expect(within(second).getByRole("link", { name: "Edit offer 2" })).toHaveAttribute("href", "/settings/deployment-offer?offer=2");
-    expect(within(add).getByRole("link", { name: "Add another offer" })).toHaveAttribute("href", "/settings/deployment-offer?offer=3");
+    expect(within(offers).getByRole("link", { name: "Add another offer" })).toHaveAttribute("href", "/settings/deployment-offer?offer=3");
+    expect(offers).toHaveTextContent("One per kind of job, up to three.");
   });
 
   it("offers no fourth, and with none says so with the way to publish one", async () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({ offers: [line(1), line(2), line(3)] }));
     render(<Overview />);
-    const offers = await section("Your offers");
+    const offers = await section("Your deployment offers");
     expect(within(offers).queryByRole("link", { name: "Add another offer" })).toBeNull();
     cleanup();
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, { offer: null, offers: [] });
     render(<Overview />);
-    const none = await section("Your offers");
+    const none = await section("Your deployment offers");
     expect(none).toHaveTextContent("You have no deployment offer yet.");
     expect(within(none).getByRole("link", { name: "Publish your offer" })).toHaveAttribute("href", "/settings/deployment-offer");
   });
@@ -212,8 +231,11 @@ describe("recent activity", () => {
       card("b", { tag: "introduced", tagAtIso: "2026-11-30T09:00:00.000Z", headline: "Scrub floors" }),
       card("c", { tag: "fits" }), card("d", { tag: "asked_question" })], access: APPROVED, offerPublished: true, home: ZERO },
     company({ offers: [line(1, { publishedAtIso: "2026-11-27T09:00:00.000Z", updatedAtIso: "2026-11-28T09:00:00.000Z" })] }));
-    render(<Overview />);
-    const activity = await section("Recent activity");
+    const { container } = render(<Overview />);
+    // Bench (2026-12-11): a fold at the foot of the page.
+    await section("Your deployment offers");
+    const activity = fold(container, "ch-activity");
+    expect(activity.querySelector("summary")).toHaveTextContent("Recent activity");
     const entries = within(activity).getAllByRole("listitem");
     expect(entries.map(entry => entry.querySelector(".ch-timeline-text")!.firstChild!.textContent)).toEqual([
       "You agreed to meet the site", "You applied", "You edited offer 1", "You published offer 1"]);
@@ -224,9 +246,10 @@ describe("recent activity", () => {
 
   it("says what will show there before anything has happened", async () => {
     serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
-    render(<Overview />);
-    expect(await section("Recent activity")).toHaveTextContent("Nothing yet.");
-    expect(await section("Recent activity")).not.toHaveTextContent(/show here/);
+    const { container } = render(<Overview />);
+    await section("Your deployment offers");
+    expect(fold(container, "ch-activity")).toHaveTextContent("Nothing yet.");
+    expect(fold(container, "ch-activity")).not.toHaveTextContent(/show here/);
   });
 
   it("reads a paused offer and one saved but never published in plain words, and says when", () => {
@@ -243,11 +266,12 @@ describe("recent activity", () => {
   });
 });
 
-describe("your company page", () => {
+describe("the public company page", () => {
   it("checks what a visitor sees and links each missing part into the offer form", async () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
     render(<Overview />);
-    const page = await section("Your company page");
+    const page = await pageSection();
+    expect(page).toHaveTextContent("Listed · ");
     // Owner, 2026-12-01: who sees it, not a list of what the checklist below already names.
     expect(page).toHaveTextContent("Anyone can see it. Your terms are shown only to sites whose job fits.");
     expect(within(page).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
@@ -263,7 +287,7 @@ describe("your company page", () => {
   it("shows the booking link press once, in the callout, never in the checklist row as well", async () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
     render(<Overview />);
-    await section("Your company page");
+    await pageSection();
     expect(screen.getAllByRole("link", { name: "Add a booking link" })).toHaveLength(1);
   });
 
@@ -276,13 +300,13 @@ describe("your company page", () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company({ standsBehind: { insurance: { validTo: "2099-01" },
       riskAssessment: "own_staff", ifItStops: { answer: "within_2_hours" }, remoteOperation: "none", footage: "not_kept" } }));
     render(<Overview />);
-    await section("Your company page");
+    await pageSection();
     expect(screen.queryByText(/Sites see 'Not stated'/)).toBeNull();
     cleanup();
     // A read that did not say: no nudge.
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, null);
     render(<Overview />);
-    await section("Your company page");
+    await pageSection();
     expect(screen.queryByText(/Sites see 'Not stated'/)).toBeNull();
   });
 
@@ -304,7 +328,7 @@ describe("your company page", () => {
       offer: { ...OFFER_1, bookingUrl: "https://elm-robotics.example.test/book",
         pastWork: [{ kind: "palletizing", robot: "arm", year: 2025, line: "Palletized cartons.", url: null }] } }));
     render(<Overview />);
-    const page = await section("Your company page");
+    const page = await pageSection();
     for (const done of ["Website icon: done", "Robots: done", "Past work: done", "Booking link: done"]) expect(page).toHaveTextContent(done);
     expect(page).toHaveTextContent("Fixed robot arm, Cleaning robot");
     expect(page).toHaveTextContent("1 job you have done.");
@@ -314,7 +338,7 @@ describe("your company page", () => {
   it("says the page is not listed until an offer is published", async () => {
     serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
     render(<Overview />);
-    expect(await section("Your company page")).toHaveTextContent("Not listed yet. Publish an offer and anyone can see your company page.");
+    expect(await pageSection()).toHaveTextContent("Not listed yet. Publish an offer and anyone can see your company page.");
   });
 });
 
@@ -354,10 +378,11 @@ describe("with no published offer", () => {
     expect(publish).toHaveAttribute("aria-describedby", "publish-offer-why");
     expect(container.querySelector("#publish-offer-why")).toHaveTextContent("Once it is published, you see the jobs that fit it.");
     await screen.findByRole("heading", { name: "Elm Robotics", level: 1 });
-    expect([...container.querySelectorAll(".ws-primary")]).toEqual([publish]);
-    expect(within(container.querySelector<HTMLElement>(".ch-hero")!).getByRole("link", { name: "Find jobs" })).toHaveClass("ws-secondary");
+    // Bench (2026-12-11): the one filled press is Publish; Find jobs in the title row is the outlined press.
+    expect([...container.querySelectorAll(".cw-btn:not(.cw-btn-alt)")]).toEqual([publish]);
+    expect(within(container.querySelector<HTMLElement>(".ch-hero")!).getByRole("link", { name: "Find jobs" })).toHaveClass("cw-btn-alt");
     // The offers section's empty state has no second press while the call-out shows.
-    expect(within(await section("Your offers")).queryByRole("link")).toBeNull();
+    expect(within(await section("Your deployment offers")).queryByRole("link")).toBeNull();
   });
 });
 

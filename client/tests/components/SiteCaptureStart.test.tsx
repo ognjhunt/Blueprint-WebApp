@@ -835,8 +835,8 @@ it("asks for the site's street address, and says companies see the city and stat
   expect(document.querySelector("#start-location-help")).toHaveTextContent("Companies see the city and state only.");
   expect(document.body.textContent).not.toMatch(/City or region|Where is the job\?/);
   expect(screen.getByRole("button", { name: "Use my location" })).toBeInTheDocument();
-  // The field's map-pin icon stays beside it.
-  expect(document.querySelector("#start-location")!.closest(".dj-field")!.querySelector(".dj-field-icon svg")).not.toBeNull();
+  // Bench (2026-12-11): the map pin is drawn in "Use my location" on the label's row, not beside the field.
+  expect(screen.getByRole("button", { name: "Use my location" }).querySelector("svg.bench-ic")).not.toBeNull();
 });
 
 it("keeps location controls out of the address field's spoken label", async () => {
@@ -1072,7 +1072,8 @@ it("says above the description box, before anything is typed, that jobs are show
   const line = screen.getByText("For now, jobs are shown to deployment companies only from sites in the United States.");
   expect(line).toBe(document.querySelector("#start-region-line"));
   expect(line.compareDocumentPosition(document.querySelector("#start-task")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(line.closest(".dj-card")).toBe(document.querySelector("#start-task")!.closest(".dj-card"));
+  // Bench (2026-12-11): the line sits in the page's side column, under the steps, before the form beside it.
+  expect(line.closest(".dj-post-side")).not.toBeNull();
   expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V10);
   expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
 });

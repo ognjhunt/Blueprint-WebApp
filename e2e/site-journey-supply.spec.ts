@@ -97,8 +97,9 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const publish = page.getByRole("link", { name: "Publish your offer" });
   await expect(publish).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Once it is published, you see the jobs that fit it.")).toBeVisible();
-  await expect(page.locator("a.ws-primary")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Your offers" })).toBeVisible();
+  // Bench (2026-12-11): the one filled press on the home is Publish; the offers section is "Your deployment offers".
+  await expect(page.locator("main a.cw-btn:not(.cw-btn-alt)")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Your deployment offers" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Publish one/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Jobs from sites" })).toHaveCount(0);
   const publishBox = await publish.boundingBox();

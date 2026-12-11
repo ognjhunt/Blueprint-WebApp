@@ -45,21 +45,23 @@ describe("Header", () => {
     expect(document.body.textContent).not.toMatch(/Sign up|Robot team|Site operator|Task Evaluation Run|pilot|Choose access path|Explore|Signed in as/);
   });
 
+  // Signed in, the header is the account's own, as the signed-in pages draw it (Bench, 2026-12-11): the account's home
+  // link to /app (a site's "Your jobs", a company's "Overview" with Find jobs), then Settings.
   it.each([
-    { buyerType: "site_operator", finishedOnboarding: false },
-    { buyerType: "site_operator", finishedOnboarding: true },
-    { buyerType: "robot_team", finishedOnboarding: false },
-    { buyerType: "robot_team", finishedOnboarding: true },
-  ])("gives every signed-in account one link, Your account, to /app (%o)", (userData) => {
+    { userData: { buyerType: "site_operator", finishedOnboarding: false }, main: [["Your jobs", "/app"]] },
+    { userData: { buyerType: "site_operator", finishedOnboarding: true }, main: [["Your jobs", "/app"]] },
+    { userData: { buyerType: "robot_team", finishedOnboarding: false }, main: [["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
+    { userData: { buyerType: "robot_team", finishedOnboarding: true }, main: [["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
+  ])("gives a signed-in account its own links and Settings ($userData.buyerType)", ({ userData, main }) => {
     authStateMock.currentUser = { uid: "account-uid" };
     authStateMock.userData = { ...userData, organizationName: "Brightleaf Ops" };
 
     render(<Frame />);
 
-    expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Your account" }))
-      .toHaveAttribute("href", "/app");
-    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Find jobs" }))
-      .toHaveAttribute("href", "/contact/robot-team");
+    expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Settings" }))
+      .toHaveAttribute("href", "/settings");
+    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getAllByRole("link")
+      .map(link => [link.textContent, link.getAttribute("href")])).toEqual(main);
     expect(screen.queryByRole("link", { name: /Sign in/i })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/onboarding|workspace|Brightleaf/i);
   });

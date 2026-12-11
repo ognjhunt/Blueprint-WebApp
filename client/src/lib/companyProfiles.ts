@@ -299,7 +299,7 @@ export const COMPANIES_SEO_DESCRIPTION = "Browse robot deployment companies appr
 /** With none listed (2026-12-06 redesign): when one appears, as the code lists it (approved, and published under the offer
  * statement that says so: `companyProfiles.ts`). */
 export const COMPANIES_EMPTY = "Deployment companies appear here once they are approved and publish a deployment offer.";
-export const COMPANIES_APPLY_LINK = "Deploy robots? Apply to see jobs";
+export const COMPANIES_APPLY_LINK = "Apply to see jobs";
 export const COMPANIES_APPLY_HREF = "/jobs#partner-application";
 export const COMPANIES_NONE_MATCH = "No company matches these filters.";
 export const COMPANIES_CLEAR_FILTERS = "Clear filters";

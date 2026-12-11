@@ -1,41 +1,103 @@
-import { useRef, type PropsWithChildren } from "react";
+import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { COMPANY } from "@/data/company";
-import { openCookieSettings } from "@/components/CookieConsent";
+import { openCookieSettings, pressedOutside } from "@/components/CookieConsent";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { LegalUpdateBanner } from "./LegalVersionNotes";
 import { BrandLogo } from "./BrandLogo";
-import { ACCOUNT_LINK, footerLinks, POST_JOB_LINK, primaryNavLinks, SIGN_IN_LABEL, useCompaniesListed } from "./navigation";
+import { LineIcon } from "./BenchArt";
+import { footerLinks, headerLinks, menuLinks, type NavLink, useCompaniesListed } from "./navigation";
+
+const MENU_ID = "site-menu";
+
+/** `showModal` where the browser has it (every browser the site supports); the plain open attribute elsewhere (tests). */
+function openDialog(dialog: HTMLDialogElement) {
+  if (dialog.open) return;
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+}
+
+/**
+ * The phone menu (Bench, 2026-12-11): on a narrow screen the header keeps the brand, "Post a job" and this button; the
+ * button opens a modal panel with every link, one per row. Escape, the close button or a press outside closes it, and the
+ * keyboard returns to the button. The links are drawn only while it is open.
+ */
+function SiteMenu({ links }: { links: NavLink[] }) {
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    const element = dialog.current;
+    if (element?.open && typeof element.close === "function") element.close();
+    else { element?.removeAttribute("open"); setOpen(false); button.current?.focus(); }
+  }, []);
+  useEffect(() => { if (open && dialog.current) openDialog(dialog.current); }, [open]);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    const closed = () => { setOpen(false); button.current?.focus(); };
+    element.addEventListener("close", closed);
+    return () => element.removeEventListener("close", closed);
+  }, []);
+  return <>
+    <button ref={button} type="button" className="bare-site-menu" aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open}
+      aria-controls={MENU_ID} onClick={() => setOpen(true)}>
+      <LineIcon name="menu" />
+    </button>
+    <dialog ref={dialog} id={MENU_ID} className="site-dialog bare-site-menu-panel" aria-labelledby={`${MENU_ID}-title`}
+      onClick={event => { if (pressedOutside(event)) close(); }}>
+      {open && <>
+        <div className="site-dialog-head">
+          <h2 id={`${MENU_ID}-title`}>Menu</h2>
+          <button type="button" className="site-iconbtn" aria-label="Close menu" onClick={close}><LineIcon name="close" /></button>
+        </div>
+        <nav className="site-dialog-body" aria-labelledby={`${MENU_ID}-title`}>
+          {links.map(link => <a key={link.label} className="site-rowlink" href={link.href}>{link.label}</a>)}
+        </nav>
+      </>}
+    </dialog>
+  </>;
+}
 
 export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "" }: PropsWithChildren<{ signInHref?: string; browseCurrent?: boolean; path?: string }>) {
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
-  const [findJobs] = primaryNavLinks(signedIn);
   const footer = useRef<HTMLElement>(null);
   const companiesListed = useCompaniesListed(footer);
-  // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there.
+  // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there, and
+  // Sign in stays on a phone in its place (Bench's post route).
   const onPostingForm = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
+  const buyerType = auth?.userData?.buyerType;
+  const links = headerLinks(signedIn, signInHref, onPostingForm, buyerType);
+  const current = (link: NavLink) => (signedIn && browseCurrent && link.label === "Find jobs") || (Boolean(path) && path === link.href) ? "page" : undefined;
   return (
     <div className="minimal-site">
       <a className="ms-skip" href="#main-content">Skip to content</a>
       <LegalUpdateBanner />
       <header className="bare-site-head">
-        <BrandLogo />
-        <nav className="bare-site-nav" aria-label="Main navigation">
-          <a className="bare-site-head-link" href={findJobs.href} aria-current={signedIn && browseCurrent ? "page" : undefined}>{findJobs.label}</a>
-        </nav>
-        <nav className="bare-site-account" aria-label="Account">
-          {signedIn ? <a className="bare-site-head-link" href={ACCOUNT_LINK.href}>{ACCOUNT_LINK.label}</a>
-            : <a className="bare-site-head-link" href={signInHref}>{SIGN_IN_LABEL}</a>}
-          {!onPostingForm && <a className="bare-site-head-post" href={POST_JOB_LINK.href}>{POST_JOB_LINK.label}</a>}
-        </nav>
+        <div className="bare-site-row">
+          <BrandLogo />
+          <div className="bare-site-links">
+            <nav className="bare-site-nav" aria-label="Main navigation">
+              {links.main.map(link => <a key={link.label} className="bare-site-head-link bare-site-wide" href={link.href} aria-current={current(link)}>{link.label}</a>)}
+            </nav>
+            <nav className="bare-site-account" aria-label="Account">
+              {links.account.map(link => <a key={link.label} className={`bare-site-head-link bare-site-navlink${!signedIn && !links.post ? " bare-site-keep" : ""}`}
+                href={link.href} aria-current={current(link)}>{link.label}</a>)}
+              {links.post && <a className="bare-site-head-post" href={links.post.href}>{links.post.label}</a>}
+            </nav>
+            <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType)} />
+          </div>
+        </div>
       </header>
       <main id="main-content">{children}</main>
       <footer className="bare-site-foot" ref={footer}>
-        <nav aria-label="Footer navigation" style={{ display: "contents" }}>
-          {footerLinks(signedIn, companiesListed).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
-          <button type="button" onClick={openCookieSettings}>Cookie settings</button>
-        </nav>
-        <span className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</span>
+        <div className="bare-site-foot-row">
+          <nav aria-label="Footer navigation">
+            {footerLinks(signedIn, companiesListed).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
+            <button type="button" onClick={openCookieSettings}>Cookie settings</button>
+          </nav>
+          <small className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</small>
+        </div>
       </footer>
     </div>
   );

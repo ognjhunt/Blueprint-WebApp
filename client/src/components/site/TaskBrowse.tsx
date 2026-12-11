@@ -1,5 +1,6 @@
 import { TaskThumbnail } from "./TaskThumbnail";
-import { Box, Building2, Check, CircleCheck, CircleHelp, CircleX, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X,
+import { LineIcon } from "./BenchArt";
+import { Box, Building2, Check, CircleCheck, CircleHelp, CircleX, Clock, Handshake, Search, Send, Sparkles, Video, VideoOff, X,
   type LucideIcon } from "lucide-react";
 import { taskFactEntries } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
@@ -38,7 +39,7 @@ function browseParam(key: string) {
 }
 
 /** Report whether the library is visible so the page can show the right heading. */
-export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied?: boolean) => void }) {
+export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied?: boolean, company?: boolean) => void }) {
   const [items, setItems] = useState<TaskBrowseCard[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error" | "terms">("loading");
   const [retry, setRetry] = useState(0);
@@ -98,7 +99,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   useEffect(() => {
     // `applied`: a company that has applied (in review, declined, or approved and verifying) is not asked to apply again.
     const applied = Boolean(access && ["applied", "declined", "approved"].includes(access.status));
-    if (state !== "loading") onLibrary?.(state === "ready" ? access === null || access.allowed : Boolean(currentUser), applied);
+    // An approved deployment company, not staff or a technology partner: the page adds its own links beside the jobs.
+    const company = state === "ready" && access !== null && access.allowed && !access.staff && access.notDeploymentCompany !== true;
+    if (state !== "loading") onLibrary?.(state === "ready" ? access === null || access.allowed : Boolean(currentUser), applied, company);
   }, [state, access, currentUser, onLibrary]);
   const fitsFilter = fitsOffer && offerPublished;
   const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "", video: hasVideo ? "1" : "", [SITE_FILTER_PARAM]: siteFilter,
@@ -222,7 +225,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               <h2 id={`job-title-${item.id}`}>{title}</h2>
               <div className="opportunity-meta">
                 {item.taskFamily !== "Other" && item.taskFamily && <span>{item.taskFamily}</span>}
-                {item.region && <span><MapPin size={14} aria-hidden="true" />{item.region}</span>}
+                {item.region && <span><LineIcon name="location" />{item.region}</span>}
                 {meta.map(fact => <span key={fact}>{fact}</span>)}
               </div>
               {/* What makes the job real, in one line (owner-approved, 2026-11-30); "Video" is said once, by its label below. */}
@@ -253,7 +256,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {siteChip && siteFilter && <span className="opportunity-label-site"><Building2 size={13} aria-hidden="true" />{siteChip}</span>}
             </div>}
           </div>
-          <a className="opportunity-open" aria-describedby={`job-title-${item.id}`}
+          <a className="opportunity-open cw-btn cw-btn-alt" aria-describedby={`job-title-${item.id}`}
             href={`${item.jobUrl ?? `/jobs/${encodeURIComponent(item.id)}`}${filtersQuery ? `?from=${encodeURIComponent(filtersQuery)}` : ""}`}>
             View job
           </a>

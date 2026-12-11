@@ -27,25 +27,28 @@ export function UpdatePreferencesForm(props: FormProps) {
 
 function PreferencesForm({ preferences, pending, save, jobEmails, offerPublished = null }: FormProps) {
   const [jobs, setJobs] = useState<'every' | 'fits_offer'>(preferences?.jobEmailJobs ?? 'every');
-  return <form className="ws-form ws-section ws-email-choices" onSubmit={event => {
+  return <form className="ws-form ws-section ws-email-choices ws-settings-part" aria-labelledby="ws-emails-heading" onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     save({ newsletter: data.get('newsletter') === 'on',
       newJobAlerts: jobEmails ? data.get('newJobAlerts') === 'on' : preferences?.newJobAlerts ?? true,
       ...(jobEmails ? { jobEmailJobs: jobs, jobEmailDigest: data.get('jobEmailDigest') === 'on' } : {}) });
   }}>
-    <h2>Emails</h2>
-    <label><input type="checkbox" name="newsletter" defaultChecked={preferences?.newsletter ?? false} /> Blueprint news and updates</label>
-    {jobEmails && <label><input type="checkbox" name="newJobAlerts" defaultChecked={preferences?.newJobAlerts ?? true} /> Email me about each new job</label>}
+    <h2 id="ws-emails-heading">Emails</h2>
+    <label className="ws-check"><input type="checkbox" name="newsletter" defaultChecked={preferences?.newsletter ?? false} /> Blueprint news and updates</label>
+    {jobEmails && <label className="ws-check"><input type="checkbox" name="newJobAlerts" defaultChecked={preferences?.newJobAlerts ?? true} /> Email me about each new job</label>}
     {jobEmails && <fieldset className="ws-job-email-choice">
       <legend>{JOB_EMAIL_JOBS_LEGEND}</legend>
-      <label><input type="radio" name="jobEmailJobs" value="every" checked={jobs === 'every'} onChange={() => setJobs('every')} /> {JOB_EMAIL_EVERY}</label>
-      <label><input type="radio" name="jobEmailJobs" value="fits_offer" checked={jobs === 'fits_offer'} onChange={() => setJobs('fits_offer')} /> {JOB_EMAIL_FITS}</label>
+      {/* Bench's choice cards (2026-12-11): the two answers side by side, the chosen one ringed. */}
+      <div className="cw-choices">
+        <label><input type="radio" name="jobEmailJobs" value="every" checked={jobs === 'every'} onChange={() => setJobs('every')} /> {JOB_EMAIL_EVERY}</label>
+        <label><input type="radio" name="jobEmailJobs" value="fits_offer" checked={jobs === 'fits_offer'} onChange={() => setJobs('fits_offer')} /> {JOB_EMAIL_FITS}</label>
+      </div>
       {jobs === 'fits_offer' && offerPublished === false && <p className="ws-note" role="note">{JOB_EMAIL_NO_OFFER}{' '}
         <a className="ws-link" href="/settings/deployment-offer">{PUBLISH_OFFER_LINK}</a></p>}
     </fieldset>}
-    {jobEmails && <label><input type="checkbox" name="jobEmailDigest" defaultChecked={preferences?.jobEmailDigest === true} /> {JOB_EMAIL_DIGEST}</label>}
+    {jobEmails && <label className="ws-check"><input type="checkbox" name="jobEmailDigest" defaultChecked={preferences?.jobEmailDigest === true} /> {JOB_EMAIL_DIGEST}</label>}
     <p className="ws-muted">Emails about your account and your jobs still come. Unsubscribe anytime.</p>
-    <button className="ws-primary" disabled={pending}>{pending ? 'Saving…' : 'Save email choices'}</button>
+    <button className="ws-primary cw-btn-wide" disabled={pending}>{pending ? 'Saving…' : 'Save email choices'}</button>
   </form>;
 }

@@ -1,25 +1,17 @@
 import type { PropsWithChildren } from "react";
-import { openCookieSettings } from "@/components/CookieConsent";
-import { RobotScene } from "@/components/site/RobotScene";
-import { BrandLogo } from "@/components/site/BrandLogo";
+import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 
-export function AuthLayout({ children, wide = false }: PropsWithChildren<{ wide?: boolean }>) {
+/**
+ * The sign-in pages' frame, as Bench draws Sign in (2026-12-11): the header and footer every public page has, and one
+ * column in the middle, 460 px wide at most (`wide`: the site's reading width), its parts 21 px apart. `path` marks the
+ * header's own link to this page as the current one.
+ */
+export function AuthLayout({ children, wide = false, path = "" }: PropsWithChildren<{ wide?: boolean; path?: string }>) {
   return (
-    <div className={`minimal-site auth-shell auth-bare ${wide ? "auth-shell-wide" : ""}`}>
-      <a className="ms-skip" href="#main-content">Skip to content</a>
-      <header className="auth-header">
-        <BrandLogo />
-      </header>
-      <div className="auth-body">
-        <main id="main-content" className="auth-content">{children}</main>
-        <aside className="auth-art" aria-label="Robot illustration">
-          {/* Bare bones keeps the moving illustration: beside the form on a desktop, a short band above it on a phone. */}
-          <RobotScene />
-          <span>Illustration</span>
-        </aside>
+    <MinimalSiteLayout path={path}>
+      <div className={`auth-shell auth-bare${wide ? " auth-shell-wide" : ""}`}>
+        <div className="auth-content">{children}</div>
       </div>
-      <footer className="auth-footer"><span>© {new Date().getFullYear()} Blueprint Robotics, Inc.</span><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><button type="button" onClick={openCookieSettings}>Cookie settings</button></nav></footer>
-    </div>
+    </MinimalSiteLayout>
   );
 }
-

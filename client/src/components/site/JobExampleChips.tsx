@@ -1,5 +1,10 @@
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
-import { JobExampleIconFor } from "./PublicParts";
+import { TaskIcon, type TaskIconKey } from "./BenchArt";
+
+/** Bench's drawn job icon for each example (2026-12-11), in place of the general icons. */
+const STARTER_ICON: Record<string, TaskIconKey> = {
+  pack: "pack-orders", fold: "fold-towels", palletize: "stack-cases", portion: "portion-food", totes: "move-totes", sort: "sort-items",
+};
 
 /**
  * The six example jobs on the posting form, offered only while the description box is empty (2026-12-06 redesign).
@@ -21,8 +26,8 @@ export function JobExampleChips({ textareaId, onPick }: { textareaId: string; on
     <p className="bare-helper" id={`${textareaId}-examples`}>{JOB_EXAMPLES_TITLE}</p>
     <ul>
       {JOB_EXAMPLES.map(example => <li key={example.key}>
-        <button type="button" onClick={() => fill(example.key, example.starter)}>
-          <JobExampleIconFor icon={example.icon} size={16} />{example.title}
+        <button type="button" className="dj-starter" onClick={() => fill(example.key, example.starter)}>
+          <TaskIcon kind={STARTER_ICON[example.key] ?? "pack-orders"} />{example.title}
         </button>
       </li>)}
     </ul>

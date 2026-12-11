@@ -46,6 +46,8 @@ export default function Login() {
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [authError, setAuthError] = useState<string | null>(null);
   const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
+  // Which press the account layer's words answer: Google's (beside its button) or the password's (inside its row).
+  const [errorAt, setErrorAt] = useState<"google" | "password">("google");
   const [linkCopied, setLinkCopied] = useState(false);
   const redirectChecked = useRef(false);
   const emailField = useRef<HTMLInputElement>(null);
@@ -140,6 +142,7 @@ export default function Login() {
     }
     if (redirectPending) setIsLoading(true);
     void completeGoogleRedirect().catch((error: unknown) => {
+      setErrorAt("google");
       setAuthError(error instanceof Error ? error.message : "Google sign-in failed. Please try again.");
       setAuthErrorCode((error as { code?: string } | null)?.code || null);
     }).finally(() => {
@@ -152,7 +155,7 @@ export default function Login() {
     void prepareGoogleSignIn().then(() => {
       if (active) setGoogleReady(true);
     }).catch(() => {
-      if (active) setAuthError("Google sign-in is unavailable. Please sign in with email and password.");
+      if (active) { setErrorAt("google"); setAuthError("Google sign-in is unavailable. Please sign in with email and password."); }
     });
     return () => { active = false; };
   }, [prepareGoogleSignIn]);
@@ -197,6 +200,7 @@ export default function Login() {
     } catch (error) {
       // The account layer has already put credential, network and account errors into words; anything still raw gets
       // the fallback.
+      setErrorAt("password");
       setAuthError(friendlyAuthError(error, "We could not sign you in. Please try again."));
     } finally {
       setIsLoading(false);
@@ -211,6 +215,7 @@ export default function Login() {
     try {
       await signInWithGoogle();
     } catch (error) {
+      setErrorAt("google");
       setAuthError(error instanceof Error ? error.message : "Google sign-in failed. Please try again.");
       setAuthErrorCode((error as { code?: string } | null)?.code || null);
     } finally {
@@ -224,15 +229,25 @@ export default function Login() {
       setLinkCopied(true);
     } catch {
       setLinkCopied(false);
+      setErrorAt("google");
       setAuthError("Copying was blocked here. Select the link below and copy it manually.");
     }
   };
 
+  // The account layer's words for a refused password, a Google failure or a blocked popup, said where the press was made.
+  const errorBox = authError && <div className="auth-error" role="alert"><p>{authError}</p>
+    {/* Every refused password, for any address: nothing says whether an account or a password exists (C-1). */}
+    {authError === CREDENTIALS_DO_NOT_MATCH && <p>{PASSWORD_REFUSED_LINK_LINE} <button type="button" className="auth-inline-button"
+      onClick={() => void requestSignInLink("password")} disabled={isLoading}>{PASSWORD_REFUSED_LINK_LABEL}</button></p>}
+  </div>;
+
   return (
-    <AuthLayout>
+    <AuthLayout path="/sign-in">
       <SEO title="Sign in | Blueprint" description="Sign in to your Blueprint account." canonical="/sign-in" noIndex />
       <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
       <h1>Sign in</h1>
+      {/* Bench's line (2026-12-11), true of the one box below: a company's address gets its sign-in link, a site's its jobs. */}
+      <p className="auth-description">Use your company email or the address you posted with.</p>
       {pendingLink && <div className="auth-form">
         <p className="auth-account-link">You opened a sign-in link from your email. It works once.</p>
         <button type="button" className="auth-primary" onClick={() => void spendSignInLink()} disabled={isLoading}>{isLoading
@@ -245,35 +260,35 @@ export default function Login() {
       <form method="post" onSubmit={(event) => { event.preventDefault(); void requestSignInLink("top"); }} className="auth-form auth-link-form"
         noValidate aria-label={EMAIL_ME_A_LINK_LABEL}>
         {linkError && linkFrom === "top" && <p className="auth-error" role="alert">{linkError}</p>}
-        <div><label htmlFor="email">{YOUR_EMAIL_LABEL}</label><input ref={emailField} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@example.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
+        <div className="auth-field"><label htmlFor="email">{YOUR_EMAIL_LABEL}</label><input ref={emailField} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@example.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
         <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_ME_A_LINK_LABEL}</button>
         {linkStatus && linkFrom === "top" && <p role="status" className="auth-account-link">{linkStatus}</p>}
       </form>
-      {/* For the accounts that have a password or use Google: below, under a quiet line. */}
-      <h2 className="auth-divider auth-other-heading"><span>{OTHER_SIGN_IN_HEADING}</span></h2>
-      <button type="button" className="auth-google auth-google-other" onClick={handleGoogleSignIn} disabled={isLoading || !googleReady}><GoogleMark />Continue with Google</button>
-      <div className="auth-divider"><span>or</span></div>
-      <form method="post" onSubmit={handleSubmit} className="auth-form" noValidate aria-label="Sign in" aria-busy={isLoading}>
-        {authError && <div className="auth-error" role="alert"><p>{authError}</p>
-          {/* Every refused password, for any address: nothing says whether an account or a password exists (C-1). */}
-          {authError === CREDENTIALS_DO_NOT_MATCH && <p>{PASSWORD_REFUSED_LINK_LINE} <button type="button" className="auth-inline-button"
-            onClick={() => void requestSignInLink("password")} disabled={isLoading}>{PASSWORD_REFUSED_LINK_LABEL}</button></p>}
-        </div>}
-        {linkError && linkFrom === "password" && <p className="auth-error" role="alert">{linkError}</p>}
-        {linkStatus && linkFrom === "password" && <p role="status" className="auth-account-link">{linkStatus}</p>}
-        {authErrorCode === "auth/popup-blocked" && (
-          <div className="auth-browser-handoff">
-            <p>Copy this link and open it in Safari or Chrome, then sign in there.</p>
-            <button type="button" onClick={copyReturnLink}>{linkCopied ? "Link copied" : "Copy link"}</button>
-            <input aria-label="Link to open in Safari or Chrome" readOnly value={returnLink} onFocus={(event) => event.currentTarget.select()} />
-          </div>
-        )}
-        {/* The address typed above, for a password manager filling or saving this sign-in. */}
-        <input type="email" name="username" autoComplete="username" value={formData.email} readOnly hidden tabIndex={-1} aria-hidden="true" />
-        <div><label htmlFor="password">Password</label><div className="auth-password"><input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={formData.password} onChange={handleInputChange} onBlur={handleBlur} disabled={isLoading} aria-invalid={Boolean(errors.password && touched.password)} aria-describedby={errors.password && touched.password ? "password-error" : undefined} /><button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && touched.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}</div>
-        <a className="auth-forgot" href="/forgot-password">Forgot password?</a>
-        <button type="submit" className="auth-secondary" disabled={isLoading}>{isLoading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</> : <>Sign in</>}</button>
-      </form>
+      {/* For the accounts that use Google or have a password (Bench, 2026-12-11): Google as an outlined button, then the
+          password in a row that opens in place. The heading names the two for a screen reader; the page draws none. */}
+      <h2 className="sr-only auth-other-heading">{OTHER_SIGN_IN_HEADING}</h2>
+      <button type="button" className="auth-google" onClick={handleGoogleSignIn} disabled={isLoading || !googleReady}><GoogleMark />Continue with Google</button>
+      {errorAt === "google" && errorBox}
+      {authErrorCode === "auth/popup-blocked" && (
+        <div className="auth-browser-handoff">
+          <p>Copy this link and open it in Safari or Chrome, then sign in there.</p>
+          <button type="button" onClick={copyReturnLink}>{linkCopied ? "Link copied" : "Copy link"}</button>
+          <input aria-label="Link to open in Safari or Chrome" readOnly value={returnLink} onFocus={(event) => event.currentTarget.select()} />
+        </div>
+      )}
+      <details className="site-accordion auth-password-fold">
+        <summary>Use a password</summary>
+        <form method="post" onSubmit={handleSubmit} className="auth-form" noValidate aria-label="Sign in" aria-busy={isLoading}>
+          {errorAt === "password" && errorBox}
+          {linkError && linkFrom === "password" && <p className="auth-error" role="alert">{linkError}</p>}
+          {linkStatus && linkFrom === "password" && <p role="status" className="auth-account-link">{linkStatus}</p>}
+          {/* The address typed above, for a password manager filling or saving this sign-in. */}
+          <input type="email" name="username" autoComplete="username" value={formData.email} readOnly hidden tabIndex={-1} aria-hidden="true" />
+          <div className="auth-field"><label htmlFor="password">Password</label><div className="auth-password"><input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={formData.password} onChange={handleInputChange} onBlur={handleBlur} disabled={isLoading} aria-invalid={Boolean(errors.password && touched.password)} aria-describedby={errors.password && touched.password ? "password-error" : undefined} /><button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && touched.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}</div>
+          <button type="submit" className="auth-primary auth-password-submit" disabled={isLoading}>{isLoading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</> : <>Sign in</>}</button>
+          <a className="auth-forgot" href="/forgot-password">Forgot password?</a>
+        </form>
+      </details>
       {isCompanyJob
         ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Apply to see jobs</a></p>
         : <>

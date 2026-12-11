@@ -1,29 +1,25 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { BellRing, Check, CircleHelp, CircleX, ExternalLink, Eye, Handshake, Layers, MapPin, Pencil, Plus,
-  Send, Video, type LucideIcon } from "lucide-react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
-import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_CONFIRM_LABEL, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
+import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
   type PilotOfferLine, type PilotOfferView } from "@/lib/pilotOffers";
 import { SITE_SAW_APPLICATION_TAG } from "@/lib/companyJobActivity";
-import { RESPONDED_TAGS, STANDING_FILTER_PARAM, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
+import { RESPONDED_TAGS, STANDING_FILTER_PARAM, standingMatches, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
 import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, robotKindsShown, type RobotKind } from "@/lib/companyProfiles";
-import { websiteHost } from "@/lib/companyMark";
 import { STANDS_BEHIND_NUDGE, STANDS_BEHIND_NUDGE_PRESS, anyNotStated, sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
 import { jobTitleForDisplay, type TaskBrowseCard } from "@/types/taskBrowse";
-import { CompanyMark } from "@/components/site/CompanyMark";
-import { JobDrawing, TaskThumbnail } from "@/components/site/TaskThumbnail";
-import { offerJobTypeDrawing } from "@/lib/jobDrawings";
-import { RobotIcon } from "@/components/site/RobotDrawing";
+import { LineIcon, type LineIconName } from "@/components/site/BenchArt";
+import { OfferKindIcon } from "./BenchJobIcon";
+import { CompanyAsideNav, type CompanyAsideKey } from "./CompanyAsideNav";
 import "./company-home.css";
 
 /**
- * A deployment company's home (`/app`), rebuilt as the home of a deployment team (owner, 2026-12-01: "very bland - need more
- * visuals/icons, sections where needed/makes sense - needs to be a typical 'home page' for your deployment team"): its mark
- * and name, four counts that each open Find jobs filtered to them, what waits on its press, the new jobs that fit its
- * offers, its offers, what it did lately and what its public company page shows.
+ * A deployment company's home (`/app`), drawn as Bench draws it (2026-12-11; before that the home of a deployment team,
+ * owner, 2026-12-01): its name with Find jobs; on the left the places it can open and its public company page; on the
+ * right what waits on its press, the new jobs that fit its offers, the responses it sent and the sites it agreed to meet
+ * (each opening Find jobs filtered to them), its deployment offers, and what it did lately.
  *
  * Only the company's own data, read with its own sign-in: Find jobs' own cards and counts (`/api/site-worlds/tasks`, the
  * same cards and the same fields Find jobs shows it) and its own offers (`/api/site-worlds/pilot-offer`). Nothing about a
@@ -40,32 +36,34 @@ export const NO_JOB_FITS_YET = "No live job fits your deployment offer yet.";
 /** Jobs fit, and the company has answered or agreed to meet on every one of them. */
 export const NO_NEW_JOB_FITS = "No new job fits your deployment offer.";
 export const HOME_EYEBROW = "Your deployment team's home";
-export const COMPANY_PAGE_LINK = "Your company page";
-export const STATS_LABEL = "Your jobs at a glance";
 
 export type StatKey = "new" | "waiting" | "responded" | "introduced";
-export const STAT_LABELS: Readonly<Record<StatKey, string>> = {
-  new: "New jobs that fit your offers", waiting: "Waiting on you", responded: "Responses you sent", introduced: "Agreed to meet",
-};
-export const STAT_NOTES: Readonly<Record<StatKey, string>> = {
-  new: "Fit on paper, nothing sent yet", waiting: "Sites that asked for your offer", responded: "Applied or asked a question",
-  introduced: "Sites you agreed to meet",
-};
-/** Each count opens Find jobs filtered to exactly the jobs it counts (`TaskBrowse`'s `standing=`; `companyHome.ts`). */
-const STAT_FILTERS: Readonly<Record<StatKey, StandingFilter>> = { new: "new", waiting: "waiting", responded: "responded", introduced: "introduced" };
 
 export const WAITING_HEADING = "Waiting on you";
 export const WAITING_EMPTY = "Nothing waits on you.";
 export const SITE_ASKED_LINE = "A site asked for your offer";
+/** Bench's words for the press that opens the job at its response, where Confirm is. */
+export const REVIEW_REQUEST = "Review request";
+export const REVIEW_JOB = "Review job";
 export const NEW_JOBS_HEADING = "New jobs that fit";
 export const NEW_JOBS_NO_OFFER = "Publish an offer and the jobs that fit it show here.";
 export const SEE_ALL = "See all";
-export const OFFERS_HEADING = "Your offers";
+/** The two folds under the new jobs (Bench): what the company sent, and the sites it agreed to meet. */
+export const RESPONSES_HEADING = "Responses sent";
+export const RESPONSES_EMPTY = "No responses sent yet.";
+export const MEET_HEADING = "Agreed to meet";
+export const MEET_EMPTY = "No meetings yet.";
+export const OPEN_IN_FIND_JOBS = "Open them in Find jobs";
+export const OFFERS_HEADING = "Your deployment offers";
 export const ADD_ANOTHER_OFFER = "Add another offer";
+export const ONE_PER_KIND = "One per kind of job, up to three.";
 export const NO_ROBOTS_SAID = "No robots said yet";
 export const ACTIVITY_HEADING = "Recent activity";
 export const ACTIVITY_EMPTY = "Nothing yet.";
-export const PAGE_HEADING = "Your company page";
+/** The left column (Bench): where the company can go (`CompanyAsideNav.tsx`), then its public page. */
+export { ASIDE_HEADING, ASIDE_LINKS } from "./CompanyAsideNav";
+export const PAGE_HEADING = "Public company page";
+export const PAGE_LISTED = "Listed";
 export const PAGE_WHAT_ANYONE_SEES = "Anyone can see it. Your terms are shown only to sites whose job fits.";
 export const PAGE_NOT_LISTED = "Not listed yet. Publish an offer and anyone can see your company page.";
 export const NOT_APPROVED_HEADING = "Not approved yet";
@@ -204,12 +202,12 @@ export function statCounts(home: Extract<CompanyHomeState, { state: "ready" }>):
 
 /** One entry of the timeline: the company's own step, when it happened, and where it opens. */
 /** `seen`: the site opened its job page and saw the application (owner, 2026-12-07). */
-export interface ActivityEntry { key: string; atIso: string; text: string; detail: string; href: string; icon: LucideIcon; seen?: true }
-const ACTIVITY_WORDS: Readonly<Partial<Record<NonNullable<TaskBrowseCard["tag"]>, { text: string; icon: LucideIcon }>>> = {
-  applied: { text: "You applied", icon: Send }, sent: { text: "You sent your offer", icon: Send },
-  asked_question: { text: "You asked the site a question", icon: CircleHelp }, not_a_fit: { text: "You said not a fit", icon: CircleX },
-  asked_video: { text: "You asked for a video", icon: Video }, introduced: { text: "You agreed to meet the site", icon: Handshake },
-  asked: { text: SITE_ASKED_LINE, icon: BellRing },
+export interface ActivityEntry { key: string; atIso: string; text: string; detail: string; href: string; icon: LineIconName; seen?: true }
+const ACTIVITY_WORDS: Readonly<Partial<Record<NonNullable<TaskBrowseCard["tag"]>, { text: string; icon: LineIconName }>>> = {
+  applied: { text: "You applied", icon: "next" }, sent: { text: "You sent your offer", icon: "next" },
+  asked_question: { text: "You asked the site a question", icon: "mail" }, not_a_fit: { text: "You said not a fit", icon: "close" },
+  asked_video: { text: "You asked for a video", icon: "play" }, introduced: { text: "You agreed to meet the site", icon: "tick" },
+  asked: { text: SITE_ASKED_LINE, icon: "warn" },
 };
 
 /**
@@ -230,155 +228,146 @@ export function recentActivity(items: readonly TaskBrowseCard[], lines: readonly
     const published = line.publishedAtIso && Number.isFinite(Date.parse(line.publishedAtIso)) ? line.publishedAtIso : null;
     const saved = line.updatedAtIso && Number.isFinite(Date.parse(line.updatedAtIso)) ? line.updatedAtIso : null;
     if (published) entries.push({ key: `offer-${line.index}-published`, atIso: published, text: `You published offer ${line.index}`,
-      detail, href: offerPath(line.index), icon: Layers });
+      detail, href: offerPath(line.index), icon: "doc" });
     if (saved && saved !== published) entries.push({ key: `offer-${line.index}-saved`, atIso: saved,
       text: line.published ? `You edited offer ${line.index}` : published ? `You paused offer ${line.index}` : `You saved offer ${line.index}`,
-      detail, href: offerPath(line.index), icon: Pencil });
+      detail, href: offerPath(line.index), icon: "edit" });
   }
   return entries.sort((a, b) => Date.parse(b.atIso) - Date.parse(a.atIso) || a.key.localeCompare(b.key)).slice(0, limit);
 }
 
 /* ------------------------------------------------------------------ pieces */
 
-function Section({ id, title, action, children, className = "" }: { id: string; title: string;
-  action?: ReactNode; children: ReactNode; className?: string }) {
-  return <section className={`ch-section ${className}`} aria-labelledby={id}>
-    <div className="ch-section-head">
-      <h2 id={id}>{title}</h2>
-      {action && <div className="ch-section-action">{action}</div>}
-    </div>
-    {children}
-  </section>;
-}
-
-function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return <div className="ch-empty"><p>{children}</p>{action}</div>;
-}
+type ReadyHome = Extract<CompanyHomeState, { state: "ready" }>;
 
 function SeeAll({ href, label }: { href: string; label: string }) {
-  return <Link className="ch-see-all" href={href}>{SEE_ALL}<span className="sr-only"> {label}</span></Link>;
+  return <Link className="cw-link" href={href}>{SEE_ALL}<span className="sr-only"> {label}</span></Link>;
 }
 
-function RobotIcons({ kinds }: { kinds: readonly RobotKind[] }) {
-  if (!kinds.length) return <p className="ch-muted ch-small">{NO_ROBOTS_SAID}</p>;
-  return <ul className="ch-robot-icons" aria-label="Robots this offer uses">
-    {kinds.map(kind => <li key={kind}><RobotIcon kind={kind} /><span>{ROBOT_KIND_LABELS[kind]}</span></li>)}
-  </ul>;
+/** A count beside a heading (Bench's counter): the number only, read with the heading. */
+function Counter({ count }: { count: number }) {
+  return <> <span className="cw-counter">{count}</span></>;
 }
 
-function StatTiles({ home }: { home: CompanyHomeState }) {
-  const counts = home.state === "ready" ? statCounts(home) : null;
-  return <ul className="ch-stats" aria-label={STATS_LABEL} aria-busy={home.state === "reading" || undefined}>
-    {(Object.keys(STAT_LABELS) as StatKey[]).map(key => {
-      const count = counts?.[key];
-      return <li key={key}>
-        <Link className={`ch-stat ch-stat-${key}${count ? " ch-stat-some" : ""}`} href={standingJobsPath(STAT_FILTERS[key])}
-          aria-label={counts ? `${STAT_LABELS[key]}: ${count}` : STAT_LABELS[key]}>
-          <span className="ch-stat-value" aria-hidden="true">{counts ? count : "–"}</span>
-          <span className="ch-stat-label" aria-hidden="true">{STAT_LABELS[key]}</span>
-          <span className="ch-stat-note" aria-hidden="true">{STAT_NOTES[key]}</span>
-        </Link>
-      </li>;
-    })}
-  </ul>;
-}
+const robotsInWords = (kinds: readonly RobotKind[]) => kinds.length ? kinds.map(kind => ROBOT_KIND_LABELS[kind]).join(", ") : NO_ROBOTS_SAID;
 
-function WaitingOnYou({ home }: { home: Extract<CompanyHomeState, { state: "ready" }> }) {
+function WaitingOnYou({ home }: { home: ReadyHome }) {
   const waiting = home.items.filter(item => item.standing === "waiting").sort((a, b) =>
     (Date.parse(String(b.tag === "asked" ? b.tagAtIso : "")) || publishedMs(b)) - (Date.parse(String(a.tag === "asked" ? a.tagAtIso : "")) || publishedMs(a)));
   const shown = waiting.slice(0, 5);
-  return <Section id="ch-waiting" title={WAITING_HEADING} className="ch-waiting"
-    action={waiting.length > shown.length ? <SeeAll href={standingJobsPath("waiting")} label="waiting on you" /> : undefined}>
-    {!shown.length ? <Empty>{WAITING_EMPTY}</Empty> : <ul className="ch-list">
+  return <section className="cw-priority" aria-labelledby="ch-waiting">
+    <h2 id="ch-waiting">{WAITING_HEADING}{waiting.length > 0 && <Counter count={waiting.length} />}</h2>
+    {!shown.length ? <p>{WAITING_EMPTY}</p> : <ul className="cw-plain">
       {shown.map(item => {
         const title = cardTitle(item), when = item.tag === "asked" ? whenWords(item.tagAtIso) : null, place = placeOf(item);
-        return <li key={item.id} className="ch-row">
-          <div className="ch-row-text">
-            <p className="ch-row-kicker">{SITE_ASKED_LINE}{when ? ` ${when}` : ""}</p>
-            <p className="ch-row-title"><Link href={jobPath(item)}>{title}</Link></p>
-            {place && <p className="ch-row-meta"><MapPin size={13} aria-hidden="true" />{place}</p>}
+        return <li key={item.id} className="cw-decision">
+          <div>
+            <h3>{title}</h3>
+            <p>{SITE_ASKED_LINE}{when ? ` ${when}` : ""}{place ? ` · ${place}` : ""}</p>
           </div>
-          <Link className="ws-secondary ch-row-press" href={jobResponsePath(item.id)}>{PILOT_CONFIRM_LABEL}
-            <span className="sr-only"> on {title}</span></Link>
+          <Link className="cw-btn" href={jobResponsePath(item.id)}>{REVIEW_REQUEST}<span className="sr-only"> on {title}</span></Link>
         </li>;
       })}
     </ul>}
-  </Section>;
+    {waiting.length > shown.length && <SeeAll href={standingJobsPath("waiting")} label="waiting on you" />}
+  </section>;
 }
 
-function NewJobs({ home }: { home: Extract<CompanyHomeState, { state: "ready" }> }) {
+function NewJobs({ home }: { home: ReadyHome }) {
   const fresh = home.items.filter(item => item.standing === "new").sort((a, b) => publishedMs(b) - publishedMs(a));
   const shown = fresh.slice(0, 3);
-  return <Section id="ch-new-jobs" title={NEW_JOBS_HEADING}
-    action={fresh.length ? <SeeAll href={standingJobsPath("new")} label="new jobs that fit" /> : undefined}>
-    {!home.offerPublished ? <Empty>{NEW_JOBS_NO_OFFER}</Empty>
-      : !shown.length ? <Empty action={<Link className="ws-link" href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>}>
-        {home.counts.fits > 0 ? NO_NEW_JOB_FITS : NO_JOB_FITS_YET}</Empty>
-      : <ul className="ch-jobs">
+  return <section aria-labelledby="ch-new-jobs">
+    <h2 id="ch-new-jobs">{NEW_JOBS_HEADING}{home.offerPublished && fresh.length > 0 && <Counter count={fresh.length} />}</h2>
+    {!home.offerPublished ? <p className="ch-empty">{NEW_JOBS_NO_OFFER}</p>
+      : !shown.length ? <div className="ch-empty">
+        <p>{home.counts.fits > 0 ? NO_NEW_JOB_FITS : NO_JOB_FITS_YET}</p>
+        <Link className="cw-link" href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>
+      </div>
+      : <ul className="cw-plain">
         {shown.map(item => {
           const title = cardTitle(item), place = placeOf(item), posted = whenWords(item.publishedAtIso);
-          return <li key={item.id} className="ch-job">
-            <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
-            <div className="ch-job-text">
-              <h3><Link href={jobPath(item)}>{title}</Link></h3>
-              <p className="ch-job-meta">
-                {place && <span><MapPin size={13} aria-hidden="true" />{place}</span>}
-                {posted && <span>Posted {posted}</span>}
-              </p>
+          const meta = [...(item.headlineFacts ?? []).slice(0, 2), place, posted ? `Posted ${posted}` : ""].filter(Boolean).join(" · ");
+          return <li key={item.id} className="cw-decision">
+            <div>
+              <h3>{title}</h3>
+              {meta && <p>{meta}</p>}
             </div>
+            <Link className="cw-btn cw-btn-alt" href={jobPath(item)}>{REVIEW_JOB}<span className="sr-only"> on {title}</span></Link>
           </li>;
         })}
       </ul>}
-  </Section>;
+    {fresh.length > shown.length && <SeeAll href={standingJobsPath("new")} label="new jobs that fit" />}
+  </section>;
+}
+
+/** One of Bench's folds under the new jobs: the jobs it counts, newest first, and the rest in Find jobs. */
+function JobsFold({ id, heading, empty, jobs, filter }: { id: string; heading: string; empty: string; jobs: TaskBrowseCard[];
+  filter: StandingFilter }) {
+  const shown = [...jobs].sort((a, b) => (Date.parse(String(b.tagAtIso ?? "")) || 0) - (Date.parse(String(a.tagAtIso ?? "")) || 0)).slice(0, 5);
+  return <details className="cw-fold" id={id}>
+    <summary>{heading} · {jobs.length}</summary>
+    <div className="cw-reveal">
+      {!shown.length ? <p>{empty}</p> : <>
+        <ul className="cw-plain ch-fold-list">
+          {shown.map(item => {
+            const when = whenWords(item.tagAtIso), place = placeOf(item);
+            return <li key={item.id}>
+              <Link href={jobPath(item)}>{cardTitle(item)}</Link>
+              {(place || when) && <small>{[place, when].filter(Boolean).join(" · ")}</small>}
+            </li>;
+          })}
+        </ul>
+        <Link className="cw-link" href={standingJobsPath(filter)}>{OPEN_IN_FIND_JOBS}</Link>
+      </>}
+    </div>
+  </details>;
 }
 
 function YourOffers({ offers, publishFirst }: { offers: CompanyOffersState; publishFirst: boolean }) {
   const lines = offers.state === "ready" ? [...offers.lines].sort((a, b) => a.index - b.index).slice(0, 3) : [];
-  return <Section id="ch-offers" title={OFFERS_HEADING}>
+  return <section aria-labelledby="ch-offers">
+    <h2 id="ch-offers">{OFFERS_HEADING}</h2>
     {offers.state === "reading" ? <p className="ch-muted" role="status">Loading…</p>
-      : !lines.length ? <Empty action={publishFirst ? undefined : <Link className="ws-link" href={DEPLOYMENT_OFFER_PATH}>{PUBLISH_OFFER_LABEL}</Link>}>{PILOT_OFFER_NONE_YET}</Empty>
-      : <ul className="ch-offers">
+      : !lines.length ? <div className="ch-empty">
+        <p>{PILOT_OFFER_NONE_YET}</p>
+        {!publishFirst && <Link className="cw-link" href={DEPLOYMENT_OFFER_PATH}>{PUBLISH_OFFER_LABEL}</Link>}
+      </div>
+      : <ul className="cw-plain ch-offers">
         {lines.map(line => {
           const kind = line.kinds[0] ?? "other";
-          return <li key={line.index} className="ch-offer">
-            <div className="ch-offer-picture"><JobDrawing kind={offerJobTypeDrawing(kind)} /></div>
-            <div className="ch-offer-text">
-              <div className="ch-offer-top">
-                <h3>Offer {line.index}</h3>
-                <span className={`ch-pill ${line.published ? "ch-pill-on" : ""}`}>{line.published ? "Published" : "Paused"}</span>
-              </div>
-              <p className="ch-offer-kinds">{kindsInWords(line.kinds)}</p>
-              <RobotIcons kinds={robotKindsShown(line.robotKinds)} />
-              <Link className="ch-offer-edit" href={offerPath(line.index)}><Pencil size={14} aria-hidden="true" />Edit
-                <span className="sr-only"> offer {line.index}</span></Link>
+          return <li key={line.index} className="cw-decision ch-offer">
+            <div>
+              <h3><OfferKindIcon kind={kind} />{kindsInWords(line.kinds)}</h3>
+              <p>{robotsInWords(robotKindsShown(line.robotKinds))} · {line.published ? "Published" : "Paused"}</p>
             </div>
+            <Link className="cw-link" href={offerPath(line.index)}>Edit<span className="sr-only"> offer {line.index}</span></Link>
           </li>;
         })}
-        {lines.length < 3 && <li className="ch-offer ch-offer-add">
-          <Link href={offerPath(lines.length + 1)}><Plus size={18} aria-hidden="true" />{ADD_ANOTHER_OFFER}</Link>
-          <p className="ch-muted ch-small">One offer per kind of job, up to three.</p>
-        </li>}
       </ul>}
-  </Section>;
+    {offers.state === "ready" && lines.length > 0 && lines.length < 3 && <>
+      <Link className="cw-btn cw-btn-alt" href={offerPath(lines.length + 1)}>{ADD_ANOTHER_OFFER}</Link>
+      <p><small>{ONE_PER_KIND}</small></p>
+    </>}
+  </section>;
 }
 
 function RecentActivity({ home, offers }: { home: CompanyHomeState; offers: CompanyOffersState }) {
   const entries = recentActivity(home.state === "ready" ? home.items : [], offers.state === "ready" ? offers.lines : []);
-  return <Section id="ch-activity" title={ACTIVITY_HEADING}>
-    {!entries.length ? <Empty>{ACTIVITY_EMPTY}</Empty> : <ol className="ch-timeline">
-      {entries.map(entry => {
-        const Icon = entry.icon;
-        return <li key={entry.key}>
-          <span className="ch-timeline-icon" aria-hidden="true"><Icon size={14} /></span>
+  return <details className="cw-fold ch-activity" id="ch-activity">
+    <summary>{ACTIVITY_HEADING}</summary>
+    <div className="cw-reveal">
+      {!entries.length ? <p>{ACTIVITY_EMPTY}</p> : <ol className="cw-plain ch-timeline">
+        {entries.map(entry => <li key={entry.key}>
+          <LineIcon name={entry.icon} />
           <div>
             <p className="ch-timeline-text">{entry.text}<time dateTime={entry.atIso}> · {whenWords(entry.atIso)}</time></p>
             <p className="ch-timeline-detail"><Link href={entry.href}>{entry.detail}</Link>
-              {entry.seen && <span className="ch-seen"><Eye size={13} aria-hidden="true" />{SITE_SAW_APPLICATION_TAG}</span>}</p>
+              {entry.seen && <span className="ch-seen">{SITE_SAW_APPLICATION_TAG}</span>}</p>
           </div>
-        </li>;
-      })}
-    </ol>}
-  </Section>;
+        </li>)}
+      </ol>}
+    </div>
+  </details>;
 }
 
 type CheckItem = { key: string; done: boolean; title: string; line: string; href?: string; press?: string };
@@ -423,85 +412,93 @@ export function listedPagePath(offers: CompanyOffersState): string | null {
   return listed ? companyPagePath(offers.offer.publicSlug) : null;
 }
 
+/** The company's public page in the left column: listed or not, what it has and lacks, and the page itself. */
 function CompanyPage({ offers }: { offers: CompanyOffersState }) {
   const page = listedPagePath(offers);
-  return <Section id="ch-page" title={PAGE_HEADING}
-    action={page ? <a className="ch-see-all" href={page} target="_blank" rel="noreferrer">See it<span className="sr-only"> (opens in a new tab)</span>
-      <ExternalLink size={14} aria-hidden="true" /></a> : undefined}>
+  return <section className="ch-page" aria-labelledby="ch-page">
+    <h3 id="ch-page">{PAGE_HEADING}</h3>
     {offers.state === "reading" ? <p className="ch-muted" role="status">Loading…</p> : <>
-      <p className="ch-note">{page ? PAGE_WHAT_ANYONE_SEES : PAGE_NOT_LISTED}</p>
-      <ul className="ch-checklist">
+      <p>{page ? `${PAGE_LISTED} · ${PAGE_WHAT_ANYONE_SEES}` : PAGE_NOT_LISTED}</p>
+      {page && <a className="cw-link" href={page} target="_blank" rel="noreferrer">See it<span className="sr-only"> (opens in a new tab)</span></a>}
+      <ul className="cw-plain ch-checklist">
         {companyPageChecklist(offers).map(item => <li key={item.key} className={item.done ? "is-done" : undefined}>
-          <span className="ch-check" aria-hidden="true">{item.done ? <Check size={14} /> : null}</span>
+          <span className="ch-check" aria-hidden="true">{item.done ? <LineIcon name="tick" /> : null}</span>
           <div>
             <p className="ch-check-title">{item.title}<span className="sr-only">{item.done ? ": done" : ": missing"}</span></p>
             <p className="ch-check-line">{item.line}</p>
+            {item.href && item.press && <Link className="cw-link ch-check-press" href={item.href}>{item.press}</Link>}
           </div>
-          {item.href && item.press && <Link className="ch-check-press" href={item.href}>{item.press}</Link>}
         </li>)}
       </ul>
     </>}
-  </Section>;
+  </section>;
+}
+
+/** The left column (Bench): the places a company opens from its home, and, once it may offer, its public page. */
+export function CompanyAside({ current, offers }: { current?: CompanyAsideKey; offers?: CompanyOffersState }) {
+  return <aside className="cw-aside" aria-labelledby="ch-aside">
+    <CompanyAsideNav current={current} />
+    {offers && <CompanyPage offers={offers} />}
+  </aside>;
 }
 
 /* ------------------------------------------------------------------ the page */
 
-/** The header: the company's mark and name, Find jobs, and its public page. */
+/** The head: the small line, the company's name, and Find jobs beside it. */
 export function CompanyHomeHeading({ offers, organization, primaryFindJobs }: { offers: CompanyOffersState; organization: string;
   primaryFindJobs: boolean }) {
   const company = offers.state === "ready" ? offers.company : null;
   const name = company?.name || organization || "Your company";
-  const page = listedPagePath(offers);
-  return <header className="ch-hero">
-    <CompanyMark name={name} src={offers.state === "ready" ? offers.markSrc : null} size={56} />
-    <div className="ch-hero-text">
-      <p className="ch-eyebrow">{HOME_EYEBROW}</p>
+  return <>
+    <p className="cw-note">{HOME_EYEBROW}</p>
+    <div className="cw-between ch-hero">
       <h1>{name}</h1>
-      <p className="ch-hero-meta">
-        {company?.website && <span>{websiteHost(company.website)}</span>}
-        {page && <a className="ch-hero-link" href={page} target="_blank" rel="noreferrer">{COMPANY_PAGE_LINK}
-          <span className="sr-only"> (opens in a new tab)</span><ExternalLink size={13} aria-hidden="true" /></a>}
-      </p>
+      <Link className={primaryFindJobs ? "cw-btn" : "cw-btn cw-btn-alt"} href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>
     </div>
-    <div className="ch-hero-actions">
-      <Link className={primaryFindJobs ? "ws-primary" : "ws-secondary"} href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>
-    </div>
-  </header>;
+  </>;
 }
 
-export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: CompanyOffersState }) {
-  if (home.state === "not_approved") return <div className="ch-home">
-    <section className="ch-section ch-callout" aria-labelledby="ch-not-approved">
-      <h2 id="ch-not-approved">{NOT_APPROVED_HEADING}</h2>
-      <p>{NOT_APPROVED_LINE}</p>
-    </section>
+export function CompanyHome({ home, offers, children }: { home: CompanyHomeState; offers: CompanyOffersState; children?: ReactNode }) {
+  if (home.state === "not_approved") return <div className="cw-workgrid ch-home">
+    <CompanyAside current="overview" />
+    <div className="cw-main">
+      <section className="cw-priority" aria-labelledby="ch-not-approved">
+        <h2 id="ch-not-approved">{NOT_APPROVED_HEADING}</h2>
+        <p>{NOT_APPROVED_LINE}</p>
+      </section>
+    </div>
   </div>;
   const publishFirst = home.state === "ready" && !home.offerPublished;
-  return <div className="ch-home">
-    {publishFirst && <section className="ch-callout ch-publish" aria-labelledby="ch-publish">
-      <div>
+  // The same jobs Find jobs shows under each filter (`standingMatches`), so a fold's count and its list agree.
+  const responded = home.state === "ready" ? home.items.filter(item => standingMatches(item, "responded")) : [];
+  const met = home.state === "ready" ? home.items.filter(item => standingMatches(item, "introduced")) : [];
+  return <div className="cw-workgrid ch-home">
+    <CompanyAside current="overview" offers={offers} />
+    <div className="cw-main">
+      {publishFirst && <section className="cw-priority ch-publish" aria-labelledby="ch-publish">
         <h2 id="ch-publish">{PUBLISH_CALLOUT_HEADING}</h2>
-        <p id="publish-offer-why">{PUBLISH_OFFER_WHY}</p>
-      </div>
-      <Link className="ws-primary" href={DEPLOYMENT_OFFER_PATH} aria-describedby="publish-offer-why">{PUBLISH_OFFER_LABEL}</Link>
-    </section>}
-    <StatTiles home={home} />
-    {home.state === "reading" ? <p className="ch-muted" role="status">Loading…</p> : <>
-      <WaitingOnYou home={home} />
-      <NewJobs home={home} />
-    </>}
-    <YourOffers offers={offers} publishFirst={publishFirst} />
-    {bookingNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-booking-nudge">
-      <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>
-      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}</Link>
-    </section>}
-    {statementsNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-statements-nudge">
-      <p id="ch-statements-nudge">{STANDS_BEHIND_NUDGE}</p>
-      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#company-statements`} aria-describedby="ch-statements-nudge">{STANDS_BEHIND_NUDGE_PRESS}</Link>
-    </section>}
-    <div className="ch-columns">
+        <div className="cw-decision">
+          <p id="publish-offer-why">{PUBLISH_OFFER_WHY}</p>
+          <Link className="cw-btn" href={DEPLOYMENT_OFFER_PATH} aria-describedby="publish-offer-why">{PUBLISH_OFFER_LABEL}</Link>
+        </div>
+      </section>}
+      {home.state === "reading" ? <p className="ch-muted" role="status">Loading…</p> : <>
+        <WaitingOnYou home={home} />
+        <NewJobs home={home} />
+        <JobsFold id="ch-responded" heading={RESPONSES_HEADING} empty={RESPONSES_EMPTY} jobs={responded} filter="responded" />
+        <JobsFold id="ch-met" heading={MEET_HEADING} empty={MEET_EMPTY} jobs={met} filter="introduced" />
+      </>}
+      <YourOffers offers={offers} publishFirst={publishFirst} />
+      {bookingNudgeShown(offers) && <section className="ch-nudge ch-booking-nudge" aria-labelledby="ch-booking-nudge">
+        <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>
+        <Link className="cw-btn cw-btn-alt cw-btn-small" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}</Link>
+      </section>}
+      {statementsNudgeShown(offers) && <section className="ch-nudge ch-statements-nudge" aria-labelledby="ch-statements-nudge">
+        <p id="ch-statements-nudge">{STANDS_BEHIND_NUDGE}</p>
+        <Link className="cw-btn cw-btn-alt cw-btn-small" href={`${DEPLOYMENT_OFFER_PATH}#company-statements`} aria-describedby="ch-statements-nudge">{STANDS_BEHIND_NUDGE_PRESS}</Link>
+      </section>}
       <RecentActivity home={home} offers={offers} />
-      <CompanyPage offers={offers} />
+      {children}
     </div>
   </div>;
 }

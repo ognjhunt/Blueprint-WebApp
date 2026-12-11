@@ -21,8 +21,8 @@
   --jp-edge: var(--site-line); --jp-divider: var(--site-line); --jp-label: var(--site-muted); --jp-tint: var(--site-panel);
   --jp-radius: var(--site-radius); --jp-tag: var(--site-radius-tag);
 }
-/* The described job's page: a little wider than a focused step, as a job board's page is. */
-.bare-screen.jp-screen { max-width: 680px; }
+/* The described job's page takes the frame's width (Bench's workspace, below). */
+.bare-screen.jp-screen { max-width: none; }
 
 /* ------------------------------------------------------------------------------------------------ the card and sections */
 .jp-card, .bare-screen .jp-card { margin: 0; padding: 20px; border: 1.5px solid var(--jp-edge); border-radius: var(--jp-radius);
@@ -56,63 +56,187 @@
   .bare-screen .jp-offer-foot .bare-action > .bare-helper, .bare-screen .site-job-company-entries .bare-action > .bare-helper { flex: 1 1 0; }
 }
 
-/* ------------------------------------------------------------------------------------------------ the job's header card */
-.jp-hero { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: var(--jp-5); align-items: start; }
-.jp-hero-picture { min-width: 0; }
-.jp-hero .ms-task-thumbnail img, .jp-hero .ms-task-thumbnail svg { border: 0; border-radius: var(--jp-radius); background: var(--jp-tint); }
-.jp-hero .ms-task-thumbnail figcaption { margin-top: 6px; font-size: 13px; line-height: 1.35; }
-.jp-hero-text { display: grid; gap: var(--jp-3); justify-items: start; align-self: center; min-width: 0; }
-.bare-screen .jp-hero-text > h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1; }
+/* ------------------------------------------------------------------------------------------------ the page's frame */
+/* Bench's frame for the site's job page (2026-12-11): the public header's bar (`bare-public.css`), the way back at its right;
+   the page on the site's width, 36 px under the bar. A focused step (the taps, settings, the filming step) keeps its
+   narrow column; the described job's page takes the width. */
+.minimal-site .jp-frame-head .bare-site-row.ms-capture-header { padding-block: 0; }
+.minimal-site .jp-frame-head .ms-back { margin: 0; color: var(--site-ink); font-size: 15px; font-weight: 700; }
+.minimal-site .jp-frame-head .ms-back:hover { color: var(--site-green); }
+.jp-frame { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; padding-block: 36px 80px; }
+.jp-frame > .bare-screen { max-width: 680px; }
+.jp-frame > .bare-screen.jp-screen { max-width: none; }
+@media (max-width: 800px) { .jp-frame { padding-block: 28px 60px; } }
+
+/* ------------------------------------------------------------------------------------------------ the job's header */
+/* Bench's job summary: the job's picture on the tone ground, then "Your job" at the workspace's title size and where the
+   job stands under it. The picture is the line drawing companies see (`TaskThumbnail`), its label under it; on a phone it
+   goes, as Bench's task icon does. */
+.jp-hero, .bare-screen .jp-hero.jp-card { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 24px; align-items: center; padding: 0;
+  border: 0; border-radius: 0; background: none; }
+.jp-hero-picture { min-width: 0; align-self: start; }
+.jp-hero .ms-task-thumbnail { margin: 0; }
+.jp-hero .ms-task-thumbnail img, .jp-hero .ms-task-thumbnail svg { display: block; width: 128px; height: 80px; border: 0; border-radius: 0;
+  background: var(--site-panel); object-fit: cover; }
+.jp-hero .ms-task-thumbnail svg > g { stroke-width: 4px; }
+.jp-hero .ms-task-thumbnail figcaption { margin-top: 6px; color: var(--site-muted); font-size: 12px; line-height: 1.35; }
+.jp-hero-text { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.bare-screen .jp-hero-text > h1 { margin: 0; max-width: 28ch; color: var(--site-ink); font-size: clamp(38px, 3.8vw, 58px); font-weight: 700;
+  line-height: 1.04; letter-spacing: var(--site-track); text-wrap: balance; }
 .bare-screen .jp-hero-text > h1:focus { outline: none; }
-.bare-screen .jp-hero .bare-job { margin: 0; font-size: 15px; line-height: 1.45; }
+.bare-screen .jp-hero .bare-job { margin: 0; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
 /* The status inside the header: its chip, then any line or press it owes, 8 px apart. */
 .jp-hero .dj-status { width: 100%; margin: 0; gap: var(--jp-2); }
 .jp-hero .dj-status:focus { outline: none; }
-.jp-hero .dj-chip-status { padding: 2px 8px; border-radius: var(--jp-tag); font-size: 14px; font-weight: 600; }
+.jp-hero .dj-chip-status { padding: 2px 8px; border-radius: var(--jp-tag); font-size: 14px; font-weight: 700; }
 .jp-hero .dj-status-line, .jp-hero .dj-mail { font-size: 15px; }
 .jp-hero .dj-mail-to { gap: var(--jp-2); }
-/* The quiet presses under the code ("Didn't get it? Send it again", "Wrong address? Change it"): link-coloured, no underline. */
-.bare-screen .jp-hero .dj-mail-to .dj-skip, .bare-screen .jp-hero .dj-status .dj-skip, .dj-posted.jp-posted .dj-skip { min-height: 36px;
-  padding: 4px 0; color: var(--site-green); font-size: 15px; font-weight: 600; text-decoration: none; }
-.bare-screen .jp-hero .dj-skip:hover, .dj-posted.jp-posted .dj-skip:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The quiet presses under the code ("Didn't get it? Send it again", "Wrong address? Change it"): Bench's link. */
+.bare-screen .jp-hero .dj-mail-to .dj-skip, .bare-screen .jp-hero .dj-status .dj-skip, .dj-posted.jp-posted .dj-skip { min-height: 44px;
+  padding: 0; color: var(--site-green); font-size: 15px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.bare-screen .jp-hero .dj-skip:hover, .dj-posted.jp-posted .dj-skip:hover { text-decoration-thickness: 2px; }
 .jp-hero .proof-code { margin-top: var(--jp-1); }
-.jp-hero .proof-code-row .bare-button, .jp-hero .dj-status .bare-button { min-height: 48px; border-radius: var(--jp-radius); font-size: 16px; font-weight: 600; }
-.jp-hero .dj-reword .bare-button { width: auto; align-self: flex-start; padding-inline: 20px; }
-/* A phone: the picture across the top of the card, the words under it. */
-@media (max-width: 559.98px) {
-  .jp-card, .bare-screen .jp-card, .bare-screen .site-job-company-entries > li { padding: 16px; }
-  .jp-hero { grid-template-columns: minmax(0, 1fr); gap: var(--jp-4); }
-  .jp-hero .ms-task-thumbnail img, .jp-hero .ms-task-thumbnail svg { aspect-ratio: 16 / 7; }
-  .bare-screen .jp-hero-text > h1 { font-size: 26px; }
+.jp-hero .dj-reword .bare-button { width: auto; align-self: flex-start; }
+@media (max-width: 800px) {
+  .jp-hero, .bare-screen .jp-hero.jp-card { grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+  .jp-hero-picture { display: none; }
+  .bare-screen .jp-hero-text > h1 { font-size: 40px; }
 }
+@media (max-width: 580px) { .bare-screen .jp-hero-text > h1 { font-size: 36px; } }
 
 /* ------------------------------------------------------------------------------------------------ the described job's page */
-.bare-screen .jp-page > .jp-hero { margin-top: var(--jp-4); }
-/* Every block after the header is a section 32 px below the last. */
-.bare-screen .jp-page > .site-answer-section, .bare-screen .jp-page > .site-companies-read, .bare-screen .jp-page > .site-job-facts,
-.bare-screen .jp-page > .dj-video-card, .bare-screen .jp-page > .text-alerts-row, .bare-screen .jp-page > .jp-links { margin-top: var(--jp-6); }
-/* "Add a video": the same card, its title in the section style. */
-.bare-screen .jp-page > .dj-video-card { padding: 20px; border-width: 1.5px; border-color: var(--jp-edge); border-radius: var(--jp-radius); box-shadow: none; gap: var(--jp-4) var(--jp-4); }
-.bare-screen .jp-page .dj-video-icon { width: 48px; height: 48px; border-radius: var(--jp-radius); }
-.bare-screen .jp-page .dj-video-card { grid-template-columns: 48px minmax(0, 1fr); }
-.bare-screen .jp-page .dj-video-body h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }
-.bare-screen .jp-page .dj-video-body p { margin-top: var(--jp-1); font-size: 15px; line-height: 1.45; }
-.bare-screen .jp-page .dj-video-button { min-height: 48px; border-radius: var(--jp-radius); font-size: 16px; font-weight: 600; }
-.bare-screen .jp-page > .text-alerts-row { padding: 20px; border-width: 1.5px; border-color: var(--jp-edge); border-radius: var(--jp-radius); background: #fff; }
-@media (max-width: 559.98px) {
-  .bare-screen .jp-page > .dj-video-card, .bare-screen .jp-page > .text-alerts-row { padding: 16px; }
+/* Bench's workspace: the sections in a main column, "Job progress" and who sees the site's details in a 265 px side column,
+   56 px apart, 40 px under the job's header. From 800 px one column, the side column after the sections. */
+.jp-workgrid { display: grid; grid-template-columns: minmax(0, 1fr) 265px; gap: 56px; align-items: start; margin-top: 40px; }
+.jp-mainwork { grid-column: 1; grid-row: 1; min-width: 0; }
+.jp-aside { grid-column: 2; grid-row: 1; min-width: 0; }
+@media (max-width: 800px) {
+  .jp-workgrid { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 28px; }
+  .jp-mainwork, .jp-aside { grid-column: auto; grid-row: auto; }
 }
 
-/* The page's quiet links ("Job settings ›", "Your jobs ›"): rows of one card, a hairline between them, no underline. */
-.bare-screen .jp-card.jp-links { padding: 0 20px; }
+/* Each section is one of Bench's chapters, always open: a rule over it, its title on a 68 px row in the open chapter's green
+   over a 2 px green rule, its content 12 px in from the row's edges and 28 px above the next rule. */
+.bare-screen .jp-mainwork > .jp-section, .bare-screen .jp-mainwork > .site-answer-section, .bare-screen .jp-mainwork > .dj-video-card,
+.bare-screen .jp-mainwork > .text-alerts-row, .bare-screen .jp-mainwork > .jp-links { margin: 0; }
+.bare-screen .jp-mainwork > .jp-section.jp-section { padding: 0 10px 28px; border: 0; border-top: 1px solid var(--site-line); border-radius: 0;
+  background: none; }
+.bare-screen .jp-mainwork > .jp-section > .jp-section-title, .bare-screen .jp-mainwork > .site-company-panel.jp-section > h2,
+.bare-screen .jp-mainwork > .site-job-facts > .site-job-facts-heading.jp-section-title {
+  display: flex; align-items: center; min-height: 68px; margin: 0 -10px 12px; padding: 16px 10px; border-bottom: 2px solid var(--site-green);
+  color: var(--site-green); font-size: 20px; font-weight: 660; line-height: 1.25; letter-spacing: 0; }
+.bare-screen .jp-mainwork > .jp-section > .jp-section-title + *, .bare-screen .jp-mainwork > .jp-section > .jp-section-lead + * { margin-top: 0; }
+.bare-screen .jp-mainwork > .jp-section > .jp-section-lead { margin: 0 0 12px; color: var(--site-muted); font-size: 16px; line-height: 1.5; }
+.bare-screen .jp-mainwork > .jp-section > .jp-section-lead:last-child { margin-bottom: 0; }
+/* Inside a chapter, no card: Bench's content sits on the paper. */
+.bare-screen .jp-mainwork > .jp-section .jp-card:not(.jp-tracker-card), .bare-screen .jp-mainwork > .jp-section > .jp-card { padding: 0; border: 0;
+  border-radius: 0; background: none; }
+.bare-screen .jp-mainwork .jp-tracker-card:empty { display: none; }
+
+/* A response is one of Bench's decision rows: 22 px above and below, a rule under it; its title 22 px. */
+.bare-screen .jp-mainwork ul.site-job-company-entries { gap: 0; }
+.bare-screen .jp-mainwork .site-job-company-entries > li { padding: 22px 0; border: 0; border-bottom: 1px solid var(--site-line); border-radius: 0; background: none; }
+.bare-screen .jp-mainwork .site-job-company-entries > li:last-child { border-bottom: 0; }
+.bare-screen .jp-mainwork .site-job-company-entries .site-company-response-title h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.035em;
+  line-height: 1.2; }
+/* What waits on the site is Bench's priority panel: the tone ground, 9 px corners, 24 by 30 px in. */
+.bare-screen .jp-mainwork ul.site-job-company-waiting { gap: 12px; margin-bottom: 12px; }
+.bare-screen .jp-mainwork .site-job-company-waiting > li, .bare-screen .jp-mainwork .site-job-company-waiting > li:last-child { padding: 24px 30px;
+  border: 0; border-radius: var(--site-radius); background: var(--site-panel); }
+.bare-screen .jp-mainwork .site-job-company-waiting + * { margin-top: 0; }
+/* Its small bold line, as Bench's "Waiting on you": the list's own name. */
+.bare-screen .jp-mainwork .site-job-company-waiting > li::before { content: "Waiting on you"; display: block; margin-bottom: 7px; color: var(--site-green);
+  font-size: 14px; font-weight: 700; line-height: 1.5; }
+/* A box inside the panel (a company's question, an offer's terms) sits on the sheet, not on a second tone. */
+.bare-screen .jp-mainwork .site-job-company-waiting > li [class*="question"], .bare-screen .jp-mainwork .site-job-company-waiting .pilot-term-tiles {
+  background: var(--site-sheet); }
+.bare-screen .jp-mainwork .company-question .company-response-facts { grid-template-columns: minmax(0, 1fr); }
+/* Bench's buttons in a row: the filled one at its own width beside the line it owes. */
+.bare-screen .jp-mainwork .site-job-company-entries .bare-action .bare-button { min-height: 52px; padding: 13px 24px; font-size: 16px; font-weight: 700; }
+/* The line under the tracker, now alone under Applicants: one quiet sentence. */
+.bare-screen .jp-mainwork .jp-tracker-card .jp-tracker-now { margin: 0; padding: 0; background: none; color: var(--site-ink); font-size: 16px; line-height: 1.5; }
+@media (max-width: 800px) {
+  .bare-screen .jp-mainwork .site-job-company-waiting > li, .bare-screen .jp-mainwork .site-job-company-waiting > li:last-child { padding: 20px; }
+  .bare-screen .jp-mainwork .site-job-company-entries .site-company-response-title h3 { font-size: 21px; }
+}
+
+/* "Add a video": Bench's priority panel, the line at the left and the button at the right. */
+.bare-screen .jp-mainwork > .dj-video-card { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: center; margin: 32px 0;
+  padding: 24px 30px; border: 0; border-radius: var(--site-radius); background: var(--site-panel); box-shadow: none; }
+.bare-screen .jp-mainwork .dj-video-icon { display: none; }
+.bare-screen .jp-mainwork .dj-video-body { grid-column: 1; }
+.bare-screen .jp-mainwork .dj-video-body h2 { margin: 0; color: var(--site-ink); font-size: 22px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.2; }
+.bare-screen .jp-mainwork .dj-video-body p { margin-top: 6px; color: var(--site-ink); font-size: 16px; line-height: 1.5; }
+.bare-screen .jp-mainwork .dj-video-body .dj-video-asked { background: var(--site-sheet); color: var(--site-green); font-weight: 700; }
+.bare-screen .jp-mainwork .dj-video-button { grid-column: 2; grid-row: 1 / span 2; width: auto; min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-green);
+  border-radius: var(--site-radius); background: var(--site-green); color: #fff; font-size: 16px; font-weight: 700; letter-spacing: -0.012em; }
+.bare-screen .jp-mainwork .dj-video-button:hover { border-color: var(--site-green-hover); background: var(--site-green-hover); }
+.bare-screen .jp-mainwork .dj-video-button svg { display: none; }
+@media (max-width: 800px) {
+  .bare-screen .jp-mainwork > .dj-video-card { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; }
+  .bare-screen .jp-mainwork .dj-video-button { grid-column: 1; grid-row: auto; justify-self: start; }
+}
+
+/* The quick questions in a chapter: the progress and Skip under a rule, no card edge to reach out to. */
+.bare-screen .jp-mainwork .jp-facts-card .site-job-fact-footer { margin-inline: 0; padding-inline: 0; }
+.bare-screen .jp-mainwork .jp-facts-card .site-job-fact-question { font-size: 17px; letter-spacing: 0; }
+/* The answers as Bench's choices: the sheet, a 1 px edge, 9 px corners; the chosen one outlined in green on the tone. */
+.bare-screen .jp-mainwork .jp-facts-card .site-job-fact-choice { min-height: 48px; padding: 10px 14px; border: 1px solid var(--site-control);
+  background: var(--site-sheet); color: var(--site-ink); font-size: 16px; }
+.bare-screen .jp-mainwork .jp-facts-card .site-job-fact-choice:hover { border-color: var(--site-green); background: var(--site-sheet); }
+.bare-screen .jp-mainwork .jp-facts-card .site-job-fact-choice[aria-pressed="true"] { border-color: var(--site-green); outline: 2px solid var(--site-green);
+  outline-offset: -2px; background: var(--site-panel); color: var(--site-ink); font-weight: 700; }
+.bare-screen .jp-mainwork .jp-facts-card input:not([type="checkbox"]):not([type="radio"]), .bare-screen .jp-mainwork .jp-facts-card select {
+  min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; }
+
+/* Text alerts: one quiet row between rules. */
+.bare-screen .jp-mainwork > .text-alerts-row { padding: 18px 10px; border: 0; border-top: 1px solid var(--site-line); border-radius: 0; background: none; }
+
+/* The page's links ("Job settings", "Your jobs") are Bench's closed chapters: 20 px on a 68 px row, a rule over each. */
+.bare-screen .jp-mainwork > .jp-card.jp-links { padding: 0; border: 0; border-top: 1px solid var(--site-line); border-radius: 0; background: none; }
 .bare-screen .jp-links .bare-links { display: grid; gap: 0; margin: 0; }
-.bare-screen .jp-links .bare-links + .bare-links { border-top: 1px solid var(--jp-divider); }
-.bare-screen .jp-links .bare-link { display: flex; width: 100%; min-height: 52px; align-items: center; border: 0; font-size: 16px;
-  text-decoration: none; }
-.bare-screen .jp-links .bare-link:hover { color: var(--bare-green); }
+.bare-screen .jp-links .bare-links + .bare-links { border-top: 1px solid var(--site-line); }
+.bare-screen .jp-links .bare-link { display: flex; justify-content: flex-start; width: 100%; min-height: 68px; padding: 16px 10px; border: 0;
+  color: var(--site-ink); font-size: 20px; font-weight: 660; line-height: 1.25; text-decoration: none; }
+.bare-screen .jp-links .bare-link:hover { background: var(--site-panel); color: var(--site-ink); text-decoration: none; }
 .bare-screen .jp-links .site-your-jobs p:empty { display: block; height: 0; overflow: hidden; }
-.bare-screen .jp-links .site-your-jobs p:not(:empty) { padding: 14px 0; }
-@media (max-width: 559.98px) { .bare-screen .jp-card.jp-links { padding: 0 16px; } }
+.bare-screen .jp-links .site-your-jobs p:not(:empty) { padding: 14px 10px; }
+.bare-screen .jp-mainwork > :last-child { border-bottom: 1px solid var(--site-line); }
+.bare-screen .jp-mainwork > .dj-video-card:last-child { border-bottom: 0; }
+
+/* ------------------------------------------------------------------------------------------------ Job progress */
+/* Bench's side column: "Job progress" at the sub size, the six steps one under another (a 29 px circle, its number, a tick
+   once done; the current one filled with a tone ring; a 1 px line down to the next), then who sees the site's details. */
+.bare-screen .jp-aside-title { margin: 0 0 16px; color: var(--site-ink); font-size: var(--site-sub); font-weight: 700; line-height: 1.2;
+  letter-spacing: -0.035em; }
+.bare-screen .jp-aside ol.site-job-tracker { display: block; margin: 24px 0; padding: 0; list-style: none; counter-reset: jp-step; }
+.bare-screen .jp-aside .site-job-tracker > li { position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-height: 29px;
+  padding: 0 0 15px; color: var(--site-muted); font-size: 14px; line-height: 1.3; counter-increment: jp-step; }
+.bare-screen .jp-aside .site-job-tracker > li:last-child { padding-bottom: 0; }
+.bare-screen .jp-aside .site-job-tracker > li::before { content: none; }
+.bare-screen .jp-aside .site-job-tracker > li:not(:last-child)::after { content: ""; position: absolute; top: 28px; bottom: 0; left: 14px; width: 1px;
+  background: var(--site-control); }
+.bare-screen .jp-aside .site-job-tracker > li.site-job-tracker-done::after { background: var(--site-green); }
+.bare-screen .jp-aside .site-job-tracker-dot { position: relative; z-index: 1; display: grid; flex: none; place-items: center; width: 29px; height: 29px; margin: 0;
+  border: 1px solid var(--site-control); border-radius: 50%; outline: 0; background: var(--site-paper); color: var(--site-muted); font-size: 14px; font-weight: 400; }
+.bare-screen .jp-aside .site-job-tracker-dot::before { content: counter(jp-step); }
+.bare-screen .jp-aside .site-job-tracker-done .site-job-tracker-dot, .bare-screen .jp-aside .site-job-tracker-current .site-job-tracker-dot {
+  border-color: var(--site-green); background: var(--site-green); color: #fff; }
+.bare-screen .jp-aside .site-job-tracker-current .site-job-tracker-dot { box-shadow: 0 0 0 4px var(--site-panel); }
+.bare-screen .jp-aside .site-job-tracker-done .site-job-tracker-dot::before { content: ""; width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.bare-screen .jp-aside .site-job-tracker-label { color: inherit; font-size: 14px; font-weight: inherit; letter-spacing: 0; }
+.bare-screen .jp-aside .site-job-tracker-done, .bare-screen .jp-aside .site-job-tracker-current { color: var(--site-green); font-weight: 700; }
+/* A step's date and short count, in our data and not in Bench's drawing: small and quiet under its label. */
+.bare-screen .jp-aside .site-job-tracker-date, .bare-screen .jp-aside .site-job-tracker-detail { flex-basis: 100%; margin: -6px 0 0 41px; color: var(--site-muted);
+  font-size: 13px; font-weight: 400; line-height: 1.35; }
+.bare-screen .jp-aside .bench-privacy { margin-top: 0; font-size: 14px; }
+@media (max-width: 800px) {
+  .bare-screen .jp-aside ol.site-job-tracker { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .bare-screen .jp-aside .site-job-tracker > li:last-child { padding-bottom: 15px; }
+  .bare-screen .jp-aside .site-job-tracker > li::after { display: none; }
+}
 
 /* ------------------------------------------------------------------------------------------------ the offer card */
 .bare-screen .jp-offers > li.jp-offer { display: grid; gap: var(--jp-4); }
@@ -282,36 +406,5 @@
 .bare-screen .jp-facts-card .site-facts-space-heading { margin: 0; color: var(--bare-ink); font-size: 18px; font-weight: 700; line-height: 1.35; }
 .bare-screen .jp-facts-card .site-facts-space > .ms-field-hint { margin: var(--jp-1) 0 0; font-size: 15px; color: var(--bare-muted); }
 
-/* ------------------------------------------------------------------------------------------------ the quick taps */
-/* One question per screen: the bar, then the count and Skip on one row, then the question, its line and its answers on an
-   even rhythm (24, 16, 8, 20 px). */
-.dj-taps.jp-taps .dj-taps-bar { margin-top: var(--jp-5); }
-.jp-taps-row { display: flex; align-items: center; justify-content: space-between; gap: var(--jp-3); min-height: 40px; margin-top: var(--jp-2); }
-.bare-screen .jp-taps-row .dj-taps-count { margin: 0; }
-.bare-screen .jp-taps-row .dj-skip { align-self: center; margin: 0; padding: 8px 0; min-height: 40px; font-size: 15px; text-decoration: none; }
-.bare-screen .jp-taps-row .dj-skip:hover { color: var(--bare-ink); text-decoration: underline; text-underline-offset: 3px; }
-.dj-taps.jp-taps .dj-taps-head { gap: 0; margin-top: var(--jp-5); }
-.dj-taps.jp-taps .dj-taps-icon { width: 48px; height: 48px; border-radius: var(--jp-radius); margin-bottom: var(--jp-4); }
-.dj-taps.jp-taps .dj-taps-why { margin: var(--jp-2) 0 0; }
-.dj-taps.jp-taps .dj-chips, .dj-taps.jp-taps .dj-taps-number { margin-top: 20px; }
-.dj-taps.jp-taps.dj-taps-business .dj-taps-business-row .dj-chips { margin-top: 12px; }
-.dj-taps.jp-taps .dj-taps-number + .dj-chips { margin-top: var(--jp-3); }
-.dj-taps.jp-taps .dj-chip { min-height: 52px; border-radius: var(--jp-radius); font-size: 16px; }
-.dj-taps.jp-taps .dj-taps-number { align-items: stretch; }
-.dj-taps.jp-taps .dj-taps-number label { display: flex; }
-.dj-taps.jp-taps .dj-taps-number input, .dj-taps.jp-taps .dj-taps-number select { height: 52px; min-height: 52px; border-radius: var(--jp-radius); }
-
-/* ------------------------------------------------------------------------------------------------ the saved state */
-/* "Your job is saved.": the mail mark, the title and its line, then the address, the code and its quiet links in one card. */
-.dj-posted.jp-posted .dj-posted-tick { width: 80px; height: 80px; margin-top: var(--jp-6); }
-.dj-posted.jp-posted h1 { margin-top: var(--jp-4); font-size: 26px; }
-.dj-posted.jp-posted .dj-posted-line { margin-top: var(--jp-2); font-size: 16px; line-height: 1.45; }
-.dj-posted.jp-posted .dj-mail-to { gap: var(--jp-2); width: 100%; max-width: 440px; margin-top: var(--jp-5); padding: 20px;
-  border: 1.5px solid var(--jp-edge); border-radius: var(--jp-radius); background: #fff; text-align: left; align-items: stretch; }
-.dj-posted.jp-posted .dj-mail-to .dj-status-line { font-size: 15px; text-align: left; }
-.dj-posted.jp-posted .dj-mail-to .proof-code { align-self: stretch; max-width: none; margin-top: var(--jp-1); }
-.dj-posted.jp-posted .dj-mail-to .proof-code-row .bare-button { min-height: 48px; border-radius: var(--jp-radius); }
-.dj-posted.jp-posted .dj-mail-to .dj-skip { align-self: flex-start; }
-.dj-posted.jp-posted > .dj-posted-quiet { margin-top: var(--jp-3); font-size: 15px; }
-.dj-posted.jp-posted > .bare-button { margin-top: var(--jp-5); border-radius: var(--jp-radius); }
-@media (max-width: 559.98px) { .dj-posted.jp-posted .dj-mail-to { padding: 16px; } }
+/* The quick taps and the posted step: Bench's `taps` and `live` (2026-12-11), styled with the posting flow in
+   `described-job.css`. */

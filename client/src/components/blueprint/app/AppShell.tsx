@@ -1,11 +1,14 @@
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
-import { useState, type ReactNode, type KeyboardEvent } from "react";
+import { useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { Link } from "wouter";
-import { Menu, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { resultSignInHref } from "@/lib/authReturnPath";
+import { COMPANY } from "@/data/company";
 import { WorkspaceContext } from "@/components/workspace/WorkspaceContext";
 import { LegalUpdateBanner } from "@/components/site/LegalVersionNotes";
+import { BrandLogo } from "@/components/site/BrandLogo";
+import { LineIcon } from "@/components/site/BenchArt";
+import { footerLinks, useCompaniesListed } from "@/components/site/navigation";
 import { openCookieSettings } from "@/components/CookieConsent";
 import type { WorkspaceRole } from "@/types/workspace";
 import "@/components/workspace/workspace.css";
@@ -56,6 +59,39 @@ function handleWorkspaceTabs(event: KeyboardEvent<HTMLDivElement>) {
   tabs[next]?.click();
 }
 
+/** Where a deployment company's offers are edited: in the phone menu beside the header's three links (Bench). */
+const OFFERS_LINK = { key: "offers", label: "Deployment offers", href: "/settings/deployment-offer" };
+
+/** Signs the account out; the one way out of every signed-in page (Settings and the phone menu). */
+export function SignOutButton({ className = "cw-link" }: { className?: string }) {
+  const { logout } = useAuth();
+  const [error, setError] = useState("");
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        onClick={async () => {
+          setError("");
+          try {
+            await logout();
+          } catch {
+            setError("Could not sign out. Please try again.");
+          }
+        }}
+      >
+        Sign out
+      </button>
+      {error && <p className="cw-error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+/**
+ * The signed-in pages' frame, drawn as Bench draws a deployment company's screens (2026-12-11) and as the public layout
+ * draws the signed-in header (`MinimalSiteLayout`, the same classes): the brand; Overview, Find jobs and Settings; on a
+ * phone a menu with every link. The page itself, then the footer every page has.
+ */
 export function AppShell({
   active,
   breadcrumb,
@@ -63,25 +99,18 @@ export function AppShell({
   contentClassName = "",
   publicView = false,
   role,
-  organization,
 }: AppShellProps) {
-  const { currentUser, userData, logout } = useAuth();
+  const { userData } = useAuth();
   const signInHref = resultSignInHref(typeof window === "undefined" ? "" : window.location.pathname);
-  const [open, setOpen] = useState(false),
-    [error, setError] = useState("");
+  const menu = useRef<HTMLDialogElement>(null);
+  const footer = useRef<HTMLElement>(null);
+  const companiesListed = useCompaniesListed(footer);
+  const [menuOpen, setMenuOpen] = useState(false);
   const workspaceType = role || userData?.buyerType;
   const configured =
     workspaceType === "site_operator" || workspaceType === "robot_team";
   const isSite = workspaceType === "site_operator";
-  const account =
-    organization ||
-    String(
-      userData?.company ||
-        userData?.organizationName ||
-        userData?.name ||
-        currentUser?.displayName ||
-        "Your account",
-    );
+  const isCompany = configured && !isSite;
   const accountType = !configured
     ? "Account setup"
     : isSite
@@ -89,18 +118,18 @@ export function AppShell({
       : "Deployment company account";
   const items = !configured
     ? [
-        ["overview", "Overview", "/app"],
-        ["settings", "Settings", "/settings"],
+        { key: "overview", label: "Overview", href: "/app" },
+        { key: "settings", label: "Settings", href: "/settings" },
       ]
     : isSite
       ? [
-          ["overview", "Your jobs", "/app"],
-          ["settings", "Settings", "/settings"],
+          { key: "overview", label: "Your jobs", href: "/app" },
+          { key: "settings", label: "Settings", href: "/settings" },
         ]
       : [
-          ["overview", "Overview", "/app"],
-          ["opportunities", BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH],
-          ["settings", "Settings", "/settings"],
+          { key: "overview", label: "Overview", href: "/app" },
+          { key: "opportunities", label: BROWSE_JOBS_LABEL, href: BROWSE_JOBS_PATH },
+          { key: "settings", label: "Settings", href: "/settings" },
         ];
   const selected = ["captures", "packs"].includes(active)
     ? isSite
@@ -111,16 +140,24 @@ export function AppShell({
       : active === "runs"
         ? "overview"
         : active;
-  const brand = (
-    <Link
-      href={publicView ? "/" : "/app"}
-      className="ws-brand"
-      aria-label="Blueprint home"
-    >
-      <span aria-hidden="true" />
-      <img src="/brand/wordmark.svg" alt="" />
-    </Link>
-  );
+  const path = typeof window === "undefined" ? "" : window.location.pathname;
+  const menuCurrent = path.startsWith(OFFERS_LINK.href) ? OFFERS_LINK.key : selected;
+  const menuItems = isCompany ? [...items.slice(0, 2), OFFERS_LINK, items[2]] : items;
+  // The footer's links as every page has them; Find jobs only for a deployment company, the one account it is for.
+  const footLinks = footerLinks(true, companiesListed).filter(link => isCompany || link.href !== BROWSE_JOBS_PATH);
+  function openMenu() {
+    const dialog = menu.current;
+    if (!dialog) return;
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    setMenuOpen(true);
+  }
+  function closeMenu() {
+    const dialog = menu.current;
+    if (dialog && typeof dialog.close === "function") dialog.close();
+    else dialog?.removeAttribute("open");
+    setMenuOpen(false);
+  }
   return (
     <WorkspaceContext.Provider value={true}>
       <div
@@ -130,81 +167,90 @@ export function AppShell({
         <a className="ws-skip" href="#workspace-main">
           Skip to content
         </a>
-        <header className="ws-mobile-header">
-          {brand}
-          {!publicView ? (
-            <button
-              type="button"
-              aria-label={open ? "Close navigation" : "Open navigation"}
-              aria-expanded={open}
-              aria-controls="workspace-navigation"
-              onClick={() => setOpen(!open)}
-            >
-              {open ? <X size={22} /> : <Menu size={22} />}
-            </button>
-          ) : (
-            <Link href={signInHref}>Sign in</Link>
-          )}
+        <LegalUpdateBanner />
+        <header className="bare-site-head ws-head">
+          <div className="bare-site-row">
+            <BrandLogo />
+            <div className="bare-site-links">
+              {publicView ? (
+                <Link className="bare-site-head-link" href={signInHref}>Sign in</Link>
+              ) : (
+                <>
+                  <nav className="bare-site-nav" aria-label={accountType}>
+                    {items.map(({ key, label, href }) => (
+                      <Link
+                        key={key}
+                        className={`bare-site-head-link ${key === "settings" ? "bare-site-navlink" : "bare-site-wide"}`}
+                        href={href}
+                        aria-current={selected === key ? "page" : undefined}
+                      >
+                        {label}
+                      </Link>
+                    ))}
+                  </nav>
+                  <button
+                    type="button"
+                    className="bare-site-menu"
+                    aria-label="Open menu"
+                    aria-haspopup="dialog"
+                    aria-expanded={menuOpen}
+                    aria-controls="workspace-menu"
+                    onClick={openMenu}
+                  >
+                    <LineIcon name="menu" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </header>
-        {!publicView ? (
-          <aside className={`ws-sidebar ${open ? "is-open" : ""}`}>
-            <div className="ws-desktop-brand">{brand}</div>
-            <nav
-              id="workspace-navigation"
-              aria-label={accountType}
-            >
-              {items.map(([key, label, href]) => (
+        {!publicView && (
+          <dialog
+            ref={menu}
+            id="workspace-menu"
+            className="ws-menu cw"
+            aria-labelledby="workspace-menu-title"
+            onClose={() => setMenuOpen(false)}
+          >
+            <div className="ws-menu-head">
+              <h2 id="workspace-menu-title">Menu</h2>
+              <button type="button" className="ws-iconbtn" aria-label="Close" onClick={closeMenu}>
+                <LineIcon name="close" />
+              </button>
+            </div>
+            <div className="ws-menu-links">
+              {menuItems.map(({ key, label, href }) => (
                 <Link
                   key={key}
+                  className="cw-rowlink"
                   href={href}
-                  aria-current={selected === key ? "page" : undefined}
-                  onClick={() => setOpen(false)}
+                  aria-current={menuCurrent === key ? "page" : undefined}
+                  onClick={closeMenu}
                 >
                   {label}
                 </Link>
               ))}
-            </nav>
-            <div className="ws-account">
-              <span>{account}</span>
-              <small>{accountType}</small>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await logout();
-                  } catch {
-                    setError("Could not sign out. Please try again.");
-                  }
-                }}
-              >
-                Sign out
-              </button>
-              {error && <p role="alert">{error}</p>}
+              <SignOutButton className="cw-rowlink" />
             </div>
-          </aside>
-        ) : (
-          <div className="ws-public-brand">{brand}</div>
+          </dialog>
         )}
-        <div className="ws-content">
-          <LegalUpdateBanner />
-          <main
-            id="workspace-main"
-            className={`ws-main ${contentClassName}`}
-            aria-label={breadcrumb}
-          >
-            {children}
-          </main>
-          <footer className="ws-footer">
-            <span>© {new Date().getFullYear()} Blueprint Robotics, Inc.</span>
-            <div>
-              <Link href="/privacy">Privacy</Link>
-              <Link href="/terms">Terms</Link>
-              <button type="button" onClick={openCookieSettings}>
-                Cookie settings
-              </button>
-            </div>
-          </footer>
-        </div>
+        <main
+          id="workspace-main"
+          className={`ws-main cw ${contentClassName}`}
+          aria-label={breadcrumb}
+          tabIndex={-1}
+        >
+          {children}
+        </main>
+        <footer className="bare-site-foot ws-foot" ref={footer}>
+          <div className="bare-site-foot-row">
+            <nav aria-label="Footer navigation">
+              {footLinks.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
+              <button type="button" onClick={openCookieSettings}>Cookie settings</button>
+            </nav>
+            <span className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</span>
+          </div>
+        </footer>
       </div>
     </WorkspaceContext.Provider>
   );
