@@ -223,7 +223,8 @@ function dateInWords(value: string): string {
 export default function CompanyJob() {
   const { jobId = "" } = useParams();
   const signInHref = companyJobSignInHref(jobId);
-  return <MinimalSiteLayout signInHref={signInHref}>
+  // A job is one of Find jobs' pages: signed in, the header marks Find jobs, as the signed-in pages' own header does.
+  return <MinimalSiteLayout signInHref={signInHref} browseCurrent>
     <SEO title={COMPANY_JOB_SEO_TITLE} description={COMPANY_JOB_SEO_DESCRIPTION} />
     <div className="bare-page"><CompanyJobBody jobId={jobId} signInHref={signInHref} /></div>
   </MinimalSiteLayout>;

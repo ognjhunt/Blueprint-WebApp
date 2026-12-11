@@ -205,7 +205,7 @@ export function AppShell({
           >
             <div className="ws-menu-head">
               <h2 id="workspace-menu-title">Menu</h2>
-              <button type="button" className="ws-iconbtn" aria-label="Close" onClick={closeMenu}>
+              <button type="button" className="ws-iconbtn" aria-label="Close menu" onClick={closeMenu}>
                 <LineIcon name="close" />
               </button>
             </div>

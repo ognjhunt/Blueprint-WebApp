@@ -12,7 +12,7 @@ import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, sanitizeSitePilotOffers, type OfferJobType, type SitePilotOffers } from "@/lib/pilotOffers";
 import { JobKindToday } from "@/components/site/JobKindToday";
-import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
+import { SITE_FACTS_HEADING, SITE_FACTS_LEAD, sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
 import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
@@ -28,7 +28,7 @@ import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, ty
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
 import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
-import { CompaniesReadYourWords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, endedBySiteOf, type DetailScreen } from "@/components/site/SiteAnswer";
+import { CompaniesReadYourWords, DeploymentRecords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, agreedDeploymentsOf, anyCompanyAnswered, companyCardsListed, endedBySiteOf, whoSeesLine, type DetailScreen } from "@/components/site/SiteAnswer";
 import { SITE_OFFERS_SECTION, SITE_RESPONSES_SECTION, offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import { isCompaniesReadSiteWords, type CompaniesReadSiteWords } from "@/lib/companiesRead";
@@ -41,7 +41,7 @@ import { robotCheckOf } from "@/lib/simulationProof";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, REWORD_SAVE_CHANGE, REWORD_SAVED, RewordForm, questionsLeft,
   sanitizeDescribedView, type DescribedView } from "@/components/site/DescribedJob";
-import { JobChapter, JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE, WHO_YOU_MEET_LINE, YOUR_JOB_TITLE } from "@/components/site/JobPage";
+import { JobChapter, JobFold, JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE, YOUR_JOB_TITLE } from "@/components/site/JobPage";
 /**
  * The page an operator or filmer opens from a private job link.
  *
@@ -1095,9 +1095,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
       brief={status?.jobBrief ?? null} startDate={Boolean(status?.jobDates?.start)} /> : null;
   // The five an AI-robot deployment company judges a job by (owner, 2026-12-06; `SiteFacts`), under the quick questions,
-  // only once the job is in front of companies: never before it was posted.
-  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn
-    ? <SiteFacts token={token} facts={status?.jobFacts} /> : null;
+  // only once the job is in front of companies: never before it was posted. Behind its own closed row, as Bench folds a
+  // job's optional parts (2026-12-11): "About your site", what it is and "+"; opened, every question at once.
+  const siteFactsFold = <JobFold label={SITE_FACTS_HEADING} line={SITE_FACTS_LEAD} className="jp-fold-site-facts">
+    <SiteFacts token={token} facts={status?.jobFacts} />
+  </JobFold>;
+  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn ? siteFactsFold : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   // One card per company (walk 2026-12-02, F3): the offers and Applicants are given the same offers and the same
   // activity, so a company's offer is drawn once, in its own card under Applicants when it has one (`offerOfApplicant`).
@@ -1180,9 +1183,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
-  const describedResponses = described && companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed
+  const describedListed = Boolean(described && companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed);
+  // Each agreed deployment's record in Bench's "Deployment" chapter (spec 2026-12-09; 2026-12-11), as a job with a video has it.
+  const describedDeployments = describedListed && companyStatus && companyCardsListed(companyStatus.sharing)
+    ? agreedDeploymentsOf(companyStatus.companies) : [];
+  const describedResponses = describedListed && companyStatus
     ? <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh}
-      pilot={companyStatus.pilotOffers} trackerApart /> : null;
+      pilot={companyStatus.pilotOffers} trackerApart recordApart={describedDeployments.length > 0} /> : null;
   // Where the job stands, as Bench's "Job progress" (2026-12-11): the tracker's steps in the page's side column, beside the
   // sections; the line under them stays under Applicants. Drawn while the job is being posted or is posted, as Applicants
   // draws it.
@@ -1194,7 +1201,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // order stays: the sentence, the status, the offers, Applicants.
   const describedRespondFirst = Boolean(describedResponses) && responsesToActOn(companyStatus?.companies);
   // Whether any company has answered: the first look stays open until one has (AGENTS.md, "The job page").
-  const describedAnswered = (companyStatus?.companies?.entries ?? []).some(entry => entry.kind === "answered");
+  const describedAnswered = anyCompanyAnswered(companyStatus?.companies);
   // Bench's meta line under "Your job" (2026-12-11), from the job's own data only: its kind and when it was posted.
   const describedKind = companyStatus?.jobKind && companyStatus.jobKind !== "other" ? PILOT_OFFER_JOB_TYPE_LABELS[companyStatus.jobKind]
     : taskFamily && taskFamily.toLowerCase() !== "other" ? taskFamily : null;
@@ -1246,7 +1253,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       </JobChapter>}
       {/* Job packet: what companies read, the quick questions and the five about the site. Open on load (Bench folds it):
           the site sees exactly what companies read of its words without a press, and the quick questions are always asked,
-          one at a time (owner, 2026-12-07; decisions log, "J" not built). */}
+          one at a time (owner, 2026-12-07; decisions log, "J" not built). The five about the site are optional, behind their
+          own closed row. */}
       {(companyStatus?.companiesRead || describedQuestionsLeft || (described.posted && !described.agreementAvailable))
         && <JobChapter title="Job packet" open className="jp-chapter-packet">
         {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
@@ -1256,7 +1264,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
           startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
         {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
-        {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} />}
+        {described.posted && !described.agreementAvailable && siteFactsFold}
       </JobChapter>}
       {/* First look: open until responses exist (AGENTS.md, "The job page"). The first look on paper, as a job with a video
           has it (walk F4, 2026-12-02), and what is publicly known today about AI robots doing this kind of job (owner,
@@ -1265,6 +1273,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         <DescribedFirstLook answer={status?.answer ?? null} />
         <JobKindToday kind={companyStatus?.jobKind ?? null} />
       </JobChapter>
+      {describedDeployments.length > 0 && <JobChapter title="Deployment" open className="jp-chapter-deployment">
+        <DeploymentRecords token={token} entries={describedDeployments} onChanged={refresh} />
+      </JobChapter>}
       {/* "Add a video" as Bench's panel, after the chapters: one press to the filming step, wherever the chapters stand. */}
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
       {textAlerts}
@@ -1275,7 +1286,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       </div>
       <aside className="jp-aside" aria-label={describedProgress ? "Job progress" : WHO_SEES_TITLE}>
         {describedProgress && <><h2 className="jp-aside-title">Job progress</h2>{describedProgress}</>}
-        <PrivacyPanel title={WHO_SEES_TITLE}>{WHO_YOU_MEET_LINE}</PrivacyPanel>
+        <PrivacyPanel title={WHO_SEES_TITLE}>{whoSeesLine(companyStatus?.companies)}</PrivacyPanel>
       </aside>
       </div>
     </div>;
