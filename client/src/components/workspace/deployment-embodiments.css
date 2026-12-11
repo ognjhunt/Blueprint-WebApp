@@ -8,7 +8,7 @@
 .embodiment-filters { display: flex; padding: 3px; gap: 3px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); }
 .embodiment-filters button { min-height: 36px; padding: 6px 12px; border-radius: var(--site-radius-tag); color: var(--site-muted); background: transparent; font-size: 14px; font-weight: 600; line-height: 1.4; border: 0; }
 .embodiment-filters button[aria-pressed="true"] { color: var(--site-green); background: var(--site-green-pale); }
-.embodiment-selected-count { color: var(--site-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.embodiment-selected-count { color: var(--site-muted); font-size: 14px; }
 .embodiment-selected-count strong { color: var(--site-green); font-weight: 600; }
 .embodiment-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
 .embodiment-card { min-width: 0; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); overflow: hidden; }

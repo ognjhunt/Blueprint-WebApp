@@ -85,7 +85,7 @@ describe("the header", () => {
 });
 
 describe("the four counts", () => {
-  it("say each count with its icon and open Find jobs filtered to exactly those jobs", async () => {
+  it("say each count without a decorative icon and open Find jobs filtered to exactly those jobs", async () => {
     serve({ items: [card("a", { standing: "new", offerFit: "fits" }), card("b", { tag: "applied" }), card("c", { tag: "asked_question" }),
       card("d", { tag: "sent" }), card("e", { tag: "not_a_fit" })], access: APPROVED, offerPublished: true,
     home: { ...ZERO, waiting: 1, firstWaitingJobId: "w", newFits: 3, introduced: 2, fits: 4 } }, company());
@@ -99,7 +99,7 @@ describe("the four counts", () => {
       ["Responses you sent: 3", "/contact/robot-team?standing=responded"],
       ["Agreed to meet: 2", "/contact/robot-team?standing=introduced"],
     ]);
-    for (const link of links) expect(link.querySelector(".ch-stat-icon svg")).not.toBeNull();
+    for (const link of links) expect(link.querySelector("svg")).toBeNull();
   });
 
   it("filter Find jobs by the company's responses the way the count counts them", () => {
