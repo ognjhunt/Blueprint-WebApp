@@ -1,29 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isMinimalPublicPath } from "@/data/minimalPublicSite";
-import {
-  canvasSurfaceColors,
-  canvasSurfaceFor,
-  stampCanvasSurface,
-  type CanvasSurface,
-} from "@/app/canvasSurface";
+import { canvasSurfaceColors, canvasSurfaceFor, stampCanvasSurface } from "@/app/canvasSurface";
 
 const repoRoot = process.cwd();
 const clientSrc = path.join(repoRoot, "client", "src");
 const routesSource = fs.readFileSync(path.join(clientSrc, "app", "routes.tsx"), "utf8");
 
 /**
- * The shells a page can render, and the canvas ground each one paints.
- * Detection order matters: a workspace page reaches `.workspace-shell` through
- * `AppShell`/`Frame`, so those are checked before the generic Runway classes.
+ * Marks of a dark page ground: the old Runway shell (`SurfacePage`) and the
+ * dark Tailwind grounds. The dark look was removed on 2026-12-11; a page that
+ * brought one back would sit on a white canvas that flashes on every route
+ * transition.
  */
-const shellSurfaces: ReadonlyArray<{ pattern: RegExp; surface: CanvasSurface }> = [
-  { pattern: /\bAuthLayout\b/, surface: "light" }, // .minimal-site .auth-shell
-  { pattern: /\bMinimalSiteLayout\b/, surface: "light" }, // .minimal-site
-  { pattern: /\bAppShell\b|\bFrame\b|workspace-shell/, surface: "light" }, // .workspace-shell
-  { pattern: /\bSurfacePage\b|bg-runway-|bg-canvas\b/, surface: "dark" }, // Runway ground
-];
+const darkGround = /\bSurfacePage\b|\bbg-runway-(?:deep|black|panel)\b|\bbg-canvas\b/;
 
 type ParsedRoute = { routePath: string; component: string; bare: boolean };
 
@@ -67,24 +57,22 @@ function readPageSource(component: string): string | null {
   return null;
 }
 
-/** The ground a route's page actually paints, or null when it can't be read. */
-function renderedSurface(route: ParsedRoute): CanvasSurface | null {
+/** The ground a route's page paints: dark only if its source carries a dark-ground mark. */
+function renderedSurface(route: ParsedRoute): "light" | "dark" | null {
   const source = readPageSource(route.component);
   if (source) {
     if (/\bMarketingRedirect\b/.test(source)) return null; // transient
-    for (const { pattern, surface } of shellSurfaces) {
-      if (pattern.test(source)) return surface;
-    }
+    return darkGround.test(source) ? "dark" : "light";
   }
   if (isInlineRedirect(route.component)) return null; // transient
   if (route.bare) return null; // shell comes from the page, which wasn't readable
   // Otherwise SiteLayout: MinimalSiteLayout (paper) for the minimal public
-  // paths, the Runway ground for everything else.
-  return isMinimalPublicPath(route.routePath) ? "light" : "dark";
+  // paths, a plain <main> on the paper canvas for everything else.
+  return "light";
 }
 
 describe("canvasSurfaceFor", () => {
-  it("puts the public site, auth, and workspace on Blueprint paper", () => {
+  it("puts the public site, auth, the workspace and the staff console on Blueprint paper", () => {
     for (const pathname of [
       "/",
       "/contact/site-operator",
@@ -99,22 +87,14 @@ describe("canvasSurfaceFor", () => {
       "/settings",
       "/admin/jobs",
       "/admin/jobs?job=abc123",
-    ]) {
-      expect(canvasSurfaceFor(pathname), pathname).toBe("light");
-    }
-  });
-
-  it("puts the Runway instrument surfaces on the dark ground", () => {
-    for (const pathname of [
-      "/capture",
-      "/capture-app",
-      "/capture-app/account",
-      "/launch-map",
+      "/admin/robot-team-access",
+      "/admin/numbers",
       "/admin/leads",
       "/ops/spend",
+      "/capture",
       "/internal/design-system",
     ]) {
-      expect(canvasSurfaceFor(pathname), pathname).toBe("dark");
+      expect(canvasSurfaceFor(pathname), pathname).toBe("light");
     }
   });
 
@@ -152,8 +132,8 @@ describe("canvasSurfaceFor", () => {
 
 describe("stampCanvasSurface", () => {
   it("adds the resolved surface to the html tag", () => {
-    expect(stampCanvasSurface('<html lang="en">', "/admin/leads")).toBe(
-      '<html lang="en" data-surface="dark">',
+    expect(stampCanvasSurface('<html lang="en">', "/admin/jobs")).toBe(
+      '<html lang="en" data-surface="light">',
     );
     expect(stampCanvasSurface('<html lang="en">', "/sign-in")).toBe(
       '<html lang="en" data-surface="light">',
@@ -161,8 +141,8 @@ describe("stampCanvasSurface", () => {
   });
 
   it("replaces a surface already stamped, rather than duplicating it", () => {
-    expect(stampCanvasSurface('<html lang="en" data-surface="light">', "/ops/spend")).toBe(
-      '<html lang="en" data-surface="dark">',
+    expect(stampCanvasSurface('<html lang="en" data-surface="dark">', "/ops/spend")).toBe(
+      '<html lang="en" data-surface="light">',
     );
   });
 
@@ -170,9 +150,10 @@ describe("stampCanvasSurface", () => {
     expect(stampCanvasSurface("<div>no doctype</div>", "/")).toBe("<div>no doctype</div>");
   });
 
-  it("exposes a colour for each surface, matching the index.css canvas rules", () => {
+  it("exposes the paper colour, matching the index.css canvas rule, and no dark ground is left", () => {
     const css = fs.readFileSync(path.join(clientSrc, "index.css"), "utf8");
     expect(css).toContain(`--canvas-ground: ${canvasSurfaceColors.light};`);
-    expect(css).toContain(`--canvas-ground: ${canvasSurfaceColors.dark};`);
+    expect(Object.keys(canvasSurfaceColors)).toEqual(["light"]);
+    expect(css).not.toContain('data-surface="dark"');
   });
 });
