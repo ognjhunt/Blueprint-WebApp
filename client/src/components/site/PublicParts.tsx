@@ -46,7 +46,7 @@ export function PublicSteps({ steps, label, titleAs: Title = "h3", stacked }: {
       <div className="pp-step-body">
         <Title className="pp-step-title">{step.title}</Title>
         {(step.fact || step.line) && <p className="pp-step-line">
-          {step.fact && <strong className="pp-step-fact">{step.fact}</strong>}{step.fact && step.line ? " " : null}{step.line}
+          {step.fact && <strong className="pp-step-fact">{step.fact}</strong>}{step.fact && step.line ? " " : null}{step.line && <span>{step.line}</span>}
         </p>}
       </div>
     </li>)}

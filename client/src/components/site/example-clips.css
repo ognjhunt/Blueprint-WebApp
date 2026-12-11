@@ -7,22 +7,24 @@
 .clip-card .bare-example-stage { padding-top: 6px; padding-bottom: 8px; }
 .clip-card .bare-example-stage .clip-media { margin-top: 4px; }
 .clip-head { align-items: center; }
-.clip-head-note { margin: 3px 0 0; font-size: 14px; line-height: 1.3; color: var(--site-muted); }
+.clip-head-note { margin: 2px 0 0; font-size: 14px; line-height: 1.2; color: var(--site-muted); }
 .clip-head-controls { display: flex; align-items: center; flex: none; gap: 0; }
 .clip-card-nav { display: flex; align-items: center; justify-content: space-between; gap: 0; }
 .clip-card-nav p { margin: 0; min-width: 52px; text-align: center; white-space: nowrap; font-size: 14px; color: var(--site-muted); font-variant-numeric: tabular-nums; }
 .clip-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius);
   background: var(--site-paper); color: var(--site-ink); cursor: pointer; }
 .clip-card-nav button:hover { border-color: var(--site-ink); }
-.clip-head-controls { gap: 6px; }
-.clip-card-nav { gap: 2px; }
 .clip-card .bare-example-content { padding-top: 4px; padding-bottom: 10px; }
 .clip-card .bare-example-panels { margin-top: 4px; }
-.clip-card-line { margin: 0 0 10px; font-size: 15px; line-height: 1.45; color: var(--site-muted); }
+.clip-card-line { margin: 0 0 6px; font-size: 15px; line-height: 1.45; color: var(--site-muted); }
 .clip-card .bare-example-panel .bare-example-name { font-size: 20px; margin-bottom: 4px; }
 .clip-card .bare-example-answers > li { padding-block: 4px; }
 /* On a phone the second line of the head sits close to the clip's edge: a little more room above the clip. */
-@media (max-width: 479px) { .clip-card .bare-example-stage .clip-media { margin-top: 8px; } }
+@media (max-width: 479px) {
+  .clip-card .bare-example-stage .clip-media { margin-top: 8px; }
+  .clip-card-nav p { min-width: 40px; }
+  .clip-card .bare-example-answers > li { padding-block: 3px; }
+}
 
 /* The Find jobs example jobs: the clip with its own pause button (a 44px target, the same disc as the home card's). */
 .clip-player { position: relative; margin: 0 0 20px; }

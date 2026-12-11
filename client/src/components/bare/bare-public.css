@@ -144,8 +144,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-example-stage { padding: 10px 17px 12px; border-radius: var(--site-radius) var(--site-radius) 0 0; }
 .bare-example-art { display: block; width: 100%; height: auto; max-height: 180px; color: var(--site-green); }
 .bare-example-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.bare-example-tag { display: inline-block; margin: 0; padding: 2px 8px; border-radius: var(--site-radius-tag); background: var(--site-amber); color: var(--site-ink);
-  font-size: 14px; font-weight: 700; line-height: 1.4; }
+.bare-example-tag { display: block; width: fit-content; margin: 0; padding: 1px 7px; border-radius: var(--site-radius-tag); background: var(--site-amber); color: var(--site-ink);
+  font-size: 14px; font-weight: 700; line-height: 1.3; }
 .bare-example-pause { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--site-line);
   border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); cursor: pointer; }
 .bare-example-pause:hover { border-color: var(--site-ink); }
@@ -162,7 +162,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-example-panel .bare-example-by { margin: 0; font-size: 15px; color: var(--site-muted); }
 /* The title keeps a 12 px gap above the answers or the empty line (2026-12-09: the count line used to sit there). */
 .bare-example-panel .bare-example-answers { list-style: none; margin: 0; padding: 0; }
-.bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 7px; font-size: 15px; font-weight: 500; }
+.bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 6px; font-size: 15px; font-weight: 500; }
 .bare-example-answers > li:first-child { border-top: 1.5px solid var(--site-line); }
 /* The tag as the site's job page draws it beside an applicant (`job-page.css`, `.site-company-response-title`). */
 .bare-example-status { padding: 2px 9px; border-radius: var(--site-radius-tag); background: var(--site-panel-strong); color: var(--site-ink); font-size: 14px; font-weight: 600; line-height: 1.45; }
@@ -275,7 +275,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .pp-hero { padding-block: clamp(36px, 6vw, 80px) 0; }
 .pp-hero-grid { display: grid; gap: 40px; align-items: center; }
 .pp .pp-hero h1 { color: var(--pp-ink); font-size: clamp(48px, 6.4vw, 92px); font-weight: 700; line-height: .98; letter-spacing: -.035em; text-wrap: balance; max-width: 10.5ch; }
-.pp-hero-sub { margin-top: 24px; max-width: 30ch; color: var(--pp-muted); font-size: clamp(18px, 1.9vw, 20px); line-height: 1.45; }
+.pp-hero-sub { margin-top: 24px; max-width: 520px; color: var(--pp-muted); font-size: clamp(18px, 1.9vw, 20px); line-height: 1.45; }
 .pp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .pp-note { margin-top: 16px; max-width: 52ch; font-size: 15px; color: var(--pp-ink); }
 .pp-hero .pp-note + .pp-note { margin-top: 6px; }
@@ -442,8 +442,21 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .hero-box { margin-top: 20px; }
   .hero-box-row { gap: 8px; margin-top: 12px; }
 }
-/* On the smallest phones (320 px wide) the stacked buttons sit a little closer, so "I deploy robots" stays on the first screen. */
-@media (max-width: 360px) { .hero-box-row { gap: 6px; margin-top: 8px; } }
+/* On the smallest phones (320 px wide) the hero tightens, so "I deploy robots" stays on the first screen. */
+@media (max-width: 360px) {
+  .home-hero { padding-top: 20px; }
+  .pp .home-hero h1 { font-size: 40px; }
+  .home-hero .pp-hero-sub { margin-top: 14px; font-size: 17px; }
+  .hero-box { margin-top: 14px; }
+  .hero-box label { margin-bottom: 6px; }
+  .hero-box textarea { padding: 7px 12px; }
+  .hero-examples { margin-top: 8px; }
+  .hero-examples ul { gap: 6px; }
+  .hero-examples button { min-height: 40px; gap: 6px; padding-inline: 4px 6px; font-size: 14px; }
+  .hero-example-picture { width: 32px; }
+  .hero-box-row { gap: 6px; margin-top: 8px; }
+  .hero-box-row .pp-button, .hero-box-link { min-height: 46px; padding-block: 8px; }
+}
 /* From about 900 px: a taller box (about 4 rows), a shorter top, the card's bottom level with the left column's. */
 @media (min-width: 900px) {
   .hero-box textarea { min-height: 120px; padding: 14px 16px; font-size: 18px; }
