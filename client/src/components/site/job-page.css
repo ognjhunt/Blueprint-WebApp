@@ -130,7 +130,8 @@
 .bare-screen .jp-chapter-body[hidden] { display: none; }
 .bare-screen .jp-chapter-body > .jp-section, .bare-screen .jp-chapter-body > .site-answer-section { margin: 0; padding: 0; border: 0; border-radius: 0;
   background: none; box-shadow: none; }
-.bare-screen .jp-chapter-body > * + * { margin-top: 32px; }
+.bare-screen .jp-chapter-body > * + *, .bare-screen .jp-chapter-body > * + :is(.jp-section, .site-answer-section) { margin-top: 32px; }
+.bare-screen .jp-chapter-body > :is(.jp-section, .site-answer-section):first-child { margin-top: 0; }
 .bare-screen .jp-chapter-body > .jp-section > .jp-section-title, .bare-screen .jp-chapter-body > .site-company-panel.jp-section > h2,
 .bare-screen .jp-chapter-body > .site-job-facts > .site-job-facts-heading.jp-section-title {
   margin: 0 0 12px; color: var(--site-ink); font-size: var(--site-sub); font-weight: 700; line-height: 1.2; letter-spacing: -0.035em; }
