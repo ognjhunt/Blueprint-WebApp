@@ -16,7 +16,9 @@ out like a prompt box on a landing page, and to change much more often than the
 example clip (about every 10 seconds). Two speeds were recorded: steady (about
 5 to 7 seconds a prompt) and quick (about 3 to 4 seconds). The owner picked
 steady. The placeholder no longer follows the clip; it types the six examples'
-starter sentences in turn (`useTypingPlaceholder`). It stops and shows the whole
+starter sentences in turn (`useTypingPlaceholder`). The owner then asked for
+more sentences, as real jobs AI robots are deployed to today; six were added
+from the reference list, twelve in all, interleaved. It stops and shows the whole
 sentence while the box has focus, shows whole sentences that swap every 4
 seconds under reduced motion, and pauses while the tab is hidden.
 
