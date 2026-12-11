@@ -116,6 +116,7 @@
    green over a 2 px green rule with the chevron up; its content 12 px in from the row's edges and 28 px above the next
    rule. The sections inside keep their own headings, at Bench's sub size, 32 px apart. */
 .bare-screen .jp-mainwork > .jp-chapter { border-top: 1px solid var(--site-line); }
+.bare-screen .jp-mainwork > .jp-chapter:not(:has(+ .jp-chapter)) { border-bottom: 1px solid var(--site-line); }
 .bare-screen .jp-chapter-button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 68px;
   margin: 0; padding: 16px 10px; border: 0; border-radius: 0; background: none; color: var(--site-ink); font: inherit; font-size: 20px; font-weight: 660;
   line-height: 1.25; letter-spacing: 0; text-align: left; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease); }
@@ -138,7 +139,7 @@
   position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bare-screen .jp-chapter-first-look .site-first-look > .jp-section-lead { margin-top: 0; }
 /* Inside a chapter, no card: Bench's content sits on the paper. */
-.bare-screen .jp-mainwork > .jp-section .jp-card:not(.jp-tracker-card), .bare-screen .jp-mainwork > .jp-section > .jp-card { padding: 0; border: 0;
+.bare-screen .jp-chapter-body > .jp-section .jp-card:not(.jp-tracker-card), .bare-screen .jp-chapter-body > .jp-section > .jp-card { padding: 0; border: 0;
   border-radius: 0; background: none; }
 .bare-screen .jp-mainwork .jp-tracker-card:empty { display: none; }
 
