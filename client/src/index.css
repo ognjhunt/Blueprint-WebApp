@@ -50,27 +50,27 @@
     /* shadcn/ui HSL role vars ("H S% L%", Tailwind wraps them), set to the
        site's light look (--site-* below). Still read by the body and link
        colour, ::selection and .tile-grid. */
-    --background: 0 0% 100%; /* --site-paper */
-    --foreground: 150 23% 10%; /* --site-ink #14201a */
+    --background: 48 100% 99%; /* --site-paper #fffefa */
+    --foreground: 148 26% 11%; /* --site-ink #15241c */
     --card: 0 0% 100%;
-    --card-foreground: 150 23% 10%;
+    --card-foreground: 148 26% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 150 23% 10%;
-    --primary: 152 42% 19%; /* --site-green #1c4532 */
+    --popover-foreground: 148 26% 11%;
+    --primary: 161 55% 16%; /* --site-green #123e30 */
     --primary-foreground: 0 0% 100%;
-    --secondary: 100 12% 95%; /* --site-panel #f2f4f1 */
-    --secondary-foreground: 150 23% 10%;
-    --muted: 100 12% 95%;
-    --muted-foreground: 142 6% 36%; /* --site-muted #56615a */
+    --secondary: 108 19% 95%; /* --site-panel #f0f4ef */
+    --secondary-foreground: 148 26% 11%;
+    --muted: 108 19% 95%;
+    --muted-foreground: 146 13% 33%; /* --site-muted #495e52 */
     --accent: 45 90% 88%; /* --site-amber-pale #fcefc7 */
-    --accent-foreground: 150 23% 10%;
-    --destructive: 5 60% 38%; /* --site-danger #9b3027 */
+    --accent-foreground: 148 26% 11%;
+    --destructive: 10 79% 34%; /* --site-danger #992812 */
     --destructive-foreground: 0 0% 100%;
-    --border: 111 8% 84%; /* --site-line #d3d9d2 */
-    --input: 138 5% 52%; /* --site-control #7f8c83 */
-    --ring: 152 42% 19%;
+    --border: 114 11% 82%; /* --site-line #ccd5cb */
+    --input: 131 7% 48%; /* --site-control #738476 */
+    --ring: 161 55% 16%;
     --radius: 0rem;
-    --heading: 150 23% 10%;
+    --heading: 148 26% 11%;
 
     /* ============================================================
        Blueprint — Layer 1: raw brand scales
@@ -198,26 +198,34 @@
     --bp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* The site's look (direction A, 2026-12-11): everything a site or a company sees outside the admin console. The
-     scoped sets (--ms-*, --pp-*, --bare-*, --ws-* and the rest) point here. */
+  /* The site's look ("Bench", 2026-12-11): everything a site or a company sees. The scoped sets (--ms-*, --pp-*,
+     --bare-*, --ws-* and the rest) point here. */
   :root {
-    --site-paper: #ffffff;
-    --site-panel: #f2f4f1;
-    --site-panel-strong: #e9ebe8;
-    --site-ink: #14201a;
-    --site-muted: #56615a;
-    --site-green: #1c4532;
-    --site-green-hover: #153526;
+    --site-paper: #fffefa;
+    --site-sheet: #ffffff;
+    --site-panel: #f0f4ef;
+    --site-panel-strong: #e4ebe3;
+    --site-shade: #ceddcc;
+    --site-ink: #15241c;
+    --site-muted: #495e52;
+    --site-green: #123e30;
+    --site-green-hover: #08271e;
     --site-green-mid: #2e6a4e;
     --site-green-pale: #e1ebe4;
-    --site-amber: #f2a900;
+    --site-amber: #eeaa22;
     --site-amber-pale: #fcefc7;
-    --site-line: #d3d9d2;
-    --site-control: #7f8c83;
-    --site-danger: #9b3027;
+    --site-line: #ccd5cb;
+    --site-control: #738476;
+    --site-danger: #992812;
     --site-danger-pale: #faeae7;
-    --site-radius: 8px;
+    --site-focus: #6531c9;
+    --site-radius: 9px;
     --site-radius-tag: 4px;
+    --site-track: -0.055em;
+    --site-page: 1160px;
+    --site-gutter: clamp(22px, 5.6vw, 92px);
+    --site-speed: 150ms;
+    --site-ease: cubic-bezier(0.2, 0.75, 0.35, 1);
     --site-font: "Schibsted Grotesk", "Schibsted Grotesk Fallback", "Schibsted Grotesk Fallback Roboto", "Helvetica Neue", sans-serif;
   }
 
@@ -233,8 +241,8 @@
      `client/src/app/canvasSurface.ts`.
      ============================================================ */
   html {
-    --canvas-ground: #ffffff; /* --site-paper */
-    --canvas-ink: #14201a; /* --site-ink */
+    --canvas-ground: #fffefa; /* --site-paper */
+    --canvas-ink: #15241c; /* --site-ink */
     background-color: var(--canvas-ground);
     color-scheme: light;
   }
