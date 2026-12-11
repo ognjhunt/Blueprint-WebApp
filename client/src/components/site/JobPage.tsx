@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { LineIcon } from "@/components/site/BenchArt";
 import { TaskThumbnail } from "@/components/site/TaskThumbnail";
 
@@ -19,7 +19,7 @@ export const YOUR_JOB_TITLE = "Your job";
  * its brief chose, `drawing`, else today's rules), labelled as an illustration, never a site photo. Nothing is made up
  * for it: no stock photo and no generated picture.
  */
-export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSource = null, drawing = null, children }: {
+export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSource = null, drawing = null, meta = null, children }: {
   /** The job in the site's own words: what the drawing's kind and the picture's description are read from. */
   title: string;
   taskFamily: string;
@@ -27,6 +27,8 @@ export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSou
   thumbnailSource?: "simulation_render" | "company_clip_frame" | null;
   /** The drawing the job's brief chose (`client/src/lib/jobDrawings.ts`), as companies' cards show it; else today's rules. */
   drawing?: string | null;
+  /** Bench's meta line under the title (2026-12-11): the kind of job and when it was posted, from the job's own data. */
+  meta?: ReactNode;
   /** Where the job stands (its chip, and any press it owes), and the site's sentence when no section shows it. */
   children?: ReactNode;
 }) {
@@ -36,6 +38,7 @@ export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSou
     </div>
     <div className="jp-hero-text">
       <h1 tabIndex={-1}>{YOUR_JOB_TITLE}</h1>
+      {meta && <p className="jp-hero-meta">{meta}</p>}
       {children}
     </div>
   </div>;
@@ -70,5 +73,22 @@ export function PrivacyPanel({ title, children, className }: { title?: ReactNode
   return <div className={className ? `bench-privacy ${className}` : "bench-privacy"}>
     <LineIcon name="lock" />
     {title ? <div><b>{title}</b>{children && <p>{children}</p>}</div> : <div className="bench-privacy-plain">{children}</div>}
+  </div>;
+}
+
+/**
+ * One of Bench's chapters on the job page (2026-12-11): a 68 px row that opens and closes what it holds, the open one green
+ * over a 2 px green rule. Its sections keep their own headings and regions; a closed chapter's content is hidden from
+ * everyone. It opens as `open` says when the page is first drawn, and then stays as the site leaves it.
+ */
+export function JobChapter({ title, open: initiallyOpen, className, children }: { title: string; open: boolean; className?: string;
+  children: ReactNode }) {
+  const id = useId();
+  const [open, setOpen] = useState(initiallyOpen);
+  return <div className={`jp-chapter${open ? " jp-chapter-open" : ""}${className ? ` ${className}` : ""}`}>
+    <button type="button" className="jp-chapter-button" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen(value => !value)}>
+      {title}<LineIcon name={open ? "up" : "down"} />
+    </button>
+    <div className="jp-chapter-body" id={`${id}-body`} hidden={!open}>{children}</div>
   </div>;
 }

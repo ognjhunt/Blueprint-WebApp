@@ -57,12 +57,9 @@
 }
 
 /* ------------------------------------------------------------------------------------------------ the page's frame */
-/* Bench's frame for the site's job page (2026-12-11): the public header's bar (`bare-public.css`), the way back at its right;
-   the page on the site's width, 36 px under the bar. A focused step (the taps, settings, the filming step) keeps its
-   narrow column; the described job's page takes the width. */
-.minimal-site .jp-frame-head .bare-site-row.ms-capture-header { padding-block: 0; }
-.minimal-site .jp-frame-head .ms-back { margin: 0; color: var(--site-ink); font-size: 15px; font-weight: 700; }
-.minimal-site .jp-frame-head .ms-back:hover { color: var(--site-green); }
+/* Bench's frame for the site's job page (2026-12-11): the public header and footer (`MinimalSiteLayout`), the page on
+   the site's width, 36 px under the header. A focused step (the taps, settings, the filming step) keeps its narrow
+   column; the described job's page takes the width. */
 .jp-frame { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; padding-block: 36px 80px; }
 .jp-frame > .bare-screen { max-width: 680px; }
 .jp-frame > .bare-screen.jp-screen { max-width: none; }

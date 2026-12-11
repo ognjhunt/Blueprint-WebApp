@@ -177,7 +177,8 @@ describe("Minimal sign in", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Your email"), { target: { value: " site.owner@example.com " } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(message);
+    // The box's status is a live region from the start (Bench, 2026-12-11), so the answer is waited for in it.
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(message));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/email-link", expect.objectContaining({ method: "POST",
       body: JSON.stringify({ email: "site.owner@example.com" }) }));

@@ -11,7 +11,7 @@ import { LineIcon } from "@/components/site/BenchArt";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { TaskBrowse } from "@/components/site/TaskBrowse";
 import { CompanyAsideNav } from "@/components/workspace/CompanyAsideNav";
-import { FIND_JOBS, FIND_JOBS_PATH, POST_JOB, POST_PATH, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { COMPANY_APPLICATION_PATH, FIND_JOBS, POST_JOB, POST_PATH, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH, BROWSE_JOBS_TITLE } from "@/lib/robotTeamAccess";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 
@@ -43,7 +43,8 @@ export default function Contact() {
             on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted. */}
         <div className={library ? "cw rt-board-page" : "bare-forms rt-apply-page"}>
           <div className={library ? `cw-width cw-workspace rt-board${company ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
-            {!library && <a className="b-back" href={FIND_JOBS_PATH}><LineIcon name="prev" />{FIND_JOBS}</a>}
+            {/* "‹ Find jobs" goes back to the application's own place on Find jobs, the one this page points to. */}
+            {!library && <a className="b-back" href={COMPANY_APPLICATION_PATH}><LineIcon name="prev" />{FIND_JOBS}</a>}
             <h1 id="robot-team-title">{intro}</h1>
             {library && company && <a className="cw-btn cw-btn-alt rt-board-overview" href="/app">Overview</a>}
             {library && company && <aside className="cw-aside rt-board-aside" aria-labelledby="ch-aside"><CompanyAsideNav current="find" plain /></aside>}

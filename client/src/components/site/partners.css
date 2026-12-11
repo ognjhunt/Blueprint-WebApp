@@ -340,3 +340,69 @@
 .ms-form.b-form [role="alert"] { color: var(--site-danger); font-weight: 700; }
 @media (max-width: 1179px) { .ms-form.b-form .ms-form-row { grid-template-columns: minmax(0, 1fr); gap: 21px; } }
 .bench-page .ms-partner-receipt h2, .bench-page .ms-partner-receipt h3 { font-size: var(--b-sub); }
+
+/*
+ * Bench's docs (2026-12-11): Questions (`Beta.tsx`) and the legal pages (`LegalDocs.tsx` around them). The index on the
+ * left: the way back, the title on Questions, then a row for each section; the text on the right. On a phone the index
+ * sits above the text. The footer's About opens Questions at "Who we are", outlined as Bench draws it.
+ */
+.b-docs { --bare-green: var(--site-green); --bare-paper: var(--site-paper); --bare-muted: var(--site-muted);
+  display: grid; grid-template-columns: minmax(0, .6fr) minmax(0, 1.4fr); gap: var(--b-gap); align-items: start; max-width: 1110px; }
+.b-docs .b-index { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.b-docs .b-index h1 { font-size: clamp(36px, 4vw, 56px); margin-bottom: 30px; }
+.b-docs .b-index-links { display: flex; flex-direction: column; align-self: stretch; }
+.b-docs .b-index-links > a, .b-docs .b-index-links > button { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; padding: 9px 0;
+  border: 0; border-bottom: 1px solid var(--site-line); border-radius: 0; background: none; color: var(--site-green); font: inherit; font-size: 15px;
+  font-weight: 700; line-height: 1.5; text-align: left; text-decoration: none; cursor: pointer; }
+.b-docs .b-index-links > a:hover, .b-docs .b-index-links > button:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px;
+  text-underline-offset: 4px; }
+.b-docs .b-docs-body { min-width: 0; }
+.b-docs .b-docs-body > section { margin-bottom: 46px; scroll-margin-top: 20px; }
+.b-docs .b-docs-body > section:target { outline: 3px solid var(--site-focus); outline-offset: 4px; }
+.b-docs .b-docs-body h2 { font-size: clamp(26px, 2.5vw, 35px); margin-bottom: 20px; }
+.b-docs .b-facts > div { grid-template-columns: 28% minmax(0, 1fr); }
+.b-docs .b-facts a { display: inline-block; min-height: 44px; line-height: 44px; }
+.b-docs .bare-button { display: inline-flex; width: auto; }
+@media (max-width: 800px) {
+  .b-docs { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .b-docs .b-index h1 { margin-bottom: 15px; }
+  .b-docs .b-index-links > a, .b-docs .b-index-links > button { padding: 8px 0; }
+}
+@media (max-width: 580px) {
+  .b-docs .b-facts > div { grid-template-columns: minmax(0, 1fr); }
+  .b-docs .b-index-links > a, .b-docs .b-index-links > button { font-size: 14px; }
+}
+/* The legal pages' own article (`.ms-legal`) in Bench's legal type: 16 px at 1.65, ruled rows, the past versions folded. */
+.b-legal .ms-legal { width: auto; max-width: none; margin: 0; padding: 0; color: var(--site-ink); font-size: 16px; line-height: 1.65; }
+.b-legal .ms-legal h1 { max-width: none; margin-bottom: 26px; font-size: var(--b-title); line-height: 1.04; letter-spacing: var(--site-track); }
+.b-legal .ms-legal h2 { margin-bottom: 20px; font-size: clamp(26px, 2.5vw, 35px); line-height: 1.1; letter-spacing: var(--site-track); }
+.b-legal .ms-legal h3 { margin: 22px 0; font-size: var(--b-sub); line-height: 1.2; letter-spacing: -0.035em; }
+.b-legal .ms-legal p, .b-legal .ms-legal li { max-width: none; color: var(--site-ink); font-size: 16px; line-height: 1.65; }
+.b-legal .ms-legal p + p, .b-legal .ms-legal p + ul, .b-legal .ms-legal ul + p { margin-top: 14px; }
+.b-legal .ms-legal section { margin: 44px 0 46px; scroll-margin-top: 20px; }
+.b-legal .ms-legal ul { margin: 22px 0; padding: 0; list-style: disc; }
+.b-legal .ms-legal li { margin: 8px 0 8px 20px; }
+.b-legal .ms-legal a { display: inline-block; min-height: 44px; color: var(--site-green); font-weight: 700; line-height: 44px; text-decoration: underline;
+  text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.b-legal .ms-legal a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.b-legal .ms-legal .ms-inline-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-green); font-weight: 700;
+  text-decoration-thickness: 1px; }
+.b-legal .ms-legal-rows { margin: 22px 0; }
+.b-legal .ms-legal-rows > div { display: block; padding: 15px 0; border-top: 1px solid var(--site-line); border-bottom: 0; font-size: 16px; line-height: 1.65; }
+.b-legal .ms-legal-rows dt { font-weight: 700; }
+.b-legal .ms-legal-rows dd { margin: 0; color: var(--site-ink); }
+.b-legal .ms-legal .ms-legal-version { color: var(--site-ink); }
+.b-legal .ms-legal .ms-legal-versions { margin: 22px 0; border-block: 1px solid var(--site-line); color: var(--site-ink); font-size: 16px; }
+.b-legal .ms-legal .ms-legal-versions > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 9px 0;
+  color: var(--site-green); font-weight: 700; list-style: none; text-decoration: none; cursor: pointer; }
+.b-legal .ms-legal .ms-legal-versions > summary::-webkit-details-marker { display: none; }
+.b-legal .ms-legal .ms-legal-versions > summary::after { content: "+"; font-size: 24px; font-weight: 400; line-height: 1; }
+.b-legal .ms-legal .ms-legal-versions[open] > summary::after { content: "\2212"; }
+.b-legal .ms-legal .ms-legal-versions > summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.b-legal .ms-legal .ms-legal-versions ul { margin: 22px 0; }
+@media (max-width: 800px) { .b-legal .ms-legal h1 { font-size: 40px; } }
+@media (max-width: 580px) {
+  .b-legal .ms-legal h1 { font-size: 37px; }
+  .b-legal .ms-legal a { display: inline-flex; align-items: center; line-height: 1.5; }
+  .b-legal .ms-legal li { margin-left: 16px; }
+}

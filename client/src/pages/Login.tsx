@@ -262,7 +262,7 @@ export default function Login() {
         {linkError && linkFrom === "top" && <p className="auth-error" role="alert">{linkError}</p>}
         <div className="auth-field"><label htmlFor="email">{YOUR_EMAIL_LABEL}</label><input ref={emailField} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@example.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
         <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_ME_A_LINK_LABEL}</button>
-        {linkStatus && linkFrom === "top" && <p role="status" className="auth-account-link">{linkStatus}</p>}
+        <p role="status" className="auth-account-link">{linkStatus && linkFrom === "top" ? linkStatus : ""}</p>
       </form>
       {/* For the accounts that use Google or have a password (Bench, 2026-12-11): Google as an outlined button, then the
           password in a row that opens in place. The heading names the two for a screen reader; the page draws none. */}

@@ -5,12 +5,7 @@
  */
 .bare-page { padding: 0 20px 48px; }
 .bare-page .bare-screen h1:focus { outline: none; }
-/* The Questions page (`Beta.tsx`): an inner page's heading and body type, each group under its own heading. */
-.bare-screen.bare-questions { max-width: 760px; font-size: 18px; line-height: 1.5; }
-.bare-screen.bare-questions h1 { margin: 16px 0 8px; font-size: clamp(36px, 4.6vw, 56px); line-height: 1.02; letter-spacing: -.035em; }
-.bare-questions .bare-rows { margin-top: 40px; }
-.bare-screen.bare-questions .bare-rows-title { margin-bottom: 12px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
-.bare-questions .bare-row { padding: 6px 0; }
+/* The Questions page (`Beta.tsx`) is drawn in Bench's docs layout, in `partners.css` (2026-12-11). */
 
 /* The public header (Bench, 2026-12-11): a rule under it, the brand on the left; Find jobs, Sign in and the filled
    "Post a job" on the right. Signed in: Overview, Find jobs and Settings. On a phone (580 px and under) the brand,

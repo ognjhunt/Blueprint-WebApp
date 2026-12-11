@@ -188,7 +188,7 @@ import { useRoute, useLocation } from "wouter";
 import { Helmet } from "@/lib/helmet";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import { SiteProofCodeContext } from "@/components/site/ProofCode";
-import { BrandLogo } from "@/components/site/BrandLogo";
+import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 
 type LinkState =
   | { status: "checking" }
@@ -1261,25 +1261,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     </div>;
 
   return (
-    // This page renders in the "bare" shell, outside SiteLayout/MinimalSiteLayout,
-    // so it has to establish the minimal-site theme itself. Without this wrapper the
-    // `--ms-*` tokens and `color-scheme: light` are undefined here, and a phone in
-    // dark mode paints every un-coloured element with the browser's own dark-mode
-    // defaults: that is the washed-out body text and the invisible `--ms-green`
-    // buttons (the "Open the camera" control rendered cream-on-cream). The wrapper
-    // carries the theme only -- no header or footer -- so the bare shell is intact.
-    <div className="minimal-site">
-      {/* Bench's header bar (2026-12-11): the rule under it, the brand at the left and the way back at the right, on the
-          site's page width. */}
-      <header className="bare-site-head jp-frame-head">
-        <div className="bare-site-row ms-capture-header">
-          <BrandLogo />
-          <a className="ms-back bare-site-head-link" href="/">Back to Blueprint</a>
-        </div>
-      </header>
-      {/* The page's main landmark (the bare shell has none of its own): the header above stays outside it. Bench's
-          workspace width for the job's own page; a focused step keeps its narrow column (`.jp-frame > .bare-screen`). */}
-      <main className="ms-capture-body jp-frame">
+    // This page renders in the "bare" shell, outside SiteLayout, so it wraps itself in the public layout
+    // (`MinimalSiteLayout`, as a company's job page does): the minimal-site theme (without it the `--ms-*` tokens and
+    // `color-scheme: light` are undefined here, and a phone in dark mode paints every un-coloured element with the
+    // browser's own dark-mode defaults), and Bench's public header and footer (2026-12-11), as Bench's job page draws
+    // them. Its main landmark holds the page; Bench's workspace width for the job's own page, a focused step keeps its
+    // narrow column (`.jp-frame > .bare-screen`).
+    <MinimalSiteLayout>
+      <div className="ms-capture-body jp-frame">
         <Helmet>
         <title>Your job | Blueprint</title>
         <meta name="robots" content="noindex,nofollow" />
@@ -1680,8 +1669,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       </>}
       </BareScreen>
       </SiteProofCodeContext.Provider>
-      </main>
-    </div>
+      </div>
+    </MinimalSiteLayout>
   );
 }
 

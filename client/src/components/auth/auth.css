@@ -18,6 +18,7 @@
 .auth-form input, .auth-shell input:not([type="checkbox"]):not([type="radio"]), .auth-shell select, .auth-shell textarea { display: block; width: 100%; min-height: 51px; padding: 13px 15px;
   border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); color: var(--site-ink); font-family: inherit; font-size: 16px; line-height: 1.45;
   box-shadow: none; }
+.auth-shell input[hidden] { display: none; }
 .auth-shell input:focus, .auth-shell select:focus, .auth-shell textarea:focus { border-color: var(--site-green); }
 .auth-shell input::placeholder, .auth-shell textarea::placeholder { color: var(--site-muted); opacity: 1; }
 .auth-shell input[aria-invalid="true"] { border: 2px solid var(--site-danger); }
@@ -43,11 +44,13 @@
 /* "Use a password": Bench's accordion row (`details.site-accordion`, bare-public.css); the form inside it, then the link. */
 .auth-password-fold > summary { cursor: pointer; }
 .auth-password-fold > .auth-form { padding: 8px 0 22px; }
-.auth-forgot { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; margin-top: -10px; color: var(--site-green); font-size: 15px; font-weight: 700;
+.auth-forgot { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; color: var(--site-green); font-size: 15px; font-weight: 700;
   text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .auth-forgot:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
 
 /* The quiet lines under the column: what a newcomer does instead, and the way back to the one box. */
+/* The box's answer: a live region from the start (Bench's empty status), so a screen reader hears it when it comes. */
+.auth-link-form > [role="status"]:empty { margin-block: 0; }
 .auth-account-link { margin: 0; color: var(--site-muted); font-size: 15px; line-height: 1.6; }
 .auth-account-link a { color: var(--site-green); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .auth-account-link a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
