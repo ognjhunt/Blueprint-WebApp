@@ -463,10 +463,34 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .home-hero { padding-top: 56px; }
 }
 /* Side by side (owner, 2026-12-11): the card's top edge is level with the top of the headline's capital letters,
-   which sit .14 of the type size under the top of its line. The card is shorter than the left column, so the hero is no taller. */
+   which sit .14 of the type size under the top of its line. */
 @media (min-width: 960px) {
   .home-hero .pp-hero-grid { align-items: start; }
   .home-hero .bare-example { margin-top: calc(clamp(48px, 6.4vw, 92px) * .14); }
+}
+/* And its bottom edge is level with the bottom of the second row of example buttons. The left column's parts take the
+   hero grid's rows (subgrid): headline 1, line 2, label 3, box 4, examples 5, buttons 6, free line 7. The card spans rows
+   1 to 5 and its three response rows share the extra height; the clip keeps its size. The rows' own padding is taken off
+   first, so the card never asks for more height than the left column has. Without subgrid the card keeps its own height. */
+@supports (grid-template-rows: subgrid) {
+  @media (min-width: 960px) {
+    .home-hero .pp-hero-grid { grid-template-rows: repeat(7, auto); row-gap: 0; align-items: stretch; }
+    .home-hero .pp-hero-copy { grid-column: 1; grid-row: 1 / span 7; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; }
+    .home-hero .pp-hero-copy > h1 { grid-row: 1; }
+    .home-hero .pp-hero-copy > .pp-hero-sub { grid-row: 2; }
+    .home-hero .pp-hero-copy > .hero-box { grid-row: 3 / span 4; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; }
+    .home-hero .hero-box > label { grid-row: 1; }
+    .home-hero .hero-box > textarea { grid-row: 2; }
+    .home-hero .hero-box > .hero-examples { grid-row: 3; }
+    .home-hero .hero-box > .hero-box-row { grid-row: 4; }
+    .home-hero .pp-hero-copy > .hero-free { grid-row: 7; }
+    .home-hero .bare-example { grid-column: 2; grid-row: 1 / span 5; display: flex; flex-direction: column; }
+    .home-hero .bare-example-content { flex: 1; display: flex; flex-direction: column; }
+    .home-hero .bare-example-panels { flex: 1; }
+    .home-hero .bare-example-panel { display: flex; flex-direction: column; }
+    .home-hero .bare-example-panel .bare-example-answers { flex: 1; display: flex; flex-direction: column; }
+    .home-hero .clip-card .bare-example-answers > li { flex: 1; padding-block: 1px; }
+  }
 }
 
 /* Home "How it works" switch (2026-12-10): two tabs, text with an amber underline on the selected one; the two panels share one grid cell so the section keeps the taller one's height. */
