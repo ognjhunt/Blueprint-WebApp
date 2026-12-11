@@ -142,7 +142,7 @@
 .pilot-terms-grid .pilot-term dt { order: 0; display: flex; align-items: center; gap: 5px; color: var(--jp-label); font-size: 14px; font-weight: 500;
   line-height: 1.3; }
 .pilot-terms-grid .pilot-term dt svg { flex: none; color: var(--site-green-mid); }
-.pilot-terms-grid .pilot-term dd { order: 0; color: var(--bare-ink); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.35; letter-spacing: 0;
+.pilot-terms-grid .pilot-term dd { order: 0; color: var(--bare-ink); font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: 0;
   overflow-wrap: normal; word-break: normal; }
 .pilot-terms-grid .pilot-term-figure dd { font-weight: 700; }
 @media (min-width: 640px) { .pilot-terms-grid .pilot-term-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
