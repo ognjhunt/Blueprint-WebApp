@@ -19,10 +19,12 @@ function openDialog(dialog: HTMLDialogElement) {
 /**
  * The phone menu (Bench, 2026-12-11): on a narrow screen the header keeps the brand, "Post a job" and this button; the
  * button opens a modal panel with every link, one per row. Escape, the close button or a press outside closes it, and the
- * keyboard returns to the button. The links are drawn only while it is open.
+ * keyboard returns to the button. The links are drawn only while it is open. Signed in, "Sign out" ends it, as the
+ * signed-in pages' own menu (`AppShell`) does.
  */
-function SiteMenu({ links }: { links: NavLink[] }) {
+function SiteMenu({ links, signOut }: { links: NavLink[]; signOut?: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => {
@@ -52,6 +54,11 @@ function SiteMenu({ links }: { links: NavLink[] }) {
         </div>
         <nav className="site-dialog-body" aria-labelledby={`${MENU_ID}-title`}>
           {links.map(link => <a key={link.label} className="site-rowlink" href={link.href}>{link.label}</a>)}
+          {signOut && <button type="button" className="site-rowlink" onClick={async () => {
+            setSignOutError("");
+            try { await signOut(); } catch { setSignOutError("Could not sign out. Please try again."); }
+          }}>Sign out</button>}
+          {signOutError && <p role="alert">{signOutError}</p>}
         </nav>
       </>}
     </dialog>
@@ -89,7 +96,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
                 href={link.href} aria-current={current(link)}>{link.label}</a>)}
               {links.post && <a className="bare-site-head-post" href={links.post.href}>{links.post.label}</a>}
             </nav>
-            <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType)} />
+            <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType)} signOut={signedIn ? auth?.logout : undefined} />
           </div>
         </div>
       </header>

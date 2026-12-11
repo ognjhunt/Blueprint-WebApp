@@ -49,8 +49,8 @@ import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
 import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
 import { robotsWantedFact } from "@/lib/robotPreference";
 import { jobDatesInWords } from "@/lib/jobDates";
-import { agreedFinalTerms } from "@/lib/finalTerms";
-import { JobSection } from "@/components/site/JobPage";
+import { agreedFinalTerms, finalTermsDate } from "@/lib/finalTerms";
+import { JobChapter, JobLinks, JobSection, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
 
 /** The site's description as companies read it: its own words in quotes, folded, then the labelled answers as a list (never in the quotes). */
@@ -609,7 +609,7 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
  * what it did: "Sent its offer", "Confirmed your request" or "Applied" (`siteResponseTag`, S2). The comparison table is of
  * the other applications.
  */
-function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = null, pilot = null }: { token: string;
+function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = null, pilot = null, recordApart = false }: { token: string;
   activity: SiteCompanyActivity | undefined;
   /** The offers that fit (`SitePilotOffers`): a company's offer is drawn in its own card (`offerOfApplicant`, F3). */
   pilot?: SitePilotOffers | null;
@@ -619,7 +619,9 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
   /** The stepper, drawn under what waits on the site. */
   tracker?: ReactNode;
   /** The section's line, drawn under the stepper. */
-  lead?: ReactNode }) {
+  lead?: ReactNode;
+  /** The page draws each agreed deployment's record in its own chapter (`DeploymentRecords`): not in the company's card. */
+  recordApart?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   // A refusal or failure of Accept, with the answer it was pressed beside (`atIso`): it stays said while that answer is
   // shown, or while the company cannot be accepted, and goes once the company can be accepted on a newer answer.
@@ -748,7 +750,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
           {siteResponseTag(entry, offer?.request?.origin === "company")}
         </span>
       </div>
-      {deploymentAgreed && entry.finalTerms && <SiteDeploymentRecord token={token} alias={entry.alias.replace(/^Company /, "")}
+      {deploymentAgreed && entry.finalTerms && !recordApart && <SiteDeploymentRecord token={token} alias={entry.alias.replace(/^Company /, "")}
         company={entry.company?.name?.trim() || shownName(entry)} finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onIntroduced} />}
       {!offer && <DeploymentsAgreedLine deployments={entry.deployments} />}
       {/* The company's own statements in one line, beside its name (spec 2026-12-09). */}
@@ -808,7 +810,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
  * and the introductions. An older job says what changed and offers v4 once, as the agreement that shares it.
  */
 export function JobCompanyResponses({ token, sharing = { state: "not_shared", sharedAtIso: null }, activity, onChanged, ended = null,
-  pilot = null, trackerApart = false }: {
+  pilot = null, trackerApart = false, recordApart = false }: {
   token: string;
   sharing?: JobSharing;
   activity?: SiteCompanyActivity;
@@ -821,6 +823,8 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   pilot?: SitePilotOffers | null;
   /** The page draws the tracker's steps elsewhere (`JobTracker part="steps"`): here only the line under them. */
   trackerApart?: boolean;
+  /** The page draws each agreed deployment's record in its own chapter (`DeploymentRecords`): the cards leave it out. */
+  recordApart?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -857,7 +861,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   // An older job listed as its card only (owner, 2026-12-02): in front of companies as that card, said plainly; with an
   // older recording statement, the current one is offered under it, word for word, as it is below.
   else if (sharing.state === "visible" && sharing.card && !agreed)
-    body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted tracker={tracker} lead={<>
+    body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted tracker={tracker} recordApart={recordApart} lead={<>
       <BareLead>{SITE_CARD_STATUS}</BareLead>
       <p className="bare-helper" data-testid="site-card-line">{SITE_CARD_LINE}</p>
       {sharing.olderStatement && <>
@@ -875,13 +879,13 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
     // A site with another listed job is told, once, that companies see them side by side, without its name.
     const alsoSeen = sharing.state === "visible" && !sharing.noCompanyCanSee && sharing.otherListedJobs;
     body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"} pilot={pilot}
-      tracker={tracker} lead={leadLine || alsoSeen ? <>
+      tracker={tracker} recordApart={recordApart} lead={leadLine || alsoSeen ? <>
         {leadLine && <BareLead>{leadLine}</BareLead>}
         {alsoSeen && <p className="bare-helper">{SITE_ALSO_SEEN}</p>}
       </> : null} />;
   }
   else if (sharing.state === "not_visible") body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged}
-    posted={false} pilot={pilot} lead={<BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>} />;
+    posted={false} pilot={pilot} recordApart={recordApart} lead={<BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>} />;
   // A job outside the United States is saved and never listed: said once, here, and never that a video would post it.
   else if (sharing.outsideRegion) body = card(<BareLead>{captureRegionHeldNotice}</BareLead>);
   else if (sharing.olderStatement) body = card(<>
@@ -897,6 +901,59 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
     <h2 id="site-job-companies" className="jp-section-title" tabIndex={-1}>{SECTION_COMPANIES}</h2>
     {body}
   </section>;
+}
+
+/**
+ * Whether Applicants lists the companies' cards for this state of the job (the rule `JobCompanyResponses` follows): not for a
+ * withdrawn job, a closed one companies cannot see, or a job not shared yet.
+ */
+export function companyCardsListed(sharing: JobSharing, ended: "withdrawn" | "closed" | null = null): boolean {
+  const ends = ended === "withdrawn" || (ended === "closed" && sharing.state !== "visible");
+  return !ends && (sharing.state === "visible" || sharing.state === "preparing" || sharing.state === "not_visible");
+}
+
+/** Whether any company has answered the job: the first look stays open until one has (AGENTS.md, "The job page"). */
+export function anyCompanyAnswered(activity: SiteCompanyActivity | null | undefined): boolean {
+  return isSiteCompanyActivity(activity) && activity.entries.some(entry => entry.kind === "answered");
+}
+
+/** The companies whose final terms the site agreed (spec 2026-12-09): each has a deployment record. */
+export function agreedDeploymentsOf(activity: SiteCompanyActivity | null | undefined): AnsweredEntry[] {
+  return isSiteCompanyActivity(activity) ? activity.entries.filter((entry): entry is AnsweredEntry => entry.kind === "answered"
+    && Boolean(entry.finalTerms && entry.company && agreedFinalTerms(entry.finalTerms.versions))) : [];
+}
+
+export const DEPLOYMENT_RECORD_TITLE = "Deployment record";
+
+/**
+ * Bench's "Deployment" chapter (2026-12-11): for each company whose final terms the site agreed, "Deployment record", the
+ * company and the day both sides agreed, then the record itself (`SiteDeploymentRecord`, spec 2026-12-09), its blocks each
+ * in their own look. The company's card under Applicants then leaves the record out (`recordApart`).
+ */
+export function DeploymentRecords({ token, entries, onChanged }: { token: string; entries: AnsweredEntry[]; onChanged?: () => void }) {
+  const id = useId();
+  return <>{entries.map((entry, index) => {
+    const company = entry.company?.name?.trim() || shownName(entry);
+    const agreedAtIso = entry.finalTerms ? agreedFinalTerms(entry.finalTerms.versions)?.agreedAtIso ?? null : null;
+    return <section key={entry.alias} className="jp-deployment" aria-labelledby={`${id}-${index}`}>
+      <h2 className="jp-deployment-title" id={`${id}-${index}`}>{DEPLOYMENT_RECORD_TITLE}</h2>
+      <p className="jp-deployment-meta">{agreedAtIso ? `${company} · Agreed ${finalTermsDate(agreedAtIso)}` : company}</p>
+      {entry.finalTerms && <SiteDeploymentRecord token={token} alias={entry.alias.replace(/^Company /, "")} company={company}
+        finalTerms={entry.finalTerms} marks={entry.deploymentMarks ?? []} onChanged={onChanged} headingLevel="h3" />}
+    </section>;
+  })}</>;
+}
+
+/**
+ * Who has the site's details (Bench's side column, 2026-12-11): the companies it met, by the name its page shows, once the
+ * introduction is made; else the rule, that they go only to the companies it agrees to meet.
+ */
+export function whoSeesLine(activity: SiteCompanyActivity | null | undefined): string {
+  const met = isSiteCompanyActivity(activity) ? [...new Set(activity.entries.flatMap(entry => entry.kind === "answered" && entry.company
+    && typeof entry.company.name === "string" && entry.company.name.trim() ? [entry.company.name.trim()] : []))] : [];
+  if (met.length === 0) return WHO_YOU_MEET_LINE;
+  const names = met.length === 1 ? met[0] : `${met.slice(0, -1).join(", ")} and ${met[met.length - 1]}`;
+  return `${names} received your contact details. Other companies need your agreement.`;
 }
 
 export interface SiteAnswerProps {
@@ -919,8 +976,18 @@ export interface SiteAnswerProps {
   simulationContents?: SimulationContents | null;
   /** The first look as the Pipeline's published table words it; when present it replaces the robot rows. */
   firstLookTable?: FirstLookWords | null;
-  /** Optional job questions below company activity, when a required action is not waiting. */
+  /** The site's quick questions and "About your site", in the job packet. */
   jobFacts?: ReactNode;
+  /** What companies read of the site's words (`CompaniesReadYourWords`), first in the job packet. */
+  companiesRead?: ReactNode;
+  /** What the simulation asks of the site (the job's sentence, where the object goes, the thresholds), under it. */
+  simulationAsks?: ReactNode;
+  /** The quick questions wait under what the simulation asks (an action waits on the site there). */
+  factsAfterSimulation?: boolean;
+  /** The way to stop using the video, last in the job packet, as Bench draws "Stop using my video" there. */
+  packetEnd?: ReactNode;
+  /** The page draws the tracker's steps in its side column (`JobTracker part="steps"`): Applicants keeps the line under them. */
+  trackerApart?: boolean;
   /** The pilot offers that fit the job on paper (owner, 2026-11-28), above Applicants, once companies can see the job. */
   pilotOffers?: ReactNode;
   /** The same offers as data, for Applicants: a company's offer is drawn in its own card there (F3, `JobCompanyResponses`). */
@@ -930,10 +997,10 @@ export interface SiteAnswerProps {
   /** The optional text alerts' row (owner, 2026-11-28), below Applicants, only while the feature is on. */
   textAlerts?: ReactNode;
   /**
-   * Applicants are shown above, before the job's other sections, because something there waits on the site (owner,
-   * 2026-11-30; S-11): not drawn again here.
+   * Something under Applicants waits on the site (an application to accept, a question to answer): Applicants comes before
+   * the offers (owner, 2026-11-30; S-11). Else the offers come first.
    */
-  companiesAbove?: boolean;
+  respondFirst?: boolean;
 }
 
 /** Whether the site ended the job, and how, as the answer's phase says it (one rule for Applicants wherever it is drawn). */
@@ -1015,12 +1082,15 @@ export function DescribedFirstLook({ answer }: { answer: SiteAnswerView | null }
 }
 
 /**
- * The job page's sections. The first look leads whenever it exists, in every phase; the simulation of the site says
- * where it stands. There is no share step: a job is shared because its site accepted recording statement v4.
+ * The job page's sections, as Bench's chapters (2026-12-11): Companies (the offers that fit and Applicants, what waits on the
+ * site first), the job packet (what companies read, the quick questions, the simulation of the site and what it asks, the
+ * way to stop using the video), the first look (open until a company has answered), each agreed deployment's record, then
+ * the page's links. There is no share step: a job is shared because its site accepted recording statement v4.
  */
 export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, onUpdateVideo, quietAction = false,
   onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers,
-  yourJobs, textAlerts, companiesAbove = false, pilot = null }: SiteAnswerProps) {
+  yourJobs, textAlerts, respondFirst = false, pilot = null, companiesRead = null, simulationAsks = null, factsAfterSimulation = false,
+  packetEnd = null, trackerApart = false }: SiteAnswerProps) {
   // The phase is the server's (one decision for the page, sharing and emails). When unsure, the job is still being
   // worked on (review, 2026-11-11): with no outlook the page says the packet is being built and offers no button.
   const phase: JobPhase = answer.state === "reading" || outlook?.phase === "reading" ? "reading" : outlook?.phase ?? "building";
@@ -1031,8 +1101,10 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const cannot = answer.state === "cannot_assess" && phase !== "building" && phase !== "simulation_ready";
 
   const endedBySite = endedBySiteOf(answer, outlook);
-  const companies = companiesAbove ? null : <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies}
-    onChanged={onIntroductionRequested} ended={endedBySite} pilot={pilot} />;
+  // Each agreed deployment's record in its own chapter, wherever Applicants lists the company's card (spec 2026-12-09).
+  const deployments = companyCardsListed(answer.sharing, endedBySite) ? agreedDeploymentsOf(answer.companies) : [];
+  const companies = <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies}
+    onChanged={onIntroductionRequested} ended={endedBySite} pilot={pilot} trackerApart={trackerApart} recordApart={deployments.length > 0} />;
 
   // Section 2: the first look: its one headline sentence, and everything else behind "Why" (owner, 2026-11-28).
   let firstLook = firstLookBody(answer, { reading, quietAction, onEditJob, onUpdateVideo });
@@ -1081,16 +1153,32 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
     </BareGroup>
   </Section> : null;
 
-  return <section className="site-answer-bare" aria-label="Your job">
-    {pilotOffers}
-    {companies}
-    {textAlerts}
-    {jobFacts}
-    <Section id="site-job-first-look" title={SECTION_FIRST_LOOK}>{firstLook}</Section>
+  const packet = companiesRead || jobFacts || simulation || simulationAsks || packetEnd ? <>
+    {companiesRead}
+    {!factsAfterSimulation && jobFacts}
     {simulation}
-    <BareLinks links={links} />
-    {yourJobs}
-    <BareFine>{LIMITS_JOB_PAGE}</BareFine>
+    {simulationAsks}
+    {factsAfterSimulation && jobFacts}
+    {packetEnd}
+  </> : null;
+  return <section className="site-answer-bare jp-binder" aria-label="Your job">
+    {/* Companies, open: what waits on the site first (owner, 2026-11-30; S-11), else the offers that fit, then Applicants. */}
+    <JobChapter title="Companies" open className="jp-chapter-companies">
+      {respondFirst ? <>{companies}{pilotOffers}</> : <>{pilotOffers}{companies}</>}
+    </JobChapter>
+    {/* The job packet, open: exactly what companies read, the quick questions (one at a time, always), the simulation of the
+        site and what it asks, and the way to stop using the video. */}
+    {packet && <JobChapter title="Job packet" open className="jp-chapter-packet">{packet}</JobChapter>}
+    {/* The first look, open until a company has answered (AGENTS.md, "The job page"), with the page's one limits line. */}
+    <JobChapter title={SECTION_FIRST_LOOK} open={!anyCompanyAnswered(answer.companies)} className="jp-chapter-first-look">
+      <Section id="site-job-first-look" title={SECTION_FIRST_LOOK}>{firstLook}</Section>
+      <BareFine>{LIMITS_JOB_PAGE}</BareFine>
+    </JobChapter>
+    {deployments.length > 0 && <JobChapter title="Deployment" open className="jp-chapter-deployment">
+      <DeploymentRecords token={token} entries={deployments} onChanged={onIntroductionRequested} />
+    </JobChapter>}
+    {textAlerts}
+    {(links.length > 0 || yourJobs) && <JobLinks><BareLinks links={links} />{yourJobs}</JobLinks>}
   </section>;
 }
 

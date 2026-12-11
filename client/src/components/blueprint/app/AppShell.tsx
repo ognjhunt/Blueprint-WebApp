@@ -1,4 +1,4 @@
-import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
+import { BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 import { useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { Link } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,7 +8,7 @@ import { WorkspaceContext } from "@/components/workspace/WorkspaceContext";
 import { LegalUpdateBanner } from "@/components/site/LegalVersionNotes";
 import { BrandLogo } from "@/components/site/BrandLogo";
 import { LineIcon } from "@/components/site/BenchArt";
-import { footerLinks } from "@/components/site/navigation";
+import { footerLinks, menuLinks, OFFERS_LINK, SETTINGS_LINK, signedInLinks, type NavLink } from "@/components/site/navigation";
 import { openCookieSettings } from "@/components/CookieConsent";
 import type { WorkspaceRole } from "@/types/workspace";
 import "@/components/workspace/workspace.css";
@@ -59,8 +59,13 @@ function handleWorkspaceTabs(event: KeyboardEvent<HTMLDivElement>) {
   tabs[next]?.click();
 }
 
-/** Where a deployment company's offers are edited: in the phone menu beside the header's three links (Bench). */
-const OFFERS_LINK = { key: "offers", label: "Deployment offers", href: "/settings/deployment-offer" };
+/** Which of the page's places a link is, for the current-page mark: its own home, Find jobs, its offers or Settings. */
+function placeOf(link: NavLink): string {
+  if (link.href === SETTINGS_LINK.href) return "settings";
+  if (link.href === BROWSE_JOBS_PATH) return "opportunities";
+  if (link.href === OFFERS_LINK.href) return "offers";
+  return "overview";
+}
 
 /** Signs the account out; the one way out of every signed-in page (Settings and the phone menu). */
 export function SignOutButton({ className = "cw-link" }: { className?: string }) {
@@ -114,21 +119,8 @@ export function AppShell({
     : isSite
       ? "Site account"
       : "Deployment company account";
-  const items = !configured
-    ? [
-        { key: "overview", label: "Overview", href: "/app" },
-        { key: "settings", label: "Settings", href: "/settings" },
-      ]
-    : isSite
-      ? [
-          { key: "overview", label: "Your jobs", href: "/app" },
-          { key: "settings", label: "Settings", href: "/settings" },
-        ]
-      : [
-          { key: "overview", label: "Overview", href: "/app" },
-          { key: "opportunities", label: BROWSE_JOBS_LABEL, href: BROWSE_JOBS_PATH },
-          { key: "settings", label: "Settings", href: "/settings" },
-        ];
+  // The links are the public header's own when signed in (`navigation.ts`), so every signed-in page draws the same ones.
+  const items = [...signedInLinks(workspaceType), SETTINGS_LINK].map(link => ({ key: placeOf(link), ...link }));
   const selected = ["captures", "packs"].includes(active)
     ? isSite
       ? "overview"
@@ -139,8 +131,8 @@ export function AppShell({
         ? "overview"
         : active;
   const path = typeof window === "undefined" ? "" : window.location.pathname;
-  const menuCurrent = path.startsWith(OFFERS_LINK.href) ? OFFERS_LINK.key : selected;
-  const menuItems = isCompany ? [...items.slice(0, 2), OFFERS_LINK, items[2]] : items;
+  const menuCurrent = path.startsWith(OFFERS_LINK.href) ? "offers" : selected;
+  const menuItems = menuLinks(true, signInHref, false, workspaceType).map(link => ({ key: placeOf(link), ...link }));
   // The footer's links as Bench's signed-in screens draw them (no Companies link, so a signed-in page asks the server for
   // nothing it does not show); Find jobs only for a deployment company, the one account it is for.
   const footLinks = footerLinks(true, false).filter(link => isCompany || link.href !== BROWSE_JOBS_PATH);

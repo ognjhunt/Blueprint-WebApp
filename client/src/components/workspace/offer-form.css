@@ -108,7 +108,8 @@
 .cw .of-charge-fields { display: grid; gap: 16px; padding: 8px 0 22px; }
 .cw .of-more .ws-offer-more-fields { gap: 0; padding: 0 0 8px; }
 .cw .ws-pilot-offer fieldset.of-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.cw .ws-pilot-offer fieldset.of-choices > legend { width: 100%; }
+/* A shown legend takes its own row; a hidden one keeps its 1 px box (at 100% it ran past a phone's edge). */
+.cw .ws-pilot-offer fieldset.of-choices > legend:not(.of-visually-hidden) { width: 100%; }
 .cw .ws-pilot-offer .of-choice { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; font-weight: 400; line-height: 1.3; cursor: pointer; }
 .cw .of-choice:hover { border-color: var(--site-green); }

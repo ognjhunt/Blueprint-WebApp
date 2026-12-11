@@ -19,7 +19,8 @@ export const YOUR_JOB_TITLE = "Your job";
  * its brief chose, `drawing`, else today's rules), labelled as an illustration, never a site photo. Nothing is made up
  * for it: no stock photo and no generated picture.
  */
-export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSource = null, drawing = null, meta = null, children }: {
+export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSource = null, drawing = null, meta = null, heading = YOUR_JOB_TITLE,
+  children }: {
   /** The job in the site's own words: what the drawing's kind and the picture's description are read from. */
   title: string;
   taskFamily: string;
@@ -29,6 +30,8 @@ export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSou
   drawing?: string | null;
   /** Bench's meta line under the title (2026-12-11): the kind of job and when it was posted, from the job's own data. */
   meta?: ReactNode;
+  /** The page's one h1: "Your job", or what is true of the link instead (a link that no longer works says so). */
+  heading?: string;
   /** Where the job stands (its chip, and any press it owes), and the site's sentence when no section shows it. */
   children?: ReactNode;
 }) {
@@ -37,7 +40,7 @@ export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSou
       <TaskThumbnail src={thumbnailUrl} title={title} taskFamily={taskFamily} source={thumbnailSource} drawing={drawing} />
     </div>
     <div className="jp-hero-text">
-      <h1 tabIndex={-1}>{YOUR_JOB_TITLE}</h1>
+      <h1 tabIndex={-1}>{heading}</h1>
       {meta && <p className="jp-hero-meta">{meta}</p>}
       {children}
     </div>
@@ -74,6 +77,17 @@ export function PrivacyPanel({ title, children, className }: { title?: ReactNode
     <LineIcon name="lock" />
     {title ? <div><b>{title}</b>{children && <p>{children}</p>}</div> : <div className="bench-privacy-plain">{children}</div>}
   </div>;
+}
+
+/**
+ * One of Bench's fold rows (2026-12-11): a bold label, a short muted line under it and "+", closed until the site opens it
+ * ("−" while open). What it holds keeps its own headings; the row is the one press that shows it.
+ */
+export function JobFold({ label, line, className, children }: { label: string; line?: ReactNode; className?: string; children: ReactNode }) {
+  return <details className={className ? `jp-fold ${className}` : "jp-fold"}>
+    <summary><span className="jp-fold-text"><span className="jp-fold-label">{label}</span>{line && <span className="jp-fold-line">{line}</span>}</span></summary>
+    <div className="jp-fold-body">{children}</div>
+  </details>;
 }
 
 /**

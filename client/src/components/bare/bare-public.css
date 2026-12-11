@@ -58,12 +58,12 @@
   .bare-site-head .ms-wordmark { width: 90px; }
   .bare-site-head-post, .minimal-site a.bare-site-head-post { padding-inline: 10px; }
 }
-/* The footer (Bench): a rule above it, bold small links on the left, the company line on the right. A closing band
-   meets it with no gap. */
+/* The footer (Bench): a rule above it, bold small links on the left, the company line on the right. It has no space of
+   its own above it, as Bench's has none: each page ends with its own bottom space (Bench's `.pad`, a section's padding),
+   and a closing band meets it with no gap. On a short page the page fills the screen and the footer sits at its foot. */
 .minimal-site { display: flex; flex-direction: column; }
 .minimal-site > main { flex: 1 0 auto; }
-.bare-site-foot { margin-top: 48px; border-top: 1px solid var(--site-line); }
-.minimal-site > main:has(.pp-band:last-child) + .bare-site-foot { margin-top: 0; }
+.bare-site-foot { border-top: 1px solid var(--site-line); }
 .bare-site-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding-block: 30px;
   width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }
 .bare-site-foot nav { display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; }

@@ -316,12 +316,15 @@ function Choices<T extends string>({ label, options, value, onChange }: { label:
 }
 
 /**
- * The record on the site's job page, leading a company's entry once terms are agreed. Each press goes to the site's own route
+ * The record on the site's job page once terms are agreed: in the page's "Deployment" chapter (`DeploymentRecords`), or leading
+ * a company's entry where Applicants is drawn alone. Each press goes to the site's own route
  * with the company's alias, authorized by the owner link, as the marks are; a refusal shows the route's own words.
  */
-export function SiteDeploymentRecord({ token, alias, company, finalTerms, marks, onChanged }: { token: string; alias: string; company: string;
-  finalTerms: SiteFinalTerms; marks: readonly DeploymentMark[]; onChanged?: () => void }) {
-  return <DeploymentRecord reader="site" other={company} view={{ ...finalTerms, marks }} onChanged={onChanged} headingLevel="h4"
+export function SiteDeploymentRecord({ token, alias, company, finalTerms, marks, onChanged, headingLevel = "h4" }: { token: string; alias: string;
+  company: string; finalTerms: SiteFinalTerms; marks: readonly DeploymentMark[]; onChanged?: () => void;
+  /** Its blocks' headings: under a company's card (an h3) by default, or under the job page's "Deployment record" (an h2). */
+  headingLevel?: "h3" | "h4" }) {
+  return <DeploymentRecord reader="site" other={company} view={{ ...finalTerms, marks }} onChanged={onChanged} headingLevel={headingLevel}
     pressMark={(state, date, stopped) => postSiteFinalTerms(token, "mark", { alias, state, date, ...stopped })}
     pressProblem={body => postSiteFinalTerms(token, "problem", { alias, ...body })}
     pressReview={body => postSiteFinalTerms(token, "review", { alias, ...body })} />;

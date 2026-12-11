@@ -195,6 +195,9 @@
 .site-rowlink { display: inline-flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; border-bottom: 1px solid var(--site-line); color: var(--site-green);
   font-size: 16px; font-weight: 700; text-decoration: none; }
 .minimal-site .site-rowlink, .site-dialog .site-rowlink { color: var(--site-green); }
+/* "Sign out" in the menu is a button drawn as the rows above it. */
+button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--site-line); background: none; font: inherit; font-size: 16px;
+  font-weight: 700; text-align: left; cursor: pointer; }
 .site-rowlink:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 /* The outlined button (Bench's `.btn.alt`), where a panel closes. */
 .site-button-alt { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-control);
