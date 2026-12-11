@@ -18,8 +18,8 @@
  */
 .bare-screen {
   --bare-s1: 4px; --bare-s2: 8px; --bare-s12: 12px; --bare-s3: 16px; --bare-s4: 32px; --bare-s5: 48px;
-  --bare-ink: var(--ms-ink, #22251e); --bare-muted: var(--ms-muted, #5d5f58); --bare-green: var(--ms-green, #203d2e);
-  --bare-paper: var(--ms-paper, #f6f5ef); --bare-rule: #cfd1c8; --bare-tint: #f3eedf; --bare-amber: #8a6d1f;
+  --bare-ink: var(--site-ink); --bare-muted: var(--site-muted); --bare-green: var(--site-green);
+  --bare-paper: var(--site-paper); --bare-rule: var(--site-line); --bare-tint: var(--site-amber-pale); --bare-amber: var(--site-amber);
   width: 100%; max-width: 560px; margin: 0 auto; color: var(--bare-ink); font-size: 17px; line-height: 1.45; overflow-wrap: break-word;
 }
 .bare-screen h1 { margin: var(--bare-s3) 0 var(--bare-s2); font-size: 26px; font-weight: 500; letter-spacing: -.6px; line-height: 1.2; }

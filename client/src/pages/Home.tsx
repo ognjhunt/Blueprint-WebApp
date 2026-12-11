@@ -39,11 +39,11 @@ export default function Home() {
         </section>
 
         {/* The site's three steps, or a deployment company's three (owner, 2026-12-10: replaces 2026-12-09's item 3). */}
-        <PublicSection id="how-it-works" label="How it works" className="pp-how">
+        <PublicSection id="how-it-works" label="How it works" className="pp-how" split>
           <HowItWorks />
         </PublicSection>
 
-        <PublicSection id="trust" label="What you can count on">
+        <PublicSection id="trust" label="What you can count on" split>
           <PublicCards cards={TRUST_CARDS} label="What you can count on" />
         </PublicSection>
 

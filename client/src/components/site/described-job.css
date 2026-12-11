@@ -165,7 +165,7 @@
 .dj-posted .dj-progress { align-self: center; width: 100%; }
 .dj-posted-tick { margin-top: 40px; display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 96px;
   border-radius: 50%; background: #e3ede0; color: var(--bare-green, #203d2e); }
-.dj-posted-tick-wait { background: #f3eedf; color: var(--bare-amber, #8a6d1f); }
+.dj-posted-tick-wait { background: var(--site-amber-pale); color: var(--site-ink); }
 .dj-posted h1 { margin: 20px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -.5px; }
 .dj-posted-line { margin: 8px 0 0; font-size: 17px; color: var(--bare-muted, #5d5f58); max-width: 34ch; }
 .dj-posted .dj-mail { justify-content: center; }

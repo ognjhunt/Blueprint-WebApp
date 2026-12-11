@@ -1,5 +1,5 @@
 /* The example clips card (components/site/ExampleClips.tsx; owner, 2026-12-10). Imported by main.tsx: the prerender cannot load a stylesheet from a component. */
-.clip-media { position: relative; width: 100%; aspect-ratio: 730 / 450; overflow: hidden; border-radius: 8px; background: #dfe4d9; }
+.clip-media { position: relative; width: 100%; aspect-ratio: 730 / 450; overflow: hidden; border-radius: var(--site-radius); background: var(--site-panel-strong); }
 .clip-video { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* The card. The stage keeps the card's look; the video is the picture, in its full 730:450 frame. One head row: the tag with its
@@ -7,16 +7,19 @@
 .clip-card .bare-example-stage { padding-top: 6px; padding-bottom: 8px; }
 .clip-card .bare-example-stage .clip-media { margin-top: 4px; }
 .clip-head { align-items: center; }
-.clip-head-note { margin: 1px 0 0; font-size: 12px; line-height: 1.3; color: var(--ms-muted, #55584f); }
+.clip-head-note { margin: 3px 0 0; font-size: 14px; line-height: 1.3; color: var(--site-muted); }
 .clip-head-controls { display: flex; align-items: center; flex: none; gap: 0; }
 .clip-card-nav { display: flex; align-items: center; justify-content: space-between; gap: 0; }
-.clip-card-nav p { margin: 0; min-width: 52px; text-align: center; white-space: nowrap; font-size: 14px; color: var(--ms-muted, #55584f); font-variant-numeric: tabular-nums; }
-.clip-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid #bbcbb8; border-radius: 50%;
-  background: #fbfaf5; color: var(--ms-green, #203d2e); cursor: pointer; }
+.clip-card-nav p { margin: 0; min-width: 52px; text-align: center; white-space: nowrap; font-size: 14px; color: var(--site-muted); font-variant-numeric: tabular-nums; }
+.clip-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius);
+  background: var(--site-paper); color: var(--site-ink); cursor: pointer; }
+.clip-card-nav button:hover { border-color: var(--site-ink); }
+.clip-head-controls { gap: 6px; }
+.clip-card-nav { gap: 2px; }
 .clip-card .bare-example-content { padding-top: 4px; padding-bottom: 10px; }
 .clip-card .bare-example-panels { margin-top: 4px; }
-.clip-card-line { margin: 0 0 6px; font-size: 14px; line-height: 1.45; color: var(--ms-muted, #55584f); }
-.clip-card .bare-example-panel .bare-example-name { font-size: 18px; margin-bottom: 8px; }
+.clip-card-line { margin: 0 0 10px; font-size: 15px; line-height: 1.45; color: var(--site-muted); }
+.clip-card .bare-example-panel .bare-example-name { font-size: 20px; margin-bottom: 4px; }
 .clip-card .bare-example-answers > li { padding-block: 4px; }
 /* On a phone the second line of the head sits close to the clip's edge: a little more room above the clip. */
 @media (max-width: 479px) { .clip-card .bare-example-stage .clip-media { margin-top: 8px; } }
@@ -24,9 +27,9 @@
 /* The Find jobs example jobs: the clip with its own pause button (a 44px target, the same disc as the home card's). */
 .clip-player { position: relative; margin: 0 0 20px; }
 .clip-toggle { position: absolute; right: 4px; bottom: 4px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
-  border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; isolation: isolate; }
-.clip-toggle::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: rgb(20 30 24 / 62%); z-index: -1; }
-.clip-toggle:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+  border: 0; border-radius: var(--site-radius); background: transparent; color: var(--site-paper); cursor: pointer; isolation: isolate; }
+.clip-toggle::before { content: ""; position: absolute; inset: 7px; border-radius: var(--site-radius-tag); background: rgb(20 32 26 / 70%); z-index: -1; }
+.clip-toggle:focus-visible { outline: 2px solid var(--site-paper); outline-offset: -4px; }
 /* The job page's `.company-job video` rule (contain, dark, height: auto) must not touch the clip: it fills its 730:450 frame. */
 .company-job .clip-media .clip-video { height: 100%; max-height: none; object-fit: cover; background: transparent; border-radius: 0; }
 

@@ -18,8 +18,8 @@ export const LOOP = 10; // seconds per task loop; one rotation shows one full lo
 export const STILL = 4.5; // the frame shown before motion starts, when paused, and under reduced motion
 
 const ink = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const tint = "#dfe6de";
-const paper = "#f6f5ef";
+const tint = "#E1EBE4";
+const paper = "#FFFFFF";
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const ease = (v: number) => { const c = clamp(v); return c * c * (3 - 2 * c); };
@@ -298,7 +298,7 @@ function Hotel({ t }: { t: number }) {
   const turn = -x / 5;
   return (
     <g>
-      <rect x={22} y={56} width={110} height={124} fill="#c9d4ca" stroke="none" />
+      <rect x={22} y={56} width={110} height={124} fill="#C9D8CD" stroke="none" />
       <g {...ink}>
         {/* Delivery robot, facing left: base, mast, screen face. */}
         <rect x={x - 20} y={154} width={40} height={18} rx={6} fill={tint} />
