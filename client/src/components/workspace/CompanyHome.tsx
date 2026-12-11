@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { ArrowRight, BellRing, CalendarDays, Building2, Check, CircleHelp, CircleX, ExternalLink, Eye, Handshake, History, Layers, MapPin, Pencil, Plus,
+import { BellRing, CalendarDays, Building2, Check, CircleHelp, CircleX, ExternalLink, Eye, Handshake, History, Layers, MapPin, Pencil, Plus,
   Send, ShieldCheck, Sparkles, Video, type LucideIcon } from "lucide-react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -258,7 +258,7 @@ function Empty({ children, action }: { children: ReactNode; action?: ReactNode }
 }
 
 function SeeAll({ href, label }: { href: string; label: string }) {
-  return <Link className="ch-see-all" href={href}>{SEE_ALL}<span className="sr-only"> {label}</span><ArrowRight size={15} aria-hidden="true" /></Link>;
+  return <Link className="ch-see-all" href={href}>{SEE_ALL}<span className="sr-only"> {label}</span></Link>;
 }
 
 function RobotIcons({ kinds }: { kinds: readonly RobotKind[] }) {
@@ -317,7 +317,7 @@ function NewJobs({ home }: { home: Extract<CompanyHomeState, { state: "ready" }>
   return <Section id="ch-new-jobs" icon={Sparkles} title={NEW_JOBS_HEADING}
     action={fresh.length ? <SeeAll href={standingJobsPath("new")} label="new jobs that fit" /> : undefined}>
     {!home.offerPublished ? <Empty>{NEW_JOBS_NO_OFFER}</Empty>
-      : !shown.length ? <Empty action={<Link className="ws-link" href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}<ArrowRight size={16} aria-hidden="true" /></Link>}>
+      : !shown.length ? <Empty action={<Link className="ws-link" href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>}>
         {home.counts.fits > 0 ? NO_NEW_JOB_FITS : NO_JOB_FITS_YET}</Empty>
       : <ul className="ch-jobs">
         {shown.map(item => {
@@ -341,8 +341,7 @@ function YourOffers({ offers, publishFirst }: { offers: CompanyOffersState; publ
   const lines = offers.state === "ready" ? [...offers.lines].sort((a, b) => a.index - b.index).slice(0, 3) : [];
   return <Section id="ch-offers" icon={Layers} title={OFFERS_HEADING}>
     {offers.state === "reading" ? <p className="ch-muted" role="status">Loading…</p>
-      : !lines.length ? <Empty action={publishFirst ? undefined : <Link className="ws-link" href={DEPLOYMENT_OFFER_PATH}>{PUBLISH_OFFER_LABEL}
-        <ArrowRight size={16} aria-hidden="true" /></Link>}>{PILOT_OFFER_NONE_YET}</Empty>
+      : !lines.length ? <Empty action={publishFirst ? undefined : <Link className="ws-link" href={DEPLOYMENT_OFFER_PATH}>{PUBLISH_OFFER_LABEL}</Link>}>{PILOT_OFFER_NONE_YET}</Empty>
       : <ul className="ch-offers">
         {lines.map(line => {
           const kind = line.kinds[0] ?? "other";
@@ -470,8 +469,7 @@ export function CompanyHomeHeading({ offers, organization, primaryFindJobs }: { 
       </p>
     </div>
     <div className="ch-hero-actions">
-      <Link className={primaryFindJobs ? "ws-primary" : "ws-secondary"} href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}
-        <ArrowRight size={17} aria-hidden="true" /></Link>
+      <Link className={primaryFindJobs ? "ws-primary" : "ws-secondary"} href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>
     </div>
   </header>;
 }
@@ -491,8 +489,7 @@ export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: 
         <h2 id="ch-publish">{PUBLISH_CALLOUT_HEADING}</h2>
         <p id="publish-offer-why">{PUBLISH_OFFER_WHY}</p>
       </div>
-      <Link className="ws-primary" href={DEPLOYMENT_OFFER_PATH} aria-describedby="publish-offer-why">{PUBLISH_OFFER_LABEL}
-        <ArrowRight size={17} aria-hidden="true" /></Link>
+      <Link className="ws-primary" href={DEPLOYMENT_OFFER_PATH} aria-describedby="publish-offer-why">{PUBLISH_OFFER_LABEL}</Link>
     </section>}
     <StatTiles home={home} />
     {home.state === "reading" ? <p className="ch-muted" role="status">Loading…</p> : <>
@@ -503,14 +500,12 @@ export function CompanyHome({ home, offers }: { home: CompanyHomeState; offers: 
     {bookingNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-booking-nudge">
       <span className="ch-callout-icon" aria-hidden="true"><CalendarDays size={20} /></span>
       <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>
-      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}
-        <ArrowRight size={17} aria-hidden="true" /></Link>
+      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#booking-link`} aria-describedby="ch-booking-nudge">{BOOKING_NUDGE_PRESS}</Link>
     </section>}
     {statementsNudgeShown(offers) && <section className="ch-callout ch-booking-nudge" aria-labelledby="ch-statements-nudge">
       <span className="ch-callout-icon" aria-hidden="true"><ShieldCheck size={20} /></span>
       <p id="ch-statements-nudge">{STANDS_BEHIND_NUDGE}</p>
-      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#company-statements`} aria-describedby="ch-statements-nudge">{STANDS_BEHIND_NUDGE_PRESS}
-        <ArrowRight size={17} aria-hidden="true" /></Link>
+      <Link className="ws-secondary" href={`${DEPLOYMENT_OFFER_PATH}#company-statements`} aria-describedby="ch-statements-nudge">{STANDS_BEHIND_NUDGE_PRESS}</Link>
     </section>}
     <div className="ch-columns">
       <RecentActivity home={home} offers={offers} />

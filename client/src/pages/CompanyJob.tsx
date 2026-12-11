@@ -6,7 +6,7 @@ import { typedEstimate } from "@/lib/typedEstimate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendRetryingOnce503 } from "@/lib/retryOnce503";
 import { useParams } from "wouter";
-import { ArrowLeft, ArrowDown, ArrowRight, Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowDown, Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
 import type { User } from "firebase/auth";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -561,7 +561,7 @@ function MoreFromThisSite({ more }: { more: MoreFromSite }) {
       </li>;
     })}</ul>
     {seeAll && <a className="company-site-jobs-all" href={`${JOB_LIBRARY_URL}?${SITE_FILTER_PARAM}=${encodeURIComponent(more.siteRef)}`}>
-      {seeAllSiteJobs(more.others, more.capped === true)}<ArrowRight size={16} aria-hidden="true" /></a>}
+      {seeAllSiteJobs(more.others, more.capped === true)}</a>}
   </section>;
 }
 

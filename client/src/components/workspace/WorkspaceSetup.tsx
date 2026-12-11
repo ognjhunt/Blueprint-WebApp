@@ -65,7 +65,7 @@ function SetupForm({
     <section className="ws-account-setup">
       <h1>Start with your site and job</h1>
       <p className="ws-muted">Post a job first. We set up your account from it.</p>
-      <Link className="ws-primary" href="/post">Post a job →</Link>
+      <Link className="ws-primary" href="/post">Post a job</Link>
       <button className="ws-link" type="button" onClick={() => setWorkspaceType("")}>Back</button>
     </section>
   );
@@ -216,7 +216,7 @@ function SetupForm({
             className="ws-primary"
             disabled={busy || !workspaceType}
           >
-            {busy ? "Saving…" : manage ? "Save" : "Continue →"}
+            {busy ? "Saving…" : manage ? "Save" : "Continue"}
           </button>
           {manage && (
             <Link href="/settings" className="ws-link">

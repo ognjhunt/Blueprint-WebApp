@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "wouter";
 import { Helmet } from "@/lib/helmet";
-import { ArrowRight, MapPin, Plus } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { TaskThumbnail } from "@/components/site/TaskThumbnail";
 import { OPEN_JOB, OPEN_JOB_FAILED, POST_ANOTHER_JOB, SENTENCE_PENDING, YOUR_JOBS_EMPTY, YOUR_JOBS_LINK_ENDED, YOUR_JOBS_TITLE,
@@ -73,7 +73,7 @@ export default function YourJobs() {
               {openFailed === job.id && <p role="alert" className="ms-field-hint">{OPEN_JOB_FAILED}</p>}
             </div>
             <button type="button" className="opportunity-open your-jobs-open" onClick={() => void open(job.id)} disabled={opening !== null}
-              aria-label={`${OPEN_JOB}: ${title}`}>{opening === job.id ? "Opening…" : OPEN_JOB}<ArrowRight size={17} aria-hidden="true" /></button>
+              aria-label={`${OPEN_JOB}: ${title}`}>{opening === job.id ? "Opening…" : OPEN_JOB}</button>
           </li>;
         })}</ul>
       </>)}

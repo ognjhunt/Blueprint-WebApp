@@ -475,3 +475,23 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .how-panel[hidden] { display: block; visibility: hidden; }
 .how-apply { color: var(--site-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .how-apply:hover { color: var(--site-ink); }
+
+/* "Open now" under the home hero (2026-12-11): a full-width panel strip. Its height is fixed, so the job read after the
+   page loads fills it without moving anything below; long words are cut with an ellipsis. */
+.open-now { margin-top: clamp(56px, 6vw, 80px); background: var(--site-panel); font-size: 16px; }
+.open-now-row { display: flex; align-items: center; column-gap: 20px; height: 84px; min-width: 0; }
+.open-now-label { flex: none; font-weight: 700; }
+.open-now-job, .open-now-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.open-now-job { flex: 0 1 auto; line-height: 44px; color: var(--site-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.open-now-meta { flex: 0 1 auto; color: var(--site-muted); }
+.open-now-all { flex: none; display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; color: var(--site-green); font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; }
+.open-now a:hover { color: var(--site-ink); }
+@media (max-width: 700px) {
+  .open-now-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 44px 24px; align-content: center; column-gap: 12px;
+    height: 136px; }
+  .open-now-label { grid-area: 1 / 1; align-self: center; }
+  .open-now-all { grid-area: 1 / 2; }
+  .open-now-job { grid-area: 2 / 1 / 3 / 3; }
+  .open-now-meta { grid-area: 3 / 1 / 4 / 3; line-height: 24px; font-size: 15px; }
+}
