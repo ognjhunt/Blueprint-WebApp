@@ -346,7 +346,7 @@
  * left: the way back, the title on Questions, then a row for each section; the text on the right. On a phone the index
  * sits above the text. The footer's About opens Questions at "Who we are", outlined as Bench draws it.
  */
-.b-docs { --bare-green: var(--site-green); --bare-paper: var(--site-paper); --bare-muted: var(--site-muted);
+.b-docs { --bare-green: var(--site-green); --bare-paper: var(--site-sheet); --bare-muted: var(--site-muted);
   display: grid; grid-template-columns: minmax(0, .6fr) minmax(0, 1.4fr); gap: var(--b-gap); align-items: start; max-width: 1110px; }
 .b-docs .b-index { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .b-docs .b-index h1 { font-size: clamp(36px, 4vw, 56px); margin-bottom: 30px; }

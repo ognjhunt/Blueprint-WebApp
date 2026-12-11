@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { BareButton } from "@/components/bare/Bare";
 import { LineIcon } from "@/components/site/BenchArt";
 import { SEO } from "@/components/SEO";
@@ -47,6 +47,17 @@ export default function Beta() {
       { key: "privacy", label: "Privacy", value: <a href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a> },
     ] },
   ];
+  // The footer's About opens this page at "Who we are" (`/questions#who-we-are`). The page is drawn after the browser has
+  // looked for that section, so it is found here, once, and focused, as Bench draws it (outlined).
+  useEffect(() => {
+    let id = "";
+    try { id = decodeURIComponent(window.location.hash.slice(1)); } catch { id = ""; }
+    const section = id ? document.getElementById(id) : null;
+    if (!section || !section.matches(".b-docs-body > section")) return;
+    section.tabIndex = -1;
+    section.scrollIntoView?.({ block: "start" });
+    section.focus({ preventScroll: true });
+  }, []);
   return (
     <>
       <SEO title="Questions | Blueprint" description={QUESTIONS_SEO_DESCRIPTION} canonical={QUESTIONS_PATH} jsonLd={[
