@@ -68,6 +68,27 @@ export const JOB_EXAMPLES: readonly JobExample[] = [
       "e.g. about 600 items an hour, two shifts", "e.g. damaged items, items that look alike"] },
 ] as const;
 
+/**
+ * More sentences the home box types (owner, 2026-12-11), keyed by job. Typed only: they are not example buttons, they fill
+ * nothing, and they change neither JOB_EXAMPLES, the /post form's examples nor hints. Each is a job a company in
+ * docs/reference/ai-robot-deployment-companies.md says it does at a customer's site today (company and its status there):
+ * pharmacy, Galbot (pharmacies in China; press report); machine-tending, Standard Bots (machine tending; confirmed);
+ * hospital-carts, Collaborative Robotics / Proxie (cart moving in hospitals; confirmed); grocery-restock, Theseus Robotics
+ * (overnight store restocking; company's own claim); hotel-rooms, Dyna Robotics (hotel room housekeeping; confirmed);
+ * trailer-loading, Dexterity / Mech (trailer loading; confirmed).
+ */
+export const MORE_TYPED_STARTERS = {
+  "pharmacy": "Pick each pharmacy order from the shelves and bring it to the counter.",
+  "machine-tending": "Load raw parts into a CNC machine and unload the finished ones.",
+  "hospital-carts": "Move supply carts between the storeroom and the hospital floors.",
+  "grocery-restock": "Restock grocery shelves overnight from carts of incoming stock.",
+  "hotel-rooms": "Reset hotel rooms between guests: make the beds and swap the towels.",
+  "trailer-loading": "Load parcels from the conveyor into a trailer, stacked floor to ceiling.",
+} as const;
+
+/** The twelve sentences the home box types, in turn: each hero example's starter, then one of the more, alternating so the settings vary. */
+export const TYPED_STARTERS: readonly string[] = JOB_EXAMPLES.flatMap((example, index) => [example.starter, Object.values(MORE_TYPED_STARTERS)[index]]);
+
 /** The example with this key, or null. */
 export const jobExampleByKey = (key: unknown): JobExample | null => JOB_EXAMPLES.find(example => example.key === key) ?? null;
 

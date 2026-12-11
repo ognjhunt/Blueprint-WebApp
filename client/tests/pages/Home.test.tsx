@@ -5,7 +5,7 @@ import Home from "@/pages/Home";
 import { siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
 import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_STARTERS } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { TYPING_ERASE_MS, TYPING_GAP_MS, TYPING_HOLD_MS, TYPING_PREFIX, TYPING_REDUCED_SWAP_MS, TYPING_TYPE_MS } from "@/lib/useTypingPlaceholder";
 import { HERO_EXAMPLE_SHORT_TITLES } from "@/lib/publicCopy";
@@ -109,7 +109,7 @@ describe("Site-led homepage", () => {
   });
 
   // The placeholder types itself out, sentence by sentence (owner, 2026-12-11, "steady"); it is not tied to the clip card.
-  const starters = JOB_EXAMPLES.map(example => example.starter);
+  const starters = [...TYPED_STARTERS];
   const placeholder = () => box().getAttribute("placeholder");
   const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
   const reducedMotion = () => vi.spyOn(window, "matchMedia").mockImplementation(query => ({
@@ -160,7 +160,17 @@ describe("Site-led homepage", () => {
     } finally { typingTeardown(); }
   });
 
-  it("holds, erases, waits and then types the second starter, and goes on through the six in order and round again", () => {
+  it("types twelve distinct sentences: every hero example's starter alternating with one of the six more, in that order", () => {
+    const more = Object.values(MORE_TYPED_STARTERS);
+    expect(starters).toHaveLength(12);
+    expect(new Set(starters).size).toBe(12);
+    for (const example of JOB_EXAMPLES) expect(starters).toContain(example.starter);
+    expect(starters).toEqual([0, 1, 2, 3, 4, 5].flatMap(i => [JOB_EXAMPLES[i].starter, more[i]]));
+    expect(Object.keys(MORE_TYPED_STARTERS)).toEqual(["pharmacy", "machine-tending", "hospital-carts", "grocery-restock", "hotel-rooms", "trailer-loading"]);
+    expect(JOB_EXAMPLES).toHaveLength(6);
+  });
+
+  it("holds, erases, waits and then types the second starter, and goes on through the twelve in order and round again", () => {
     typingSetup();
     try {
       render(<Home />);

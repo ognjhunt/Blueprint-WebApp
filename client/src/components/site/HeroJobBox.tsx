@@ -3,14 +3,14 @@ import { useLocation } from "wouter";
 import { ArrowRight } from "lucide-react";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
 import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS } from "@/lib/jobExamples";
 import { HERO_HANDOFF_KEY } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { useTypingPlaceholder } from "@/lib/useTypingPlaceholder";
 import { currentArrivalSource, withArrivalTags } from "@/lib/arrivalSource";
 
-/** The sentences the box's placeholder types out, in order: each example's starter (owner, 2026-12-11). */
-const TYPED_SENTENCES = JOB_EXAMPLES.map(example => example.starter);
+/** The sentences the box's placeholder types out, in order: twelve, each hero example's starter alternating with one more real job (owner, 2026-12-11). */
+const TYPED_SENTENCES = TYPED_STARTERS;
 
 /** The six example buttons, a 3x2 grid with the example's line drawing as a thumbnail. A press fills the box and puts the cursor at its end. */
 function HeroExamples({ textareaId }: { textareaId: string }) {
