@@ -21,7 +21,7 @@
 .auth-shell .auth-form input[hidden] { display: none; }
 .auth-shell input:focus, .auth-shell select:focus, .auth-shell textarea:focus { border-color: var(--site-green); }
 .auth-shell input::placeholder, .auth-shell textarea::placeholder { color: var(--site-muted); opacity: 1; }
-.auth-shell input[aria-invalid="true"] { border: 2px solid var(--site-danger); }
+.auth-shell .auth-form input[aria-invalid="true"] { border: 2px solid var(--site-danger); }
 .auth-field-error { margin: 7px 0 0; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.5; }
 .auth-password { position: relative; }
 .auth-password input { padding-right: 52px; }
@@ -38,7 +38,9 @@
 .auth-google, .auth-secondary { border-color: var(--site-control); background: transparent; color: var(--site-green); }
 .auth-google:hover, .auth-secondary:hover { border-color: var(--site-green); background: var(--site-panel); color: var(--site-green); }
 .auth-google:active, .auth-primary:active, .auth-secondary:active { transform: translateY(1px); }
-.auth-google:disabled, .auth-primary:disabled, .auth-secondary:disabled { opacity: .6; cursor: wait; transform: none; }
+/* Bench's disabled button: muted words on the pale panel, a light edge. */
+.auth-shell .auth-google:disabled, .auth-shell .auth-primary:disabled, .auth-shell .auth-secondary:disabled { border-color: var(--site-line); background: var(--site-panel);
+  color: var(--site-muted); cursor: default; transform: none; }
 .auth-google svg { width: 18px; height: 18px; }
 
 /* "Use a password": Bench's accordion row (`details.site-accordion`, bare-public.css); the form inside it, then the link. */

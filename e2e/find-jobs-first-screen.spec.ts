@@ -36,7 +36,8 @@ test.describe("on an iPhone 13", () => {
     // The intro is short: the first sentence only, the buttons side by side and 44px tall.
     await expect(page.locator(".find-jobs .fj-lead-more")).toBeHidden();
     const [apply, sample] = await Promise.all(["Apply to see jobs", "See example jobs"].map(async name => (await page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true }).boundingBox())!));
-    expect(Math.abs(apply.y - sample.y)).toBeLessThan(2);
+    // One row: Bench's filled button is 52 px and the link 44 px, centred on one line.
+    expect(Math.abs(apply.y + apply.height / 2 - (sample.y + sample.height / 2))).toBeLessThan(2);
     expect(apply.height).toBeGreaterThanOrEqual(44);
     expect(sample.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

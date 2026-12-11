@@ -1244,10 +1244,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         {describedActFirst && !describedRespondFirst ? <>{describedOffers}{describedResponses}</>
           : describedActFirst ? <>{describedResponses}{describedOffers}</> : <>{describedOffers}{describedResponses}</>}
       </JobChapter>}
-      {/* Job packet: what companies read, the quick questions and the five about the site. Open while a quick question is
-          left: on the job page they are always asked, one at a time (owner, 2026-12-07; decisions log, "J" not built). */}
+      {/* Job packet: what companies read, the quick questions and the five about the site. Open on load (Bench folds it):
+          the site sees exactly what companies read of its words without a press, and the quick questions are always asked,
+          one at a time (owner, 2026-12-07; decisions log, "J" not built). */}
       {(companyStatus?.companiesRead || describedQuestionsLeft || (described.posted && !described.agreementAvailable))
-        && <JobChapter title="Job packet" open={describedQuestionsLeft} className="jp-chapter-packet">
+        && <JobChapter title="Job packet" open className="jp-chapter-packet">
         {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
         {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, the four business
             questions, the brief's own once it lands, and what was read from the description, to change. */}
@@ -1284,9 +1285,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // (`MinimalSiteLayout`, as a company's job page does): the minimal-site theme (without it the `--ms-*` tokens and
     // `color-scheme: light` are undefined here, and a phone in dark mode paints every un-coloured element with the
     // browser's own dark-mode defaults), and Bench's public header and footer (2026-12-11), as Bench's job page draws
-    // them. Its main landmark holds the page; Bench's workspace width for the job's own page, a focused step keeps its
+    // them (its footer without "Companies", as Bench's has none, so the page asks for nothing but its job). Its main
+    // landmark holds the page; Bench's workspace width for the job's own page, a focused step keeps its
     // narrow column (`.jp-frame > .bare-screen`).
-    <MinimalSiteLayout>
+    <MinimalSiteLayout companiesLink={false}>
       <div className="ms-capture-body jp-frame">
         <Helmet>
         <title>Your job | Blueprint</title>

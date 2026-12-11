@@ -58,11 +58,15 @@ function SiteMenu({ links }: { links: NavLink[] }) {
   </>;
 }
 
-export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "" }: PropsWithChildren<{ signInHref?: string; browseCurrent?: boolean; path?: string }>) {
+export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "", companiesLink = true }: PropsWithChildren<{
+  signInHref?: string; browseCurrent?: boolean; path?: string;
+  /** False on the site's private job page: its footer leaves out "Companies", so the page asks only for its own job. */
+  companiesLink?: boolean }>) {
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
   const footer = useRef<HTMLElement>(null);
-  const companiesListed = useCompaniesListed(footer);
+  const noFooter = useRef<HTMLElement>(null);
+  const companiesListed = useCompaniesListed(companiesLink ? footer : noFooter);
   // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there, and
   // Sign in stays on a phone in its place (Bench's post route).
   const onPostingForm = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
