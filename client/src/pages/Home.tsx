@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { HeroJobBox, clipPlaceholder } from "@/components/site/HeroJobBox";
+import { HeroJobBox } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
 import { PublicButton, PublicCards, PublicSection } from "@/components/site/PublicParts";
@@ -16,11 +15,9 @@ import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStruc
  * The home page (2026-12-06 redesign, hero 2026-12-10): a two-sided job board in one look. The hero says who it is for and
  * holds the "Describe the job" box, six example buttons (each with its line drawing) that fill it, Continue and the company's
  * way in; then the site's three steps (the company's are on Find jobs since 2026-12-09), three points on privacy, approval and cost as a plain list,
- * and the two buttons again. The example job card beside the hero plays six computer-made clips with example company answers (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs); it is invented and says so.
+ * and the two buttons again. The example job card beside the hero plays six computer-made clips with example company answers (owner, 2026-12-10: the clips in the hero card, six here and six on /jobs); it is invented and says so. The box's placeholder types itself out and is not tied to the clip (owner, 2026-12-11).
  */
 export default function Home() {
-  // The box's placeholder follows the clip on the right: the card says which one it shows (`onClipChange`).
-  const [clip, setClip] = useState<string | null>(null);
   return (
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
@@ -35,9 +32,9 @@ export default function Home() {
             <div className="pp-hero-copy">
               <h1 id="home-title">{HOME_TITLE}</h1>
               <p className="pp-hero-sub">{HOME_SUB_LINE}</p>
-              <HeroJobBox placeholder={clipPlaceholder(clip)} />
+              <HeroJobBox />
             </div>
-            <ExampleClipCard clips={HOME_CLIPS} showAnswers onClipChange={setClip} />
+            <ExampleClipCard clips={HOME_CLIPS} showAnswers />
           </div>
         </section>
 

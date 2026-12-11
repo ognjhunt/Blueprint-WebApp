@@ -154,9 +154,8 @@ export const TRUST_CARDS = [
     line: "Posting a job, answering it and agreeing to meet cost nothing." },
 ] as const;
 /** The second action beside "Post a job" on the home page: the company's way in. */
-/** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label, placeholder and button. */
+/** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
 export const HERO_BOX_LABEL = "Describe the job";
-export const HERO_BOX_PLACEHOLDER = "What should the robot do?";
 export const HERO_BOX_CONTINUE = "Continue";
 /** Short titles for the hero box's example buttons (C1, C2), by example key. */
 export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {

@@ -2,22 +2,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowRight } from "lucide-react";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
-import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_BOX_PLACEHOLDER, HERO_EXAMPLE_SHORT_TITLES, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
+import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { HERO_HANDOFF_KEY } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
+import { useTypingPlaceholder } from "@/lib/useTypingPlaceholder";
 import { currentArrivalSource, withArrivalTags } from "@/lib/arrivalSource";
 
-/** The home hero's clip, by slug, to the example whose starter the box's placeholder shows. */
-export const CLIP_EXAMPLE: Record<string, string> = {
-  "pack-orders": "pack", palletize: "palletize", "move-totes": "totes", "fold-towels": "fold", "portion-food": "portion", "sort-parcels": "sort",
-};
-
-/** The placeholder that follows the clip: "e.g. " and that example's starter; the plain one for a clip with no example. */
-export const clipPlaceholder = (slug: string | null) => {
-  const example = slug ? JOB_EXAMPLES.find(item => item.key === CLIP_EXAMPLE[slug]) : undefined;
-  return example ? `e.g. ${example.starter}` : HERO_BOX_PLACEHOLDER;
-};
+/** The sentences the box's placeholder types out, in order: each example's starter (owner, 2026-12-11). */
+const TYPED_SENTENCES = JOB_EXAMPLES.map(example => example.starter);
 
 /** The six example buttons, a 3x2 grid with the example's line drawing as a thumbnail. A press fills the box and puts the cursor at its end. */
 function HeroExamples({ textareaId }: { textareaId: string }) {
@@ -46,14 +39,17 @@ function HeroExamples({ textareaId }: { textareaId: string }) {
  * The home hero's description box (2026-12-10): the first field of /post, in the hero. Continue goes to /post with the words
  * in the browser's history state (`jobFromHandoff`, read by the start form, which puts them in its box through the same path
  * as a link's words and keeps them in the saved draft); they are never in the URL. An empty box goes to /post as it is.
- * The address keeps the page's `ref` and `utm_*` tags, as a press on a link would.
+ * The address keeps the page's `ref` and `utm_*` tags, as a press on a link would. The placeholder types itself out, sentence
+ * after sentence, and is written on the element by `useTypingPlaceholder` (the textarea is given none from React); it does not
+ * follow the example clip beside the hero (owner, 2026-12-11).
  */
-export function HeroJobBox({ placeholder }: { placeholder?: string }) {
+export function HeroJobBox() {
   const id = useId().replace(/:/g, "");
   const boxId = `hero-job-${id}`;
   const [text, setText] = useState("");
   const [, navigate] = useLocation();
   const box = useRef<HTMLTextAreaElement>(null);
+  useTypingPlaceholder(box, TYPED_SENTENCES, text.length > 0);
   // The box starts at its own height (2 rows on a phone, more on a desktop, by CSS) and grows with the words, up to six rows.
   useEffect(() => {
     const el = box.current;
@@ -78,7 +74,7 @@ export function HeroJobBox({ placeholder }: { placeholder?: string }) {
     <>
       <form className="hero-box" onSubmit={submit}>
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
-        <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} placeholder={placeholder ?? HERO_BOX_PLACEHOLDER}
+        <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
           onChange={event => setText(event.target.value)} aria-describedby="home-free" />
         <HeroExamples textareaId={boxId} />
         <div className="hero-box-row">

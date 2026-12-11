@@ -9,6 +9,17 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-11: the home hero's placeholder types itself out (owner)
+
+The owner asked for the placeholder in the home hero's job box to type itself
+out like a prompt box on a landing page, and to change much more often than the
+example clip (about every 10 seconds). Two speeds were recorded: steady (about
+5 to 7 seconds a prompt) and quick (about 3 to 4 seconds). The owner picked
+steady. The placeholder no longer follows the clip; it types the six examples'
+starter sentences in turn (`useTypingPlaceholder`). It stops and shows the whole
+sentence while the box has focus, shows whole sentences that swap every 4
+seconds under reduced motion, and pauses while the tab is hidden.
+
 ## 2026-12-11: "I deploy robots" on the home hero is an outlined button (owner)
 
 The owner asked to make "I deploy robots" stand out, because many visitors may

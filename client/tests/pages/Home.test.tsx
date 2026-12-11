@@ -7,7 +7,7 @@ import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "
 import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
-import { CLIP_EXAMPLE, clipPlaceholder } from "@/components/site/HeroJobBox";
+import { TYPING_ERASE_MS, TYPING_GAP_MS, TYPING_HOLD_MS, TYPING_PREFIX, TYPING_REDUCED_SWAP_MS, TYPING_TYPE_MS } from "@/lib/useTypingPlaceholder";
 import { HERO_EXAMPLE_SHORT_TITLES } from "@/lib/publicCopy";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 
@@ -108,57 +108,192 @@ describe("Site-led homepage", () => {
     expect(heights[2]).toBeLessThanOrEqual(6 * 22);
   });
 
-  // The placeholder follows the clip on the right, so the card's own pause button stops it too (2026-12-10).
-  const starterOf = (key: string) => JOB_EXAMPLES.find(example => example.key === key)!.starter;
-  it("shows the first clip's example as the placeholder, and follows the clip as the card steps on", () => {
-    render(<Home />);
-    expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("pack")}`);
-    // HOME_CLIPS order: pack-orders, fold-towels, palletize, portion-food, move-totes, sort-parcels.
-    const order = ["fold", "palletize", "portion", "totes", "sort", "pack"];
-    for (const key of order) {
+  // The placeholder types itself out, sentence by sentence (owner, 2026-12-11, "steady"); it is not tied to the clip card.
+  const starters = JOB_EXAMPLES.map(example => example.starter);
+  const placeholder = () => box().getAttribute("placeholder");
+  const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  const reducedMotion = () => vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    matches: query === "(prefers-reduced-motion: reduce)", media: query }) as MediaQueryList);
+  // Fake timers, and no jitter (Math.random 0.5 is the middle of the +/- range), so each character takes exactly TYPING_TYPE_MS.
+  const typingSetup = () => { vi.useFakeTimers(); vi.spyOn(Math, "random").mockReturnValue(0.5); };
+  const typingTeardown = () => { vi.restoreAllMocks(); vi.useRealTimers(); };
+  const whole = (n: number) => starters[n].length;
+
+  it("starts at the fixed \"e.g. \" (never the old constant), types the first starter a character at a time and reaches it whole", () => {
+    typingSetup();
+    try {
+      render(<Home />);
+      expect(placeholder()).toBe(TYPING_PREFIX);
+      advance(TYPING_TYPE_MS);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 1)}`);
+      advance(TYPING_TYPE_MS * 4);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 5)}`);
+      advance(TYPING_TYPE_MS * (whole(0) - 5));
+      expect(placeholder()).toBe(`e.g. ${starters[0]}`);
+      // Held for the hold time, then erased.
+      advance(TYPING_HOLD_MS - 1);
+      expect(placeholder()).toBe(`e.g. ${starters[0]}`);
+      advance(1 + TYPING_ERASE_MS);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, whole(0) - 2)}`);
+    } finally { typingTeardown(); }
+  });
+
+  it("keeps a random jitter of at most 15 ms either side of 40 ms per character", () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random");
+    try {
+      random.mockReturnValue(0); // the quickest: 40 - 15 ms for each character after the first
+      render(<Home />);
+      advance(TYPING_TYPE_MS);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 1)}`);
+      advance(24);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 1)}`);
+      advance(1);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 2)}`);
+      random.mockReturnValue(1); // the slowest: 40 + 15 ms
+      advance(25); // the next was already waiting at the quick delay
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 3)}`);
+      advance(54);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 3)}`);
+      advance(1);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 4)}`);
+    } finally { typingTeardown(); }
+  });
+
+  it("holds, erases, waits and then types the second starter, and goes on through the six in order and round again", () => {
+    typingSetup();
+    try {
+      render(<Home />);
+      advance(TYPING_TYPE_MS * whole(0) + TYPING_HOLD_MS + TYPING_ERASE_MS * (whole(0) - 1));
+      expect(placeholder()).toBe(TYPING_PREFIX);
+      advance(TYPING_GAP_MS - 1);
+      expect(placeholder()).toBe(TYPING_PREFIX);
+      advance(1 + TYPING_TYPE_MS * 2); // the gap ends with the first character
+      expect(placeholder()).toBe(`e.g. ${starters[1].slice(0, 3)}`);
+      for (let n = 1; n < starters.length + 1; n++) {
+        advance(TYPING_TYPE_MS * (n === 1 ? whole(1) - 3 : whole(n % starters.length) - 1));
+        expect(placeholder()).toBe(`e.g. ${starters[n % starters.length]}`);
+        advance(TYPING_HOLD_MS + TYPING_ERASE_MS * (whole(n % starters.length) - 1) + TYPING_GAP_MS);
+      }
+    } finally { typingTeardown(); }
+  });
+
+  it("takes the placeholder from nothing but the hook: React gives the box none, and a re-render does not overwrite it", () => {
+    typingSetup();
+    try {
+      const { rerender } = render(<Home />);
+      advance(TYPING_TYPE_MS * 6);
+      const typed = placeholder();
+      expect(typed).toBe(`e.g. ${starters[0].slice(0, 6)}`);
+      rerender(<Home />);
+      expect(placeholder()).toBe(typed);
+    } finally { typingTeardown(); }
+  });
+
+  it("is not tied to the clip: stepping the clip card does not change the sentence being typed", () => {
+    typingSetup();
+    try {
+      render(<Home />);
+      advance(TYPING_TYPE_MS * 6);
+      for (let i = 0; i < 6; i++) {
+        next();
+        expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 6)}`);
+      }
+      advance(TYPING_TYPE_MS * 2);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 8)}`);
+    } finally { typingTeardown(); }
+  });
+
+  it("on focus shows the current sentence whole and holds it for as long as the focus stays, then erases and goes on at blur", () => {
+    typingSetup();
+    try {
+      render(<Home />);
+      advance(TYPING_TYPE_MS * 6);
+      act(() => box().focus());
+      expect(placeholder()).toBe(`e.g. ${starters[0]}`);
+      advance(60000);
+      expect(placeholder()).toBe(`e.g. ${starters[0]}`);
+      act(() => box().blur());
+      advance(TYPING_ERASE_MS);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, whole(0) - 1)}`);
+      advance(TYPING_ERASE_MS * whole(0) + TYPING_GAP_MS + TYPING_TYPE_MS * whole(1));
+      expect(placeholder()).toBe(`e.g. ${starters[1]}`);
+    } finally { typingTeardown(); }
+  });
+
+  it("pauses while the tab is hidden and goes on when it is visible again", () => {
+    typingSetup();
+    const state = vi.spyOn(document, "visibilityState", "get");
+    try {
+      render(<Home />);
+      advance(TYPING_TYPE_MS * 6);
+      state.mockReturnValue("hidden");
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      advance(60000);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 6)}`);
+      state.mockReturnValue("visible");
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      advance(TYPING_TYPE_MS * 2);
+      expect(placeholder()).toBe(`e.g. ${starters[0].slice(0, 8)}`);
+    } finally { typingTeardown(); }
+  });
+
+  it("under reduced motion types nothing: it shows each whole sentence and swaps every 4 seconds", () => {
+    typingSetup();
+    reducedMotion();
+    try {
+      render(<Home />);
+      expect(placeholder()).toBe(`e.g. ${starters[0]}`);
+      advance(TYPING_REDUCED_SWAP_MS - 1);
+      expect(placeholder()).toBe(`e.g. ${starters[0]}`);
+      advance(1);
+      expect(placeholder()).toBe(`e.g. ${starters[1]}`);
+      advance(TYPING_REDUCED_SWAP_MS);
+      expect(placeholder()).toBe(`e.g. ${starters[2]}`);
+      expect(TYPING_REDUCED_SWAP_MS).toBe(4000);
+    } finally { typingTeardown(); }
+  });
+
+  it("once words are typed the value stays and the placeholder stops changing, whatever the clip", () => {
+    typingSetup();
+    try {
+      render(<Home />);
+      advance(TYPING_TYPE_MS * 5);
+      fireEvent.change(box(), { target: { value: "Sort returned parcels" } });
+      const stopped = placeholder();
+      advance(60000);
       next();
-      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf(key)}`);
-    }
+      expect(box()).toHaveValue("Sort returned parcels");
+      expect(placeholder()).toBe(stopped);
+    } finally { typingTeardown(); }
   });
 
-  it("maps each clip to its example", () => {
-    expect(HOME_CLIPS.map(clip => CLIP_EXAMPLE[clip.slug])).toEqual(["pack", "fold", "palletize", "portion", "totes", "sort"]);
-    expect(clipPlaceholder(null)).toBe("What should the robot do?");
-  });
-
-  it("changes the placeholder as the clip rotates by itself, and not once the card is paused", () => {
-    vi.useFakeTimers();
+  it("when the box is emptied again it goes on with the NEXT sentence from empty, not back to the first", () => {
+    typingSetup();
     try {
       render(<Home />);
-      act(() => { vi.advanceTimersByTime(EXAMPLE_CLIP_LOOP_SECONDS * 1000); });
-      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("fold")}`);
-      fireEvent.click(screen.getByRole("button", { name: "Pause examples" }));
-      act(() => { vi.advanceTimersByTime(60000); });
-      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("fold")}`);
-    } finally {
-      vi.useRealTimers();
-    }
+      advance(TYPING_TYPE_MS * 5);
+      fireEvent.change(box(), { target: { value: "Sort returned parcels" } });
+      advance(10000);
+      fireEvent.change(box(), { target: { value: "" } });
+      expect(placeholder()).toBe(TYPING_PREFIX);
+      advance(TYPING_TYPE_MS * 3);
+      expect(placeholder()).toBe(`e.g. ${starters[1].slice(0, 3)}`);
+      advance(TYPING_TYPE_MS * (whole(1) - 3));
+      expect(placeholder()).toBe(`e.g. ${starters[1]}`);
+    } finally { typingTeardown(); }
   });
 
-  it("keeps the first example as the placeholder under reduced motion", () => {
-    vi.useFakeTimers();
-    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
-      matches: query === "(prefers-reduced-motion: reduce)", media: query }) as MediaQueryList);
+  it("stops its timers and listeners when the page goes away", () => {
+    typingSetup();
     try {
-      render(<Home />);
-      act(() => { vi.advanceTimersByTime(60000); });
-      expect(box()).toHaveAttribute("placeholder", `e.g. ${starterOf("pack")}`);
-    } finally {
-      matchMedia.mockRestore();
-      vi.useRealTimers();
-    }
-  });
-
-  it("once words are typed the placeholder is not shown, whatever the clip", () => {
-    render(<Home />);
-    fireEvent.change(box(), { target: { value: "Sort returned parcels" } });
-    next();
-    expect(box()).toHaveValue("Sort returned parcels");
+      const { unmount } = render(<Home />);
+      advance(TYPING_TYPE_MS * 3);
+      const removed = vi.spyOn(document, "removeEventListener");
+      unmount();
+      expect(removed).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { typingTeardown(); }
   });
 
   // The site's three steps only (2026-12-09): a deployment company's three are on Find jobs, beside its application.
