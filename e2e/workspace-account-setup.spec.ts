@@ -110,11 +110,11 @@ for (const type of ["site_operator", "robot_team"] as const) {
     if (type === "site_operator") {
       await expect(page.getByRole("heading", { name: "Start with your site and job" })).toBeVisible();
       await expect(page.getByLabel("Business name", { exact: true })).toHaveCount(0);
-      await page.getByRole("link", { name: "Post a job →" }).click();
+      await page.getByRole("link", { name: "Post a job", exact: true }).click();
     } else {
       await page.getByRole("checkbox").check();
       await page.screenshot({ path: info.outputPath("account-setup.png"), fullPage: true });
-      await page.getByRole("button", { name: "Continue →" }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
     }
     await expect(page).toHaveURL(
       type === "site_operator"
@@ -152,7 +152,7 @@ test("Settings offers setup and a failed save keeps editable values", async ({
   await page.getByLabel("Company", { exact: true }).fill("Retry Company");
   await page.getByRole("checkbox").check();
   state.failSave = true;
-  await page.getByRole("button", { name: "Continue →" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Could not save your account",
   );
@@ -160,7 +160,7 @@ test("Settings offers setup and a failed save keeps editable values", async ({
     "Retry Company",
   );
   await expect(
-    page.getByRole("button", { name: "Continue →" }),
+    page.getByRole("button", { name: "Continue", exact: true }),
   ).toBeEnabled();
   await expect(page).toHaveURL(/\/settings$/);
   expect(state.workspaceType).toBeNull();

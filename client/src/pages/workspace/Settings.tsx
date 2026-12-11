@@ -100,19 +100,19 @@ function WorkspaceSettings() {
           {robot && <section className="ws-section">
             <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
             <p className="ws-note">{PILOT_OFFER_FORM_LEAD}</p>
-            <p className="ws-note"><Link className="ws-link" href="/settings/deployment-offer">{PILOT_OFFER_SETTINGS_LINK} →</Link></p>
+            <p className="ws-note"><Link className="ws-link" href="/settings/deployment-offer">{PILOT_OFFER_SETTINGS_LINK}</Link></p>
             {/* Optional texts (owner, 2026-11-28): renders nothing while the feature is off. */}
             <CompanyTextAlerts />
           </section>}
           <section className="ws-section">
             <h2>Security</h2>
-            <p className="ws-note"><Link className="ws-link" href="/settings?privacy=1">Delete my account and data →</Link></p>
+            <p className="ws-note"><Link className="ws-link" href="/settings?privacy=1">Delete my account and data</Link></p>
             <dl className="ws-facts">
               <div>
                 <dt>Password</dt>
                 <dd>
                   <Link href="/forgot-password" className="ws-link">
-                    Reset password →
+                    Reset password
                   </Link>
                 </dd>
               </div>
@@ -167,7 +167,7 @@ export default function Settings() {
     return (
       <AppShell active="settings" breadcrumb="Account setup">
         <WorkspaceSetup manage />
-        <p className="ws-note"><Link className="ws-link" href="/settings?privacy=1">Delete my account and data →</Link></p>
+        <p className="ws-note"><Link className="ws-link" href="/settings?privacy=1">Delete my account and data</Link></p>
       </AppShell>
     );
   return <WorkspaceSettings />;

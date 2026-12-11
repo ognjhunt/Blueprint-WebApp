@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -237,7 +237,7 @@ export default function Login() {
         <p className="auth-account-link">You opened a sign-in link from your email. It works once.</p>
         <button type="button" className="auth-primary" onClick={() => void spendSignInLink()} disabled={isLoading}>{isLoading
           ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</>
-          : <>Sign in with this link<ArrowRight size={18} aria-hidden="true" /></>}</button>
+          : "Sign in with this link"}</button>
       </div>}
       {/* The emailed link leads (owner-approved, C-1, 2026-11-30), in one box for any address (S2-4, X2-5): a deployment
           company's account has no password, and a site that lost its job link types the address it posted with. The
@@ -246,7 +246,7 @@ export default function Login() {
         noValidate aria-label={EMAIL_ME_A_LINK_LABEL}>
         {linkError && linkFrom === "top" && <p className="auth-error" role="alert">{linkError}</p>}
         <div><label htmlFor="email">{YOUR_EMAIL_LABEL}</label><input ref={emailField} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@example.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
-        <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_ME_A_LINK_LABEL}<ArrowRight size={18} aria-hidden="true" /></button>
+        <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_ME_A_LINK_LABEL}</button>
         {linkStatus && linkFrom === "top" && <p role="status" className="auth-account-link">{linkStatus}</p>}
       </form>
       {/* For the accounts that have a password or use Google: below, under a quiet line. */}
@@ -272,7 +272,7 @@ export default function Login() {
         <input type="email" name="username" autoComplete="username" value={formData.email} readOnly hidden tabIndex={-1} aria-hidden="true" />
         <div><label htmlFor="password">Password</label><div className="auth-password"><input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={formData.password} onChange={handleInputChange} onBlur={handleBlur} disabled={isLoading} aria-invalid={Boolean(errors.password && touched.password)} aria-describedby={errors.password && touched.password ? "password-error" : undefined} /><button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && touched.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}</div>
         <a className="auth-forgot" href="/forgot-password">Forgot password?</a>
-        <button type="submit" className="auth-secondary" disabled={isLoading}>{isLoading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</> : <>Sign in<ArrowRight size={18} aria-hidden="true" /></>}</button>
+        <button type="submit" className="auth-secondary" disabled={isLoading}>{isLoading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</> : <>Sign in</>}</button>
       </form>
       {isCompanyJob
         ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Apply to see jobs</a></p>
