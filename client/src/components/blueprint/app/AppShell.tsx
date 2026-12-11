@@ -8,7 +8,7 @@ import { WorkspaceContext } from "@/components/workspace/WorkspaceContext";
 import { LegalUpdateBanner } from "@/components/site/LegalVersionNotes";
 import { BrandLogo } from "@/components/site/BrandLogo";
 import { LineIcon } from "@/components/site/BenchArt";
-import { footerLinks, useCompaniesListed } from "@/components/site/navigation";
+import { footerLinks } from "@/components/site/navigation";
 import { openCookieSettings } from "@/components/CookieConsent";
 import type { WorkspaceRole } from "@/types/workspace";
 import "@/components/workspace/workspace.css";
@@ -103,8 +103,6 @@ export function AppShell({
   const { userData } = useAuth();
   const signInHref = resultSignInHref(typeof window === "undefined" ? "" : window.location.pathname);
   const menu = useRef<HTMLDialogElement>(null);
-  const footer = useRef<HTMLElement>(null);
-  const companiesListed = useCompaniesListed(footer);
   const [menuOpen, setMenuOpen] = useState(false);
   const workspaceType = role || userData?.buyerType;
   const configured =
@@ -143,8 +141,9 @@ export function AppShell({
   const path = typeof window === "undefined" ? "" : window.location.pathname;
   const menuCurrent = path.startsWith(OFFERS_LINK.href) ? OFFERS_LINK.key : selected;
   const menuItems = isCompany ? [...items.slice(0, 2), OFFERS_LINK, items[2]] : items;
-  // The footer's links as every page has them; Find jobs only for a deployment company, the one account it is for.
-  const footLinks = footerLinks(true, companiesListed).filter(link => isCompany || link.href !== BROWSE_JOBS_PATH);
+  // The footer's links as Bench's signed-in screens draw them (no Companies link, so a signed-in page asks the server for
+  // nothing it does not show); Find jobs only for a deployment company, the one account it is for.
+  const footLinks = footerLinks(true, false).filter(link => isCompany || link.href !== BROWSE_JOBS_PATH);
   function openMenu() {
     const dialog = menu.current;
     if (!dialog) return;
@@ -242,7 +241,7 @@ export function AppShell({
         >
           {children}
         </main>
-        <footer className="bare-site-foot ws-foot" ref={footer}>
+        <footer className="bare-site-foot ws-foot">
           <div className="bare-site-foot-row">
             <nav aria-label="Footer navigation">
               {footLinks.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}

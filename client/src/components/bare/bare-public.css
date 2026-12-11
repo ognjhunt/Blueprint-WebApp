@@ -261,20 +261,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .company-job .ms-form textarea { min-height: 80px; }
 
 
-/* Auth screens: the bare form beside the kept illustration; on a phone the illustration is a short band. */
-.auth-shell.auth-bare h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
-.auth-shell.auth-bare .auth-description { font-size: 17px; margin-top: var(--bare-s2); }
-/* The rhythm on the auth screens: a paragraph and the buttons keep 16 px between them, either way round. */
-.auth-shell.auth-bare .auth-description + .auth-form, .auth-shell.auth-bare .auth-form + .auth-description { margin-top: var(--bare-s3); }
-@media (max-width: 760px) {
-  .auth-shell.auth-bare .auth-art { display: flex; position: relative; top: 0; height: 140px; overflow: hidden; order: -1; margin: 0 -20px; }
-  /* As wide as fits the 140 px band (320 x 196 artwork), so the band clips neither the drawing nor its pause button. */
-  .auth-shell.auth-bare .auth-art .robot-scene { max-width: 228px; }
-  .auth-shell.auth-bare .auth-body { min-height: 0; }
-  .auth-shell.auth-bare .auth-content { padding-block: 16px 40px; }
-  .auth-shell.auth-bare .auth-header { height: 64px; }
-  .auth-shell.auth-bare h1 { font-size: 28px; }
-}
+/* The sign-in pages are drawn in `auth.css` (Bench's Sign in, 2026-12-11). */
 
 /* Existing forms inside a bare screen: the same controls and one filled button. The deployment company's application
    and the invitation link's form are Bench forms (`.b-form`, `partners.css`, 2026-12-11) and keep their own. */
@@ -306,7 +293,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .bare-field input[role="combobox"] + div, .bare-field div:has(> input[role="combobox"]) > div:last-child { font-size: 14px !important; line-height: 1.5; color: var(--bare-muted); }
 .bare-field div:has(> input[role="combobox"]) .ms-text-link { min-height: 44px; font-size: 14px; font-weight: 700; color: var(--site-green); text-decoration: underline;
   text-underline-offset: 4px; text-decoration-thickness: 1px; }
-@media (max-width: 760px) { .auth-shell.auth-bare .auth-art > span { display: none; } }
 
 /* The recorded statements under a button, word for word, set compactly. */
 .bare-consent ul.bare-quote-list { margin: 4px 0; padding: 0; list-style: none; }

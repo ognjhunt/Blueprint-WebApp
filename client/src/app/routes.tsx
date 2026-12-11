@@ -63,10 +63,15 @@ const OnboardingChecklist = lazyRoute(() => import("../pages/OnboardingChecklist
 const Contact = lazyRoute(() => import("../pages/Contact"));
 const Login = lazyRoute(() => import("../pages/Login"));
 const ForgotPassword = lazyRoute(() => import("../pages/ForgotPassword"));
-const Privacy = lazyRoute(() => import("../pages/Privacy"));
-const Terms = lazyRoute(() => import("../pages/Terms"));
-const PrivacyPrevious = lazyRoute(() => import("../pages/PrivacyPrevious"));
-const TermsPrevious = lazyRoute(() => import("../pages/TermsPrevious"));
+// The legal pages keep their files byte for byte (a digest pins each version); Bench's docs layout, with the index of
+// their sections, is drawn around them (`LegalDocs.tsx`, 2026-12-11).
+const legalRoute = (loader: () => Promise<{ default: ComponentType }>) =>
+  lazyRoute(() => Promise.all([loader(), import("../components/site/LegalDocs")])
+    .then(([page, docs]) => ({ default: docs.withLegalIndex(page.default) })));
+const Privacy = legalRoute(() => import("../pages/Privacy"));
+const Terms = legalRoute(() => import("../pages/Terms"));
+const PrivacyPrevious = legalRoute(() => import("../pages/PrivacyPrevious"));
+const TermsPrevious = legalRoute(() => import("../pages/TermsPrevious"));
 const Settings = lazyRoute(() => import("../pages/workspace/Settings"));
 const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings"));
 // Spec 10: the deployment companies anyone may see, and each one's page.
