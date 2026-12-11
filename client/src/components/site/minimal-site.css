@@ -321,6 +321,7 @@
 .ms-not-found { padding-block: 100px 150px; min-height: calc(100vh - 170px); }
 .ms-not-found h1 { font-size: clamp(36px, 4.6vw, 56px); line-height: 1.02; letter-spacing: -.03em; margin-block: 12px 28px; }
 .ms-not-found > p:not(.ms-eyebrow) { color: var(--ms-muted); margin-bottom: 32px; }
+.ms-not-found.ms-container { width: min(100% - 40px, 1120px); padding-block: 72px 120px; }
 .ms-not-found-code { color: var(--ms-muted); font-size: 15px; font-weight: 600; }
 .ms-not-found .ms-button { min-height: 52px; padding-inline: 28px; font-size: 17px; }
 .ms-task-videos { border-top: 1px solid #d7dbd0; padding-top: 17px; min-width: 0; }

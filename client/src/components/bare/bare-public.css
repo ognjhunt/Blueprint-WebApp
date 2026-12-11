@@ -445,14 +445,15 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 /* On the smallest phones (320 px wide) the hero tightens, so "I deploy robots" stays on the first screen. */
 @media (max-width: 360px) {
   .home-hero { padding-top: 20px; }
-  .pp .home-hero h1 { font-size: 42px; }
+  .pp .home-hero h1 { font-size: 40px; }
   .home-hero .pp-hero-sub { margin-top: 14px; font-size: 17px; }
   .hero-box { margin-top: 14px; }
   .hero-box label { margin-bottom: 6px; }
   .hero-box textarea { padding: 7px 12px; }
   .hero-examples { margin-top: 8px; }
   .hero-examples ul { gap: 6px; }
-  .hero-examples button { min-height: 40px; }
+  .hero-examples button { min-height: 40px; gap: 6px; padding-inline: 4px 6px; font-size: 14px; }
+  .hero-example-picture { width: 32px; }
   .hero-box-row { gap: 6px; margin-top: 8px; }
   .hero-box-row .pp-button, .hero-box-link { min-height: 46px; padding-block: 8px; }
 }
