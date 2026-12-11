@@ -5,6 +5,12 @@
  */
 .bare-page { padding: 0 20px 48px; }
 .bare-page .bare-screen h1:focus { outline: none; }
+/* The Questions page (`Beta.tsx`): an inner page's heading and body type, each group under its own heading. */
+.bare-screen.bare-questions { max-width: 760px; font-size: 18px; line-height: 1.5; }
+.bare-screen.bare-questions h1 { margin: 16px 0 8px; font-size: clamp(36px, 4.6vw, 56px); line-height: 1.02; letter-spacing: -.035em; }
+.bare-questions .bare-rows { margin-top: 40px; }
+.bare-screen.bare-questions .bare-rows-title { margin-bottom: 12px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.bare-questions .bare-row { padding: 6px 0; }
 
 /* Public navigation fits on one row when there is room and stays visible on phones. No rule under it (2026-12-11). */
 .bare-site-head { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 28px; min-height: 88px; width: min(100% - 40px, 1120px); margin: 0 auto; }

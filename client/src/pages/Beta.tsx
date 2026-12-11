@@ -17,7 +17,7 @@ export default function Beta() {
         breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Questions", path: QUESTIONS_PATH }]),
       ]} />
       <div className="bare-page">
-        <BareScreen>
+        <BareScreen className="bare-questions">
           <BareBack href="/#how-it-works" />
           <h1>Questions</h1>
           <BareRows id="scope" title="For sites" rows={[
