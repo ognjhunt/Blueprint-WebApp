@@ -8,7 +8,7 @@
  * is for hiring people, and these are requests for a robot deployment.
  */
 import { jobDescriptionParts } from "../../client/src/lib/jobDescriptionParts";
-import { jobListSnippet, openJobsCountLine, postedAgoInLine } from "../../client/src/lib/publicJobs";
+import { jobListSnippet, openJobsCountLine, postedAgoInLine, robotsInLine } from "../../client/src/lib/publicJobs";
 import { postedAgo, queryPublicJobs, type PublicJob, type PublicJobIndex, type PublicJobsPage, type PublicJobsQuery } from "./publicJobPages";
 
 export const PUBLIC_BASE_URL = "https://tryblueprint.io";
@@ -89,7 +89,7 @@ export function jobPageBodyHtml(job: PublicJob, index: PublicJobIndex, nowMs = D
   return `<main data-public-job-page="${escapeHtml(job.slug)}" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
     + `<nav aria-label="Breadcrumb"><a href="/">Blueprint</a> / <a href="/jobs">Jobs</a> / <span>${escapeHtml(job.title)}</span></nav>`
     + `<article><h1>${escapeHtml(job.title)}</h1>`
-    + `<p>${escapeHtml(job.robotLabel)}, ${escapeHtml(job.stateName)}, <time datetime="${escapeHtml(job.postedOn)}">${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</time></p>`
+    + `<p>${escapeHtml(robotsInLine(job.robotLabel))}, ${escapeHtml(job.stateName)}, <time datetime="${escapeHtml(job.postedOn)}">${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</time></p>`
     + `<h2>The job</h2>${paragraphs(words.words).map(part => `<p>${escapeHtml(part)}</p>`).join("")}${jobDetailsHtml(words.details)}`
     + `<h2>Details</h2>${jobFactsHtml(job)}`
     + `<p><a href="${escapeHtml(applyPath(job.slug))}" data-apply>${APPLY_TO_SEE_LABEL}</a></p>`
@@ -152,7 +152,7 @@ function listItemHtml(job: PublicJob, nowMs: number): string {
   const flat = jobListSnippet(job.summary);
   const text = flat.length > 220 ? `${flat.slice(0, 220).replace(/\s+\S*$/, "")}…` : flat;
   return `<li><h3><a href="${escapeHtml(jobPath(job))}">${escapeHtml(job.title)}</a></h3>`
-    + `<p>${escapeHtml(job.robotLabel)}, ${escapeHtml(job.stateName)}, ${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</p>${text ? `<p>${escapeHtml(text)}</p>` : ""}</li>`;
+    + `<p>${escapeHtml(robotsInLine(job.robotLabel))}, ${escapeHtml(job.stateName)}, ${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</p>${text ? `<p>${escapeHtml(text)}</p>` : ""}</li>`;
 }
 
 /** The open-jobs list for `/jobs`: filters, the page of jobs, and links to the other pages; added after `#root`. */

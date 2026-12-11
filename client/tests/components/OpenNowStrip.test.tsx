@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { OPEN_NOW_LABEL, OpenNowStrip, openNowMeta } from "@/components/site/OpenNowStrip";
+import { robotsInLine } from "@/lib/publicJobs";
 
 const slug = `j-${"1".padStart(32, "0")}`;
 const job = { slug, title: "Move a capsule into a container", kind: "Move materials", kindKey: "pick_and_place", robot: "Any kind of robot", robotKinds: [],
@@ -54,5 +55,14 @@ describe("the home page's Open now strip", () => {
   it("words the meta line as the Find jobs card does, leaving out what is missing", () => {
     expect(openNowMeta({ robot: "Fixed arm", state: "Ohio", postedAgo: "Posted today" })).toBe("Fixed arm, Ohio, posted today");
     expect(openNowMeta({ robot: "Fixed arm", state: "Ohio", postedAgo: "" })).toBe("Fixed arm, Ohio");
+  });
+
+  it("reads several kinds of robot as alternatives, so their commas do not run into the line's", () => {
+    expect(robotsInLine("Any kind of robot")).toBe("Any kind of robot");
+    expect(robotsInLine("Fixed robot arm, Humanoid")).toBe("Fixed robot arm or humanoid");
+    expect(robotsInLine("Fixed robot arm, Collaborative arm (cobot), Humanoid on wheels"))
+      .toBe("Fixed robot arm, collaborative arm (cobot) or humanoid on wheels");
+    expect(openNowMeta({ robot: "Fixed robot arm, Humanoid", state: "Texas", postedAgo: "Posted 3 days ago" }))
+      .toBe("Fixed robot arm or humanoid, Texas, posted 3 days ago");
   });
 });
