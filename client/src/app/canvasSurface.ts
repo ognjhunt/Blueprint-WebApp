@@ -9,7 +9,7 @@
  * `SiteLayout` — but those live *inside* the Suspense boundary, so none of them
  * is mounted during the gap. The canvas has to know the surface on its own.
  *
- * Blueprint's paper (`#f6f5ef`) is the default because the public site, the
+ * Blueprint's paper (`#ffffff`, `--site-paper`) is the default because the public site, the
  * auth pages, the `/app` workspace, and the 404 all render on it, and because
  * legacy marketing paths are `MarketingRedirect`s whose destinations are those
  * same paper surfaces. The Runway
@@ -23,7 +23,7 @@ export type CanvasSurface = "light" | "dark";
 
 /** Page ground per surface. Mirrored by the `html` rules in `index.css`. */
 export const canvasSurfaceColors: Record<CanvasSurface, string> = {
-  light: "#f6f5ef", // --ms-paper / --ws-paper
+  light: "#ffffff", // --site-paper
   dark: "#101312", // runway.deep
 };
 

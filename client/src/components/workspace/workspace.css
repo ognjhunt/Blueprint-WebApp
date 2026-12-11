@@ -11,9 +11,9 @@
   color: var(--ws-ink);
   background: var(--ws-paper);
   /* The public pages' and Find jobs' typeface, with their fallback (owner, 2026-12-01: one typeface across the product;
-     `minimal-site.css`). Without "Helvetica Neue" the account pages fell back to a different face whenever DM Sans had
+     `minimal-site.css`, `--site-font` in index.css). Without "Helvetica Neue" the account pages fell back to a different face whenever the font had
      not loaded. The two sized stand-ins come first (index.css). */
-  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif;
+  font-family: var(--site-font);
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
   display: flex;
@@ -1049,7 +1049,7 @@
   border: 1px solid #b7bead;
   padding: 32px;
   margin: auto;
-  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif;
+  font-family: var(--site-font);
 }
 .ws-native-dialog::backdrop {
   background: #22251e66;

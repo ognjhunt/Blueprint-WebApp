@@ -2,49 +2,52 @@
 @tailwind components;
 @tailwind utilities;
 
-/* DM Sans's stand-ins while it downloads, sized to take the same room.
+/* Schibsted Grotesk's stand-ins while it downloads, sized to take the same room.
    Prerendered pages paint before the web font arrives; with a plain fallback
-   the swap re-wraps lines, the page's whole layout shift (0.21 on /privacy).
-   Measured in Chromium over 30,000 characters of the site's own text, DM Sans
-   400 is 4.35% wider than Arial and 4.72% wider than Roboto, and DM Sans 600
-   is 0.53% wider than Arial Bold; Liberation Sans and Arimo share Arial's
-   widths. The Arial faces are set a little narrower than those averages
-   (103.5%, 98%): a short line that just fits in DM Sans, like the home page's
-   headline with 1.5 px to spare on a 390 px phone, must fit in its stand-in
-   too, and long text still keeps its line count. ascent and descent are DM
-   Sans's 0.992 and 0.310 em over each face's factor; its line gap is 0. */
+   the swap re-wraps lines and the page shifts. Measured 2026-12-11 in Chromium
+   (canvas measureText at 100 px) over 30,000 characters of the site's own text
+   (/, /privacy, /terms, /faq, /about): Schibsted Grotesk 400 is 4.08% wider
+   than Liberation Sans (Arial's metrics; Arial and Arimo are not installed in
+   the measuring container and share its widths), 500 is 5.55% wider; against
+   Liberation Sans Bold, 600 is 0.23% narrower, 700 1.54% wider and 800 3.32%
+   wider. Against Roboto (@fontsource/roboto 5.3.1, loaded as a web font; no
+   Roboto is installed here) 400 is 4.40% wider. Each face is set about half a percent narrower than its average
+   (400 for the regular faces, 700 for the bold), so a short line that just
+   fits in Schibsted Grotesk, like the home headline on a 390 px phone, fits in
+   its stand-in too. ascent and descent are Schibsted Grotesk's 0.9766 and
+   0.2578 em over each face's factor; its line gap is 0. */
 @font-face {
-  font-family: "DM Sans Fallback";
+  font-family: "Schibsted Grotesk Fallback";
   src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
   font-weight: 100 500;
   size-adjust: 103.5%;
-  ascent-override: 95.85%;
-  descent-override: 29.95%;
+  ascent-override: 94.36%;
+  descent-override: 24.91%;
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: "DM Sans Fallback";
+  font-family: "Schibsted Grotesk Fallback";
   src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold");
   font-weight: 600 900;
-  size-adjust: 98%;
-  ascent-override: 101.22%;
-  descent-override: 31.63%;
+  size-adjust: 101%;
+  ascent-override: 96.69%;
+  descent-override: 25.53%;
   line-gap-override: 0%;
 }
-/* Android has no Arial; its Roboto stands in, bold synthesized from it, set
-   narrower than its 4.72% average by the same margin as Arial's face. */
+/* Android has no Arial; its Roboto stands in, bold synthesized from it
+   (synthesized bold keeps the regular widths, so bold text sits narrower). */
 @font-face {
-  font-family: "DM Sans Fallback Roboto";
+  font-family: "Schibsted Grotesk Fallback Roboto";
   src: local("Roboto"), local("Roboto-Regular");
-  size-adjust: 103.87%;
-  ascent-override: 95.50%;
-  descent-override: 29.85%;
+  size-adjust: 103.8%;
+  ascent-override: 94.08%;
+  descent-override: 24.84%;
   line-gap-override: 0%;
 }
 
 /* The faces the app's own screens name (index.css body, .font-editorial, tailwind font-sans, font-display and
    font-mono), self-hosted from @fontsource (SIL OFL 1.1, licences in /licenses/fonts/). Latin and latin-ext only.
-   The public pages set DM Sans (declared in index.html, so it is known at first paint); these are fetched only
+   The public pages set Schibsted Grotesk (declared in index.html, so it is known at first paint); these are fetched only
    when a page's text uses one, so a visitor who never meets them downloads none. */
 @font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 400; src: url(./assets/fonts/barlow-latin-ext-400-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family: "Barlow"; font-style: normal; font-display: swap; font-weight: 400; src: url(./assets/fonts/barlow-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
@@ -226,6 +229,29 @@
     --bp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  /* The site's look (direction A, 2026-12-11): everything a site or a company sees outside the admin console. The
+     scoped sets (--ms-*, --pp-*, --bare-*, --ws-* and the rest) point here. */
+  :root {
+    --site-paper: #ffffff;
+    --site-panel: #f2f4f1;
+    --site-panel-strong: #e9ebe8;
+    --site-ink: #14201a;
+    --site-muted: #56615a;
+    --site-green: #1c4532;
+    --site-green-hover: #153526;
+    --site-green-mid: #2e6a4e;
+    --site-green-pale: #e1ebe4;
+    --site-amber: #f2a900;
+    --site-amber-pale: #fcefc7;
+    --site-line: #d3d9d2;
+    --site-control: #7f8c83;
+    --site-danger: #9b3027;
+    --site-danger-pale: #faeae7;
+    --site-radius: 8px;
+    --site-radius-tag: 4px;
+    --site-font: "Schibsted Grotesk", "Schibsted Grotesk Fallback", "Schibsted Grotesk Fallback Roboto", "Helvetica Neue", sans-serif;
+  }
+
   /* ============================================================
      The canvas, not <body>, owns the page ground.
      <body> is only as tall as what React has mounted, so painting the
@@ -238,8 +264,8 @@
      `client/src/app/canvasSurface.ts`.
      ============================================================ */
   html {
-    --canvas-ground: #f6f5ef; /* --ms-paper / --ws-paper */
-    --canvas-ink: #22251e; /* --ms-ink / --ws-ink */
+    --canvas-ground: #ffffff; /* --site-paper */
+    --canvas-ink: #14201a; /* --site-ink */
     background-color: var(--canvas-ground);
     color-scheme: light;
   }
@@ -264,7 +290,9 @@
     min-height: 100vh;
     min-height: 100dvh;
     color: var(--canvas-ink);
+    font-family: var(--site-font);
   }
+  html[data-surface="dark"] .route-loading { font-family: "Barlow", "Helvetica Neue", system-ui, sans-serif; }
 
   h1,
   h2,
