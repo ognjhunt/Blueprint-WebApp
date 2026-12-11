@@ -457,11 +457,16 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .hero-box-row { gap: 6px; margin-top: 8px; }
   .hero-box-row .pp-button, .hero-box-link { min-height: 46px; padding-block: 8px; }
 }
-/* From about 900 px: a taller box (about 4 rows), a shorter top, the card's bottom level with the left column's. */
+/* From about 900 px: a taller box (about 4 rows), a shorter top. */
 @media (min-width: 900px) {
   .hero-box textarea { min-height: 120px; padding: 14px 16px; font-size: 18px; }
   .home-hero { padding-top: 56px; }
-  .home-hero .pp-hero-grid { align-items: end; }
+}
+/* Side by side (owner, 2026-12-11): the card's top edge is level with the top of the headline's capital letters,
+   which sit .14 of the type size under the top of its line. The card is shorter than the left column, so the hero is no taller. */
+@media (min-width: 960px) {
+  .home-hero .pp-hero-grid { align-items: start; }
+  .home-hero .bare-example { margin-top: calc(clamp(48px, 6.4vw, 92px) * .14); }
 }
 
 /* Home "How it works" switch (2026-12-10): two tabs, text with an amber underline on the selected one; the two panels share one grid cell so the section keeps the taller one's height. */
