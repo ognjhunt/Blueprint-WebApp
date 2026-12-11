@@ -8,11 +8,11 @@ export { jobIllustrationKind, type JobIllustrationKind } from "@/lib/jobDrawings
  * (`JOB_DRAWING_KINDS`; owner, 2026-12-01: "add more drawings for common kinds"), each with one bold shape that still
  * reads as a 48px list icon. No photo, no person, no face: a drawing of the kind of job, never of the site.
  */
-const GROUND = "#edf1e8";
-const LINE = "#3f6b52";
-const FILL = "#d3e0cc";
-const FILL_DARK = "#b9cdb2";
-const FLOOR = "#a9bcab";
+const GROUND = "#F2F4F1";
+const LINE = "#1C4532";
+const FILL = "#E1EBE4";
+const FILL_DARK = "#C9D8CD";
+const FLOOR = "#9FB3A5";
 
 const DRAWINGS: Readonly<Record<JobDrawingKind, ReactNode>> = {
   // An arm lifts a box from one table to another.

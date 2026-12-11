@@ -8,7 +8,7 @@
  * is for hiring people, and these are requests for a robot deployment.
  */
 import { jobDescriptionParts } from "../../client/src/lib/jobDescriptionParts";
-import { jobListSnippet, openJobsCountLine } from "../../client/src/lib/publicJobs";
+import { jobListSnippet, openJobsCountLine, postedAgoInLine, robotsInLine } from "../../client/src/lib/publicJobs";
 import { postedAgo, queryPublicJobs, type PublicJob, type PublicJobIndex, type PublicJobsPage, type PublicJobsQuery } from "./publicJobPages";
 
 export const PUBLIC_BASE_URL = "https://tryblueprint.io";
@@ -86,10 +86,10 @@ export function moreJobsHtml(index: PublicJobIndex, job: PublicJob): string {
 /** The job page's content, as plain HTML for the first paint and for crawlers. */
 export function jobPageBodyHtml(job: PublicJob, index: PublicJobIndex, nowMs = Date.now()): string {
   const words = jobDescriptionParts(job.summary);
-  return `<main data-public-job-page="${escapeHtml(job.slug)}" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:system-ui,sans-serif;line-height:1.5">`
+  return `<main data-public-job-page="${escapeHtml(job.slug)}" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
     + `<nav aria-label="Breadcrumb"><a href="/">Blueprint</a> / <a href="/jobs">Jobs</a> / <span>${escapeHtml(job.title)}</span></nav>`
     + `<article><h1>${escapeHtml(job.title)}</h1>`
-    + `<p>${escapeHtml(job.robotLabel)} · ${escapeHtml(job.stateName)} · <time datetime="${escapeHtml(job.postedOn)}">${escapeHtml(postedAgo(job.postedAtIso, nowMs))}</time></p>`
+    + `<p>${escapeHtml(robotsInLine(job.robotLabel))}, ${escapeHtml(job.stateName)}, <time datetime="${escapeHtml(job.postedOn)}">${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</time></p>`
     + `<h2>The job</h2>${paragraphs(words.words).map(part => `<p>${escapeHtml(part)}</p>`).join("")}${jobDetailsHtml(words.details)}`
     + `<h2>Details</h2>${jobFactsHtml(job)}`
     + `<p><a href="${escapeHtml(applyPath(job.slug))}" data-apply>${APPLY_TO_SEE_LABEL}</a></p>`
@@ -136,14 +136,14 @@ export function jobPage(job: PublicJob, index: PublicJobIndex, nowMs = Date.now(
 export function gonePage(): PublicPage {
   return { status: 410, title: `${JOB_GONE_HEADING} | Blueprint`, description: `${JOB_GONE_HEADING}. ${JOB_GONE_LINE}`, canonical: null, noindex: true, jsonLd: [],
     placement: "root",
-    bodyHtml: `<main data-public-job-gone style="max-width:46rem;margin:0 auto;padding:2rem 1rem;font-family:system-ui,sans-serif;line-height:1.5">`
+    bodyHtml: `<main data-public-job-gone style="max-width:46rem;margin:0 auto;padding:2rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
       + `<h1>${JOB_GONE_HEADING}</h1><p>${JOB_GONE_LINE}</p><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
 }
 
 export function notFoundJobPage(): PublicPage {
   return { status: 404, title: "Job not found | Blueprint", description: "This job page does not exist.", canonical: null, noindex: true, jsonLd: [],
     placement: "root",
-    bodyHtml: `<main data-public-job-missing style="max-width:46rem;margin:0 auto;padding:2rem 1rem;font-family:system-ui,sans-serif;line-height:1.5">`
+    bodyHtml: `<main data-public-job-missing style="max-width:46rem;margin:0 auto;padding:2rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
       + `<h1>We could not find that job</h1><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
 }
 
@@ -152,7 +152,7 @@ function listItemHtml(job: PublicJob, nowMs: number): string {
   const flat = jobListSnippet(job.summary);
   const text = flat.length > 220 ? `${flat.slice(0, 220).replace(/\s+\S*$/, "")}…` : flat;
   return `<li><h3><a href="${escapeHtml(jobPath(job))}">${escapeHtml(job.title)}</a></h3>`
-    + `<p>${escapeHtml(job.robotLabel)} · ${escapeHtml(job.stateName)} · ${escapeHtml(postedAgo(job.postedAtIso, nowMs))}</p>${text ? `<p>${escapeHtml(text)}</p>` : ""}</li>`;
+    + `<p>${escapeHtml(robotsInLine(job.robotLabel))}, ${escapeHtml(job.stateName)}, ${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</p>${text ? `<p>${escapeHtml(text)}</p>` : ""}</li>`;
 }
 
 /** The open-jobs list for `/jobs`: filters, the page of jobs, and links to the other pages; added after `#root`. */
@@ -166,7 +166,7 @@ export function jobsListSectionHtml(page: PublicJobsPage, nowMs = Date.now(), mo
   const nav = page.pages > 1 ? `<nav aria-label="Pages">${page.page > 1 ? `<a rel="prev" href="${escapeHtml(jobsListHref({ robot: page.robot, state: page.state, page: page.page - 1 }))}">Newer jobs</a> ` : ""}`
     + `Page ${page.page} of ${page.pages}`
     + `${page.page < page.pages ? ` <a rel="next" href="${escapeHtml(jobsListHref({ robot: page.robot, state: page.state, page: page.page + 1 }))}">Older jobs</a>` : ""}</nav>` : "";
-  return `<section id="open-jobs-static" data-open-jobs-static aria-labelledby="open-jobs-heading" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:system-ui,sans-serif;line-height:1.5">`
+  return `<section id="open-jobs-static" data-open-jobs-static aria-labelledby="open-jobs-heading" style="max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font-family:var(--site-font,system-ui,sans-serif);color:var(--site-ink,#14201a);line-height:1.5">`
     + `<h2 id="open-jobs-heading">Open jobs</h2>`
     // The count line first, as the page shows it; the jobs shown only to approved companies are a total of all jobs, so a filtered list leaves them out.
     + `<p data-open-jobs-count>${escapeHtml(openJobsCountLine(page.total, page.robot || page.state || page.kind ? 0 : moreForApprovedCompanies))}</p>${filters}`

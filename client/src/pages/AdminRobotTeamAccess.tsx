@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Clock3, RefreshCw, Send, X } from "lucide-react";
 
-import { Button, Card, Eyebrow, StatusChip } from "@/components/blueprint";
+import { StaffDisclosure, StaffShell } from "@/components/admin/StaffShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -67,31 +66,25 @@ export function linkSendLine(send: NonNullable<Application["linkSends"]>[number]
 
 /** The latest re-check: still passes, or what no longer does. Access is never changed by it; the owner decides. */
 function CompanyRecheckSummary({ check }: { check: CompanyCheck & { failuresInARow?: number } }) {
-  return <div className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body" aria-label="Re-check">
-    <p className="runway-meta">Re-check · {new Date(check.checkedAtIso).toLocaleString()}</p>
-    <p className="mt-1 text-runway-text">{check.outcome === "approved" ? "Still passes the published rule."
+  return <div className="staff-note" aria-label="Re-check">
+    <p><strong>Re-check, {when(check.checkedAtIso)}:</strong> {check.outcome === "approved" ? "Still passes the published rule."
       : "No longer passes the published rule. Access is unchanged until you decide."}</p>
-    {check.reasons.length ? <ul className="mt-1 grid gap-1">{check.reasons.map(reason => <li key={reason}>✗ {companyCheckReasonWords(reason)}</li>)}</ul> : null}
+    {check.reasons.length ? <ul className="staff-list">{check.reasons.map(reason => <li key={reason}>{companyCheckReasonWords(reason)}</li>)}</ul> : null}
   </div>;
 }
 
 /** What the automatic check found, so the one-press decision has its reasoning in front of it. */
 function CompanyCheckSummary({ check }: { check: CompanyCheck }) {
-  return <div className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body" aria-label="Automatic check">
-    <p className="runway-meta">Automatic check · {new Date(check.checkedAtIso).toLocaleString()}</p>
-    <p className="mt-1 text-runway-text">{check.outcome === "approved" ? "Approved by the published rule." : "Needs you."}</p>
+  return <div className="staff-check-summary" aria-label="Automatic check">
+    <p><strong>Automatic check:</strong> {check.outcome === "approved" ? "Approved by the published rule." : "Needs you."}{" "}
+      <span className="staff-muted">{when(check.checkedAtIso)}</span></p>
     {/* How the work email is tied to the website (owner, 2026-12-02): the same domain, the website naming it, or a redirect. */}
-    {domainTieWords(check.domainTie) ? <p className="mt-1"><span className="runway-meta">Tie: </span>{domainTieWords(check.domainTie)}</p> : null}
-    {check.reasons.length ? <ul className="mt-1 grid gap-1">{check.reasons.map(reason => <li key={reason}>✗ {companyCheckReasonWords(reason)}</li>)}</ul> : null}
-    {check.modelReason ? <p className="mt-1"><span className="runway-meta">Model ({check.modelAnswer ?? "no answer"}): </span>{check.modelReason}</p> : null}
-    {check.evidenceQuote ? <p className="mt-1"><span className="runway-meta">On the website: </span>“{check.evidenceQuote}”</p> : null}
+    {domainTieWords(check.domainTie) ? <p>{domainTieWords(check.domainTie)}</p> : null}
+    {check.reasons.length ? <ul className="staff-list">{check.reasons.map(reason => <li key={reason}>{companyCheckReasonWords(reason)}</li>)}</ul> : null}
+    {check.modelReason ? <p><span className="staff-muted">The model's reading ({check.modelAnswer ?? "no answer"}): </span>{check.modelReason}</p> : null}
+    {check.evidenceQuote ? <figure className="staff-figure-quote"><figcaption className="staff-muted">On the website:</figcaption>
+      <blockquote className="staff-quote">“{check.evidenceQuote}”</blockquote></figure> : null}
   </div>;
-}
-
-function statusTone(status: Application["status"]) {
-  if (status === "approved") return "proof" as const;
-  if (status === "declined") return "block" as const;
-  return "warn" as const;
 }
 
 /** Historical application rows are untrusted even after new intake validation. */
@@ -106,6 +99,23 @@ function ApplicationWebsite({ value }: { value: string | null }) {
   return <span>{value}</span>;
 }
 
+/** "Deployment company", "Technology provider", and how it came in, in plain words. */
+function kindLine(application: Application): string {
+  return [application.partnerRole === "deployment" ? "Deployment company" : application.partnerRole === "technology" ? "Technology provider" : null,
+    application.source === "invite" ? "invited by you" : null,
+    application.decidedBy?.startsWith("auto:") ? "auto-approved" : null,
+    `applied ${new Date(application.appliedAtIso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`]
+    .filter(Boolean).join(" · ").replace(/^a/, "A");
+}
+
+/** The one status tag on a card. */
+function StatusTag({ application }: { application: Application }) {
+  if (application.status === "applied") return <span className="staff-tag staff-tag-wait">Waiting</span>;
+  if (application.status === "declined") return <span className="staff-tag staff-tag-stop">Declined</span>;
+  if (application.approvalLink) return <span className="staff-tag staff-tag-wait">{APPROVED_NOT_IN_YET}</span>;
+  return <span className="staff-tag staff-tag-good">Approved</span>;
+}
+
 type Library = {
   listedTaskCount: number | null;
   autoApproveMinimumTasks: number | null;
@@ -116,14 +126,6 @@ type Library = {
 function linkedApplicationId(): string | null {
   const id = new URLSearchParams(window.location.search).get("application");
   return id && /^[a-f0-9]{64}$/.test(id) ? id : null;
-}
-
-function libraryLine(library: Library | undefined) {
-  if (!library) return null;
-  const listed = library.listedTaskCount === null ? "The task library could not be read" : `${library.listedTaskCount} site task${library.listedTaskCount === 1 ? "" : "s"} listed`;
-  // The published rule's automatic approval is said in the header (`COMPANY_CHECK_OWNER_LINE`); the task-count rule
-  // (`autoApproveMinimumTasks()`) is always null and approves nothing.
-  return `${listed}.`;
 }
 
 /**
@@ -157,24 +159,23 @@ function InviteTeam({ onInvited, send }: {
     }
   }
   return (
-    <Card pad="lg" className="mt-8">
-      <h2 className="text-lg font-semibold text-runway-text">Invite a team you spoke with</h2>
-      <p className="mt-1 text-sm text-runway-mute">Grants access to that work email and queues the sign-up email. Use it after a call.</p>
-      <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={submit} aria-label="Invite a team">
-        <label className="runway-meta flex flex-col gap-1">Name<input name="name" required maxLength={120} className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
-        <label className="runway-meta flex flex-col gap-1">Work email<input name="email" type="email" required maxLength={320} className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
-        <label className="runway-meta flex flex-col gap-1">Company<input name="company" required maxLength={160} className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
-        <label className="runway-meta flex flex-col gap-1">What they want to test (internal)<input name="note" maxLength={2000} className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
-        <div className="flex items-center gap-3 sm:col-span-2">
-          <Button variant="secondary" iconLeft={<Send />} disabled={state === "sending"}>{state === "sending" ? "Sending…" : "Invite"}</Button>
-          <span role="status" className="text-sm text-runway-mute">
+    <StaffDisclosure summary="Invite a team you spoke with">
+      <p className="staff-muted">Grants access to that work email and queues the sign-up email. Use it after a call.</p>
+      <form className="staff-form staff-form-two" onSubmit={submit} aria-label="Invite a team">
+        <label className="staff-field">Name<input name="name" required maxLength={120} /></label>
+        <label className="staff-field">Work email<input name="email" type="email" required maxLength={320} /></label>
+        <label className="staff-field">Company<input name="company" required maxLength={160} /></label>
+        <label className="staff-field">What they want to test (internal)<input name="note" maxLength={2000} /></label>
+        <div className="staff-actions">
+          <button type="submit" className="staff-button-second" disabled={state === "sending"}>{state === "sending" ? "Sending…" : "Invite"}</button>
+          <span role="status" className="staff-muted">
             {state === "queued" ? "Approval saved. Sign-up email queued." : state === "sent" ? "Approval saved. Sign-up email sent."
               : state === "needs_attention" ? "Approval saved. Invitation delivery needs attention; check the outbox before retrying."
                 : state === "error" ? "The invitation could not be confirmed. Retry safely; an existing approval is preserved." : ""}
           </span>
         </div>
       </form>
-    </Card>
+    </StaffDisclosure>
   );
 }
 
@@ -208,25 +209,24 @@ export function TryCompanyRule({ send }: { send: (body: Record<string, unknown>)
     }
   }
   return (
-    <Card pad="lg" className="mt-8">
-      <h2 className="text-lg font-semibold text-runway-text">Try the automatic rule</h2>
-      <p className="mt-1 text-sm text-runway-mute">Runs the rule once, as an application meets it. Nothing is recorded: no application, no approval, no email. It makes one model call; at most ten trials a day, apart from applicants' checks.</p>
-      <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={submit} aria-label="Try the automatic rule">
-        <label className="runway-meta flex flex-col gap-1">Work email domain<input name="emailDomain" required maxLength={320} placeholder="company.com" className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
-        <label className="runway-meta flex flex-col gap-1">Website<input name="website" required maxLength={2048} placeholder="https://company.com" className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
-        <div className="flex items-center gap-3 sm:col-span-2">
-          <Button variant="secondary" disabled={state === "running"}>{state === "running" ? "Running…" : "Run the rule"}</Button>
-          {failure ? <span role="alert" className="text-sm text-runway-red">{failure}</span> : null}
+    <StaffDisclosure summary="Try the automatic rule">
+      <p className="staff-muted">Runs the rule once, as an application meets it. Nothing is recorded: no application, no approval, no email. It makes one model call; at most ten trials a day, apart from applicants' checks.</p>
+      <form className="staff-form staff-form-two" onSubmit={submit} aria-label="Try the automatic rule">
+        <label className="staff-field">Work email domain<input name="emailDomain" required maxLength={320} placeholder="company.com" /></label>
+        <label className="staff-field">Website<input name="website" required maxLength={2048} placeholder="https://company.com" /></label>
+        <div className="staff-actions">
+          <button type="submit" className="staff-button-second" disabled={state === "running"}>{state === "running" ? "Running…" : "Run the rule"}</button>
+          {failure ? <span role="alert" className="staff-alert">{failure}</span> : null}
         </div>
       </form>
-      {result ? <div className="mt-4" aria-label="Rule trial result">
-        <p className="text-runway-text">{result.check.outcome === "approved" ? "The rule would approve this company."
+      {result ? <div aria-label="Rule trial result">
+        <p>{result.check.outcome === "approved" ? "The rule would approve this company."
           : `The rule would leave this company to you.${result.check.reasons.length ? ` ${result.check.reasons.map(companyCheckReasonWords).join(" ")}` : ""}`}</p>
-        <ol className="mt-2 grid gap-1 text-sm text-runway-body">
+        <ol className="staff-list staff-steps">
           {result.steps.map(step => <li key={step.step}>{step.ok ? "✓" : "✗"} {RULE_TRIAL_STEP_NAMES[step.step] ?? step.step}: {step.detail}</li>)}
         </ol>
       </div> : null}
-    </Card>
+    </StaffDisclosure>
   );
 }
 
@@ -343,97 +343,163 @@ export default function AdminRobotTeamAccess() {
     }
   }
 
-  return (
-    <main className="min-h-screen bg-canvas px-5 py-10 text-ink-900 md:px-8">
-      <div className="mx-auto max-w-[88rem]">
-        <header className="flex flex-col gap-4 border-b border-line pb-8 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <Eyebrow tone="brass" rule>Deployment companies</Eyebrow>
-            <h1 className="mt-5 font-display text-4xl font-semibold tracking-[0.005em] text-runway-text">Company applications</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-7 text-runway-mute">
-              Is this a real robot deployment company? If so, press Approve. {COMPANY_CHECK_OWNER_LINE} {APPROVED_COMPANIES_SEE}
-            </p>
-            {libraryLine(query.data?.library) ? <p className="mt-2 max-w-2xl text-sm text-runway-text">{libraryLine(query.data?.library)}</p> : null}
-          </div>
-          <Button variant="secondary" iconLeft={<RefreshCw />} onClick={() => query.refetch()}>Refresh</Button>
-        </header>
+  const applications = query.data?.applications ?? [];
+  const waiting = applications.filter(application => application.status === "applied");
+  const notInYet = applications.filter(application => application.status === "approved" && application.approvalLink);
+  const decided = applications.filter(application => application.status === "declined" || (application.status === "approved" && !application.approvalLink));
+  const busy = (application: Application) => updating === application.id;
+  const saving = (application: Application) => <>
+    {busy(application) ? <span className="staff-muted" role="status">Saving…</span> : null}
+    {linkNote?.id === application.id ? <span role="status" className="staff-muted">{linkNote.text}</span> : null}
+  </>;
 
+  return (
+    <StaffShell current="companies">
+      <header>
+        <h1>Company applications</h1>
+        <details className="staff-disclosure staff-disclosure-quiet">
+          <summary>How the automatic rule decides</summary>
+          <p className="staff-muted">
+            Is this a real robot deployment company? If so, press Approve. {COMPANY_CHECK_OWNER_LINE} {APPROVED_COMPANIES_SEE}
+          </p>
+        </details>
+      </header>
+
+      {error ? <p className="staff-alert" role="alert">{error}</p> : null}
+      {invitationUrl ? <p role="status" className="staff-note"><a href={invitationUrl}>Open approved account invitation</a> · valid for seven days</p> : null}
+      {query.isLoading ? <p className="staff-muted staff-group">Loading applications…</p> : null}
+      {query.error ? <p className="staff-alert staff-group">{(query.error as Error).message}</p> : null}
+      {!query.isLoading && !query.error && !applications.length ? <p className="staff-muted staff-group">No applications yet.</p> : null}
+
+      <div aria-label="Early-access applications" role="region">
+        {waiting.length ? <ApplicationGroup title="Waiting for you" count={waiting.length}>
+          {waiting.map(application => <ApplicationCard key={application.id} application={application} linked={application.id === linkedId}>
+            <div className="staff-actions">
+              <button type="button" className="staff-button" disabled={busy(application)} onClick={() => void decide(application, "approved")}>Approve</button>
+              <button type="button" className="staff-button-second" disabled={busy(application)} onClick={() => void decide(application, "declined")}>Decline</button>
+              {saving(application)}
+            </div>
+          </ApplicationCard>)}
+        </ApplicationGroup> : null}
+
+        {notInYet.length ? <ApplicationGroup title="Approved, not signed in yet" count={notInYet.length}>
+          {notInYet.map(application => <ApplicationCard key={application.id} application={application} linked={application.id === linkedId}>
+            <div className="staff-actions">
+              <button type="button" className="staff-button" disabled={busy(application)} onClick={() => void sendNewLink(application)}>{SEND_A_NEW_LINK}</button>
+              <button type="button" className="staff-button-second" onClick={() => void refreshInvitation(application)}>Get invitation link</button>
+              {saving(application)}
+            </div>
+            <p><button type="button" className="staff-text-button" disabled={busy(application)}
+              onClick={() => void decide(application, "declined")}>Decline this company</button></p>
+          </ApplicationCard>)}
+        </ApplicationGroup> : null}
+
+        {decided.length ? <ApplicationGroup title="Decided" count={decided.length} compact>
+          {decided.map(application => <DecidedRow key={application.id} application={application} linked={application.id === linkedId}>
+            <ApplicationDetails application={application} />
+            <div className="staff-actions">
+              {application.status === "approved" ? <>
+                <button type="button" className="staff-text-button" onClick={() => void refreshInvitation(application)}>Get invitation link</button>
+                <button type="button" className="staff-text-button" disabled={busy(application)}
+                  onClick={() => void decide(application, "declined")}>Decline this company</button>
+              </> : <button type="button" className="staff-text-button" disabled={busy(application)}
+                onClick={() => void decide(application, "approved")}>Approve this company</button>}
+              {saving(application)}
+            </div>
+          </DecidedRow>)}
+        </ApplicationGroup> : null}
+      </div>
+
+      <div className="staff-section">
         <InviteTeam send={sendInvite} onInvited={() => queryClient.invalidateQueries({ queryKey: ["admin-robot-team-access"] })} />
         <TryCompanyRule send={sendRuleTrial} />
-
-        {error ? <p className="py-4 text-runway-red" role="alert">{error}</p> : null}
-        {query.isLoading ? <p className="py-12 text-runway-mute">Loading applications…</p> : null}
-        {query.error ? <p className="py-12 text-runway-red">{(query.error as Error).message}</p> : null}
-        {!query.isLoading && !query.error && !query.data?.applications.length ? (
-          <Card pad="lg" className="mt-8"><p className="text-runway-mute">No applications yet.</p></Card>
-        ) : null}
-
-        {invitationUrl && <p role="status" className="mb-4 break-all text-sm"><a href={invitationUrl} className="underline">Open approved account invitation</a> · valid for seven days</p>}
-        <section className="mt-8 grid gap-4" aria-label="Early-access applications">
-          {query.data?.applications.map((application) => (
-            <Card key={application.id} id={`application-${application.id}`} aria-current={application.id === linkedId ? "true" : undefined}
-              pad="lg" className={`flex flex-col gap-5${application.id === linkedId ? " ring-2 ring-runway-signal" : ""}`}>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold text-runway-text">{application.name} · {application.company}</h2>
-                  <p className="mt-1 text-sm text-runway-mute">
-                    {application.email}
-                    {application.website ? <> · <ApplicationWebsite value={application.website} /></> : null}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {application.partnerRole ? <StatusChip tone="info" square>{application.partnerRole === "deployment" ? "deployment partner" : "technology provider"}</StatusChip> : null}
-                  {application.source === "invite" ? <StatusChip tone="info" square>invited</StatusChip> : null}
-                  {application.decidedBy?.startsWith("auto:") ? <StatusChip tone="info" square>auto-approved</StatusChip> : null}
-                  {application.approvalLink ? <StatusChip tone="warn" square>{APPROVED_NOT_IN_YET}</StatusChip> : null}
-                  <StatusChip tone={statusTone(application.status)} square>{application.status}</StatusChip>
-                </div>
-              </div>
-              <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                {/* The application is four fields since 2026-11-23; an older one still shows what it said. */}
-                {application.robot ? <div><dt className="runway-meta">{application.partnerRole === "deployment" ? "Delivery capabilities" : "System"}</dt><dd className="mt-1 text-runway-text">{application.robot}</dd></div> : null}
-                {application.workWanted ? <div><dt className="runway-meta">{application.partnerRole === "deployment" ? "Jobs they can deliver" : "Work to assess"}</dt><dd className="mt-1 text-runway-text">{application.workWanted}</dd></div> : null}
-                {application.region ? <div><dt className="runway-meta">Region</dt><dd className="mt-1 text-runway-text">{application.region}</dd></div> : null}
-                <div><dt className="runway-meta">Applied</dt><dd className="mt-1 text-runway-text">{new Date(application.appliedAtIso).toLocaleDateString()}</dd></div>
-                {appliedAgainLine(application) ? <div><dt className="runway-meta">Before</dt><dd className="mt-1 text-runway-text">{appliedAgainLine(application)}</dd></div> : null}
-              </dl>
-              {application.supportedSystems ? <p className="text-sm text-runway-mute"><span className="runway-meta">Supported systems: </span>{application.supportedSystems}</p> : null}
-              {application.pilotPackage ? (
-                <p className="text-sm text-runway-text"><span className="runway-meta">{application.partnerRole === "deployment" ? "Delivery and support notes" : application.partnerRole === "technology" ? "Access and evaluation notes" : "Typical pilot · private, indicative"}</span> {application.pilotPackage}</p>
-              ) : null}
-              {application.testSite ? (
-                <p className="text-sm text-runway-text"><span className="runway-meta">Site lead · would test at</span> {application.testSite}</p>
-              ) : null}
-              {application.fit ? (
-                <ul className="grid gap-1 text-sm" aria-label="Work email and website">
-                  {application.fit.checks.filter((check) => check.id !== "open_tasks_in_region").map((check) => (
-                    <li key={check.id} className={check.passed ? "text-runway-text" : "text-runway-mute"}>
-                      {check.passed ? "✓" : "✗"} {check.label}: {check.detail}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {application.companyCheck ? <CompanyCheckSummary check={application.companyCheck} /> : null}
-              {application.companyRecheck ? <CompanyRecheckSummary check={application.companyRecheck} /> : null}
-              {application.approvalLink ? <p className="text-sm text-runway-text" aria-label="Set-up link">{approvalLinkLine(application.approvalLink)}</p> : null}
-              {application.linkSends?.length ? <div className="text-sm text-runway-body" aria-label="Link sends">
-                <p className="runway-meta">Link sends</p>
-                <ul className="mt-1 grid gap-1">{application.linkSends.map(send => <li key={`${send.atIso}-${send.by}`}>{linkSendLine(send)}</li>)}</ul>
-              </div> : null}
-              {application.decisionNote ? <p className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body">{application.noteForCompany ? <span className="runway-meta">Shown to the company: </span> : null}{application.decisionNote}{application.decidedBy ? ` — ${application.decidedBy}` : ""}</p> : null}
-              <div className="flex flex-wrap gap-3 border-t border-line pt-4">
-                {application.approvalLink ? <Button variant="secondary" iconLeft={<Send />} disabled={updating === application.id}
-                  onClick={() => void sendNewLink(application)}>{SEND_A_NEW_LINK}</Button> : null}
-                {application.status === "approved" && <Button variant="secondary" onClick={() => void refreshInvitation(application)}>Get invitation link</Button>}
-                <Button variant="secondary" iconLeft={<Check />} disabled={updating === application.id || application.status === "approved"} onClick={() => decide(application, "approved")}>Approve</Button>
-                <Button variant="danger" iconLeft={<X />} disabled={updating === application.id || application.status === "declined"} onClick={() => decide(application, "declined")}>Decline</Button>
-                {updating === application.id ? <span className="inline-flex items-center gap-2 text-sm text-runway-mute"><Clock3 className="h-4 w-4" />Saving…</span> : null}
-                {linkNote?.id === application.id ? <span role="status" className="text-sm text-runway-mute">{linkNote.text}</span> : null}
-              </div>
-            </Card>
-          ))}
-        </section>
+        <p><button type="button" className="staff-text-button" onClick={() => void query.refetch()}>Refresh the applications</button></p>
       </div>
-    </main>
+    </StaffShell>
   );
+}
+
+function ApplicationGroup({ title, count, compact = false, children }: { title: string; count: number; compact?: boolean; children: ReactNode }) {
+  return <section className="staff-group" aria-label={title}>
+    <h2>{title} <span className="staff-count">{count}</span></h2>
+    <div className={compact ? "staff-cards staff-cards-compact" : "staff-cards"}>{children}</div>
+  </section>;
+}
+
+/** The first lines of a card: who, the kind of applicant, the email and the website. */
+function ApplicationHead({ application }: { application: Application }) {
+  // The tag sits beside the name (under it when the line is full), as on a decided row.
+  return <div className="staff-card-head">
+    <div className="staff-compact-line">
+      <h3 className="staff-card-title">{application.name} · {application.company}</h3>
+      <StatusTag application={application} />
+    </div>
+    <p className="staff-card-sub">{kindLine(application)}</p>
+    <p className="staff-card-sub">{application.email}{application.website ? <> · <ApplicationWebsite value={application.website} /></> : null}</p>
+  </div>;
+}
+
+/** What the owner needs to decide, and what has happened since. */
+function ApplicationDetails({ application }: { application: Application }) {
+  const facts: Array<[string, ReactNode]> = [];
+  // The application is four fields since 2026-11-23; an older one still shows what it said.
+  if (application.robot) facts.push([application.partnerRole === "technology" ? "System" : "What they deploy", application.robot]);
+  if (application.workWanted) facts.push([application.partnerRole === "technology" ? "Work to assess" : "Jobs they can do", application.workWanted]);
+  if (application.region) facts.push(["Region", application.region]);
+  const again = appliedAgainLine(application);
+  if (again) facts.push(["Before", again]);
+  const older: Array<[string, string]> = [];
+  if (application.supportedSystems) older.push(["Supported systems", application.supportedSystems]);
+  if (application.pilotPackage) older.push([application.partnerRole === "deployment" ? "Delivery and support notes"
+    : application.partnerRole === "technology" ? "Access and evaluation notes" : "A typical first deployment (private, indicative)", application.pilotPackage]);
+  if (application.testSite) older.push(["Site they would test at", application.testSite]);
+  const checks = application.fit?.checks.filter(check => check.id !== "open_tasks_in_region") ?? [];
+  return <>
+    {facts.length ? <dl className="staff-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null}
+    {application.companyCheck ? <CompanyCheckSummary check={application.companyCheck} /> : null}
+    {checks.length ? <ul className="staff-list staff-steps" aria-label="Work email and website">
+      {checks.map(check => <li key={check.id}>{check.passed ? "✓" : "✗"} {check.label}: {check.detail}</li>)}
+    </ul> : null}
+    {application.companyRecheck ? <CompanyRecheckSummary check={application.companyRecheck} /> : null}
+    {older.length ? <div className="staff-older">
+      <h4 className="staff-older-title">From the older application form</h4>
+      <dl className="staff-facts">{older.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </div> : null}
+    {application.approvalLink ? <p aria-label="Set-up link">{approvalLinkLine(application.approvalLink)}</p> : null}
+    {application.linkSends?.length ? <div aria-label="Link sends">
+      <p className="staff-muted">Link sends</p>
+      <ul className="staff-list">{application.linkSends.map(send => <li key={`${send.atIso}-${send.by}`}>{linkSendLine(send)}</li>)}</ul>
+    </div> : null}
+    {application.decisionNote ? <p className="staff-note">{application.noteForCompany ? <span className="staff-muted">Shown to the company: </span> : null}
+      {application.decisionNote}{application.decidedBy ? ` (${application.decidedBy})` : ""}</p> : null}
+  </>;
+}
+
+/** An application still to act on: open, with its actions. */
+function ApplicationCard({ application, linked, children }: { application: Application; linked: boolean; children: ReactNode }) {
+  return <article className="staff-card" id={`application-${application.id}`} aria-current={linked ? "true" : undefined}>
+    <ApplicationHead application={application} />
+    <ApplicationDetails application={application} />
+    {children}
+  </article>;
+}
+
+/** A decided application: one compact row that opens; it opens by itself when the link names it. */
+function DecidedRow({ application, linked, children }: { application: Application; linked: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(linked);
+  useEffect(() => { if (linked) setOpen(true); }, [linked]);
+  return <details className="staff-compact" id={`application-${application.id}`} aria-current={linked ? "true" : undefined}
+    open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>
+      <span className="staff-compact-main">
+        <span className="staff-compact-line"><span className="staff-compact-name">{application.name} · {application.company}</span>
+          <StatusTag application={application} /></span>
+        <span className="staff-compact-kind">{kindLine(application)}</span>
+      </span>
+    </summary>
+    <div className="staff-compact-body">
+      <p className="staff-card-sub">{application.email}{application.website ? <> · <ApplicationWebsite value={application.website} /></> : null}</p>
+      {children}
+    </div>
+  </details>;
 }

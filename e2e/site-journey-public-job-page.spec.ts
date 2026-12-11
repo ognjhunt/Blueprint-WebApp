@@ -57,7 +57,7 @@ test("a job posted under the new wording has a public page a crawler can read, w
   expect(html).toContain("Apply to see the full job");
   expect(html).toContain("sealed carton");
   expect(html).toMatch(/Texas|United States/);
-  expect(html).toMatch(/Posted (today|\d+ days? ago)/);
+  expect(html).toMatch(/>posted (today|\d+ days? ago)/);
   expect(html).toContain(`<link rel="canonical" href="https://tryblueprint.io/jobs/${slug}"`);
   expect(html).toContain('"@type":"Demand"');
   expect(html).not.toContain("JobPosting");

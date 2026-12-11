@@ -45,6 +45,12 @@ describe("criticalCss", () => {
     expect(out.indexOf(".title{font-size:26px}")).toBeLessThan(out.indexOf("@media (min-width:768px)"));
   });
 
+  it("keeps the :root custom properties every page's look reads (the --site-* tokens)", () => {
+    const out = criticalCss(":root{--site-ink:#14201a;--site-font:\"Schibsted Grotesk\",sans-serif}.title{color:var(--site-ink)}", page);
+    expect(out).toContain(":root{--site-ink:#14201a;");
+    expect(out).toContain(".title{color:var(--site-ink)}");
+  });
+
   it("keeps a group's selectors that match and drops the rest", () => {
     expect(criticalCss(".title,.admin-console{color:red}", page)).toBe(".title{color:red}");
   });

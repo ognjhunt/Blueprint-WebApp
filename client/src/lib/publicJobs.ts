@@ -93,6 +93,26 @@ export function openJobsJumpLabel(shown: { cards: number; total: number; filtere
   return `See ${shown.total} open ${shown.total === 1 ? "job" : "jobs"} ↓`;
 }
 
+/** When a job was posted, as it reads after a comma in a meta line: "posted 2 days ago". */
+export const postedAgoInLine = (postedAgo: string) => postedAgo.replace(/^Posted\b/, "posted");
+
+/**
+ * The kinds of robot a job names, as they read inside a comma line: one kind as it is; several as alternatives
+ * ("Fixed robot arm, Humanoid" reads "Fixed robot arm or humanoid"), so the label's own commas do not run into the line's.
+ * A site that picks several kinds takes an offer that uses any of them.
+ */
+export function robotsInLine(robot: string): string {
+  const kinds = robot.split(", ").filter(Boolean);
+  if (kinds.length < 2) return robot;
+  const rest = kinds.slice(1).map(kind => kind.charAt(0).toLowerCase() + kind.slice(1));
+  return `${[kinds[0], ...rest.slice(0, -1)].join(", ")} or ${rest[rest.length - 1]}`;
+}
+
+/** A job's short meta line, as a list in words (2026-12-11): "Any kind of robot, Maryland, posted 2 days ago". */
+export function publicJobMeta(job: { robot: string; state: string; postedAgo: string }): string {
+  return [robotsInLine(job.robot), job.state, job.postedAgo ? postedAgoInLine(job.postedAgo) : ""].filter(Boolean).join(", ");
+}
+
 /**
  * What a job's row says of it, in the site's own words only: the words (never the labelled details run into them), on one
  * line of text; with no words, the details' answers joined by " · ". Empty when there is neither.

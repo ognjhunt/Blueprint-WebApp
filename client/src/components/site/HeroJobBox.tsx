@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowRight } from "lucide-react";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
 import { FIND_JOBS_PATH, FREE_FOR_BOTH, HERO_BOX_CONTINUE, HERO_BOX_LABEL, HERO_EXAMPLE_SHORT_TITLES, I_DEPLOY_ROBOTS, POST_PATH } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, TYPED_STARTERS } from "@/lib/jobExamples";
@@ -78,8 +77,8 @@ export function HeroJobBox() {
           onChange={event => setText(event.target.value)} aria-describedby="home-free" />
         <HeroExamples textareaId={boxId} />
         <div className="hero-box-row">
-          <button type="submit" className="pp-button">{HERO_BOX_CONTINUE}<ArrowRight size={18} aria-hidden="true" /></button>
-          <a className="hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS} <span aria-hidden="true">→</span></a>
+          <button type="submit" className="pp-button">{HERO_BOX_CONTINUE}</button>
+          <a className="hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
         </div>
       </form>
       <p className="pp-note hero-free" id="home-free">{FREE_FOR_BOTH}</p>

@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AdminRobotTeamAccess from "../src/pages/AdminRobotTeamAccess";
+import { APPROVED_COMPANIES_SEE } from "../src/lib/companyCheck";
 
 /**
  * Owner, 2026-11-30 (friction audit C-22): the owner's approvals page said "No application is approved automatically;
@@ -19,13 +20,18 @@ it("states the automatic rule as it is, and what an approved company sees", asyn
     library: { listedTaskCount: 3 } }) })));
   render(<QueryClientProvider client={new QueryClient()}><AdminRobotTeamAccess /></QueryClientProvider>);
   await screen.findByRole("heading", { name: "Company applications" });
-  expect(await screen.findByText(/^3 site tasks listed\.$/)).toBeVisible();
   const header = screen.getByRole("heading", { name: "Company applications" }).parentElement!;
+  // The rule sits directly under the heading, closed until opened (owner, 2026-12-11: a much simpler console).
+  const rule = within(header).getByText("How the automatic rule decides", { selector: "summary" }).parentElement as HTMLDetailsElement;
+  expect(rule.open).toBe(false);
   // Owner, 2026-12-02: the tie also holds when the website's home page names the email's domain or sends visitors to it.
   expect(header).toHaveTextContent("The published rule approves a deployment company at once when its work email is at its website's "
     + "domain (or the website's home page names the email's domain, or sends visitors to it) and that website shows it deploys robots, "
     + "or when both are at the domain of a company on the reference list of AI-robot deployment companies; "
     + "those are marked auto-approved. Every other application, and every technology partner, waits for you here.");
   expect(header).toHaveTextContent("Approved deployment companies see every listed site job once signed in with a verified email and the current Terms accepted.");
+  expect(rule).toHaveTextContent(APPROVED_COMPANIES_SEE);
   expect(document.body).not.toHaveTextContent(/No application is approved automatically|shared with their team/);
+  // The task count approves nothing (`autoApproveMinimumTasks()` is always null), so the page no longer shows it.
+  expect(document.body).not.toHaveTextContent(/site tasks? listed/);
 });

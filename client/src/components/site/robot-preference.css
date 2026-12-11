@@ -5,36 +5,36 @@
    with its page). A legend in the start form's label style (`.bare-label`, as "What counts as success?") and one quiet
    line under it. */
 .rp-tiles {
-  --rp-green: var(--bare-green, #203d2e);
-  --rp-green-mid: #2f6b47;
-  --rp-tint: #edf1e8;
-  --rp-muted: var(--bare-muted, #5d5f58);
+  --rp-green: var(--site-green);
+  --rp-green-mid: var(--site-green-mid);
+  --rp-tint: var(--site-green-pale);
+  --rp-muted: var(--site-muted);
   min-width: 0;
   margin: 8px 0 0;
   padding: 0;
   border: 0;
 }
-.rp-legend { margin: 0 0 6px; padding: 0; font-size: 12px; font-weight: 650; letter-spacing: .7px; text-transform: uppercase;
-  line-height: 1.35; color: var(--rp-muted); }
+.rp-legend { margin: 0 0 6px; padding: 0; font-size: 15px; font-weight: 600;
+  line-height: 1.35; color: var(--site-ink); }
 .rp-hint { margin: 0 0 12px !important; color: var(--rp-muted); font-size: 14px; line-height: 1.45; }
 /* Two tiles a row in the start form's column and in Job settings, so no name breaks inside a word. */
 .rp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .rp-tile { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px;
-  padding: 8px 40px 8px 8px; border: 1.5px solid #dfe3d8; border-radius: 12px; background: #fff; cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease; }
-.rp-tile:hover { border-color: #a0b3a3; }
+  padding: 8px 40px 8px 8px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease; }
+.rp-tile:hover { border-color: var(--site-ink); }
 /* The tile's own checkbox is its tick, drawn round and filled once ticked; a press anywhere on the tile (its label) ticks
    it, and keyboards and screen readers meet a plain checkbox named by the tile's words. */
 .rp-tile input { position: absolute; top: 50%; right: 12px; z-index: 1; width: 22px; height: 22px; margin: -11px 0 0;
-  -webkit-appearance: none; appearance: none; border: 1.5px solid #aeb6a6; border-radius: 50%; background: #fff; cursor: pointer; }
+  -webkit-appearance: none; appearance: none; border: 1.5px solid var(--site-control); border-radius: 50%; background: var(--site-paper); cursor: pointer; }
 .rp-tile input:checked { border-color: var(--rp-green-mid); background: var(--rp-green-mid) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 14px no-repeat; }
 /* The tile's outline is the keyboard's place, so the round tick draws no second ring. */
 .rp-tiles .rp-tile input:focus-visible { outline: none; }
-.rp-tile:has(input:checked) { border-color: var(--rp-green-mid); background: #f3f8f1; box-shadow: 0 0 0 1px var(--rp-green-mid); }
-.rp-tile:has(input:focus-visible) { outline: 2px solid var(--rp-green); outline-offset: 2px; }
-.rp-tile-picture { display: block; overflow: hidden; border-radius: 8px; background: var(--rp-tint); }
+.rp-tile:has(input:checked) { border-color: var(--rp-green-mid); background: var(--site-green-pale); }
+.rp-tile:has(input:focus-visible) { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.rp-tile-picture { display: block; overflow: hidden; border-radius: var(--site-radius); background: var(--rp-tint); }
 .rp-tile-picture svg { display: block; width: 56px; height: 42px; }
-.rp-tile-label { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--bare-ink, #22251e); }
+.rp-tile-label { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--site-ink); }
 
 /* Job settings: the tiles, then Save and what it says. The row above them already says "Kind of robot", so the legend is
    kept for screen readers only. */
@@ -42,8 +42,8 @@
 .rp-editor .rp-legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .rp-editor .rp-save { width: auto; min-width: 120px; }
-.rp-note { margin: 0; font-size: 14px; color: var(--bare-ink, #22251e); }
-.rp-error { color: #8a2b1f; }
+.rp-note { margin: 0; font-size: 14px; color: var(--site-ink); }
+.rp-error { color: var(--site-danger); }
 
 /* A phone: two a row, each drawing above its name, the tick top right (the offer form's phone tiles). */
 @media (max-width: 760px) {
@@ -51,7 +51,7 @@
   .rp-tile { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; padding: 8px 8px 10px; }
   .rp-tile input { top: 10px; right: 10px; margin-top: 0; }
   .rp-tile-picture { justify-self: start; }
-  .rp-tile-label { font-size: 13.5px; }
+  .rp-tile-label { font-size: 14px; }
 }
 
 /* The job's optional dates (`JobDatesFields.tsx`): the two date fields side by side, stacked on a narrow screen. */

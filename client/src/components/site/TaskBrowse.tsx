@@ -1,5 +1,5 @@
 import { TaskThumbnail } from "./TaskThumbnail";
-import { ArrowRight, Box, Building2, Check, CircleCheck, CircleHelp, CircleX, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X,
+import { Box, Building2, Check, CircleCheck, CircleHelp, CircleX, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X,
   type LucideIcon } from "lucide-react";
 import { taskFactEntries } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
@@ -255,7 +255,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
           </div>
           <a className="opportunity-open" aria-describedby={`job-title-${item.id}`}
             href={`${item.jobUrl ?? `/jobs/${encodeURIComponent(item.id)}`}${filtersQuery ? `?from=${encodeURIComponent(filtersQuery)}` : ""}`}>
-            View job<ArrowRight size={17} aria-hidden="true" />
+            View job
           </a>
         </li>;
       })}</ul>}

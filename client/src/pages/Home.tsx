@@ -1,6 +1,7 @@
 import { HeroJobBox } from "@/components/site/HeroJobBox";
 import { ExampleClipCard } from "@/components/site/ExampleClips";
 import { HowItWorks } from "@/components/site/HowItWorks";
+import { OpenNowStrip } from "@/components/site/OpenNowStrip";
 import { PublicButton, PublicCards, PublicSection } from "@/components/site/PublicParts";
 import { SEO } from "@/components/SEO";
 import { Helmet } from "@/lib/helmet";
@@ -38,12 +39,15 @@ export default function Home() {
           </div>
         </section>
 
+        {/* The newest open job, read once the page is idle; its box keeps one height either way (2026-12-11). */}
+        <OpenNowStrip />
+
         {/* The site's three steps, or a deployment company's three (owner, 2026-12-10: replaces 2026-12-09's item 3). */}
-        <PublicSection id="how-it-works" label="How it works" className="pp-how">
+        <PublicSection id="how-it-works" label="How it works" className="pp-how" split>
           <HowItWorks />
         </PublicSection>
 
-        <PublicSection id="trust" label="What you can count on">
+        <PublicSection id="trust" label="What you can count on" split>
           <PublicCards cards={TRUST_CARDS} label="What you can count on" />
         </PublicSection>
 

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
 import { signInWithCustomToken, sendEmailVerification, type User } from "firebase/auth";
 import { Helmet } from "@/lib/helmet";
 import { SEO } from "@/components/SEO";
@@ -103,7 +102,7 @@ export default function RobotTeamSignUpFlow() {
     } finally { pending.current = false; setBusy(false); }
   }
   const newLinkButton = needsNewLink && token && !checking && !newLinkStatus
-    && <button className="auth-primary" type="button" disabled={busy} onClick={() => void newLink()}>Email me a new link<ArrowRight size={18} aria-hidden="true" /></button>;
+    && <button className="auth-primary" type="button" disabled={busy} onClick={() => void newLink()}>Email me a new link</button>;
   return <>
     <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
     <SEO noIndex title={`${invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"} | Blueprint`} description="Accounts for deployment companies Blueprint has approved." canonical="/signup/business" />
@@ -112,7 +111,7 @@ export default function RobotTeamSignUpFlow() {
       {!invitation ? <>
         {!checking && !token && <p className="auth-description">Deployment companies apply first.</p>}
         {!checking && !token && <div className="auth-form">
-          <a className="auth-primary" href="/jobs#partner-application">Apply to see jobs <ArrowRight size={18} aria-hidden="true" /></a>
+          <a className="auth-primary" href="/jobs#partner-application">Apply to see jobs</a>
           <a className="auth-google" href="/post">Post a job</a>
         </div>}
         {!checking && token && <div className="auth-form">{newLinkButton}</div>}
@@ -120,7 +119,7 @@ export default function RobotTeamSignUpFlow() {
       </> : invitation.accountExists ? <>
         <p className="auth-description">{invitation.organization ? <><strong>{invitation.organization}</strong> is approved</> : "Your company is approved"} and its account is set up. Sign in to see jobs.</p>
         {!newLinkStatus && <div className="auth-form">
-          <button className="auth-primary" type="button" disabled={busy} aria-busy={busy} onClick={() => void newLink()}>Email me a sign-in link<ArrowRight size={18} aria-hidden="true" /></button>
+          <button className="auth-primary" type="button" disabled={busy} aria-busy={busy} onClick={() => void newLink()}>Email me a sign-in link</button>
         </div>}
         <div className="auth-divider"><span>or</span></div>
         <button className="auth-google" type="button" disabled={busy} onClick={() => void signInWithGoogleOnly()}>Continue with Google</button>
@@ -134,7 +133,7 @@ export default function RobotTeamSignUpFlow() {
           {/* Sign-in wrap (owner, 2026-12-07): the sentence names both presses that record the agreement, and both buttons keep
               these labels while busy or after a retry, so it never names a button that is not there. */}
           <p className="auth-signup-statement">By pressing Accept and see jobs or Continue with Google, you agree to the <a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a> and <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a> and confirm you are authorized to create this company’s account.</p>
-          <button className="auth-primary" type="submit" disabled={busy} aria-busy={busy}>Accept and see jobs<ArrowRight size={18} aria-hidden="true" /></button>
+          <button className="auth-primary" type="submit" disabled={busy} aria-busy={busy}>Accept and see jobs</button>
         </form>
         <div className="auth-divider"><span>or</span></div>
         <button className="auth-google" type="button" disabled={busy} onClick={() => void submit(true)}>Continue with Google</button>

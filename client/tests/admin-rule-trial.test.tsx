@@ -18,6 +18,8 @@ it("runs the rule on a typed domain and website and shows each step with its res
     : { applications: [], count: 0, init } }));
   vi.stubGlobal("fetch", fetchMock);
   render(<QueryClientProvider client={new QueryClient()}><AdminRobotTeamAccess /></QueryClientProvider>);
+  // Below the applications, closed until opened.
+  fireEvent.click(screen.getByText("Try the automatic rule", { selector: "summary" }));
   const form = screen.getByRole("form", { name: "Try the automatic rule" });
   fireEvent.change(within(form).getByLabelText("Work email domain"), { target: { value: "example.test" } });
   fireEvent.change(within(form).getByLabelText("Website"), { target: { value: "https://example.test" } });
@@ -39,6 +41,8 @@ it("says so when the rule could not run", async () => {
     ? { ok: false, json: async () => ({ error: "The rule could not run just now. Try again shortly." }) }
     : { ok: true, json: async () => ({ applications: [], count: 0 }) }));
   render(<QueryClientProvider client={new QueryClient()}><AdminRobotTeamAccess /></QueryClientProvider>);
+  // Below the applications, closed until opened.
+  fireEvent.click(screen.getByText("Try the automatic rule", { selector: "summary" }));
   const form = screen.getByRole("form", { name: "Try the automatic rule" });
   fireEvent.change(within(form).getByLabelText("Work email domain"), { target: { value: "example.test" } });
   fireEvent.change(within(form).getByLabelText("Website"), { target: { value: "example.test" } });

@@ -73,8 +73,8 @@ const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings")
 const Companies = lazyRoute(() => import("../pages/Companies"));
 const CompanyPublicPage = lazyRoute(() => import("../pages/CompanyPublicPage"));
 const AdminRobotTeamAccess = lazyRoute(() => import("../pages/AdminRobotTeamAccess"));
-const AdminOutreach = lazyRoute(() => import("../pages/AdminOutreach"));
 const AdminJobConsole = lazyRoute(() => import("../pages/AdminJobConsole"));
+const AdminNumbers = lazyRoute(() => import("../pages/AdminNumbers"));
 
 // Redesign — public pages (distinct surfaces per SCREENS.md)
 
@@ -90,7 +90,8 @@ const ADMIN_ROLES: AccessRole[] = ["admin", "ops"];
 // Old addresses whose target is computed, or that stay client-only (sign-in and sign-up entry points); every static
 // old address is in `minimalMarketingRedirects`, which the server answers with a 301.
 
-// Operator alerts link a job at /admin/leads/:requestId, and /ops was the old operator home; both open the job console.
+// Operator alerts link a job at /admin/leads/:requestId, and /ops was the old operator home; both open the job console, as
+// does /admin/outreach, whose page was removed (owner, 2026-12-11).
 const LeadToJobConsole = ({ params }: { params?: { requestId?: string } }) => (
   <MarketingRedirect preserveQuery={false}
     to={params?.requestId ? `/admin/jobs?job=${encodeURIComponent(params.requestId)}` : "/admin/jobs"} />
@@ -182,16 +183,17 @@ export const appRoutes: AppRoute[] = [
   // A deployment company's one standing offer (owner, 2026-11-28: the pages say "deployment offer"), linked from its Settings.
   { path: "/settings/deployment-offer", layout: "protected", shell: "bare", component: PilotOfferSettings },
 
-  // Admin
-  { path: "/admin/robot-team-access", layout: "protected", requireRoles: ADMIN_ROLES, component: AdminRobotTeamAccess },
-  { path: "/admin/outreach", layout: "protected", requireRoles: ADMIN_ROLES, component: AdminOutreach },
+  // Admin: the staff shell (`StaffShell`) is the page's own.
   { path: "/admin/jobs", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: AdminJobConsole },
-  { path: "/admin/leads", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
-  { path: "/admin/leads/:requestId", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
-  { path: "/ops", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
-  { path: "/ops/supply", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
-  { path: "/ops/evidence", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
-  { path: "/ops/handoff", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
+  { path: "/admin/robot-team-access", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: AdminRobotTeamAccess },
+  { path: "/admin/numbers", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: AdminNumbers },
+  { path: "/admin/outreach", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
+  { path: "/admin/leads", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
+  { path: "/admin/leads/:requestId", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
+  { path: "/ops", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
+  { path: "/ops/supply", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
+  { path: "/ops/evidence", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
+  { path: "/ops/handoff", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
 
   // Legacy logged-in and signup aliases resolve to the maintained flows.
   { path: "/dashboard", layout: "protected", shell: "bare", component: BuyerAppRedirect },

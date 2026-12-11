@@ -79,50 +79,15 @@ describe("the job list", () => {
     const items = within(await screen.findByRole("list", { name: "Jobs" })).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("“Stack cartons onto the pallet.”");
-    expect(items[0]).toHaveTextContent(/Building the simulation · Received Nov 17, 2026/);
+    // Where it stands is the row's one tag; the received date sits beside it.
+    expect(within(items[0]).getByText("Building the simulation")).toHaveClass("staff-tag");
+    expect(items[0]).toHaveTextContent("Received Nov 17, 2026");
     expect(items[1]).toHaveTextContent("Internal test: mug to tray");
-    expect(items[1]).toHaveTextContent(/Simulation ready · Received Nov 16, 2026/);
+    expect(within(items[1]).getByText("Simulation ready")).toHaveClass("staff-tag");
+    expect(items[1]).toHaveTextContent("Received Nov 16, 2026");
     // No filter, search, stage chip or next action of its own.
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("search")).toBeNull();
-  });
-
-  it("shows the owner's totals in one line, with the billable events CSV fetched with the admin's sign-in", async () => {
-    const totals = { siteJobs: 12, siteJobsThisWeek: 3, withVideo: 10, shownToCompanies: 8, answered: 5,
-      introductionsAsked: 4, introductionsMade: null, outcomeAnswers: 1, billableEvents: 4, billableEventsNotMade: 2, approvedNotYetIn: 3 };
-    const csv = "/api/admin/jobs/billable-events.csv";
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:csv");
-    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/admin/jobs") return json({ jobs: [siteRow], nextCursor: null });
-      if (url === "/api/admin/jobs/totals") return json(totals);
-      if (url === csv) return new Response("event_id\r\n", { status: 200, headers: { "Content-Type": "text/csv" } });
-      return json({ error: "unexpected" }, 500);
-    });
-    renderPage();
-    const line = await screen.findByLabelText("Totals");
-    await waitFor(() => expect(line).toHaveTextContent("12 site jobs (3 in the last 7 days) · 10 with a video · 8 shown to companies · 5 with an answer"
-      + " · 4 introductions asked · ? made · 1 outcome answers · 4 billable events · 2 recorded but not made (not counted)"
-      + " · 3 approved companies not in yet"));
-    expect(line).not.toHaveTextContent(/\$|price/i);
-    fireEvent.click(within(line).getByRole("button", { name: "Billable events (CSV)" }));
-    await waitFor(() => expect(clicked).toHaveBeenCalled());
-    const [, init] = fetchMock.mock.calls.find(([url]) => String(url) === csv)!;
-    expect(init).toMatchObject({ credentials: "include" });
-  });
-
-  it("keeps the billable events CSV when the totals cannot be read", async () => {
-    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/admin/jobs") return json({ jobs: [siteRow], nextCursor: null });
-      if (url === "/api/admin/jobs/totals") return json({ error: "The totals are unavailable. Try again." }, 503);
-      return json({ error: "unexpected" }, 500);
-    });
-    renderPage();
-    const line = await screen.findByLabelText("Totals");
-    await waitFor(() => expect(line).toHaveTextContent("The totals are unavailable."));
-    expect(within(line).getByRole("button", { name: "Billable events (CSV)" })).toBeTruthy();
   });
 
   it("keeps the privacy request queue, closed until opened", async () => {
@@ -132,13 +97,47 @@ describe("the job list", () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/account-deletion"))).toBe(false);
   });
 
-  it("holds the owner's marketplace numbers on the list, read with the admin's sign-in, and not on a job's page", async () => {
+  it("shows three numbers to watch above the jobs, with a link to all numbers, and not on a job's page", async () => {
+    const H = 3_600_000;
+    const numbers = { windowDays: 7, includeTests: false, sinceIso: "2026-11-11T00:00:00.000Z", generatedAtIso: "2026-11-17T09:00:00.000Z",
+      sharedJobs: 2, limits: [],
+      headline: { firstResponse: { measured: 2, medianMs: 5 * H, p90Ms: 6 * H, waiting: 0, notMeasurable: 0 },
+        firstApply: { measured: 0, medianMs: null, p90Ms: null, waiting: 2, notMeasurable: 0 },
+        jobsWithApply: { count: 1, of: 2, share: 0.5 }, applicationsIntroduced: { count: 0, of: 1, share: 0 } } };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/admin/jobs") return json({ jobs: [siteRow, testRow], nextCursor: null });
+      if (url === "/api/admin/jobs/job-a") return json(siteJob);
+      if (url.startsWith("/api/admin/jobs/marketplace-numbers?")) return json(numbers);
+      return json({ error: "unexpected" }, 500);
+    });
     renderPage();
-    expect(await screen.findByRole("region", { name: "Marketplace numbers" })).toBeInTheDocument();
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/admin/jobs/marketplace-numbers?"))).toBe(true));
+    const three = await screen.findByRole("group", { name: "Three numbers to watch" });
+    expect(within(three).getAllByRole("heading", { level: 3 }).map(heading => heading.textContent))
+      .toEqual(["Video to first response", "Video to first Apply", "Shared jobs with at least one Apply"]);
+    expect(three).toHaveTextContent("Median 5 h");
+    expect(three).toHaveTextContent("No data yet");
+    expect(three).toHaveTextContent("50% (1 of 2 jobs)");
+    // Figure and label only: the definitions are on the Numbers page.
+    expect(three).not.toHaveTextContent(/From the site's video arriving/);
+    expect(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith("/api/admin/jobs/marketplace-numbers?"))![0]))
+      .toBe("/api/admin/jobs/marketplace-numbers?window=7&includeTests=0");
+    expect(screen.getByRole("link", { name: "All numbers" })).toHaveAttribute("href", "/admin/numbers");
+    // The three numbers come before the jobs, and nothing else from the Numbers page is here.
+    expect(three.compareDocumentPosition(screen.getByRole("list", { name: "Jobs" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByLabelText("Totals")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Billable events (CSV)" })).toBeNull();
     fireEvent.click(await screen.findByRole("link", { name: /Stack cartons/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Dock 4" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Marketplace numbers" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Three numbers to watch" })).toBeNull();
+  });
+
+  it("marks Jobs in the staff nav, beside Companies and Numbers", async () => {
+    renderPage();
+    const nav = screen.getByRole("navigation", { name: "Staff pages" });
+    expect(within(nav).getAllByRole("link").map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Jobs", "/admin/jobs"], ["Companies", "/admin/robot-team-access"], ["Numbers", "/admin/numbers"]]);
+    expect(within(nav).getByRole("link", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
   });
 });
 
@@ -162,6 +161,9 @@ describe("a job's page", () => {
     expect(screen.queryByRole("region", { name: "What was built" })).toBeNull();
     expect(screen.queryByRole("region", { name: "What it has cost so far" })).toBeNull();
     expect(screen.getByText("Deployment companies", { selector: "summary" })).toBeInTheDocument();
+    // The one staff tool (owner, 2026-12-11: Site measurements, Evidence questions and Robot fit were removed).
+    expect(document.querySelectorAll("details")).toHaveLength(1);
+    expect(screen.queryByText(/Site measurements|Evidence questions|Robot fit|Older tools/)).toBeNull();
   });
 
   it("says the private research of the site's company in the server's one line, only once it has run (owner, 2026-12-01)", async () => {

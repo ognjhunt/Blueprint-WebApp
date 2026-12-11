@@ -8,21 +8,21 @@
 .dj-progress { display: flex; gap: 0; list-style: none; margin: 16px 0 4px; padding: 0; max-width: 360px; }
 .dj-progress li { flex: 1 1 0; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .dj-progress li + li::before { content: ""; position: absolute; top: 8px; left: -2px; right: calc(100% - 2px); height: 2px;
-  background: var(--bare-rule, #cfd1c8); transform: translateX(calc(-100% + 18px)); width: calc(100% - 22px); }
-.dj-progress li.dj-progress-done + li::before, .dj-progress li.dj-progress-now::before { background: var(--bare-green, #203d2e); }
+  background: var(--site-line); transform: translateX(calc(-100% + 18px)); width: calc(100% - 22px); }
+.dj-progress li.dj-progress-done + li::before, .dj-progress li.dj-progress-now::before { background: var(--site-green); }
 .dj-progress-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%;
-  border: 2px solid var(--bare-rule, #cfd1c8); background: var(--bare-paper, #f6f5ef); box-sizing: border-box; color: var(--bare-paper, #f6f5ef);
+  border: 2px solid var(--site-line); background: var(--site-paper); box-sizing: border-box; color: var(--site-paper);
   position: relative; z-index: 1; }
-.dj-progress-now .dj-progress-dot { border-color: var(--bare-green, #203d2e); background: var(--bare-green, #203d2e); box-shadow: 0 0 0 4px #dbe6d8; }
-.dj-progress-done .dj-progress-dot { border-color: var(--bare-green, #203d2e); background: var(--bare-green, #203d2e); }
-.dj-progress-label { font-size: 12px; font-weight: 600; letter-spacing: .2px; color: var(--bare-muted, #5d5f58); white-space: nowrap; }
-.dj-progress-now .dj-progress-label, .dj-progress-done .dj-progress-label { color: var(--bare-ink, #22251e); }
+.dj-progress-now .dj-progress-dot { border-color: var(--site-green); background: var(--site-green); outline: 4px solid var(--site-green-pale); }
+.dj-progress-done .dj-progress-dot { border-color: var(--site-green); background: var(--site-green); }
+.dj-progress-label { font-size: 14px; font-weight: 600; color: var(--site-muted); white-space: nowrap; }
+.dj-progress-now .dj-progress-label, .dj-progress-done .dj-progress-label { color: var(--site-ink); }
 
 /* The start form's one card. Compact enough that "Post my job" is above the fold on a 390 x 844 phone with the form
    empty (owner, 2026-11-30; friction audit S2-8): measured by e2e/site-journey-fold-390.spec.ts. */
 .dj-start .dj-progress { margin-top: 4px; }
 .dj-start .bare-screen > h1 { margin-top: 10px; }
-.dj-card { margin-top: 10px; border: 1px solid var(--bare-rule, #cfd1c8); border-radius: 12px; background: #fff; padding: 2px 16px; }
+.dj-card { margin-top: 10px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); padding: 2px 16px; }
 .dj-field { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 8px 0; }
 .dj-field .bare-field > .bare-label { margin-bottom: 6px; }
 /* "Use my location" on the place field's label row, at its right; what it says stays under the box. */
@@ -32,14 +32,14 @@
 .dj-start .location-actions > .location-use[data-idle] { position: absolute; top: -37px; right: 0; min-height: 44px; }
 .dj-start .location-actions:has(> .location-use[data-idle]):not(:has(> :not(.location-use):not(:empty))) { margin-top: 0; }
 .dj-start .bare-group.dj-submit { margin-top: 16px; }
-.dj-field + .dj-field { border-top: 1px solid #e6e7e1; }
+.dj-field + .dj-field { border-top: 1.5px solid var(--site-line); }
 /* The line above the description box (owner, 2026-12-02): jobs are shown only from the United States for now. One quiet
    line, so "Post my job" stays above the fold at 390. The address field's notice for a place outside it sits under the box. */
 .dj-card > .dj-region-line { margin: 8px 0 0; }
 .dj-region-status > .bare-notice { margin-top: 8px; }
 .dj-field-plain { grid-template-columns: minmax(0, 1fr); }
 .dj-field-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: 2px;
-  border-radius: 10px; background: #e9efe6; color: var(--bare-green, #203d2e); }
+  border-radius: var(--site-radius); background: var(--site-panel); color: var(--site-green); }
 .dj-field .bare-field { margin: 0; }
 .dj-field .bare-textarea, .dj-field .bare-input, .dj-field input[type="text"] { min-height: 48px; font-size: 17px; }
 .dj-field .bare-helper { margin-top: 4px; }
@@ -56,30 +56,30 @@
    helps ›" (the helper line, what helps, never required, and the example) beside "Add details ›". No line under it asks to
    be agreed to (owner, 2026-12-01): the press under the one line confirms. */
 .dj-field .bare-textarea-grows { min-height: 0; line-height: 1.45; resize: vertical; overflow-y: hidden; }
-.dj-field .bare-textarea-grows::placeholder { color: #767870; opacity: 1; }
+.dj-field .bare-textarea-grows::placeholder { color: var(--site-muted); opacity: 1; }
 .dj-describe .bare-field-error { margin-top: 6px; }
-.dj-describe-count { text-align: right; font-variant-numeric: tabular-nums; }
+.dj-describe-count { text-align: right; }
 /* One quiet line under the box (S2-8): "What helps ›" (the helper line, the four helps and the worked example) and "Add
    details ›" (the optional success rule), each opening in place under the line, full width. */
 .dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 24px; margin-top: 2px; }
 /* The four optional details under the box (owner, 2026-12-07): labelled fields of their own, one rhythm: a step of 12 px
    between the box and the group and between its parts, 4 px between a label and its field. */
 .dj-details { margin: var(--bare-s3, 16px) 0 0; padding: 0; border: 0; min-width: 0; }
-.dj-details > legend { display: block; width: 100%; padding: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--bare-ink, #22251e); }
+.dj-details > legend { display: block; width: 100%; padding: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--site-ink); }
 .dj-details > .bare-helper { margin: var(--bare-s1, 4px) 0 0; }
 /* The kind the four questions are for, one quiet line with "Change" (owner, 2026-12-07). */
-.dj-details > .dj-details-kind { display: flex; align-items: baseline; justify-content: space-between; gap: var(--bare-s2, 8px); margin: var(--bare-s1, 4px) 0 0; font-size: 14px; line-height: 1.4; color: var(--bare-muted, #5d5f58); }
-.dj-details-kind strong { font-weight: 600; color: var(--bare-ink, #22251e); }
-.dj-details-kind button { flex: none; padding: 6px 2px; border: 0; background: none; font: inherit; color: var(--bare-ink, #22251e); text-decoration: underline; cursor: pointer; }
+.dj-details > .dj-details-kind { display: flex; align-items: baseline; justify-content: space-between; gap: var(--bare-s2, 8px); margin: var(--bare-s1, 4px) 0 0; font-size: 14px; line-height: 1.4; color: var(--site-muted); }
+.dj-details-kind strong { font-weight: 600; color: var(--site-ink); }
+.dj-details-kind button { flex: none; padding: 6px 2px; border: 0; background: none; font: inherit; color: var(--site-ink); text-decoration: underline; cursor: pointer; }
 .dj-details-kind label { display: block; margin-bottom: var(--bare-s1, 4px); }
 .dj-details-kind select.bare-select { width: auto; min-height: 40px; max-width: 100%; padding: 6px 36px 6px 10px; font-size: 15px; background-position: calc(100% - 18px) 17px, calc(100% - 12px) 17px; }
 .dj-details .dj-detail { margin: var(--bare-s12, 12px) 0 0; }
-.dj-details .dj-detail > .bare-label { margin: 0 0 var(--bare-s1, 4px); font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--bare-ink, #22251e); }
+.dj-details .dj-detail > .bare-label { margin: 0 0 var(--bare-s1, 4px); font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--site-ink); }
 .dj-details .bare-textarea-grows { min-height: 0; font-size: 16px; }
 /* One line tall on a wide screen, growing as the site types; two lines on a phone, where a hint is longer than a line
    (16 px * 1.45 line * 2 + 24 px padding + 2 px border). The box's own growing measure still raises it above this. */
 @media (max-width: 640px) { .dj-details .bare-textarea-grows { min-height: 72.4px; } }
-.dj-details .bare-textarea-grows::placeholder { color: #767870; opacity: 1; }
+.dj-details .bare-textarea-grows::placeholder { color: var(--site-muted); opacity: 1; }
 .dj-describe-links > details[open] { flex: 1 0 100%; }
 .dj-describe-more-body { margin-top: 0; }
 .dj-describe-more .bare-field { margin-top: 4px; }
@@ -88,7 +88,7 @@
    line box across the whole summary, so no descender breaks it and the chevron, pointing right or down, sits on it. The
    summary is still a 44 px target: 12 px above and below one 20 px line. */
 .dj-describe-more > summary { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 44px;
-  padding: 12px 0; line-height: 20px; list-style: none; cursor: pointer; font-size: 15px; color: var(--bare-ink, #22251e);
+  padding: 12px 0; line-height: 20px; list-style: none; cursor: pointer; font-size: 15px; color: var(--site-ink);
   text-decoration: none; background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 11px) / 100% 1px; }
 .dj-describe-more > summary::-webkit-details-marker { display: none; }
 .dj-describe-more > summary::after { content: "›"; display: inline-block; }
@@ -101,37 +101,36 @@
 /* The worked example reads as an example (owner, 2026-12-07): a small caption, then the words quoted, on the tint and
    left rule of a sample job (`.company-job-success`), one sentence a line, apart from the helper text above it. */
 .dj-describe-more-body .dj-describe-example { margin: 12px 0 4px; }
-.dj-describe-example figcaption { margin: 0 0 4px; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--bare-green, #203d2e); }
-.dj-describe-example blockquote { margin: 0; padding: 10px 12px; border-left: 3px solid #7b9480; border-radius: 0 8px 8px 0;
-  background: #f2f5ee; color: var(--bare-ink, #22251e); font-size: 15px; line-height: 1.45; white-space: pre-line; }
+.dj-describe-example figcaption { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--site-ink); }
+.dj-describe-example blockquote { margin: 0; padding: 12px 14px; border-radius: var(--site-radius);
+  background: var(--site-panel); color: var(--site-ink); font-size: 15px; line-height: 1.45; white-space: pre-line; }
 .dj-account-line { padding: 12px 0; margin: 0; }
 .dj-more { margin-top: 0; }
-.dj-start .bare-button { min-height: 56px; font-size: 18px; border-radius: 10px; }
+.dj-start .bare-button { min-height: 52px; font-size: 17px; border-radius: var(--site-radius); }
 
 /* The quick taps */
 .dj-taps, .dj-posted { display: flex; flex-direction: column; min-height: 62vh; }
-.dj-taps-bar { margin-top: 20px; height: 6px; border-radius: 3px; background: #e2e4dc; overflow: hidden; }
-.dj-taps-bar > span { display: block; height: 100%; background: var(--bare-green, #203d2e); border-radius: 3px; transition: width 220ms ease; }
-.dj-taps-count { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--bare-muted, #5d5f58); }
+.dj-taps-bar { margin-top: 20px; height: 6px; border-radius: 3px; background: var(--site-panel-strong); overflow: hidden; }
+.dj-taps-bar > span { display: block; height: 100%; background: var(--site-green); border-radius: 3px; transition: width 220ms ease; }
+.dj-taps-count { margin: 8px 0 0; font-size: 14px; font-weight: 600; color: var(--site-muted); }
 .dj-taps-head { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
-.dj-taps-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px;
-  background: #e9efe6; color: var(--bare-green, #203d2e); }
+.dj-taps-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: var(--site-radius);
+  background: var(--site-green-pale); color: var(--site-green); }
 /* A step's heading takes focus when the step changes (so a screen reader reads it); it is not a control, so no ring. */
 .dj-taps h1:focus, .dj-posted h1:focus, .dj-page > h1:focus { outline: none; }
-.dj-taps h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.3px; }
+.dj-taps h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
 /* Why companies ask the question: one quiet line under it (owner, 2026-11-30). */
-.dj-taps-why { margin: -4px 0 0; font-size: 15px; line-height: 1.4; color: var(--bare-muted, #5d5f58); max-width: 52ch; }
+.dj-taps-why { margin: -4px 0 0; font-size: 15px; line-height: 1.4; color: var(--site-muted); max-width: 52ch; }
 @media (prefers-reduced-motion: reduce) { .dj-taps-bar > span { transition: none; } }
 /* "We read" (owner, 2026-12-02): what the description already says, one short line each, with Change. */
-.dj-we-read { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--bare-rule, #cfd1c8); border-radius: 12px; background: #f7f8f4; }
-.dj-we-read-title { margin: 0; font-size: 13px; font-weight: 650; color: var(--bare-muted, #5d5f58); }
+.dj-we-read { margin-top: 16px; padding: 12px 14px; border-radius: var(--site-radius); background: var(--site-panel); }
+.dj-we-read-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--site-ink); }
 .dj-we-read ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .dj-we-read-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.dj-we-read-fact { font-size: 15px; font-weight: 600; color: var(--bare-ink, #22251e); overflow-wrap: anywhere; }
+.dj-we-read-fact { font-size: 15px; font-weight: 600; color: var(--site-ink); overflow-wrap: anywhere; }
 .dj-we-read-change { flex: none; min-height: 32px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 14px;
-  color: var(--bare-green, #203d2e); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.dj-we-read-quote { display: block; margin-top: 2px; font-size: 13px; color: var(--bare-muted, #5d5f58); overflow-wrap: anywhere; }
+  color: var(--site-green); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dj-we-read-quote { display: block; margin-top: 2px; font-size: 14px; color: var(--site-muted); overflow-wrap: anywhere; }
 .dj-we-read-edit { margin-top: 8px; }
 .dj-we-read-question { margin: 0; font-size: 15px; font-weight: 600; }
 .dj-we-read-question:focus { outline: none; }
@@ -139,35 +138,35 @@
 .dj-we-read-choices { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
 @media (min-width: 600px) { .dj-we-read-choices { grid-template-columns: 1fr 1fr; } }
 .dj-we-read-choices .dj-chip { min-height: 48px; font-size: 16px; }
-.dj-we-read-choices .dj-chip[aria-pressed="true"] { border-color: var(--bare-green, #203d2e); background: var(--bare-green, #203d2e); color: #f6f5ef; }
+.dj-we-read-choices .dj-chip[aria-pressed="true"] { border-color: var(--site-green); background: var(--site-green-pale); color: var(--site-green); font-weight: 600; }
 .dj-we-read .dj-we-read-remove { display: block; margin-top: 4px; padding: 8px 0; min-height: 40px; font-size: 15px; }
 .dj-chips { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 22px; }
 @media (min-width: 600px) { .dj-chips { grid-template-columns: 1fr 1fr; } }
-.dj-chip { min-height: 56px; padding: 12px 16px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 12px; background: #fff;
-  color: var(--bare-ink, #22251e); font: inherit; font-size: 17px; font-weight: 500; text-align: left; cursor: pointer;
+.dj-chip { min-height: 52px; padding: 12px 16px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-paper);
+  color: var(--site-ink); font: inherit; font-size: 17px; font-weight: 500; text-align: left; cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease; }
 /* The keyboard's place is the screen's own focus ring (`.bare-screen :focus-visible`); hover only shades the chip. */
-.dj-chip:hover, .dj-chip:focus-visible { border-color: var(--bare-green, #203d2e); background: #f2f6f0; }
-.dj-chip[aria-busy="true"] { border-color: var(--bare-green, #203d2e); background: #e9efe6; }
-.dj-chip-quiet { color: var(--bare-muted, #5d5f58); border-style: dashed; }
-.dj-chip-solid { background: var(--bare-green, #203d2e); color: var(--bare-paper, #f6f5ef); border-color: var(--bare-green, #203d2e); text-align: center; }
+.dj-chip:hover, .dj-chip:focus-visible { border-color: var(--site-ink); background: var(--site-panel); }
+.dj-chip[aria-busy="true"] { border-color: var(--site-green); background: var(--site-green-pale); }
+.dj-chip-quiet { color: var(--site-muted); border-style: dashed; }
+.dj-chip-solid { background: var(--site-green); color: var(--site-paper); border-color: var(--site-green); text-align: center; }
 .dj-taps-number { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.dj-taps-number input, .dj-taps-number select { min-height: 56px; padding: 0 14px; border: 1.5px solid var(--bare-rule, #cfd1c8);
-  border-radius: 12px; font: inherit; font-size: 17px; background: #fff; max-width: 100%; box-sizing: border-box; }
+.dj-taps-number input, .dj-taps-number select { min-height: 52px; padding: 0 14px; border: 1.5px solid var(--site-control);
+  border-radius: var(--site-radius); font: inherit; font-size: 17px; background: var(--site-paper); max-width: 100%; box-sizing: border-box; }
 .dj-taps-number input { width: 160px; }
 .dj-skip { align-self: center; margin-top: auto; padding: 16px 20px; min-height: 48px; border: 0; background: none; font: inherit;
-  font-size: 16px; color: var(--bare-muted, #5d5f58); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.dj-error { margin: 12px 0 0; color: #8a2b1f; font-size: 15px; }
+  font-size: 16px; color: var(--site-muted); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.dj-error { margin: 12px 0 0; color: var(--site-danger); font-size: 15px; }
 .dj-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The posted state */
 .dj-posted { align-items: center; text-align: center; }
 .dj-posted .dj-progress { align-self: center; width: 100%; }
 .dj-posted-tick { margin-top: 40px; display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 96px;
-  border-radius: 50%; background: #e3ede0; color: var(--bare-green, #203d2e); }
-.dj-posted-tick-wait { background: #f3eedf; color: var(--bare-amber, #8a6d1f); }
-.dj-posted h1 { margin: 20px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -.5px; }
-.dj-posted-line { margin: 8px 0 0; font-size: 17px; color: var(--bare-muted, #5d5f58); max-width: 34ch; }
+  border-radius: 50%; background: var(--site-green-pale); color: var(--site-green); }
+.dj-posted-tick-wait { background: var(--site-amber-pale); color: var(--site-ink); }
+.dj-posted h1 { margin: 20px 0 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.dj-posted-line { margin: 8px 0 0; font-size: 17px; color: var(--site-muted); max-width: 34ch; }
 .dj-posted .dj-mail { justify-content: center; }
 .dj-posted .bare-button { margin-top: 32px; }
 .dj-wide { width: 100%; max-width: 420px; }
@@ -175,18 +174,18 @@
 /* The job page: status, mail line, "Add a video" */
 .dj-status { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .dj-status .bare-button { margin-top: 4px; }
-.dj-chip-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: 650; }
-.dj-chip-live { background: #e3ede0; color: var(--bare-green, #203d2e); }
-.dj-chip-wait { background: #f3eedf; color: #6e5617; }
-.dj-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #2f7a4b; box-shadow: 0 0 0 3px #c9ddc8; }
+.dj-chip-status { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: var(--site-radius-tag); font-size: 14px; font-weight: 600; }
+.dj-chip-live { background: var(--site-green-pale); color: var(--site-green); }
+.dj-chip-wait { background: var(--site-amber-pale); color: var(--site-ink); }
+.dj-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--site-green-mid); }
 .dj-status-line { margin: 0; font-size: 16px; }
 /* The parts of a held description that hold it, quoted (the describe box's probes, 2026-11-30). */
 .dj-held-at { margin: 10px 0 0; text-align: left; }
 .dj-held-at-label { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .dj-held-at ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.dj-held-at li { border-left: 3px solid var(--bare-amber, #8a6d1f); padding: 2px 0 2px 10px; font-size: 15px; overflow-wrap: anywhere; }
+.dj-held-at li { border-left: 3px solid var(--site-amber); padding: 2px 0 2px 10px; font-size: 15px; overflow-wrap: anywhere; }
 .dj-mail { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 16px; line-height: 1.4; }
-.dj-mail svg { flex: 0 0 auto; margin-top: 2px; color: var(--bare-amber, #8a6d1f); }
+.dj-mail svg { flex: 0 0 auto; margin-top: 2px; color: var(--site-amber); }
 /* The address the link went to, "Send it again" and "Wrong address? Change it" (S-1) */
 .dj-mail-to { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; }
 .dj-mail-to .dj-status-line { overflow-wrap: anywhere; }
@@ -202,52 +201,52 @@
 .dj-posted > .dj-posted-quiet { margin-top: 0; padding: 6px 0; min-height: 44px; }
 .dj-change-email { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; text-align: left; }
 .dj-change-email label { font-size: 15px; font-weight: 600; }
-.dj-change-email input { min-height: 48px; padding: 0 12px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 10px; font: inherit;
-  font-size: 16px; box-sizing: border-box; width: 100%; background: #fff; }
+.dj-change-email input { min-height: 48px; padding: 0 12px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); font: inherit;
+  font-size: 16px; box-sizing: border-box; width: 100%; background: var(--site-paper); }
 .dj-reword { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-.dj-reword textarea { min-height: 72px; padding: 12px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 10px; font: inherit;
+.dj-reword textarea { min-height: 72px; padding: 12px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); font: inherit;
   font-size: 16px; box-sizing: border-box; width: 100%; }
 .dj-video-card { margin-top: 32px; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px 14px; align-items: start;
-  padding: 18px; border: 1px solid var(--bare-rule, #cfd1c8); border-radius: 14px; background: #fff; }
-.dj-video-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px;
-  background: #e9efe6; color: var(--bare-green, #203d2e); }
-.dj-video-body h2 { margin: 2px 0 0; font-size: 19px; font-weight: 600; }
-.dj-video-body p { margin: 4px 0 0; font-size: 15px; color: var(--bare-muted, #5d5f58); }
-.dj-video-body .dj-video-asked { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 999px;
-  background: #f3eedf; color: #6e5617; font-weight: 600; font-size: 14px; }
+  padding: 18px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); }
+.dj-video-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: var(--site-radius);
+  background: var(--site-panel); color: var(--site-green); }
+.dj-video-body h2 { margin: 2px 0 0; font-size: 20px; font-weight: 700; }
+.dj-video-body p { margin: 4px 0 0; font-size: 15px; color: var(--site-muted); }
+.dj-video-body .dj-video-asked { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: var(--site-radius-tag);
+  background: var(--site-amber-pale); color: var(--site-ink); font-weight: 600; font-size: 14px; }
 .dj-video-button { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px;
-  border: 1.5px solid var(--bare-green, #203d2e); border-radius: 10px; background: #fff; color: var(--bare-green, #203d2e); font: inherit;
+  border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); font: inherit;
   font-size: 17px; font-weight: 600; cursor: pointer; }
-.dj-video-button:hover, .dj-video-button:focus-visible { background: #f2f6f0; }
+.dj-video-button:hover, .dj-video-button:focus-visible { background: var(--site-panel); }
 .dj-back-to-job { margin-top: 8px; }
 
 /* The company's page: where the video would be */
 .dj-novideo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 220px;
-  padding: 24px 16px; border: 1px dashed #c3c6bb; border-radius: 12px; background: #f7f7f3; text-align: center; color: #4f524a; }
+  padding: 24px 16px; border: 0; border-radius: var(--site-radius); background: var(--site-panel); text-align: center; color: var(--site-ink); }
 .dj-novideo-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%;
-  background: #ecede6; color: #4f524a; }
-.dj-novideo strong { font-size: 17px; color: #22251e; }
+  background: var(--site-paper); color: var(--site-ink); }
+.dj-novideo strong { font-size: 17px; color: var(--site-ink); }
 .dj-novideo p { margin: 0; font-size: 14px; }
-.dj-novideo button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 10px;
-  border: 0; background: #203d2e; color: #f6f5ef; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.dj-novideo button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: var(--site-radius);
+  border: 0; background: var(--site-green); color: var(--site-paper); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .dj-novideo button:disabled { opacity: .65; cursor: wait; }
-.dj-novideo .dj-asked { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #203d2e; }
+.dj-novideo .dj-asked { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--site-green); }
 
 /* Find jobs: the video label and the filter */
-.dj-video-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 650;
-  background: #e3ede0; color: #203d2e; }
-.dj-video-tag-none { background: #ecede6; color: #4f524a; }
+.dj-video-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--site-radius-tag); font-size: 14px; font-weight: 600;
+  background: var(--site-green-pale); color: var(--site-green); }
+.dj-video-tag-none { background: var(--site-panel-strong); color: var(--site-ink); }
 
 /* Home: the small aside under the three steps */
-.bare-home .bare-home-aside { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 0; padding: 4px 10px; border-radius: 999px;
-  background: #e9efe6; color: #203d2e; font-size: 14px; font-weight: 600; }
+.bare-home .bare-home-aside { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 0; padding: 4px 10px; border-radius: var(--site-radius-tag);
+  background: var(--site-green-pale); color: var(--site-green); font-size: 14px; font-weight: 600; }
 
 /* The 6-digit code from the job's link email (S-2): on the job page, and beside a press refused for lack of proof */
 .proof-code { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; margin-top: 8px; }
 .proof-code label { font-size: 15px; font-weight: 600; }
 .proof-code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
-.proof-code-row input { flex: 1 1 140px; min-width: 0; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--bare-rule, #cfd1c8);
-  border-radius: 10px; font: inherit; font-size: 20px; letter-spacing: 4px; font-variant-numeric: tabular-nums; background: #fff;
+.proof-code-row input { flex: 1 1 140px; min-width: 0; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--site-control);
+  border-radius: var(--site-radius); font: inherit; font-size: 20px; letter-spacing: 4px; background: var(--site-paper);
   box-sizing: border-box; }
 .proof-code-row .bare-button { flex: 0 0 auto; margin-top: 0; }
 .proof-refusal { display: flex; flex-direction: column; gap: 4px; }

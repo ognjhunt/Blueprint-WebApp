@@ -19,7 +19,9 @@ test("no cookie banner on a first visit, and cookie settings say only essential 
 
   await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
   await expect(panel).toBeVisible();
-  await expect(panel).toHaveCSS("background-color", "rgb(246, 245, 239)");
+  await expect(panel).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(panel).toHaveCSS("border-top-color", "rgb(20, 32, 26)");
+  await expect(panel).toHaveCSS("box-shadow", "none");
   await expect(panel).toContainText("only essential cookies and browser storage");
   await expect(panel.getByRole("checkbox")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

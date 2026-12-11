@@ -5,116 +5,122 @@
  */
 .bare-page { padding: 0 20px 48px; }
 .bare-page .bare-screen h1:focus { outline: none; }
+/* The Questions page (`Beta.tsx`): an inner page's heading and body type, each group under its own heading. */
+.bare-screen.bare-questions { max-width: 760px; font-size: 18px; line-height: 1.5; }
+.bare-screen.bare-questions h1 { margin: 16px 0 8px; font-size: clamp(36px, 4.6vw, 56px); line-height: 1.02; letter-spacing: -.035em; }
+.bare-questions .bare-rows { margin-top: 40px; }
+.bare-screen.bare-questions .bare-rows-title { margin-bottom: 12px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.bare-questions .bare-row { padding: 6px 0; }
 
-/* Public navigation fits on one row when there is room and stays visible on phones. */
-.bare-site-head { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 28px; min-height: 72px; width: min(100% - 40px, 1120px); margin: 0 auto; border-bottom: 1px solid #d8dad0; }
+/* Public navigation fits on one row when there is room and stays visible on phones. No rule under it (2026-12-11). */
+.bare-site-head { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 28px; min-height: 88px; width: min(100% - 40px, 1120px); margin: 0 auto; }
 .bare-site-head .ms-brand { min-height: 44px; justify-self: start; }
 .bare-site-nav { display: flex; align-items: center; gap: 28px; }
-.bare-site-account { display: flex; align-items: center; gap: 20px; border-left: 1px solid #d8dad0; padding-left: 28px; }
-/* The header's one filled button (2026-12-06 redesign): "Post a job" on every public page. */
-.bare-site-head-post, .minimal-site a.bare-site-head-post { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 8px;
-  background: var(--ms-green, #203d2e); color: var(--ms-paper, #f6f5ef); font-size: 15px; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; }
-.bare-site-head-post:hover { background: #315440; }
-.bare-site-head-post:focus-visible, .bare-site-head-link:focus-visible { outline: 2px solid var(--ms-green, #203d2e); outline-offset: 3px; }
-.bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; color: var(--ms-muted, #5d5f58); text-decoration: none; }
-.bare-site-head-link:hover { color: var(--ms-ink, #22251e); text-decoration: underline; text-underline-offset: 4px; }
+.bare-site-account { display: flex; align-items: center; gap: 28px; }
+/* The header's one filled button: "Post a job" on every public page. */
+.bare-site-head-post, .minimal-site a.bare-site-head-post { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: var(--site-radius);
+  background: var(--site-green); color: var(--site-paper); font-size: 16px; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; }
+.bare-site-head-post:hover { background: var(--site-green-hover); }
+.bare-site-head-post:focus-visible, .bare-site-head-link:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 500; color: var(--site-ink); text-decoration: none; }
+.bare-site-head-link:hover { color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 640px) {
   /* A phone (2026-12-09): one row, the brand, the account link and "Post a job"; Find jobs is in the footer here. The
      brand takes the room the other two leave, and its name narrows a little (from 102 to 82 px wide) before the row
      breaks; where even that does not fit, the account link and the button move to a second row, at the right. */
   .bare-site-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 64px; padding-block: 6px; }
   .bare-site-head .ms-brand { flex: 1 1 0; min-width: 112px; min-height: 52px; gap: 8px; }
-  .bare-site-head .ms-brand-mark { width: 22px; height: 22px; }
+  .bare-site-head .ms-brand-mark { width: 24px; height: 24px; }
   .bare-site-head .ms-wordmark { flex: 0 1 102px; width: 102px; min-width: 0; height: auto; }
   .bare-site-nav { display: none; }
-  .bare-site-account { gap: 8px; margin-left: auto; border-left: 0; padding-left: 0; }
-  .bare-site-head-link { font-size: 14px; }
-  .minimal-site .bare-site-account > a.bare-site-head-post { padding: 8px 12px; font-size: 14px; }
+  .bare-site-account { gap: 12px; margin-left: auto; }
+  .bare-site-head-link { font-size: 15px; }
+  .minimal-site .bare-site-account > a.bare-site-head-post { padding: 8px 12px; font-size: 15px; }
 }
-.bare-site-foot { width: min(100% - 40px, 1120px); margin: 48px auto 0; padding: 8px 0 24px; border-top: 1px solid #cfd1c8;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; font-size: 14px; color: var(--ms-muted, #5d5f58); }
+.bare-site-foot { width: min(100% - 40px, 1120px); margin: 48px auto 0; padding: 8px 0 32px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; font-size: 15px; color: var(--site-ink); }
 .bare-site-foot a, .bare-site-foot button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none;
   font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
-.bare-site-foot a:hover, .bare-site-foot button:hover { color: var(--ms-ink, #22251e); text-decoration: underline; text-underline-offset: 4px; }
-.bare-site-foot .bare-site-copy { margin-left: auto; }
+.bare-site-foot a:hover, .bare-site-foot button:hover { color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
+.bare-site-foot .bare-site-copy { margin-left: auto; color: var(--site-muted); }
 @media (max-width: 560px) { .bare-site-foot .bare-site-copy { margin-left: 0; width: 100%; } }
 
 /* BareSteps: a numbered strip. */
 ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-step; }
-.bare-step { display: grid; grid-template-columns: 36px 1fr; column-gap: 12px; padding: var(--bare-s2, 8px) 0; counter-increment: bare-step; }
-.bare-step::before { content: counter(bare-step); grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--bare-green, #203d2e);
-  box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: var(--bare-green, #203d2e); }
-.bare-step-title { font-size: 18px; font-weight: 500; line-height: 1.35; padding-top: 3px; }
-.bare-step-line { font-size: 16px; line-height: 1.45; color: var(--bare-muted, #5d5f58); }
+.bare-step { display: grid; grid-template-columns: 36px 1fr; column-gap: 12px; padding: var(--bare-s2) 0; counter-increment: bare-step; }
+.bare-step::before { content: counter(bare-step); grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--bare-green);
+  box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: var(--bare-green); }
+.bare-step-title { font-size: 18px; font-weight: 600; line-height: 1.35; padding-top: 3px; }
+.bare-step-line { font-size: 16px; line-height: 1.45; color: var(--bare-muted); }
 
 /* BareField and its controls. */
-.bare-field { display: block; margin: var(--bare-s4, 32px) 0 0; padding: 0; border: 0; min-width: 0; }
-.bare-field > .bare-label { display: block; margin-bottom: var(--bare-s2, 8px); padding: 0; }
+.bare-field { display: block; margin: var(--bare-s4) 0 0; padding: 0; border: 0; min-width: 0; }
+.bare-field > .bare-label { display: block; margin-bottom: var(--bare-s2); padding: 0; }
 .bare-field > .bare-helper, .bare-field > .bare-field-error, .bare-field > .bare-file + *, .bare-field > .bare-input + *,
-.bare-field > .bare-select + *, .bare-field > .bare-textarea + * { margin-top: var(--bare-s2, 8px); }
-.bare-field-error { font-size: 15px; color: #9c352d; }
-.bare-input, .bare-select, .bare-textarea, .bare-field input[role="combobox"] { display: block; width: 100%; min-height: 52px; padding: 12px 14px; border: 1px solid #9fa197;
-  border-radius: 4px; background: #fffffb; font: inherit; font-size: 17px; line-height: 1.4; color: var(--bare-ink, #22251e); box-sizing: border-box; }
+.bare-field > .bare-select + *, .bare-field > .bare-textarea + * { margin-top: var(--bare-s2); }
+.bare-field-error { font-size: 15px; color: var(--site-danger); }
+.bare-input, .bare-select, .bare-textarea, .bare-field input[role="combobox"] { display: block; width: 100%; min-height: 52px; padding: 12px 14px; border: 1.5px solid var(--site-control);
+  border-radius: var(--site-radius); background: var(--site-paper); font: inherit; font-size: 17px; line-height: 1.4; color: var(--bare-ink); box-sizing: border-box; }
 .bare-select { appearance: none; padding-right: 40px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--bare-muted, #5d5f58) 50%), linear-gradient(135deg, var(--bare-muted, #5d5f58) 50%, transparent 50%);
+  background-image: linear-gradient(45deg, transparent 50%, var(--bare-muted) 50%), linear-gradient(135deg, var(--bare-muted) 50%, transparent 50%);
   background-position: calc(100% - 22px) 23px, calc(100% - 16px) 23px; background-size: 6px 6px; background-repeat: no-repeat; }
 .bare-textarea { min-height: 96px; resize: vertical; }
-.bare-input[aria-invalid="true"], .bare-select[aria-invalid="true"] { border-color: #9c352d; }
+.bare-input[aria-invalid="true"], .bare-select[aria-invalid="true"] { border-color: var(--site-danger); }
 
 /* BareFile: an outlined, dashed control with the real input inside it. */
 .bare-file { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; width: 100%; min-height: 64px;
-  padding: 12px 16px; border: 1.5px dashed #8d8f86; border-radius: 4px; background: #fffffb; font-size: 17px; font-weight: 500; color: var(--bare-ink, #22251e);
+  padding: 12px 16px; border: 1.5px dashed var(--site-control); border-radius: var(--site-radius); background: var(--site-paper); font-size: 17px; font-weight: 500; color: var(--bare-ink);
   cursor: pointer; box-sizing: border-box; text-align: center; }
 .bare-file input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-.bare-file:focus-within { outline: 2px solid var(--bare-green, #203d2e); outline-offset: 3px; }
-.bare-file small { font-weight: 400; color: var(--bare-muted, #5d5f58); font-size: 15px; }
-.bare-file-chosen { border-style: solid; border-color: var(--bare-green, #203d2e); }
+.bare-file:focus-within { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.bare-file small { font-weight: 400; color: var(--bare-muted); font-size: 15px; }
+.bare-file-chosen { border-style: solid; border-color: var(--bare-green); }
 
 /* BareCheck. */
-.bare-check { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; margin-top: var(--bare-s4, 32px); min-height: 44px; font-size: 16px; cursor: pointer; }
-.bare-check input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--bare-green, #203d2e); }
+.bare-check { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; margin-top: var(--bare-s4); min-height: 44px; font-size: 16px; cursor: pointer; }
+.bare-check input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--bare-green); }
 
 /* The consent line under a button. */
-.bare-consent { font-size: 14px; line-height: 1.45; color: var(--bare-muted, #5d5f58); }
+.bare-consent { font-size: 14px; line-height: 1.45; color: var(--bare-muted); }
 .bare-consent a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.bare-quote { margin: 0; padding-left: 12px; border-left: 3px solid var(--bare-rule, #cfd1c8); }
+.bare-quote { margin: 0; padding-left: 12px; border-left: 3px solid var(--bare-rule); }
 
 /* BareProgress. */
-.bare-progress { height: 6px; border-radius: 3px; background: var(--bare-rule, #cfd1c8); overflow: hidden; }
-.bare-progress > div { height: 100%; background: var(--bare-green, #203d2e); transition: width 200ms ease; }
-.bare-progress-wrap > * + * { margin-top: var(--bare-s2, 8px); }
+.bare-progress { height: 6px; border-radius: 3px; background: var(--bare-rule); overflow: hidden; }
+.bare-progress > div { height: 100%; background: var(--bare-green); transition: width 200ms ease; }
+.bare-progress-wrap > * + * { margin-top: var(--bare-s2); }
 
 /* A quiet link that sits alone under a field. */
-.bare-inline-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--bare-ink, #22251e);
-  background: none; font: inherit; font-size: 17px; color: var(--bare-ink, #22251e); text-decoration: none; cursor: pointer; text-align: left; justify-content: flex-start; }
+.bare-inline-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--bare-ink);
+  background: none; font: inherit; font-size: 17px; color: var(--bare-ink); text-decoration: none; cursor: pointer; text-align: left; justify-content: flex-start; }
 .bare-site-foot button { text-align: left; }
 
 /* An inline disclosure (owner, 2026-11-12): a quiet link that opens its content in place, never a screen of its own.
    Its mark points right while closed and down while open. */
 .bare-disclosure > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; list-style: none; cursor: pointer;
-  border-bottom: 1px solid var(--bare-ink, #22251e); font-size: 17px; color: var(--bare-ink, #22251e); }
+  border-bottom: 1px solid var(--bare-ink); font-size: 17px; color: var(--bare-ink); }
 .bare-disclosure > summary::-webkit-details-marker { display: none; }
 .bare-disclosure > summary::after { content: "›"; display: inline-block; }
 .bare-disclosure[open] > summary::after { transform: rotate(90deg); }
 /* Closed, its content is not laid out at all (a closed <details> otherwise keeps unpainted boxes): autofill, password
    managers and form-filling scripts skip it, as they did when these parts were a hidden screen of their own. */
 .bare-disclosure:not([open]) > :not(summary) { display: none; }
-.bare-disclosure-body { margin-top: var(--bare-s2, 8px); }
-.bare-disclosure-body > * + * { margin-top: var(--bare-s2, 8px); }
-.bare-disclosure-body > * + .bare-label { margin-top: var(--bare-s3, 16px); }
+.bare-disclosure-body { margin-top: var(--bare-s2); }
+.bare-disclosure-body > * + * { margin-top: var(--bare-s2); }
+.bare-disclosure-body > * + .bare-label { margin-top: var(--bare-s3); }
 
 /* The public entry points share a wide intro and a focused card beside it. */
 .bare-home, .bare-company { display: grid; grid-template-columns: minmax(0, 560px); justify-content: center; gap: 32px; max-width: 1120px; margin: 0 auto; padding-top: clamp(28px, 5vw, 72px); }
 .bare-home > .bare-screen, .bare-company > .bare-screen { margin: 0; }
-.bare-home .bare-screen .bare-big, .bare-company .bare-company-intro .bare-big { margin: 0; color: var(--ms-green); font-size: clamp(40px, 6vw, 76px); line-height: 1.02; letter-spacing: -.055em; text-wrap: balance; }
+.bare-home .bare-screen .bare-big, .bare-company .bare-company-intro .bare-big { margin: 0; color: var(--site-ink); font-weight: 700; font-size: clamp(40px, 6vw, 76px); line-height: 1.02; letter-spacing: -.055em; text-wrap: balance; }
 .bare-home .bare-home-intro .bare-sub, .bare-company .bare-company-intro .bare-sub { margin-top: 16px; max-width: 36ch; font-size: clamp(17px, 2vw, 21px); line-height: 1.5; }
 .bare-home .bare-home-start .bare-action { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .bare-home .bare-home-start .bare-action > * + * { margin: 0; }
-.bare-home .bare-home-start .bare-button { width: auto; min-width: 158px; padding-inline: 24px; border-radius: 6px; font-weight: 600; }
-.bare-home .bare-button:hover { background: #315440; }
-.bare-home .bare-steps { border-top: 1px solid #d8dad0; padding-top: 12px; }
+.bare-home .bare-home-start .bare-button { width: auto; min-width: 158px; padding-inline: 24px; border-radius: var(--site-radius); font-weight: 600; }
+.bare-home .bare-button:hover { background: var(--site-green-hover); }
+.bare-home .bare-steps { padding-top: 12px; }
 .bare-home .bare-step { grid-template-columns: 28px 1fr; align-items: center; padding-block: 5px; }
-.bare-home .bare-step::before { width: 26px; height: 26px; border: 0; background: #e5ebdf; font-size: 13px; }
+.bare-home .bare-step::before { width: 26px; height: 26px; border: 0; background: var(--site-green-pale); font-size: 13px; }
 .bare-home .bare-step-title { padding: 0; font-size: 16px; }
 @media (min-width: 900px) {
   .bare-home, .bare-company { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); justify-content: space-between; align-items: start; gap: clamp(44px, 7vw, 100px); }
@@ -124,47 +130,49 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-company .bare-company-intro .bare-big { font-size: clamp(36px, 5.2vw, 66px); }
 .bare-company .bare-company-access { margin-top: 20px; color: var(--ms-muted); }
 .bare-company-access a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-.bare-company-application { padding: clamp(20px, 3vw, 32px); border: 1px solid #d8dad0; border-radius: 14px; background: #fbfaf5; }
+.bare-company-application { padding: clamp(20px, 3vw, 32px); border-radius: var(--site-radius); background: var(--site-panel); }
 .bare-company-application #partner-application { scroll-margin-top: 24px; }
-.bare-company-application .ms-partner-form h2 { font-size: 25px; font-weight: 600; letter-spacing: -.025em; }
+.bare-company-application .ms-partner-form h2 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
 .bare-company-application .ms-partner-form h2 + p { margin-top: 4px; color: var(--ms-muted); font-size: 15px; }
 .bare-forms .bare-company-application .ms-form { padding-top: 0; }
 .bare-forms .bare-company-application .ms-form fieldset { display: block; }
 .bare-forms .bare-company-application .ms-form label:not(.ms-check-row) { margin-top: 20px; }
 .bare-forms .bare-company-application .ms-form textarea { min-height: 68px; }
-.bare-forms .bare-company-application .ms-form textarea::placeholder { color: #777e70; }
+.bare-forms .bare-company-application .ms-form textarea::placeholder { color: var(--site-muted); }
 .bare-forms .bare-company-application .ms-form .ms-check-row { margin-top: 24px; }
 .bare-forms .bare-company-application .ms-form details { margin-top: 12px; }
 @media (min-width: 480px) and (max-width: 899px), (min-width: 1080px) {
   .bare-forms .bare-company-application .ms-form .ms-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }
 
-/* The illustrative job card uses the same response labels as the site page. */
-.bare-example { min-width: 0; border: 1px solid #d4d8cd; border-radius: 14px; background: #fbfaf5; box-shadow: 0 12px 28px rgb(32 61 46 / 6%); }
-.bare-example-stage { padding: 10px 16px 12px; border-radius: 13px 13px 0 0; background-color: #e9eee5;
-  background-image: linear-gradient(#dbe4d8 1px, transparent 1px), linear-gradient(90deg, #dbe4d8 1px, transparent 1px); background-size: 24px 24px; }
-.bare-example-art { display: block; width: 100%; height: auto; max-height: 180px; color: var(--ms-green); }
+/* The illustrative job card (2026-12-11): panel ground, no border or shadow; the tags as the site's job page draws them. */
+.bare-example { min-width: 0; border-radius: var(--site-radius); background: var(--site-panel); }
+.bare-example-stage { padding: 10px 17px 12px; border-radius: var(--site-radius) var(--site-radius) 0 0; }
+.bare-example-art { display: block; width: 100%; height: auto; max-height: 180px; color: var(--site-green); }
 .bare-example-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.bare-example-tag { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ms-green); }
-.bare-example-pause { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid #bbcbb8;
-  border-radius: 50%; background: #f6f8f1; color: var(--ms-green); cursor: pointer; }
+.bare-example-tag { display: block; width: fit-content; margin: 0; padding: 1px 7px; border-radius: var(--site-radius-tag); background: var(--site-amber); color: var(--site-ink);
+  font-size: 14px; font-weight: 700; line-height: 1.3; }
+.bare-example-pause { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--site-line);
+  border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); cursor: pointer; }
+.bare-example-pause:hover { border-color: var(--site-ink); }
 .bare-example-content { padding: 8px clamp(12px, 2vw, 22px) 16px; }
 .bare-example-tabs { display: flex; flex-wrap: wrap; gap: 0 2px; }
-.bare-example-tabs [role="tab"] { min-height: 44px; padding: 4px 7px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit;
-  font-size: 13px; color: var(--ms-muted); cursor: pointer; }
-.bare-example-tabs [role="tab"][aria-selected="true"] { border-color: var(--ms-green); color: var(--ms-green); font-weight: 600; }
+.bare-example-tabs [role="tab"] { min-height: 44px; padding: 4px 7px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit;
+  font-size: 14px; color: var(--site-muted); cursor: pointer; }
+.bare-example-tabs [role="tab"][aria-selected="true"] { border-color: var(--site-amber); color: var(--site-ink); font-weight: 700; }
 /* The three examples' panels in one grid cell: the card is as tall as the tallest, whichever is shown. */
 .bare-example-panels { display: grid; margin-top: 16px; }
 .bare-example-panel { grid-area: 1 / 1; min-width: 0; }
 .bare-example-panel[hidden] { display: block; visibility: hidden; }
-.bare-example-panel .bare-example-name { margin: 0 0 12px; font-size: clamp(19px, 2vw, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
-.bare-example-panel .bare-example-by { margin: 0; font-size: 14px; color: var(--ms-muted); }
+.bare-example-panel .bare-example-name { margin: 0 0 12px; font-size: clamp(20px, 2vw, 22px); line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+.bare-example-panel .bare-example-by { margin: 0; font-size: 15px; color: var(--site-muted); }
 /* The title keeps a 12 px gap above the answers or the empty line (2026-12-09: the count line used to sit there). */
 .bare-example-panel .bare-example-answers { list-style: none; margin: 0; padding: 0; }
-.bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 7px; border-top: 1px solid #e0e1d8; font-size: 14px; }
+.bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 6px; font-size: 15px; font-weight: 500; }
+.bare-example-answers > li:first-child { border-top: 1.5px solid var(--site-line); }
 /* The tag as the site's job page draws it beside an applicant (`job-page.css`, `.site-company-response-title`). */
-.bare-example-status { padding: 2px 9px; border-radius: 999px; background: #eceee7; color: #4e594e; font-size: 12.5px; font-weight: 650; line-height: 1.45; }
-.bare-example-status[data-state="interested"], .bare-example-status[data-state="tested_can_do"] { background: #e4f1e4; color: #1f4d36; }
+.bare-example-status { padding: 2px 9px; border-radius: var(--site-radius-tag); background: var(--site-panel-strong); color: var(--site-ink); font-size: 14px; font-weight: 600; line-height: 1.45; }
+.bare-example-status[data-state="interested"], .bare-example-status[data-state="tested_can_do"] { background: var(--site-green-pale); color: var(--site-green); }
 
 .bare-forms .ms-beta-access { margin-top: 16px; }
 .ms-early-access .ms-task-empty { padding-bottom: 0; }
@@ -173,35 +181,35 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .ms-early-access-account summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
 
 .bare-screen.company-job { max-width: 720px; padding-top: clamp(16px, 3vw, 32px); }
-.bare-screen.company-job h1 { font-size: clamp(28px, 5vw, 44px); font-weight: 600; line-height: 1.1; text-wrap: balance; }
+.bare-screen.company-job h1 { font-size: clamp(28px, 5vw, 44px); font-weight: 700; line-height: 1.1; text-wrap: balance; }
 .company-job > p + p { margin-top: 12px; }
 .company-job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
 .company-job-actions:has(.ms-button) { margin-top: 12px; }
 .company-job a:not(.ms-button):hover { text-decoration: underline; text-underline-offset: 3px; }
-.company-job > section { margin-top: 24px; padding-top: 16px; border-top: 1px solid #d8dad0; }
-.company-job h2 { margin-bottom: 8px; font-size: 21px; font-weight: 600; }
+.company-job > section { margin-top: 32px; }
+.company-job h2 { margin-bottom: 8px; font-size: 22px; font-weight: 700; }
 /* A link standing alone on the company's job page is a 24 px target (stress test H-26). */
 .company-job-text-link { display: inline-flex; align-items: center; min-height: 24px; }
-.company-job h3 { margin-top: 12px; font-size: 16px; font-weight: 600; }
+.company-job h3 { margin-top: 12px; font-size: 17px; font-weight: 700; }
 .company-job blockquote { margin: 0; }
 .company-job ul { margin-block: 8px; padding-left: 22px; list-style: disc; }
-.company-job video { display: block; width: 100%; height: auto; max-height: min(65vh, 420px); object-fit: contain; border-radius: 8px; background: #17261d; }
-.company-job #your-response { scroll-margin-top: 24px; padding: clamp(16px, 3vw, 24px); border: 1px solid #d8dad0; border-radius: 12px; background: #fbfaf5; }
+.company-job video { display: block; width: 100%; height: auto; max-height: min(65vh, 420px); object-fit: contain; border-radius: var(--site-radius); background: var(--site-ink); }
+.company-job #your-response { scroll-margin-top: 24px; padding: clamp(16px, 3vw, 24px); border-radius: var(--site-radius); background: var(--site-panel); }
 .company-job #your-response .ms-form { gap: 12px; }
 .company-job .company-answer-options { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 0; border: 0; }
 .company-job .company-answer-options legend { margin-bottom: 8px; }
 .company-job .company-answer-options label { flex-direction: row; align-items: center; min-height: 44px; padding: 6px 10px;
-  border: 1px solid #acb5a7; border-radius: 6px; font-size: 15px; cursor: pointer; }
-.company-job .company-answer-options label:has(input:checked) { border-color: var(--ms-green); background: #e5ebdf; }
+  border: 1.5px solid var(--site-control); border-radius: var(--site-radius); font-size: 15px; cursor: pointer; }
+.company-job .company-answer-options label:has(input:checked) { border-color: var(--ms-green); background: var(--site-green-pale); }
 .company-job .company-answer-options input { width: 16px; min-height: 16px; margin: 0; padding: 0; }
 .company-job .ms-form textarea { min-height: 80px; }
 
 
 /* Auth screens: the bare form beside the kept illustration; on a phone the illustration is a short band. */
-.auth-shell.auth-bare h1 { font-size: 30px; font-weight: 500; letter-spacing: -.7px; line-height: 1.15; }
-.auth-shell.auth-bare .auth-description { font-size: 17px; margin-top: var(--bare-s2, 8px); }
+.auth-shell.auth-bare h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.auth-shell.auth-bare .auth-description { font-size: 17px; margin-top: var(--bare-s2); }
 /* The rhythm on the auth screens: a paragraph and the buttons keep 16 px between them, either way round. */
-.auth-shell.auth-bare .auth-description + .auth-form, .auth-shell.auth-bare .auth-form + .auth-description { margin-top: var(--bare-s3, 16px); }
+.auth-shell.auth-bare .auth-description + .auth-form, .auth-shell.auth-bare .auth-form + .auth-description { margin-top: var(--bare-s3); }
 @media (max-width: 760px) {
   .auth-shell.auth-bare .auth-art { display: flex; position: relative; top: 0; height: 140px; overflow: hidden; order: -1; margin: 0 -20px; }
   /* As wide as fits the 140 px band (320 x 196 artwork), so the band clips neither the drawing nor its pause button. */
@@ -216,162 +224,167 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-forms .ms-form { display: block; }
 .bare-forms .ms-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .bare-forms .ms-form .ms-form-row { display: block; }
-.bare-forms .ms-form label:not(.ms-check-row) { display: block; margin-top: var(--bare-s4, 32px); font-size: 12px; font-weight: 650; letter-spacing: .7px;
-  text-transform: uppercase; color: var(--bare-muted, #5d5f58); }
+.bare-forms .ms-form label:not(.ms-check-row) { display: block; margin-top: var(--bare-s4); font-size: 15px; font-weight: 600; color: var(--bare-ink); }
 .bare-forms .ms-form label:not(.ms-check-row) > input, .bare-forms .ms-form label:not(.ms-check-row) > textarea, .bare-forms .ms-form label:not(.ms-check-row) > select {
-  display: block; width: 100%; margin-top: var(--bare-s2, 8px); min-height: 52px; padding: 12px 14px; border: 1px solid #9fa197; border-radius: 4px;
-  background: #fffffb; font: inherit; font-size: 17px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--bare-ink, #22251e); box-sizing: border-box; }
+  display: block; width: 100%; margin-top: var(--bare-s2); min-height: 52px; padding: 12px 14px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius);
+  background: var(--site-paper); font: inherit; font-size: 17px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--bare-ink); box-sizing: border-box; }
 .bare-forms .ms-form textarea { min-height: 96px; }
-.bare-forms .ms-form details { margin-top: var(--bare-s4, 32px); }
+.bare-forms .ms-form details { margin-top: var(--bare-s4); }
 .bare-forms .ms-form details > summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 17px; cursor: pointer;
-  border-bottom: 1px solid var(--bare-ink, #22251e); list-style: none; }
+  border-bottom: 1px solid var(--bare-ink); list-style: none; }
 .bare-forms .ms-form details > summary::-webkit-details-marker { display: none; }
-.bare-forms .ms-form .ms-check-row { display: grid; grid-template-columns: 24px 1fr; gap: 12px; margin-top: var(--bare-s4, 32px); font-size: 16px; }
-.bare-forms .ms-form .ms-check-row input { width: 22px; height: 22px; accent-color: var(--bare-green, #203d2e); }
-.bare-forms .ms-form .ms-form-note { margin-top: var(--bare-s12, 12px); font-size: 14px; color: var(--bare-muted, #5d5f58); }
-.bare-forms .ms-form .ms-button, .bare-forms .ms-form button[type="submit"] { display: flex; width: 100%; min-height: 52px; margin-top: var(--bare-s4, 32px);
-  align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; border: 0; border-radius: 4px; background: var(--bare-green, #203d2e);
-  color: var(--bare-paper, #f6f5ef); font: inherit; font-size: 17px; font-weight: 500; cursor: pointer; }
+.bare-forms .ms-form .ms-check-row { display: grid; grid-template-columns: 24px 1fr; gap: 12px; margin-top: var(--bare-s4); font-size: 16px; }
+.bare-forms .ms-form .ms-check-row input { width: 22px; height: 22px; accent-color: var(--bare-green); }
+.bare-forms .ms-form .ms-form-note { margin-top: var(--bare-s12); font-size: 14px; color: var(--bare-muted); }
+.bare-forms .ms-form .ms-button, .bare-forms .ms-form button[type="submit"] { display: flex; width: 100%; min-height: 52px; margin-top: var(--bare-s4);
+  align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; border: 0; border-radius: var(--site-radius); background: var(--bare-green);
+  color: var(--bare-paper); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
 .bare-forms .ms-form .ms-button svg { display: none; }
-.bare-forms .ms-partner-receipt h2 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+.bare-forms .ms-partner-receipt h2 { font-size: 22px; font-weight: 700; margin: 0 0 8px; }
 
 /* The site's link colour must not override the filled button's text. */
-.minimal-site a.bare-button, .bare-page a.bare-button, .bare-page a.bare-button:visited { color: var(--bare-paper, #f6f5ef); }
+.minimal-site a.bare-button, .bare-page a.bare-button, .bare-page a.bare-button:visited { color: var(--bare-paper); }
 
 /* The address field's own "Use my location" row, kept small under the field. */
-.bare-field input[role="combobox"] + div, .bare-field div:has(> input[role="combobox"]) > div:last-child { font-size: 14px !important; color: var(--bare-muted, #5d5f58); }
+.bare-field input[role="combobox"] + div, .bare-field div:has(> input[role="combobox"]) > div:last-child { font-size: 14px !important; color: var(--bare-muted); }
 .bare-field div:has(> input[role="combobox"]) .ms-text-link { min-height: 44px; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 760px) { .auth-shell.auth-bare .auth-art > span { display: none; } }
 
 /* The recorded statements under a button, word for word, set compactly. */
 .bare-consent ul.bare-quote-list { margin: 4px 0; padding: 0; list-style: none; }
-.bare-consent ul.bare-quote-list li { margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--bare-rule, #cfd1c8); }
+.bare-consent ul.bare-quote-list li { margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--bare-rule); }
 .bare-consent [data-consent-statements] > * + * { margin-top: 4px; }
 /* Find jobs: the two next steps under the intro (owner, 2026-11-30; C-4), the button and the sign-in line close together. */
 .bare-company .bare-company-next { margin-top: 24px; }
 .bare-company .bare-company-next .bare-company-access { margin-top: 8px; }
 
 /*
- * The public pages (2026-12-06 redesign): home, Find jobs, the companies list. Blueprint's own look: paper, ink, deep
- * green, DM Sans. One container (1120 px, the header's), one section rhythm (`--pp-gap`, 64 px on a phone to 96 px on a
- * desktop, above every section's rule, the first after the hero, the closing band and the footer's rule included; 28 px
- * from the rule to the label, 32 px from the section's head to its body), small capitals for section labels. Left-aligned.
+ * The public pages: home, Find jobs, the companies list (2026-12-06 redesign; the look of 2026-12-11, direction A). White
+ * paper, ink, deep green, Schibsted Grotesk, from the `--site-*` tokens (index.css). One container (1120 px, the
+ * header's), one section rhythm (`--pp-gap`), sections separated by space, not rules. A section's heading is a real h2.
  */
 .pp {
-  --pp-paper: var(--ms-paper, #f6f5ef); --pp-ink: var(--ms-ink, #22251e); --pp-muted: #55584f; --pp-green: var(--ms-green, #203d2e);
-  --pp-green-hover: #315440; --pp-wash: #e5ebdf; --pp-card: #fbfaf5; --pp-rule: #d8dad0; --pp-rule-strong: #b9bdb1;
-  --pp-gap: clamp(64px, 8vw, 96px);
-  color: var(--pp-ink); font-size: 17px; line-height: 1.5;
+  --pp-paper: var(--site-paper); --pp-ink: var(--site-ink); --pp-muted: var(--site-muted); --pp-green: var(--site-green);
+  --pp-green-hover: var(--site-green-hover); --pp-wash: var(--site-green-pale); --pp-card: var(--site-panel); --pp-rule: var(--site-line);
+  --pp-rule-strong: var(--site-line);
+  --pp-gap: clamp(64px, 8vw, 112px);
+  color: var(--pp-ink); font-size: 18px; line-height: 1.5;
 }
 .pp :where(*, *::before, *::after) { box-sizing: border-box; }
 .pp :where(h1, h2, h3, h4, p) { margin: 0; }
 .pp :where(ul, ol) { margin: 0; padding: 0; list-style: none; }
 .pp-wrap { width: min(100% - 40px, 1120px); margin-inline: auto; }
-.pp :focus-visible { outline: 2px solid var(--pp-green); outline-offset: 3px; border-radius: 4px; }
+.pp :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.pp a:not([class]) { color: var(--site-green); text-underline-offset: 3px; }
 
 /* Hero: the sentence, the two actions, the two small lines; the example job card beside it. */
 .pp-hero { padding-block: clamp(36px, 6vw, 80px) 0; }
 .pp-hero-grid { display: grid; gap: 40px; align-items: center; }
-.pp .pp-hero h1 { color: var(--pp-green); font-size: clamp(44px, 6.4vw, 80px); font-weight: 600; line-height: 1.02; letter-spacing: -.05em; text-wrap: balance; max-width: 11ch; }
-.pp-hero-sub { margin-top: 20px; max-width: 34ch; color: var(--pp-muted); font-size: clamp(18px, 1.9vw, 22px); line-height: 1.45; letter-spacing: -.01em; }
+.pp .pp-hero h1 { color: var(--pp-ink); font-size: clamp(48px, 6.4vw, 92px); font-weight: 700; line-height: .98; letter-spacing: -.035em; text-wrap: balance; max-width: 10.5ch; }
+.pp-hero-sub { margin-top: 24px; max-width: 520px; color: var(--pp-muted); font-size: clamp(18px, 1.9vw, 20px); line-height: 1.45; }
 .pp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .pp-note { margin-top: 16px; max-width: 52ch; font-size: 15px; color: var(--pp-ink); }
 .pp-hero .pp-note + .pp-note { margin-top: 6px; }
-.pp-note-quiet { color: var(--pp-muted); font-size: 14px; }
+.pp-note-quiet { color: var(--pp-muted); font-size: 15px; }
 @media (min-width: 960px) {
   .pp-hero-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(48px, 6vw, 96px); }
 }
 
-/* Buttons: one filled, one outlined; the same height, at least 48 px. */
-.pp-button { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 12px 26px; border: 1.5px solid var(--pp-green);
-  border-radius: 8px; background: var(--pp-green); color: var(--pp-paper); font-size: 17px; font-weight: 600; line-height: 1.2; text-decoration: none;
+/* Buttons: one filled, one outlined; the same height. */
+.pp-button { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 12px 28px; border: 1.5px solid var(--pp-green);
+  border-radius: var(--site-radius); background: var(--pp-green); color: var(--pp-paper); font: inherit; font-size: 17px; font-weight: 600; line-height: 1.2; text-decoration: none;
   transition: background-color 160ms ease, border-color 160ms ease; }
 .minimal-site a.pp-button, a.pp-button:visited { color: var(--pp-paper); }
 .pp-button:hover { background: var(--pp-green-hover); border-color: var(--pp-green-hover); }
-.pp-button-quiet, .minimal-site a.pp-button-quiet, a.pp-button-quiet:visited { background: transparent; color: var(--pp-green); }
-.pp-button-quiet:hover { background: var(--pp-wash); border-color: var(--pp-green); }
+.pp-button-quiet, .minimal-site a.pp-button-quiet, a.pp-button-quiet:visited { padding-inline: 24px; border-color: var(--site-ink); background: var(--site-paper); color: var(--site-ink); }
+.pp-button-quiet:hover { background: var(--site-panel); border-color: var(--site-ink); }
 @media (max-width: 480px) { .pp-actions .pp-button { flex: 1 1 100%; } }
 
-/* Sections: a rule, the small-capital label, an optional title and lead, then the body 32 px below. */
+/* Sections: a gap, the heading (an h2; a section with a title shows only the title), an optional lead, then the body. */
 .pp-section { padding-block: var(--pp-gap) 0; }
-.pp-section > .pp-wrap { border-top: 1px solid var(--pp-rule); padding-top: 28px; }
-.pp-section-head { display: grid; gap: 10px; margin-bottom: 32px; max-width: 62ch; }
-.pp .pp-label { color: var(--pp-green); font-size: 17px; font-weight: 650; letter-spacing: .08em; font-variant-caps: all-small-caps; line-height: 1.3; }
-.pp .pp-section-head h2:not(.pp-label) { font-size: clamp(28px, 3.4vw, 40px); font-weight: 600; line-height: 1.12; letter-spacing: -.035em; text-wrap: balance; }
-.pp-lead { color: var(--pp-muted); font-size: 17px; }
+.pp-section-head { display: grid; gap: 12px; margin-bottom: 32px; max-width: 62ch; }
+.pp .pp-label, .pp .pp-section-head h2 { color: var(--pp-ink); font-size: clamp(30px, 3vw, 42px); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
+.pp-lead { color: var(--pp-muted); font-size: 18px; }
 
-/* The three things a site can count on (2026-12-09): a plain list on hairlines, like the steps without numbers; side by
-   side on a wide screen. */
-.pp-cards { display: grid; }
-.pp-card { display: grid; gap: 4px; padding-block: 20px; border-top: 1px solid var(--pp-rule); }
-.pp-card:first-child { border-top-color: var(--pp-rule-strong); }
-.pp .pp-card h3 { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
-.pp-card p { color: var(--pp-muted); font-size: 16px; }
-@media (min-width: 860px) {
-  .pp-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
-  .pp-card { align-content: start; border-top-color: var(--pp-rule-strong); }
+/* Wide screens: the heading (and the How it works tabs) in a left column, the body in the right (5fr / 7fr). */
+@media (min-width: 900px) {
+  .pp-split > .pp-wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: clamp(40px, 6vw, 72px); align-items: start; }
+  .pp-split .pp-section-head { grid-column: 1; grid-row: 1; margin-bottom: 0; }
+  .pp-split > .pp-wrap > :not(.pp-section-head) { grid-column: 2; grid-row: 1 / span 2; }
+  .pp-split.pp-how .how-switch { display: contents; }
+  .pp-split.pp-how .how-tabs { grid-column: 1; grid-row: 2; margin-top: 28px; }
+  .pp-split.pp-how .how-panels { grid-column: 2; grid-row: 1 / span 2; }
 }
 
+/* The three things a site can count on: an h3 and a line each, a plain list. */
+.pp-cards { display: grid; gap: 36px; }
+.pp-card { display: grid; gap: 6px; }
+.pp .pp-card h3 { font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+.pp-card p { max-width: 600px; color: var(--pp-muted); font-size: 18px; }
 
-/* Steps: a large numeral on a rule, the title, the fact in green, one line. */
-.pp-steps { display: grid; gap: 0; counter-reset: none; }
-.pp-step { display: grid; grid-template-columns: 56px 1fr; gap: 16px; padding-block: 20px; border-top: 1px solid var(--pp-rule); }
-.pp-step:first-child { border-top-color: var(--pp-rule-strong); }
-.pp-step-number { color: var(--pp-green); font-size: 28px; font-weight: 600; line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.pp .pp-step-title { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
-.pp-step-fact { margin-top: 4px; color: var(--pp-green); font-size: 15px; font-weight: 600; }
-.pp-step-line { margin-top: 4px; color: var(--pp-muted); font-size: 16px; }
+/* Steps: a large numeral, the title, the fact in bold ink run into its line. Rows separated by space. */
+.pp-steps { display: grid; gap: 36px; counter-reset: none; }
+.pp-step { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; align-items: start; }
+.pp-step-number { color: var(--pp-green); font-size: 56px; font-weight: 800; line-height: .9; letter-spacing: -.03em; }
+.pp-step-body { display: grid; gap: 8px; }
+.pp .pp-step-title { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+.pp-step-line { color: var(--pp-muted); font-size: 18px; }
+.pp-step-fact { color: var(--pp-ink); font-weight: 600; }
+@media (max-width: 700px) {
+  .pp-step { grid-template-columns: 52px minmax(0, 1fr); }
+  .pp-step-number { font-size: 40px; }
+  .pp .pp-step-title { font-size: 22px; }
+}
 
-/* How it works on the home page: the site's three steps, then the small line on a video. */
-.pp-how .pp-steps + .pp-note { margin-top: 4px; }
+/* How it works on the home page: the steps, then the small line on a video under the step text. */
+.pp-how .how-panel > .pp-note { margin-top: 36px; padding-left: 88px; font-size: 16px; }
+@media (max-width: 700px) { .pp-how .how-panel > .pp-note { padding-left: 60px; } }
 
-/* The closing band: the two buttons again, on the green wash. */
-.pp-band > .pp-wrap { border-top: 0; padding: clamp(32px, 5vw, 56px); border-radius: 16px; background: var(--pp-wash); }
-.pp-band .pp-section-head { margin-bottom: 0; }
-.pp-band .pp-actions { margin-top: 24px; }
+/* The closing band: full-bleed green, a white heading, the two buttons (amber, and outlined in white). */
+.pp .pp-band { margin-top: var(--pp-gap); padding-block: clamp(72px, 9vw, 120px); background: var(--site-green); color: var(--site-paper); }
+.pp .pp-band .pp-section-head { max-width: 820px; margin-bottom: 40px; }
+.pp .pp-band .pp-section-head h2 { color: var(--site-paper); font-size: clamp(34px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -.03em; }
+.pp-band .pp-actions { margin-top: 0; }
+.pp-band .pp-button, .minimal-site .pp-band a.pp-button { background: var(--site-amber); border-color: var(--site-amber); color: var(--site-ink); }
+.pp-band .pp-button:hover { background: var(--site-amber-pale); border-color: var(--site-amber-pale); }
+.pp-band .pp-button-quiet, .minimal-site .pp-band a.pp-button-quiet { background: transparent; border-color: var(--site-paper); color: var(--site-paper); }
+.pp-band .pp-button-quiet:hover { background: var(--site-green-hover); }
+.pp-band :focus-visible { outline-color: var(--site-paper); }
 
-/* The example job card beside the hero keeps its own styles (`bare-public.css`). */
+/* The example job card beside the hero keeps its own styles (above). */
 .pp-hero .bare-example { width: 100%; max-width: 560px; justify-self: end; }
 @media (max-width: 959px) { .pp-hero .bare-example { justify-self: start; } }
 
 /* Find jobs: the hero is copy and buttons in one column, the open jobs under it, the sample job full width, the application as a card. */
-.find-jobs-access a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.find-jobs-access a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
 .find-jobs .pp-hero .pp-note.find-jobs-access { margin-top: 8px; }
 .find-jobs-empty { margin-bottom: 20px; }
 .pp .sample-job { width: 100%; max-width: none; margin: 0; padding: 0; }
-.pp .find-jobs-sample > .pp-wrap { border-top: 1px solid var(--pp-rule); padding-top: 28px; }
 .pp .find-jobs-apply .bare-company-application { width: 100%; max-width: 680px; margin: 0; scroll-margin-top: 24px; }
 .find-jobs-apply-grid { display: grid; gap: 24px; }
 @media (min-width: 960px) { .find-jobs-apply-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(40px, 6vw, 96px); align-items: start; } }
 /* One section for the steps and the form: the steps stacked and compact beside the form. */
-.pp .pp-steps-stacked { max-width: none; }
-.pp-steps-stacked .pp-step { grid-template-columns: 44px 1fr; gap: 12px; padding-block: 16px; align-items: baseline; }
-.pp-steps-stacked .pp-step-number { font-size: 24px; }
-.pp .pp-steps-stacked .pp-step-title { font-size: 18px; }
-.pp-steps-stacked .pp-step-fact, .pp-steps-stacked .pp-step-line { font-size: 15px; }
-.find-jobs .pp-hero h1 { max-width: 14ch; }
-.pp .pp-section > .pp-wrap > .pp-steps { max-width: 760px; }
-/* Three steps across a section's width side by side on a wide screen, each under its numeral; stacked on a phone. The
-   home page's How it works uses it (2026-12-09); Find jobs' steps sit stacked beside its form. */
-@media (min-width: 860px) {
-  .pp .pp-section > .pp-wrap > .pp-steps { max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(24px, 4vw, 48px); }
-  .pp .pp-section > .pp-wrap > .pp-steps .pp-step { grid-template-columns: 1fr; align-content: start; gap: 10px; border-top-color: var(--pp-rule-strong); }
-}
+.pp .pp-steps-stacked { max-width: none; gap: 28px; }
+.pp-steps-stacked .pp-step { grid-template-columns: 52px minmax(0, 1fr); }
+.pp-steps-stacked .pp-step-number { font-size: 40px; }
+.pp .pp-steps-stacked .pp-step-title { font-size: 20px; }
+.pp-steps-stacked .pp-step-line { font-size: 16px; }
+.find-jobs .pp-hero h1 { max-width: 14ch; font-size: clamp(40px, 4.6vw, 56px); line-height: 1.02; }
 .pp .sample-job { scroll-margin-top: 24px; }
 
-/* The last section ends one gap above the footer's rule, as every section starts one gap below the last (the footer keeps
-   48 px above its rule on every page; 2026-12-09). */
-.pp > :last-child { padding-bottom: calc(var(--pp-gap) - 48px); }
+/* The last section ends one gap above the footer, as every section starts one gap below the last (the footer keeps
+   48 px above it on every page; 2026-12-09). The closing band keeps its own padding. */
+.pp > :last-child:not(.pp-band) { padding-bottom: calc(var(--pp-gap) - 48px); }
 
 /* The posting form's example jobs, while the box is empty: small outlined chips under it. */
 .job-example-chips { margin-top: 8px; }
 .job-example-chips ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
-.job-example-chips button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 10px; border: 1px solid #c9cec1;
-  border-radius: 999px; background: #fffffb; color: var(--ms-ink, #22251e); font: inherit; font-size: 13px; line-height: 1.2; cursor: pointer; }
+.job-example-chips button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 4px 10px; border: 1.5px solid var(--site-line);
+  border-radius: var(--site-radius); background: var(--site-panel); color: var(--ms-ink); font: inherit; font-size: 14px; line-height: 1.2; cursor: pointer; }
 .job-example-chips button svg { width: 14px; height: 14px; }
-.job-example-chips button svg { color: var(--ms-green, #203d2e); flex: none; }
-.job-example-chips button:hover { border-color: var(--ms-green, #203d2e); background: #e5ebdf; }
-.job-example-chips button:focus-visible { outline: 2px solid var(--ms-green, #203d2e); outline-offset: 2px; }
+.job-example-chips button svg { color: var(--ms-green); flex: none; }
+.job-example-chips button:hover { border-color: var(--site-ink); }
+.job-example-chips button:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
 /* On a phone the examples are one row that scrolls sideways, so "Post my job" stays on the first screen (S2-8). The label
    sits on its own line above the row (2026-12-06: beside it, it wrapped onto two lines and squeezed the row at 390 wide). */
 @media (max-width: 640px) {
@@ -404,44 +417,116 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 /* The home hero's job box (2026-12-10): label, box, six example buttons with the tiles' line drawings, Continue, the company's way in (2026-12-11: an outlined button beside Continue, full width under it on a phone). */
 .pp-hero-copy { min-width: 0; }
-.hero-box { margin-top: 18px; min-width: 0; }
-.hero-box label { display: block; font-size: 15px; font-weight: 600; color: var(--pp-ink); margin-bottom: 4px; }
-.hero-box textarea { display: block; width: 100%; padding: 7px 12px; border: 1.5px solid var(--pp-rule, #c9cec1); border-radius: 8px;
-  background: #fff; color: var(--pp-ink); font: inherit; font-size: 16px; line-height: 1.4; resize: none; overflow-y: auto; }
-/* The typed example stays within the box's two rows on 360-375 px phones; the textarea itself stays 16px so iOS does not zoom on focus. */
-@media (max-width: 380px) { .hero-box textarea::placeholder { font-size: 14px; } }
-.hero-box textarea:focus-visible { outline: 2px solid var(--pp-green); outline-offset: 2px; }
-.hero-examples { margin-top: 8px; }
-.hero-examples ul { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.hero-examples button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 3px 8px 3px 4px; border: 1px solid #c9cec1;
-  border-radius: 8px; background: transparent; color: var(--pp-ink); font: inherit; font-size: 14px; font-weight: 550; line-height: 1.15; cursor: pointer; text-align: left; }
-.hero-examples button:hover { border-color: var(--pp-green); background: #e5ebdf; }
+.hero-box { margin-top: 28px; min-width: 0; max-width: 640px; }
+.hero-box label { display: block; font-size: 17px; font-weight: 600; color: var(--pp-ink); margin-bottom: 8px; }
+.hero-box textarea { display: block; width: 100%; padding: 10px 14px; border: 1.5px solid var(--site-ink); border-radius: var(--site-radius);
+  background: var(--site-paper); color: var(--pp-ink); font: inherit; font-size: 17px; line-height: 1.45; resize: none; overflow-y: auto; }
+.hero-box textarea::placeholder { color: var(--site-muted); }
+/* The typed example stays within the box's two rows on 360-375 px phones; the textarea itself stays 16px or more so iOS does not zoom on focus. */
+@media (max-width: 380px) { .hero-box textarea { font-size: 16px; } .hero-box textarea::placeholder { font-size: 14px; } }
+.hero-box textarea:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.hero-examples { margin-top: 10px; }
+.hero-examples ul { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hero-examples button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px 4px 6px; border: 1.5px solid var(--site-line);
+  border-radius: var(--site-radius); background: var(--site-panel); color: var(--pp-ink); font: inherit; font-size: 15px; font-weight: 500; line-height: 1.15; cursor: pointer; text-align: left; }
+.hero-examples button:hover { border-color: var(--site-ink); }
 .hero-example-picture { flex: none; width: 44px; }
-.hero-example-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 4px; }
-.hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 10px; }
-.hero-box-row .pp-button { gap: 8px; cursor: pointer; min-height: 46px; padding-block: 8px; }
-.hero-box-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: 46px; padding: 8px 20px;
-  border: 1.5px solid var(--pp-green); border-radius: 8px; background: transparent; color: var(--pp-green); font-size: 16px; font-weight: 600; text-decoration: none; }
-.hero-box-link:hover { background: #e5ebdf; text-decoration: none; }
-.hero-box-link:focus-visible { outline: 2px solid var(--pp-green); outline-offset: 2px; }
-.pp-hero .pp-note.hero-free { max-width: none; margin-top: 8px; font-size: 14px; }
-@media (max-width: 480px) { .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hero-box-row .pp-button, .hero-box-link { flex: 1 1 100%; } }
-/* On the smallest phones (320 px wide) the stacked buttons sit a little closer, so "I deploy robots" stays on the first screen. */
-@media (max-width: 360px) { .hero-box-row { gap: 6px 20px; margin-top: 6px; } }
-/* From about 900 px: a taller box (about 5 rows), a shorter top, the card's bottom level with the left column's, and the next section close under. */
+.hero-example-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; }
+.hero-example-picture .job-drawing > rect { fill: transparent; }
+.hero-example-picture .job-drawing > g { stroke-width: 6; }
+.hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+.hero-box-row .pp-button { cursor: pointer; }
+.hero-box-link { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 52px; padding: 12px 24px;
+  border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); font-size: 17px; font-weight: 600; line-height: 1.2; text-decoration: none; }
+.minimal-site a.hero-box-link { color: var(--site-ink); }
+.hero-box-link:hover { background: var(--site-panel); text-decoration: none; }
+.hero-box-link:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.pp-hero .pp-note.hero-free { max-width: none; margin-top: 12px; color: var(--site-muted); font-size: 15px; }
+@media (max-width: 480px) {
+  .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-box-row .pp-button, .hero-box-link { flex: 1 1 100%; min-height: 48px; padding-block: 10px; }
+  .hero-box { margin-top: 20px; }
+  .hero-box-row { gap: 8px; margin-top: 12px; }
+}
+/* On the smallest phones (320 px wide) the hero tightens, so "I deploy robots" stays on the first screen. */
+@media (max-width: 360px) {
+  .home-hero { padding-top: 20px; }
+  .pp .home-hero h1 { font-size: 40px; }
+  .home-hero .pp-hero-sub { margin-top: 14px; font-size: 17px; }
+  .hero-box { margin-top: 14px; }
+  .hero-box label { margin-bottom: 6px; }
+  .hero-box textarea { padding: 7px 12px; }
+  .hero-examples { margin-top: 8px; }
+  .hero-examples ul { gap: 6px; }
+  .hero-examples button { min-height: 40px; gap: 6px; padding-inline: 4px 6px; font-size: 14px; }
+  .hero-example-picture { width: 32px; }
+  .hero-box-row { gap: 6px; margin-top: 8px; }
+  .hero-box-row .pp-button, .hero-box-link { min-height: 46px; padding-block: 8px; }
+}
+/* From about 900 px: a taller box (about 4 rows), a shorter top. */
 @media (min-width: 900px) {
-  .hero-box textarea { min-height: 120px; }
-  .home-hero { padding-top: 32px; }
-  .home-hero .pp-hero-grid { align-items: end; }
-  .home-hero + .pp-section { padding-top: 40px; }
+  .hero-box textarea { min-height: 120px; padding: 14px 16px; font-size: 18px; }
+  .home-hero { padding-top: 56px; }
+}
+/* Side by side (owner, 2026-12-11): the card's top edge is level with the top of the headline's capital letters,
+   which sit .14 of the type size under the top of its line. */
+@media (min-width: 960px) {
+  .home-hero .pp-hero-grid { align-items: start; }
+  .home-hero .bare-example { margin-top: calc(clamp(48px, 6.4vw, 92px) * .14); }
+}
+/* And its bottom edge is level with the bottom of the second row of example buttons. The left column's parts take the
+   hero grid's rows (subgrid): headline 1, line 2, label 3, box 4, examples 5, buttons 6, free line 7. The card spans rows
+   1 to 5 and its three response rows share the extra height; the clip keeps its size. The rows' own padding is taken off
+   first, so the card never asks for more height than the left column has. Without subgrid the card keeps its own height. */
+@supports (grid-template-rows: subgrid) {
+  @media (min-width: 960px) {
+    .home-hero .pp-hero-grid { grid-template-rows: repeat(7, auto); row-gap: 0; align-items: stretch; }
+    .home-hero .pp-hero-copy { grid-column: 1; grid-row: 1 / span 7; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; }
+    .home-hero .pp-hero-copy > h1 { grid-row: 1; }
+    .home-hero .pp-hero-copy > .pp-hero-sub { grid-row: 2; }
+    .home-hero .pp-hero-copy > .hero-box { grid-row: 3 / span 4; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; }
+    .home-hero .hero-box > label { grid-row: 1; }
+    .home-hero .hero-box > textarea { grid-row: 2; }
+    .home-hero .hero-box > .hero-examples { grid-row: 3; }
+    .home-hero .hero-box > .hero-box-row { grid-row: 4; }
+    .home-hero .pp-hero-copy > .hero-free { grid-row: 7; }
+    .home-hero .bare-example { grid-column: 2; grid-row: 1 / span 5; display: flex; flex-direction: column; }
+    .home-hero .bare-example-content { flex: 1; display: flex; flex-direction: column; }
+    .home-hero .bare-example-panels { flex: 1; }
+    .home-hero .bare-example-panel { display: flex; flex-direction: column; }
+    .home-hero .bare-example-panel .bare-example-answers { flex: 1; display: flex; flex-direction: column; }
+    .home-hero .clip-card .bare-example-answers > li { flex: 1; padding-block: 1px; }
+  }
 }
 
-/* Home "How it works" switch (2026-12-10): two tabs; the two panels share one grid cell so the section keeps the taller one's height. */
-.how-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-.how-tabs button { padding: 9px 16px; min-height: 40px; border: 1px solid #c9cec1; border-radius: 999px; background: #fff; color: var(--pp-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-.how-tabs button[aria-selected="true"] { background: var(--pp-green); border-color: var(--pp-green); color: #fff; }
+/* Home "How it works" switch (2026-12-10): two tabs, text with an amber underline on the selected one; the two panels share one grid cell so the section keeps the taller one's height. */
+.how-tabs { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-bottom: 32px; }
+.how-tabs button { padding: 10px 0 7px; min-height: 44px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--site-muted);
+  font: inherit; font-size: 17px; font-weight: 500; cursor: pointer; }
+.how-tabs button:hover { color: var(--site-ink); }
+.how-tabs button[aria-selected="true"] { border-bottom-color: var(--site-amber); color: var(--site-ink); font-weight: 700; }
 .how-panels { display: grid; }
 .how-panel { grid-area: 1 / 1; min-width: 0; }
 .how-panel[hidden] { display: block; visibility: hidden; }
-.how-apply { color: var(--pp-green); font-weight: 600; text-decoration: none; }
-.how-apply:hover { text-decoration: underline; }
+.how-apply { color: var(--site-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.how-apply:hover { color: var(--site-ink); }
+
+/* "Open now" under the home hero (2026-12-11): a full-width panel strip. Its height is fixed, so the job read after the
+   page loads fills it without moving anything below; long words are cut with an ellipsis. */
+.open-now { margin-top: clamp(56px, 6vw, 80px); background: var(--site-panel); font-size: 16px; }
+.open-now-row { display: flex; align-items: center; column-gap: 20px; height: 84px; min-width: 0; }
+.open-now-label { flex: none; font-weight: 700; }
+.open-now-job, .open-now-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.open-now-job { flex: 0 1 auto; line-height: 44px; color: var(--site-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.open-now-meta { flex: 0 1 auto; color: var(--site-muted); }
+.open-now-all { flex: none; display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; color: var(--site-green); font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; }
+.open-now a:hover { color: var(--site-ink); }
+@media (max-width: 700px) {
+  .open-now-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 44px 24px; align-content: center; column-gap: 12px;
+    height: 136px; }
+  .open-now-label { grid-area: 1 / 1; align-self: center; }
+  .open-now-all { grid-area: 1 / 2; }
+  .open-now-job { grid-area: 2 / 1 / 3 / 3; }
+  .open-now-meta { grid-area: 3 / 1 / 4 / 3; line-height: 24px; font-size: 15px; }
+}

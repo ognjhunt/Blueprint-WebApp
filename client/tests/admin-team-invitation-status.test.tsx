@@ -20,6 +20,8 @@ describe("operator invitation delivery status", () => {
         : { applications: [], count: 0 },
     })));
     render(<QueryClientProvider client={new QueryClient()}><AdminRobotTeamAccess /></QueryClientProvider>);
+    // Below the applications, closed until opened.
+    fireEvent.click(screen.getByText("Invite a team you spoke with", { selector: "summary" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Fixture team owner" } });
     fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "fixture@example.invalid" } });
     fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Fixture robot team" } });

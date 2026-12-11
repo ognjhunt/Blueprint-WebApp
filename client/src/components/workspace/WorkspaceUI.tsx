@@ -1,6 +1,5 @@
 import { useRef, useState, useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { Link } from "wouter";
-import { ArrowRight } from "lucide-react";
 import { Helmet } from "@/lib/helmet";
 import { AppShell, type AppView } from "@/components/blueprint/app/AppShell";
 import { WorkspaceSetup } from "./WorkspaceSetup";
@@ -105,7 +104,6 @@ export function ActionLink({
   return (
     <Link href={href} className={primary ? "ws-primary" : "ws-link"} aria-describedby={describedBy}>
       {children}
-      <ArrowRight size={17} aria-hidden="true" />
     </Link>
   );
 }

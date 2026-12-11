@@ -209,7 +209,7 @@ describe("what a page shows", () => {
     expect(html).toContain("<title>");
     expect(html).toContain("Fixed robot arm, Humanoid");
     expect(html).toContain("Texas");
-    expect(html).toContain("Posted ");
+    expect(html).toContain(">posted ");
     expect(html).toContain("Apply to see the full job");
     expect(html).toContain(`href="/jobs?next=${encodeURIComponent(`/jobs/${slug()}`)}#partner-application"`);
     // Fact values only: the answers' fixed labels, never a quote; a custom answer is not shown.
@@ -438,7 +438,7 @@ describe("the list on /jobs: kinds, the count of jobs shown only to approved com
     expect(at("<h2 id=\"open-jobs-heading\">Open jobs</h2>")).toBeGreaterThan(-1);
     expect(at("data-open-jobs-count")).toBeGreaterThan(at("open-jobs-heading"));
     expect(at(`<a href="/jobs/${slug()}">`)).toBeGreaterThan(at("data-open-jobs-count"));
-    expect(section).toMatch(/<\/h3><p>[^<]+ · Texas · Posted \d+ days? ago<\/p><p>Move a capsule into a small container\.<\/p><\/li>/);
+    expect(section).toMatch(/<\/h3><p>[^<]+, Texas, posted \d+ days? ago<\/p><p>Move a capsule into a small container\.<\/p><\/li>/);
     // The labelled answers are not run into the words.
     expect(section).not.toContain("What the robot handles");
     expect(section).not.toContain("Glass vials");

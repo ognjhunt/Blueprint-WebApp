@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "wouter";
-import { ArrowRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import {
   createUserWithEmailAndPassword,
   getAuth,
@@ -332,7 +332,7 @@ function ClaimSiteForToken({ token }: { token: string }) {
           You can still withdraw your job or video from its job page.
         </p>
         <a className="ms-button ms-button-large" href="/app">
-          Open your jobs <ArrowRight size={18} aria-hidden="true" />
+          Open your jobs
         </a>
       </Shell>
     );
@@ -346,7 +346,7 @@ function ClaimSiteForToken({ token }: { token: string }) {
         <h1>This job is already saved to an account.</h1>
         <p className="ms-field-hint">Sign in to open it.</p>
         <a className="ms-button ms-button-large" href="/app">
-          Open your jobs <ArrowRight size={18} aria-hidden="true" />
+          Open your jobs
         </a>
       </Shell>
     );
@@ -421,7 +421,6 @@ function ClaimSiteForToken({ token }: { token: string }) {
         )}
         <button className="ms-button ms-button-large" type="submit" disabled={busy}>
           {busy ? "Saving…" : matchingSignedInUser ? "Save job to my account" : mode === "create" ? "Create account and save job" : "Sign in and save job"}
-          <ArrowRight size={20} aria-hidden="true" />
         </button>
         <p className="ms-form-note">
           {mode === "create" ? "Already have an account?" : "New here?"}{" "}

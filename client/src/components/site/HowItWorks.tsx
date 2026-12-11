@@ -40,7 +40,7 @@ export function HowItWorks() {
       </div>
       <div className="how-panel" id="how-panel-companies" role="tabpanel" aria-labelledby="how-tab-companies" hidden={index !== 1}>
         <PublicSteps steps={HOW_COMPANY_STEPS} label="How it works for deployment companies" />
-        <p className="pp-note pp-note-quiet"><a className="how-apply" href={COMPANY_APPLICATION_PATH}>{HOW_COMPANY_APPLY} <span aria-hidden="true">→</span></a></p>
+        <p className="pp-note pp-note-quiet"><a className="how-apply" href={COMPANY_APPLICATION_PATH}>{HOW_COMPANY_APPLY}</a></p>
       </div>
     </div>
   </div>;

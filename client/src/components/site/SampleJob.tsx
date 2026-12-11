@@ -102,7 +102,7 @@ export function SampleJob() {
           <h3>How you answer</h3>
           <p>{`Choose ${EVERYDAY_ANSWERS}.`}</p>
           <p>{SAMPLE_JOB.introduction}</p>
-          <p><a className="ms-button" href="#partner-application">{SAMPLE_JOB.cta}<ArrowRight size={18} aria-hidden="true" /></a></p>
+          <p><a className="ms-button" href="#partner-application">{SAMPLE_JOB.cta}</a></p>
         </section>
       </div>
     </div>

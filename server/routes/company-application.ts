@@ -50,10 +50,10 @@ const dateWords = (iso: unknown) => {
 const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Blueprint</title><style>
-:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;margin:0;padding:32px 16px;line-height:1.5;background:Canvas;color:CanvasText}
+:root{color-scheme:light}body{font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;margin:0;padding:32px 16px;line-height:1.5;background:#fff;color:#14201a}h1{font-size:28px;line-height:1.15;letter-spacing:-.02em}a{color:#1c4532}
 main{max-width:560px;margin:0 auto}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}dt{font-weight:600}dd{margin:0;overflow-wrap:anywhere}
-button{font:inherit;padding:12px 20px;min-height:44px;border-radius:8px;border:1px solid currentColor;cursor:pointer}
-textarea{font:inherit;width:100%;box-sizing:border-box;min-height:88px;margin:4px 0 12px}label{display:block}
+button{font:inherit;font-weight:600;padding:12px 20px;min-height:48px;border-radius:8px;border:1.5px solid #1c4532;background:#1c4532;color:#fff;cursor:pointer}button:hover{background:#153526}button:focus-visible{outline:2px solid #14201a;outline-offset:2px}
+textarea{font:inherit;width:100%;box-sizing:border-box;min-height:88px;margin:4px 0 12px;padding:12px;border:1.5px solid #7f8c83;border-radius:8px;background:#fff;color:#14201a}label{display:block}
 </style></head><body><main>${body}</main></body></html>`;
 
 function send(res: Response, status: number, html: string) {

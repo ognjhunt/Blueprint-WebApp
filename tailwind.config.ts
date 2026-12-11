@@ -71,157 +71,16 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
-
-        // ---- Blueprint palette (literal hex; consume directly as utilities) ----
-        // NOTE: intentionally NO flat `card` key here — that would clobber the
-        // shadcn `card` object above. White surfaces use `bg-white` / `bg-paper-0`.
-        // `ink` is the TEXT ramp and `paper` is the SURFACE ramp. On the
-        // instrument surface both invert: 900 is the strongest text (bone,
-        // not black) and paper-0 is the card (panel, not white). The rung
-        // ordering is preserved — 900 is still "strongest", 400 still
-        // "faint" — so every existing `text-ink-500` keeps its intent and
-        // simply resolves to the dark-ground equivalent.
-        ink: {
-          DEFAULT: "#e8e6dd",
-          900: "#e8e6dd", // strongest text
-          800: "#dcdad0",
-          700: "#c9cdc4", // body copy
-          600: "#b3b8ae",
-          500: "#9ba19a", // muted
-          400: "#818880",
-          300: "#828981", // faint / meta
-          200: "#4a524d",
-          100: "#3a423e",
-          50: "#2a302d",
-        },
-        graphite: "#141816",
-        paper: {
-          DEFAULT: "#101312",
-          0: "#141816", // card / panel
-          1: "#101312", // page canvas
-          2: "#1a1f1c", // inset
-          3: "#232926", // sunken
-          4: "#2a302d",
-        },
-        bone: "#e8e6dd",
-        brass: { DEFAULT: "#ffb000", deep: "#e09a00", lit: "#ffc63d" },
-
-
-        // ---- Runway: the deployment-operations palette for the whole product.
-        //
-        // First principles. Blueprint's job is to get more robots deployed,
-        // sooner. Every surface — marketing, product, admin — should read like
-        // the room a deployment is run from, not like a research paper or a
-        // SaaS landing page. So: a warm near-black instrument base where
-        // measured quantities carry the page, and one high-visibility signal
-        // taken from the actual language of robot workcells (hazard tape,
-        // safety marking, e-stop surrounds).
-        //
-        // The ground is deliberately green-black rather than blue-black. It
-        // sits under a warm amber signal without the colour clash a cool base
-        // produces, and it keeps bone-white body text from reading clinical.
-        //
-        // `signal` never carries small white text — its contrast partner is
-        // `signal-ink` (11.4:1). It is the only saturated colour permitted for
-        // a primary action, so a filled amber control always means "the one
-        // thing to do here".
-        //
-        // Status colours are outlined chips, never fills, so they never
-        // compete with a filled signal control in the same view. Each pairs a
-        // legible foreground with a `-dim` border tuned for the dark ground.
-        runway: {
-          black: "#0c0f0e", // deepest ground: section bands, table heads
-          deep: "#101312", // page base
-          panel: "#141816", // cards, panels
-          raised: "#1a1f1c", // hover, raised rows
-          line: "#2a302d", // default hairline
-          "line-soft": "#232926", // row dividers inside a panel
-          "line-strong": "#3a423e", // emphasised edge, input borders
-          text: "#e8e6dd", // primary bone
-          body: "#c9cdc4", // secondary body copy
-          mute: "#9ba19a", // supporting copy
-          faint: "#828981", // meta, labels, disabled
-          signal: "#ffb000", // brand + primary action
-          "signal-deep": "#e09a00", // pressed, and amber on light ground
-          "signal-lit": "#ffc63d", // hover on dark
-          "signal-dim": "#5c4a12", // chip borders on dark
-          "signal-soft": "#5c4a12", // legacy alias of signal-dim
-          "signal-ink": "#171200", // text on a signal fill
-          cyan: "#6fc3d4", // "after Blueprint" data series
-          sky: "#9fb9cf", // site-reported provenance, neutral state
-          "sky-dim": "#33434e",
-          green: "#46b96c", // pass, measured, live
-          "green-dim": "#22513a",
-          amber: "#ffb000", // open, attention (same hue as signal)
-          red: "#ff5c45", // fail, did-not-qualify
-          "red-dim": "#59261e",
-          paper: "#f5f4ef", // light ground, print + inverted blocks
-          "paper-2": "#e9e7df",
-          "paper-line": "#d5d2c8",
-        },
-
-        // semantic surfaces
-        canvas: "#101312",
-        inset: "#1a1f1c",
-        sunken: "#232926",
-        line: { DEFAULT: "#2a302d", soft: "#232926", strong: "#3a423e" },
-
-        // action / focus
-        action: { DEFAULT: "#ffb000", hover: "#ffc63d" },
-
-        // Signal families — fg / bg / bd. Re-cut for the dark ground: the
-        // foreground is the legible tint, `bg` a barely-there wash, `bd` the
-        // chip border. Same three-part contract as before, so every existing
-        // `bg-proof-bg text-proof-fg border-proof-bd` chip keeps working.
-        proof: {
-          fg: "#46b96c",
-          bg: "#12211a",
-          bd: "#22513a",
-          700: "#58c97b",
-          600: "#46b96c",
-          500: "#39a35d",
-        },
-        warn: {
-          fg: "#ffb000",
-          bg: "#241c07",
-          bd: "#5c4a12",
-          700: "#ffc63d",
-          600: "#ffb000",
-          500: "#e09a00",
-        },
-        block: {
-          fg: "#ff5c45",
-          bg: "#2a120e",
-          bd: "#59261e",
-          700: "#ff7a66",
-          600: "#ff5c45",
-          500: "#e04530",
-        },
-        info: {
-          fg: "#9fb9cf",
-          bg: "#151d24",
-          bd: "#33434e",
-          700: "#b8ccdd",
-          600: "#9fb9cf",
-          500: "#7f9db6",
-        },
       },
 
       fontFamily: {
-        // Barlow is the workhorse: a grotesque drawn for signage and transit
-        // wayfinding, which is the register this product wants. Barlow
-        // Condensed carries display type — set uppercase with near-zero
-        // tracking, it holds a 96px headline in the width a proportional face
-        // would need 40% more of. IBM Plex Mono carries every figure.
-        sans: ["Barlow", '"Helvetica Neue"', "system-ui", "sans-serif"],
-        display: ['"Barlow Condensed"', '"Arial Narrow"', "Barlow", "sans-serif"],
-        mono: ['"IBM Plex Mono"', "ui-monospace", '"SF Mono"', "Menlo", "monospace"],
+        // The site's face (declared in client/index.html), then its sized
+        // stand-ins; see --site-font in index.css.
+        sans: ['"Schibsted Grotesk"', '"Schibsted Grotesk Fallback"', '"Schibsted Grotesk Fallback Roboto"', '"Helvetica Neue"', "sans-serif"],
+        mono: ["ui-monospace", '"SF Mono"', "Menlo", "Consolas", "monospace"],
       },
 
       fontSize: {
-        // Display sizes assume Barlow Condensed set uppercase. A condensed
-        // face at these sizes needs no negative tracking — it is already
-        // narrow, and pulling it tighter closes the counters.
         "display-xl": ["6rem", { lineHeight: "0.94", letterSpacing: "0.005em" }],
         "display-l": ["4rem", { lineHeight: "0.96", letterSpacing: "0.005em" }],
         "display-m": ["2.875rem", { lineHeight: "1.02", letterSpacing: "0.005em" }],

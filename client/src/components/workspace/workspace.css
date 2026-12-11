@@ -1,19 +1,20 @@
 .workspace-shell {
   color-scheme: light;
-  --ws-paper: #f6f5ef;
-  --ws-ink: #22251e;
-  --ws-muted: #696e63;
-  --ws-green: #203d2e;
-  --ws-line: #d7dcd0;
-  --bp-ink-900: #22251e;
-  --bp-paper-0: #f6f5ef;
-  --bp-paper-50: #f0f1e9;
+  --ws-paper: var(--site-paper);
+  --ws-panel: var(--site-panel);
+  --ws-ink: var(--site-ink);
+  --ws-muted: var(--site-muted);
+  --ws-green: var(--site-green);
+  --ws-line: var(--site-line);
+  --ws-control: var(--site-control);
+  --ws-radius: var(--site-radius);
+  --bp-ink-900: var(--site-ink);
+  --bp-paper-0: var(--site-paper);
+  --bp-paper-50: var(--site-panel);
   color: var(--ws-ink);
   background: var(--ws-paper);
-  /* The public pages' and Find jobs' typeface, with their fallback (owner, 2026-12-01: one typeface across the product;
-     `minimal-site.css`). Without "Helvetica Neue" the account pages fell back to a different face whenever DM Sans had
-     not loaded. The two sized stand-ins come first (index.css). */
-  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif;
+  /* The site's one typeface (`--site-font` in index.css). */
+  font-family: var(--site-font);
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
   display: flex;
@@ -27,14 +28,18 @@
 .workspace-shell button {
   -webkit-tap-highlight-color: transparent;
 }
+.workspace-shell input[type="checkbox"],
+.workspace-shell input[type="radio"] {
+  accent-color: var(--ws-green);
+}
 .workspace-shell :focus-visible {
-  outline: 2px solid var(--ws-green);
-  outline-offset: 4px;
+  outline: 2px solid var(--ws-ink);
+  outline-offset: 2px;
 }
 .ws-sidebar {
   width: 240px;
   padding: 32px;
-  border-right: 1px solid var(--ws-line);
+  border-right: 1.5px solid var(--ws-line);
   position: fixed;
   inset: 0 auto 0 0;
   display: flex;
@@ -77,17 +82,18 @@
 .ws-sidebar nav a {
   padding: 10px 16px;
   margin-inline: -1px;
-  border-radius: 2px;
+  border-radius: var(--ws-radius);
   text-decoration: none;
   font-size: 16px;
   color: var(--ws-ink);
 }
 .ws-sidebar nav a:hover {
-  background: #ebeee4;
+  background: var(--ws-panel);
 }
 .ws-sidebar nav a[aria-current] {
-  background: #e3e9de;
+  background: var(--site-green-pale);
   color: var(--ws-green);
+  font-weight: 600;
 }
 .ws-account {
   margin-top: auto;
@@ -101,13 +107,13 @@
 }
 .ws-account small {
   color: var(--ws-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .ws-account button {
   display: block;
   min-height: 24px;
   margin-top: 18px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ws-muted);
 }
 .ws-content {
@@ -131,9 +137,9 @@
   display: flex;
   justify-content: space-between;
   gap: 20px;
-  border-top: 1px solid var(--ws-line);
+  border-top: 1.5px solid var(--ws-line);
   color: var(--ws-muted);
-  font-size: 11px;
+  font-size: 13px;
   padding-top: 27px;
   margin-top: 72px;
 }
@@ -169,26 +175,26 @@
 }
 .workspace-shell h1 {
   font-family: inherit !important;
-  font-size: clamp(34px, 3.8vw, 48px) !important;
-  font-weight: 400 !important;
-  line-height: 1.13 !important;
-  letter-spacing: -0.045em !important;
+  font-size: clamp(32px, 3.4vw, 44px) !important;
+  font-weight: 700 !important;
+  line-height: 1.08 !important;
+  letter-spacing: -0.03em !important;
   text-transform: none !important;
   color: var(--ws-ink);
 }
 .workspace-shell h2 {
   font-family: inherit !important;
-  font-size: 26px !important;
-  font-weight: 400 !important;
-  line-height: 1.25;
-  letter-spacing: -0.035em !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  line-height: 1.2;
+  letter-spacing: -0.015em !important;
   text-transform: none !important;
   color: var(--ws-ink);
 }
 .workspace-shell h3 {
   font-family: inherit !important;
-  font-weight: 500;
-  letter-spacing: -0.015em !important;
+  font-weight: 700;
+  letter-spacing: -0.01em !important;
   text-transform: none;
 }
 .ws-heading {
@@ -199,7 +205,7 @@
   margin-bottom: 36px;
 }
 .ws-heading p {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--ws-muted);
   margin-bottom: 15px;
 }
@@ -218,7 +224,7 @@
 }
 .ws-task-detail .ws-heading h1 {
   font-size: clamp(28px, 3vw, 36px) !important;
-  letter-spacing: -0.035em !important;
+  letter-spacing: -0.025em !important;
   overflow-wrap: anywhere;
 }
 .ws-task-detail h2 {
@@ -259,7 +265,7 @@
   margin-top: 10px;
 }
 .ws-task-assessment {
-  border-top: 1px solid var(--ws-line);
+  border-top: 1.5px solid var(--ws-line);
   padding-block: 24px;
   display: grid;
   gap: 10px;
@@ -311,7 +317,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  border-top: 1px solid var(--ws-line);
+  border-top: 1.5px solid var(--ws-line);
   padding-block: 24px;
 }
 @media (max-width: 760px) {
@@ -337,28 +343,29 @@
   gap: 10px;
   padding: 12px 22px;
   min-height: 48px;
-  border: 1px solid var(--ws-green);
-  border-radius: 2px;
+  border: 1.5px solid var(--ws-green);
+  border-radius: var(--ws-radius);
   font-size: 15px;
   line-height: 1.5;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
 .ws-primary {
   background: var(--ws-green);
-  color: var(--ws-paper);
+  color: #fff;
 }
 .ws-primary:hover {
-  background: #31533e;
+  background: var(--site-green-hover);
+  border-color: var(--site-green-hover);
 }
 .ws-secondary {
-  background: transparent;
-  color: var(--ws-green);
-  border-color: #b5bcad;
+  background: var(--ws-paper);
+  color: var(--ws-ink);
+  border-color: var(--ws-ink);
 }
 .ws-secondary:hover {
-  background: #e8ece1;
+  background: var(--ws-panel);
 }
 .workspace-shell button:disabled {
   opacity: 0.5;
@@ -374,7 +381,7 @@
   font-size: 15px;
 }
 .ws-next {
-  border-block: 1px solid var(--ws-line);
+  border-block: 1.5px solid var(--ws-line);
   padding: 23px 0;
   display: flex;
   justify-content: space-between;
@@ -383,14 +390,13 @@
   margin-bottom: 40px;
 }
 .ws-kicker {
-  text-transform: uppercase;
-  font-size: 11px;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--ws-muted);
-  letter-spacing: 0.04em;
   margin-bottom: 9px;
 }
 .ws-next h2 {
-  font-size: 30px !important;
+  font-size: 28px !important;
   margin-bottom: 4px;
 }
 .ws-next .ws-link {
@@ -426,7 +432,7 @@
   width: 160px;
   height: 126px;
   object-fit: cover;
-  border-radius: 2px;
+  border-radius: var(--ws-radius);
 }
 .ws-task-copy {
   min-width: 0;
@@ -439,8 +445,8 @@
   width: 96px;
   height: 64px;
   object-fit: cover;
-  border-radius: 3px;
-  background: #edf1e8;
+  border-radius: var(--ws-radius);
+  background: var(--ws-panel);
   overflow: hidden;
 }
 .ws-task-row .ws-task-pic svg {
@@ -472,19 +478,20 @@
 .ws-tag {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 3px;
-  background: #e7e9e2;
-  font-size: 12px;
-  color: #565c50;
-  line-height: 1.6;
+  border-radius: var(--site-radius-tag);
+  background: var(--site-panel-strong);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ws-ink);
+  line-height: 1.5;
 }
 .ws-tag[data-tone="green"] {
-  background: #e0e8dc;
+  background: var(--site-green-pale);
   color: var(--ws-green);
 }
 .ws-tag[data-tone="red"] {
-  background: #f0e4df;
-  color: #873f31;
+  background: var(--site-danger-pale);
+  color: var(--site-danger);
 }
 .ws-table-wrap {
   width: 100%;
@@ -496,7 +503,7 @@
   text-align: left;
 }
 .ws-table th {
-  font-weight: 400;
+  font-weight: 600;
   color: var(--ws-muted);
   font-size: 13px;
   padding: 10px 12px 12px 0;
@@ -541,14 +548,16 @@
 }
 .ws-alert {
   padding: 14px 16px;
-  border: 1px solid #bcceba;
-  background: #edf1e6;
+  border: 0;
+  border-radius: var(--ws-radius);
+  background: var(--site-green-pale);
+  color: var(--ws-ink);
   margin-bottom: 20px;
 }
 .ws-alert[role="alert"] {
-  border-color: #d9b5a6;
-  background: #f3ebe4;
-  color: #873f31;
+  border: 1.5px solid var(--site-danger);
+  background: var(--site-danger-pale);
+  color: var(--site-danger);
 }
 .ws-loading {
   padding: 40px 0;
@@ -556,7 +565,7 @@
 }
 .ws-back {
   display: inline-block;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--ws-green);
   margin-bottom: 25px;
 }
@@ -584,7 +593,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--ws-ink);
 }
 .ws-field.wide {
@@ -592,7 +602,8 @@
 }
 .ws-field small {
   color: var(--ws-muted);
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 400;
 }
 .ws-form {
   max-width: 750px;
@@ -616,12 +627,13 @@
   width: 100%;
   padding: 12px;
   min-height: 48px;
-  border: 1px solid #b7bead;
-  border-radius: 2px;
+  border: 1.5px solid var(--ws-control);
+  border-radius: var(--ws-radius);
   font: inherit;
   font-size: 15px;
+  font-weight: 400;
   color: var(--ws-ink);
-  background: #fafbf5;
+  background: var(--ws-paper);
 }
 .ws-field textarea {
   min-height: 100px;
@@ -639,7 +651,7 @@
 }
 .ws-facts dt {
   color: var(--ws-muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .ws-facts dd {
   font-size: 14px;
@@ -656,12 +668,13 @@
 .ws-tabs button {
   padding-block: 13px;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   color: var(--ws-muted);
+  font-weight: 600;
 }
 .ws-tabs button[aria-selected="true"] {
-  color: var(--ws-green);
-  border-color: var(--ws-green);
+  color: var(--ws-ink);
+  border-color: var(--site-amber);
 }
 .ws-openings {
   display: grid;
@@ -686,14 +699,14 @@
   width: 100%;
   max-width: 460px;
   padding: 12px 14px;
-  border: 1px solid #b7bead;
-  background: transparent;
+  border: 1.5px solid var(--ws-control);
+  background: var(--ws-paper);
   margin-bottom: 30px;
-  border-radius: 2px;
+  border-radius: var(--ws-radius);
   color: var(--ws-ink);
 }
 .ws-note {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
   color: var(--ws-muted);
   margin-top: 18px;
@@ -718,7 +731,7 @@
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: #22251e55;
+  background: rgb(20 32 26 / 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -726,6 +739,8 @@
 }
 .ws-dialog {
   background: var(--ws-paper);
+  border: 1.5px solid var(--ws-ink);
+  border-radius: var(--ws-radius);
   padding: 32px;
   width: 100%;
   max-width: 560px;
@@ -756,7 +771,7 @@
 }
 .ws-setup code {
   word-break: break-all;
-  font-size: 12px;
+  font-size: 13px;
 }
 .ws-setup-actions {
   display: flex;
@@ -766,7 +781,7 @@
   color: var(--ws-green);
   text-decoration: underline;
   text-underline-offset: 4px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .ws-check {
   display: flex;
@@ -781,88 +796,53 @@
 }
 /* Existing capture, request, result, and evidence surfaces inherit the same light system. */
 .workspace-shell .font-display,
-.workspace-shell .font-mono,
-.workspace-shell .runway-num,
-.workspace-shell .runway-meta {
+.workspace-shell .font-mono {
   font-family: inherit;
   text-transform: none;
   letter-spacing: 0;
 }
-.workspace-shell [class*="text-ink-"],
-.workspace-shell .text-runway-text,
-.workspace-shell .text-runway-body {
+.workspace-shell [class*="text-ink-"] {
   color: var(--ws-ink);
 }
 .workspace-shell .text-ink-400,
 .workspace-shell .text-ink-500,
-.workspace-shell .text-ink-600,
-.workspace-shell .text-runway-mute,
-.workspace-shell .text-runway-faint {
+.workspace-shell .text-ink-600 {
   color: var(--ws-muted);
 }
-.workspace-shell .text-runway-signal,
-.workspace-shell .text-runway-green,
-.workspace-shell .text-runway-sky,
 .workspace-shell .text-info-fg {
   color: var(--ws-green);
 }
-.workspace-shell [class*="bg-runway-"],
 .workspace-shell .bg-canvas,
-.workspace-shell .bg-paper-0,
-.workspace-shell .runway-panel {
+.workspace-shell .bg-paper-0 {
   background: var(--ws-paper);
   box-shadow: none;
 }
-.workspace-shell [class*="border-runway-"],
 .workspace-shell .border-line,
 .workspace-shell .border-line-soft {
   border-color: var(--ws-line);
 }
-.workspace-shell .runway-cta,
-.workspace-shell .runway-cta-ghost {
-  font: inherit;
-  text-transform: none;
-  letter-spacing: 0;
-  border-radius: 2px;
-  min-height: 48px;
-}
-.workspace-shell .runway-cta,
-.workspace-shell button.bg-runway-signal,
-.workspace-shell a.bg-runway-signal {
-  background: var(--ws-green);
-  color: var(--ws-paper);
-  border-color: var(--ws-green);
-}
-.workspace-shell .runway-cta-ghost {
-  color: var(--ws-green);
-  border-color: #b7bead;
-}
-.workspace-shell .runway-input {
-  background: #fafbf5;
-  border-color: #b7bead;
-  color: var(--ws-ink);
-  border-radius: 2px;
-  font: inherit;
-}
 .workspace-shell input::placeholder,
 .workspace-shell textarea::placeholder {
-  color: #7b8174;
+  color: var(--ws-muted);
 }
 .workspace-shell .bg-inset {
-  background: #ecefe5;
+  background: var(--ws-panel);
 }
 .workspace-shell .bg-warn-bg {
-  background: #f0ede1;
+  background: var(--site-amber-pale);
 }
 .workspace-shell .bg-block-bg {
-  background: #f1e6e0;
+  background: var(--site-danger-pale);
 }
 .workspace-shell .bg-info-bg,
 .workspace-shell .bg-proof-bg {
-  background: #e7ede0;
+  background: var(--site-green-pale);
 }
-.workspace-shell .text-runway-red {
-  color: #873f31;
+.workspace-shell .shadow,
+.workspace-shell .shadow-sm,
+.workspace-shell .shadow-md,
+.workspace-shell .shadow-lg {
+  box-shadow: none;
 }
 @media (max-width: 1050px) {
   .ws-sidebar {
@@ -924,7 +904,6 @@
     position: sticky;
     top: 0;
     background: var(--ws-paper);
-    border-bottom: 1px solid var(--ws-line);
     z-index: 65;
   }
   .ws-mobile-header button {
@@ -1001,7 +980,7 @@
   }
   .ws-footer {
     margin-top: 48px;
-    font-size: 10px;
+    font-size: 13px;
     gap: 14px;
   }
   .ws-footer div {
@@ -1017,17 +996,13 @@
     padding-top: 25px;
   }
   .workspace-shell h1 {
-    font-size: 36px !important;
+    font-size: 32px !important;
   }
   .ws-form-actions {
     flex-wrap: wrap;
   }
   .ws-main > div.mx-auto {
     padding: 0;
-  }
-  .workspace-shell .runway-panel {
-    max-width: 100%;
-    overflow-wrap: anywhere;
   }
   .workspace-shell .min-w-\[48rem\] {
     min-width: 42rem;
@@ -1041,28 +1016,30 @@
   }
 }
 .ws-native-dialog {
-  background: var(--ws-paper, #f6f5ef);
-  color: var(--ws-ink, #22251e);
+  background: var(--site-paper);
+  color: var(--site-ink);
   width: min(560px, calc(100% - 40px));
   max-height: 90dvh;
   overflow: auto;
-  border: 1px solid #b7bead;
+  border: 1.5px solid var(--site-ink);
+  border-radius: var(--site-radius);
   padding: 32px;
   margin: auto;
-  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif;
+  font-family: var(--site-font);
 }
 .ws-native-dialog::backdrop {
-  background: #22251e66;
+  background: rgb(20 32 26 / 0.4);
 }
 .ws-native-dialog .ws-section-title > button {
   padding: 8px;
 }
 .ws-native-dialog p {
-  color: #696e63;
+  color: var(--site-muted);
   margin-bottom: 20px;
 }
 .ws-native-dialog h2 {
-  font-size: 26px;
+  font-size: 24px;
+  font-weight: 700;
 }
 .ws-native-dialog .ws-form-actions {
   margin-top: 24px;
@@ -1094,11 +1071,11 @@
   grid-column: 2;
 }
 .ws-account-form > .ws-form-actions {
-  margin-left: 170px;
+  margin-left: 178px;
   margin-top: 4px;
 }
 .ws-account-form input[readonly] {
-  background: #efeee8;
+  background: var(--ws-panel);
   color: var(--ws-muted);
 }
 @media (max-width: 760px) {
@@ -1136,9 +1113,10 @@
   position: absolute;
   bottom: 4px;
   right: 5px;
-  font-size: 9px;
-  color: #505848;
-  background: #f6f5efdf;
+  font-size: 13px;
+  color: var(--ws-muted);
+  background: var(--ws-paper);
+  border-radius: var(--site-radius-tag);
   padding: 1px 4px;
 }
 .ws-opening-art {
@@ -1149,12 +1127,12 @@
   height: 185px;
   object-fit: cover;
   object-position: center 64%;
-  border-radius: 2px;
+  border-radius: var(--ws-radius);
 }
 .ws-opening {
-  border: 1px solid var(--ws-line);
+  border: 1.5px solid var(--ws-line);
   padding: 23px;
-  border-radius: 3px;
+  border-radius: var(--ws-radius);
 }
 .ws-form {
   max-width: 900px;
@@ -1221,10 +1199,10 @@
   max-width: 100%;
   overflow-x: auto;
   padding: 12px;
-  border: 1px solid var(--ws-line);
-  border-radius: 6px;
+  border: 1.5px solid var(--ws-line);
+  border-radius: var(--ws-radius);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   white-space: pre;
 }
@@ -1247,13 +1225,13 @@
   max-width: 420px;
   min-height: 48px;
   padding: 12px;
-  border: 1px solid #b7bead;
-  border-radius: 2px;
+  border: 1.5px solid var(--ws-control);
+  border-radius: var(--ws-radius);
   font: inherit;
   font-size: 15px;
   font-weight: 400;
   color: var(--ws-ink);
-  background: #fafbf5;
+  background: var(--ws-paper);
 }
 .ws-pilot-offer fieldset {
   display: grid;
@@ -1308,14 +1286,14 @@
   .ws-pilot-offer fieldset.ws-option-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Every field but "Jobs you take", folded under one line (owner, 2026-11-30; C-11), laid out as the form is. */
-.ws-offer-more { border-block: 1px solid var(--ws-line); }
+.ws-offer-more { border-block: 1.5px solid var(--ws-line); }
 .ws-offer-more > summary { padding: 12px 0; min-height: 48px; cursor: pointer; font-weight: 600; }
 .ws-offer-more-fields { display: grid; gap: 20px; padding: 8px 0 24px; }
 
 /* The offer form's one switch (owner, 2026-11-28), and the response line it applies under while on. */
 .ws-auto-introduce { display: grid; gap: 6px; }
 .ws-auto-introduce .ws-switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-.ws-auto-introduce .ws-switch input { width: 18px; height: 18px; accent-color: #2f6b47; }
+.ws-auto-introduce .ws-switch input { width: 18px; height: 18px; accent-color: var(--ws-green); }
 .ws-auto-introduce .ws-note { margin: 0; }
 
 /* A hint sits under its field, and the buttons follow the last field without a tall gap (the held switch is not shown). */
@@ -1324,21 +1302,21 @@
 
 /* "Smallest job you take" (owner-approved, 2026-11-30): the rate and the shortest working day, one group. */
 .ws-offer-smallest { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; }
-.ws-offer-smallest > legend { margin-bottom: 8px; padding: 0; font-weight: 650; }
+.ws-offer-smallest > legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 .ws-pilot-offer fieldset.ws-offer-smallest > label { display: grid; align-items: start; gap: 6px; font-weight: 600; }
 /* A single tick in the fold (the site pays only once it runs at the agreed rate): the box beside its words. */
 .ws-pilot-offer .ws-check-row { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.ws-pilot-offer .ws-check-row input { flex: none; width: 18px; height: 18px; accent-color: #2f6b47; }
+.ws-pilot-offer .ws-check-row input { flex: none; width: 18px; height: 18px; accent-color: var(--ws-green); }
 /* Which new jobs a company is emailed about (owner-approved, 2026-11-30; C-18). */
 .ws-job-email-choice { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
-.ws-job-email-choice > legend { margin-bottom: 6px; padding: 0; font-weight: 650; }
+.ws-job-email-choice > legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
 .ws-email-choices > label, .ws-job-email-choice > label { display: flex; align-items: center; gap: 8px; }
 .ws-email-choices input[type="checkbox"], .ws-email-choices input[type="radio"] { flex: none; }
 /* A company's up to three deployment offers, one line each (owner, 2026-11-30). */
 .ws-offer-list ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; padding: 0; list-style: none; }
-.ws-offer-list a { display: grid; gap: 2px; min-width: 120px; padding: 8px 12px; border: 1px solid #d9ddd3; border-radius: 8px;
-  color: inherit; text-decoration: none; font-size: 13px; line-height: 1.3; }
-.ws-offer-list a[aria-current="page"] { border-color: #2b3127; box-shadow: inset 0 0 0 1px #2b3127; }
-.ws-offer-list a span { color: #6b7365; }
-.ws-offer-list .ws-offer-add { display: inline-flex; align-items: center; gap: 6px; min-width: 0; border-style: dashed; }
+.ws-offer-list a { display: grid; gap: 2px; min-width: 120px; padding: 8px 12px; border: 1.5px solid var(--ws-line); border-radius: var(--ws-radius);
+  color: inherit; text-decoration: none; font-size: 14px; line-height: 1.3; }
+.ws-offer-list a[aria-current="page"] { border-color: var(--ws-ink); background: var(--ws-panel); }
+.ws-offer-list a span { color: var(--ws-muted); }
+.ws-offer-list .ws-offer-add { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--ws-green); font-weight: 600; }
 /* The company's home has its own stylesheet (`company-home.css`; owner, 2026-12-01). */
