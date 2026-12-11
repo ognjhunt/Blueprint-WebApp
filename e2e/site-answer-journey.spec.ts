@@ -287,6 +287,7 @@ test.describe("desktop", () => {
     await signInLink.click();
     await expect(companyPage).toHaveURL(new URL(signInPath, ORIGIN).href);
     await companyPage.locator("#email").fill(company.email);
+    await companyPage.getByText("Use a password", { exact: true }).click();
     await companyPage.locator("#password").fill(company.password);
     const signedIn = companyPage.waitForResponse(response => response.url().includes("accounts:signInWithPassword"));
     await companyPage.getByRole("button", { name: "Sign in", exact: true }).click();

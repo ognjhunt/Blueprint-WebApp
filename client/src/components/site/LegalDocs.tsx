@@ -34,8 +34,8 @@ export function LegalDocs({ children }: { children: ReactNode }) {
 }
 
 /** A legal page's route component, drawn inside `LegalDocs`. */
-export function withLegalIndex<P extends object>(Page: ComponentType<P>): ComponentType<P> {
-  const Docs = (props: P) => <LegalDocs><Page {...props} /></LegalDocs>;
+export function withLegalIndex(Page: ComponentType): ComponentType {
+  const Docs = () => <LegalDocs><Page /></LegalDocs>;
   Docs.displayName = `LegalDocs(${Page.displayName ?? Page.name ?? "Page"})`;
   return Docs;
 }

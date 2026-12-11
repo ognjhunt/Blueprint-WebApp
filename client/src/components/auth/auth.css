@@ -18,7 +18,7 @@
 .auth-form input, .auth-shell input:not([type="checkbox"]):not([type="radio"]), .auth-shell select, .auth-shell textarea { display: block; width: 100%; min-height: 51px; padding: 13px 15px;
   border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); color: var(--site-ink); font-family: inherit; font-size: 16px; line-height: 1.45;
   box-shadow: none; }
-.auth-shell input[hidden] { display: none; }
+.auth-shell .auth-form input[hidden] { display: none; }
 .auth-shell input:focus, .auth-shell select:focus, .auth-shell textarea:focus { border-color: var(--site-green); }
 .auth-shell input::placeholder, .auth-shell textarea::placeholder { color: var(--site-muted); opacity: 1; }
 .auth-shell input[aria-invalid="true"] { border: 2px solid var(--site-danger); }

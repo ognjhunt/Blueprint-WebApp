@@ -112,19 +112,31 @@
   .jp-mainwork, .jp-aside { grid-column: auto; grid-row: auto; }
 }
 
-/* Each section is one of Bench's chapters, always open: a rule over it, its title on a 68 px row in the open chapter's green
-   over a 2 px green rule, its content 12 px in from the row's edges and 28 px above the next rule. */
-.bare-screen .jp-mainwork > .jp-section, .bare-screen .jp-mainwork > .site-answer-section, .bare-screen .jp-mainwork > .dj-video-card,
-.bare-screen .jp-mainwork > .text-alerts-row, .bare-screen .jp-mainwork > .jp-links { margin: 0; }
-.bare-screen .jp-mainwork > .jp-section.jp-section { padding: 0 10px 28px; border: 0; border-top: 1px solid var(--site-line); border-radius: 0;
-  background: none; }
-.bare-screen .jp-mainwork > .jp-section > .jp-section-title, .bare-screen .jp-mainwork > .site-company-panel.jp-section > h2,
-.bare-screen .jp-mainwork > .site-job-facts > .site-job-facts-heading.jp-section-title {
-  display: flex; align-items: center; min-height: 68px; margin: 0 -10px 12px; padding: 16px 10px; border-bottom: 2px solid var(--site-green);
-  color: var(--site-green); font-size: 20px; font-weight: 660; line-height: 1.25; letter-spacing: 0; }
-.bare-screen .jp-mainwork > .jp-section > .jp-section-title + *, .bare-screen .jp-mainwork > .jp-section > .jp-section-lead + * { margin-top: 0; }
-.bare-screen .jp-mainwork > .jp-section > .jp-section-lead { margin: 0 0 12px; color: var(--site-muted); font-size: 16px; line-height: 1.5; }
-.bare-screen .jp-mainwork > .jp-section > .jp-section-lead:last-child { margin-bottom: 0; }
+/* Bench's chapters (`JobChapter`): a rule over each, its title on a 68 px row that opens and closes it, the open one in
+   green over a 2 px green rule with the chevron up; its content 12 px in from the row's edges and 28 px above the next
+   rule. The sections inside keep their own headings, at Bench's sub size, 32 px apart. */
+.bare-screen .jp-mainwork > .jp-chapter { border-top: 1px solid var(--site-line); }
+.bare-screen .jp-chapter-button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 68px;
+  margin: 0; padding: 16px 10px; border: 0; border-radius: 0; background: none; color: var(--site-ink); font: inherit; font-size: 20px; font-weight: 660;
+  line-height: 1.25; letter-spacing: 0; text-align: left; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease); }
+.bare-screen .jp-chapter-button:hover { background: var(--site-panel); }
+.bare-screen .jp-chapter-button .bench-ic { flex: none; width: 20px; height: 20px; }
+.bare-screen .jp-chapter-open > .jp-chapter-button { border-bottom: 2px solid var(--site-green); color: var(--site-green); }
+.bare-screen .jp-chapter-body { padding: 12px 10px 28px; }
+.bare-screen .jp-chapter-body[hidden] { display: none; }
+.bare-screen .jp-chapter-body > .jp-section, .bare-screen .jp-chapter-body > .site-answer-section { margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; }
+.bare-screen .jp-chapter-body > * + * { margin-top: 32px; }
+.bare-screen .jp-chapter-body > .jp-section > .jp-section-title, .bare-screen .jp-chapter-body > .site-company-panel.jp-section > h2,
+.bare-screen .jp-chapter-body > .site-job-facts > .site-job-facts-heading.jp-section-title {
+  margin: 0 0 12px; color: var(--site-ink); font-size: var(--site-sub); font-weight: 700; line-height: 1.2; letter-spacing: -0.035em; }
+.bare-screen .jp-chapter-body > .jp-section > .jp-section-title + *, .bare-screen .jp-chapter-body > .jp-section > .jp-section-lead + * { margin-top: 0; }
+.bare-screen .jp-chapter-body > .jp-section > .jp-section-lead { margin: 0 0 12px; color: var(--site-muted); font-size: 16px; line-height: 1.5; }
+.bare-screen .jp-chapter-body > .jp-section > .jp-section-lead:last-child { margin-bottom: 0; }
+/* A chapter's first heading that only repeats the chapter's own name is kept for screen readers only (Bench hides it). */
+.bare-screen .jp-chapter-first-look .site-first-look > .jp-section-title, .bare-screen .jp-chapter-companies .site-company-panel > h2 {
+  position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bare-screen .jp-chapter-first-look .site-first-look > .jp-section-lead { margin-top: 0; }
 /* Inside a chapter, no card: Bench's content sits on the paper. */
 .bare-screen .jp-mainwork > .jp-section .jp-card:not(.jp-tracker-card), .bare-screen .jp-mainwork > .jp-section > .jp-card { padding: 0; border: 0;
   border-radius: 0; background: none; }

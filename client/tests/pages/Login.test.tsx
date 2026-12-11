@@ -9,7 +9,9 @@ const prepareGoogleSignIn = vi.hoisted(() => vi.fn());
 const completeGoogleRedirect = vi.hoisted(() => vi.fn());
 const account = vi.hoisted(() => ({ currentUser: null as null | { uid: string }, loading: false }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ signIn, signInWithGoogle, completeGoogleRedirect, prepareGoogleSignIn,
-  currentUser: account.currentUser, loading: account.loading }) }));
+  currentUser: account.currentUser, loading: account.loading }),
+  // The public header around the page (Bench, 2026-12-11) reads the account too.
+  useOptionalAuth: () => ({ currentUser: account.currentUser, userData: null }) }));
 const customSignIn = vi.hoisted(() => vi.fn());
 vi.mock("firebase/auth", () => ({ signInWithCustomToken: customSignIn }));
 vi.mock("@/lib/firebase", () => ({ auth: { fixture: true } }));
@@ -41,7 +43,8 @@ describe("Minimal sign in", () => {
   it("retains the essential account and recovery links", async () => {
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
-    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post?source=sign-in");
+    // In the page itself: the public header around it has its own "Post a job" (Bench, 2026-12-11).
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post?source=sign-in");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
     // A site that lost its link types its address in the one box at the top (S-3, S2-4, X2-5): no second box further down,
     // only a quiet line that points at the one box.
@@ -117,7 +120,7 @@ describe("Minimal sign in", () => {
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
     expect(screen.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs#partner-application");
-    expect(screen.queryByRole("link", { name: "Post a job" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("main")).queryByRole("link", { name: "Post a job" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Lost your job link/)).not.toBeInTheDocument();
   });
   it("offers a copyable link when a browser blocks the popup", async () => {
@@ -301,7 +304,12 @@ describe("Minimal sign in", () => {
     // One email field for both ways: the password form reads the same address.
     expect(screen.getAllByLabelText("Your email")).toHaveLength(1);
     expect(document.querySelectorAll('input[type="email"]:not([hidden])')).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /^sign in$/i })).not.toHaveClass("auth-primary");
+    // The password and its Sign in sit in Bench's "Use a password" row, which opens in place (2026-12-11).
+    const fold = screen.getByText("Use a password").closest("details")!;
+    expect(fold).not.toHaveAttribute("open");
+    expect(fold).toContainElement(screen.getByLabelText("Password"));
+    expect(fold).toContainElement(screen.getByRole("button", { name: /^sign in$/i }));
+    expect(after(screen.getByRole("button", { name: "Continue with Google" }), fold)).toBe(true);
     expect(screen.queryByText("Deployment company? Enter your email above.")).toBeNull();
   });
   it("after a refused password, points to the emailed link in the same words for any address, and sends it in one press", async () => {

@@ -66,8 +66,10 @@ const ForgotPassword = lazyRoute(() => import("../pages/ForgotPassword"));
 // The legal pages keep their files byte for byte (a digest pins each version); Bench's docs layout, with the index of
 // their sections, is drawn around them (`LegalDocs.tsx`, 2026-12-11).
 const legalRoute = (loader: () => Promise<{ default: ComponentType }>) =>
-  lazyRoute(() => Promise.all([loader(), import("../components/site/LegalDocs")])
-    .then(([page, docs]) => ({ default: docs.withLegalIndex(page.default) })));
+  lazyRoute<{}>(async () => {
+    const [page, docs] = await Promise.all([loader(), import("../components/site/LegalDocs")]);
+    return { default: docs.withLegalIndex(page.default) };
+  });
 const Privacy = legalRoute(() => import("../pages/Privacy"));
 const Terms = legalRoute(() => import("../pages/Terms"));
 const PrivacyPrevious = legalRoute(() => import("../pages/PrivacyPrevious"));

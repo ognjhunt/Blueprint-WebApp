@@ -28,17 +28,6 @@ function validatePassword(password: string): string | undefined {
   return undefined;
 }
 
-function GoogleMark() {
-  return (
-    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24">
-      <path d="M21.8 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.5c-.2 1.2-.9 2.2-2 3l3.2 2.5c1.9-1.7 3.1-4.2 3.1-7.2Z" fill="currentColor" />
-      <path d="M12 22c2.7 0 5-.9 6.7-2.5l-3.2-2.5c-.9.6-2.1 1-3.5 1-2.6 0-4.8-1.8-5.6-4.2l-3.4 2.6C4.6 19.6 8 22 12 22Z" fill="currentColor" />
-      <path d="M6.4 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8L3 7.6C2.4 8.9 2 10.4 2 12s.4 3.1 1 4.4l3.4-2.6Z" fill="currentColor" />
-      <path d="M12 6c1.4 0 2.7.5 3.7 1.5l2.8-2.8C16.9 3.2 14.7 2 12 2 8 2 4.6 4.4 3 7.6l3.4 2.6C7.2 7.8 9.4 6 12 6Z" fill="currentColor" />
-    </svg>
-  );
-}
-
 export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -267,7 +256,7 @@ export default function Login() {
       {/* For the accounts that use Google or have a password (Bench, 2026-12-11): Google as an outlined button, then the
           password in a row that opens in place. The heading names the two for a screen reader; the page draws none. */}
       <h2 className="sr-only auth-other-heading">{OTHER_SIGN_IN_HEADING}</h2>
-      <button type="button" className="auth-google" onClick={handleGoogleSignIn} disabled={isLoading || !googleReady}><GoogleMark />Continue with Google</button>
+      <button type="button" className="auth-google" onClick={handleGoogleSignIn} disabled={isLoading || !googleReady}>Continue with Google</button>
       {errorAt === "google" && errorBox}
       {authErrorCode === "auth/popup-blocked" && (
         <div className="auth-browser-handoff">
