@@ -44,7 +44,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-step { display: grid; grid-template-columns: 36px 1fr; column-gap: 12px; padding: var(--bare-s2) 0; counter-increment: bare-step; }
 .bare-step::before { content: counter(bare-step); grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--bare-green);
   box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: var(--bare-green); }
-.bare-step-title { font-size: 18px; font-weight: 500; line-height: 1.35; padding-top: 3px; }
+.bare-step-title { font-size: 18px; font-weight: 600; line-height: 1.35; padding-top: 3px; }
 .bare-step-line { font-size: 16px; line-height: 1.45; color: var(--bare-muted); }
 
 /* BareField and its controls. */
@@ -106,7 +106,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 /* The public entry points share a wide intro and a focused card beside it. */
 .bare-home, .bare-company { display: grid; grid-template-columns: minmax(0, 560px); justify-content: center; gap: 32px; max-width: 1120px; margin: 0 auto; padding-top: clamp(28px, 5vw, 72px); }
 .bare-home > .bare-screen, .bare-company > .bare-screen { margin: 0; }
-.bare-home .bare-screen .bare-big, .bare-company .bare-company-intro .bare-big { margin: 0; color: var(--ms-green); font-size: clamp(40px, 6vw, 76px); line-height: 1.02; letter-spacing: -.055em; text-wrap: balance; }
+.bare-home .bare-screen .bare-big, .bare-company .bare-company-intro .bare-big { margin: 0; color: var(--site-ink); font-weight: 700; font-size: clamp(40px, 6vw, 76px); line-height: 1.02; letter-spacing: -.055em; text-wrap: balance; }
 .bare-home .bare-home-intro .bare-sub, .bare-company .bare-company-intro .bare-sub { margin-top: 16px; max-width: 36ch; font-size: clamp(17px, 2vw, 21px); line-height: 1.5; }
 .bare-home .bare-home-start .bare-action { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .bare-home .bare-home-start .bare-action > * + * { margin: 0; }
@@ -175,19 +175,19 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .ms-early-access-account summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
 
 .bare-screen.company-job { max-width: 720px; padding-top: clamp(16px, 3vw, 32px); }
-.bare-screen.company-job h1 { font-size: clamp(28px, 5vw, 44px); font-weight: 600; line-height: 1.1; text-wrap: balance; }
+.bare-screen.company-job h1 { font-size: clamp(28px, 5vw, 44px); font-weight: 700; line-height: 1.1; text-wrap: balance; }
 .company-job > p + p { margin-top: 12px; }
 .company-job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
 .company-job-actions:has(.ms-button) { margin-top: 12px; }
 .company-job a:not(.ms-button):hover { text-decoration: underline; text-underline-offset: 3px; }
 .company-job > section { margin-top: 32px; }
-.company-job h2 { margin-bottom: 8px; font-size: 21px; font-weight: 600; }
+.company-job h2 { margin-bottom: 8px; font-size: 22px; font-weight: 700; }
 /* A link standing alone on the company's job page is a 24 px target (stress test H-26). */
 .company-job-text-link { display: inline-flex; align-items: center; min-height: 24px; }
-.company-job h3 { margin-top: 12px; font-size: 16px; font-weight: 600; }
+.company-job h3 { margin-top: 12px; font-size: 17px; font-weight: 700; }
 .company-job blockquote { margin: 0; }
 .company-job ul { margin-block: 8px; padding-left: 22px; list-style: disc; }
-.company-job video { display: block; width: 100%; height: auto; max-height: min(65vh, 420px); object-fit: contain; border-radius: 8px; background: #17261d; }
+.company-job video { display: block; width: 100%; height: auto; max-height: min(65vh, 420px); object-fit: contain; border-radius: var(--site-radius); background: var(--site-ink); }
 .company-job #your-response { scroll-margin-top: 24px; padding: clamp(16px, 3vw, 24px); border-radius: var(--site-radius); background: var(--site-panel); }
 .company-job #your-response .ms-form { gap: 12px; }
 .company-job .company-answer-options { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 0; border: 0; }
@@ -200,7 +200,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 
 /* Auth screens: the bare form beside the kept illustration; on a phone the illustration is a short band. */
-.auth-shell.auth-bare h1 { font-size: 30px; font-weight: 500; letter-spacing: -.7px; line-height: 1.15; }
+.auth-shell.auth-bare h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
 .auth-shell.auth-bare .auth-description { font-size: 17px; margin-top: var(--bare-s2); }
 /* The rhythm on the auth screens: a paragraph and the buttons keep 16 px between them, either way round. */
 .auth-shell.auth-bare .auth-description + .auth-form, .auth-shell.auth-bare .auth-form + .auth-description { margin-top: var(--bare-s3); }
@@ -234,7 +234,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; border: 0; border-radius: var(--site-radius); background: var(--bare-green);
   color: var(--bare-paper); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
 .bare-forms .ms-form .ms-button svg { display: none; }
-.bare-forms .ms-partner-receipt h2 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+.bare-forms .ms-partner-receipt h2 { font-size: 22px; font-weight: 700; margin: 0 0 8px; }
 
 /* The site's link colour must not override the filled button's text. */
 .minimal-site a.bare-button, .bare-page a.bare-button, .bare-page a.bare-button:visited { color: var(--bare-paper); }
@@ -319,7 +319,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 /* Steps: a large numeral, the title, the fact in bold ink run into its line. Rows separated by space. */
 .pp-steps { display: grid; gap: 36px; counter-reset: none; }
 .pp-step { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; align-items: start; }
-.pp-step-number { color: var(--pp-green); font-size: 56px; font-weight: 800; line-height: .9; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.pp-step-number { color: var(--pp-green); font-size: 56px; font-weight: 800; line-height: .9; letter-spacing: -.03em; }
 .pp-step-body { display: grid; gap: 8px; }
 .pp .pp-step-title { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
 .pp-step-line { color: var(--pp-muted); font-size: 18px; }

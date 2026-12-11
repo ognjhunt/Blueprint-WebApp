@@ -4,12 +4,12 @@
  * stable: the same name gives the same initials and the same tint on every page and every visit. No network, no image.
  */
 
-/** Six muted tints, each with dark text (`COMPANY_MARK_INK`) well above WCAG AA contrast. */
-export const COMPANY_MARK_TINTS = ["#dde8d8", "#e7e0cd", "#d8e4e7", "#ecdcd2", "#e3dde9", "#e4e6cf"] as const;
+/** Six pale tints beside the site's palette (green, amber, blue, clay, lilac, olive), each with Ink text (`COMPANY_MARK_INK`) well above WCAG AA contrast. */
+export const COMPANY_MARK_TINTS = ["#d6e6db", "#fbe7b2", "#d5e3ec", "#f2dccf", "#e2dcef", "#e6eac8"] as const;
 /** The tint of a mark with no name to read. */
-export const COMPANY_MARK_NEUTRAL = "#e8e9e3";
+export const COMPANY_MARK_NEUTRAL = "#e9ebe8";
 /** The initials' colour on every tint. */
-export const COMPANY_MARK_INK = "#2b3127";
+export const COMPANY_MARK_INK = "#14201a";
 
 /** The first letter or digit of each of the name's first two words, upper case; "" when the name has none. */
 export function companyInitials(name: string | null | undefined): string {

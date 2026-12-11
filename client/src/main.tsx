@@ -1,7 +1,6 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
 import "./index.css";
 import "./components/site/minimal-site.css";
-import "./components/site/marketplace-public.css";
 import "./components/site/partners.css";
 import "./components/site/job-workspace.css";
 import "./components/bare/bare.css";

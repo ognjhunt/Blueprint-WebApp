@@ -4,13 +4,13 @@
 
 /* The card. The stage keeps the card's look; the video is the picture, in its full 730:450 frame. One head row: the tag with its
    second line on the left, previous / "1 of 6" / next and pause on the right (44px targets); no row of buttons below the clip. */
-.clip-card .bare-example-stage { padding-top: 6px; padding-bottom: 8px; }
-.clip-card .bare-example-stage .clip-media { margin-top: 4px; }
+.clip-card .bare-example-stage { padding-top: 4px; padding-bottom: 6px; }
+.clip-card .bare-example-stage .clip-media { margin-top: 8px; }
 .clip-head { align-items: center; }
 .clip-head-note { margin: 2px 0 0; font-size: 14px; line-height: 1.2; color: var(--site-muted); }
 .clip-head-controls { display: flex; align-items: center; flex: none; gap: 0; }
 .clip-card-nav { display: flex; align-items: center; justify-content: space-between; gap: 0; }
-.clip-card-nav p { margin: 0; min-width: 52px; text-align: center; white-space: nowrap; font-size: 14px; color: var(--site-muted); font-variant-numeric: tabular-nums; }
+.clip-card-nav p { margin: 0; min-width: 52px; text-align: center; white-space: nowrap; font-size: 14px; color: var(--site-muted); }
 .clip-card-nav button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius);
   background: var(--site-paper); color: var(--site-ink); cursor: pointer; }
 .clip-card-nav button:hover { border-color: var(--site-ink); }
@@ -19,9 +19,9 @@
 .clip-card-line { margin: 0 0 6px; font-size: 15px; line-height: 1.45; color: var(--site-muted); }
 .clip-card .bare-example-panel .bare-example-name { font-size: 20px; margin-bottom: 4px; }
 .clip-card .bare-example-answers > li { padding-block: 4px; }
-/* On a phone the second line of the head sits close to the clip's edge: a little more room above the clip. */
+/* On a phone the head runs to two lines: more room still between its second line and the clip. */
 @media (max-width: 479px) {
-  .clip-card .bare-example-stage .clip-media { margin-top: 8px; }
+  .clip-card .bare-example-stage .clip-media { margin-top: 12px; }
   .clip-card-nav p { min-width: 40px; }
   .clip-card .bare-example-answers > li { padding-block: 3px; }
 }

@@ -106,14 +106,14 @@ describe("a Find jobs card's key facts", () => {
 });
 
 describe("the Find jobs filter bar", () => {
-  it("has equal padding all round, and its filters are pills beside a search that fills the row", () => {
+  it("has equal padding all round, and its filters are 8 px chips beside a search that fills the row", () => {
     expect(blocks(".opportunities-toolbar").join("")).toMatch(/padding:\s*12px;/);
     const filters = blocks(".opportunities-filters").join("");
     expect(filters).toMatch(/display:\s*flex;/);
     expect(filters).toMatch(/flex-wrap:\s*wrap;/);
     expect(filters).not.toMatch(/grid-template-columns/);
     expect(blocks(".opportunities-search").join("")).toMatch(/flex:\s*1 1 220px;/);
-    expect(blocks(".opportunities-ready").join("")).toMatch(/border-radius:\s*999px;/);
+    expect(blocks(".opportunities-ready").join("")).toMatch(/border-radius:\s*var\(--site-radius\);/);
   });
 
   it("keeps each filter a real checkbox in its label, with a tick for the on state", async () => {
