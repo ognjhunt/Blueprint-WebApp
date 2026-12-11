@@ -428,13 +428,14 @@ function ApplicationGroup({ title, count, compact = false, children }: { title: 
 
 /** The first lines of a card: who, the kind of applicant, the email and the website. */
 function ApplicationHead({ application }: { application: Application }) {
+  // The tag sits beside the name (under it when the line is full), as on a decided row.
   return <div className="staff-card-head">
-    <div>
+    <div className="staff-compact-line">
       <h3 className="staff-card-title">{application.name} · {application.company}</h3>
-      <p className="staff-card-sub">{kindLine(application)}</p>
-      <p className="staff-card-sub">{application.email}{application.website ? <> · <ApplicationWebsite value={application.website} /></> : null}</p>
+      <StatusTag application={application} />
     </div>
-    <StatusTag application={application} />
+    <p className="staff-card-sub">{kindLine(application)}</p>
+    <p className="staff-card-sub">{application.email}{application.website ? <> · <ApplicationWebsite value={application.website} /></> : null}</p>
   </div>;
 }
 

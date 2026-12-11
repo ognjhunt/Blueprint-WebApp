@@ -71,20 +71,6 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
-
-        // ---- What is left of the dark "runway" palette: only the keys
-        // ErrorBoundary.tsx still names (that file is not part of the staff
-        // console's work). The rest of the dark palette and its colour roles
-        // were removed with the dark look on 2026-12-11.
-        runway: {
-          line: "#2a302d",
-          "line-soft": "#232926",
-          text: "#e8e6dd",
-          body: "#c9cdc4",
-          mute: "#9ba19a",
-          faint: "#828981",
-        },
-        paper: { 0: "#141816" },
       },
 
       fontFamily: {

@@ -19,9 +19,11 @@
 .staff a { color: var(--site-green); text-underline-offset: 3px; }
 .staff p { margin: 0; }
 
-/* Header: the logo, the word "Staff", the nav. */
-.staff-header { padding: 20px 32px 0; }
-.staff-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 40px; max-width: 1040px; }
+/* Header: the logo, the word "Staff", the nav. The header and the page share one centred container, the public
+   header's measure, so the logo and the h1 start at the same left edge; the reading column stays left-aligned in it. */
+.staff-header { padding: 20px 0 0; }
+.staff-bar, .staff-main { width: min(100% - 40px, 1120px); margin-inline: auto; }
+.staff-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 40px; }
 .staff-brand { display: inline-flex; align-items: center; gap: 12px; }
 .staff-brand .ms-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--site-ink); }
 .staff-brand .ms-brand-mark { width: 30px; height: 30px; display: block; }
@@ -34,7 +36,7 @@
 .staff-nav a[aria-current="page"] { font-weight: 700; border-bottom-color: var(--site-amber); }
 
 /* The column. */
-.staff-main { padding: 32px 32px 96px; }
+.staff-main { padding: 32px 0 96px; }
 .staff-column { max-width: 720px; }
 .staff-column-wide { max-width: 1040px; }
 .staff h1 { margin: 0 0 8px; font-size: clamp(30px, 3.4vw, 40px); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
@@ -157,7 +159,8 @@
 .staff-card { padding: 20px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); scroll-margin-top: 16px; }
 .staff-card[aria-current="true"] { background: var(--site-amber-pale); border-color: var(--site-amber-pale); }
 .staff-card > * + * { margin-top: 12px; }
-.staff-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+.staff-card-head { display: grid; gap: 2px; }
+.staff-card-head > .staff-compact-line { margin-bottom: 2px; }
 .staff-card-title { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
 .staff-card-sub { margin-top: 2px; font-size: 15px; color: var(--site-muted); overflow-wrap: anywhere; }
 .staff-card-sub a { color: var(--site-green); }
@@ -185,10 +188,10 @@
 .staff-cards-compact { gap: 0; border-top: 1.5px solid var(--site-line); }
 
 @media (max-width: 720px) {
-  .staff-header { padding: 14px 20px 0; }
+  .staff-header { padding: 14px 0 0; }
   .staff-bar { gap: 4px 20px; }
   .staff-nav { width: 100%; gap: 22px; }
-  .staff-main { padding: 20px 20px 72px; }
+  .staff-main { padding: 20px 0 72px; }
   .staff-figures, .staff-figures-wide { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .staff-totals { grid-template-columns: minmax(0, 1fr); }
   .staff-form-two { grid-template-columns: minmax(0, 1fr); }
@@ -253,3 +256,6 @@ ul.staff-steps, ol.staff-steps { list-style: none; padding-left: 0; }
 .staff-compact-main { display: grid; gap: 2px; min-width: 0; }
 .staff-compact-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .staff-compact-kind { font-size: 15px; color: var(--site-muted); }
+
+/* "All numbers" above the three numbers reads as the link it is. */
+.staff-headline a { text-decoration: underline; text-underline-offset: 3px; }

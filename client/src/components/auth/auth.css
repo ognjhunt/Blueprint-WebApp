@@ -32,7 +32,7 @@
 .auth-divider { display: flex; gap: 20px; align-items: center; margin-block: 26px; color: var(--site-muted); font-size: 14px; }
 .auth-divider::before, .auth-divider::after { content: ""; height: 1px; background: var(--site-line); flex: 1; }
 .auth-form { display: flex; flex-direction: column; gap: 21px; }
-.auth-form label, .auth-shell .runway-label, .auth-shell .auth-signup-fields label.font-mono { display: block; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.5; letter-spacing: 0; text-transform: none; margin-bottom: 8px; color: var(--site-ink); }
+.auth-form label, .auth-shell .auth-signup-fields label.font-mono { display: block; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.5; letter-spacing: 0; text-transform: none; margin-bottom: 8px; color: var(--site-ink); }
 .auth-form input, .auth-shell input:not([type="checkbox"]):not([type="radio"]), .auth-shell select, .auth-shell textarea { min-height: 52px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); font-family: inherit; font-size: 16px; line-height: 1.5; box-shadow: none; }
 .auth-form input { width: 100%; padding: 12px 14px; }
 .auth-shell input::placeholder, .auth-shell textarea::placeholder { color: var(--site-muted); }
@@ -58,27 +58,9 @@
 .auth-signup-google .auth-google { margin-top: 0; }
 .auth-capturer-heading { margin-bottom: 26px; }
 /* Theme existing intake primitives locally; account payloads and validation stay intact. */
-.auth-shell .text-runway-text, .auth-shell .text-runway-body { color: var(--site-ink); }
-.auth-shell .text-runway-mute, .auth-shell .text-runway-faint { color: var(--site-muted); }
-.auth-shell .text-runway-signal, .auth-shell .text-runway-green { color: var(--site-green); }
-.auth-shell .text-runway-red { color: var(--site-danger); }
-.auth-shell .bg-runway-black, .auth-shell .bg-runway-deep, .auth-shell .bg-runway-panel { background-color: transparent; }
-.auth-shell .bg-runway-raised { background-color: var(--site-panel); }
-.auth-shell .border-runway-line, .auth-shell .border-runway-line-strong { border-color: var(--site-line); }
-.auth-shell .border-runway-signal, .auth-shell .border-runway-signal-dim, .auth-shell .border-runway-green-dim { border-color: var(--site-green); }
-.auth-shell .border-runway-red-dim { border-color: var(--site-danger); }
-.auth-shell .runway-cta, .auth-shell .runway-cta-ghost { min-height: 52px; padding: 13px 22px; border-width: 1.5px; border-radius: var(--site-radius); font-family: inherit; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; box-shadow: none; }
-.auth-shell .runway-cta { color: #fff; background: var(--site-green); border-color: var(--site-green); }
-.auth-shell .runway-cta:hover { background: var(--site-green-hover); }
-.auth-shell .runway-cta-ghost { color: var(--site-ink); background: var(--site-paper); border-color: var(--site-ink); }
-.auth-shell .runway-meta, .auth-shell .runway-eyebrow { font-family: inherit; color: var(--site-muted); letter-spacing: 0; text-transform: none; }
 .auth-shell .font-mono { font-family: inherit; letter-spacing: 0; }
 .auth-shell .font-display { font-family: inherit; text-transform: none; letter-spacing: -.02em; }
 .auth-shell .uppercase { text-transform: none; letter-spacing: 0; }
-.auth-shell .runway-panel { background: transparent; border-color: var(--site-line); border-radius: var(--site-radius); box-shadow: none; }
-.auth-shell .runway-input { color: var(--site-ink); background: var(--site-paper); border-color: var(--site-control); border-radius: var(--site-radius); }
-.auth-shell .hover\:border-runway-signal:hover { border-color: var(--site-green); }
-.auth-shell .hover\:text-runway-text:hover, .auth-shell .hover\:text-runway-signal:hover { color: var(--site-green); }
 @media (max-width: 1050px) {
   .auth-header, .auth-footer { width: calc(100% - 64px); }
   .auth-body, .auth-shell-wide .auth-body { width: calc(100% - 64px); grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 35px; }
@@ -101,8 +83,6 @@
   .auth-shell input:not([type="checkbox"]):not([type="radio"]), .auth-shell select, .auth-shell textarea { font-size: 16px; }
 }
 .auth-art span { z-index: 1; }
-.auth-step-actions > .runway-cta:last-child { margin-left: auto; }
-@media (max-width: 760px) { .auth-step-actions > .runway-cta:last-child { margin-left: 0; width: 100%; } }
 /* Two-step signup: one role choice and no task dossier during registration. */
 .auth-simple-signup .auth-signup-note { color: var(--site-muted); font-size: 15px; line-height: 1.55; margin-top: 8px; }
 .auth-signup-email { font-size: 15px; color: var(--site-muted); overflow-wrap: anywhere; }
