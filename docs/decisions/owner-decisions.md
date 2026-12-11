@@ -9,6 +9,52 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-11: the "Bench" look, page by page (owner)
+
+The owner had an outside design model draw new looks for the site from a long
+brief and screenshots (it had no access to the code). It drew three
+directions: Bench, Linework and Job Sheet. The owner picked Bench: "can we please
+copy/implement in FULL the BENCH formatting/UI/UX to our website in best
+practices - pixel by pixel". It replaces the look of the entry below (A
+"Finished"); what that entry says about how the pages work still holds. A record of
+this piece of work, not a new set of rules.
+
+What Bench is, as built:
+
+- Paper `#fffefa`, ink `#15241c`, green `#123e30`, amber `#eeaa22`, panels
+  `#f0f4ef`, rules `#ccd5cb`, a 9 px radius, tight headings (about -0.055em),
+  and a 3 px purple focus ring (`#6531c9`). Still one typeface, Schibsted
+  Grotesk. The values are the `--site-*` tokens on `:root` in
+  `client/src/index.css`.
+- Bench's drawings: six job icons, small line icons and the isometric assembly
+  plate (`client/src/components/site/BenchArt.tsx`).
+- Every page was laid beside Bench's screen at 1440, 1024 and 390 px wide and
+  matched block by block: position, size, type, colour, borders, spacing.
+- A header with a rule under it; on a phone, the logo, "Post a job" and a menu
+  button. Signed in, the header shows the account's own links (a company:
+  Overview, Find jobs, Settings) and no "Post a job".
+- The home page's example card runs from the top of the headline to the free
+  line, as Bench draws it, in place of the alignment in the entry below.
+- Find jobs has Bench's split hero and an "Open jobs" heading with the number
+  beside it; the "See N open jobs ↓" link is gone.
+- A site's job page and a company's pages use Bench's workspace: chapters that
+  open and close, a "Job progress" stepper and a "Who sees your details" panel
+  beside them.
+
+What stayed as it was:
+
+- The wording of everything a site or a company agrees to, the Privacy
+  Policy, the Terms, the Questions answers and the cookie text.
+- How every page works, every route and every rule in `AGENTS.md`. Where
+  Bench folded away something a rule says a site sees without a press (what
+  companies read, the quick questions, the first look before responses), it
+  stays open.
+- Bench's marketing lines were taken where they are true of the service (for
+  example the home page's three steps and "U.S. sites only for now"); where
+  not, ours stayed (for example the Find jobs lead).
+- Nothing from the design's sample data ships: no made-up companies, dates or
+  "Example only" lines. Features Bench drew that we don't have were left out.
+
 ## 2026-12-11: one look for the whole website, and a simpler staff console (owner)
 
 The owner felt the site looked machine-made next to other startups' sites

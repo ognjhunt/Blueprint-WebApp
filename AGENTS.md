@@ -239,11 +239,12 @@ and on what evidence.
   turned them off, with the job's first lines from the screened text; it may
   choose only jobs that fit its offer and one email a day (`jobDigest.ts`).
 - **/jobs, one list (owner, 2026-12-10).** Find jobs shows one list of open jobs
-  directly under its one-column hero (`PublicJobsList.tsx`, read from
-  `/jobs.json`): a count line ("1 open job", "N open jobs"), then a card for
-  each job with the drawing of its kind (never a site photo), its title as the
-  link, kind of robot, state, when posted, and the site's own words in two
-  lines. On a phone (640 px and narrower) the hero keeps the lead's first sentence and the two buttons in one row, and a quiet link under "Already approved?" ("See N open jobs ↓", "See open jobs ↓" under a filter, none with no card) jumps to the list, so a job shows on the first screen. The count line adds ", plus N more shown only to approved companies"
+  under its hero (the Bench layout, 2026-12-11: the heading on the left, the
+  lead, the two buttons and "Already approved?" on the right; one column on a
+  phone) (`PublicJobsList.tsx`, read from `/jobs.json`): the heading "Open
+  jobs" with the number beside it, then a card for each job with the icon of
+  its kind (never a site photo), its title as the link, kind of robot, state,
+  when posted, and the site's own words in two lines. On a phone (640 px and narrower) the hero keeps the lead's first sentence, so a job shows on the first screen. The count line ("1 open job", "N open jobs") is read by screen readers and shown when there is no public job or when it adds ", plus N more shown only to approved companies"
   (or, with no public job, "N open jobs, shown only to approved companies") for
   jobs listed to companies that have no public page; the server counts it
   (`moreForApprovedCompanies` in `/jobs.json`, `publicJobPages.ts`), a total
