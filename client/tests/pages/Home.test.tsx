@@ -313,7 +313,8 @@ describe("Site-led homepage", () => {
     const items = within(screen.getByRole("list", { name: "How it works for sites" })).getAllByRole("listitem");
     expect(items).toHaveLength(3);
     HOW_STEPS.forEach((step, index) => {
-      expect(items[index]).toHaveTextContent(`0${index + 1}`);
+      // Numerals 1, 2, 3 with no leading zero (2026-12-11; they were 01, 02, 03).
+      expect(items[index].querySelector(".pp-step-number")).toHaveTextContent(new RegExp(`^${index + 1}$`));
       expect(items[index]).toHaveTextContent(step.title);
       expect(items[index]).toHaveTextContent(step.fact);
       expect(items[index]).toHaveTextContent(step.line);

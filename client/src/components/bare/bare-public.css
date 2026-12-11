@@ -442,8 +442,20 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   .hero-box { margin-top: 20px; }
   .hero-box-row { gap: 8px; margin-top: 12px; }
 }
-/* On the smallest phones (320 px wide) the stacked buttons sit a little closer, so "I deploy robots" stays on the first screen. */
-@media (max-width: 360px) { .hero-box-row { gap: 6px; margin-top: 8px; } }
+/* On the smallest phones (320 px wide) the hero tightens, so "I deploy robots" stays on the first screen. */
+@media (max-width: 360px) {
+  .home-hero { padding-top: 20px; }
+  .pp .home-hero h1 { font-size: 42px; }
+  .home-hero .pp-hero-sub { margin-top: 14px; font-size: 17px; }
+  .hero-box { margin-top: 14px; }
+  .hero-box label { margin-bottom: 6px; }
+  .hero-box textarea { padding: 7px 12px; }
+  .hero-examples { margin-top: 8px; }
+  .hero-examples ul { gap: 6px; }
+  .hero-examples button { min-height: 40px; }
+  .hero-box-row { gap: 6px; margin-top: 8px; }
+  .hero-box-row .pp-button, .hero-box-link { min-height: 46px; padding-block: 8px; }
+}
 /* From about 900 px: a taller box (about 4 rows), a shorter top, the card's bottom level with the left column's. */
 @media (min-width: 900px) {
   .hero-box textarea { min-height: 120px; padding: 14px 16px; font-size: 18px; }
