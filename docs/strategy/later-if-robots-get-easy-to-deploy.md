@@ -40,6 +40,191 @@ them is a trigger.
 - Tesla lets privately owned cars earn in its ride network. That would be a
   live test of the model where the owner earns and the network does the work.
 
+## Blueprint in three stages
+
+If robotics is solved within 24 months, Blueprint goes from a job board to a
+LinkedIn for robot deployment companies to an Uber for common robot jobs. The
+idea behind all three is the owner's: once robotics is solved, anyone can buy
+robot arms, and later humanoids, and earn from them like a Cybercab owner, as
+long as the hardware goes to the right job. If that holds, thousands of small
+deployment companies and individuals appear, and what is scarce is the right
+job and the trust to get it.
+
+| When (if solved in 24 months) | Blueprint is like | What it does | Hypothesis behind it |
+| --- | --- | --- | --- |
+| Now to 2027 | A job board for robot work | A site posts a job and gets a job packet. Deployment companies decide from the packet whether to visit. That's today's product. | Robots still need a site visit and weeks of setup, and few companies deploy them. What is scarce is a job worth the trip, described well enough to judge from a desk. |
+| 2027–2028 | LinkedIn | Company profiles show what each company actually delivered: robots on site, doing the job, still working at 90 days. Sites pick on results, not claims. | Cheaper robots and quicker setup let many small teams and individuals buy robots and offer them for work. A site then faces hundreds of unknown companies and asks who will actually deliver; a record of results answers that, and claims don't. |
+| 2029 onward | Uber | For common jobs, a site books a robot and it shows up. The introduction is the first week of work. | Once a robot can do a common job at any site without mapping or tuning, robots become interchangeable for that job, like cars for a ride. Owners earn only while their robots work, so idle hours become their problem, and whoever keeps robots busy makes the Cybercab-style income possible. |
+
+Even in the Uber stage the income isn't passive: owners still handle repairs,
+insurance and moving robots between sites. Blueprint stays out of fleet
+management, which deployment companies and robot makers already do, though
+their fleet data could fill in the track record automatically. Becoming Uber
+also means setting prices and taking payment, which is the owner's
+business-model decision, not a software one.
+
+The job board covers v1 and v2 below, LinkedIn v3, and Uber v4 and v5; v6 to
+v8 refine the Uber stage. The versions give the same path in finer steps, with
+the optimists' and skeptics' years and the forecasts behind them.
+
+## Blueprint version by version
+
+Blueprint could pass through eight versions as AI robots mature, each starting
+when a sign appears in the industry, not on a date. Today it is v1. On the
+optimists' reading, v4, where the visit is the deployment, arrives around
+2028; on the skeptics', after 2033. The ten options in "What Blueprint could
+change" fall in v2 to v5; v6 to v8 go further.
+
+When each version could start, from the optimists' to the skeptics' reading of
+the forecasts in the next section (our reading, not their authors' own dates;
+"+" means or later):
+
+| Version | Could start |
+| --- | --- |
+| v1 · Job packet and introductions | today |
+| v2 · The packet decides the trip | 2027–2029 |
+| v3 · The track record | 2027–2030 |
+| v4 · The visit is the deployment | 2028–2034 |
+| v5 · Filling robots' hours | 2029–2035+ |
+| v6 · Proof before the trip | 2029–2033 |
+| v7 · Skills as well as companies | 2031–2036+ |
+| v8 · The record of robot work | 2033–2037+ |
+
+The rest of this doc takes the article's 18-month premise, the optimists'
+edge: on that clock it describes v2 to v5 arriving by about 2029.
+
+**v1 · Job packet and introductions (today).** A site posts a job; Blueprint
+turns it into a packet from which approved deployment companies can tell
+whether a visit is worth making. Two presses make an introduction, and the
+visit confirms. Today's gap is the other side: companies to read the jobs, not
+features.
+
+- *Industry:* makers run their own fleets and sell robot-hours; a deal takes
+  about 30 to 40 days from signing to a working robot (Tutor Intelligence).
+
+**v2 · The packet decides the trip.** The packet answers "should we send the
+robot?", so a company can skip the scouting visit and make the first trip the
+install. Companies' coding agents read jobs directly, and applications carry
+evidence such as a video of the robot on a similar object. Options 1, 2, 3
+and 9.
+
+- *Industry:* once a robot arrives, setup already takes a day or two for
+  narrow jobs such as palletizing; scouting, paperwork and delivery take the
+  rest.
+- *Sign it has arrived:* several companies deploy at new customers within a
+  week of signing, without a scouting visit.
+
+**v3 · The track record.** With many companies on offer, sites choose by what
+each has delivered. The "robots on site / doing the job / stopped" marks and
+the 14-, 45- and 90-day answers become each company's public record, and small
+new teams get labels for what has been checked. Options 5 and 6.
+
+- *Industry:* insurers have started pricing robots on operating and incident
+  history (Tokio Marine's AI-robot cover began in November 2026). Blueprint's
+  outcome record is that kind of history.
+- *Sign it has arrived:* an insurer in the US or Europe sells standard cover
+  for mobile manipulators or humanoids, priced on operating history.
+
+**v4 · The introduction books the first week.** When robots can do a job at a
+new site without mapping or fine-tuning, the visit becomes the deployment. The
+second press agrees the first week's terms, and Blueprint's clocks shrink from
+weeks to days. Options 4 and 10.
+
+- *Industry:* research models now handle tasks they were not taught in places
+  they have not seen, but Physical Intelligence's chief scientist would not
+  date a product. Remote humans still help: about one person per two robots at
+  Tutor in 2026.
+- *Sign it has arrived:* an independent party shows a robot working at a
+  second customer with no site data, and a company publishes its
+  interventions per hour.
+
+**v5 · Filling robots' hours.** If many small fleets and owner-operators
+appear, their problem becomes idle robots, not finding a first job. Blueprint
+matches on distance, dates and free hours, including short and repeat jobs, so
+one robot can serve several sites. Options 7 and 8.
+
+- *Industry:* bank forecasts reach about a million humanoids shipped in 2030,
+  but no forecast we found describes a layer of independent operators. Lessors
+  want resale data before they finance humanoids, and Rodney Brooks expects
+  most early humanoid makers to close.
+- *Sign it has arrived:* operators buy robots from makers they don't work for
+  and bid for jobs, and used-robot prices are published.
+
+**v6 · Proof before the robot travels.** The site's video becomes a model of
+the site, and a company tests its own robot software against it before
+sending the robot; Blueprint still runs none. The packet also says which
+safety rules and permits apply to the work area, and company cards show which
+robot models are certified for it.
+
+- *Industry:* world models already rank robot policies in the lab (checked
+  against 1,600 real trials at Google DeepMind) but fail on objects they have
+  not seen. The humanoid safety standard, ISO 25785-1, is still a draft, and
+  EU AI rules for robots in machinery are due by August 2028.
+- *Sign it has arrived:* a scan or world-model prediction is checked against a
+  paying site with new objects, and ISO 25785-1 is published.
+
+**v7 · Skills as well as companies.** When a task can be bought as a skill
+that runs on another maker's robot, a job needs a robot, a skill and someone
+to run them. Blueprint matches all three, and the packet's success rule
+becomes the test a skill must pass at that site.
+
+- *Industry:* robot app stores opened in 2026 (OpenMind, Unitree) but sell
+  motions, not whole tasks. RBC expects simpler niche robots within about five
+  years.
+- *Sign it has arrived:* a paid task skill runs on another company's robot
+  with no vendor visit.
+
+**v8 · The record of robot work.** If robots for common jobs become as easy to
+book as temporary staff, agents on both sides do the matching. What lasts is
+the job standard and the record of who delivered, as a vehicle history report
+outlasts any one dealer. Blueprint keeps both, and matches the odd jobs no
+standard offer fits.
+
+- *Industry:* analysts forecast 6.5 million (Goldman Sachs) to 13 million
+  (Citi) humanoids a year by 2035; Brooks expects robot hands to stay far
+  behind human ones beyond 2036.
+- *Sign it has arrived:* a site books a robot for a common job within a day,
+  from several companies, at a published price.
+
+**Where the ladder could stop.** Robot makers could sell the work themselves
+and leave little room in the middle; the job standard and the track record
+would still be worth holding. Or the skeptics are right and the industry stays
+near v1 to v3 for a decade, where the packet and the track record still pay.
+
+## What the experts forecast
+
+Analysts and robot makers expect millions of humanoids a year by 2035;
+independent researchers expect narrow jobs only for a decade or more. So far
+the record favours the cautious: Tesla missed its 2025 Optimus targets, and
+about 7,000 humanoids were sold worldwide in 2025.
+
+| Date | Who | What they said | Kind | Source |
+| --- | --- | --- | --- | --- |
+| 2026-11-16 | Agility Robotics, S-1/A filing | "humanoid bipedal robots such as Digit are unproven at scale" | Fact | [SEC filing](https://www.sec.gov/Archives/edgar/data/2074973/000121390026120832/ea0312345-s1a1_agility.htm) |
+| 2026-11 | Tutor Intelligence, pricing | $14–18 per robot-hour, 80-hour monthly minimum, $10,000 implementation | Fact | [PYMNTS](https://www.pymnts.com/news/artificial-intelligence/2026/robot-makers-sell-work-rather-than-machine/) |
+| 2026-10-26 | Tokio Marine & Nichido, insurer | Cover for wheeled, four-legged and humanoid AI robots from November, about 20% above industrial cover | Fact | [PYMNTS](https://www.pymnts.com/insurance/2026/insurers-price-robots-by-the-day-robotaxis-by-the-mile/) |
+| 2026-09-21 | IFR, Susanne Bieller | About 7,000 humanoids sold in 2025; carmakers run "single-digit or sometimes double-digit numbers of robots" | Fact | [AI Weekly](https://aiweekly.co/alerts/ifr-counts-just-7000-humanoid-robots-sold-worldwide-in-2025) |
+| 2026-09-21 | lmunck blog | ISO 25785-1 for humanoid safety is "still listed at ISO as a committee draft" | Fact | [lmunck](https://lmunck.com/blog/2026/09/21/the-humanoid-safety-standard-is-a-draft-the-order-book-is-300m/) |
+| 2026-09-01 | Goldman Sachs | Humanoid shipments raised to 75,000 for 2026 and 6.5 million for 2035 | Forecast | [RobotToday](https://robottoday.com/industry-briefing/goldman-sachs-and-morgan-stanley-revise-humanoid-robot-shipment-forecasts-significantly/12363) |
+| 2026-07-02 | Motion, humanoid lessor | "As service models spread and resale data builds up, lenders should find humanoids easier to price" | Forecast | [Motion](https://motion.one/en/blog/why-humanoid-robots-are-hard-to-finance) |
+| 2026-05-07 | EU Council and Parliament | AI Act high-risk rules delayed to December 2027, and to August 2028 for AI built into products such as machinery | Fact | [Gibson Dunn](https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-changes/) (secondary) |
+| 2026-05-05 | Tutor Intelligence | 45–50 remote "tutors" supervise 100 robots; a robot "can be deployed in two days" | Fact | [The Robot Report](https://www.therobotreport.com/tutor-intelligence-builds-data-factory-to-train-robot-ai-in-the-real-world/) |
+| 2026-04-16 | Sergey Levine, Physical Intelligence | π0.7 does tasks it was not taught; on a product date: "it's very hard for me to answer that question" | Forecast | [TechCrunch](https://techcrunch.com/2026/04/16/physical-intelligence-a-hot-robotics-startup-says-its-new-robot-brain-can-figure-out-tasks-it-was-never-taught/) |
+| 2026-03-27 | RBC, Tom Narayan | Simpler niche humanoids "within about five years"; complex household ones may need "20 or more years" | Forecast | [RBC](https://www.rbccm.com/en/insights/2026/03/the-9-trillion-opportunity-in-humanoid-robotics) |
+| 2026-01-29 | OpenMind, Jan Liphardt | Robot app store opened, aiming at "thousands of apps" | Fact | [Interesting Engineering](https://interestingengineering.com/ai-robotics/openmind-robot-app-store) |
+| 2026-01-01 | Rodney Brooks, roboticist | "Deployable dexterity will remain pathetic compared to human hands beyond 2036"; most early humanoid makers will "quietly shut up shop" | Forecast | [Brooks scorecard](https://rodneybrooks.com/predictions-scorecard-2026-january-01/) |
+| 2025-12-11 | Google DeepMind, Gemini Robotics | A video-model simulator predicts policies' relative performance, checked against 1,600+ real trials | Fact | [arXiv 2512.10675](https://arxiv.org/abs/2512.10675) |
+| 2025-12-01 | Josh Gruenstein, Tutor Intelligence | "we can deploy a robot to a customer in a day or two days"; delivery about 30 days after signing | Fact | [Automated Warehouse](https://automatedwarehouseonline.com/tutor-intelligence-raises-34m-scale-warehouse-robot-fleet/) |
+| 2025-09-12 | Sergey Levine, Physical Intelligence | For robots running a house, "five is a good median" in years | Forecast | [Dwarkesh Podcast](https://www.dwarkesh.com/p/sergey-levine) |
+| 2025-08 | Ken Goldberg, UC Berkeley | Humanoid skills are "not going to happen in the next two years, or five years or even 10 years" | Forecast | [TechXplore](https://techxplore.com/news/2025-08-year-gap-robots-lag-ai.html) (secondary) |
+| 2025 | Elon Musk, Tesla | About 10,000 Optimus built and 1,000 doing useful work by the end of 2025; missed | Forecast, missed | [Electrek](https://electrek.co/2026/07/02/musk-shuts-down-optimus-4d-chess-theory/) |
+| undated | Bank of America; Citi | About 1.2 million humanoids shipped in 2030 and 10 million in 2035 (BofA); 13.3 million in 2035 (Citi) | Forecast | [Cestrian](https://www.cestriancapitalresearch.com/robotics-the-coming-semiconductor-opportunity/) (secondary) |
+
+Research agents opened each source page on 8 December 2026, except those
+marked secondary, which come from search summaries. X.com, ISO and the Goldman
+Sachs and Morgan Stanley pages would not load. No company has published uptime
+or interventions per hour for humanoids yet.
+
 ## The premise: robotics in about 18 months
 
 The evidence supports a narrower claim than "solved": setting up and
