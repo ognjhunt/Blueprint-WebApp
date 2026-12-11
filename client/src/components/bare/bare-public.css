@@ -408,6 +408,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .hero-box label { display: block; font-size: 15px; font-weight: 600; color: var(--pp-ink); margin-bottom: 4px; }
 .hero-box textarea { display: block; width: 100%; padding: 7px 12px; border: 1.5px solid var(--pp-rule, #c9cec1); border-radius: 8px;
   background: #fff; color: var(--pp-ink); font: inherit; font-size: 16px; line-height: 1.4; resize: none; overflow-y: auto; }
+/* The typed example stays within the box's two rows on 360-375 px phones; the textarea itself stays 16px so iOS does not zoom on focus. */
+@media (max-width: 380px) { .hero-box textarea::placeholder { font-size: 14px; } }
 .hero-box textarea:focus-visible { outline: 2px solid var(--pp-green); outline-offset: 2px; }
 .hero-examples { margin-top: 8px; }
 .hero-examples ul { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
