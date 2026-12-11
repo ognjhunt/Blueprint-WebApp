@@ -9,6 +9,15 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-11: "I deploy robots" on the home hero is an outlined button (owner)
+
+The owner asked to make "I deploy robots" stand out, because many visitors may
+be deployment companies. Four options were mocked: an outlined button beside
+Continue, a pill above the headline, a strip under the box, and a header
+button. The owner picked the outlined button. The link in the hero's job box
+(`.hero-box-link`, same address and words as before) is now a green-outlined
+button the height of Continue, beside it, and full width under it on a phone.
+
 ## 2026-12-10: the home page's How it works switches between the two sides (owner)
 
 How it works on the home page switches between "For sites" (the default, the
