@@ -14,7 +14,6 @@
   -webkit-font-smoothing: antialiased;
 }
 .minimal-site h1, .minimal-site h2, .minimal-site h3 { font-family: inherit; color: inherit; font-weight: 700; }
-.minimal-site { font-variant-numeric: tabular-nums; }
 .minimal-site a { color: inherit; }
 .ws-library a { color: var(--ms-green); text-decoration: underline; text-underline-offset: 3px; }
 .minimal-site .ms-button, .minimal-site .ms-skip { color: var(--site-paper); }
