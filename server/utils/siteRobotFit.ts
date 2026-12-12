@@ -33,7 +33,6 @@
  * Deciding whom to invite to evaluate a job, and giving whoever writes a
  * recommendation the job's needs beside each team's quoted evidence. A
  * recommendation still stands on a passing evaluation of the job.
- * Design: docs/superpowers/specs/2026-10-20-robot-fit-design.md.
  */
 import { createHash, randomUUID } from "node:crypto";
 

@@ -13,7 +13,6 @@
  * the job decision review and the owner's job page show it. It shapes whom
  * Blueprint invites to evaluate a job. It is never the basis of a result,
  * which stands only on an evaluation of the job.
- * Design: docs/superpowers/specs/2026-10-20-robot-fit-design.md.
  */
 import { ROBOT_FORMS } from "../types/robotEmbodiment";
 

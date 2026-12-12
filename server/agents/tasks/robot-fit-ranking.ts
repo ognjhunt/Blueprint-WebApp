@@ -24,7 +24,6 @@
  * The output stays with staff. `validateRanking` in `siteRobotFit.ts` keeps a
  * reason only when its quote is found, word for word, in one field of that
  * team's research, and caps a team whose form the rules rate "not a fit".
- * Design: docs/superpowers/specs/2026-10-20-robot-fit-design.md.
  */
 import { z } from "zod";
 

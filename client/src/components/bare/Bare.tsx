@@ -1,7 +1,6 @@
 /**
  * Bare bones: the shared parts every screen in the user flow is assembled from (owner direction, 2026-11-11:
- * "a 10 year old should be able to understand what everything is"; rules in
- * docs/superpowers/specs/2026-11-11-site-answer-design.md, "Bare bones"). Styles: ./bare.css (loaded once in
+ * "a 10 year old should be able to understand what everything is"). Styles: ./bare.css (loaded once in
  * main.tsx). These parts carry no words of their own except "‹ Back" and "How sure are we?" (`SURENESS_QUESTION`, which
  * the job summary repeats); every other word is passed in by the screen, from constants in the repository.
  */

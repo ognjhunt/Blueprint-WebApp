@@ -1,6 +1,6 @@
 > **Superseded 2026-11-12.** This describes a frame the owner replaced. Current frame: the shared block of PLATFORM_CONTEXT.md.
 
-> Historical acceptance evidence, retained unchanged below. Release identities, holds, fees and commands in this snapshot are not current operating instructions. Use [the current checklist](./INVITED_BETA_ACCEPTANCE.md).
+> Historical acceptance evidence, retained unchanged below. Release identities, holds, fees and commands in this snapshot are not current operating instructions.
 
 # Invited beta acceptance and operating checklist
 
@@ -48,7 +48,7 @@ Use the already installed Graphify interpreter via `BLUEPRINT_GRAPHIFY_PYTHON` i
 - [ ] Independent review accepts the exact final commit; required CI passes; parent/release owner merges through the normal path.
 - [ ] Release/recovery owner clears the existing hold and records authenticated deploy receipts for the intended web/worker SHAs. Fresh `/version.json`, `/health`, and `/health/ready` match the release. Keep daily/comms state under that owner's control.
 - [ ] After deployment, inspect the public description form, separate footage permission, proof limits, and recovery copy without submitting a live job. Attach the observed version and time. A full production handoff needs a specifically authorized isolated fixture or consented participant; do not claim it from local mocks.
-- [ ] Before each invited site starts, founder confirms the participant received the [site guide](./SITE_OPERATOR_BETA_GUIDE.md), the support address, and an agreed next update. Record the job owner, next action, missing input, and update time in the existing record. No automatic enrollment or invitation is implied.
+- [ ] Before each invited site starts, founder confirms the participant received the site guide, the support address, and an agreed next update. Record the job owner, next action, missing input, and update time in the existing record. No automatic enrollment or invitation is implied.
 - [ ] For any real footage, verify exact current rights/privacy authority and receipt. Resolve holds before processing; preserve the source and report pending downstream withdrawal acknowledgments.
 - [ ] Before recommending a live pilot, record the team's supply agreement ([runbook](./ROBOT_TEAM_SUPPLY_AGREEMENTS.md); the recommendation route refuses a team without it) and corroborate team willingness, bounded evidence/uncertainties, scope, costs, site/team contributions, and accountable owners. Confirm dates/site access separately. Record payment truth only from its owning receipt/system.
 - [ ] Before claiming full automated evaluation, native owner supplies authenticated deployment, matching version/health, linked request/capture/consent identities, execution/result receipts, and the actual journey readback. Local software tests do not replace this gate.

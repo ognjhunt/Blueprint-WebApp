@@ -137,9 +137,6 @@ const ROOT_DOCTRINE_FILES = new Set([
   "docs/onboarding/ai-agent-onboarding-runbook.md",
   "docs/architecture/ai-onboarding-map.md",
   "docs/architecture/source-of-truth-map.md",
-  "docs/beta/README.md",
-  "docs/beta/SITE_OPERATOR_BETA_GUIDE.md",
-  "docs/ai-skills-governance-2026-04-07.md",
   "scripts/qa/brand-polish.ts",
 ]);
 
@@ -597,9 +594,6 @@ export function buildDefaultScanTargets(rootDir = process.cwd()): ScanTarget[] {
     ["docs/onboarding/ai-agent-onboarding-runbook.md", "root_doctrine"],
     ["docs/architecture/ai-onboarding-map.md", "root_doctrine"],
     ["docs/architecture/source-of-truth-map.md", "root_doctrine"],
-    ["docs/beta/README.md", "root_doctrine"],
-    ["docs/beta/SITE_OPERATOR_BETA_GUIDE.md", "root_doctrine"],
-    ["docs/ai-skills-governance-2026-04-07.md", "root_doctrine"],
     ["scripts/qa/brand-polish.ts", "root_doctrine"],
     ["client/src/pages", "webapp_pages"],
     ["client/src/components", "webapp_components"],
