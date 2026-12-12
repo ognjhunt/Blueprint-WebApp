@@ -1,6 +1,7 @@
 /**
  * The strings in a source file, one by one, with where they are and the name they are declared under, for the word
- * guards (`client/tests/meetWords.guard.test.ts`, `client/tests/pageWords.guard.test.ts`). Each guard decides which of
+ * guards (`client/tests/meetWords.guard.test.ts`, `client/tests/pageWords.guard.test.ts`,
+ * `client/tests/pagePhrases.guard.test.ts`). Each guard decides which of
  * them are words a person reads; this only reads them with the TypeScript parser: string literals, template text and
  * JSX text. Strings passed straight to `logger.*` or `console.*` are log lines and are not returned.
  */
