@@ -12,6 +12,16 @@
 export const ROUTE_PATTERNS_FILE = "app-route-patterns.json";
 
 /**
+ * Written next to `dist/public` by `scripts/prerender.tsx`: for the signed-in
+ * pages served the boot shell, the tags naming each page's own files and the
+ * Firebase client, keyed by route pattern
+ * (`{ "preloads": { "/app": ["<link ...>"] } }`). Not `app-route-preloads.json`:
+ * builds made while an earlier version of this was in left that file in `dist`,
+ * listing other pages, and copies of it sit beside those builds.
+ */
+export const ROUTE_PRELOADS_FILE = "app-signed-in-preloads.json";
+
+/**
  * Mirrors wouter's matching for the patterns this app uses: literal segments
  * plus `:param` segments, compared segment by segment.
  */

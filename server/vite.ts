@@ -8,7 +8,8 @@ const __dirname = dirname(__filename);
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
-import { ROUTE_PATTERNS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
+import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
+import { injectRoutePreloads } from "../client/src/app/routePreloads";
 import { logger } from "./logger";
 import { setShellProvider } from "./utils/publicShell";
 
@@ -80,6 +81,37 @@ function loadRoutePatterns(distPath: string): string[] | null {
 }
 
 /**
+ * The tags naming the own files and the Firebase client of the signed-in pages
+ * served the shell, by route pattern, written by the build next to `public`
+ * (`scripts/prerender.tsx`). Missing or unreadable, the shell is served as it
+ * is, as it was before; so it is when the table names a file this build does
+ * not have (a table left beside another build): every such tag would cost the
+ * page a request that fails.
+ */
+function loadRoutePreloads(distPath: string): Record<string, string[]> | null {
+  const file = path.resolve(distPath, "..", ROUTE_PRELOADS_FILE);
+  let entries: [string, unknown][];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as { preloads?: unknown };
+    const preloads = parsed.preloads;
+    if (!preloads || typeof preloads !== "object" || Array.isArray(preloads)) return null;
+    entries = Object.entries(preloads as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+  if (!entries.every(([, tags]) => Array.isArray(tags) && tags.every((tag) => typeof tag === "string"))) return null;
+  const builtFile = (tag: string) => {
+    const href = tag.match(/\shref="\/(assets\/[^"]+)"/)?.[1];
+    return Boolean(href) && fs.existsSync(path.join(distPath, href!));
+  };
+  if (!entries.every(([, tags]) => (tags as string[]).every(builtFile))) {
+    logger.warn({ file }, "Signed-in page preloads name files this build does not have; the shell is served without them");
+    return null;
+  }
+  return Object.fromEntries(entries) as Record<string, string[]>;
+}
+
+/**
  * How long a browser (and Render's edge) may keep each built file.
  *
  * - `/assets/*` is named by its content hash, so a changed file gets a new
@@ -110,7 +142,7 @@ export function cacheControlForStaticPath(urlPath: string): string {
 export function serveStatic(
   app: Express,
   distPathOverride?: string,
-  options: { routePatterns?: string[] | null } = {},
+  options: { routePatterns?: string[] | null; routePreloads?: Record<string, string[]> | null } = {},
 ) {
   const distPath =
     distPathOverride ?? path.resolve(__dirname, "..", "dist", "public");
@@ -172,6 +204,26 @@ export function serveStatic(
     !routePatterns ||
     routePatterns.some((pattern) => routePatternMatches(pattern.toLowerCase(), pathname.toLowerCase()));
 
+  const routePreloads = options.routePreloads !== undefined ? options.routePreloads : loadRoutePreloads(distPath);
+  const preloadedShells = new Map<string, string>();
+  // The shell for a path, naming the page's own files and the Firebase client
+  // when the route the client renders there (the first match, as the router
+  // picks it) has them listed: only the signed-in pages, which draw nothing but
+  // a loading frame until the sign-in is in. Any other path gets the shell as
+  // it is.
+  const shellForPath = (pathname: string) => {
+    if (!routePreloads) return shellHtml;
+    const pattern = (routePatterns ?? Object.keys(routePreloads)).find((candidate) => routePatternMatches(candidate, pathname));
+    const tags = pattern ? routePreloads[pattern] : undefined;
+    if (!pattern || !tags?.length) return shellHtml;
+    let html = preloadedShells.get(pattern);
+    if (html === undefined) {
+      html = injectRoutePreloads(shellHtml, tags);
+      preloadedShells.set(pattern, html);
+    }
+    return html;
+  };
+
   // fall through to route-specific HTML first, then the SPA shell.
   app.use((req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -214,6 +266,6 @@ export function serveStatic(
       .status(known ? 200 : 404)
       .type("html")
       .set("Cache-Control", REVALIDATE_CACHE_CONTROL)
-      .send(stampCanvasSurface(shellHtml, req.path));
+      .send(stampCanvasSurface(known ? shellForPath(req.path) : shellHtml, req.path));
   });
 }

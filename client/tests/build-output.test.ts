@@ -467,6 +467,60 @@ describe("build output", () => {
     expect(fs.existsSync(distPath("app-route-patterns.json"))).toBe(false);
   });
 
+  // The server names a signed-in page's own files and the Firebase client in the shell for its address (`serveStatic`).
+  // Only the company's signed-in pages, which draw nothing but a loading frame until the sign-in is in: not the site's
+  // job page, which paints before any sign-in and painted later with its chunk named up front, nor a public page.
+  it("writes the signed-in pages' files and the Firebase client outside the served directory, as the client loads them", () => {
+    const file = path.resolve(process.cwd(), "dist", "app-signed-in-preloads.json");
+    const { preloads } = JSON.parse(fs.readFileSync(file, "utf8")) as { preloads: Record<string, string[]> };
+    expect(fs.existsSync(distPath("app-signed-in-preloads.json"))).toBe(false);
+    expect(Object.keys(preloads)).toEqual(["/settings", "/settings/deployment-offer", "/app"]);
+    // The shell every other path gets names none of them.
+    const shell = fs.readFileSync(distPath("app-shell.html"), "utf8");
+    expect(shell).not.toMatch(/firebase|Overview|styles-/);
+
+    // What the client's own dynamic imports fetch (Vite's preload helper): each chunk's files, by chunk name.
+    const deps = new Map<string, string[]>();
+    for (const entry of fs.readdirSync(distPath("assets")).filter((name) => name.endsWith(".js"))) {
+      const code = fs.readFileSync(distPath("assets", entry), "utf8");
+      const table = code.match(/m\.f=\[([^\]]*)\]/);
+      if (!table) continue;
+      const files = [...table[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+      for (const match of code.matchAll(/import\("\.\/([^"]+?)-[\w-]{8}\.js"\)(?:\.then\([^)]*\))?,__vite__mapDeps\(\[([\d,]*)\]\)/g)) {
+        deps.set(match[1], match[2] ? match[2].split(",").map((index) => files[Number(index)]) : []);
+      }
+    }
+    const name = (href: string) => href.replace(/^assets\//, "").replace(/-[\w-]{8}\.(?:js|css)$/, "");
+    const pages: Array<[string, string, string[]]> = [
+      ["/settings", "Settings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell"]],
+      ["/settings/deployment-offer", "PilotOfferSettings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
+      ["/app", "Overview", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-company-home"]],
+    ];
+    for (const [pattern, page, stylesheets] of pages) {
+      const hrefs = preloads[pattern].map((tag) => {
+        const href = tag.match(/^<link rel="(?:modulepreload|stylesheet)" crossorigin href="\/(assets\/[^"]+)">$/)?.[1];
+        expect(href, `${pattern}: ${tag}`).toBeTruthy();
+        expect(fs.existsSync(distPath(href!)), `${pattern}: ${href}`).toBe(true);
+        expect(shell, `${pattern}: the shell names ${href} already`).not.toContain(`/${href}"`);
+        return href!;
+      });
+      const scripts = hrefs.filter((href) => href.endsWith(".js")).map(name);
+      const styles = hrefs.filter((href) => href.endsWith(".css")).map(name);
+      // Every script before every stylesheet in the table; `injectRoutePreloads` puts each kind in its place.
+      expect(hrefs.findIndex((href) => href.endsWith(".css")), pattern).toBe(scripts.length);
+      // The Firebase client first: the sign-in waits for it, and the page only after the sign-in.
+      expect(scripts.slice(0, 2), pattern).toEqual(["firebase", "vendor-firebase"]);
+      expect(scripts.indexOf("vendor-firebase-auth"), pattern).toBeLessThan(scripts.indexOf(page));
+      expect(scripts.indexOf("vendor-firebase-firestore"), pattern).toBeLessThan(scripts.indexOf(page));
+      // The page's stylesheets in the order its code adds them, as after a client navigation.
+      expect(styles, pattern).toEqual(stylesheets);
+      // Exactly the files the client's imports of the Firebase client and the page fetch, less those the shell names.
+      const client = [...new Set([...(deps.get("firebase") ?? []), ...(deps.get(page) ?? [])])].filter((href) => !shell.includes(`/${href}"`));
+      expect([...hrefs].sort(), pattern).toEqual([...client].sort());
+      expect(hrefs.filter((href) => href.endsWith(".css")), pattern).toEqual(client.filter((href) => href.endsWith(".css")));
+    }
+  });
+
   // A prerendered page paints from its own inline CSS, names its page's chunks up front and is hydrated, not redrawn:
   // its first paint is its largest, and nothing waits on the whole stylesheet or a second round of downloads.
   it("ships each prerendered page ready to paint at once and to hydrate", () => {

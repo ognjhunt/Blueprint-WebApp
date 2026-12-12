@@ -3,7 +3,8 @@ import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { appRoutePatterns, matchAppRoute, preloadMatchedRoute } from "../client/src/app/routes";
 import { AppRoot } from "../client/src/app/AppRoot";
 import { HYDRATE_ATTRIBUTE } from "../client/src/app/hydration";
-import { ROUTE_PATTERNS_FILE } from "../client/src/app/routeMatch";
+import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
+import { injectRoutePreloads } from "../client/src/app/routePreloads";
 import { criticalCss, deferStylesheets } from "./criticalCss";
 import { routeAssets, type Manifest } from "./routeAssets";
 import fs from "fs";
@@ -138,15 +139,58 @@ function routePreloadTags(scripts: string[], template: string): string[] {
     .map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`);
 }
 
-function injectRoutePreloads(template: string, tags: string[]): string {
-  if (!tags.length) return template;
-  // After the template's own preloads, so the entry's files are asked for first.
-  const lastPreload = [...template.matchAll(/<link rel="modulepreload"[^>]*>\n?/g)].pop();
-  if (!lastPreload || lastPreload.index === undefined) {
-    return template.replace("</head>", `${tags.join("\n")}\n</head>`);
+// The Firebase client, which `AuthContext` imports dynamically (`startFirebaseEarly`, then the provider's sign-in).
+const FIREBASE_CLIENT_MODULE = "src/lib/firebase.ts";
+
+/**
+ * The signed-in pages served the boot shell (`app-shell.html`), whose files the server names in that shell for their
+ * address (`ROUTE_PRELOADS_FILE`, `serveStatic`). Without them, the Firebase client and the page's chunks and
+ * stylesheets were asked for only once the entry script had downloaded and run: on a phone (1.6 Mbps, 150 ms, HTTP/2),
+ * a company's home `/app` cold asked for them at about 1.0 s, had them at about 2.0 s, and only then started the
+ * sign-in.
+ *
+ * Only pages that draw nothing but a loading frame until the sign-in is in: each is behind `ProtectedRoute`, and
+ * `AuthProvider` draws nothing while it reads the sign-in, so neither the page's code nor its styles are wanted before
+ * Firebase is. Not a page that draws before the sign-in: the site's job page (`/capture-upload/:token`, from an emailed
+ * link) paints its "checking" line first, and named up front its chunk took the link from React and painted that line
+ * later (measured 1216 -> 1920 ms on a phone, HTTP/1.1); nor a company's job page (`/jobs/:jobId`), which draws the
+ * signed-out gate, nor a public or prerendered page. Nor the staff pages or the retired forwards (`/onboarding`,
+ * `/dashboard`), which are signed-in but not a company's pages.
+ */
+const signedInShellRoutes: { pattern: string; module: string }[] = [
+  { pattern: "/settings", module: "src/pages/workspace/Settings.tsx" },
+  { pattern: "/settings/deployment-offer", module: "src/pages/PilotOfferSettings.tsx" },
+  { pattern: "/app", module: "src/pages/workspace/Overview.tsx" },
+];
+
+/**
+ * The tags for each listed page, in route-table order. Scripts: the Firebase client's chunks first, since the
+ * sign-in waits for them and the page only after it, then the page's own chunk and its static imports. Stylesheets:
+ * in the order the client adds them (`main.tsx` starts Firebase, then the page's chunk; `routeAssets`), so
+ * `injectRoutePreloads` links them after the site's as a client navigation would. Files the shell already names are
+ * left out. Throws on a pattern the router does not have, a page that is not signed-in, or one that is prerendered.
+ */
+function signedInShellTags(manifest: Manifest, shell: string): Record<string, string[]> {
+  const patterns = appRoutePatterns();
+  for (const { pattern } of signedInShellRoutes) {
+    if (!patterns.includes(pattern)) {
+      throw new Error(`${pattern} is not a route pattern of client/src/app/routes.tsx; update signedInShellRoutes in scripts/prerender.tsx.`);
+    }
+    if (matchAppRoute(pattern)?.path !== pattern || matchAppRoute(pattern)?.layout !== "protected") {
+      throw new Error(`${pattern} is not a signed-in page (layout "protected"): it may draw before the sign-in is in, and naming its files and Firebase up front would slow that. Take it out of signedInShellRoutes in scripts/prerender.tsx.`);
+    }
+    if (staticRoutes.some((route) => routePatternMatches(pattern, route.path))) {
+      throw new Error(`${pattern} is prerendered: its page names its own files. Take it out of signedInShellRoutes in scripts/prerender.tsx.`);
+    }
   }
-  const at = lastPreload.index + lastPreload[0].length;
-  return `${template.slice(0, at)}${tags.map((tag) => `    ${tag}\n`).join("")}${template.slice(at)}`;
+  const ordered = [...signedInShellRoutes].sort((a, b) => patterns.indexOf(a.pattern) - patterns.indexOf(b.pattern));
+  return Object.fromEntries(ordered.map(({ pattern, module }) => {
+    const assets = routeAssets(manifest, [FIREBASE_CLIENT_MODULE, module]);
+    const stylesheets = assets.styles
+      .filter((file) => !shell.includes(`/${file}"`))
+      .map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`);
+    return [pattern, [...routePreloadTags(assets.scripts, shell), ...stylesheets]];
+  }));
 }
 
 function routePathToFile(distPath: string, routePath: string) {
@@ -324,6 +368,13 @@ async function main() {
   );
 
   const manifest = await readManifest(distPath);
+  // Read by the server, which adds a listed signed-in page's tags to the shell above. Outside `public`, like the
+  // patterns.
+  await fs.promises.writeFile(
+    path.resolve(distPath, "..", ROUTE_PRELOADS_FILE),
+    JSON.stringify({ preloads: signedInShellTags(manifest, shellHtml) }, null, 2),
+    "utf8",
+  );
   // The site's stylesheet, which every page links and none can paint before.
   const entryStylesheet = template.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/)?.[1];
   if (!entryStylesheet) throw new Error("Could not find the built stylesheet link in the HTML template.");
