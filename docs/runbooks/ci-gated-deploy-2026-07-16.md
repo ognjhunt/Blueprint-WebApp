@@ -79,6 +79,9 @@ slower.
 
 ## Correction (2026-08-07): deploy ownership is not currently singular
 
+> Now enforced: the deploy job in `.github/workflows/deploy.yml` reads each
+> Render service and fails unless its `autoDeploy` is "no".
+
 The "RESOLVED 2026-07-21" banner above and `render.yaml`'s `autoDeploy: false`
 both assert that this workflow is the only path to production. As of
 2026-08-07 that is **not** what the evidence shows, and the banner is retained
