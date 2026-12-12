@@ -21,7 +21,9 @@
  * harness trusts loopback proxies, so the app's `req.protocol` is https). `origin` and `referer` pass as sent: they are on
  * the app's public origin. An absolute `location` on the upstream's origin is rewritten to the front's. Nothing else changes:
  * no `content-encoding` (the app already compresses as the edge does), no X-Forwarded-For of its own (the harness's passes as
- * sent, each actor's address), no WebSocket upgrades. When the upstream does not answer, the browser gets a 502. Prints
+ * sent, each actor's address), no WebSocket upgrades. A request's body is read whole and then forwarded; a request reset on a
+ * reused kept-alive connection before any answer is sent once more on a new one. When the upstream does not answer, the
+ * browser gets a 502. Prints
  * `h2-front listening on https://127.0.0.1:<port>` once ready; SIGTERM or SIGINT closes it.
  */
 import { execFileSync } from "node:child_process";
@@ -84,22 +86,43 @@ function onRequest(req, res) {
       res.end(`h2-front: the upstream did not answer (${reason(error)})\n`);
     } else res.destroy(); // mid-body: the browser sees a failed response, not a short one
   };
-  const proxied = http.request({ hostname: upstream.hostname, port: upstream.port || 80, method: req.method, path: req.url, headers, agent });
-  proxied.on("response", answer => {
-    const out = forwardable(answer.headers);
-    if (out.location !== undefined) out.location = rebase(out.location, upstream.origin, frontOrigin);
-    try { res.writeHead(answer.statusCode, out); }
-    catch (error) { answer.resume(); fail(error); return; } // a header HTTP/2 refuses: a 502 that names it, not a crash
-    answer.on("end", () => { answered = true; });
-    answer.on("error", fail);
-    answer.on("aborted", () => fail(new Error("aborted")));
-    answer.pipe(res);
-  });
-  proxied.on("error", fail);
+  // The body is read whole before it is forwarded, so a request can be sent again: a kept-alive connection the app closes
+  // just as the front reuses it (the app drops idle connections after 5 s) resets the request before any answer, and Node
+  // marks such a request `reusedSocket` for this one retry on a fresh connection. A POST lost to that race failed a pass
+  // (a video upload, 2026-12-12) that the app itself had not refused. Bodies in the flow are small (the video is 13 kB).
+  const chunks = [];
+  let current = null;
+  const send = (body, retried) => {
+    if (body.length && headers["content-length"] === undefined) headers["content-length"] = String(body.length);
+    const proxied = current = http.request({ hostname: upstream.hostname, port: upstream.port || 80, method: req.method, path: req.url, headers,
+      agent: retried ? false : agent });
+    let responded = false;
+    proxied.on("response", answer => {
+      responded = true;
+      const out = forwardable(answer.headers);
+      if (out.location !== undefined) out.location = rebase(out.location, upstream.origin, frontOrigin);
+      try { res.writeHead(answer.statusCode, out); }
+      catch (error) { answer.resume(); fail(error); return; } // a header HTTP/2 refuses: a 502 that names it, not a crash
+      answer.on("end", () => { answered = true; });
+      answer.on("error", fail);
+      answer.on("aborted", () => fail(new Error("aborted")));
+      answer.pipe(res);
+    });
+    proxied.on("error", error => {
+      if (!retried && !responded && !answered && proxied.reusedSocket && error.code === "ECONNRESET") {
+        console.error(`h2-front: ${req.method} ${req.url}: a kept-alive connection was reset before an answer; sent again on a new one`);
+        send(body, true);
+        return;
+      }
+      fail(error);
+    });
+    proxied.end(body);
+  };
   // The browser went away (a cancelled request, a reset stream): stop the upstream request too.
-  res.on("close", () => { if (!answered) { answered = true; proxied.destroy(); } });
-  req.on("error", () => proxied.destroy());
-  req.pipe(proxied);
+  res.on("close", () => { if (!answered) { answered = true; current?.destroy(); } });
+  req.on("error", () => { if (!answered) { answered = true; current?.destroy(); } });
+  req.on("data", chunk => chunks.push(chunk));
+  req.on("end", () => { if (!answered) send(Buffer.concat(chunks), false); });
 }
 
 // ------------------------------------------------------------------------------------------------------------- server
