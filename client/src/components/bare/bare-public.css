@@ -442,7 +442,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .home-end .pp-button, .minimal-site .home-end a.pp-button { border-color: var(--site-green); background: #fff; color: var(--site-green); }
 .home-end .pp-button-quiet, .minimal-site .home-end a.pp-button-quiet { border-color: #ffffff9c; background: transparent; color: #fff; }
 .home-end .pp-button:hover, .minimal-site .home-end a.pp-button:hover { border-color: var(--site-green); background: var(--site-panel); color: var(--site-green); }
-.home-end .bench-plate { --plate-sheet: var(--site-green); --plate-shade: #ffffff33; width: 30%; max-width: 320px; margin-inline: auto 6vw; color: #fff; }
+.home-end .bench-plate { --plate-sheet: var(--site-green); --plate-shade: #416559; --plate-accent: #416559; width: 30%; max-width: 320px; margin-inline: auto 6vw; color: #fff; }
 
 @media (max-width: 1179px) {
   .home-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
