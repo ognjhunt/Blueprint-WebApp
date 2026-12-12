@@ -1,9 +1,9 @@
 # Vision: Free Beta
 
 `Blueprint-WebApp` owns the site side of the free beta: a site starts a job
-with an email and a video, gives its permissions, and sees the first look, the
-simulation of its site, where its job packet stands and the responses of
-deployment companies. The frame is the shared block of `PLATFORM_CONTEXT.md` (owner
+with a description, the place and an email (a video is optional), gives its
+permissions, and sees the first look, the simulation of its site, where its
+job packet stands and the responses of deployment companies. The frame is the shared block of `PLATFORM_CONTEXT.md` (owner
 direction 2026-11-12).
 
 The shared block below is the complete active vision. Broader historical visions

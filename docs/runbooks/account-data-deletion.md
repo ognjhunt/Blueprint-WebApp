@@ -41,8 +41,8 @@ claim an automated erasure system or a monitored response SLA.
    separate authority review. Ask for only information necessary to resolve a
    genuine identity/scope ambiguity; never request a password.
 2. Inventory all linked records before deleting identity links: `users/{uid}`
-   and its subcollections; workspace records; account-bound robot teams and
-   their `robotTeamAgentKeys`; a deployment company's stored website icon
+   and its subcollections; workspace records; account-bound robot teams; a
+   deployment company's stored website icon
    (`companyMarks/{companyId}`); inbound/site requests and captures; upload and
    Pipeline derivatives; result/contact/support/email records; payment/payout
    records, if any; configured analytics identifiers and external processors.
