@@ -71,6 +71,14 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
   companiesLink?: boolean }>) {
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
+  // The header's links follow the account's record: a site's "Your jobs", a company's Overview and Find jobs
+  // (`signedInLinks`). On a page drawn while the sign-in loads (`/contact/robot-team`), a browser holding a session first
+  // got a visitor's links, then "Overview · Settings" once the sign-in answered (the record is read after it), then
+  // "Overview · Find jobs · Settings" once the record came: three widths, so the links moved twice (measured 2026-12-12,
+  // after "Accept and see jobs"). Now, while the sign-in or the record is still being read in such a browser, the header
+  // draws no links, then the account's own as new elements (`key`): nothing in it moves, and nothing of the account
+  // shows before it is known. A browser with no session gets a visitor's links from the first render, as before.
+  const accountPending = auth?.loading === true && !auth.userData && (signedIn || auth.sessionHeld === true);
   const footer = useRef<HTMLElement>(null);
   const noFooter = useRef<HTMLElement>(null);
   const companiesListed = useCompaniesListed(companiesLink ? footer : noFooter);
@@ -87,16 +95,18 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
       <header className="bare-site-head">
         <div className="bare-site-row">
           <BrandLogo />
-          <div className="bare-site-links">
-            <nav className="bare-site-nav" aria-label="Main navigation">
-              {links.main.map(link => <a key={link.label} className="bare-site-head-link bare-site-wide" href={link.href} aria-current={current(link)}>{link.label}</a>)}
-            </nav>
-            <nav className="bare-site-account" aria-label="Account">
-              {links.account.map(link => <a key={link.label} className={`bare-site-head-link bare-site-navlink${!signedIn && !links.post ? " bare-site-keep" : ""}`}
-                href={link.href} aria-current={current(link)}>{link.label}</a>)}
-              {links.post && <a className="bare-site-head-post" href={links.post.href}>{links.post.label}</a>}
-            </nav>
-            <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType)} signOut={signedIn ? auth?.logout : undefined} current={current} />
+          <div className="bare-site-links" key={accountPending ? "pending" : "known"}>
+            {!accountPending && <>
+              <nav className="bare-site-nav" aria-label="Main navigation">
+                {links.main.map(link => <a key={link.label} className="bare-site-head-link bare-site-wide" href={link.href} aria-current={current(link)}>{link.label}</a>)}
+              </nav>
+              <nav className="bare-site-account" aria-label="Account">
+                {links.account.map(link => <a key={link.label} className={`bare-site-head-link bare-site-navlink${!signedIn && !links.post ? " bare-site-keep" : ""}`}
+                  href={link.href} aria-current={current(link)}>{link.label}</a>)}
+                {links.post && <a className="bare-site-head-post" href={links.post.href}>{links.post.label}</a>}
+              </nav>
+              <SiteMenu links={menuLinks(signedIn, signInHref, onPostingForm, buyerType)} signOut={signedIn ? auth?.logout : undefined} current={current} />
+            </>}
           </div>
         </div>
       </header>

@@ -29,7 +29,13 @@ export default function Contact() {
   const [company, setCompany] = useState(false);
   const setLibrary = useCallback((shown: boolean, hasApplied = false, isCompany = false) => {
     setAccessResolved(shown); setApplied(hasApplied); setCompany(isCompany); }, []);
-  const library = accessResolved ?? Boolean(auth?.currentUser);
+  // While the sign-in is checked in a browser that holds a saved session, the page is the board's loading layout from its
+  // first render, as it is for a signed-in account whose jobs load. Before, it was first drawn as a visitor's (the way
+  // back above the title, one column) and moved into the board when the sign-in answered: measured 2026-12-12 after
+  // "Accept and see jobs", 0.1457 on a laptop and 0.097 on a phone. Only the layout is chosen early: nothing of the
+  // account is drawn until its access is read. A signed-in account that may not see jobs then gets the application.
+  const restoringSession = auth?.loading === true && !auth.currentUser && auth.sessionHeld === true;
+  const library = accessResolved ?? (Boolean(auth?.currentUser) || restoringSession);
   // While the jobs load for a signed-in account, the page holds the screen's height (`bare-site-loading`) and the board's
   // columns as an approved company's board has them, so neither the footer nor the jobs' column moves when they arrive.
   const loadingBoard = library && accessResolved === null;
@@ -43,8 +49,11 @@ export default function Contact() {
         {/* Before the library: Bench's Apply to see jobs (2026-12-11), the way back, then the title and the intro on the left
             beside the application on the right (`partners.css`). The same elements stay mounted when one becomes the other.
             The library is Bench's workspace (2026-12-11, `company-workspace.css`): the title and Overview, the company's links
-            on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted. */}
-        <div className={library ? `cw rt-board-page${loadingBoard ? " bare-site-loading" : ""}` : "bare-forms rt-apply-page"}>
+            on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted.
+            The one exception is the `key`: the prerendered page is a visitor's and is adopted as it is, so in a browser
+            that holds a session the board's layout follows straight after as new elements, not the visitor's moved. */}
+        <div key={auth?.sessionHeld ? "session" : "visitor"}
+          className={library ? `cw rt-board-page${loadingBoard ? " bare-site-loading" : ""}` : "bare-forms rt-apply-page"}>
           <div className={library ? `cw-width cw-workspace rt-board${company || loadingBoard ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
             {/* "‹ Find jobs" goes back to the application's own place on Find jobs, the one this page points to. */}
             {!library && <a className="b-back" href={COMPANY_APPLICATION_PATH}><LineIcon name="prev" />{FIND_JOBS}</a>}

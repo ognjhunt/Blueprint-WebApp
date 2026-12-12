@@ -62,6 +62,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   // Drawn while the sign-in is checked (`/contact/robot-team`): the list is read once it is known, with the account
   // when there is one, never first as a signed-out visitor and again signed in.
   const authLoading = auth?.loading === true;
+  // A browser that holds a saved session, while its sign-in is checked: the page draws the board's loading layout
+  // (`Contact`), so the list shows its loading line there, not the application a visitor gets.
+  const restoringSession = authLoading && !currentUser && auth?.sessionHeld === true;
   useEffect(() => {
     if (authLoading) return;
     const controller = new AbortController();
@@ -140,10 +143,10 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   // The way to apply is useful without that lookup. Render the same component
   // on the server, while loading and on failure so a text reader can inspect
   // the first step.
-  if ((state === "loading" || state === "error") && !currentUser) {
+  if ((state === "loading" || state === "error") && !currentUser && !restoringSession) {
     return <RobotTeamEarlyAccess access={null} email={null} />;
   }
-  if (state === "loading") return <section aria-label={BROWSE_JOBS_LABEL}><p role="status">Loading…</p></section>;
+  if (state === "loading" || restoringSession) return <section aria-label={BROWSE_JOBS_LABEL}><p role="status">Loading…</p></section>;
   if (state === "terms" && currentUser) return <section aria-label={BROWSE_JOBS_LABEL}>
     <CompanyTermsPrompt user={currentUser} onAccepted={() => setRetry(retry + 1)} /></section>;
   if (state === "error") return <section aria-label={BROWSE_JOBS_LABEL}><div role="alert"><p>Jobs could not be loaded.</p>

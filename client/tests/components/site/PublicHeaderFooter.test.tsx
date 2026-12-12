@@ -13,6 +13,8 @@ const authStateMock = vi.hoisted(() => ({
   currentUser: null as null | { uid: string },
   userData: null as null | Record<string, any>,
   tokenClaims: null as null | Record<string, any>,
+  loading: false,
+  sessionHeld: false,
   logout: vi.fn(),
 }));
 
@@ -30,6 +32,8 @@ describe("Header", () => {
     authStateMock.currentUser = null;
     authStateMock.userData = null;
     authStateMock.tokenClaims = null;
+    authStateMock.loading = false;
+    authStateMock.sessionHeld = false;
     authStateMock.logout = vi.fn();
   });
 
@@ -65,10 +69,47 @@ describe("Header", () => {
     expect(screen.queryByRole("link", { name: /Sign in/i })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/onboarding|workspace|Brightleaf/i);
   });
+
+  // Measured layout shift (2026-12-12) on /contact/robot-team after "Accept and see jobs", a page drawn while the sign-in
+  // loads: the header drew a visitor's links, then "Overview · Settings" once the sign-in answered (the account's record
+  // is read after it), then "Overview · Find jobs · Settings" once the record came, each at another width.
+  it("draws no links while a saved session's sign-in and account are read, then the account's own as new elements", () => {
+    authStateMock.loading = true;
+    authStateMock.sessionHeld = true;
+    const view = render(<Frame />);
+    const header = within(screen.getByRole("banner"));
+    const links = document.querySelector(".bare-site-links");
+    // Nothing of the account before it is known, and not a visitor's links either.
+    expect(links).toBeEmptyDOMElement();
+    expect(header.getAllByRole("link").map(link => link.getAttribute("aria-label"))).toEqual(["Blueprint home"]);
+    expect(header.queryByRole("button", { name: "Open menu" })).toBeNull();
+    // The sign-in answers; the account's record is still being read.
+    authStateMock.currentUser = { uid: "account-uid" };
+    view.rerender(<Frame />);
+    expect(document.querySelector(".bare-site-links")).toBe(links);
+    expect(links).toBeEmptyDOMElement();
+    // The record is read: a deployment company's links, drawn as new elements in the place that held none.
+    authStateMock.userData = { buyerType: "robot_team", finishedOnboarding: true };
+    authStateMock.loading = false;
+    view.rerender(<Frame />);
+    expect(links).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getAllByRole("link").map(link => link.textContent))
+      .toEqual(["Overview", "Find jobs"]);
+    expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(header.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
+  });
+
+  it("draws a visitor's links from the first render in a browser with no saved session, while the sign-in is checked", () => {
+    authStateMock.loading = true;
+    render(<Frame />);
+    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
+    expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+  });
 });
 
 describe("Footer", () => {
-  beforeEach(() => { authStateMock.currentUser = null; });
+  beforeEach(() => { authStateMock.currentUser = null; authStateMock.userData = null; authStateMock.loading = false; authStateMock.sessionHeld = false; });
   afterEach(() => vi.unstubAllGlobals());
 
   it("has the public pages' footer links and no Refunds link", () => {
@@ -92,6 +133,8 @@ describe("Footer", () => {
   it("takes a signed-in account's Find jobs where the header's goes", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ companies: [], total: 0, nextPage: null }) })));
     authStateMock.currentUser = { uid: "account-uid" };
+    // A deployment company's header has Find jobs (`signedInLinks`).
+    authStateMock.userData = { buyerType: "robot_team" };
     render(<Frame />);
 
     const header = within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Find jobs" });

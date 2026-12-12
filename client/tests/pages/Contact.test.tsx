@@ -35,6 +35,8 @@ beforeEach(() => {
   vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: {request: async (_key: string, action: () => unknown) => action()} });
   mockLocation = "/contact/site-operator";
   auth.currentUser = null;
+  auth.loading = false;
+  auth.sessionHeld = false;
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, items: [] }) }),
@@ -172,9 +174,96 @@ describe("the robot page", () => {
     expect(document.querySelector(".rt-board-overview")).toHaveAttribute("href", "/app");
     expect(screen.getByRole("navigation", { name: "Your company" })).toBeInTheDocument();
   });
+
+  // Measured layout shift (2026-12-12) on a full load after "Accept and see jobs": the page was drawn while the sign-in
+  // was checked (`AuthProvider`), as a visitor's (the way back above the title, one narrow column), then moved into the
+  // board's columns when the sign-in answered: 0.1457 on a laptop, 0.097 on a phone.
+  describe("while the sign-in is checked", () => {
+    const APPLICATION = "Deployment company application";
+    beforeEach(() => {
+      mockLocation = "/contact/robot-team";
+      auth.loading = true;
+    });
+
+    it("draws the board's loading layout from the first render in a browser that holds a session, and nothing of the account", () => {
+      auth.sessionHeld = true;
+      const read = vi.fn(() => new Promise(() => undefined));
+      vi.stubGlobal("fetch", read);
+      render(<Contact />);
+      expect(document.querySelector(".rt-board-page")).toHaveClass("cw", "bare-site-loading");
+      expect(document.querySelector(".rt-board")).toHaveClass("rt-board-company");
+      expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+      // Only the layout: not the visitor's application and way back, and none of the company's own links.
+      expect(screen.queryByRole("form", { name: APPLICATION })).toBeNull();
+      expect(document.querySelector(".b-back")).toBeNull();
+      expect(document.querySelector(".rt-board-overview")).toBeNull();
+      expect(screen.queryByRole("navigation", { name: "Your company" })).toBeNull();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it("keeps a visitor's first render as it was in a browser with no session", () => {
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+      render(<Contact />);
+      expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
+      expect(screen.getByRole("heading", { level: 1, name: "Apply to see jobs" })).toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toBeNull();
+    });
+
+    // The prerendered page is a visitor's, and React adopts it as it is (`sessionHeld` is false there); the browser's
+    // own answer follows straight after.
+    it("draws the board as new elements when the prerendered visitor's page finds a saved session", () => {
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+      const view = render(<Contact />);
+      const visitorTitle = screen.getByRole("heading", { level: 1, name: "Apply to see jobs" });
+      auth.sessionHeld = true;
+      view.rerender(<Contact />);
+      expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
+      expect(visitorTitle).not.toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toHaveClass("bare-site-loading");
+    });
+
+    it("keeps the board's elements through the sign-in and the jobs for an approved company", async () => {
+      auth.sessionHeld = true;
+      let respond: (response: unknown) => void = () => undefined;
+      const read = vi.fn(() => new Promise(resolve => { respond = resolve; }));
+      vi.stubGlobal("fetch", read);
+      const view = render(<Contact />);
+      const title = screen.getByRole("heading", { level: 1, name: "Find jobs" });
+      const board = document.querySelector(".rt-board");
+      auth.currentUser = { uid: "company-1", email: "ops@north.example.test" };
+      view.rerender(<Contact />);
+      auth.loading = false;
+      view.rerender(<Contact />);
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await act(async () => { respond({ ok: true, json: async () => ({ items: [],
+        access: { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false } }) }); });
+      expect(await screen.findByRole("heading", { name: "No jobs yet." })).toBeInTheDocument();
+      expect(await screen.findByRole("navigation", { name: "Your company" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBe(title);
+      expect(document.querySelector(".rt-board")).toBe(board);
+    });
+
+    // Not approved (a site's account, or a company still in review): the board's loading layout first, then the
+    // application once the account's access is read, in the same elements. That is one move, where before there were two.
+    it("gives a signed-in account that may not see jobs the application once its access is read", async () => {
+      auth.sessionHeld = true;
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ items: [],
+        access: { status: "none", signedIn: true, emailVerified: true, allowed: false, staff: false } }) }));
+      const view = render(<Contact />);
+      const title = screen.getByRole("heading", { level: 1, name: "Find jobs" });
+      auth.currentUser = { uid: "site-1", email: "ops@site.example.test" };
+      auth.loading = false;
+      view.rerender(<Contact />);
+      expect(await screen.findByRole("heading", { level: 1, name: "Apply to see jobs" })).toBe(title);
+      expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toBeNull();
+    });
+  });
 });
 
-const auth = vi.hoisted(() => ({ currentUser: null as null | { uid: string; email: string }, loading: false }));
+const auth = vi.hoisted(() => ({ currentUser: null as null | { uid: string; email: string }, loading: false, sessionHeld: false }));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => auth,
   useOptionalAuth: () => auth,

@@ -3,6 +3,8 @@
  * page that loads it on its own still gets a live auth listener.
  */
 import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const firebaseMock = vi.hoisted(() => ({
@@ -175,5 +177,56 @@ describe("AuthProvider on a page drawn while the sign-in loads", () => {
     expect(view.getByText("robot team")).toBeInTheDocument();
     await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
     expect(view.getByText("robot team")).toBeInTheDocument();
+  });
+});
+
+// Measured layout shift (2026-12-12) on /contact/robot-team after "Accept and see jobs": the page and its header were first
+// drawn as a visitor's while the sign-in was checked. A page drawn while the sign-in loads may choose its signed-in layout
+// from `sessionHeld`; the prerendered page it adopts is a visitor's, so that render must still match it.
+describe("AuthProvider says whether this browser holds a saved session", () => {
+  const SESSION_KEY = "firebase:authUser:fixture-key:[DEFAULT]";
+  function Held({ seen }: { seen: boolean[] }) {
+    const { sessionHeld, loading, currentUser } = useAuth();
+    seen.push(sessionHeld);
+    return <p>{sessionHeld ? "session held" : "no session"} {loading ? "loading" : "known"} {currentUser ? "signed in" : "no account"}</p>;
+  }
+  beforeEach(() => {
+    route.path = "/contact/robot-team";
+  });
+
+  it("from the first render in a browser that holds one, before the sign-in answers", () => {
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: "fixture" }));
+    const seen: boolean[] = [];
+    const view = render(<AuthProvider><Held seen={seen} /></AuthProvider>);
+    expect(seen[0]).toBe(true);
+    expect(view.getByText("session held loading no account")).toBeInTheDocument();
+  });
+
+  it("never in a browser that holds none", async () => {
+    const seen: boolean[] = [];
+    render(<AuthProvider><Held seen={seen} /></AuthProvider>);
+    await settle();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(held => held === false)).toBe(true);
+  });
+
+  it("not while React adopts the prerendered page, which is a visitor's, and straight after it", async () => {
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: "fixture" }));
+    const markup = renderToString(<AuthProvider><Held seen={[]} /></AuthProvider>);
+    expect(markup).toContain("no session");
+    const container = document.createElement("div");
+    container.innerHTML = markup;
+    document.body.appendChild(container);
+    const seen: boolean[] = [];
+    const mismatch = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, <AuthProvider><Held seen={seen} /></AuthProvider>, { onRecoverableError: mismatch });
+    });
+    expect(seen[0]).toBe(false);
+    expect(mismatch).not.toHaveBeenCalled();
+    expect(container).toHaveTextContent("session held");
+    act(() => root?.unmount());
+    container.remove();
   });
 });

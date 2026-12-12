@@ -17,6 +17,13 @@ interface AuthContextType {
   userData: UserData | null;
   tokenClaims: IdTokenResult["claims"] | null;
   loading: boolean;
+  /**
+   * This browser holds a saved Firebase session (`hasPersistedFirebaseAuthSession`): an account is likely, nothing says
+   * which. A page drawn while the sign-in loads may choose its signed-in layout from it, never show anything of the
+   * account. False on the server and while React adopts a prerendered page (drawn for a visitor with no session), so that
+   * render matches the page; the browser's own answer follows straight after.
+   */
+  sessionHeld: boolean;
   signIn: (email: string, password: string) => Promise<string>;
   signUp: (email: string, password: string, name?: string) => Promise<string>;
   signInWithGoogle: () => Promise<string | void>;
@@ -128,11 +135,21 @@ function hasPersistedFirebaseAuthSession() {
     return false;
   }
 
-  return (
-    storageHasFirebaseAuthSession(window.localStorage) ||
-    storageHasFirebaseAuthSession(window.sessionStorage)
-  );
+  // Reading `window.localStorage` itself throws where the browser blocks storage; it is read on every provider render.
+  try {
+    return (
+      storageHasFirebaseAuthSession(window.localStorage) ||
+      storageHasFirebaseAuthSession(window.sessionStorage)
+    );
+  } catch {
+    return false;
+  }
 }
+
+/** The saved session is read again on every provider render; nothing announces a change to it. */
+const noSessionChanges = () => () => {};
+/** A prerendered page is drawn for a visitor with no session. */
+const noSessionOnServer = () => false;
 
 /**
  * Whether the page at `path` starts the sign-in as soon as it loads: a page that needs an account, or a page that reads
@@ -327,6 +344,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
   /** The auth listener has answered once (a user or none), or this browser was found to hold no session. */
   const authStateKnown = React.useRef(false);
+  // Read through the external-store hook so that adopting a prerendered page (`hydrateRoot`) reads the server's answer,
+  // no session, and re-renders with this browser's own straight after; a page drawn afresh reads the browser's at once.
+  const sessionHeld = React.useSyncExternalStore(noSessionChanges, hasPersistedFirebaseAuthSession, noSessionOnServer);
 
   const normalizeUserData = React.useCallback((data: UserData | null) => {
     if (!data) {
@@ -867,6 +887,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     userData,
     tokenClaims,
     loading,
+    sessionHeld,
     signIn,
     signUp,
     signInWithGoogle,
