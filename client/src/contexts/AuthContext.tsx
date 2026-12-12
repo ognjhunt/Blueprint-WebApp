@@ -18,10 +18,12 @@ interface AuthContextType {
   tokenClaims: IdTokenResult["claims"] | null;
   loading: boolean;
   /**
-   * This browser holds a saved Firebase session (`hasPersistedFirebaseAuthSession`): an account is likely, nothing says
-   * which. A page drawn while the sign-in loads may choose its signed-in layout from it, never show anything of the
-   * account. False on the server and while React adopts a prerendered page (drawn for a visitor with no session), so that
-   * render matches the page; the browser's own answer follows straight after.
+   * This browser held a saved Firebase session when the page loaded (`hasPersistedFirebaseAuthSession`, read before
+   * Firebase starts and empties it for a moment), or has saved one since: an account is likely, nothing says which. A
+   * page drawn while the sign-in loads may choose its signed-in layout from it, never show anything of the account. False
+   * on the server and while React adopts a prerendered page (drawn for a visitor with no session), so that render matches
+   * the page; the browser's own answer follows straight after. It stays true after a sign-out or a sign-in that answers
+   * no account; `loading` and `currentUser` say those.
    */
   sessionHeld: boolean;
   signIn: (email: string, password: string) => Promise<string>;
@@ -150,6 +152,18 @@ function hasPersistedFirebaseAuthSession() {
 const noSessionChanges = () => () => {};
 /** A prerendered page is drawn for a visitor with no session. */
 const noSessionOnServer = () => false;
+/**
+ * Whether this browser held a saved session when the page loaded: read once, as this module first runs, before any
+ * Firebase code runs in the page. Firebase's start (`getAuth`: IndexedDB first, then local storage) moves a user it finds
+ * in local storage into IndexedDB and deletes the local key; the provider's `setPersistence(browserLocalPersistence)`
+ * moves it back only after reading and deleting it there. Read only live, a browser that held a session read "none"
+ * in between. On a throttled phone (measured 2026-12-12, `/contact/robot-team` after "Accept and see jobs") Firebase,
+ * started at boot (`startFirebaseEarly`), was in before React adopted the prerendered page: the page stayed the
+ * visitor's until the sign-in answered, then moved into the board's loading layout in the same elements (CLS 0.051).
+ */
+const sessionHeldAtLoad = hasPersistedFirebaseAuthSession();
+/** Held when the page loaded, or saved since (a sign-in on this page). */
+const readSessionHeld = () => sessionHeldAtLoad || hasPersistedFirebaseAuthSession();
 
 /**
  * Whether the page at `path` starts the sign-in as soon as it loads: a page that needs an account, or a page that reads
@@ -346,7 +360,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const authStateKnown = React.useRef(false);
   // Read through the external-store hook so that adopting a prerendered page (`hydrateRoot`) reads the server's answer,
   // no session, and re-renders with this browser's own straight after; a page drawn afresh reads the browser's at once.
-  const sessionHeld = React.useSyncExternalStore(noSessionChanges, hasPersistedFirebaseAuthSession, noSessionOnServer);
+  // The browser's answer is the one it had when the page loaded (`sessionHeldAtLoad`), whenever Firebase starts.
+  const sessionHeld = React.useSyncExternalStore(noSessionChanges, readSessionHeld, noSessionOnServer);
 
   const normalizeUserData = React.useCallback((data: UserData | null) => {
     if (!data) {

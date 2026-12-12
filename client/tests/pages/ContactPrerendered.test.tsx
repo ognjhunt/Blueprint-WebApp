@@ -6,6 +6,7 @@
  * prerendered page is adopted, as new elements, without a mismatch and without anything of the account.
  */
 import { act, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,6 +138,141 @@ describe("the prerendered robot page", () => {
     expect(container.querySelector("h1#robot-team-title")).toBe(prerendered.title);
     expect(container.querySelector(".bare-site-links")).toBe(prerendered.links);
     expect(prerendered.links).toHaveTextContent("Sign in");
+    unmount();
+  });
+});
+
+// Firebase's own start (`getAuth`: IndexedDB first, then local storage) moves a saved user out of local storage into
+// IndexedDB and deletes the local key; the provider's `setPersistence(browserLocalPersistence)` moves it back afterwards.
+// Measured 2026-12-12 on a throttled phone (390x844), a full load after "Accept and see jobs": Firebase, started at boot,
+// was in before React adopted the page, so the page read no saved session, stayed the visitor's, and became the board's
+// loading layout in the same elements when the sign-in answered (CLS 0.051): the title from y=151 to y=97 (the way back
+// above it on the visitor's page), the jobs' column from y=155 (the application, from the title's row down) to y=181.
+// The page now reads the session as this browser held it when the page loaded.
+describe("the robot page while Firebase starts, which empties local storage's saved session for a moment", () => {
+  const COMPANY = { uid: "company-1", email: "ops@north.example.test", getIdTokenResult: async () => ({ claims: {} }) };
+  const APPROVED = { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false };
+
+  /** The page's code as a full load runs it, in a browser holding a saved session: the session is read as the code first runs. */
+  async function loadPage() {
+    vi.resetModules();
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: "fixture" }));
+    const [auth, layout, contact, signal] = await Promise.all([import("@/contexts/AuthContext"), import("@/components/site/SiteLayout"),
+      import("@/pages/Contact"), import("@/lib/firebaseLoadSignal")]);
+    const { AuthProvider: Provider } = auth;
+    const { SiteLayout: Layout } = layout;
+    const Page = contact.default;
+    return {
+      page: () => <Provider><Layout><Page /></Layout></Provider>,
+      /** Firebase's module runs, and its start moves the saved user out of local storage. */
+      firebaseStarts: () => { window.localStorage.removeItem(SESSION_KEY); signal.markFirebaseClientLoaded(); },
+    };
+  }
+
+  /**
+   * Firebase's sign-in as the provider meets it: every listener hears the user once Firebase knows it, and a listener added
+   * after that hears it at once (the provider adds a new one when its effect runs again). The account's record and the job
+   * list are read once each, whoever asks.
+   */
+  function firebaseAnswers() {
+    const listeners = new Set<(user: unknown) => Promise<void> | void>();
+    let known: { user: unknown } | null = null;
+    firebase.onAuthStateChanged.mockImplementation((_auth: unknown, next: unknown) => {
+      const listener = next as (user: unknown) => Promise<void>;
+      listeners.add(listener);
+      if (known) { const { user } = known; void Promise.resolve().then(() => listener(user)); }
+      return () => { listeners.delete(listener); };
+    });
+    let record: (data: unknown) => void = () => undefined;
+    const recordRead = new Promise(resolve => { record = resolve; });
+    firebase.getUserData.mockImplementation(() => recordRead);
+    let respond: (response: unknown) => void = () => undefined;
+    read.mockImplementation(() => new Promise(resolve => { respond = resolve; }));
+    return {
+      signIn: (user: unknown) => { known = { user }; return Promise.all([...listeners].map(listener => listener(user))); },
+      record: (data: unknown) => record(data),
+      jobs: (access: unknown) => respond({ ok: true, json: async () => ({ items: [], access }) }),
+    };
+  }
+
+  async function hydrate(page: () => ReactElement) {
+    const mismatch = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => { root = hydrateRoot(container, page(), { onRecoverableError: mismatch }); });
+    return { mismatch, unmount: () => act(() => root?.unmount()) };
+  }
+
+  /** The sign-in answers an approved company, then its record, then the jobs: the title and the board stay `title` and `board`. */
+  async function approvedCompanyArrives(answers: ReturnType<typeof firebaseAnswers>, title: Element | null, board: Element | null) {
+    await waitFor(() => expect(firebase.onAuthStateChanged).toHaveBeenCalled());
+    let signedIn: Promise<unknown> = Promise.resolve();
+    await act(async () => { signedIn = answers.signIn(COMPANY); });
+    expect(container.querySelector("h1#robot-team-title")).toBe(title);
+    expect(container.querySelector(".rt-board")).toBe(board);
+    expect(container.querySelector(".rt-apply-page")).toBeNull();
+    await act(async () => { answers.record({ buyerType: "robot_team", finishedOnboarding: true }); await signedIn; });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => { answers.jobs(APPROVED); });
+    await waitFor(() => expect(container.querySelector(".rt-board-overview")).toHaveAttribute("href", "/app"));
+    expect(container.querySelector(".rt-board-page")).not.toHaveClass("bare-site-loading");
+    expect(container.querySelector("h1#robot-team-title")).toBe(title);
+    expect(container.querySelector(".rt-board")).toBe(board);
+  }
+
+  // The phone's order: Firebase is in before React adopts the page.
+  it("draws the board as new elements once adopted, and keeps them through the sign-in, when Firebase started first", async () => {
+    const { page, firebaseStarts } = await loadPage();
+    const answers = firebaseAnswers();
+    container.innerHTML = renderToString(page());
+    const visitorTitle = container.querySelector("h1#robot-team-title");
+    expect(visitorTitle).toHaveTextContent("Apply to see jobs");
+    firebaseStarts();
+    const { mismatch, unmount } = await hydrate(page);
+    expect(mismatch).not.toHaveBeenCalled();
+    // Not the visitor's page waiting for the sign-in: the board's loading layout, as new elements.
+    expect(visitorTitle?.isConnected).toBe(false);
+    expect(container.querySelector(".rt-board-page")).toHaveClass("cw", "bare-site-loading");
+    expect(container.querySelector(".rt-board")).toHaveClass("rt-board-company");
+    expect(container.querySelector(".b-back")).toBeNull();
+    const title = container.querySelector("h1#robot-team-title");
+    expect(title).toHaveTextContent("Find jobs");
+    expect(container.querySelector("#robot-team-access")).toHaveClass("cw-main", "rt-board-jobs");
+    await approvedCompanyArrives(answers, title, container.querySelector(".rt-board"));
+    expect(mismatch).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  // The laptop's order: React adopts the page first, then Firebase starts before the sign-in answers.
+  it("keeps the board's elements through the sign-in when Firebase starts after the page was adopted", async () => {
+    const { page, firebaseStarts } = await loadPage();
+    const answers = firebaseAnswers();
+    container.innerHTML = renderToString(page());
+    const { mismatch, unmount } = await hydrate(page);
+    const title = container.querySelector("h1#robot-team-title");
+    expect(title).toHaveTextContent("Find jobs");
+    expect(container.querySelector(".rt-board-page")).toHaveClass("bare-site-loading");
+    act(() => firebaseStarts());
+    await approvedCompanyArrives(answers, title, container.querySelector(".rt-board"));
+    expect(mismatch).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  // A saved session that answers no account (it lapsed): the visitor's page comes as new elements, not the board's moved.
+  it("draws the visitor's page as new elements when the saved session answers no account", async () => {
+    const { page, firebaseStarts } = await loadPage();
+    const answers = firebaseAnswers();
+    container.innerHTML = renderToString(page());
+    firebaseStarts();
+    const { mismatch, unmount } = await hydrate(page);
+    const boardTitle = container.querySelector("h1#robot-team-title");
+    expect(boardTitle).toHaveTextContent("Find jobs");
+    await waitFor(() => expect(firebase.onAuthStateChanged).toHaveBeenCalled());
+    await act(async () => { await answers.signIn(null); });
+    expect(container.querySelector(".rt-apply-page")).not.toBeNull();
+    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Apply to see jobs");
+    expect(boardTitle?.isConnected).toBe(false);
+    expect(container.querySelector("form[aria-label='Deployment company application']")).not.toBeNull();
+    expect(mismatch).not.toHaveBeenCalled();
     unmount();
   });
 });

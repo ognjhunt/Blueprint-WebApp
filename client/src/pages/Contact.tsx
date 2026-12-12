@@ -36,6 +36,10 @@ export default function Contact() {
   // account is drawn until its access is read. A signed-in account that may not see jobs then gets the application.
   const restoringSession = auth?.loading === true && !auth.currentUser && auth.sessionHeld === true;
   const library = accessResolved ?? (Boolean(auth?.currentUser) || restoringSession);
+  // The page's elements: the visitor's (the prerendered page, adopted as it is) or those drawn for the account a saved
+  // session holds, from the board's loading layout on. The board is never drawn in the visitor's elements, nor the
+  // visitor's page in the board's when a saved session answers no account (it lapsed): either is a new set of elements.
+  const drawnFor = auth?.sessionHeld && (auth.loading || auth.currentUser) ? "session" : "visitor";
   // While the jobs load for a signed-in account, the page holds the screen's height (`bare-site-loading`) and the board's
   // columns as an approved company's board has them, so neither the footer nor the jobs' column moves when they arrive.
   const loadingBoard = library && accessResolved === null;
@@ -52,7 +56,7 @@ export default function Contact() {
             on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted.
             The one exception is the `key`: the prerendered page is a visitor's and is adopted as it is, so in a browser
             that holds a session the board's layout follows straight after as new elements, not the visitor's moved. */}
-        <div key={auth?.sessionHeld ? "session" : "visitor"}
+        <div key={drawnFor}
           className={library ? `cw rt-board-page${loadingBoard ? " bare-site-loading" : ""}` : "bare-forms rt-apply-page"}>
           <div className={library ? `cw-width cw-workspace rt-board${company || loadingBoard ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
             {/* "‹ Find jobs" goes back to the application's own place on Find jobs, the one this page points to. */}

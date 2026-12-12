@@ -210,6 +210,38 @@ describe("AuthProvider says whether this browser holds a saved session", () => {
     expect(seen.every(held => held === false)).toBe(true);
   });
 
+  // Firebase's start (`getAuth`: IndexedDB first, then local storage) moves a user it finds in local storage into
+  // IndexedDB and deletes the local key; the provider's `setPersistence` moves it back only afterwards. On a throttled
+  // phone that window covered the page's adoption and the sign-in's answer (measured 2026-12-12, `/contact/robot-team`).
+  it("in a browser that held one when the page loaded, while Firebase's start has moved it out of local storage", async () => {
+    vi.resetModules();
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: "fixture" }));
+    const loaded = await import("@/contexts/AuthContext");
+    window.localStorage.removeItem(SESSION_KEY);
+    const seen: boolean[] = [];
+    function HeldAtLoad() {
+      const { sessionHeld } = loaded.useAuth();
+      seen.push(sessionHeld);
+      return <p>{sessionHeld ? "session held" : "no session"}</p>;
+    }
+    const view = render(<loaded.AuthProvider><HeldAtLoad /></loaded.AuthProvider>);
+    await settle();
+    view.rerender(<loaded.AuthProvider><HeldAtLoad /></loaded.AuthProvider>);
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.every(held => held === true)).toBe(true);
+    expect(view.getByText("session held")).toBeInTheDocument();
+  });
+
+  it("once a sign-in on the page saves one, in a browser that held none when it loaded", async () => {
+    const seen: boolean[] = [];
+    const view = render(<AuthProvider><Held seen={seen} /></AuthProvider>);
+    await settle();
+    expect(seen.at(-1)).toBe(false);
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: "fixture" }));
+    view.rerender(<AuthProvider><Held seen={seen} /></AuthProvider>);
+    expect(seen.at(-1)).toBe(true);
+  });
+
   it("not while React adopts the prerendered page, which is a visitor's, and straight after it", async () => {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: "fixture" }));
     const markup = renderToString(<AuthProvider><Held seen={[]} /></AuthProvider>);

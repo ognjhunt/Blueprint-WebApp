@@ -245,6 +245,21 @@ describe("the robot page", () => {
       expect(document.querySelector(".rt-board")).toBe(board);
     });
 
+    // A saved session that answers no account (it lapsed): `sessionHeld` stays what the browser held when the page loaded
+    // (`AuthContext`), and the visitor's page comes as new elements, not the board's moved into it.
+    it("draws the visitor's page as new elements when a saved session answers no account", () => {
+      auth.sessionHeld = true;
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+      const view = render(<Contact />);
+      const boardTitle = screen.getByRole("heading", { level: 1, name: "Find jobs" });
+      auth.loading = false;
+      view.rerender(<Contact />);
+      expect(screen.getByRole("heading", { level: 1, name: "Apply to see jobs" })).not.toBe(boardTitle);
+      expect(boardTitle).not.toBeInTheDocument();
+      expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toBeNull();
+    });
+
     // Not approved (a site's account, or a company still in review): the board's loading layout first, then the
     // application once the account's access is read, in the same elements. That is one move, where before there were two.
     it("gives a signed-in account that may not see jobs the application once its access is read", async () => {
