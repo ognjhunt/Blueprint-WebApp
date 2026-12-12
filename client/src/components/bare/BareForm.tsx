@@ -59,14 +59,17 @@ export function BareTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>)
 /**
  * A textarea that grows with its text (owner, 2026-11-30: a site describes its job "as descriptive as possible"): never
  * shorter than `rows` lines, never taller than `maxRows`, after which it scrolls inside, so the fields under it stay a
- * short scroll away. It is measured after every render, on every keystroke and when the window resizes; with no layout
- * to read (no line height or scroll height), its height is left to `rows`. A person can still drag it taller. Returns the
- * ref for the textarea and its `onChange`, which measures first and then calls the given one.
+ * short scroll away. It is measured after every render, on every keystroke, when the window resizes and when web fonts
+ * finish loading; with no layout to read (no line height or scroll height), its height is left to `rows`. A person can
+ * still drag it taller. Returns the ref for the textarea and its `onChange`, which measures first and then calls the given
+ * one. A keystroke's re-render measures nothing again: a measurement is skipped when the text, the box's width, its line
+ * height, padding, border and `rows`..`maxRows` and the height it was given are all what the last one was taken for.
  */
 export function useGrowingTextarea<T extends HTMLTextAreaElement>(rows: number, maxRows: number,
   onChange?: (event: ChangeEvent<T>) => void) {
   const box = useRef<T | null>(null);
-  const fit = useCallback(() => {
+  const measured = useRef<{ element: T; key: string; width: number; height: string } | null>(null);
+  const fit = useCallback((force = false) => {
     const element = box.current;
     if (!element || typeof window === "undefined") return;
     const style = window.getComputedStyle(element);
@@ -74,26 +77,38 @@ export function useGrowingTextarea<T extends HTMLTextAreaElement>(rows: number, 
     const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
     const border = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
     if (!Number.isFinite(line) || line <= 0) return;
+    // The width is read last and only for text: it decides the wrapping, and reading it can cost a layout.
+    const key = `${rows}/${maxRows}/${line}/${padding}/${border}/${element.value}`, last = measured.current;
+    if (!force && last?.element === element && last.key === key && last.height === element.style.height
+      && (!element.value || last.width === element.offsetWidth)) return;
     // Empty, it is `rows` lines whatever its example says (a long placeholder does not stretch it).
     if (!element.value) {
       element.style.height = `${rows * line + padding + border}px`;
       element.style.overflowY = "hidden";
+      measured.current = { element, key, width: -1, height: element.style.height };
       return;
     }
     // Measured at its natural height, keeping the page where it was (a shrinking box can move the page under the reader).
     const scrolledTo = window.scrollY;
     element.style.height = "auto";
-    if (element.scrollHeight <= 0) { element.style.height = ""; return; }
-    const content = element.scrollHeight - padding;
+    if (element.scrollHeight <= 0) { element.style.height = ""; measured.current = null; return; }
+    const content = element.scrollHeight - padding, width = element.offsetWidth;
     const tallest = maxRows * line;
     element.style.height = `${Math.min(Math.max(content, rows * line), tallest) + padding + border}px`;
     element.style.overflowY = content > tallest ? "auto" : "hidden";
+    measured.current = { element, key, width, height: element.style.height };
     if (window.scrollY !== scrolledTo) window.scrollTo({ top: scrolledTo });
   }, [rows, maxRows]);
-  useLayoutEffect(fit);
+  useLayoutEffect(() => fit());
   useEffect(() => {
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    // A resize can change the font size without the width; a font swap can change the wrapping without either.
+    const refit = () => fit(true), fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    window.addEventListener("resize", refit);
+    fonts?.addEventListener?.("loadingdone", refit);
+    return () => {
+      window.removeEventListener("resize", refit);
+      fonts?.removeEventListener?.("loadingdone", refit);
+    };
   }, [fit]);
   return { ref: box, onChange: (event: ChangeEvent<T>) => { fit(); onChange?.(event); } };
 }
