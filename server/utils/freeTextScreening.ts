@@ -35,6 +35,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, letterOContactRuns, removeIdentifyingDetails, removeNamesNotHeld,
   withParagraphBreaks, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
+import { oneJobLaneClaimAtATime } from "./jobLaneClaims";
 
 export const FREE_TEXT_SCREENING_COLLECTION = "freeTextScreenings";
 export const FREE_TEXT_SCREENING_SCHEMA = "free-text-screening.v1";
@@ -402,7 +403,9 @@ async function claimPass(jobId: string, key: string, writer: ScreeningWriter, bu
   const { planJobLaneReservation } = await import("./jobLaneSpend");
   const collection = store.collection("inboundRequests").doc(jobId).collection(FREE_TEXT_SCREENING_COLLECTION);
   const ref = collection.doc(key), jobBudgetRef = collection.doc(BUDGET_DOC), writerBudgetRef = collection.doc(budgetDocOf(budget));
-  return oneClaimAtATime(jobId, () => store.runTransaction(async (tx): Promise<Claim> => {
+  // One claim against the job's cap at a time, of any lane (`jobLaneClaims.ts`): two texts of one job screened at once
+  // (the posting's and the first status read's) held the same budget docs against each other, and one aborted.
+  return oneJobLaneClaimAtATime(jobId, () => store.runTransaction(async (tx): Promise<Claim> => {
     const [row, jobBudget, writerBudget] = [(await tx.get(ref)).data(), (await tx.get(jobBudgetRef)).data(),
       (await tx.get(writerBudgetRef)).data()];
     if (row?.status === "done" && typeof row.text === "string") return { state: "done", text: row.text };
@@ -433,22 +436,6 @@ async function claimPass(jobId: string, key: string, writer: ScreeningWriter, bu
     tx.set(writerBudgetRef, { budget, passes: count(writerBudget?.passes) + 1, updatedAtIso: atIso }, { merge: true });
     return { state: "claimed", attempts: attempts + 1, reservationId, token, confirming };
   }));
-}
-
-/**
- * The last claim queued for each job in this process. Two texts of one job screened at once (the posting's and the first
- * status read's) each claimed a pass on the same budget docs; the two transactions held them against each other, and one
- * aborted and waited out the SDK's backoff. Each claim now starts when the job's previous one has ended, however it
- * ended; what a claim reads, counts and holds is unchanged. The entry goes when the last queued claim ends.
- */
-const claimsByJob = new Map<string, Promise<void>>();
-
-function oneClaimAtATime<T>(jobId: string, claim: () => Promise<T>): Promise<T> {
-  const mine = (claimsByJob.get(jobId) ?? Promise.resolve()).then(claim);
-  const ended = mine.then(() => undefined, () => undefined);
-  claimsByJob.set(jobId, ended);
-  void ended.then(() => { if (claimsByJob.get(jobId) === ended) claimsByJob.delete(jobId); });
-  return mine;
 }
 
 /**

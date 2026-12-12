@@ -70,6 +70,7 @@ import { jobCityState, siteSentenceSource, siteSuccessRuleSource } from "./compa
 import { posterProven } from "./describedJob";
 import { siteWordsDeterministic } from "./freeTextScreening";
 import { JOB_FACTS_FIELD, readJobFacts } from "./jobFacts";
+import { oneJobLaneClaimAtATime } from "./jobLaneClaims";
 import { knownSiteIdentity } from "./siteIdentity";
 import { jobReadingOf, usableReading, videoEvidence } from "./siteRobotFit";
 import { getBrief, isPlaceholderSummary } from "./siteTaskBrief";
@@ -407,7 +408,9 @@ async function claimRun(requestId: string, digest: string, maximumUsd: number, n
   const store = db!;
   const { planJobLaneReservation } = await import("./jobLaneSpend");
   const ref = store.collection("inboundRequests").doc(requestId);
-  return store.runTransaction(async (tx): Promise<Claim> => {
+  // One claim against the job's cap at a time, of any lane (`jobLaneClaims.ts`): two at once hold the job's record and
+  // ledgers against each other, and one aborts and waits out the SDK's backoff.
+  return oneJobLaneClaimAtATime(requestId, () => store.runTransaction(async (tx): Promise<Claim> => {
     const record = (await tx.get(ref)).data();
     if (!record || projectWebsiteCaptureRights(record).consent_revoked) return { state: "gone" };
     const stored = storedJobBriefOf(record);
@@ -431,7 +434,7 @@ async function claimRun(requestId: string, digest: string, maximumUsd: number, n
     tx.set(ref, { [JOB_BRIEF_RUN_FIELD]: { inputDigest: digest, status: "running", attempts: attempts + 1, total: total + 1,
       claimedAtMs: nowMs, claimedAtIso: atIso, claimToken: token, reservationId } }, { mergeFields: [JOB_BRIEF_RUN_FIELD] });
     return { state: "claimed", token, reservationId };
-  });
+  }));
 }
 
 type AskedQuestion = { question: string; choices: string[] };

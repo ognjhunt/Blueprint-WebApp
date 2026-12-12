@@ -30,6 +30,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { anthropicRequestShapeFor } from "../agents/anthropic-models";
 import type { AgentTaskKind } from "../agents/types";
 import { anthropicWorstCaseRequestUsd } from "./anthropicPricing";
+import { oneJobLaneClaimAtATime } from "./jobLaneClaims";
 import { GPT56_LONG_CONTEXT_THRESHOLD_TOKENS, pricingForOpenAIModel } from "./openaiPromptCache";
 import { checkWebsiteJobCeiling, JOB_LANE_RESERVATIONS_COLLECTION, transactionJobLedgerReader } from "./websiteJobCeiling";
 
@@ -134,7 +135,8 @@ export type LaneReservation = { lane: AgentTaskKind; reservationId: string; maxi
 /**
  * Inside the caller's transaction (all reads first, as Firestore requires): whether this call fits under the job's cap,
  * with the job's every ledger counted; when it does, `write` records the hold. "cap": no call may start, and nothing is
- * written. "no_job": the job does not exist.
+ * written. "no_job": the job does not exist. The caller's transaction runs inside `oneJobLaneClaimAtATime`
+ * (`jobLaneClaims.ts`), so two claims of one job never run at once in this process.
  */
 export async function planJobLaneReservation(tx: FirebaseFirestore.Transaction, requestId: string, reservation: LaneReservation):
   Promise<{ state: "fits"; write: (tx: FirebaseFirestore.Transaction) => void } | { state: "cap" | "no_job" }> {
@@ -164,12 +166,14 @@ export type JobLaneHold = { state: "held"; reservationId: string } | { state: "c
 export async function holdJobLaneSpend(requestId: string, lane: AgentTaskKind, maximumUsd: number): Promise<JobLaneHold> {
   if (!db || !JOB_ID.test(requestId)) return { state: "unavailable" };
   const store = db, reservationId = `${lane}-${randomUUID()}`;
-  return store.runTransaction(async (tx): Promise<JobLaneHold> => {
+  // One claim against the job's cap at a time, of any lane (`jobLaneClaims.ts`): two at once hold the job's record and
+  // ledgers against each other, and one aborts and waits out the SDK's backoff.
+  return oneJobLaneClaimAtATime(requestId, () => store.runTransaction(async (tx): Promise<JobLaneHold> => {
     const hold = await planJobLaneReservation(tx, requestId, { lane, reservationId, maximumUsd });
     if (hold.state !== "fits") return { state: hold.state };
     hold.write(tx);
     return { state: "held", reservationId };
-  });
+  }));
 }
 
 /**
