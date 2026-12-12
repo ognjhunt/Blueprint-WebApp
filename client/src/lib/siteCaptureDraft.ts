@@ -175,9 +175,17 @@ export function siteCaptureRecoveryFits(value: SiteCaptureRecovery): boolean {
   return serializedSiteCaptureRecovery(value).length <= SITE_CAPTURE_RECOVERY_MAX_CHARS;
 }
 
+/**
+ * How many times this page has asked for a recovery lock, any scope. A draft save still waiting for the lock may write a
+ * newer draft in its place only while this has not moved since it asked (`SiteCaptureStart`'s `retain`): nothing asked
+ * for the lock in between, so the newer draft is still written before everything asked for after it, as before.
+ */
+let recoveryLockRequests = 0;
+export const siteCaptureRecoveryLockRequests = () => recoveryLockRequests;
 /** Every UI write shares this origin/scoped lock; no network work belongs inside it. */
 class SiteCaptureRecoveryError extends Error {}
 export async function withSiteCaptureRecoveryLock<T>(key: string | null, action: () => T | Promise<T>): Promise<T> {
+  recoveryLockRequests++;
   if (!key || typeof navigator === "undefined" || !navigator.locks?.request) {
     throw new SiteCaptureRecoveryError("This browser cannot safely coordinate saved drafts. Use a supported browser with local storage enabled, or email hello@tryblueprint.io for help starting your job.");
   }

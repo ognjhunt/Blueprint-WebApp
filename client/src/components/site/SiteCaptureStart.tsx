@@ -58,8 +58,8 @@ import {
 } from "@/lib/selfCaptureVideo";
 import { useAuth } from "@/contexts/AuthContext";
 import { newSiteCaptureRecovery, readSiteCaptureRecovery, hydrateSiteCaptureRecovery, writeSiteCaptureRecoveryDurably,
-  replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, siteCaptureRecoveryFits, withSiteCaptureRecoveryLock, freezeSiteCaptureRecovery,
-  type SiteCaptureDraft, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
+  replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, siteCaptureRecoveryFits, siteCaptureRecoveryLockRequests, withSiteCaptureRecoveryLock,
+  freezeSiteCaptureRecovery, type SiteCaptureDraft, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 
 const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
 
@@ -318,14 +318,34 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [linkOffer, setLinkOffer] = useState<{ words: string; example: string | null } | null>(null);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  async function retain(next: SiteCaptureRecovery, releasePendingBody?: string) {
+  /**
+   * The newest save of a typed draft (`retainDraft`). Each keystroke used to queue a locked write of its own, letter by
+   * letter (a 313-character description: 313 writes, each opening the durable store, the newest words written last). While
+   * this save waits for the lock, a newer typed draft takes its place instead of queueing, as long as nothing else on the
+   * page has asked for the lock since it did (`siteCaptureRecoveryLockRequests`): the newest draft is written once, in
+   * this save's place in the queue, so still before anything asked for after it (a submission, a link's words), and a
+   * draft typed after such a request waits behind it, as before. Only typed drafts are replaced; every other save queues
+   * as it did.
+   */
+  const waitingDraft = useRef<{ next: SiteCaptureRecovery; key: string | null; asked: number; started: boolean } | null>(null);
+  async function retain(next: SiteCaptureRecovery, releasePendingBody?: string, typedDraft = false) {
     recovery.current = next;
+    const waiting = waitingDraft.current;
+    if (typedDraft && waiting && !waiting.started && waiting.key === storageKey && waiting.asked === siteCaptureRecoveryLockRequests()) {
+      waiting.next = next;
+      return false;
+    }
+    const draft = typedDraft ? { next, key: storageKey, asked: 0, started: false } : null;
     try {
-      const result = await withSiteCaptureRecoveryLock(storageKey, async () => {
+      const request = withSiteCaptureRecoveryLock(storageKey, async () => {
+        // A typed draft's save writes the newest draft given to it while it waited.
+        if (draft) { draft.started = true; next = draft.next; }
         if (!active.current) return {saved: false, latest: null};
         const saved = await writeSiteCaptureRecoveryDurably(storageKey, next, {releasePendingBody});
         return { saved, latest: readSiteCaptureRecovery(storageKey) };
       });
+      if (draft && !draft.started) { draft.asked = siteCaptureRecoveryLockRequests(); waitingDraft.current = draft; }
+      const result = await request;
       if (!active.current) return;
       // A rejected stale autosave adopts the whole winner, not just its identity.
       if (result.latest && (result.latest.pending || result.latest.requestId !== next.requestId)) {
@@ -335,6 +355,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       setStorageAvailable(result.saved || Boolean(result.latest?.pending));
       return result.saved;
     } catch { if (active.current) setStorageAvailable(false); }
+    // A save whose lock was refused never started: the next draft asks again.
+    finally { if (waitingDraft.current === draft) waitingDraft.current = null; }
     return false;
   }
   // The saved copy this form has taken up (`takeUpSavedCopy`), and what was typed before then when that copy held a saved
@@ -708,7 +730,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // says what to do and nothing is sent until it is within it. Only a copy past the store's own bound is not saved, and
     // that is not a browser that cannot save: the last copy that fits stays, and nothing blames the browser.
     if (!siteCaptureRecoveryFits(next)) return;
-    void retain(next);
+    void retain(next, undefined, true);
   }
   retainDraftNow.current = retainDraft;
   useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts, robotKinds]);
