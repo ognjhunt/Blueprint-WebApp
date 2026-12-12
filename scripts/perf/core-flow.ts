@@ -6,10 +6,16 @@
  * records navigation, interaction, CPU, stutter, memory and API figures. Writes one JSON file.
  *
  *   npx tsx scripts/perf/core-flow.ts --base http://127.0.0.1:4183 --profile desktop --out output/perf/results/x/desktop/iter-1.json
- *     [--coverage] [--cpuprofile S3.type-description] [--waterfall] [--headed]
+ *     [--coverage] [--cpuprofile S3.type-description] [--waterfall] [--shifts] [--headed]
  *
  * Normally run by `scripts/perf/run-core-flow.mjs`, which owns the app process, clears the emulators and restarts the app
  * before each pass, so every pass starts from the same empty database and a cold server.
+ *
+ * No Playwright request interception is active (2026-12-12): `context.route` makes Playwright disable the browser's cache, so
+ * every navigation re-downloaded everything. Outside hosts are blocked by a host-resolver rule at launch instead, Firebase
+ * Auth talks to its emulator directly (`__FIREBASE_DEFAULTS__.emulatorHosts.auth`, over the real, throttled network), and the
+ * address is typed as a site types it with no suggestion provider answering. Each navigation step states its cache: "cold"
+ * (Network.clearBrowserCache first: a first visit, an emailed link, a later day) or "warm" (the same visit).
  *
  * Selectors and the harness calls (outbox, decide, tick, deliver-outbox, auto-send) are the e2e specs' own:
  * e2e/helpers/{journey,describedStart,sitePlace}.ts, e2e/site-answer-journey.spec.ts,
@@ -36,10 +42,17 @@ const COVERAGE = flag("coverage");
 const WATERFALL = flag("waterfall");
 const CPUPROFILE_STEP = arg("cpuprofile");
 const HEADED = flag("headed");
+const SHIFTS = flag("shifts");
+/** Nothing leaves the machine: every name resolves to nothing except the loopback ones (no interception needed). */
+const BLOCK_OUTSIDE_HOSTS = ["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost", "--no-proxy-server"];
+/** The browser's environment without proxy settings: Chromium follows an https_proxy from its environment, and through a
+ * proxy the host is resolved by the proxy, so the resolver rules above would not apply. */
+const BROWSER_ENV = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => !/proxy/i.test(name) && value !== undefined)) as Record<string, string>;
 if (!["desktop", "phone"].includes(PROFILE)) throw new Error("--profile desktop|phone");
 
 const AUTH_EMULATOR = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 const FIRESTORE_EMULATOR = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
+const AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
 const PROJECT = "demo-blueprint-reliability";
 const VIDEO = path.resolve("e2e/fixtures/synthetic-transport.mp4");
 
@@ -80,10 +93,14 @@ const PROFILES = {
  * through one binding (`__perfPush`), so nothing is lost when a document navigates away. Light: no per-frame work besides
  * one rAF callback that reports only gaps over 50 ms.
  */
-function pageObservers() {
+function pageObservers(options: { shifts: boolean }) {
   const w = window as any;
   if (w.__perfInstalled) return;
   w.__perfInstalled = true;
+  // DOM changes, counted, so the ready check runs its full query only after something changed (see `readyCheck`).
+  w.__perfMut = 0;
+  try { new MutationObserver(() => { w.__perfMut++; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); }
+  catch { w.__perfMut = undefined; }
   const origin = performance.timeOrigin;
   const push = (entry: Record<string, unknown>) => { try { w.__perfPush?.(entry); } catch { /* binding gone during unload */ } };
   try { performance.setResourceTimingBufferSize(5000); } catch { /* older engines */ }
@@ -95,6 +112,19 @@ function pageObservers() {
   observe("largest-contentful-paint", e => push({ kind: "lcp", at: origin + e.startTime, size: e.size, origin,
     element: e.element ? `${e.element.tagName.toLowerCase()}${e.element.id ? `#${e.element.id}` : ""}${e.element.className && typeof e.element.className === "string" ? `.${e.element.className.split(/\s+/).slice(0, 2).join(".")}` : ""}` : null }));
   observe("layout-shift", e => { if (!e.hadRecentInput) push({ kind: "shift", at: origin + e.startTime, value: e.value, origin }); });
+  if (options?.shifts) {
+    const rect = (r: DOMRectReadOnly | null) => r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null;
+    const describe = (node: Node | null) => {
+      if (!node) return "(gone)";
+      if (node.nodeType !== 1) return `#text "${(node.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}"`;
+      const el = node as Element;
+      const classes = typeof el.className === "string" && el.className.trim() ? `.${el.className.trim().split(/\s+/).slice(0, 3).join(".")}` : "";
+      return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${classes} "${(el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}"`;
+    };
+    observe("layout-shift", e => push({ kind: "shiftDetail", at: origin + e.startTime, sinceNavMs: Math.round(e.startTime), value: e.value,
+      hadRecentInput: e.hadRecentInput, origin, sources: (e.sources ?? []).map((source: any) => ({ node: describe(source.node),
+        previous: rect(source.previousRect), current: rect(source.currentRect) })) }));
+  }
   observe("longtask", e => push({ kind: "longtask", at: origin + e.startTime, duration: e.duration, origin }));
   observe("long-animation-frame", e => push({ kind: "loaf", at: origin + e.startTime, duration: e.duration, blocking: e.blockingDuration, origin }));
   observe("event", e => push({ kind: "event", at: origin + e.startTime, duration: e.duration, name: e.name, interactionId: e.interactionId ?? 0,
@@ -122,8 +152,15 @@ function pageObservers() {
 type Ready =
   | { css: string; text?: string; exact?: boolean; re?: string; notText?: string; checked?: boolean; attached?: boolean }
   | { any: Ready[] }
-  | { all: Ready[] };
+  | { all: Ready[] }
+  /** Holds once the page is no longer the one it was: a new document (timeOrigin) or another address (a route change). */
+  | { moved: { origin: number; url: string } };
 function readyCheck(spec: Ready): number | false {
+  // The probe must not be the page's work: with nothing changed in the DOM since a check that failed, it fails again without
+  // querying (re-checked anyway every 250 ms, for visibility that changes without a DOM change).
+  const w = window as any;
+  const key = JSON.stringify(spec), now = performance.now();
+  if (w.__perfMut !== undefined && w.__perfReadyKey === key && w.__perfReadyMut === w.__perfMut && now - w.__perfReadyAt < 250) return false;
   const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
   const visible = (el: Element) => {
     const rect = el.getBoundingClientRect();
@@ -132,20 +169,30 @@ function readyCheck(spec: Ready): number | false {
     return typeof check === "function" ? check.call(el, { visibilityProperty: true }) : true;
   };
   const one = (s: any): boolean => {
+    if (s.moved) return performance.timeOrigin !== s.moved.origin || location.href !== s.moved.url;
     if (s.any) return s.any.some(one);
     if (s.all) return s.all.every(one);
+    const wantsText = s.text !== undefined || s.re !== undefined || s.notText !== undefined;
+    const re = s.re !== undefined ? new RegExp(s.re) : null;
     for (const el of Array.from(document.querySelectorAll(s.css))) {
-      if (!s.attached && !visible(el)) continue;
-      const text = norm(el.textContent);
-      if (s.text !== undefined && (s.exact ? text !== s.text : !text.includes(s.text))) continue;
-      if (s.re !== undefined && !new RegExp(s.re).test(text)) continue;
-      if (s.notText !== undefined && text === s.notText) continue;
+      if (wantsText) {
+        const raw = el.textContent ?? "";
+        // Cheap rejections before normalizing: an exact text longer than the element's whole text cannot match.
+        if (s.text !== undefined && raw.length < s.text.length) continue;
+        const text = norm(raw);
+        if (s.text !== undefined && (s.exact ? text !== s.text : !text.includes(s.text))) continue;
+        if (re && !re.test(text)) continue;
+        if (s.notText !== undefined && text === s.notText) continue;
+      }
       if (s.checked !== undefined && (el as HTMLInputElement).checked !== s.checked) continue;
+      if (!s.attached && !visible(el)) continue;
       return true;
     }
     return false;
   };
-  return one(spec) ? performance.timeOrigin + performance.now() : false;
+  if (one(spec)) return performance.timeOrigin + performance.now();
+  w.__perfReadyKey = key; w.__perfReadyMut = w.__perfMut; w.__perfReadyAt = now;
+  return false;
 }
 
 // ------------------------------------------------------------------------------------------------------- recording
@@ -160,7 +207,9 @@ const result: { meta: Record<string, unknown>; steps: StepResult[]; skipped: Arr
   meta: { profile: PROFILE, base: BASE, iteration: Number(ITER), startedAt: new Date().toISOString(),
     edgeCompression: process.env.QA_EDGE_COMPRESSION === "1", http: "HTTP/1.1 (local harness; production is HTTP/2 behind Cloudflare)",
     cpuThrottle: PROFILES.cpu, network: PROFILES.network, viewport: PROFILES.context.viewport, keyDelayMs: KEY_DELAY_MS,
-    diagnostics: { coverage: COVERAGE, waterfall: WATERFALL, cpuprofile: CPUPROFILE_STEP ?? null } },
+    diagnostics: { coverage: COVERAGE, waterfall: WATERFALL, cpuprofile: CPUPROFILE_STEP ?? null, shifts: SHIFTS },
+    interception: "none (outside hosts blocked by host-resolver rules; Firebase Auth to its emulator directly; browser cache on)",
+    firebaseEmulatorBanner: "the Firebase SDK shows its fixed-position emulator banner in these runs" },
   steps: [], skipped: [], observations: [], peakHeapBytes: 0,
 };
 
@@ -202,22 +251,15 @@ async function newActor(name: "site" | "company", ip: string): Promise<Actor> {
   const context = await browser.newContext({ ...PROFILES.context, baseURL: BASE, extraHTTPHeaders: { "X-Forwarded-For": ip } });
   const partial = { name, context, pushed: [] as Pushed[], api: [] as ApiCall[], failed: [] as string[], console: [] as string[],
     encodings: new Map<string, string>(), priorities: new Map<string, string>() };
-  // As the specs do (`localOnly`): nothing leaves the machine; Firebase Auth's hosts are answered by the Auth emulator.
-  await context.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/)|localhost(?::|\/))/, route => route.abort("blockedbyclient"));
-  await context.route(url => url.origin === BASE && url.pathname === "/api/location-autocomplete",
-    route => route.fulfill({ json: { suggestions: [] } }));
-  await context.route(/^https:\/\/(identitytoolkit|securetoken)\.googleapis\.com\//, async route => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${AUTH_EMULATOR}/${url.host}${url.pathname}${url.search}` });
-    await route.fulfill({ response, headers: { ...response.headers(), "access-control-allow-origin": BASE } });
-  });
+  // No request interception (it would turn the browser's cache off): outside hosts do not resolve (`BLOCK_OUTSIDE_HOSTS`), and
+  // the Firebase SDK is pointed at its emulators by its own defaults (`getAuth` connects to `emulatorHosts.auth` itself).
   // tsx (esbuild, keepNames) wraps named inner functions in `__name(...)`; functions sent to the page need the helper.
   await context.addInitScript("globalThis.__name = globalThis.__name || (fn => fn);");
-  await context.addInitScript(firestore => {
-    Object.assign(globalThis, { __FIREBASE_DEFAULTS__: { emulatorHosts: { firestore } } });
-  }, FIRESTORE_EMULATOR);
+  await context.addInitScript(hosts => {
+    Object.assign(globalThis, { __FIREBASE_DEFAULTS__: { emulatorHosts: hosts } });
+  }, { firestore: FIRESTORE_EMULATOR, auth: AUTH_EMULATOR_HOST });
   await context.exposeBinding("__perfPush", (_source, entry: Pushed) => { partial.pushed.push(entry); });
-  await context.addInitScript(pageObservers);
+  await context.addInitScript(pageObservers, { shifts: SHIFTS });
   context.on("response", response => {
     const encoding = response.headers()["content-encoding"];
     partial.encodings.set(response.url(), encoding ?? "none");
@@ -233,7 +275,7 @@ async function newActor(name: "site" | "company", ip: string): Promise<Actor> {
   context.on("requestfailed", request => {
     const url = new URL(request.url());
     const why = request.failure()?.errorText ?? "failed";
-    if (why === "net::ERR_BLOCKED_BY_CLIENT") { partial.failed.push(`blocked ${url.host}${url.pathname}`); return; }
+    if (why === "net::ERR_NAME_NOT_RESOLVED" && !/^(127\.0\.0\.1|localhost)$/.test(url.hostname)) { partial.failed.push(`blocked ${url.host}${url.pathname}`); return; }
     partial.failed.push(`${request.method()} ${url.origin === BASE ? url.pathname : url.href} ${why}`);
   });
   context.on("response", response => {
@@ -297,6 +339,9 @@ type StepOptions = {
   /** A state that means the step failed (an error the page shows): checked beside `ready`, fails the step at once. */
   failOn?: Ready;
   note?: Record<string, unknown>;
+  /** A step that moves to another page, and its cache: "cold" clears the browser's cache first (untimed). Recorded on the step;
+   * whether the app loaded a new document or changed its route in place is recorded as `transition`. */
+  navigation?: { cache: "cold" | "warm" };
 };
 
 async function screenshotFor(id: string, actor?: Actor) {
@@ -309,8 +354,10 @@ async function screenshotFor(id: string, actor?: Actor) {
 async function step(options: StepOptions): Promise<StepResult> {
   const { id, actor, ready, act, prepare } = options;
   const page = actor.page;
+  const urlBefore = page.url();
   try {
     if (prepare) await prepare();
+    if (options.navigation?.cache === "cold") await actor.cdp.send("Network.clearBrowserCache");
   } catch (error) {
     throw new StepFailed(`${id} (prepare): ${(error as Error).message.split("\n")[0]}`);
   }
@@ -318,12 +365,17 @@ async function step(options: StepOptions): Promise<StepResult> {
   if (profiling) { await actor.cdp.send("Profiler.enable"); await actor.cdp.send("Profiler.setSamplingInterval", { interval: 200 }); await actor.cdp.send("Profiler.start"); }
   const covering = COVERAGE;
   if (covering) await page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: false });
+  const from = options.navigation ? await page.evaluate(() => ({ origin: performance.timeOrigin, url: location.href })) : null;
   const before = await metrics(actor.cdp);
   const t0 = Date.now();
   let readyWall: number;
   try {
     const timeout = options.timeout ?? (PROFILE === "phone" ? 90_000 : 45_000);
-    const watched: Ready = options.failOn ? { any: [ready, options.failOn] } : ready;
+    // A navigation step counts its ready condition only on the page it moves to: the condition may already hold on the page
+    // it starts from (a reload, the emailed link opened from the same job page), and a check answered by the old document
+    // would end the step before the navigation commits. In-page interactions are watched as before.
+    const onNewPage = (spec: Ready): Ready => from ? { all: [{ moved: from }, spec] } : spec;
+    const watched: Ready = options.failOn ? { any: [onNewPage(ready), onNewPage(options.failOn)] } : onNewPage(ready);
     if (options.readyAfterAct) { await act(); readyWall = await readyAt(page, watched, timeout); }
     else readyWall = await Promise.all([act(), readyAt(page, watched, timeout)]).then(([, at]) => at);
     if (options.failOn && await page.evaluate(readyCheck, options.failOn) && !await page.evaluate(readyCheck, ready))
@@ -367,6 +419,7 @@ async function step(options: StepOptions): Promise<StepResult> {
   });
   let doc = await docState();
   const isNavigation = doc.timeOrigin >= t0 - 5;
+  const transition = isNavigation ? "document" : page.url() !== urlBefore ? "route" : "none";
   if (isNavigation && doc.readyState !== "complete") {
     // `load` is recorded once it fires (untimed, after ready); nothing else waits on it.
     await page.waitForFunction(() => document.readyState === "complete", null, { timeout: 60_000 }).catch(() => {});
@@ -394,13 +447,16 @@ async function step(options: StepOptions): Promise<StepResult> {
   };
   const resources = doc.resources.filter(r => doc.timeOrigin + r.start >= t0 - 2 && doc.timeOrigin + r.start <= readyWall + 1);
   const jsResources = resources.filter(r => /\.m?js(\?|$)/.test(r.name));
+  // From the browser's cache: a same-origin response that has a body and no bytes on the wire.
+  const cached = resources.filter(r => r.name.startsWith(BASE) && r.transferSize === 0 && r.decodedBodySize > 0);
   const encodingOf = (name: string) => actor.encodings.get(name) ?? "unknown";
   const navResource = isNavigation && doc.nav ? { transferSize: doc.nav.transferSize, encodedBodySize: doc.nav.encodedBodySize,
     decodedBodySize: doc.nav.decodedBodySize } : null;
   const sum = (list: Array<{ transferSize: number }>, key: "transferSize" | "decodedBodySize" | "encodedBodySize") =>
     list.reduce((total, r) => total + ((r as any)[key] ?? 0), 0);
   const record: StepResult = {
-    id, actor: actor.name, kind: isNavigation ? "navigation" : "interaction", url: page.url().replace(BASE, "").replace(/\/capture-upload\/[^?#]+/, "/capture-upload/:token"),
+    id, actor: actor.name, kind: isNavigation || options.navigation ? "navigation" : "interaction", transition,
+    ...(options.navigation ? { cache: options.navigation.cache } : {}), url: page.url().replace(BASE, "").replace(/\/capture-upload\/[^?#]+/, "/capture-upload/:token"),
     readyMs: round(readyWall - start), stepWallMs: tReady - t0,
     cpu: { taskMs: delta("TaskDuration"), scriptMs: delta("ScriptDuration"), layoutMs: delta("LayoutDuration"), styleMs: delta("RecalcStyleDuration") },
     longTasks: { count: longtasks.length, totalMs: round(longtasks.reduce((a, b) => a + b, 0)), longestMs: round(longtasks.length ? Math.max(...longtasks) : 0) },
@@ -411,6 +467,7 @@ async function step(options: StepOptions): Promise<StepResult> {
     network: { requests: resources.length + (navResource ? 1 : 0),
       transferBytes: sum(resources, "transferSize") + (navResource?.transferSize ?? 0),
       decodedBytes: sum(resources, "decodedBodySize") + (navResource?.decodedBodySize ?? 0),
+      fromCache: cached.length, fromCacheDecodedBytes: sum(cached, "decodedBodySize"),
       jsRequests: jsResources.length, jsTransferBytes: sum(jsResources, "transferSize"), jsDecodedBytes: sum(jsResources, "decodedBodySize"),
       encodings: Object.fromEntries(Object.entries(resources.reduce((counts, r) => {
         const key = `${/\.m?js(\?|$)/.test(r.name) ? "js" : /\.css(\?|$)/.test(r.name) ? "css" : new URL(r.name).pathname.startsWith("/api/") ? "api" : "other"}:${encodingOf(r.name)}`;
@@ -430,6 +487,17 @@ async function step(options: StepOptions): Promise<StepResult> {
       domContentLoadedMs: round(doc.nav.domContentLoaded), loadMs: doc.nav.load ? round(doc.nav.load) : null,
       cls: round(shifts.reduce((total, entry) => total + (entry.value as number), 0), 4), navType: doc.nav.type,
       documentTransferBytes: doc.nav.transferSize, documentDecodedBytes: doc.nav.decodedBodySize };
+  } else if (options.navigation) {
+    // A route change in the same document: no paint or load timings of its own; the shifts after the click count.
+    const shifts = actor.pushed.filter(entry => entry.kind === "shift" && entry.at >= start && entry.at <= readyWall + 1);
+    record.nav = { cls: round(shifts.reduce((total, entry) => total + (entry.value as number), 0), 4) };
+  }
+  if (SHIFTS && options.navigation) {
+    const origin = isNavigation ? doc.timeOrigin : null;
+    // Every shift of the step's page up to now (after ready, load and the settle), marked when it came after ready.
+    record.shifts = actor.pushed.filter(entry => entry.kind === "shiftDetail" && (origin !== null ? entry.origin === origin : entry.at >= start))
+      .map(entry => ({ value: round(entry.value as number, 4), sinceNavMs: origin !== null ? entry.sinceNavMs : round((entry.at as number) - start),
+        afterReady: (entry.at as number) > readyWall + 1, hadRecentInput: entry.hadRecentInput, sources: entry.sources }));
   }
   if (!isNavigation || events.length) {
     record.interaction = { eventCount: events.length, maxEventMs: round(events.length ? Math.max(...events) : 0), p98EventMs: round(pct(events, 98) ?? 0) };
@@ -448,7 +516,7 @@ async function step(options: StepOptions): Promise<StepResult> {
   }
   if (options.note) record.note = options.note;
   result.steps.push(record);
-  console.log(`${id.padEnd(30)} ${record.kind.padEnd(11)} ready ${String(record.readyMs).padStart(7)} ms  cpu ${String((record.cpu as any).taskMs).padStart(7)} ms  req ${(record.network as any).requests}`);
+  console.log(`${id.padEnd(30)} ${record.kind.padEnd(11)} ${transition.padEnd(8)} ${(options.navigation?.cache ?? "").padEnd(4)} ready ${String(record.readyMs).padStart(7)} ms  cpu ${String((record.cpu as any).taskMs).padStart(7)} ms  req ${(record.network as any).requests} cached ${(record.network as any).fromCache}`);
   return record;
 }
 
@@ -545,30 +613,25 @@ async function siteFlow() {
   const site = await newActor("site", SITE.ip);
   const page = site.page;
 
-  await step({ id: "S1.home", actor: site, ready: { css: "h1", text: "Post a job" }, act: () => page.goto("/", { waitUntil: "commit" }) });
+  await step({ id: "S1.home", actor: site, navigation: { cache: "cold" }, ready: { css: "h1", text: "Post a job" }, act: () => page.goto("/", { waitUntil: "commit" }) });
 
   // The home page's call to action ("Post a job", the hero's own link to /post).
-  await step({ id: "S2.open-post-form", actor: site, ready: { all: [{ css: "#start-task" }, { css: "#start-email" }] },
+  await step({ id: "S2.open-post-form", actor: site, navigation: { cache: "warm" }, ready: { all: [{ css: "#start-task" }, { css: "#start-email" }] },
     act: () => page.locator('main a[href="/post"]').first().click() });
 
   await step({ id: "S3.type-description", actor: site, ready: { css: "#start-task" }, readyAfterAct: true,
     act: async () => { await typeInto(page.locator("#start-task"), SITE.task); } });
   // `ready` of a typing step is the end of the typing; its figures are the keystroke latencies.
 
-  // The address picked from the suggestions (`pickSitePlace`), then the email typed.
-  await step({ id: "S4.address-and-email", actor: site, ready: { css: "#start-email" }, readyAfterAct: true, act: async () => {
-    const isSuggestions = (url: URL) => url.pathname === "/api/location-autocomplete";
-    const isDetails = (url: URL) => url.pathname === "/api/location-autocomplete/country";
-    await page.route(isSuggestions, route => route.fulfill({ json: { suggestions: [{ label: SITE.address, placeId: "synthetic-site-place", mainText: SITE.address, secondaryText: "" }] } }));
-    await page.route(isDetails, route => route.fulfill({ json: { countryCode: "US", city: null, state: null } }));
+  // The address typed as a site types it, with no suggestion provider answering (the harness has no geocoder: its
+  // /api/location-autocomplete answers 404), so the form takes a typed US address ending in a ZIP code (`typedUsAddress`,
+  // AGENTS.md "Place"); then the email. New id (2026-12-12): before, a suggestion was stubbed and picked (`S4.address-and-email`).
+  await step({ id: "S4.typed-address-and-email", actor: site, ready: { css: "#start-email" }, readyAfterAct: true, act: async () => {
     await typeInto(page.locator("#start-location"), SITE.address);
-    const resolved = page.waitForResponse(response => isDetails(new URL(response.url())));
-    await page.getByRole("listbox", { name: "Location suggestions" }).getByRole("option").first().click();
-    await resolved;
     await typeInto(page.locator("#start-email"), SITE.email);
   } });
 
-  await step({ id: "S5.post-job", actor: site, ready: { css: ".dj-taps h1" }, timeout: 60_000, failOn: { css: "[role=alert]", re: "\\S" },
+  await step({ id: "S5.post-job", actor: site, navigation: { cache: "warm" }, ready: { css: ".dj-taps h1" }, timeout: 60_000, failOn: { css: "[role=alert]", re: "\\S" },
     act: () => page.getByRole("button", { name: "Post my job", exact: true }).click() });
   const { token, requestId } = jobOf(page.url().split("?")[0]);
   result.meta.requestId = requestId;
@@ -638,14 +701,14 @@ async function siteFlow() {
     } });
   const ticked = await harness("S8.harness-tick-video-read", () => api("POST", `/api/reliability/tick?requestId=${encodeURIComponent(requestId)}`));
   if (!ticked.finished) result.observations.push(`The video read's tick did not finish: ${JSON.stringify(ticked)}`);
-  await step({ id: "S8.reload-job-page", actor: site, ready: { css: "h1", text: "Your job", exact: true },
+  await step({ id: "S8.reload-job-page", actor: site, navigation: { cache: "warm" }, ready: { css: "h1", text: "Your job", exact: true },
     act: () => page.reload({ waitUntil: "commit" }) });
 
   // S9: the emailed owner link, in the site's browser (proof for the presses later).
   const emailed = await harness("S9.harness-read-outbox", () => emailedOwnerToken(requestId));
   // As `openEmailedLink`: the job's status read through the emailed link marks this browser (an HttpOnly cookie).
   let statusRead: Promise<unknown> = Promise.resolve();
-  await step({ id: "S9.open-emailed-link", actor: site, ready: { css: "h1", text: "Your job", exact: true },
+  await step({ id: "S9.open-emailed-link", actor: site, navigation: { cache: "cold" }, ready: { css: "h1", text: "Your job", exact: true },
     act: () => {
       statusRead = page.waitForResponse(response => response.url().includes(`/api/site-task-brief/${encodeURIComponent(emailed)}/status`)
         && response.request().method() === "GET", { timeout: 60_000 });
@@ -666,7 +729,7 @@ async function companyFlow(requestId: string) {
   const company = await newActor("company", COMPANY.ip);
   const page = company.page;
 
-  await step({ id: "C1.jobs-public", actor: company, ready: { css: "#open-jobs-heading" }, act: () => page.goto("/jobs", { waitUntil: "commit" }) });
+  await step({ id: "C1.jobs-public", actor: company, navigation: { cache: "cold" }, ready: { css: "#open-jobs-heading" }, act: () => page.goto("/jobs", { waitUntil: "commit" }) });
   result.steps.at(-1)!.note = { publicJobCards: await page.locator(".pj-card").count() };
 
   const form = page.getByRole("form", { name: "Deployment company application" });
@@ -693,14 +756,16 @@ async function companyFlow(requestId: string) {
   });
   await harness("C3.harness-auto-send", () => api("POST", "/api/reliability/auto-send"));
 
-  await step({ id: "C4.open-invitation", actor: company, ready: { css: "h1, h2", text: "Create your account" },
+  await step({ id: "C4.open-invitation", actor: company, navigation: { cache: "cold" }, ready: { css: "h1, h2", text: "Create your account" },
     act: () => page.goto(invitation.replace(/^https?:\/\/[^/]+/, BASE), { waitUntil: "commit" }) });
-  await step({ id: "C4.accept-and-see-jobs", actor: company, ready: { css: `li#job-${requestId}` }, timeout: 60_000,
+  await step({ id: "C4.accept-and-see-jobs", actor: company, navigation: { cache: "warm" }, ready: { css: `li#job-${requestId}` }, timeout: 60_000,
     act: () => page.getByRole("button", { name: /^Accept and see jobs/ }).click() });
 
-  // C5: the account's own details (Settings), the standing deployment offer, the company's statements.
-  await step({ id: "C5.settings-load", actor: company, ready: { css: 'form[aria-label="Account"] input[name="organization"]' },
-    act: () => page.goto("/settings", { waitUntil: "commit" }) });
+  // C5: the account's own details (Settings), the standing deployment offer, the company's statements, reached the way a
+  // person moves: Find jobs' own left column → Account settings; Settings' link → the deployment offer. New ids (2026-12-12):
+  // before, both were typed addresses (`C5.settings-load`, `C5.offer-load`).
+  await step({ id: "C5.nav-settings", actor: company, navigation: { cache: "warm" }, ready: { css: 'form[aria-label="Account"] input[name="organization"]' },
+    act: () => page.locator('nav[aria-labelledby="ch-aside"] a[href="/settings"]').first().click() });
   await step({ id: "C5.settings-save", actor: company, ready: { any: [{ css: "[role=status]", re: "\\S" }, { css: "[role=alert]", re: "\\S" }] },
     prepare: async () => {
       const account = page.locator('form[aria-label="Account"]');
@@ -711,8 +776,8 @@ async function companyFlow(requestId: string) {
     }, act: () => page.locator('form[aria-label="Account"]').getByRole("button", { name: "Save changes" }).click() });
   result.steps.at(-1)!.note = { message: await page.locator("[role=status], [role=alert]").first().innerText().catch(() => null) };
 
-  await step({ id: "C5.offer-load", actor: company, ready: { css: 'form[aria-label] .of-job-tiles' },
-    act: () => page.goto("/settings/deployment-offer", { waitUntil: "commit" }) });
+  await step({ id: "C5.nav-offer", actor: company, navigation: { cache: "warm" }, ready: { css: 'form[aria-label] .of-job-tiles' },
+    act: () => page.getByRole("link", { name: "Your deployment offer", exact: true }).first().click() });
   const offer = page.locator("form.of-form").first();
   await step({ id: "C5.offer-publish", actor: company, ready: { css: "form.of-form [role=status]", text: "Saved." }, timeout: 60_000,
     prepare: async () => {
@@ -752,9 +817,13 @@ async function companyFlow(requestId: string) {
       }, act: () => statements.getByRole("button", { name: "Save", exact: true }).click() });
   } else result.skipped.push({ id: "C5.statements-save", why: "the statements block was not on the offer page" });
 
-  // C6: Find jobs → the site's job → Apply with a note → the confirmation.
-  await step({ id: "C6.find-jobs", actor: company, ready: { css: `li#job-${requestId}` }, act: () => page.goto("/contact/robot-team", { waitUntil: "commit" }) });
-  await step({ id: "C6.open-job", actor: company, ready: { css: 'form[aria-label="Your response"]' },
+  // C6: the offer page's "Overview" → the home's left column, Find jobs → the site's job → Apply with a note. New ids
+  // (2026-12-12): before, Find jobs was a typed address (`C6.find-jobs`).
+  await step({ id: "C6.nav-overview", actor: company, navigation: { cache: "warm" }, ready: { css: "body *", text: "Your deployment team's home", exact: true },
+    act: () => page.locator("a.cw-back", { hasText: "Overview" }).first().click() });
+  await step({ id: "C6.nav-find-jobs", actor: company, navigation: { cache: "warm" }, ready: { css: `li#job-${requestId}` },
+    act: () => page.locator('nav[aria-labelledby="ch-aside"] a[href="/contact/robot-team"]').first().click() });
+  await step({ id: "C6.open-job", actor: company, navigation: { cache: "warm" }, ready: { css: 'form[aria-label="Your response"]' },
     act: () => page.locator(`li#job-${requestId}`).getByRole("link", { name: "View job" }).click() });
   const response = page.getByRole("form", { name: "Your response" });
   await step({ id: "C6.apply-to-job", actor: company, ready: { css: 'form[aria-label="Your response"] [role=status]', re: "^Saved\\." },
@@ -764,14 +833,15 @@ async function companyFlow(requestId: string) {
     }, act: () => response.getByRole("button", { name: "Send" }).click() });
   result.steps.at(-1)!.note = { confirmation: await response.getByRole("status").innerText().catch(() => null) };
 
-  await step({ id: "C7.company-home", actor: company, ready: { css: "body *", text: "Your deployment team's home", exact: true },
+  // The company comes back another day: its home, typed or bookmarked, with a cold cache.
+  await step({ id: "C7.company-home", actor: company, navigation: { cache: "cold" }, ready: { css: "body *", text: "Your deployment team's home", exact: true },
     act: () => page.goto("/app", { waitUntil: "commit" }) });
   return { company };
 }
 
 async function siteAccepts(site: Actor) {
   const page = site.page;
-  await step({ id: "S10.reload-see-application", actor: site, ready: { css: "h2, h3, h4", text: COMPANY.name, exact: true }, timeout: 60_000,
+  await step({ id: "S10.reload-see-application", actor: site, navigation: { cache: "warm" }, ready: { css: "h2, h3, h4", text: COMPANY.name, exact: true }, timeout: 60_000,
     act: () => page.reload({ waitUntil: "commit" }) });
   const entries = page.getByRole("region", { name: "Applicants", exact: true });
   const reply = page.waitForResponse(r => /\/api\/site-task-brief\/[^/]+\/(introductions|pilot-requests)$/.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 60_000 }).catch(() => null);
@@ -783,8 +853,20 @@ async function siteAccepts(site: Actor) {
   if (answered.status() !== 200) throw new StepFailed(`S10.accept: introductions answered ${answered.status()}`);
   // The introduction is made when its emails are sent (the outbox), as in the core journey spec.
   await harness("S10.harness-deliver-outbox", async () => { for (let n = 0; n < 3; n++) await api("POST", "/api/reliability/deliver-outbox"); });
-  await step({ id: "S10.reload-introduced", actor: site, ready: { css: "body *", re: `^You accepted ${COMPANY.name} on .+\\.` }, timeout: 60_000,
+  await step({ id: "S10.reload-introduced", actor: site, navigation: { cache: "warm" }, ready: { css: "body *", re: `^You accepted ${COMPANY.name} on .+\\.` }, timeout: 60_000,
     act: () => page.reload({ waitUntil: "commit" }) });
+}
+
+/** Proof that an outside host fails fast in this browser without interception (a throwaway context; nothing is measured). */
+async function outsideHostCheck() {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const t = Date.now();
+  const error = await page.goto("https://www.example.com/", { timeout: 10_000 }).then(() => null, (e: Error) => e.message.split("\n")[0]);
+  const ms = Date.now() - t;
+  await context.close();
+  if (!error) throw new Error("An outside host answered: the host-resolver block is not in effect");
+  return { url: "https://www.example.com/", ms, error };
 }
 
 // -------------------------------------------------------------------------------------------------------------- main
@@ -792,8 +874,9 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const health = await api("GET", "/api/reliability/health");
   result.meta.harness = { layer: health.layer, videoModelMode: health.videoModelMode };
-  browser = await chromium.launch({ headless: !HEADED });
+  browser = await chromium.launch({ headless: !HEADED, args: BLOCK_OUTSIDE_HOSTS, env: BROWSER_ENV });
   result.meta.browser = browser.version();
+  result.meta.outsideHostCheck = await outsideHostCheck();
   const t0 = Date.now();
   let current = "start";
   try {

@@ -4,7 +4,8 @@
  *   node scripts/perf/run-core-flow.mjs --label baseline --dist output/perf/baseline/public --iterations 5 --profile both
  *   node scripts/perf/run-core-flow.mjs --label my-change --rebuild --iterations 5 --profile both   (builds dist/ into output/perf/my-change)
  *   node scripts/perf/run-core-flow.mjs --summarize-only --label baseline                             (re-read iter files)
- *   Diagnostics (off by default): --coverage, --waterfall, --cpuprofile <stepId>,
+ *   Diagnostics (off by default): --coverage, --waterfall, --shifts (every layout shift of each navigation step, with the
+ *     elements that moved), --cpuprofile <stepId>,
  *     --server-trace (HTTP requests, Firestore transactions with every attempt, and writes, from inside the app process,
  *     to <profile>/iter-<n>.server-trace.jsonl; read it with `node scripts/perf/server-trace-report.mjs <file>`)
  *
@@ -127,7 +128,7 @@ async function clearEmulators() {
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => { await stopApp(); process.exit(130); });
 
 // ------------------------------------------------------------------------------------------------------- the passes
-const passthrough = [...(flag("coverage") ? ["--coverage"] : []), ...(flag("waterfall") ? ["--waterfall"] : []),
+const passthrough = [...(flag("coverage") ? ["--coverage"] : []), ...(flag("waterfall") ? ["--waterfall"] : []), ...(flag("shifts") ? ["--shifts"] : []),
   ...(arg("cpuprofile") ? ["--cpuprofile", arg("cpuprofile")] : [])];
 if (!flag("summarize-only")) {
   for (const profile of profiles) {
@@ -167,7 +168,9 @@ const summary = { label, dist, generatedAt: new Date().toISOString(), edgeCompre
   profiles: {} };
 const md = [`# Core flow: ${label}`, "", `Client: \`${dist}\`. Edge compression: brotli quality 4 on the fly (\`QA_EDGE_COMPRESSION=1\`).`,
   `Transport: ${summary.transport}.`, "Phone: 390×844, mobile, 4× CPU throttle, 150 ms / 1.6 Mbps down / 750 kbps up. Desktop: 1280×900, unthrottled.",
-  "Requests Playwright fulfils itself (the address suggestions, the Firebase Auth emulator proxy) are not network-throttled; requests it lets through are.", ""];
+  "No request interception: the browser's cache is on; outside hosts are blocked by host-resolver rules; Firebase Auth talks to its emulator over the real (throttled) network; the address is typed, with no suggestion provider answering.",
+  "Each navigation step says how the app moved (document = a new document, route = in place) and its cache: cold = the browser's cache cleared first (a first visit, an emailed link, another day), warm = the same visit.",
+  "The Firebase SDK shows its fixed-position emulator banner in these runs (it is not on production pages).", ""];
 for (const profile of ["desktop", "phone"]) {
   const passes = readPasses(path.join(resultsDir, profile));
   if (!passes.length) continue;

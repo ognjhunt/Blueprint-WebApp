@@ -12,10 +12,11 @@ export const HEADLINE = [
   "longTasks.count", "longTasks.totalMs", "longTasks.longestMs", "loaf.count", "loaf.longestMs", "loaf.blockingMs",
   "frames.gapsOver50", "frames.longestGapMs", "interaction.maxEventMs", "interaction.p98EventMs",
   "typing.p50Ms", "typing.p95Ms", "typing.maxMs",
-  "network.requests", "network.transferBytes", "network.decodedBytes", "network.jsTransferBytes", "network.jsDecodedBytes",
+  "network.requests", "network.fromCache", "network.transferBytes", "network.decodedBytes", "network.jsTransferBytes", "network.jsDecodedBytes",
   "memory.heapUsedBytes", "memory.domNodes", "stepWallMs",
 ];
-const SKIP = new Set(["api", "waterfall", "coverage", "note", "cpuProfileTop", "encodings", "url", "id", "actor", "kind", "lcpElement", "navType"]);
+const SKIP = new Set(["api", "waterfall", "coverage", "note", "cpuProfileTop", "encodings", "url", "id", "actor", "kind", "lcpElement", "navType", "shifts",
+  "transition", "cache"]);
 
 /** Every numeric leaf of a step record, as "group.name" → number. */
 export function flatten(record, prefix = "", out = {}) {
@@ -42,7 +43,9 @@ export function summarize(passes) {
   const api = new Map();
   for (const pass of passes) {
     for (const record of pass.steps) {
-      const row = steps.get(record.id) ?? { id: record.id, actor: record.actor, kind: record.kind, url: record.url ?? null, values: {} };
+      const row = steps.get(record.id) ?? { id: record.id, actor: record.actor, kind: record.kind, url: record.url ?? null, values: {},
+        transitions: new Set(), cache: record.cache ?? null };
+      if (record.transition) row.transitions.add(record.transition);
       for (const [name, value] of Object.entries(flatten(record))) (row.values[name] ??= []).push(value);
       steps.set(record.id, row);
       for (const call of record.api ?? []) {
@@ -64,6 +67,7 @@ export function summarize(passes) {
   return {
     passes: passes.length,
     steps: [...steps.values()].map(row => ({ id: row.id, actor: row.actor, kind: row.kind, url: row.url,
+      transition: row.transitions?.size ? [...row.transitions].join("/") : null, cache: row.cache,
       figures: Object.fromEntries(Object.entries(row.values).map(([name, values]) => [name, stat(values)])) })),
     api: [...api.values()].map(entry => ({ call: entry.key, perPass: entry.count / passes.length, medianMs: median(entry.ms),
       maxMs: entry.ms.length ? Math.max(...entry.ms) : null, statuses: entry.statuses, steps: [...entry.steps] }))
@@ -89,14 +93,15 @@ export function tables(profile, summary) {
   const lines = [];
   const table = (title, columns, rows) => {
     lines.push(`### ${profile}: ${title}`, "", `| step | ${columns.map(([label]) => label).join(" | ")} |`, `|---|${columns.map(() => "---").join("|")}|`);
-    for (const row of rows) lines.push(`| ${row.id} | ${columns.map(([, name]) => cell(row.figures[name], name)).join(" | ")} |`);
+    for (const row of rows) lines.push(`| ${row.id} | ${columns.map(([, name]) => name.startsWith("=") ? (row[name.slice(1)] ?? "–") : cell(row.figures[name], name)).join(" | ")} |`);
     lines.push("");
   };
   const nav = summary.steps.filter(row => row.kind === "navigation");
   const interaction = summary.steps.filter(row => row.kind === "interaction");
   const harness = summary.steps.filter(row => row.kind === "harness");
-  table("navigation steps (ms unless noted; median (min–max))", [["ready", "readyMs"], ["TTFB", "nav.ttfbMs"], ["HTML end", "nav.documentResponseEndMs"], ["FCP", "nav.fcpMs"],
-    ["LCP", "nav.lcpMs"], ["DCL", "nav.domContentLoadedMs"], ["load", "nav.loadMs"], ["CLS", "nav.cls"], ["req", "network.requests"],
+  table("navigation steps (ms unless noted; median (min–max)). how: document = a new document loaded, route = the app changed its page in place", [
+    ["how", "=transition"], ["cache", "=cache"], ["ready", "readyMs"], ["TTFB", "nav.ttfbMs"], ["HTML end", "nav.documentResponseEndMs"], ["FCP", "nav.fcpMs"],
+    ["LCP", "nav.lcpMs"], ["DCL", "nav.domContentLoadedMs"], ["load", "nav.loadMs"], ["CLS", "nav.cls"], ["req", "network.requests"], ["from cache", "network.fromCache"],
     ["wire", "network.transferBytes"], ["decoded", "network.decodedBytes"], ["JS wire", "network.jsTransferBytes"], ["JS decoded", "network.jsDecodedBytes"]], nav);
   table("interaction steps (ms; median (min–max))", [["ready", "readyMs"], ["max event", "interaction.maxEventMs"], ["p98 event", "interaction.p98EventMs"],
     ["key p50", "typing.p50Ms"], ["key p95", "typing.p95Ms"], ["key max", "typing.maxMs"], ["req", "network.requests"], ["wire", "network.transferBytes"]], interaction);
