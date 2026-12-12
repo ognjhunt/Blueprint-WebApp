@@ -199,9 +199,11 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   // 5. Home with the offer: the count of new jobs that fit, linking to Find jobs filtered to them, and the job's card.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app");
-  const fits = page.getByRole("link", { name: /^New jobs that fit your offers: [1-9]\d*$/ });
+  // Bench's quiet link under the new jobs' rows (2026-12-12): "See all 4 in Find jobs", or "See 1 in Find jobs", named
+  // for a screen reader with what it counts.
+  const fits = page.getByRole("link", { name: /^See (all [1-9]\d* new jobs that fit|1 new job that fits) in Find jobs$/ });
   await expect(fits).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("region", { name: "New jobs that fit" }).locator(".ch-job")).not.toHaveCount(0);
+  await expect(page.getByRole("region", { name: "New jobs that fit" }).getByRole("listitem")).not.toHaveCount(0);
   expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-fits-390");
   await fits.click();

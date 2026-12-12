@@ -48,6 +48,8 @@ export const REVIEW_JOB = "Review job";
 export const NEW_JOBS_HEADING = "New jobs that fit";
 export const NEW_JOBS_NO_OFFER = "Publish an offer and the jobs that fit it show here.";
 export const SEE_ALL = "See all";
+/** Bench's quiet link under the new jobs that fit: their count, opening Find jobs filtered to new, unanswered jobs. */
+export const newJobsLinkWords = (count: number) => count === 1 ? "See 1" : `${SEE_ALL} ${count}`;
 /** The two folds under the new jobs (Bench): what the company sent, and the sites it agreed to meet. */
 export const RESPONSES_HEADING = "Responses sent";
 export const RESPONSES_EMPTY = "No responses sent yet.";
@@ -296,7 +298,9 @@ function NewJobs({ home }: { home: ReadyHome }) {
           </li>;
         })}
       </ul>}
-    {fresh.length > shown.length && <SeeAll href={standingJobsPath("new")} label="new jobs that fit" />}
+    {home.offerPublished && fresh.length > 0 && <Link className="cw-link" href={standingJobsPath("new")}>
+      {newJobsLinkWords(fresh.length)}<span className="sr-only"> {fresh.length === 1 ? "new job that fits" : "new jobs that fit"}</span> in Find jobs
+    </Link>}
   </section>;
 }
 

@@ -158,7 +158,7 @@ describe("waiting on you", () => {
 });
 
 describe("new jobs that fit", () => {
-  it("shows the three newest with their place and day, and See all opens the rest in Find jobs", async () => {
+  it("shows the three newest with their place and day, and a link with their count opens them in Find jobs", async () => {
     const items = ["2026-11-25", "2026-11-28", "2026-11-26", "2026-11-27"].map((day, at) =>
       card(`n${at}`, { standing: "new", offerFit: "fits", publishedAtIso: `${day}T10:00:00.000Z`, headline: `New job ${at}` }));
     serve({ items, access: APPROVED, offerPublished: true, home: { ...ZERO, newFits: 4, fits: 4 } }, company());
@@ -171,7 +171,17 @@ describe("new jobs that fit", () => {
     expect(within(fresh).getByRole("heading", { level: 2 })).toHaveTextContent("New jobs that fit 4");
     expect(cards[0]).toHaveTextContent("Columbus, OH");
     expect(cards[0]).toHaveTextContent(/Posted (Nov 28|\d+ days ago|yesterday|today)/);
-    expect(within(fresh).getByRole("link", { name: /^See all/ })).toHaveAttribute("href", "/contact/robot-team?standing=new");
+    // The home's count leads to Find jobs filtered to new, unanswered jobs (Bench's quiet link under the rows, 2026-12-12).
+    const all = within(fresh).getByRole("link", { name: "See all 4 new jobs that fit in Find jobs" });
+    expect(all).toHaveAttribute("href", "/contact/robot-team?standing=new");
+    expect(all).toHaveTextContent(/^See all 4 new jobs that fit in Find jobs$/);
+    expect(all.querySelector(".sr-only")).toHaveTextContent("new jobs that fit");
+    cleanup();
+    // One new job still gets the link, with its count.
+    serve({ items: items.slice(0, 1), access: APPROVED, offerPublished: true, home: { ...ZERO, newFits: 1, fits: 1 } }, company());
+    render(<Overview />);
+    expect(within(await section("New jobs that fit")).getByRole("link", { name: "See 1 new job that fits in Find jobs" }))
+      .toHaveAttribute("href", "/contact/robot-team?standing=new");
   });
 
   it("says what to do when nothing new fits, and asks for an offer when there is none", async () => {
