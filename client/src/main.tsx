@@ -23,6 +23,7 @@ import { matchAppRoute, preloadMatchedRoute } from "./app/routes";
 import { HYDRATE_ATTRIBUTE } from "./app/hydration";
 import { carryArrivalTagsOnLinks, rememberArrivalSource } from "./lib/arrivalSource";
 import { installCsrfWarmUp } from "./lib/csrfWarmUp";
+import { startFirebaseEarly } from "./contexts/AuthContext";
 
 installClientLogger();
 // Where this visit came from, kept in this tab until a job or an application is sent (`arrivalSource.ts`); read before
@@ -104,6 +105,15 @@ function siteStylesheetsLoaded(): Promise<unknown> {
     ),
   );
 }
+
+// A page whose AuthProvider starts the sign-in at once (a page that needs an account, or one that reads the sign-in in
+// a browser holding a session) starts loading Firebase now, alongside its own chunk, not from the provider's effect
+// after React mounts. On a prerendered page that mount waits for the chunk and the stylesheet: measured on a throttled
+// phone, signed in, warm cache, `/contact/robot-team`'s chunks were in at 1.0 s but Firebase, already in the HTTP cache,
+// was imported only at 1.26 s, and the sign-in, the account's reads and the job list all followed it (ready at 2.15 s).
+// Not awaited, for prerendered and app-shell pages alike. A first-time or signed-out visitor on a marketing page still
+// never downloads it.
+startFirebaseEarly(window.location.pathname);
 
 const routePreload = hasPrerenderedMarkup ? preloadMatchedRoute(window.location.pathname) : null;
 if (routePreload) {

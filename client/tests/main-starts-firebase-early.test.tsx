@@ -1,0 +1,73 @@
+/**
+ * main.tsx asks the auth module to start Firebase at boot, before a prerendered page waits for its chunk, and on an
+ * app-shell page too. Before, Firebase started only after React mounted: on a throttled phone, signed in,
+ * `/contact/robot-team`'s chunks were in at 1.0 s and the Firebase chunks, already cached, were imported at 1.26 s.
+ * Whether a page needs it is `startFirebaseEarly`'s own question (tests/contexts/StartFirebaseEarly.test.tsx).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const boot = vi.hoisted(() => ({
+  startFirebaseEarly: vi.fn(),
+  preloadMatchedRoute: vi.fn(),
+  createRoot: vi.fn(),
+  hydrateRoot: vi.fn(),
+  render: vi.fn(),
+}));
+
+vi.mock("@/contexts/AuthContext", () => ({ startFirebaseEarly: boot.startFirebaseEarly }));
+vi.mock("@/app/routes", () => ({ matchAppRoute: () => null, preloadMatchedRoute: boot.preloadMatchedRoute }));
+vi.mock("@/app/AppRoot", () => ({ AppRoot: () => null }));
+vi.mock("react-dom/client", () => ({ createRoot: boot.createRoot, hydrateRoot: boot.hydrateRoot }));
+vi.mock("@/utils/clientLogger", () => ({ installClientLogger: () => {} }));
+vi.mock("@/lib/arrivalSource", () => ({ rememberArrivalSource: () => {}, carryArrivalTagsOnLinks: () => {} }));
+vi.mock("@/lib/csrfWarmUp", () => ({ installCsrfWarmUp: () => {} }));
+
+/** Boots main.tsx afresh on `path`, with `markup` already in #root. */
+async function bootAt(path: string, markup: string, hydrate: boolean) {
+  window.history.replaceState(null, "", path);
+  document.body.innerHTML = `<div id="root"${hydrate ? " data-hydrate" : ""}>${markup}</div>`;
+  vi.resetModules();
+  await import("@/main");
+}
+
+beforeEach(() => {
+  boot.startFirebaseEarly.mockClear();
+  boot.preloadMatchedRoute.mockReset();
+  boot.createRoot.mockReset().mockReturnValue({ render: boot.render });
+  boot.hydrateRoot.mockReset();
+  boot.render.mockReset();
+});
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
+});
+
+describe("main.tsx at boot", () => {
+  it("starts Firebase before a prerendered page waits for its chunk", async () => {
+    let chunkLoaded: () => void = () => {};
+    boot.preloadMatchedRoute.mockReturnValue(new Promise<void>((resolve) => { chunkLoaded = resolve; }));
+
+    await bootAt("/contact/robot-team", "<main>robot team</main>", true);
+
+    expect(boot.startFirebaseEarly).toHaveBeenCalledTimes(1);
+    expect(boot.startFirebaseEarly).toHaveBeenCalledWith("/contact/robot-team");
+    expect(boot.preloadMatchedRoute).toHaveBeenCalledWith("/contact/robot-team");
+    // React has not mounted: the page's chunk is still loading.
+    expect(boot.hydrateRoot).not.toHaveBeenCalled();
+
+    chunkLoaded();
+    await vi.waitFor(() => expect(boot.hydrateRoot).toHaveBeenCalledTimes(1));
+    expect(boot.startFirebaseEarly).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts Firebase on an app-shell page, which mounts at once", async () => {
+    boot.preloadMatchedRoute.mockReturnValue(new Promise<void>(() => {}));
+
+    await bootAt("/app", "", false);
+
+    expect(boot.startFirebaseEarly).toHaveBeenCalledTimes(1);
+    expect(boot.startFirebaseEarly).toHaveBeenCalledWith("/app");
+    expect(boot.createRoot).toHaveBeenCalledTimes(1);
+  });
+});

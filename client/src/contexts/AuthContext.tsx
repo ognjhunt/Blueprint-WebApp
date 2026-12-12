@@ -135,6 +135,37 @@ function hasPersistedFirebaseAuthSession() {
 }
 
 /**
+ * Whether the page at `path` starts the sign-in as soon as it loads: a page that needs an account, or a page that reads
+ * the sign-in in a browser that holds a session in local or session storage. Never on the server. False for a
+ * first-time or signed-out visitor on a marketing page, who never downloads the SDK.
+ */
+function startsSignInAtOnce(path: string) {
+  return (
+    typeof window !== "undefined" &&
+    (isAuthRequiredPath(path) || (isAuthSensitivePath(path) && hasPersistedFirebaseAuthSession()))
+  );
+}
+
+/**
+ * Starts loading the Firebase client at boot, alongside the page's own chunk, on a page whose AuthProvider will start
+ * the sign-in at once anyway (`startsSignInAtOnce`). Without it, Firebase started only from the provider's effect, after
+ * React mounted, and a prerendered page mounts only once its chunk and stylesheet are in. Measured on a throttled phone
+ * (4x CPU, 150 ms RTT, 1.6 Mbps), signed in, warm cache, `/contact/robot-team`: the page's chunks were in at 1.0 s, but
+ * the Firebase chunks, already in the HTTP cache, were imported only at 1.26 s, so the sign-in (1.52-1.68 s), the
+ * account's reads (1.70-1.91 s) and the job list (1.94-2.09 s) all waited on the page chunk.
+ *
+ * It goes through the same memoized loader, so the provider's later call gets this same download. A failure is left to
+ * the provider's own call to report, as before; here it is only kept from being logged as unhandled. Does nothing on the
+ * server, with the dev-only operator QA fake auth, or on any page the provider would not start at once.
+ */
+export function startFirebaseEarly(pathname: string): void {
+  if (resolveOperatorQaAuth(viteEnv).enabled || !startsSignInAtOnce(pathname)) {
+    return;
+  }
+  loadFirebaseClientModule().catch(() => {});
+}
+
+/**
  * Whether this browser may hold a Firebase session. The sync check covers
  * local persistence; the database check covers a session Firebase kept in
  * IndexedDB (its default before persistence is set). When the browser cannot
@@ -238,11 +269,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH is a dev-only bypass for local operator QA.
   const operatorQaAuth = React.useMemo(() => resolveOperatorQaAuth(viteEnv), []);
   const [location, setLocation] = useLocation();
-  const initializeAuthImmediately =
-    !operatorQaAuth.enabled &&
-    typeof window !== "undefined" &&
-    (isAuthRequiredPath(location) ||
-      (isAuthSensitivePath(location) && hasPersistedFirebaseAuthSession()));
+  // `startFirebaseEarly` asks the same question at boot, so on these pages the download is usually under way already.
+  const initializeAuthImmediately = !operatorQaAuth.enabled && startsSignInAtOnce(location);
 
   // Set persistence to LOCAL
   React.useEffect(() => {
