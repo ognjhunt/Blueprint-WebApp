@@ -146,6 +146,9 @@ describe("waiting on you", () => {
     expect(within(rows[0]).getAllByRole("link")).toHaveLength(1);
     expect(within(rows[0]).getByRole("link", { name: "Review request on Scrub floors" })).toHaveAttribute("href", "/jobs/new#your-response");
     expect(within(rows[1]).getByRole("link", { name: "Review request on Stack cartons" })).toHaveAttribute("href", "/jobs/old#your-response");
+    // The count leads to Find jobs filtered to them (Bench's quiet link under the rows, 2026-12-12).
+    expect(within(waiting).getByRole("link", { name: "See all 2 requests waiting on you in Find jobs" }))
+      .toHaveAttribute("href", "/contact/robot-team?standing=waiting");
   });
 
   it("says what shows there when nothing waits", async () => {

@@ -248,15 +248,17 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const asked = await sitePress(site, (await offerFor(site, company))!.offerRef);
   expect(asked.status, JSON.stringify(asked.body)).toBe(200);
   await page.goto("/app");
-  const waiting = page.getByRole("link", { name: "Waiting on you: 1" });
+  // Bench's home (2026-12-12): the count is the quiet link under the rows; "Agreed to meet" is a fold with its count; each
+  // row's press is "Review request".
+  const waiting = page.getByRole("link", { name: "See 1 request waiting on you in Find jobs" });
   await expect(waiting).toBeVisible({ timeout: 30_000 });
   // Waiting on the company now, so no longer new; nothing agreed for this company.
-  await expect(page.getByRole("link", { name: "Agreed to meet: 0" })).toBeVisible();
+  await expect(page.locator("summary").filter({ hasText: /^Agreed to meet · 0$/ })).toBeVisible();
   const waitsList = page.getByRole("region", { name: "Waiting on you" });
   await expect(waitsList.getByText("A site asked for your offer", { exact: false })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-waiting-390");
-  await waitsList.getByRole("link", { name: /^Confirm/ }).click();
+  await waitsList.getByRole("link", { name: /^Review request/ }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${site.requestId}#your-response$`), { timeout: 30_000 });
   // `#your-response` lands on the press the site waits on (`useLandOnSection`): the offer's Confirm.
   const confirmPress = page.locator(".company-pilot-request[data-awaits-confirm]").getByRole("button", { name: "Confirm" });
@@ -264,7 +266,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(confirmPress).toBeInViewport();
   await shot(page, "supply-confirm-from-home-390");
   await page.goto("/app");
-  await page.getByRole("link", { name: "Waiting on you: 1" }).click();
+  await page.getByRole("link", { name: "See 1 request waiting on you in Find jobs" }).click();
   await expect(page).toHaveURL(/\/contact\/robot-team\?standing=waiting/);
   await expect(page.getByRole("button", { name: /^Waiting for you/ })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   await expect(page.locator(".opportunity-card")).toHaveCount(1);

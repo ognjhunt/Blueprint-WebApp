@@ -244,8 +244,9 @@ export function recentActivity(items: readonly TaskBrowseCard[], lines: readonly
 type ReadyHome = Extract<CompanyHomeState, { state: "ready" }>;
 
 function SeeInFindJobs({ count, filter, what }: { count: number; filter: StandingFilter; what: readonly [string, string] }) {
+  // One inline run inside the link (a flex box), so the hidden words add no gap to the visible line.
   return <Link className="cw-link" href={standingJobsPath(filter)}>
-    {countLinkWords(count)}<span className="sr-only"> {count === 1 ? what[0] : what[1]}</span> in Find jobs
+    <span>{countLinkWords(count)}<span className="sr-only"> {count === 1 ? what[0] : what[1]}</span> in Find jobs</span>
   </Link>;
 }
 
