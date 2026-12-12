@@ -1199,6 +1199,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // layout that page would replace at once. A read that fails or is refused ends it, and the page is then drawn as it
   // always was; a withdrawn recording, which no status read decides, is never held.
   const statusPending = ownerJob && view === "main" && !statusReadEnded && !recordingWithdrawn;
+  // Straight after posting (`?step=taps`, the address the start form opens with the site's own link), the link is checked
+  // and the job's status read before the quick questions are drawn. Until that first status read ends, "Checking your
+  // link…", and the "Checking where your job stands…" that can follow it, hold the screen's height (`bare-site-loading`)
+  // in the narrow column the questions take, so a footer in view is not pushed away when they arrive (a first question
+  // shorter than the screen brings it back up under them). A link that no longer works, a hold of another kind or a
+  // failed read ends the hold; the page is then drawn as before.
+  const tapsPending = describedStep === "taps" && scope === "owner" && view === "main" && !statusReadEnded
+    && (link.status === "checking" || waitingForStatus);
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it, with "Email me a code", while
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
@@ -1702,9 +1710,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
       {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
       <SiteProofCodeContext.Provider value={proofCode}>
-      {/* The held place is its own element (`key`): the page that follows it, at its width, takes its place rather than
+      {/* A held place is its own element (`key`): the page that follows it, at its width, takes its place rather than
           moving it. */}
-      <BareScreen key={statusPending ? "status-pending" : "job"} className={statusPending ? "site-job-status jp-screen bare-site-loading"
+      <BareScreen key={statusPending ? "status-pending" : tapsPending ? "taps-pending" : "job"}
+        className={statusPending ? "site-job-status jp-screen bare-site-loading" : tapsPending ? "bare-site-loading"
         : saved && view === "main" ? (answer ? "site-job-status jp-screen" : "site-job-status")
         : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
