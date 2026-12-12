@@ -1531,6 +1531,24 @@ describe("a site's job with no place", () => {
       expect(response.status).toBe(201);
     } finally { await stopServer(server); }
   });
+
+  // A job is posted with "a description, as detailed as the site likes", the place and an email (docs/decisions/
+  // owner-decisions.md, 2026-11-30): two words post and are kept as typed, never refused for being short.
+  it("is saved with a two-word description, kept as typed", async () => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `two-words-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, { taskStatement: "move boxes", siteLocation: "Austin, TX", siteName: "Austin, TX",
+          siteLocationMetadata: undefined })) });
+      expect(response.status, "A short description still posts (owner-decisions.md, 2026-11-30).").toBe(201);
+      const saved = fs.readFileSync(devLogPath, "utf8").trim().split("\n").map(line => JSON.parse(line) as { requestId: string;
+        request?: { taskStatement?: string } }).find(entry => entry.requestId === requestId);
+      expect(saved?.request?.taskStatement).toBe("move boxes");
+    } finally { await stopServer(server); }
+  });
 });
 
 // Stress test I-9 (owner-approved, 2026-11-30): an email sent as a number or a list, or the sentence as a number or an
