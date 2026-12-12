@@ -104,13 +104,13 @@
  "comparisonsThreeTasks": [
   {
    "pair": "A-B",
-   "diff": -0.34,
+   "diff": -0.33,
    "threshold": 2,
    "verdict": "larger set dropped"
   },
   {
    "pair": "B-C",
-   "diff": 0.34,
+   "diff": 0.33,
    "threshold": 2,
    "verdict": "larger set dropped"
   }
@@ -210,19 +210,23 @@
  "recurringFailures": [
   {
    "seenIn": "task 1: 4 of 9 runs (arms A and C)",
-   "what": "own day arithmetic beside daysSincePosted, so a filter and the Posted-N-days-ago label can disagree"
+   "what": "own day arithmetic beside daysSincePosted, so a filter and the Posted-N-days-ago label can disagree",
+   "became": "server/tests/public-job-days.guard.test.ts: day arithmetic in publicJobPages.ts lives only in daysSincePosted"
   },
   {
    "seenIn": "task 1: 2 of 9 runs (arms A and C)",
-   "what": "llms text described query handling the code does not do"
+   "what": "llms text described query handling the code does not do",
+   "became": "client/tests/public/llmsTxt.test.ts with server/utils/jobsJsonQueryParams.ts: the parameters the /jobs.json route reads equal the ones the llms files document (names only, not what each does)"
   },
   {
    "seenIn": "task 3: 7 of 9 runs (all arms)",
-   "what": "the flag's wording overstated what companies said for descriptions just under 25 words"
+   "what": "the flag's wording overstated what companies said for descriptions just under 25 words",
+   "became": "nothing: no machine check tells a fair sentence from an overstated one"
   },
   {
    "seenIn": "task 3: 4 of 9 runs (all arms)",
-   "what": "the new test checked an enabled button rather than an actual post"
+   "what": "the new test checked an enabled button rather than an actual post",
+   "became": "server/tests/inbound-request.test.ts: a job described as \"move boxes\" posts (the case itself; a weak test in a future change cannot be linted)"
   }
  ],
  "incidents": [
@@ -1051,5 +1055,6 @@
    "skillUses": 0,
    "deniedCommands": 2
   }
- ]
+ ],
+ "applied": "The root guide is arm C's text (scripts/agent-text-eval/arms/C.AGENTS.txt). Removed: CLAUDE.md, the three nested AGENTS.md, the three orientation documents, the command safety matrix, the agent directives in README.md and the keyword-triggered focus note in .claude/settings.json."
 }

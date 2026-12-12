@@ -68,7 +68,7 @@ export const COMPANY_CHECK_OWNER_LINE = "The published rule approves a deploymen
   + "domain (or the website's home page names the email's domain, or sends visitors to it) and that website shows it deploys robots, "
   + "or when both are at the domain of a company on the reference list of AI-robot deployment companies; "
   + "those are marked auto-approved. Every other application, and every technology partner, waits for you here.";
-/** What an approved deployment company sees (AGENTS.md: a ready job is shown to every approved deployment company). */
+/** What an approved deployment company sees (a ready job is shown to every approved deployment company). */
 export const APPROVED_COMPANIES_SEE = "Approved deployment companies see every listed site job once signed in with a verified email and the current Terms accepted.";
 
 export const COMPANY_CHECK_REASONS = {

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Public figures carry their source (AGENTS.md, "Two Truths"). The figures a site reads about robots and simulations
+ * Public figures carry their source. The figures a site reads about robots and simulations
  * live in two sourced files under `client/src/data/`: `simulationAccuracy.ts` (the published agreement between a
  * scanned-scene simulation and real tests) and `jobKindToday.ts` (what companies that deploy AI robots say about each
  * kind of job). This checks that every figure in them has a source a reader can open: a non-empty title or company, an

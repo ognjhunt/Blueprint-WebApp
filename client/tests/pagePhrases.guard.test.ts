@@ -1,5 +1,5 @@
 /**
- * Three things pages and emails never say (client guide, "Public copy"; AGENTS.md "Mission"):
+ * Three things pages and emails never say (docs/decisions/owner-decisions.md: 2026-11-14, 2026-11-28, 2026-11-29):
  * - an offer of Blueprint's own test of robot software, or of the "early trial": the owner dropped it on 2026-11-14 and
  *   Blueprint runs no robot software in the simulation. A sentence that says the early trial stopped, finished or is no
  *   longer run (for an older job that had one) is a report, not an offer, and is let through;

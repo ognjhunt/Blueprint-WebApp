@@ -166,7 +166,7 @@ interface Rule { name: string; test: (sentence: string) => boolean; claimFilesOn
  */
 const RULES: Rule[] = [
   { claimFilesOnly: true, name: "prove, proves, proven or proof", test: sentence => /\b(prove|proves|proven|proof)\b/i.test(sentence) },
-  // A negated guarantee ("Blueprint does not check or guarantee it") is the disclaimer AGENTS.md asks for wherever a
+  // A negated guarantee ("Blueprint does not check or guarantee it") is the disclaimer the pages carry wherever a
   // company's figure is shown, never a claim.
   // Only that disclaimer's own words are let through ("does not guarantee", "does not check or guarantee", "never
   // guarantees"); any other negation nearby ("we don't just inspect, we guarantee results") is still a claim.
@@ -306,7 +306,7 @@ describe("public words claim only what the code does", () => {
       "a share step, share setting or pause", "a share step, share setting or pause", "a share step, share setting or pause"]);
   });
 
-  // AGENTS.md: wherever a company's figure is shown, copy says it is "not a quote, and Blueprint does not check or
+  // Wherever a company's figure is shown, copy says it is "not a quote, and Blueprint does not check or
   // guarantee it" (stress test 2026-11-29, lane J). A negated guarantee is that disclaimer, never a claim.
   it("lets a sentence say Blueprint does not guarantee a company's figure, and still catches a guarantee", () => {
     const sample = [

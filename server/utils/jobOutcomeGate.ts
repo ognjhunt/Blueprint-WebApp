@@ -3,7 +3,7 @@
  * runs before it sends one. Kept apart from `jobOutcomes.ts` so `captureOutbox.ts` can import the
  * check without an import cycle.
  *
- * A question is owed 14, 45 and 90 days after the introduction (the dates `AGENTS.md` states), once per side per date,
+ * A question is owed 14, 45 and 90 days after the introduction, once per side per date,
  * and never after day 90. A date's question is skipped (design "Emails", 2026-12-09) once final terms are agreed on the
  * introduction (the record takes over), or for a side that recorded anything, an answer or a mark, since the previous
  * date (`outcomeQuestionDayApplies`); a skipped question is never sent later;

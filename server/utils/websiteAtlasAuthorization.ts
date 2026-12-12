@@ -104,7 +104,7 @@ export function websiteAtlasAuthorization(input: EnvRowMatch & GrantChecks) {
   return checkedGrant(rows[0], input);
 }
 
-/** Owner exception 2026-10-22 (AGENTS.md): automatic, consented previews within a
+/** Owner exception 2026-10-22: automatic, consented previews within a
  * Blueprint-internal allowance. Unset or invalid configures no automatic grant,
  * and neither creates nor honours a stored one; nothing else reads it. The owner
  * chose accuracy over cost: the cap is a high safety ceiling against runaway spend,

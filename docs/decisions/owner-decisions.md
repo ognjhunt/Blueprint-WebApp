@@ -1,13 +1,13 @@
 # Owner decisions log
 
 This file is the record of how the website came to work the way it does: the
-owner's dated directions and the reasons behind each rule. `AGENTS.md` holds
-only the rules that stand today, in short form. When a rule changes, add a
-dated entry here and update the one or two sentences in `AGENTS.md`; do not
-append dated narrative to `AGENTS.md`.
+owner's dated directions and the reasons behind each rule. The rules that
+stand today are carried by the checks (guard tests, pinned tests, types);
+`AGENTS.md` is the short root guide. When a rule changes, add a dated entry
+here and change the check.
 
 Entries are newest first. An older entry is history: where it disagrees with
-a newer entry or with `AGENTS.md`, the newer text is right.
+a newer entry, the newer entry is right.
 
 ## 2026-12-11: the "Bench" look, page by page (owner)
 

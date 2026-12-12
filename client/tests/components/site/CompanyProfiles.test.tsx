@@ -90,7 +90,7 @@ describe("the company's page for a site whose job fits", () => {
   });
 
   // Stress test 2026-11-29, lane E: the page covers the section's own line, so a company's figure read there must say
-  // itself that Blueprint does not check it (AGENTS.md: "not a quote, and Blueprint does not check or guarantee it").
+  // itself that Blueprint does not check it ("not a quote, and Blueprint does not check or guarantee it").
   it("says under the company's terms that the offer is its own and Blueprint does not check it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
@@ -98,7 +98,7 @@ describe("the company's page for a site whose job fits", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("heading", { name: "Their own work" });
     expect(dialog).toHaveTextContent("Company's figure, not a quote");
-    // The one sentence the site's offer cards carry (AGENTS.md: not a quote; Blueprint does not check or guarantee it).
+    // The one sentence the site's offer cards carry (not a quote; Blueprint does not check or guarantee it).
     expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
     expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
   });
