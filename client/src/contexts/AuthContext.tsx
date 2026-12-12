@@ -1,6 +1,7 @@
 import * as React from "react"; // Import all of React as React
 import { createContext, useContext } from "react"; // Keep these as is, or change to React.createContext etc. later if needed
 import { useLocation } from "wouter";
+import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
 import type { IdTokenResult, User as FirebaseUser } from "firebase/auth";
 import type { UserData } from "@/lib/firebase";
 import { resolveOperatorQaAuth } from "@/lib/operatorQaAuth";
@@ -103,6 +104,26 @@ const drawnWhileAuthLoadsPathPatterns = [/^\/contact\/site-operator\/?$/, /^\/co
 
 function isDrawnWhileAuthLoads(path: string) {
   return drawnWhileAuthLoadsPathPatterns.some((pattern) => pattern.test(path));
+}
+
+/**
+ * Whether the page at this address reads the account's workspace (`useWorkspace`) as soon as it is drawn: `/app`, and
+ * `/settings` but for its privacy page (`?privacy=1`).
+ */
+function readsWorkspaceOnArrival(pathname: string, search: string) {
+  return /^\/app\/?$/.test(pathname) ||
+    (/^\/settings\/?$/.test(pathname) && new URLSearchParams(search).get("privacy") !== "1");
+}
+
+/**
+ * Starts the workspace read for the signed-in user as soon as the sign-in answers, alongside the account's record.
+ * Measured on a throttled phone (2026-12-12), a deployment company's cold `/app`: the sign-in answered at 2.26 s, the
+ * record read ran 2.29-2.47 s, and only then was the page drawn and its workspace read (2.60-2.76 s) sent; ready 2.81 s.
+ * The page is still drawn only once the record is in (`ProtectedRoute`); its query picks up this read. The workspace code
+ * is loaded on demand, so other pages do not download it. Fire and forget: a failure is left to the page's own query.
+ */
+function startWorkspaceRead(client: QueryClient, user: FirebaseUser) {
+  void import("@/lib/workspace").then(({ prefetchWorkspace }) => prefetchWorkspace(client, user)).catch(() => {});
 }
 
 function isAuthSensitivePath(path: string) {
@@ -368,6 +389,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
   /** The auth listener has answered once (a user or none), or this browser was found to hold no session. */
   const authStateKnown = React.useRef(false);
+  // The app's query client (AppRoot provides it above this provider); none where the provider is drawn without one.
+  const queryClient = React.useContext(QueryClientContext);
+  const queryClientRef = React.useRef(queryClient);
+  queryClientRef.current = queryClient;
+  /** The first signed-in user of this page load has been seen: the workspace read is started at most once. */
+  const workspaceReadDecided = React.useRef(false);
   // Read through the external-store hook so that adopting a prerendered page (`hydrateRoot`) reads the server's answer,
   // no session, and re-renders with this browser's own straight after; a page drawn afresh reads the browser's at once.
   // The browser's answer is the one it had when the page loaded (`sessionHeldAtLoad`), whenever Firebase starts.
@@ -521,6 +548,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
 
               setCurrentUser(user);
+              if (user && !workspaceReadDecided.current) {
+                workspaceReadDecided.current = true;
+                if (queryClientRef.current && readsWorkspaceOnArrival(window.location.pathname, window.location.search)) {
+                  startWorkspaceRead(queryClientRef.current, user);
+                }
+              }
               if (user) {
                 try {
                   const [userData, tokenResult] = await Promise.all([
