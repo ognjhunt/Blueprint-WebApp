@@ -42,5 +42,11 @@
     "Text that names things that no longer exist, superseded specs and retired stubs are deleted or corrected on classification alone.",
     "The typesafe plugin entry in .claude/settings.json is reported, not decided: it does not load in a cloud session, so no arm can measure it."
   ],
+  "notedBeforeTheFirstRun": [
+    "The base commit of every replicate is df30f2c.",
+    "Each replicate loads project settings only, so this machine's user-level plugins and skills are off in every arm. The agent program's built-in skills are the same in every arm and are not repository text; any use of one is recorded in the audit. The repository ships no skill files of its own.",
+    "Probe tests were checked on reference changes before any run. Task 1: unchanged tree 10 of 14, correct change 14, naive city filter 7, a city filter that never prints the city 11. Task 2: unchanged tree 8, correct change 14, in-place rewrite 8, new version that drops earlier consents 12.",
+    "Two rounds (one per task) may run at the same time; the three arms of a task still run side by side."
+  ],
   "limits": "Three replicates per cell and two tasks. A difference under about 2 points is inside the noise this design can see. The result speaks for coding tasks of this kind and for this agent harness; it says nothing of research, outreach or live operations."
 }

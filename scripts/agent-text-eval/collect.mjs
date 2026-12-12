@@ -45,6 +45,7 @@ export function stripHeader(section) {
 export function collect(runDir) {
   const repo = path.join(runDir, "repo");
   if (!exists(repo)) throw new Error(`no repo/ in ${runDir}`);
+  if (exists(path.join(runDir, "probes.json"))) throw new Error("probes.json exists: probe.mjs already wrote into repo/, collecting now would include probe files");
   git(repo, ["add", "-A"]);
   const common = ["--cached", "--no-color", "--no-ext-diff", "--no-renames", "base"];
   const full = git(repo, ["diff", ...common]);

@@ -103,12 +103,14 @@ export function audit(runDir) {
 
   const opened = new Map();
   const outsideRepo = [];
+  const realRepo = fs.realpathSync(repo);
   const toRel = (p, tool, by) => {
     if (!p || typeof p !== "string") return null;
     let rel;
     if (path.isAbsolute(p)) {
       const norm = path.normalize(p);
-      if (norm === repo || norm.startsWith(repo + "/")) rel = path.relative(repo, norm);
+      const root = [repo, realRepo].find((x) => norm === x || norm.startsWith(x + "/"));
+      if (root) rel = path.relative(root, norm);
       else { if (!norm.startsWith("/dev/")) outsideRepo.push({ tool, by, path: norm }); return null; }
     } else rel = path.normalize(p.replace(/^\.\//, ""));
     if (rel === "" || rel === ".") return null;
