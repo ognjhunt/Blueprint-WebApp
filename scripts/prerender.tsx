@@ -38,6 +38,9 @@ type StaticRoute = {
   // The page's source module, as the client's lazy route imports it (a key of
   // the Vite manifest), so its HTML can fetch the page's chunks up front.
   module?: string;
+  // The source modules of the page a visitor usually opens next, in `module`'s form. Their stylesheets that this page
+  // does not link are prefetched (`deferStylesheets`), so that page finds them in the cache.
+  next?: string[];
   props?: Record<string, unknown>;
   shell?: "site" | "bare";
 };
@@ -103,9 +106,11 @@ const staticRoutes: StaticRoute[] = [
   { path: "/post", component: Contact, module: "src/pages/Contact.tsx" },
   { path: "/contact/site-operator", component: Contact, module: "src/pages/Contact.tsx" },
   { path: "/sign-in", component: Login, module: "src/pages/Login.tsx", shell: "bare" },
-  { path: "/signup", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
-  { path: "/signup/business", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
-  { path: "/signup/robot-team", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
+  // These lead on to the Contact page. An invited deployment company accepts on /signup/business (where /signup/robot-team
+  // sends it) and opens /contact/robot-team as a new document; a site goes on from /signup and /signup/business to /post.
+  { path: "/signup", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare", next: ["src/pages/Contact.tsx"] },
+  { path: "/signup/business", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare", next: ["src/pages/Contact.tsx"] },
+  { path: "/signup/robot-team", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare", next: ["src/pages/Contact.tsx"] },
   { path: "/signup/site-operator", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
   { path: "/forgot-password", component: ForgotPassword, module: "src/pages/ForgotPassword.tsx", shell: "bare" },
   { path: "/privacy", component: Privacy, module: "src/pages/Privacy.tsx" },
@@ -351,7 +356,9 @@ async function main() {
     // A hydrated page keeps the images it was drawn with, so they keep the
     // loading the page asks for; a replaced snapshot's images wait.
     const page = stampCanvasSurface(hydrate ? withMarkup : deferImageLoading(withMarkup), route.path);
-    const html = deferStylesheets(page, stylesheets, criticalCss(css, page));
+    // The next page's stylesheets, whether or not this page is hydrated: a redirect path's client goes on to the same page.
+    const nextStylesheets = route.next ? routeAssets(manifest, route.next).styles.map((file) => `/${file}`) : [];
+    const html = deferStylesheets(page, stylesheets, criticalCss(css, page), nextStylesheets);
     const outputFile = routePathToFile(distPath, route.path);
 
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });

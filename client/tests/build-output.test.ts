@@ -538,6 +538,27 @@ describe("build output", () => {
     expect(companies.includes(".cd-intro{") && companies.includes(".cd-status{"), "the companies page's inline rules").toBe(true);
   });
 
+  // The sign-up pages lead on to the Contact page (/contact/robot-team after an invitation is accepted, /post for a
+  // site), so they prefetch its sets: the very files that page links, with the same `crossorigin`, so its requests are
+  // answered from the cache. They are not applied to the sign-up page, which links only the site's stylesheet.
+  it("prefetches the Contact page's stylesheet sets on the sign-up pages that lead to it", () => {
+    const applied = (html: string) =>
+      [...html.matchAll(/<link rel="stylesheet" crossorigin href="([^"]+)" media="print" onload="this\.media='all'">/g)].map((match) => match[1]);
+    const prefetched = (html: string) => [...html.matchAll(/<link rel="prefetch"[^>]*>/g)].map((match) => match[0]);
+    const [site, ...sets] = applied(fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8"));
+    expect(sets.map((href) => href.replace(/-[\w-]{8}\.css$/, ""))).toEqual(["/assets/styles-job-lists", "/assets/styles-job", "/assets/styles-workspace"]);
+    expect(applied(fs.readFileSync(distPath("post/index.html"), "utf8"))).toEqual([site, ...sets]);
+    for (const file of ["signup/index.html", "signup/business/index.html", "signup/robot-team/index.html"]) {
+      const html = fs.readFileSync(distPath(file), "utf8");
+      expect(prefetched(html), file).toEqual(sets.map((href) => `<link rel="prefetch" as="style" crossorigin href="${href}">`));
+      expect(applied(html), file).toEqual([site]);
+      for (const href of sets) expect(html, file).not.toMatch(new RegExp(`<link rel="(?:stylesheet|preload)"[^>]*href="${href}"`));
+    }
+    for (const file of ["index.html", "sign-in/index.html", "post/index.html", "contact/robot-team/index.html"]) {
+      expect(prefetched(fs.readFileSync(distPath(file), "utf8")), file).toEqual([]);
+    }
+  });
+
   // Vite's preload helper adds a page's stylesheets in the order of its chunk's imports: each set and each page
   // stylesheet that follows the sets has a chunk of its own (`vite.config.ts`), so wherever a later set loads, the
   // sets before it load first and a page's own stylesheet comes last, whichever page is opened first.
