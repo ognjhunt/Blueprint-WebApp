@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Settings from "@/pages/workspace/Settings";
 vi.mock("@/contexts/AuthContext", () => ({
@@ -93,5 +93,25 @@ describe("unconfigured account settings", () => {
       fetch.mock.calls.filter(([path]) => path === "/api/workspace/"),
     ).toHaveLength(1);
     client.clear();
+  });
+});
+
+describe("account settings while the account loads", () => {
+  // Measured layout shift (2026-12-12): the footer sat under "Loading…" and was pushed away when the form arrived.
+  it("holds the screen's height under Loading…, and lets go once the account is in", async () => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    let respond: (response: Response) => void = () => undefined;
+    const fetch = vi.fn((path: RequestInfo | URL) => String(path) === "/api/workspace/"
+      ? new Promise<Response>(resolve => { respond = resolve; }) : Promise.resolve(json({})));
+    vi.stubGlobal("fetch", fetch);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><Settings /></QueryClientProvider>);
+    expect(await screen.findByText("Loading…")).toHaveClass("ws-loading", "bare-site-loading");
+    await waitFor(() => expect(fetch.mock.calls.some(([path]) => String(path) === "/api/workspace/")).toBe(true));
+    await act(async () => { respond(json({ role: "robot_team",
+      profile: { name: "Robot Owner", organization: "Robot Team", email: "team@example.test" }, tasks: [] })); });
+    expect(await screen.findByRole("heading", { name: "Account" })).toBeInTheDocument();
+    expect(document.querySelector(".bare-site-loading")).toBeNull();
+    view.unmount(); client.clear();
   });
 });

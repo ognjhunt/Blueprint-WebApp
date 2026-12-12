@@ -30,6 +30,9 @@ export default function Contact() {
   const setLibrary = useCallback((shown: boolean, hasApplied = false, isCompany = false) => {
     setAccessResolved(shown); setApplied(hasApplied); setCompany(isCompany); }, []);
   const library = accessResolved ?? Boolean(auth?.currentUser);
+  // While the jobs load for a signed-in account, the page holds the screen's height (`bare-site-loading`) and the board's
+  // columns as an approved company's board has them, so neither the footer nor the jobs' column moves when they arrive.
+  const loadingBoard = library && accessResolved === null;
   // A company that has already applied sees the page's name; its status line says where it stands.
   const intro = ROBOT_TEAM_INTRO[library || applied ? "library" : "apply"];
 
@@ -41,8 +44,8 @@ export default function Contact() {
             beside the application on the right (`partners.css`). The same elements stay mounted when one becomes the other.
             The library is Bench's workspace (2026-12-11, `company-workspace.css`): the title and Overview, the company's links
             on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted. */}
-        <div className={library ? "cw rt-board-page" : "bare-forms rt-apply-page"}>
-          <div className={library ? `cw-width cw-workspace rt-board${company ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
+        <div className={library ? `cw rt-board-page${loadingBoard ? " bare-site-loading" : ""}` : "bare-forms rt-apply-page"}>
+          <div className={library ? `cw-width cw-workspace rt-board${company || loadingBoard ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
             {/* "‹ Find jobs" goes back to the application's own place on Find jobs, the one this page points to. */}
             {!library && <a className="b-back" href={COMPANY_APPLICATION_PATH}><LineIcon name="prev" />{FIND_JOBS}</a>}
             <h1 id="robot-team-title">{intro}</h1>

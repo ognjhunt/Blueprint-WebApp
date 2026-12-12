@@ -213,6 +213,9 @@
   .cw .rt-board-jobs { grid-column: 1; }
 }
 @media (max-width: 800px) { .cw .rt-board-aside, .cw .rt-board-jobs { margin-top: 28px; } }
+/* While the jobs load (`bare-site-loading`, `Contact.tsx`), the title's row is already as tall as the Overview button
+   (`.cw-btn`, 52 px) makes it once they are in, so the jobs below it do not move down when the button appears. */
+.cw.bare-site-loading .rt-board-company > h1 { min-height: 52px; }
 
 /* The search and the filters: Bench's field and its choice cards, on the page, not on a band. */
 .cw .opportunities-toolbar { padding: 0; border-radius: 0; background: none; font-size: 16px; }
@@ -260,11 +263,12 @@
 /* A job's page for a deployment company (`CompanyJob.tsx`), as Bench's packet: the page at the workspace's width; the way
    back, the job's picture beside its title, the presses; then the site's words, the answers and the video on the left and
    the company's response in a tinted panel on the right. The deployment record, the summary line and the steps after a
-   meeting sit between them in their own look (`record-blocks.css`, `summary-line.css`). */
+   meeting sit between them in their own look (`record-blocks.css`, `summary-line.css`). The page takes its width while the
+   job loads too (`cw-job` on its loading state), so nothing moves sideways when the job arrives. */
 .bare-page:has(> .cw-job) { padding: 0; }
-.bare-screen.company-job-ready.cw-job { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); max-width: none; margin-inline: auto;
+.bare-screen.company-job.cw-job { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); max-width: none; margin-inline: auto;
   padding: 36px 0 80px; }
-@media (max-width: 800px) { .bare-screen.company-job-ready.cw-job { padding-block: 28px 60px; } }
+@media (max-width: 800px) { .bare-screen.company-job.cw-job { padding-block: 28px 60px; } }
 .cw .company-job-back { margin: -5px 0 20px; font-size: 15px; font-weight: 700; color: var(--site-green); }
 .cw .company-job-head.cw-jobsummary { display: flex; align-items: center; gap: 24px; margin: 0; }
 .cw .company-job-head .ms-task-thumbnail { flex: none; width: 128px; }
