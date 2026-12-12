@@ -25,7 +25,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(steps).toHaveCount(3);
   // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
   await expect(steps).toContainText(["Describe the job", "Approved companies look", "Choose who to meet"]);
-  await expect(steps.nth(0)).toContainText("Your own words, the address and an email.");
+  await expect(steps.nth(0)).toContainText("Your own words, a site address and an email.");
   // The company's three steps are behind the switch (2026-12-10), with a link to the application on Find jobs.
   await expect(main.getByRole("list", { name: "How it works for deployment companies" })).toHaveCount(0);
   await expect(main).toContainText("Add a video any time.");

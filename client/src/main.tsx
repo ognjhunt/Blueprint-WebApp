@@ -15,6 +15,7 @@ import "./components/site/public-job.css";
 import "./components/site/job-page.css";
 import "./components/site/summary-line.css";
 import "./components/site/robot-preference.css";
+import "./components/workspace/company-workspace.css";
 import "./components/auth/auth.css";
 import { installClientLogger } from "./utils/clientLogger";
 import { AppRoot } from "./app/AppRoot";

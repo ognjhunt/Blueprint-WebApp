@@ -43,16 +43,17 @@ describe("the kinds of job and the robots, as tiles", () => {
     const kinds = within(form).getByRole("group", { name: "Jobs you take" });
     expect(kinds).toHaveAccessibleDescription("Choose at least one.");
     const palletizing = within(kinds).getByRole("checkbox", { name: "Palletizing" });
-    expect(palletizing.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "palletizing");
+    // Bench (2026-12-11): each tile draws its kind with Bench's task icon, named by its picture.
+    expect(palletizing.closest("label")!.querySelector("svg.bench-task")).toHaveClass("bench-task-stack-cases");
     expect(palletizing.closest("label")!.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     // The seven kinds, and the four AI robots do for pay (owner brief, 2026-12-06), each drawn.
     expect(within(kinds).getAllByRole("checkbox")).toHaveLength(11);
     const folding = within(kinds).getByRole("checkbox", { name: "Folding laundry and linens" });
-    expect(folding.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "laundry_folding");
+    expect(folding.closest("label")!.querySelector("svg.bench-task")).toHaveClass("bench-task-fold-towels");
     const portioning = within(kinds).getByRole("checkbox", { name: "Food portioning" });
-    expect(portioning.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "food_handling");
-    expect(within(kinds).getByRole("checkbox", { name: "Packing and kitting" }).closest("label")!.querySelector("svg.job-drawing"))
-      .toHaveAttribute("data-kind", "case_packing");
+    expect(portioning.closest("label")!.querySelector("svg.bench-task")).toHaveClass("bench-task-portion-food");
+    expect(within(kinds).getByRole("checkbox", { name: "Packing and kitting" }).closest("label")!.querySelector("svg.bench-task"))
+      .toHaveClass("bench-task-pack-orders");
     expect(within(kinds).getByRole("checkbox", { name: "Sorting" })).toBeInTheDocument();
     // The robots are cards now, none to start with.
     const robots = within(form).getByRole("group", { name: "Your robots" });

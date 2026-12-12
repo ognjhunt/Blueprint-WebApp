@@ -1,104 +1,113 @@
-/* The shadcn colour variables, in this shell, are the site's palette (`--site-*` in index.css): paper, ink, green, panel,
-   muted, line and control. */
-.auth-shell { --background: 0 0% 100%; --foreground: 150 23% 10%; --primary: 152 42% 19%; --primary-foreground: 0 0% 100%; --secondary: 100 12% 95%; --secondary-foreground: 150 23% 10%; --muted: 100 12% 95%; --muted-foreground: 142 6% 36%; --accent: 100 7% 92%; --accent-foreground: 150 23% 10%; --border: 111 8% 84%; --input: 138 5% 52%; --ring: 150 23% 10%; --card: 0 0% 100%; --card-foreground: 150 23% 10%; --popover: 0 0% 100%; --popover-foreground: 150 23% 10%; --radius: 8px; color-scheme: light; color: var(--site-ink); background: var(--site-paper); font-family: var(--site-font); }
-.auth-shell :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-.auth-header, .auth-footer { width: min(100% - 116px, 1420px); margin-inline: auto; }
-.auth-header { height: 100px; display: flex; align-items: center; }
-.auth-body { width: min(100% - 116px, 1300px); margin-inline: auto; display: grid; grid-template-columns: minmax(360px, 480px) minmax(0, 1fr); gap: clamp(40px, 5vw, 90px); min-height: calc(100vh - 172px); align-items: center; }
-.auth-content { position: relative; z-index: 1; min-width: 0; padding-block: 55px 75px; }
-.auth-shell h1 { font-size: clamp(36px, 4vw, 52px); letter-spacing: -.03em; line-height: 1.05; font-weight: 700; margin: 0; color: var(--site-ink); }
-.auth-description { font-size: 17px; line-height: 1.55; color: var(--site-muted); margin-top: 18px; }
-.auth-art { position: sticky; align-self: start; top: 100px; min-width: 0; height: min(850px, calc(100vh - 130px)); display: flex; align-items: center; justify-content: center; }
-.auth-art .robot-scene { width: 100%; max-width: 480px; }
-.auth-art span { position: absolute; right: 14px; bottom: 15px; font-size: 13px; color: var(--site-muted); }
-.auth-footer { border-top: 1px solid var(--site-line); padding-block: 21px; display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 13px; color: var(--site-muted); }
-.auth-footer nav { display: flex; gap: 24px; }
-.auth-footer a { padding-block: 12px; }
-.auth-footer button { padding-block: 12px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
-.auth-google, .auth-primary, .auth-secondary { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 52px; border-radius: var(--site-radius); padding: 13px 20px; font: inherit; font-size: 16px; font-weight: 600; transition: background 160ms ease; }
-.auth-google { margin-top: 32px; border: 1.5px solid var(--site-ink); background: var(--site-paper); color: var(--site-ink); }
-.auth-google:hover, .auth-secondary:hover { background: var(--site-panel); }
-.auth-shell .auth-primary { background: var(--site-green); border: 1.5px solid var(--site-green); color: #fff; }
-.auth-shell .auth-primary:hover { background: var(--site-green-hover); border-color: var(--site-green-hover); }
-.auth-google:disabled, .auth-primary:disabled, .auth-secondary:disabled { opacity: .6; cursor: wait; }
-/* The sign-in page (C-1, 2026-11-30): the emailed link leads; the password and Google sit under a quiet line. */
-.auth-secondary { border: 1.5px solid var(--site-ink); background: var(--site-paper); color: var(--site-ink); }
-.auth-link-form { margin-top: 32px; }
-.auth-shell h2.auth-other-heading { margin-block: 36px 0; font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.5; color: var(--site-muted); }
-.auth-google.auth-google-other { margin-top: 18px; }
-.auth-error p { margin: 0; }
-.auth-error p + p { margin-top: 8px; }
-.auth-inline-button { display: inline; min-height: 24px; padding: 0; border: 0; background: none; font: inherit; color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.auth-divider { display: flex; gap: 20px; align-items: center; margin-block: 26px; color: var(--site-muted); font-size: 14px; }
-.auth-divider::before, .auth-divider::after { content: ""; height: 1px; background: var(--site-line); flex: 1; }
-.auth-form { display: flex; flex-direction: column; gap: 21px; }
-.auth-form label, .auth-shell .auth-signup-fields label.font-mono { display: block; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.5; letter-spacing: 0; text-transform: none; margin-bottom: 8px; color: var(--site-ink); }
-.auth-form input, .auth-shell input:not([type="checkbox"]):not([type="radio"]), .auth-shell select, .auth-shell textarea { min-height: 52px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); font-family: inherit; font-size: 16px; line-height: 1.5; box-shadow: none; }
-.auth-form input { width: 100%; padding: 12px 14px; }
-.auth-shell input::placeholder, .auth-shell textarea::placeholder { color: var(--site-muted); }
-.auth-shell input[aria-invalid="true"] { border-color: var(--site-danger); }
+/* The sign-in pages (Bench's "Sign in", 2026-12-11): the public header and footer (`MinimalSiteLayout`), and one column in
+   the middle, 460 px wide at most, its parts 21 px apart: the heading, a line, the emailed-link box, Google as an outlined
+   button, then "Use a password" as a row that opens in place. The shadcn colour variables, in this column, are the site's
+   palette (`--site-*` in index.css), for the sign-up forms that still use those parts. */
+.auth-shell { --background: 0 0% 100%; --foreground: 150 23% 10%; --primary: 152 42% 19%; --primary-foreground: 0 0% 100%; --secondary: 100 12% 95%; --secondary-foreground: 150 23% 10%; --muted: 100 12% 95%; --muted-foreground: 142 6% 36%; --accent: 100 7% 92%; --accent-foreground: 150 23% 10%; --border: 111 8% 84%; --input: 138 5% 52%; --ring: 150 23% 10%; --card: 0 0% 100%; --card-foreground: 150 23% 10%; --popover: 0 0% 100%; --popover-foreground: 150 23% 10%; --radius: 8px; color-scheme: light; color: var(--site-ink); font-family: var(--site-font); }
+.auth-content { display: flex; flex-direction: column; align-items: stretch; gap: 21px; width: min(calc(100% - 2 * var(--site-gutter)), 460px); margin-inline: auto; padding-block: 52px 100px; }
+.auth-shell-wide .auth-content { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-measure)); }
+.auth-content > * { margin-block: 0; }
+.auth-shell h1 { max-width: 22ch; margin: 14px 0 0; color: var(--site-ink); font-size: var(--site-title); font-weight: 700; line-height: 1.04; letter-spacing: var(--site-track); text-wrap: balance; }
+.auth-shell h2 { color: var(--site-ink); }
+.auth-description { margin: 0; color: var(--site-ink); font-size: 16px; line-height: 1.5; }
+
+/* Fields: the label in bold above a white field with a 1 px edge; the error under it, bold, and the field's edge red. */
+.auth-form { display: flex; flex-direction: column; align-items: stretch; gap: 21px; margin: 0; }
+.auth-form > * { margin-block: 0; }
+.auth-form label, .auth-shell .auth-signup-fields label.font-mono { display: block; margin-bottom: 8px; color: var(--site-ink); font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1.5;
+  letter-spacing: 0; text-transform: none; }
+.auth-form input, .auth-shell input:not([type="checkbox"]):not([type="radio"]), .auth-shell select, .auth-shell textarea { display: block; width: 100%; min-height: 51px; padding: 13px 15px;
+  border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); color: var(--site-ink); font-family: inherit; font-size: 16px; line-height: 1.45;
+  box-shadow: none; }
+.auth-shell .auth-form input[hidden] { display: none; }
+.auth-shell input:focus, .auth-shell select:focus, .auth-shell textarea:focus { border-color: var(--site-green); }
+.auth-shell input::placeholder, .auth-shell textarea::placeholder { color: var(--site-muted); opacity: 1; }
+.auth-shell .auth-form input[aria-invalid="true"] { border: 2px solid var(--site-danger); }
+.auth-field-error { margin: 7px 0 0; color: var(--site-danger); font-size: 14px; font-weight: 700; line-height: 1.5; }
 .auth-password { position: relative; }
-.auth-password input { padding-right: 50px; }
-.auth-password button { position: absolute; inset: 4px 4px 4px auto; width: 44px; display: flex; align-items: center; justify-content: center; border-radius: var(--site-radius-tag); color: var(--site-muted); }
-.auth-forgot { display: inline-flex; align-items: center; min-height: 24px; align-self: flex-end; margin-top: -11px; font-size: 15px; color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
-.auth-account-link { font-size: 15px; line-height: 1.7; margin-top: 26px; color: var(--site-muted); }
-.auth-account-link a { color: var(--site-green); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-.auth-utility { display: inline-block; font-size: 14px; color: var(--site-muted); margin-top: 15px; }
-.auth-error { color: var(--site-danger); padding: 12px 14px; border: 1.5px solid var(--site-danger); border-radius: var(--site-radius); background: var(--site-danger-pale); font-size: 15px; line-height: 1.55; }
-.auth-browser-handoff { border: 0; border-radius: var(--site-radius); background: var(--site-panel); padding: 14px; font-size: 15px; line-height: 1.5; }
+.auth-password input { padding-right: 52px; }
+.auth-password button { position: absolute; inset: 3px 3px 3px auto; display: flex; align-items: center; justify-content: center; width: 44px; border: 0; border-radius: 3px;
+  background: none; color: var(--site-muted); cursor: pointer; }
+.auth-password button:hover { color: var(--site-green); }
+
+/* Buttons: Bench's 52 px button, filled green for the press that leads, outlined for Google. */
+.auth-google, .auth-primary, .auth-secondary { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 13px 24px;
+  border: 1px solid var(--site-green); border-radius: var(--site-radius); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -0.012em;
+  text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--site-speed, 150ms), border-color var(--site-speed, 150ms), color var(--site-speed, 150ms); }
+.auth-shell .auth-primary, .auth-shell a.auth-primary:visited { background: var(--site-green); border-color: var(--site-green); color: #fff; }
+.auth-shell .auth-primary:hover { background: var(--site-green-hover); border-color: var(--site-green-hover); color: #fff; text-decoration: none; }
+.auth-google, .auth-secondary { border-color: var(--site-control); background: transparent; color: var(--site-green); }
+.auth-google:hover, .auth-secondary:hover { border-color: var(--site-green); background: var(--site-panel); color: var(--site-green); }
+.auth-google:active, .auth-primary:active, .auth-secondary:active { transform: translateY(1px); }
+/* Bench's disabled button: muted words on the pale panel, a light edge. */
+.auth-shell .auth-google:disabled, .auth-shell .auth-primary:disabled, .auth-shell .auth-secondary:disabled { border-color: var(--site-line); background: var(--site-panel);
+  color: var(--site-muted); cursor: default; transform: none; }
+.auth-google svg { width: 18px; height: 18px; }
+
+/* "Use a password": Bench's accordion row (`details.site-accordion`, bare-public.css); the form inside it, then the link. */
+.auth-password-fold > summary { cursor: pointer; }
+.auth-password-fold > .auth-form { padding: 8px 0 22px; }
+.auth-forgot { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; color: var(--site-green); font-size: 15px; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.auth-forgot:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+
+/* The quiet lines under the column: what a newcomer does instead, and the way back to the one box. */
+/* The box's answer: a live region from the start (Bench's empty status), so a screen reader hears it when it comes. */
+.auth-link-form > [role="status"]:empty { margin-block: 0; }
+.auth-account-link { margin: 0; color: var(--site-muted); font-size: 15px; line-height: 1.6; }
+.auth-account-link a { color: var(--site-green); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.auth-account-link a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.auth-content > .auth-account-link + .auth-account-link { margin-top: -13px; }
+.auth-utility { display: inline-block; margin-top: 15px; color: var(--site-muted); font-size: 14px; }
+
+/* Errors: Bench's error panel, a red bar on the left of a pale panel, the words in ink. */
+.auth-error { margin: 0; padding: 14px 16px; border: 0; border-left: 4px solid var(--site-danger); border-radius: 0; background: var(--site-panel); color: var(--site-danger);
+  font-size: 15px; font-weight: 700; line-height: 1.55; }
+.auth-error p { margin: 0; }
+.auth-error p + p { margin-top: 8px; color: var(--site-ink); font-weight: 400; }
+.auth-inline-button { display: inline; min-height: 24px; padding: 0; border: 0; background: none; color: var(--site-green); font: inherit; font-weight: 700; text-decoration: underline;
+  text-underline-offset: 4px; cursor: pointer; }
+.auth-browser-handoff { padding: 16px; border-radius: var(--site-radius); background: var(--site-panel); font-size: 15px; line-height: 1.5; }
 .auth-browser-handoff p { margin: 0 0 12px; }
-.auth-browser-handoff button { min-height: 44px; border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); padding: 9px 14px; font-weight: 600; }
+.auth-browser-handoff button { min-height: 44px; padding: 9px 18px; border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet);
+  color: var(--site-green); font-weight: 700; cursor: pointer; }
+.auth-browser-handoff button:hover { border-color: var(--site-green); }
 .auth-browser-handoff input { display: block; width: 100%; margin-top: 10px; padding: 8px; font-size: 14px; }
-.auth-field-error { color: var(--site-danger); font-size: 14px; margin-top: 7px; }
-.auth-reset-form, .auth-reset-return { margin-top: 32px; }
-.auth-back { display: inline-flex; align-items: center; gap: 9px; margin-top: 24px; font-size: 15px; }
-.auth-shell-wide .auth-body { grid-template-columns: minmax(0, 640px) minmax(0, 1fr); gap: 70px; align-items: start; }
-.auth-shell-wide h1 { font-size: clamp(34px, 3.4vw, 48px); }
-.auth-eyebrow { font-size: 15px; font-weight: 600; color: var(--site-muted); margin-bottom: 12px; }
+.auth-divider { display: flex; align-items: center; gap: 20px; margin-block: 26px; color: var(--site-muted); font-size: 14px; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--site-line); }
+
+/* Password reset: the back link above the heading, as Bench's back links are; the confirmation as one block. */
+.auth-back { display: inline-flex; align-items: center; align-self: flex-start; gap: 7px; min-height: 44px; margin-bottom: 1px; color: var(--site-green); font-size: 15px;
+  font-weight: 700; text-decoration: none; }
+.auth-back:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.auth-back + h1 { margin-top: 0; }
+.auth-done { display: flex; flex-direction: column; gap: 21px; }
+.auth-done > * { margin-block: 0; }
+.auth-done .auth-description + .auth-primary { margin-top: 14px; }
+
+/* The invitation and the site's account forms (`RobotTeamSignUpFlow`, `ClaimSite`), in the same column. */
+.auth-eyebrow { margin-bottom: 12px; color: var(--site-muted); font-size: 15px; font-weight: 700; }
 .auth-signup-google .auth-google { margin-top: 0; }
 .auth-capturer-heading { margin-bottom: 26px; }
-/* Theme existing intake primitives locally; account payloads and validation stay intact. */
 .auth-shell .font-mono { font-family: inherit; letter-spacing: 0; }
 .auth-shell .font-display { font-family: inherit; text-transform: none; letter-spacing: -.02em; }
 .auth-shell .uppercase { text-transform: none; letter-spacing: 0; }
-@media (max-width: 1050px) {
-  .auth-header, .auth-footer { width: calc(100% - 64px); }
-  .auth-body, .auth-shell-wide .auth-body { width: calc(100% - 64px); grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 35px; }
-  .auth-shell-wide .auth-body { grid-template-columns: minmax(0, 620px); justify-content: center; }
-  .auth-shell-wide .auth-art { display: none; }
-}
-@media (max-width: 760px) {
-  .auth-header, .auth-footer { width: calc(100% - 40px); }
-  .auth-header { height: 85px; }
-  .auth-header .ms-brand { gap: 13px; }
-  .auth-header .ms-brand-mark { width: 27px; height: 27px; }
-  .auth-header .ms-wordmark { height: 15.5px; }
-  .auth-body, .auth-shell-wide .auth-body { width: min(100% - 40px, 540px); grid-template-columns: minmax(0, 1fr); min-height: calc(100svh - 170px); }
-  .auth-content { padding-block: 37px 55px; }
-  .auth-art { display: none; }
-  .auth-shell h1, .auth-shell-wide h1 { font-size: 38px; }
-  .auth-description { font-size: 16px; }
-  .auth-footer { flex-wrap: wrap; padding-block: 16px; gap: 7px; }
-  .auth-footer nav { gap: 20px; }
-  .auth-shell input:not([type="checkbox"]):not([type="radio"]), .auth-shell select, .auth-shell textarea { font-size: 16px; }
-}
-.auth-art span { z-index: 1; }
-/* Two-step signup: one role choice and no task dossier during registration. */
-.auth-simple-signup .auth-signup-note { color: var(--site-muted); font-size: 15px; line-height: 1.55; margin-top: 8px; }
-.auth-signup-email { font-size: 15px; color: var(--site-muted); overflow-wrap: anywhere; }
-.auth-workspace-choice { min-width: 0; border: 0; padding: 0; }
-.auth-workspace-choice legend { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
-.auth-form .auth-workspace-choice label { display: flex; align-items: center; gap: 12px; padding: 14px; min-height: 52px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); font-size: 16px; font-weight: 400; cursor: pointer; margin-bottom: 10px; }
-.auth-workspace-choice label:has(input:checked) { background: var(--site-green-pale); border-color: var(--site-green); }
-.auth-form .auth-workspace-choice input, .auth-form .auth-signup-consent input { width: 18px; height: 18px; min-height: 18px; flex-shrink: 0; padding: 0; accent-color: var(--site-green); }
-.auth-form .auth-signup-consent { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; font-weight: 400; line-height: 1.6; margin: 0; }
+.auth-simple-signup .auth-signup-note { margin-top: 8px; color: var(--site-muted); font-size: 15px; line-height: 1.55; }
+.auth-signup-email { color: var(--site-muted); font-size: 15px; overflow-wrap: anywhere; }
+.auth-workspace-choice { min-width: 0; padding: 0; border: 0; }
+.auth-workspace-choice legend { margin-bottom: 12px; font-size: 16px; font-weight: 700; }
+.auth-form .auth-workspace-choice label { display: flex; align-items: center; gap: 12px; min-height: 52px; margin-bottom: 10px; padding: 14px; border: 1px solid var(--site-control);
+  border-radius: var(--site-radius); font-size: 16px; font-weight: 400; cursor: pointer; }
+.auth-workspace-choice label:has(input:checked) { border-color: var(--site-green); background: var(--site-panel); }
+.auth-form .auth-workspace-choice input, .auth-form .auth-signup-consent input { flex-shrink: 0; width: 18px; height: 18px; min-height: 18px; padding: 0; accent-color: var(--site-green); }
+.auth-form .auth-signup-consent { display: flex; align-items: flex-start; gap: 12px; margin: 0; font-size: 15px; font-weight: 400; line-height: 1.6; }
 .auth-signup-consent input { margin-top: 3px; }
 .auth-signup-consent a, .auth-error a { text-decoration: underline; text-underline-offset: 3px; }
-.auth-form .auth-signup-statement { font-size: 15px; font-weight: 400; line-height: 1.6; margin: 0; }
+.auth-form .auth-signup-statement { margin: 0; font-size: 15px; font-weight: 400; line-height: 1.6; }
 .auth-signup-statement a { text-decoration: underline; text-underline-offset: 3px; }
-.auth-signup-actions { display: flex; gap: 24px; align-items: center; }
+.auth-signup-actions { display: flex; align-items: center; gap: 24px; }
 .auth-signup-actions .auth-back { margin: 0; white-space: nowrap; min-height: 48px; }
 .auth-signup-actions .auth-primary { flex: 1; }
-.auth-simple-signup ~ .auth-google { margin-top: 0; }
-/* The bare sign-in pages keep the size `bare-public.css` gives their heading; the weight is the site's. */
-.minimal-site.auth-shell.auth-bare h1 { font-weight: 700; letter-spacing: -.025em; }
+
+@media (max-width: 800px) {
+  .auth-content { padding-block: 28px 60px; }
+}

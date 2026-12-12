@@ -6,7 +6,8 @@ import { typedEstimate } from "@/lib/typedEstimate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendRetryingOnce503 } from "@/lib/retryOnce503";
 import { useParams } from "wouter";
-import { ArrowLeft, ArrowDown, Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
+import { Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Eye, Handshake, MapPin, Send, Sparkles } from "lucide-react";
+import { LineIcon } from "@/components/site/BenchArt";
 import type { User } from "firebase/auth";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -222,7 +223,8 @@ function dateInWords(value: string): string {
 export default function CompanyJob() {
   const { jobId = "" } = useParams();
   const signInHref = companyJobSignInHref(jobId);
-  return <MinimalSiteLayout signInHref={signInHref}>
+  // A job is one of Find jobs' pages: signed in, the header marks Find jobs, as the signed-in pages' own header does.
+  return <MinimalSiteLayout signInHref={signInHref} browseCurrent>
     <SEO title={COMPANY_JOB_SEO_TITLE} description={COMPANY_JOB_SEO_DESCRIPTION} />
     <div className="bare-page"><CompanyJobBody jobId={jobId} signInHref={signInHref} /></div>
   </MinimalSiteLayout>;
@@ -411,22 +413,26 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const deploymentAgreed = Boolean(user && page.finalTerms && agreedFinalTerms(page.finalTerms.versions));
   // One column of what the job is, beside the form; the page ends with the form (owner, 2026-11-25: the cards that sat
   // below the form were missed, and took more room than they were worth).
-  return <div className="bare-screen company-job company-job-ready" role="region" aria-label="Job">
-    <a className="company-job-back" href={backHref}><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
+  // Bench's job page (2026-12-11, `company-workspace.css`): the parts Bench draws sit in `.cw` blocks; the deployment
+  // record, the summary line and the steps after a meeting keep their own look between them.
+  return <div className="bare-screen company-job company-job-ready cw-job" role="region" aria-label="Job">
+    <div className="cw cw-job-top">
+    <a className="company-job-back cw-back" href={backHref}><LineIcon name="prev" />Back to jobs</a>
     {/* The job's header, as its Find jobs card (owner, 2026-12-01): the same picture (its video's frame, or the labelled
         drawing of its kind of job when it has no video) beside its title, where it is and what makes it real. */}
-    <div className="company-job-head">
+    <div className="company-job-head cw-jobsummary">
       <TaskThumbnail src={page.thumbnailUrl} title={title} taskFamily={page.taskFamily} source={page.thumbnailSource} drawing={page.drawing} />
       <div className="company-job-head-text">
         <h1>{title}</h1>
         {(page.country || page.headlineFacts.length > 0 || postedOn) && <div className="opportunity-meta">
-          {page.country && <span><MapPin size={15} aria-hidden="true" />{page.country}</span>}
+          {page.country && <span><LineIcon name="location" />{page.country}</span>}
           {page.headlineFacts.map(fact => <span key={fact}>{fact}</span>)}
           {postedOn && <span>{postedOn}</span>}
         </div>}
         {/* What makes the job real, in one line, as on its Find jobs card (owner-approved, 2026-11-30); it says when it was posted. */}
         <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} omitAnswers={glanceAnswers} />
       </div>
+    </div>
     </div>
     {/* Terms agreed: the deployment record leads the job (spec 2026-12-09, "The deployment record"). */}
     {user && deploymentAgreed && page.finalTerms && <CompanyDeploymentRecord user={user} jobId={page.id} data={page.finalTerms}
@@ -436,14 +442,15 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {(page.aboutSite.length > 0 || (page.siteAgreed ?? 0) > 0) && <ul className="company-job-about" aria-label="About the site">
       {page.aboutSite.map(line => <li key={line}>{line}</li>)}
       {(page.siteAgreed ?? 0) > 0 && <li>{siteAgreedCount(page.siteAgreed!)}</li>}</ul>}
-    <div className="company-job-actions">
+    <div className="cw cw-job-presses">
+    <div className="company-job-actions cw-actions">
       {/* Once introduced there is nothing to apply for (C-2): the button leads to what the response section says. */}
-      {user && <a className="ms-button" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}<ArrowDown size={16} aria-hidden="true" /></a>}
+      {user && <a className="cw-btn cw-btn-alt" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}</a>}
       {/* Seen in the browser first, with no download (owner, 2026-11-25). */}
-      {page.simulation.state === "ready" && <a className="company-job-download" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
+      {page.simulation.state === "ready" && <a className="company-job-download cw-link" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
       {/* Named by the package's version and sized, so an old and a new package are never confused (owner, 2026-11-25). */}
-      {page.simulationDownload?.state === "ready" && <a className="company-job-download" href={page.simulationDownload.url}
-        download={page.simulationDownload.fileName ?? ""}><Download size={16} aria-hidden="true" />{simulationDownloadLabel(page.simulationDownload.sizeBytes)}</a>}
+      {page.simulationDownload?.state === "ready" && <a className="company-job-download cw-link" href={page.simulationDownload.url}
+        download={page.simulationDownload.fileName ?? ""}><LineIcon name="download" />{simulationDownloadLabel(page.simulationDownload.sizeBytes)}</a>}
       {user && <JobSummaryDownload user={user} jobId={page.id} onRefused={refreshTickets} />}
       {/* A simulation that is built when a company asks (owner, 2026-11-28): one more button in the row. */}
       {canAskForSimulation && <AskForSimulation user={user!} jobId={page.id} onChanged={refreshTickets} />}
@@ -459,6 +466,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {/* What a package that stopped short is missing, plainly (owner, 2026-12-02). */}
       {page.simulationDownload?.state === "ready" && page.simulationDownload.successRuleIncluded === false ? <p className="ms-field-hint" role="note">{SIMULATION_WITHOUT_RULE}</p> : null}
     </section>}
+    </div>
 
     {user && (page.pilotRequest || page.pilotOfferFit) && <PilotRequestBanner user={user} page={page} onChanged={refreshTickets} />}
 
@@ -470,12 +478,12 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {user && page.finalTerms && <FinalTermsCompanySection user={user} jobId={page.id} title={title} successRule={page.successRule ?? ""}
       data={page.finalTerms} onChanged={refreshTickets} recordShown={deploymentAgreed} />}
 
-    <div className="company-job-grid">
+    <div className="cw cw-split company-job-grid">
       <div className="company-job-overview">
         <section aria-label="The job">
           <h2>{JOB_PAGE_HEADINGS.job}</h2>
           {/* Whole, folded after about six lines (owner, 2026-11-30: a description as detailed as the site likes). */}
-          {page.sentence ? <JobDescription text={page.sentence} /> : <p>{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
+          {page.sentence ? <JobDescription text={page.sentence} /> : <p className="cw-quote">{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
           {/* Only when the site said, or while its rule is being prepared: no box saying the site has not said. */}
           {(page.successRule || page.successRulePending) && <div className="company-job-success"><h3>{JOB_PAGE_HEADINGS.done}</h3>
             <p>{page.successRule || SUCCESS_RULE_CANT_BE_SHOWN}</p></div>}
@@ -631,7 +639,7 @@ function AskForSimulation({ user, jobId, onChanged }: { user: User; jobId: strin
   }
   return <>
     {/* The page's second-rank button, as the downloads are: applying stays the one filled button at the top. */}
-    <button type="button" className="company-job-download" onClick={() => void ask()} disabled={busy} title={SIMULATION_ON_REQUEST_COMPANY}>
+    <button type="button" className="company-job-download cw-link" onClick={() => void ask()} disabled={busy} title={SIMULATION_ON_REQUEST_COMPANY}>
       <Box size={16} aria-hidden="true" />{busy ? "Saving…" : ASK_FOR_SIMULATION_LABEL}</button>
     {message && <p className="company-job-actions-note" role="status">{message}</p>}
   </>;
@@ -757,8 +765,8 @@ function JobSummaryDownload({ user, jobId, onRefused }: { user: User; jobId: str
     finally { setBusy(false); }
   }
   return <>
-    <button type="button" className="company-job-download" onClick={() => void download()} disabled={busy}>
-      <FileText size={16} aria-hidden="true" />{JOB_SUMMARY_DOWNLOAD_LABEL}</button>
+    <button type="button" className="company-job-download cw-link" onClick={() => void download()} disabled={busy}>
+      <LineIcon name="download" />{JOB_SUMMARY_DOWNLOAD_LABEL}</button>
     {failed && <p className="company-job-actions-note ms-field-hint" role="alert">{JOB_SUMMARY_UNAVAILABLE}</p>}
   </>;
 }
@@ -954,7 +962,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const applyAgain = Boolean(mine && (mine.state === "interested" || mine.state === "tested_can_do")
     && !COMPANY_ESTIMATE_STATEMENT_VERSIONS.includes(mine.statementVersion ?? ""));
   // `your-response`: the stable id every email about a job links to (owner, 2026-11-30; X-8).
-  return <section id={COMPANY_RESPONSE_SECTION} aria-label={formLabel} tabIndex={-1}>
+  return <section id={COMPANY_RESPONSE_SECTION} className="cw-panel" aria-label={formLabel} tabIndex={-1}>
     <h2 tabIndex={-1}>Your response</h2>
     {/* Introduced (owner-approved, C-2, 2026-11-30): said first, in the introduction email's words, with that email's
         subject. The site's details themselves go by email only. */}
@@ -985,8 +993,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
     </div>}
     {introduced ? <WhatYouSent answer={mine} /> : <form onSubmit={submit} className="ms-form" aria-label={formLabel}>
       <fieldset className="company-answer-options"><legend>Will you apply for this job?</legend>
-        {FIT_RESPONSE_STATES.map(state => <label key={state}><input type="radio" name="state" value={state} required
-          checked={answer === state} onChange={() => choose(state)} /> {COMPANY_RESPONSE_LABELS[state]}</label>)}
+        <div className="cw-choices">{FIT_RESPONSE_STATES.map(state => <label key={state}><input type="radio" name="state" value={state} required
+          checked={answer === state} onChange={() => choose(state)} /> {COMPANY_RESPONSE_LABELS[state]}</label>)}</div>
       </fieldset>
       <label>{noteLabel}
         <textarea ref={fieldRefs.inputs} name="inputs" required={noteRequired} minLength={noteRequired ? 4 : undefined} maxLength={2000} value={inputs}
@@ -1040,9 +1048,9 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
         </select></label>}
       </details>}
       {/* Keeps the keyboard while it saves (`busyButton`); `submit` ignores a press while saving. */}
-      <button className="ms-button" {...busyButton(saving)} aria-describedby="company-answer-statement">{saving ? "Saving…" : "Send"}</button>
+      <button className="ms-button cw-btn" {...busyButton(saving)} aria-describedby="company-answer-statement">{saving ? "Saving…" : "Send"}</button>
       {message && <p role="status" id="company-answer-message">{message}</p>}
-      <p className="ms-field-hint" id="company-answer-statement">{page.responseStatement.text}</p>
+      <p className="ms-field-hint cw-legal" id="company-answer-statement">{page.responseStatement.text}</p>
     </form>}
   </section>;
 }

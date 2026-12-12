@@ -11,6 +11,7 @@
  * (owner, 2026-12-02 and 2026-12-09; `typedUsAddress.ts`).
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { LineIcon } from "@/components/site/BenchArt";
 import { getGoogleMapsApiKey } from "@/lib/client-env";
 import { NEARBY_RADIUS_METERS, US_LOCATION_BIAS, rankLocations, type LocationOrigin } from "@/lib/location-preferences";
 import { googlePlaceParts, photonPlaceParts, type PlaceParts, type SiteLocationParts } from "@/lib/placeParts";
@@ -748,7 +749,7 @@ export function LocationAutocomplete(props: {
           onPointerDown={(event) => event.preventDefault()}
           onClick={locationStatus === "nearby" ? clearMyLocation : useMyLocation}
           style={{ background: "none", border: 0, padding: "4px 0", cursor: locationStatus === "loading" || locationStatus === "resolving" ? "wait" : "pointer", font: "inherit" }}>
-          {locationStatus === "nearby" ? "Clear location preference" : locationStatus === "loading" ? "Finding your location…" : locationStatus === "resolving" ? "Finding your address…" : "Use my location"}
+          {locationStatus === "nearby" ? "Clear location preference" : locationStatus === "loading" ? "Finding your location…" : locationStatus === "resolving" ? "Finding your address…" : <><LineIcon name="location" />Use my location</>}
         </button>
         <span id={`${props.id}-location-hint`} role="status" aria-label="Location preference" style={{ color: "var(--ms-muted, #667085)" }}>
           {locationStatus === "nearby" ? locationFeedback === "filled" ? "Filled in your address. Check it before continuing." :

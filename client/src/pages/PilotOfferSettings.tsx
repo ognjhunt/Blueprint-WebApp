@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ExternalLink, Plus, X } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import { LineIcon } from "@/components/site/BenchArt";
+import { OfferKindIcon } from "@/components/workspace/BenchJobIcon";
 import { Link } from "wouter";
 import { AppShell } from "@/components/blueprint/app/AppShell";
 import { SEO } from "@/components/SEO";
@@ -29,8 +31,6 @@ import {
   offerRobotKinds, robotKindsOf, type RobotKind,
 } from "@/lib/companyProfiles";
 import { RobotIcon } from "@/components/site/RobotDrawing";
-import { JobDrawing } from "@/components/site/TaskThumbnail";
-import { offerJobTypeDrawing } from "@/lib/jobDrawings";
 import { CompanyStatementsBlock } from "@/components/workspace/CompanyStatementsBlock";
 import { sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
 import "@/components/workspace/offer-form.css";
@@ -430,8 +430,9 @@ export default function PilotOfferSettings() {
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
     {/* The page's own tab title and description (owner-approved, stress test J-23): never the home page's. */}
     <SEO title={PILOT_OFFER_SEO_TITLE} description={PILOT_OFFER_SEO_DESCRIPTION} />
-    <div className="of-page">
-    <p className="of-back"><Link className="ws-link" href="/settings">← Settings</Link></p>
+    <div className="cw-narrow cw-pad cw-stack of-page">
+    <p className="cw-note">{company?.name || "Your account"}</p>
+    <Link className="cw-back" href="/app"><LineIcon name="prev" />Overview</Link>
     <h1>{PILOT_OFFER_FORM_HEADING}</h1>
     {state === "loading" && <p role="status">Loading…</p>}
     {state === "error" && <p role="alert">{PILOT_FORM_LOAD_FAILED}</p>}
@@ -454,13 +455,13 @@ export default function PilotOfferSettings() {
       {/* Each of the company's offers in one line, this one marked, and the way to another while it has fewer than three. */}
       {(offers.length > 0 || index > 1) && <nav className="ws-offer-list of-offers" aria-label={OFFERS_NAV_LABEL}><ul>
         {offers.map(line => <li key={line.index}><a href={offerPath(line.index)} aria-current={line.index === index ? "page" : undefined}>
-          <span className="of-offer-picture" aria-hidden="true"><JobDrawing kind={offerJobTypeDrawing(line.kinds[0] ?? "other")} /></span>
+          <span className="of-offer-picture" aria-hidden="true"><OfferKindIcon kind={line.kinds[0] ?? "other"} /></span>
           <span className="of-offer-words"><strong>Offer {line.index}</strong>
           <span>{line.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind]).join(", ")}{line.published ? "" : " · Paused"}</span></span></a></li>)}
         {!offers.some(line => line.index === index) && <li><a href={offerPath(index)} aria-current="page">
           <span className="of-offer-words"><strong>Offer {index}</strong><span>New</span></span></a></li>}
         {offers.length < MAX_OFFERS && offers.some(line => line.index === index) && offers.length >= 1 && <li>
-          <a className="ws-offer-add" href={offerPath(offers.length + 1)}><Plus size={14} aria-hidden="true" />{ADD_ANOTHER_OFFER}</a></li>}
+          <a className="ws-offer-add" href={offerPath(offers.length + 1)}><LineIcon name="plus" />{ADD_ANOTHER_OFFER}</a></li>}
       </ul></nav>}
       {/* A published offer with no booking link: one line, and the way to the field (it is on offer 1, in the fold). */}
       {offer?.published && !offer.bookingUrl && <p className="of-nudge" id="booking-nudge">{BOOKING_NUDGE}{" "}
@@ -481,7 +482,7 @@ export default function PilotOfferSettings() {
             <div className="of-tile-grid">
               {PILOT_OFFER_JOB_TYPES.map(kind => <label key={kind} className="of-tile">
                 <input type="checkbox" checked={draft.kinds.includes(kind)} onChange={() => set({ kinds: toggled(draft.kinds, kind) })} />
-                <span className="of-tile-picture" aria-hidden="true"><JobDrawing kind={offerJobTypeDrawing(kind)} /></span>
+                <span className="of-tile-picture" aria-hidden="true"><OfferKindIcon kind={kind} /></span>
                 <span className="of-tile-label">{PILOT_OFFER_JOB_TYPE_LABELS[kind]}</span>
               </label>)}
             </div>
@@ -506,7 +507,7 @@ export default function PilotOfferSettings() {
                 onChange={change => setRobot(at, change)} onRemove={() => set({ robots: draft.robots.filter((_, index) => index !== at) })} />)}
             </ol>}
             {draft.robots.length < FLEET_MAX && <button type="button" className="ws-add of-add-robot"
-              onClick={() => set({ robots: [...draft.robots, newRobotCard()] })}><Plus size={15} aria-hidden="true" />{ADD_ROBOT_LABEL}</button>}
+              onClick={() => set({ robots: [...draft.robots, newRobotCard()] })}><LineIcon name="plus" />{ADD_ROBOT_LABEL}</button>}
           </fieldset>}
           <details className="of-charge" id="charge-another-way" ref={charge} open={draft.pays !== "robots" || undefined}>
             <summary><span className="of-more-title">{CHARGE_OTHER_WAY}</span><span className="of-more-hint">{CHARGE_OTHER_WAY_HINT}</span></summary>
@@ -610,10 +611,10 @@ export default function PilotOfferSettings() {
             <label>{PAST_WORK_LINK_FIELD}<input type="url" inputMode="url" maxLength={PAST_WORK_URL_MAX_CHARS} value={entry.url} placeholder="https://"
               onChange={event => setEntry(index, { url: event.target.value })} /></label>
             <button type="button" className="ws-link ws-past-remove" onClick={() => set({ pastWork: draft.pastWork.filter((_, at) => at !== index) })}>
-              <X size={15} aria-hidden="true" />{REMOVE_LABEL}</button>
+              <LineIcon name="close" />{REMOVE_LABEL}</button>
           </fieldset>)}
           {draft.pastWork.length < PAST_WORK_MAX && <button type="button" className="ws-add"
-            onClick={() => set({ pastWork: [...draft.pastWork, newPastWork(draft.kinds)] })}><Plus size={15} aria-hidden="true" />{ADD_PAST_WORK_LABEL}</button>}
+            onClick={() => set({ pastWork: [...draft.pastWork, newPastWork(draft.kinds)] })}><LineIcon name="plus" />{ADD_PAST_WORK_LABEL}</button>}
         </fieldset>}
         </div>}
         </div>
@@ -633,7 +634,7 @@ export default function PilotOfferSettings() {
         <div className="ws-form-actions of-actions">
           <button className="ws-primary" disabled={saving} aria-describedby="pilot-offer-statement">
             {saving ? "Saving…" : offer?.published ? "Save changes" : "Publish"}</button>
-          {offer?.published && <button type="button" className="ws-link" disabled={saving} onClick={() => void save(false)}>Pause the offer</button>}
+          {offer?.published && <button type="button" className="ws-secondary" disabled={saving} onClick={() => void save(false)}>Pause the offer</button>}
           {/* A changed offer while the switch is on: agreed again in the same save unless unchecked (owner, 2026-12-02). */}
           {keepAsked && <label className="ws-check-row of-keep-agreeing"><input type="checkbox" checked={keepAgreeing}
             aria-describedby="pilot-offer-auto-introduce" onChange={() => { setKeepAgreeing(!keepAgreeing); setMessage(""); }} />
@@ -698,7 +699,7 @@ function RobotCardFields({ card, at, ratesShown, onChange, onRemove }: { card: R
         </div>
       </div>
       <button type="button" className="ws-icon-button of-robot-remove" aria-label={`${REMOVE_LABEL} ${title}`} onClick={onRemove}>
-        <X size={16} aria-hidden="true" /></button>
+        <LineIcon name="close" /></button>
     </div>
     {filled ? <p className="of-robot-known">{card.maker} · {ROBOT_KIND_LABELS[card.kind as RobotKind]}
       <button type="button" className="ws-link" onClick={() => onChange({ custom: true })}>{ROBOT_CHANGE_LABEL}</button></p>

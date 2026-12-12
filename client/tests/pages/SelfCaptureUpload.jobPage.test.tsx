@@ -72,7 +72,9 @@ describe("the site's job page keeps Blueprint's counts to itself (owner, 2026-12
     render(<SelfCaptureUpload />);
     const page = await screen.findByTestId("described-job");
     const applicants = await within(page).findByRole("region", { name: "Applicants" });
-    expect(within(applicants).getByRole("list", { name: "Where your job stands" })).toBeVisible();
+    // The steps in the page's "Job progress" column (Bench, 2026-12-11); the line under them stays under Applicants.
+    expect(within(page).getByRole("complementary", { name: "Job progress" }).querySelector("ol")).toBe(within(page).getByRole("list", { name: "Where your job stands" }));
+    expect(within(page).getByRole("list", { name: "Where your job stands" })).toBeVisible();
     expect(within(applicants).getByText("No responses yet.")).toBeVisible();
     expect(page.textContent).not.toMatch(INTERNAL);
   });

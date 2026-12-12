@@ -1737,7 +1737,8 @@ describe("the site's answer leads its job page", () => {
     render(<SelfCaptureUpload />);
     const facts = await screen.findByTestId("job-facts");
     const companies = screen.getByRole("region", { name: "Applicants" });
-    expect(companies.nextElementSibling).toBe(facts);
+    // Bench's chapters (2026-12-11): Applicants in the Companies chapter, the quick questions in the job packet after it.
+    expect(companies.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   // Owner, 2026-11-28 (pilot offers, spec addendum A7): the quick questions do not wait for the first look. A saved video is

@@ -70,8 +70,9 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: retai
   await page.reload();
   await expect(page.getByRole("button", { name: "Start processing again", exact: true })).toBeHidden();
   expect(retries).toEqual([]);
-  // "Back to Blueprint" goes home, not to a second Start a job form.
-  await page.getByRole("link", { name: "Back to Blueprint", exact: true }).click();
+  // The header's Blueprint mark goes home, not to a second Start a job form. The job page wears the public header
+  // since Bench (2026-12-11), so the mark replaced the old "Back to Blueprint" link.
+  await page.getByRole("banner").getByRole("link", { name: "Blueprint home", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goBack();
   await expect(page.getByRole("button", { name: "Start processing again", exact: true })).toBeHidden();
@@ -158,7 +159,7 @@ test("an approved company's empty library says there are no jobs yet; an outage 
   await expect(page.getByRole("form", { name: "Task preferences" })).toHaveCount(0);
   await screenshot(page, "empty-approved");
   await page.route("**/api/site-worlds/tasks", route => route.fulfill({ status: 503, json: { error: "offline" } }));
-  await page.reload(); await expect(page.getByRole("link", { name: "Apply", exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByRole("form", { name: "Deployment company application" })).toBeVisible();
   await expect(page.getByText("No jobs yet.")).toHaveCount(0);
 });
 
@@ -166,8 +167,8 @@ test("a robot team outside early access applies, on the one application form, in
   const mutations = await fixtures(page, { gated: true }); await page.goto("/contact/robot-team");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Apply to see jobs", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Apply", exact: true }).click();
-  await expect(page).toHaveURL(/\/jobs#partner-application$/);
+  // Bench's Apply to see jobs (2026-12-11): the application is on this page; "‹ Find jobs" leads to its place on Find jobs.
+  await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   const form = page.getByRole("form", { name: "Deployment company application" });
   await expect(form).toBeVisible();
   await form.getByLabel("Your name").fill("Ada Lovelace");

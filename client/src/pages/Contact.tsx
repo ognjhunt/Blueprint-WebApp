@@ -1,16 +1,17 @@
 /**
  * Two public entry points, bare bones (2026-11-11). Sites start a job (the start form owns its screens); companies
  * apply to see the jobs sites send (sharing is the service, 2026-11-12: a site does not choose to share), and approved,
- * signed-in companies see the job library here. The application form itself is on `/partners`; this page points there.
+ * signed-in companies see the job library here. Before approval it shows the application form, the same one as Find jobs (Bench, 2026-12-11).
  */
 import { useCallback, useState } from "react";
 import { useLocation } from "wouter";
 
-import { BareBack, BareScreen } from "@/components/bare/Bare";
 import { SEO } from "@/components/SEO";
+import { LineIcon } from "@/components/site/BenchArt";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { TaskBrowse } from "@/components/site/TaskBrowse";
-import { POST_JOB, POST_PATH, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { CompanyAsideNav } from "@/components/workspace/CompanyAsideNav";
+import { COMPANY_APPLICATION_PATH, FIND_JOBS, POST_JOB, POST_PATH, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH, BROWSE_JOBS_TITLE } from "@/lib/robotTeamAccess";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 
@@ -24,7 +25,10 @@ export default function Contact() {
   const auth = useOptionalAuth();
   const [accessResolved, setAccessResolved] = useState<boolean | null>(null);
   const [applied, setApplied] = useState(false);
-  const setLibrary = useCallback((shown: boolean, hasApplied = false) => { setAccessResolved(shown); setApplied(hasApplied); }, []);
+  // An approved deployment company (not staff, not a technology partner) also sees its own links beside the jobs (Bench).
+  const [company, setCompany] = useState(false);
+  const setLibrary = useCallback((shown: boolean, hasApplied = false, isCompany = false) => {
+    setAccessResolved(shown); setApplied(hasApplied); setCompany(isCompany); }, []);
   const library = accessResolved ?? Boolean(auth?.currentUser);
   // A company that has already applied sees the page's name; its status line says where it stands.
   const intro = ROBOT_TEAM_INTRO[library || applied ? "library" : "apply"];
@@ -33,15 +37,22 @@ export default function Contact() {
     return (
       <>
         <SEO title={`${intro} | Blueprint`} description={ROBOT_TEAM_SEO_DESCRIPTION} canonical={BROWSE_JOBS_PATH} />
-        <div className="bare-page bare-forms">
-          <BareScreen className={library ? "opportunities-page" : undefined}>
-            {!library && <BareBack href="/jobs" />}
+        {/* Before the library: Bench's Apply to see jobs (2026-12-11), the way back, then the title and the intro on the left
+            beside the application on the right (`partners.css`). The same elements stay mounted when one becomes the other.
+            The library is Bench's workspace (2026-12-11, `company-workspace.css`): the title and Overview, the company's links
+            on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted. */}
+        <div className={library ? "cw rt-board-page" : "bare-forms rt-apply-page"}>
+          <div className={library ? `cw-width cw-workspace rt-board${company ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
+            {/* "‹ Find jobs" goes back to the application's own place on Find jobs, the one this page points to. */}
+            {!library && <a className="b-back" href={COMPANY_APPLICATION_PATH}><LineIcon name="prev" />{FIND_JOBS}</a>}
             <h1 id="robot-team-title">{intro}</h1>
-            <div className="bare-group ms-beta-access" id="robot-team-access">
+            {library && company && <a className="cw-btn cw-btn-alt rt-board-overview" href="/app">Overview</a>}
+            {library && company && <aside className="cw-aside rt-board-aside" aria-labelledby="ch-aside"><CompanyAsideNav current="find" plain /></aside>}
+            <div className={library ? "cw-main rt-board-jobs" : "rt-apply-access"} id="robot-team-access">
               <TaskBrowse onLibrary={setLibrary} />
             </div>
-            {!library && <p className="bare-fine">Have a job to automate? <a href={POST_PATH}>{POST_JOB}</a>.</p>}
-          </BareScreen>
+            {!library && <p className="rt-apply-post">Have a job to automate? <a className="b-link" href={POST_PATH}>{POST_JOB}</a></p>}
+          </div>
         </div>
       </>
     );
@@ -50,7 +61,7 @@ export default function Contact() {
   return (
     <>
       <SEO title={`${POST_JOB} | Blueprint`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
-      <div className="bare-page">
+      <div className="bare-page dj-post-page">
         <SiteCaptureStart />
       </div>
     </>

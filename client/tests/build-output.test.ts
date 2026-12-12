@@ -95,10 +95,13 @@ describe("build output", () => {
   it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
-    // The 2026-12-06 redesign: each step with its fact and its line.
-    expect(html).toContain("Your own words, the address and an email.");
-    expect(html).toContain("They see the job and your answers. Not your name, street address or contact details.");
+    // Bench's lines for the site's three steps (2026-12-11), each still what the code does (publicCopy.ts, HOW_STEPS).
+    expect(html).toContain("Your own words, a site address and an email.");
+    expect(html).toContain("They see your job, your answers and your city and state, or just the state. They can apply, ask a question or send their offer.");
     expect(html).toContain("Add a video any time.");
+    // The privacy promise stays on the home page: "Your identity stays private" (TRUST_CARDS).
+    expect(html).toContain("Your identity stays private");
+    expect(html).toContain("Your name, street address and contact details go only to companies you agree to meet.");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);
@@ -114,8 +117,11 @@ describe("build output", () => {
     for (const route of ["sign-in", "signup/business", "forgot-password"]) {
       const html = fs.readFileSync(distPath(route, "index.html"), "utf8");
       expect(html).toContain("auth-shell");
-      expect(html).toContain('class="robot-scene"');
-      expect(html).toContain("<span>Illustration</span>");
+      // Bench's Sign in (2026-12-11): the public header and footer around one centred column, no illustration.
+      expect(html).toContain('class="auth-content"');
+      expect(html).toContain('class="bare-site-head"');
+      expect(html).toContain('class="bare-site-foot"');
+      expect(html).not.toContain('class="robot-scene"');
       expect((html.match(/id="main-content"/g) || []).length).toBe(1);
       expect(html).not.toContain("Access Control Suite");
       expect(html).not.toContain("Why Exact-Site Context Matters");
@@ -123,8 +129,14 @@ describe("build output", () => {
     for (const route of ["sign-in", "forgot-password"]) {
       expect(fs.readFileSync(distPath(route, "index.html"), "utf8")).toContain('method="post"');
     }
+    // Sign in: the emailed-link box first, Google outlined, the password in Bench's "Use a password" row.
+    const signIn = fs.readFileSync(distPath("sign-in", "index.html"), "utf8");
+    expect(signIn).toMatch(/<details class="site-accordion auth-password-fold"><summary>Use a password<\/summary>/);
+    expect(signIn.indexOf("Email me a link")).toBeLessThan(signIn.indexOf("Continue with Google"));
+    expect(signIn.indexOf("Continue with Google")).toBeLessThan(signIn.indexOf("Use a password"));
     const signup = fs.readFileSync(distPath("signup/business/index.html"), "utf8");
-    expect(signup).toContain('href="/post"');
+    // In the page's own column: the public header has its own "Post a job".
+    expect(signup.slice(signup.indexOf('class="auth-content"'))).toContain('href="/post"');
     expect(signup).not.toContain('type="password"');
     expect(signup).not.toContain('id="email"');
   });

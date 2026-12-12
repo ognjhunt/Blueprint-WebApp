@@ -18,9 +18,8 @@
 .ws-library a { color: var(--ms-green); text-decoration: underline; text-underline-offset: 3px; }
 .minimal-site .ms-button, .minimal-site .ms-skip { color: var(--site-paper); }
 .minimal-site a, .minimal-site button { -webkit-tap-highlight-color: transparent; }
-.minimal-site :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
 .ms-container { width: min(100% - 116px, 1420px); margin-inline: auto; }
-.ms-brand { display: inline-flex; align-items: center; gap: 12px; }
+.ms-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--site-ink); }
 .ms-wordmark { display: block; height: 19px; width: auto; aspect-ratio: 425.4 / 50.09; flex-shrink: 0; }
 .ms-brand-mark { display: block; flex-shrink: 0; width: 34px; height: 34px; }
 .ms-back { transition: color 160ms ease; }
@@ -147,19 +146,65 @@
 .ms-legal-rows dt { font-weight: 600; }
 .ms-legal-rows dd { color: var(--ms-muted); }
 @media (max-width: 700px) { .ms-legal-rows > div { grid-template-columns: 1fr; gap: 6px; } }
-.ms-not-found { padding-block: 100px 150px; min-height: calc(100vh - 170px); }
-.ms-not-found h1 { font-size: clamp(36px, 4.6vw, 56px); font-weight: 700; line-height: 1.02; letter-spacing: -.035em; margin-block: 12px 28px; }
-.ms-not-found > p:not(.ms-eyebrow) { color: var(--ms-muted); margin-bottom: 32px; }
-.ms-not-found.ms-container { width: min(100% - 40px, 1120px); padding-block: 72px 120px; }
-.ms-not-found-code { color: var(--ms-muted); font-size: 15px; font-weight: 600; }
-.ms-not-found .ms-button { min-height: 52px; padding-inline: 28px; font-size: 17px; }
-.ms-cookie-consent { font-family: var(--site-font); color-scheme: light; }
-.ms-cookie-panel { background: var(--site-paper); color: var(--site-ink); border: 1.5px solid var(--site-ink); box-shadow: none; }
-.ms-cookie-consent h3, .ms-cookie-consent button { font-family: inherit; }
-.ms-cookie-panel { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--site-radius); }
-.ms-cookie-consent h2 { font-family: inherit; }
-.ms-cookie-consent button { border-radius: var(--site-radius); }
-.ms-cookie-consent :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+/* The missing page (Bench's "missing" screen, 2026-12-11): the title, its lead and two ways on beside the plate on
+   its pale panel; one column from 800 px. */
+.ms-not-found { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; padding-block: 52px 100px; }
+.ms-not-found-intro { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.88fr); gap: var(--site-gap); align-items: center; padding: 14px 0 55px; }
+.ms-not-found-copy { display: flex; flex-direction: column; align-items: stretch; gap: 21px; }
+.ms-not-found-copy > * { margin-block: 0; }
+.ms-not-found h1 { max-width: 22ch; font-size: var(--site-title); font-weight: 700; line-height: 1.04; letter-spacing: var(--site-track); text-wrap: balance; }
+.ms-not-found-lead { max-width: 47ch; color: var(--site-muted); font-size: var(--site-intro); line-height: 1.44; letter-spacing: -0.018em; text-wrap: pretty; }
+.ms-not-found-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+/* Bench's `p + .actions`: the buttons sit a little further off the words. */
+.ms-not-found-lead + .ms-not-found-actions { margin-top: 14px; }
+.ms-not-found .ms-button { min-height: 52px; padding: 13px 24px; border-width: 1px; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; }
+.ms-not-found-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-green); font-weight: 700; text-decoration: underline;
+  text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.minimal-site .ms-not-found-link { color: var(--site-green); }
+.ms-not-found-link:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.ms-not-found-art { display: grid; place-items: center; padding: 20px 32px; background: var(--site-panel); }
+.ms-not-found-art .bench-plate { max-width: 378px; justify-self: center; }
+@media (max-width: 960px) { .ms-not-found-art { padding: 12px; } }
+@media (max-width: 800px) {
+  .ms-not-found { padding-block: 28px 60px; }
+  .ms-not-found-intro { grid-template-columns: minmax(0, 1fr); padding: 0 0 36px; }
+  .ms-not-found-art { padding: 14px; }
+  .ms-not-found-art .bench-plate { max-width: 210px; }
+}
+/* A modal panel (Bench's dialog, 2026-12-11): the phone menu (`MinimalSiteLayout`) and the cookie settings
+   (`CookieConsent`). The paper ground, a 1 px border, the title at 28 px with its close button beside it. */
+.site-dialog { width: 100%; max-width: min(510px, calc(100% - 36px)); max-height: 90dvh; padding: var(--site-pad); border: 1px solid var(--site-control);
+  border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); font-family: var(--site-font); font-size: 16px; line-height: 1.5;
+  overflow-wrap: anywhere; color-scheme: light; -webkit-font-smoothing: antialiased; }
+.site-dialog::backdrop { background: #070e2366; }
+.site-dialog-head { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.site-dialog h2 { margin: 0; font-family: inherit; font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: var(--site-track); text-wrap: balance; }
+.site-dialog p { margin: 0; }
+/* A link in the words is a 44 px target, as Bench's links are (it makes its line that tall). */
+.site-dialog p a { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-green); font-weight: 700; text-decoration: underline;
+  text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.site-dialog p a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.site-dialog-body { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+/* Bench's `p + .btn`: a button after the words sits a little further off. */
+.site-dialog-body p + .site-button-alt { margin-top: 14px; }
+/* An icon button (Bench's `.iconbtn`): 44 px square, the pale ground on hover. */
+.site-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 3px;
+  background: none; color: inherit; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease), color var(--site-speed); }
+.site-iconbtn:hover { background: var(--site-panel); color: var(--site-green); }
+/* A link as a row of a list (Bench's `.rowlink`): bold green, a rule under it. */
+.site-rowlink { display: inline-flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; border-bottom: 1px solid var(--site-line); color: var(--site-green);
+  font-size: 16px; font-weight: 700; text-decoration: none; }
+.minimal-site .site-rowlink, .site-dialog .site-rowlink { color: var(--site-green); }
+/* "Sign out" in the menu is a button drawn as the rows above it. */
+button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--site-line); background: none; font: inherit; font-size: 16px;
+  font-weight: 700; text-align: left; cursor: pointer; }
+.site-rowlink:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+/* The outlined button (Bench's `.btn.alt`), where a panel closes. */
+.site-button-alt { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-control);
+  border-radius: var(--site-radius); background: transparent; color: var(--site-green); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.25;
+  letter-spacing: -0.012em; text-decoration: none; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease), border-color var(--site-speed); }
+.site-button-alt:hover { border-color: var(--site-green); background: var(--site-panel); }
+.site-button-alt:active { transform: translateY(1px); }
 .ms-task-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin-block: 16px 24px; }
 .ms-task-facts dt { color: var(--ms-muted); font-size: 14px; }
 .ms-task-facts dd { margin: 4px 0 0; overflow-wrap: anywhere; }
@@ -198,7 +243,6 @@
 .legal-update-banner p { margin: 0; max-width: 120ch; }
 .legal-update-banner a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .legal-update-banner button { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-block: -8px; padding: 0; background: none; border: 0; border-radius: var(--site-radius); color: inherit; cursor: pointer; }
-.legal-update-banner :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
 .ms-legal .ms-legal-version { color: var(--ms-ink); }
 .ms-legal .ms-legal-versions { margin-top: 8px; font-size: 15px; color: var(--ms-muted); }
 .ms-legal .ms-legal-versions summary { cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }

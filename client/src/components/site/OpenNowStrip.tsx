@@ -29,7 +29,7 @@ function afterIdle(work: () => void): () => void {
  * read from `/jobs.json` (the same public projection Find jobs lists) once the page is idle: its title as a link to its
  * public page and its meta line, then "See open jobs". Only what Find jobs already shows. The strip's box has its final
  * height from the first paint (CSS), so the job arriving moves nothing; with no public job, or when the read fails, the
- * strip holds only "See open jobs".
+ * strip holds only "See open jobs". Bench (2026-12-11): an amber dot before "Open now", on the pale ground between two rules.
  */
 export function OpenNowStrip() {
   const [job, setJob] = useState<PublicJobView | null>(null);
@@ -43,9 +43,9 @@ export function OpenNowStrip() {
     return () => { active = false; stop(); };
   }, []);
   return <section className="open-now" aria-label={job ? OPEN_NOW_LABEL : OPEN_JOBS_LINK_LABEL} data-open-now>
-    <div className="pp-wrap open-now-row">
+    <div className="home-width open-now-row">
       {job && <>
-        <strong className="open-now-label">{OPEN_NOW_LABEL}</strong>
+        <strong className="open-now-label"><i className="open-now-beacon" aria-hidden="true" />{OPEN_NOW_LABEL}</strong>
         <a className="open-now-job" href={publicJobHref(job.slug)}>{job.title}</a>
         <span className="open-now-meta">{openNowMeta(job)}</span>
       </>}

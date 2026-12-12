@@ -10,9 +10,9 @@ import { PilotOffers } from "@/components/site/PilotOffers";
 import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
 import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
-import { PILOT_OFFER_JOB_TYPES, sanitizeSitePilotOffers, type OfferJobType, type SitePilotOffers } from "@/lib/pilotOffers";
+import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, sanitizeSitePilotOffers, type OfferJobType, type SitePilotOffers } from "@/lib/pilotOffers";
 import { JobKindToday } from "@/components/site/JobKindToday";
-import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
+import { SITE_FACTS_HEADING, SITE_FACTS_LEAD, sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
 import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
@@ -28,7 +28,7 @@ import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, ty
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
 import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
-import { CompaniesReadYourWords, DescribedFirstLook, JobCompanyResponses, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, endedBySiteOf, type DetailScreen } from "@/components/site/SiteAnswer";
+import { CompaniesReadYourWords, DeploymentRecords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, agreedDeploymentsOf, anyCompanyAnswered, companyCardsListed, endedBySiteOf, whoSeesLine, type DetailScreen } from "@/components/site/SiteAnswer";
 import { SITE_OFFERS_SECTION, SITE_RESPONSES_SECTION, offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import { isCompaniesReadSiteWords, type CompaniesReadSiteWords } from "@/lib/companiesRead";
@@ -41,7 +41,7 @@ import { robotCheckOf } from "@/lib/simulationProof";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, REWORD_SAVE_CHANGE, REWORD_SAVED, RewordForm, questionsLeft,
   sanitizeDescribedView, type DescribedView } from "@/components/site/DescribedJob";
-import { JobHeader, JobLinks, YOUR_JOB_TITLE } from "@/components/site/JobPage";
+import { JobChapter, JobFold, JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE, YOUR_JOB_TITLE } from "@/components/site/JobPage";
 /**
  * The page an operator or filmer opens from a private job link.
  *
@@ -188,7 +188,7 @@ import { useRoute, useLocation } from "wouter";
 import { Helmet } from "@/lib/helmet";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import { SiteProofCodeContext } from "@/components/site/ProofCode";
-import { BrandLogo } from "@/components/site/BrandLogo";
+import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 
 type LinkState =
   | { status: "checking" }
@@ -902,8 +902,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   </p> : null;
   const statusCard = status && currentStatusKnown && !recordOnThisPage && !permissionComesFirst
     && (!quietCard || (cardExtras && !answer)) ? (
-    <div
-      style={{
+    // Under a first look, Bench's panel for what waits on the site (2026-12-11), above the job's chapters; before one, the
+    // plain card in the narrow column.
+    <div className={answer ? "jp-status-card" : undefined} style={answer ? undefined : {
         border: "1px solid var(--ms-rule)",
         padding: "16px",
         marginBottom: "24px",
@@ -1078,8 +1079,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                 </form>
   ) : null;
 
-  // The site's quick questions, and whether the page has an action waiting on the site first (an older job's agreement,
-  // a step the status card names, or the job's sentence): then they sit below that action.
+  // The site's quick questions, in the job packet: below an action waiting on the site (an older job's agreement under
+  // Applicants, a step in the status card above the chapters, or the job's sentence, which the packet asks first).
   // Only for a shared job: a job under an older statement has no company to answer yet, and its page asks for v4 first.
   // No sentence is not a sentence the reading cannot place ("Other", asked how the work varies: A-10): a job with no
   // sentence yet keeps the general questions until its video reading gives a kind.
@@ -1095,9 +1096,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
       brief={status?.jobBrief ?? null} startDate={Boolean(status?.jobDates?.start)} /> : null;
   // The five an AI-robot deployment company judges a job by (owner, 2026-12-06; `SiteFacts`), under the quick questions,
-  // only once the job is in front of companies: never before it was posted.
-  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn
-    ? <SiteFacts token={token} facts={status?.jobFacts} /> : null;
+  // only once the job is in front of companies: never before it was posted. Behind its own closed row, as Bench folds a
+  // job's optional parts (2026-12-11): "About your site", what it is and "+"; opened, every question at once.
+  const siteFactsFold = <JobFold label={SITE_FACTS_HEADING} line={SITE_FACTS_LEAD} className="jp-fold-site-facts">
+    <SiteFacts token={token} facts={status?.jobFacts} />
+  </JobFold>;
+  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn ? siteFactsFold : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   // One card per company (walk 2026-12-02, F3): the offers and Applicants are given the same offers and the same
   // activity, so a company's offer is drawn once, in its own card under Applicants when it has one (`offerOfApplicant`).
@@ -1107,7 +1111,6 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // Optional text alerts, one row below Applicants and offers, while the feature is on and the job is not withdrawn.
   const textAlerts = scope === "owner" && !withdrawn && currentStatusKnown && status?.textAlerts
     ? <SiteTextAlerts token={token} view={status.textAlerts} /> : null;
-  const siteActionWaiting = answer?.sharing?.olderStatement === true || !quietCard || Boolean(taskStatementForm);
   const settingsOpen = scope === "owner" && (link.status === "valid" || link.status === "held");
   // "Your jobs ›" (owner, 2026-11-28): on every owner page of a job that is not withdrawn, near Job settings.
   const yourJobs = settingsOpen && token && !withdrawn && !withdrawnWithoutVideo ? <YourJobsLink token={token} /> : null;
@@ -1180,13 +1183,34 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
-  const describedResponses = described && companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed
+  const describedListed = Boolean(described && companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed);
+  // Each agreed deployment's record in Bench's "Deployment" chapter (spec 2026-12-09; 2026-12-11), as a job with a video has it.
+  const describedDeployments = describedListed && companyStatus && companyCardsListed(companyStatus.sharing)
+    ? agreedDeploymentsOf(companyStatus.companies) : [];
+  const describedResponses = describedListed && companyStatus
     ? <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh}
-      pilot={companyStatus.pilotOffers} /> : null;
+      pilot={companyStatus.pilotOffers} trackerApart recordApart={describedDeployments.length > 0} /> : null;
+  // Where the job stands, as Bench's "Job progress" (2026-12-11): the tracker's steps in the page's side column, beside the
+  // sections; the line under them stays under Applicants. Drawn while the job is being posted or is posted, as Applicants
+  // draws it.
+  const describedProgress = describedResponses && companyStatus
+    && (companyStatus.sharing.state === "visible" || companyStatus.sharing.state === "preparing")
+    ? <JobTracker sharing={companyStatus.sharing} activity={companyStatus.companies} part="steps" /> : null;
   // What waits on the site comes first (owner, 2026-11-30; S-11): an application to accept or a question to answer
   // (Applicants), then the offers it can ask for; or the offers first when only they wait. With nothing waiting, the
   // order stays: the sentence, the status, the offers, Applicants.
   const describedRespondFirst = Boolean(describedResponses) && responsesToActOn(companyStatus?.companies);
+  // Whether any company has answered: the first look stays open until one has (AGENTS.md, "The job page").
+  const describedAnswered = anyCompanyAnswered(companyStatus?.companies);
+  // Bench's meta line under "Your job" (2026-12-11), from the job's own data only: its kind and when it was posted.
+  const describedKind = companyStatus?.jobKind && companyStatus.jobKind !== "other" ? PILOT_OFFER_JOB_TYPE_LABELS[companyStatus.jobKind]
+    : taskFamily && taskFamily.toLowerCase() !== "other" ? taskFamily : null;
+  const jobMeta = (sharing: { state: string; sharedAtIso?: string | null } | null | undefined) => {
+    const postedIso = sharing?.state === "visible" ? sharing.sharedAtIso ?? null : null;
+    return [describedKind, postedIso ? `Posted ${new Date(postedIso).toLocaleDateString("en-US",
+      { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}` : null].filter(Boolean).join(" · ") || null;
+  };
+  const describedMeta = jobMeta(companyStatus?.sharing);
   const describedActFirst = describedRespondFirst || (Boolean(describedOffers) && offersToActOn(companyStatus?.pilotOffers, companyStatus?.companies));
   // The filming step "Add a video" opens: only the job's sentence, how to film and the recording agreement (one action).
   const addingVideo = describedStep === "video" && !saved && Boolean(companyStatus?.described);
@@ -1213,135 +1237,80 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* The job's header card (owner, 2026-12-01): the picture companies see for the job, "Your job" and where it stands,
           the page's one place for its status (a listed job's chip alone: the tracker under Applicants says the rest). The
           posting flow's three-step line is not repeated here: the job is past its steps. */}
-      <JobHeader title={brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""} drawing={status?.jobDrawing ?? null}>
+      <JobHeader title={brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""} drawing={status?.jobDrawing ?? null}
+        meta={describedMeta}>
         {/* The sentence once: as companies read it when they can (below), else as the site wrote it, here. */}
         {!companyStatus?.companiesRead && brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
         <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
           sentence={brief?.summary ?? null} onChanged={refresh} listedLine={false} />
       </JobHeader>
-      {describedActFirst && (describedRespondFirst ? <>{describedResponses}{describedOffers}</> : <>{describedOffers}{describedResponses}</>)}
-      {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
-      {!describedActFirst && describedOffers}
-      {!describedActFirst && describedResponses}
-      {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, the four business
-          questions, the brief's own once it lands, and what was read from the description, to change. */}
-      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token}
-        facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
-        startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
-      {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
-      {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} />}
-      {/* The first look on paper, as a job with a video has it (walk F4, 2026-12-02): the server's answer from the site's own
-          numbers and published specifications, for the owner only; until there is one, the page says so plainly. */}
-      <DescribedFirstLook answer={status?.answer ?? null} />
-      {/* What is publicly known today about AI robots doing this kind of job (owner, 2026-12-06), from a sourced list;
-          nothing when the kind is unknown or "Other". It stays with the site, as the first look does. */}
-      <JobKindToday kind={companyStatus?.jobKind ?? null} />
+      {/* Bench's workspace (2026-12-11): the sections in the main column, "Job progress" and who sees the site's details in
+          the side column; on a phone the side column comes after the sections. */}
+      <div className="jp-workgrid">
+      <div className="jp-mainwork">
+      {/* Bench's chapters (2026-12-11). Companies, open: Applicants and the offers that fit, what waits on the site first
+          (S-11). */}
+      {(describedOffers || describedResponses) && <JobChapter title="Companies" open className="jp-chapter-companies">
+        {describedActFirst && !describedRespondFirst ? <>{describedOffers}{describedResponses}</>
+          : describedActFirst ? <>{describedResponses}{describedOffers}</> : <>{describedOffers}{describedResponses}</>}
+      </JobChapter>}
+      {/* Job packet: what companies read, the quick questions and the five about the site. Open on load (Bench folds it):
+          the site sees exactly what companies read of its words without a press, and the quick questions are always asked,
+          one at a time (owner, 2026-12-07; decisions log, "J" not built). The five about the site are optional, behind their
+          own closed row. */}
+      {(companyStatus?.companiesRead || describedQuestionsLeft || (described.posted && !described.agreementAvailable))
+        && <JobChapter title="Job packet" open className="jp-chapter-packet">
+        {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
+        {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, the four business
+            questions, the brief's own once it lands, and what was read from the description, to change. */}
+        {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token}
+          facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
+          startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
+        {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
+        {described.posted && !described.agreementAvailable && siteFactsFold}
+      </JobChapter>}
+      {/* First look: open until responses exist (AGENTS.md, "The job page"). The first look on paper, as a job with a video
+          has it (walk F4, 2026-12-02), and what is publicly known today about AI robots doing this kind of job (owner,
+          2026-12-06), which stays with the site, as the first look does. */}
+      <JobChapter title="First look" open={!describedAnswered} className="jp-chapter-first-look">
+        <DescribedFirstLook answer={status?.answer ?? null} />
+        <JobKindToday kind={companyStatus?.jobKind ?? null} />
+      </JobChapter>
+      {describedDeployments.length > 0 && <JobChapter title="Deployment" open className="jp-chapter-deployment">
+        <DeploymentRecords token={token} entries={describedDeployments} onChanged={refresh} />
+      </JobChapter>}
+      {/* "Add a video" as Bench's panel, after the chapters: one press to the filming step, wherever the chapters stand. */}
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
       {textAlerts}
       {(settingsOpen || yourJobs) && <JobLinks>
         {settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}
         {yourJobs}
       </JobLinks>}
+      </div>
+      <aside className="jp-aside" aria-label={describedProgress ? "Job progress" : WHO_SEES_TITLE}>
+        {describedProgress && <><h2 className="jp-aside-title">Job progress</h2>{describedProgress}</>}
+        <PrivacyPanel title={WHO_SEES_TITLE}>{whoSeesLine(companyStatus?.companies)}</PrivacyPanel>
+      </aside>
+      </div>
     </div>;
 
-  return (
-    // This page renders in the "bare" shell, outside SiteLayout/MinimalSiteLayout,
-    // so it has to establish the minimal-site theme itself. Without this wrapper the
-    // `--ms-*` tokens and `color-scheme: light` are undefined here, and a phone in
-    // dark mode paints every un-coloured element with the browser's own dark-mode
-    // defaults: that is the washed-out body text and the invisible `--ms-green`
-    // buttons (the "Open the camera" control rendered cream-on-cream). The wrapper
-    // carries the theme only -- no header or footer -- so the bare shell is intact.
-    <div className="minimal-site">
-      <header className="ms-container ms-capture-header" style={{ maxWidth: "680px" }}>
-        <BrandLogo />
-        <a className="ms-back" href="/">Back to Blueprint</a>
-      </header>
-      {/* The page's main landmark (the bare shell has none of its own): the header above stays outside it. */}
-      <main className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>
-        <Helmet>
-        <title>Your job | Blueprint</title>
-        <meta name="robots" content="noindex,nofollow" />
-      </Helmet>
+  // What the simulation of the site asks of the site once its video is saved: the object and where it goes (the place
+  // question), a hold on the robot's fit, and the thresholds proposed for "done". Each is optional; the job keeps going.
+  const asksShown = saved && scope === "owner" && currentStatusKnown;
+  const placeAsks = asksShown && (status?.targetChoice || status?.destinationChoice || status?.destinationAnswered || status?.robotFitHold) ? <>
+    {status?.targetChoice && <TaskTargetChoice key={status.targetChoice.questionDigest} token={token} question={status.targetChoice}
+      onAnswered={() => setStatusRefresh(value => value + 1)} />}
+    {status?.destinationChoice && <TaskDestinationChoice key={status.destinationChoice.questionDigest} token={token} question={status.destinationChoice}
+      onAnswered={() => setStatusRefresh(value => value + 1)} />}
+    {!status?.destinationChoice && status?.destinationAnswered && <TaskDestinationAnswered />}
+    {status?.robotFitHold && <RobotFitHold hold={status.robotFitHold} />}
+  </> : null;
+  const thresholdsAsk = asksShown && status?.successThresholds ? <SuccessThresholds key={status.successThresholds.proposalDigest} token={token}
+    view={status.successThresholds} onDecided={() => setStatusRefresh(value => value + 1)} /> : null;
 
-      {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
-      <SiteProofCodeContext.Provider value={proofCode}>
-      <BareScreen className={saved && view === "main" ? "site-job-status"
-        : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
-      {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
-        : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
-        : view === "settings" && settingsOpen ? settingsScreen
-        : describedPage ? describedPage
-        : waitingForStatus ? <>
-          <h1 tabIndex={-1}>Your job</h1>
-          {statusUnknownNotice}
-        </>
-        : recordingWithdrawn ? <>
-          {/* Withdrawn: only what is true now, the withdrawal's own words in small type, and what still does something. */}
-          <h1>Your job</h1>
-          <div className="bare-group bare-withdrawn">{withdrawal}</div>
-          <BareLinks links={[{ key: "contact", label: "Contact Blueprint about this job", href: "mailto:hello@tryblueprint.io" }]} />
-        </> : <>
-      {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
-      <h1 tabIndex={-1}>
-        {describedStep === "video" && !saved && link.status === "held" ? "Add a video"
-          : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || link.status === "checking" || saved ? "Your job"
-          : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
-      </h1>
-      {/* The site's own sentence as typed, its punctuation kept (stress test A-20); Blueprint's own reading ends in a full stop.
-          The sentence once (owner-approved, H-25): where companies read it below, it is shown there only, as on a
-          described job's page. */}
-      {jobSentence && !companiesReadSentenceShown && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{answer?.job.drafted
-        ? `${jobSentence.trim().replace(/[.!?]+$/, "")}.` : jobSentence.trim()}”</p>}
-      {/* What waits on the site, first; a step of its own that the status card names stays above it. */}
-      {actFirst && <>{staleStatusNotice}{answer && statusCard}{actionsFirst}</>}
-      {/* Exactly what deployment companies read of those words, names and contact details taken out (2026-11-24). */}
-      {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined}
-        onChanged={() => setStatusRefresh(value => value + 1)} />}
-      {/* The status shown is the last good read's while newer reads fail: said, with its time. */}
-      {!actFirst && staleStatusNotice}
-      {/* A step the site must take comes first; the answer's own button then stays, quiet. */}
-      {!actFirst && answer && statusCard}
-      {answer && <SiteAnswer token={token} answer={answer} onIntroductionRequested={() => setStatusRefresh(value => value + 1)}
-        onEditJob={brief && scope === "owner" && !withdrawn ? openBriefEditor : undefined}
-        onUpdateVideo={scope === "owner" && link.status === "valid" && !withdrawn ? () => void updateVideo() : undefined}
-        quietAction={!quietCard} onShowDetails={() => openView("details")} onShowSettings={settingsOpen ? () => openView("settings") : undefined}
-        outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
-        successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
-        simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting || (!jobFacts && !siteFacts) ? null : <>{jobFacts}{siteFacts}</>}
-        pilotOffers={actFirst ? null : pilotOffers} pilot={companyStatus?.pilotOffers} companiesAbove={actFirst} yourJobs={yourJobs} textAlerts={textAlerts} />}
-      {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
-      {!answer && !actFirst && responsesSection}
-      {!answer && !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" && textAlerts}
-      {/* The answer asks for the job's sentence: the form to give it sits right under it, not in the settings. */}
-      {answer && taskStatementForm}
-      {jobFacts && siteActionWaiting && !draftNeedsVideo && jobFacts}
-      {siteFacts && siteActionWaiting && siteFacts}
-      {answer && videoUpdateError && <BareNotice role="alert">{videoUpdateError}</BareNotice>}
-      {!answer && (saved || link.status !== "valid") && statusCard}
-      {/* While the status is unknown the simulation link stays: it changes no status, it is a way to look. */}
-      {!currentStatusKnown && saved && sceneViewUrl && <p>
-        <a className="ms-text-link" href={sceneViewUrl} target="_blank" rel="noreferrer">{VIEW_SIMULATION_LABEL}</a>
-      </p>}
-      {!answer && statusUnknown}
-      {!answer && keptCompanyStatus && <>
-        <p className="ms-field-hint">{applicantsAsOf(new Date(statusReadAt!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}</p>
-        <JobCompanyResponses token={token} sharing={keptCompanyStatus.sharing} activity={keptCompanyStatus.companies}
-          onChanged={() => setStatusRefresh(value => value + 1)} pilot={keptCompanyStatus.pilotOffers} />
-      </>}
-      {saved && scope === "owner" && currentStatusKnown && status?.targetChoice
-        && <TaskTargetChoice key={status.targetChoice.questionDigest} token={token} question={status.targetChoice}
-          onAnswered={() => setStatusRefresh(value => value + 1)} />}
-      {saved && scope === "owner" && currentStatusKnown && status?.destinationChoice
-        && <TaskDestinationChoice key={status.destinationChoice.questionDigest} token={token} question={status.destinationChoice}
-          onAnswered={() => setStatusRefresh(value => value + 1)} />}
-      {saved && scope === "owner" && currentStatusKnown && !status?.destinationChoice && status?.destinationAnswered && <TaskDestinationAnswered />}
-      {saved && scope === "owner" && currentStatusKnown && status?.robotFitHold && <RobotFitHold hold={status.robotFitHold} />}
-      {saved && scope === "owner" && currentStatusKnown && status?.robotFit && !answer && <RobotFit fit={status.robotFit} />}
-      {saved && scope === "owner" && currentStatusKnown && status?.successThresholds
-        && <SuccessThresholds key={status.successThresholds.proposalDigest} token={token} view={status.successThresholds}
-          onDecided={() => setStatusRefresh(value => value + 1)} />}
-
+  // The link's own state, under everything else: a new-video link's line, the link being checked, a hold and why, a link
+  // that no longer works, and the filming step (on a job with a first look, only "Video received." once a video was sent).
+  const linkSections = <>
       {isVideoUpdate && !saved && <p className="ms-field-hint" role="status">Film or upload a complete new video. This updates the same job and keeps your original video.</p>}
       {/* A filming link opens the recorder; a held link explains its hold. */}
       {link.status === "checking" && (
@@ -1642,6 +1611,120 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           </div>
         </>
       )}
+  </>;
+
+  // A job with a first look (Bench's `record`, 2026-12-11), in the same workspace as a described job's page: the job's header
+  // (its picture, "Your job", its kind and the day it was posted, and the job's sentence where no section shows it), then a
+  // step that waits on the site, then the chapters in the main column (`SiteAnswer`) beside "Job progress" and who sees the
+  // site's details; on a phone the side column comes after the chapters.
+  const videoEnded = answer ? endedBySiteOf(answer, status?.outlook ?? null) : null;
+  const videoProgress = answer && !(videoEnded === "withdrawn" || (videoEnded === "closed" && answer.sharing.state !== "visible"))
+    && (answer.sharing.state === "visible" || answer.sharing.state === "preparing")
+    ? <JobTracker sharing={answer.sharing} activity={answer.companies} part="steps" /> : null;
+  const videoPage = answer ? <div className="dj-page jp-page jp-video-page" data-testid="video-job">
+    <JobHeader title={jobSentence?.trim() || brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""} drawing={status?.jobDrawing ?? null}
+      meta={jobMeta(answer.sharing)} heading={link.status === "invalid" ? "This link doesn't work anymore" : YOUR_JOB_TITLE}>
+      {/* The site's own sentence as typed, its punctuation kept (stress test A-20); Blueprint's own reading ends in a full stop.
+          The sentence once (owner-approved, H-25): where companies read it, in the job packet, it is shown there only. */}
+      {jobSentence && !companiesReadSentenceShown && <p className="bare-job">{answer.job.drafted ? "We read your job as: " : ""}“{answer.job.drafted
+        ? `${jobSentence.trim().replace(/[.!?]+$/, "")}.` : jobSentence.trim()}”</p>}
+    </JobHeader>
+    {/* The status shown is the last good read's while newer reads fail: said, with its time. A step the site must take comes
+        next, before the chapters; the first look's own button then stays, quiet. */}
+    {staleStatusNotice}
+    {statusCard}
+    <div className="jp-workgrid">
+      <div className="jp-mainwork">
+        <SiteAnswer token={token} answer={answer} onIntroductionRequested={refresh}
+          onEditJob={brief && scope === "owner" && !withdrawn ? openBriefEditor : undefined}
+          onUpdateVideo={scope === "owner" && link.status === "valid" && !withdrawn ? () => void updateVideo() : undefined}
+          quietAction={!quietCard} onShowDetails={() => openView("details")} onShowSettings={settingsOpen ? () => openView("settings") : undefined}
+          outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
+          successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
+          simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null}
+          companiesRead={companyStatus?.companiesRead && !withdrawn ? <CompaniesReadYourWords view={companyStatus.companiesRead}
+            token={scope === "owner" ? token : undefined} onChanged={refresh} /> : null}
+          jobFacts={jobFacts || siteFacts ? <>{jobFacts}{siteFacts}</> : null}
+          simulationAsks={taskStatementForm || placeAsks || thresholdsAsk ? <>{taskStatementForm}{placeAsks}{thresholdsAsk}</> : null}
+          factsAfterSimulation={Boolean(taskStatementForm)}
+          packetEnd={withdrawal ? <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section> : null}
+          pilotOffers={pilotOffers} pilot={companyStatus?.pilotOffers} respondFirst={respondFirst} trackerApart
+          yourJobs={yourJobs} textAlerts={textAlerts} />
+        {videoUpdateError && <BareNotice role="alert">{videoUpdateError}</BareNotice>}
+        <div className="jp-link-status">{linkSections}</div>
+      </div>
+      <aside className="jp-aside" aria-label={videoProgress ? "Job progress" : WHO_SEES_TITLE}>
+        {videoProgress && <><h2 className="jp-aside-title">Job progress</h2>{videoProgress}</>}
+        <PrivacyPanel title={WHO_SEES_TITLE}>{whoSeesLine(answer.companies)}</PrivacyPanel>
+      </aside>
+    </div>
+  </div> : null;
+
+  return (
+    // This page renders in the "bare" shell, outside SiteLayout, so it wraps itself in the public layout
+    // (`MinimalSiteLayout`, as a company's job page does): the minimal-site theme (without it the `--ms-*` tokens and
+    // `color-scheme: light` are undefined here, and a phone in dark mode paints every un-coloured element with the
+    // browser's own dark-mode defaults), and Bench's public header and footer (2026-12-11), as Bench's job page draws
+    // them (its footer without "Companies", as Bench's has none, so the page asks for nothing but its job). Its main
+    // landmark holds the page; Bench's workspace width for the job's own page, a focused step keeps its
+    // narrow column (`.jp-frame > .bare-screen`).
+    <MinimalSiteLayout companiesLink={false}>
+      <div className="ms-capture-body jp-frame">
+        <Helmet>
+        <title>Your job | Blueprint</title>
+        <meta name="robots" content="noindex,nofollow" />
+      </Helmet>
+
+      {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
+      <SiteProofCodeContext.Provider value={proofCode}>
+      <BareScreen className={saved && view === "main" ? (answer ? "site-job-status jp-screen" : "site-job-status")
+        : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
+      {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
+        : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
+        : view === "settings" && settingsOpen ? settingsScreen
+        : describedPage ? describedPage
+        : waitingForStatus ? <>
+          <h1 tabIndex={-1}>Your job</h1>
+          {statusUnknownNotice}
+        </>
+        : recordingWithdrawn ? <>
+          {/* Withdrawn: only what is true now, the withdrawal's own words in small type, and what still does something. */}
+          <h1>Your job</h1>
+          <div className="bare-group bare-withdrawn">{withdrawal}</div>
+          <BareLinks links={[{ key: "contact", label: "Contact Blueprint about this job", href: "mailto:hello@tryblueprint.io" }]} />
+        </> : answer ? videoPage : <>
+      {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
+      <h1 tabIndex={-1}>
+        {describedStep === "video" && !saved && link.status === "held" ? "Add a video"
+          : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || link.status === "checking" || saved ? "Your job"
+          : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
+      </h1>
+      {/* What waits on the site, first. */}
+      {actFirst && <>{staleStatusNotice}{actionsFirst}</>}
+      {/* Exactly what deployment companies read of those words, names and contact details taken out (2026-11-24). */}
+      {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined}
+        onChanged={() => setStatusRefresh(value => value + 1)} />}
+      {/* The status shown is the last good read's while newer reads fail: said, with its time. */}
+      {!actFirst && staleStatusNotice}
+      {!actFirst && responsesSection}
+      {!addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" && textAlerts}
+      {(saved || link.status !== "valid") && statusCard}
+      {/* While the status is unknown the simulation link stays: it changes no status, it is a way to look. */}
+      {!currentStatusKnown && saved && sceneViewUrl && <p>
+        <a className="ms-text-link" href={sceneViewUrl} target="_blank" rel="noreferrer">{VIEW_SIMULATION_LABEL}</a>
+      </p>}
+      {statusUnknown}
+      {keptCompanyStatus && <>
+        <p className="ms-field-hint">{applicantsAsOf(new Date(statusReadAt!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}</p>
+        <JobCompanyResponses token={token} sharing={keptCompanyStatus.sharing} activity={keptCompanyStatus.companies}
+          onChanged={() => setStatusRefresh(value => value + 1)} pilot={keptCompanyStatus.pilotOffers} />
+      </>}
+      {placeAsks}
+      {asksShown && status?.robotFit && <RobotFit fit={status.robotFit} />}
+      {thresholdsAsk}
+
+      {linkSections}
+
       {/* Every optional control in one quiet list: under an answer, and before the video. The way to withdraw
           recording permission is always here, never folded further. */}
       {/* Under an answer and before the video, every optional control is on the Job settings screen. A saved job
@@ -1659,8 +1742,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       </>}
       </BareScreen>
       </SiteProofCodeContext.Provider>
-      </main>
-    </div>
+      </div>
+    </MinimalSiteLayout>
   );
 }
 

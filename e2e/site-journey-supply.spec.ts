@@ -97,8 +97,9 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const publish = page.getByRole("link", { name: "Publish your offer" });
   await expect(publish).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Once it is published, you see the jobs that fit it.")).toBeVisible();
-  await expect(page.locator("a.ws-primary")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Your offers" })).toBeVisible();
+  // Bench (2026-12-11): the one filled press on the home is Publish; the offers section is "Your deployment offers".
+  await expect(page.locator("main a.cw-btn:not(.cw-btn-alt)")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Your deployment offers" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Publish one/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Jobs from sites" })).toHaveCount(0);
   const publishBox = await publish.boundingBox();
@@ -198,9 +199,11 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   // 5. Home with the offer: the count of new jobs that fit, linking to Find jobs filtered to them, and the job's card.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app");
-  const fits = page.getByRole("link", { name: /^New jobs that fit your offers: [1-9]\d*$/ });
+  // Bench's quiet link under the new jobs' rows (2026-12-12): "See all 4 in Find jobs", or "See 1 in Find jobs", named
+  // for a screen reader with what it counts.
+  const fits = page.getByRole("link", { name: /^See (all [1-9]\d* new jobs that fit|1 new job that fits) in Find jobs$/ });
   await expect(fits).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("region", { name: "New jobs that fit" }).locator(".ch-job")).not.toHaveCount(0);
+  await expect(page.getByRole("region", { name: "New jobs that fit" }).getByRole("listitem")).not.toHaveCount(0);
   expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-fits-390");
   await fits.click();
@@ -245,15 +248,17 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const asked = await sitePress(site, (await offerFor(site, company))!.offerRef);
   expect(asked.status, JSON.stringify(asked.body)).toBe(200);
   await page.goto("/app");
-  const waiting = page.getByRole("link", { name: "Waiting on you: 1" });
+  // Bench's home (2026-12-12): the count is the quiet link under the rows; "Agreed to meet" is a fold with its count; each
+  // row's press is "Review request".
+  const waiting = page.getByRole("link", { name: "See 1 request waiting on you in Find jobs" });
   await expect(waiting).toBeVisible({ timeout: 30_000 });
   // Waiting on the company now, so no longer new; nothing agreed for this company.
-  await expect(page.getByRole("link", { name: "Agreed to meet: 0" })).toBeVisible();
+  await expect(page.locator("summary").filter({ hasText: /^Agreed to meet · 0$/ })).toBeVisible();
   const waitsList = page.getByRole("region", { name: "Waiting on you" });
   await expect(waitsList.getByText("A site asked for your offer", { exact: false })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-waiting-390");
-  await waitsList.getByRole("link", { name: /^Confirm/ }).click();
+  await waitsList.getByRole("link", { name: /^Review request/ }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${site.requestId}#your-response$`), { timeout: 30_000 });
   // `#your-response` lands on the press the site waits on (`useLandOnSection`): the offer's Confirm.
   const confirmPress = page.locator(".company-pilot-request[data-awaits-confirm]").getByRole("button", { name: "Confirm" });
@@ -261,7 +266,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(confirmPress).toBeInViewport();
   await shot(page, "supply-confirm-from-home-390");
   await page.goto("/app");
-  await page.getByRole("link", { name: "Waiting on you: 1" }).click();
+  await page.getByRole("link", { name: "See 1 request waiting on you in Find jobs" }).click();
   await expect(page).toHaveURL(/\/contact\/robot-team\?standing=waiting/);
   await expect(page.getByRole("button", { name: /^Waiting for you/ })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   await expect(page.locator(".opportunity-card")).toHaveCount(1);

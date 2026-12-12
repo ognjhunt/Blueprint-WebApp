@@ -54,7 +54,7 @@ describe("a company's home", () => {
       ? { ok: true, status: 200, json: async () => ({ offer: OFFER, offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }) }
       : { ok: true, status: 200, json: async () => ({ items: [], access: { allowed: true }, offerPublished: true, home: {} }) });
     render(<Overview />);
-    const offers = (await screen.findByRole("heading", { name: "Your offers" })).closest("section")!;
+    const offers = (await screen.findByRole("heading", { name: "Your deployment offers" })).closest("section")!;
     expect(await within(offers).findByRole("link", { name: "Edit offer 1" })).toHaveAttribute("href", "/settings/deployment-offer");
     expect(offers).toHaveTextContent("Published");
   });
@@ -63,7 +63,7 @@ describe("a company's home", () => {
     workspace.role = "site_operator";
     fetchMock.mockResolvedValue(read(null));
     render(<Overview />);
-    expect(screen.queryByRole("heading", { name: "Your offers" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your deployment offers" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalledWith("/api/site-worlds/pilot-offer", expect.anything());
   });
 });

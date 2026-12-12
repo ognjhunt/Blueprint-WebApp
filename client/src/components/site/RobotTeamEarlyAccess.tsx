@@ -2,11 +2,12 @@
  * What a deployment company sees on the job library's page before it is approved.
  *
  * The library is shown to approved companies only. Every other visitor gets the
- * one thing they can do next: apply (on `/jobs`, the one application form),
- * wait for approval, or verify the email that was approved.
+ * one thing they can do next: apply (the application form, the same one as on
+ * `/jobs`), wait for approval, or verify the email that was approved.
  */
 import { useEffect, useState } from "react";
 
+import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { currentAuthUser, sendAccountVerification } from "@/lib/accountAuth";
 import { DEPLOYMENT_COMPANIES_ONLY_LINE, jobLibrarySignInHref, requestInvitationLink, type LibraryAccess } from "@/lib/robotTeamAccess";
 
@@ -32,30 +33,25 @@ function ApprovedTeamAccess() {
     }
   }
 
+  // Bench's apply page (2026-12-11): the sign-in line, then "Lost or expired link?" as a row that opens.
   return (
-    <div className="ms-field-hint ms-early-access-account" id="approved-team">
+    <div className="ms-early-access-account" id="approved-team">
       <p>
-        Already approved? <a href={jobLibrarySignInHref()}>Sign in</a> or use your emailed invitation to set up your account.
+        Already approved? <a className="b-link" href={jobLibrarySignInHref()}>Sign in</a> or use your emailed invitation to set up your account.
       </p>
-      <details>
-        <summary>Lost or expired link? Email me a new one</summary>
-        <form className="ms-form" method="post" onSubmit={submit} aria-label="Request a new invitation link">
-          <label>Approved email<input disabled={!interactive} name="approvedEmail" type="email" autoComplete="email" maxLength={320} required /></label>
-          <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Sending…" : "Email my invitation link"}</button>
-        </form>
-        {state === "sent" && <p role="status">If that address is approved, check its inbox for your invitation. If it does not arrive, <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
-        {state === "error" && <p role="alert">The link could not be sent. Try again, or email <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>}
+      <details className="b-fold">
+        <summary>Lost or expired link?</summary>
+        <div className="b-fold-body">
+          <form className="ms-form b-form" method="post" onSubmit={submit} aria-label="Request a new invitation link">
+            <label>Work email<input disabled={!interactive} name="approvedEmail" type="email" autoComplete="email" maxLength={320} required /></label>
+            <div className="ms-form-actions">
+              <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Sending…" : "Email me a new one"}</button>
+            </div>
+          </form>
+          {state === "sent" && <p role="status">If that address is approved, check its inbox for your invitation. If it does not arrive, <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
+          {state === "error" && <p role="alert">The link could not be sent. Try again, or email <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>}
+        </div>
       </details>
-    </div>
-  );
-}
-
-/** The application itself lives on the page for deployment companies; this page points there (one form, not two). */
-function ApplyLink() {
-  return (
-    <div className="ms-task-empty">
-      <p>Approved deployment companies can see jobs and respond.</p>
-      <p><a className="ms-button" href="/jobs#partner-application">Apply</a></p>
     </div>
   );
 }
@@ -136,10 +132,16 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
     );
   }
 
+  // The intro under the page's title, and the application beside it ("Your company").
   return (
-    <section aria-label="Apply to see jobs" className="ms-early-access">
-      <ApplyLink />
-      {!access?.signedIn && <ApprovedTeamAccess />}
+    <section aria-label="Apply to see jobs" className="ms-early-access rt-apply-section">
+      <div className="rt-apply-intro">
+        <p className="b-lead">Approved deployment companies can see jobs and respond.</p>
+        {!access?.signedIn && <ApprovedTeamAccess />}
+      </div>
+      <div className="b-panel rt-apply-panel">
+        <PartnerApplication heading="Your company" />
+      </div>
     </section>
   );
 }

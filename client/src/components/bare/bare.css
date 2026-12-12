@@ -56,20 +56,26 @@ ul.bare-ticks { list-style: none; margin: 0; padding: 0; }
 .bare-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--bare-green); box-sizing: border-box; }
 .bare-dot-on { background: var(--bare-green); }
 .bare-screen .bare-action > * + *, .bare-action > * + * { margin-top: var(--bare-s12); }
-.bare-button { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; padding: 12px 16px;
-  border: 1.5px solid var(--bare-green); border-radius: var(--site-radius); background: var(--bare-green); color: #fff; font: inherit; font-size: 17px; font-weight: 600;
-  line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer; }
+/* The filled button (Bench's `.btn`, 2026-12-11): 52 px, a 1 px border, bold 16 px; disabled reads muted on the pale ground. */
+.bare-button { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; gap: 10px; padding: 13px 24px;
+  border: 1px solid var(--bare-green); border-radius: var(--site-radius); background: var(--bare-green); color: #fff; font: inherit; font-size: 16px; font-weight: 700;
+  line-height: 1.25; letter-spacing: -0.012em; text-align: center; text-decoration: none; cursor: pointer;
+  transition: background-color var(--site-speed) var(--site-ease), border-color var(--site-speed); }
 .bare-button:hover { background: var(--site-green-hover); border-color: var(--site-green-hover); }
-.bare-button:disabled, .bare-button[aria-disabled="true"] { opacity: .65; cursor: wait; }
-.bare-quiet-button, .bare-link, .bare-back { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none;
-  font: inherit; font-size: 17px; color: var(--bare-ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.bare-back { text-decoration: none; color: var(--bare-muted); font-size: 16px; }
+.bare-button:active { transform: translateY(1px); }
+.bare-button:disabled, .bare-button[aria-disabled="true"] { color: var(--site-muted); background: var(--site-panel); border-color: var(--site-line); cursor: wait; transform: none; }
+/* A quiet action and a link standing alone (Bench's `.link`): bold green, underlined, a 44 px target; the way back is
+   Bench's `.back`, bold green without the line. */
+.bare-quiet-button, .bare-link, .bare-back { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 16px; font-weight: 700; color: var(--bare-green); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.bare-quiet-button:hover, .bare-link:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.bare-back { text-decoration: none; font-size: 15px; }
+.bare-back:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 /* A quiet control that wraps stays left-aligned with the text around it (a button centres by default). */
 .bare-quiet-button, .bare-link, .bare-back { text-align: left; justify-content: flex-start; }
 .bare-screen button:not(.bare-button):not(.ms-button), .bare-screen .ms-text-link, .bare-screen .site-answer-quiet-button { text-align: left; }
 .bare-helper { font-size: 14px; line-height: 1.45; color: var(--bare-muted); }
 .bare-links { display: flex; flex-wrap: wrap; gap: var(--bare-s2) var(--bare-s4); margin-top: var(--bare-s4); }
-.bare-link { text-decoration: none; border-bottom: 1px solid var(--bare-ink); }
 .bare-notice { padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-amber-pale); color: var(--site-ink); font-size: 16px; }
 .bare-done { padding: 14px 16px; border-radius: var(--site-radius); background: var(--site-green-pale); color: var(--site-ink); font-size: 17px; }
 .bare-screen .bare-fine { margin-top: var(--bare-s5); font-size: 14px; color: var(--bare-muted); }
@@ -90,7 +96,7 @@ ul.bare-menu { list-style: none; margin: var(--bare-s4) 0 0; padding: 0; border-
 .bare-menu li details[open] > summary::after { content: "⌄"; }
 .bare-menu li details { margin: 0; padding: 0; border: 0; }
 .bare-menu li details > :not(summary) { padding-bottom: var(--bare-s3); }
-.bare-screen :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+/* The focus ring is the site's own (index.css, Bench): 3 px purple. */
 .bare-spinner { width: 36px; height: 36px; border: 4px solid var(--bare-rule); border-top-color: var(--bare-green); border-radius: 50%; animation: bare-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .bare-spinner { animation: none; } }
 @keyframes bare-spin { to { transform: rotate(360deg); } }
@@ -152,28 +158,34 @@ ul.bare-menu { list-style: none; margin: var(--bare-s4) 0 0; padding: 0; border-
 .bare-screen.admin-job table.admin-numbers-table thead th { font-weight: 600; white-space: nowrap; }
 .bare-screen.admin-job table.admin-numbers-table tbody th { font-weight: 400; overflow-wrap: anywhere; min-width: 10ch; }
 
-/* The page a site or a company sees when a signed-in screen fails (`ProtectedRoute`, `ErrorBoundary`): the site's light
-   look, whatever the page under it was. */
-.app-error { min-height: 60vh; display: flex; align-items: center; justify-content: center; padding: 32px 20px; background: var(--site-paper);
+/* The page a site or a company sees when a signed-in screen fails (`ProtectedRoute`, `ErrorBoundary`), in Bench's look
+   (2026-12-11): the error panel, on the pale ground with a red bar down its left and its title in red; the first action
+   filled, the others outlined; the report link a plain bold link. */
+.app-error { min-height: 60vh; display: flex; align-items: center; justify-content: center; padding: 52px var(--site-gutter); background: var(--site-paper);
   color: var(--site-ink); font-family: var(--site-font); }
-.app-error-box { width: 100%; max-width: 480px; display: grid; gap: 16px; padding: 24px; border: 1.5px solid var(--site-line);
-  border-radius: var(--site-radius); background: var(--site-paper); font-size: 17px; line-height: 1.5; }
+.app-error-box { width: 100%; max-width: 560px; display: grid; gap: 14px; padding: var(--site-pad); border-left: 4px solid var(--site-danger);
+  border-radius: var(--site-radius); background: var(--site-panel); font-size: 16px; line-height: 1.5; }
 .app-error-box > p { margin: 0; }
-.app-error-mark { display: inline-flex; align-items: center; gap: 10px; }
-.app-error-mark svg { flex: none; color: var(--site-ink); }
-.app-error-mark::before { content: ""; flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: var(--site-amber); }
-.app-error h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
-.app-error-muted { color: var(--site-muted); font-size: 15px; }
-.app-error-message { margin: 0; padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-panel); font-size: 15px; overflow-wrap: anywhere; }
+.app-error-mark { display: flex; align-items: center; gap: 10px; color: var(--site-danger); }
+.app-error-mark svg { display: none; }
+.app-error h2 { margin: 0; color: var(--site-danger); font-size: var(--site-sub); font-weight: 700; letter-spacing: -0.035em; line-height: 1.2; }
+.app-error-muted { color: var(--site-muted); font-size: 14px; }
+.app-error-message { margin: 0; padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-sheet); font-size: 15px; overflow-wrap: anywhere; }
 .app-error code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
-.app-error-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.app-error-actions button, .app-error .app-error-button { display: inline-flex; flex: 1 1 160px; align-items: center; justify-content: center; min-height: 48px;
-  padding: 10px 18px; border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink);
-  font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.app-error-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.app-error-actions button, .app-error .app-error-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px;
+  padding: 13px 24px; border: 1px solid var(--site-control); border-radius: var(--site-radius); background: transparent; color: var(--site-green);
+  font: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; cursor: pointer;
+  transition: background-color var(--site-speed) var(--site-ease), border-color var(--site-speed); }
+.app-error-actions button:hover, .app-error .app-error-button:hover { border-color: var(--site-green); }
 .app-error-actions button:first-child { border-color: var(--site-green); background: var(--site-green); color: #fff; }
-.app-error-actions button:first-child:hover { background: var(--site-green-hover); }
-.app-error-link { justify-self: start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--site-green); font: inherit; font-size: 15px;
-  text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.app-error :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-/* The wait while a signed-in screen reads the account. */
-.app-loading { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--site-paper); color: var(--site-green); }
+.app-error-actions button:first-child:hover { border-color: var(--site-green-hover); background: var(--site-green-hover); }
+.app-error-link { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--site-green);
+  font: inherit; font-size: 15px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.app-error-link:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+/* The wait while a signed-in screen reads the account: Bench's loading bars, still. */
+.app-loading { min-height: 100vh; display: grid; align-content: center; gap: 12px; width: min(calc(100% - 2 * var(--site-gutter)), 560px); margin-inline: auto;
+  background: var(--site-paper); }
+.app-loading > svg { display: none; }
+.app-loading::before, .app-loading::after { content: ""; display: block; width: 76%; height: 18px; background: var(--site-line); }
+.app-loading::after { width: 48%; }

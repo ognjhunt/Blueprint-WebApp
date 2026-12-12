@@ -105,12 +105,14 @@ test("phone: the first screen holds the description box, the place, the email an
   // The site's street address (owner, 2026-12-01).
   await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
   await expect(page.locator("#start-location")).toHaveAttribute("placeholder", "Street address");
-  // "What helps ›" and "Add details ›" are each underlined by one rule across the whole summary, text and chevron, never
-  // a text underline that breaks under a descender and stops before the chevron (owner, 2026-12-01).
+  // "What helps" and "Add details" are Bench's accordion rows (2026-12-11): no text underline (one that broke under a
+  // descender was the owner's complaint, 2026-12-01), a rule above and below the row, and "+" at its right.
   for (const summary of await page.locator(".dj-describe-more > summary").all()) {
     expect(await summary.evaluate(element => { const style = getComputedStyle(element);
-      return { line: style.textDecorationLine, rule: style.backgroundImage.startsWith("linear-gradient"), size: style.backgroundSize }; }))
-      .toEqual({ line: "none", rule: true, size: "100% 1px" });
+      const rule = getComputedStyle(element.parentElement!);
+      return { line: style.textDecorationLine, display: style.display, marker: getComputedStyle(element, "::after").content,
+        rule: rule.borderBottomWidth }; }))
+      .toEqual({ line: "none", display: "flex", marker: '"+"', rule: "1px" });
   }
   await expect(page.locator("#start-email")).toBeVisible();
   // The job is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details.
@@ -205,9 +207,12 @@ test("posting shows the v10 sharing line, the rest one tap away, no share box, a
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 
-test("robot teams are pointed to the one application before approval, without seeing private jobs", async ({ page }) => {
+// Bench's Apply to see jobs (2026-12-11): the company application beside the intro, and "‹ Find jobs" back to its place on
+// Find jobs.
+test("robot teams get the application before approval, and the way back to it on Find jobs, without seeing private jobs", async ({ page }) => {
   await page.goto("/contact/robot-team");
-  await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
+  await expect(page.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Find jobs" })).toHaveCount(0);
   await expect(page.locator("main").getByRole("link", { name: "Post a job", exact: true })).toBeVisible();

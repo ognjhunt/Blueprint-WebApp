@@ -83,16 +83,6 @@ export function openJobsCountLine(total: number, moreForApprovedCompanies = 0): 
     : `${jobs(moreForApprovedCompanies)}, shown only to approved companies`;
 }
 
-/**
- * The quiet link under the hero that jumps down to the list (owner, 2026-12-10): "See 1 open job ↓", "See N open jobs ↓",
- * or "See open jobs ↓" with no number when a filter is set. Null when the list shows no job card, so it never leads to none.
- */
-export function openJobsJumpLabel(shown: { cards: number; total: number; filtered: boolean }): string | null {
-  if (shown.cards < 1) return null;
-  if (shown.filtered) return "See open jobs ↓";
-  return `See ${shown.total} open ${shown.total === 1 ? "job" : "jobs"} ↓`;
-}
-
 /** When a job was posted, as it reads after a comma in a meta line: "posted 2 days ago". */
 export const postedAgoInLine = (postedAgo: string) => postedAgo.replace(/^Posted\b/, "posted");
 

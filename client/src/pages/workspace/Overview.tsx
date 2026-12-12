@@ -130,22 +130,20 @@ export default function Overview() {
       query={query}
       active="overview"
       title={site ? "Your jobs" : "Overview"}
-      contentClassName={company ? "ws-company-home" : undefined}
       heading={company ? <CompanyHomeHeading offers={offers} organization={query.data?.profile.organization ?? ""}
         primaryFindJobs={!publishFirst} /> : undefined}
       action={site ? <ActionLink href="/post" primary>Post a job</ActionLink> : undefined}
     >
-      {company && <CompanyHome home={home} offers={offers} />}
-      {company && tasks.length > 0 && (
-        <section className="ws-section">
-          <div className="ws-section-title">
-            <h2>Jobs you sent</h2>
-          </div>
-          <TaskRows tasks={tasks} request={query.request} />
-        </section>
-      )}
+      {company && <CompanyHome home={home} offers={offers}>
+        {tasks.length > 0 && (
+          <section className="ch-sent" aria-labelledby="ch-sent">
+            <h2 id="ch-sent">Jobs you sent</h2>
+            <TaskRows tasks={tasks} request={query.request} />
+          </section>
+        )}
+      </CompanyHome>}
       {site && (tasks.length ? (
-        <section>
+        <section className="ws-site-jobs">
           <TaskRows tasks={tasks} request={query.request} />
         </section>
       ) : currentUser && !currentUser.emailVerified ? (

@@ -45,7 +45,10 @@ async function ask(page: Page, email: string) {
       await page.waitForTimeout((Number(response.headers()["retry-after"] ?? "60") + 1) * 1000);
       continue;
     }
-    const said = await page.locator("form.auth-link-form").getByRole("status").innerText();
+    // The status is a live region from the start (Login.tsx), empty until the answer is in: wait for its words.
+    const status = page.locator("form.auth-link-form").getByRole("status");
+    await expect(status).not.toHaveText("");
+    const said = await status.innerText();
     return { status: response.status(), body: await response.text(), said, ms };
   }
 }

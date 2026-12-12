@@ -92,7 +92,8 @@ test("a job posted under the new wording has a public page a crawler can read, w
   const openJobs = app.locator("[data-open-jobs]");
   await expect(openJobs.locator("[data-open-jobs-count]")).toContainText(/^\d+ open jobs?/);
   await expect(openJobs.getByRole("listitem").first().getByRole("link")).toHaveAttribute("href", new RegExp(`^/jobs/${slug}$`));
-  await expect(openJobs.getByRole("listitem").first().locator("svg.job-drawing")).toBeVisible();
+  // Bench's rows (2026-12-11): the kind's drawn icon in its own square.
+  await expect(openJobs.getByRole("listitem").first().locator(".pj-card-picture svg")).toBeVisible();
   await expect(app.locator("body")).not.toContainText(/Live jobs|Open now/);
 
   // The site's own job page links to its public page.

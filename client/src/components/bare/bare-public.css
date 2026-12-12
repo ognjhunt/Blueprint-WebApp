@@ -5,45 +5,76 @@
  */
 .bare-page { padding: 0 20px 48px; }
 .bare-page .bare-screen h1:focus { outline: none; }
-/* The Questions page (`Beta.tsx`): an inner page's heading and body type, each group under its own heading. */
-.bare-screen.bare-questions { max-width: 760px; font-size: 18px; line-height: 1.5; }
-.bare-screen.bare-questions h1 { margin: 16px 0 8px; font-size: clamp(36px, 4.6vw, 56px); line-height: 1.02; letter-spacing: -.035em; }
-.bare-questions .bare-rows { margin-top: 40px; }
-.bare-screen.bare-questions .bare-rows-title { margin-bottom: 12px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
-.bare-questions .bare-row { padding: 6px 0; }
+/* The Questions page (`Beta.tsx`) is drawn in Bench's docs layout, in `partners.css` (2026-12-11). */
 
-/* Public navigation fits on one row when there is room and stays visible on phones. No rule under it (2026-12-11). */
-.bare-site-head { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 28px; min-height: 88px; width: min(100% - 40px, 1120px); margin: 0 auto; }
-.bare-site-head .ms-brand { min-height: 44px; justify-self: start; }
-.bare-site-nav { display: flex; align-items: center; gap: 28px; }
-.bare-site-account { display: flex; align-items: center; gap: 28px; }
-/* The header's one filled button: "Post a job" on every public page. */
-.bare-site-head-post, .minimal-site a.bare-site-head-post { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: var(--site-radius);
-  background: var(--site-green); color: var(--site-paper); font-size: 16px; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; }
-.bare-site-head-post:hover { background: var(--site-green-hover); }
-.bare-site-head-post:focus-visible, .bare-site-head-link:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-.bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 500; color: var(--site-ink); text-decoration: none; }
-.bare-site-head-link:hover { color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
-@media (max-width: 640px) {
-  /* A phone (2026-12-09): one row, the brand, the account link and "Post a job"; Find jobs is in the footer here. The
-     brand takes the room the other two leave, and its name narrows a little (from 102 to 82 px wide) before the row
-     breaks; where even that does not fit, the account link and the button move to a second row, at the right. */
-  .bare-site-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 64px; padding-block: 6px; }
-  .bare-site-head .ms-brand { flex: 1 1 0; min-width: 112px; min-height: 52px; gap: 8px; }
-  .bare-site-head .ms-brand-mark { width: 24px; height: 24px; }
-  .bare-site-head .ms-wordmark { flex: 0 1 102px; width: 102px; min-width: 0; height: auto; }
-  .bare-site-nav { display: none; }
-  .bare-site-account { gap: 12px; margin-left: auto; }
-  .bare-site-head-link { font-size: 15px; }
-  .minimal-site .bare-site-account > a.bare-site-head-post { padding: 8px 12px; font-size: 15px; }
+/* The public header (Bench, 2026-12-11): a rule under it, the brand on the left; Find jobs, Sign in and the filled
+   "Post a job" on the right. Signed in: Overview, Find jobs and Settings. On a phone (580 px and under) the brand,
+   "Post a job" and the menu button; the menu (`MinimalSiteLayout`) holds every link. The navs are laid out as one row. */
+.bare-site-head { border-bottom: 1px solid var(--site-line); }
+.bare-site-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 88px;
+  width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }
+.bare-site-head .ms-brand { min-height: 44px; color: var(--site-ink); gap: 10px; white-space: nowrap; text-decoration: none; }
+.bare-site-head .ms-brand-mark { width: 37px; height: auto; }
+.bare-site-head .ms-wordmark { width: 168px; height: auto; }
+.bare-site-links { display: flex; align-items: center; gap: 34px; }
+.bare-site-nav, .bare-site-account { display: contents; }
+.bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-ink); font-size: 15px; font-weight: 700;
+  line-height: 1.5; text-decoration: none; }
+.bare-site-head-link:hover { color: var(--site-green); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+/* The header's one filled button: Bench's small button. */
+.bare-site-head-post, .minimal-site a.bare-site-head-post { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 44px; min-height: 44px;
+  padding: 10px 20px; border: 1px solid var(--site-green); border-radius: var(--site-radius); background: var(--site-green); color: #fff; font-size: 15px;
+  font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; text-decoration: none; white-space: nowrap;
+  transition: background-color var(--site-speed) var(--site-ease), border-color var(--site-speed); }
+.bare-site-head-post:hover, .minimal-site a.bare-site-head-post:hover { background: var(--site-green-hover); border-color: var(--site-green-hover); color: #fff; }
+.bare-site-head-post:active { transform: translateY(1px); }
+.bare-site-menu { display: none; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -9px; padding: 0; border: 0;
+  border-radius: 3px; background: none; color: inherit; cursor: pointer; }
+.bare-site-menu:hover { background: var(--site-panel); color: var(--site-green); }
+@media (max-width: 960px) {
+  .bare-site-links { gap: 22px; }
+  .bare-site-head .ms-wordmark { width: 148px; }
 }
-.bare-site-foot { width: min(100% - 40px, 1120px); margin: 48px auto 0; padding: 8px 0 32px;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; font-size: 15px; color: var(--site-ink); }
-.bare-site-foot a, .bare-site-foot button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none;
-  font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
-.bare-site-foot a:hover, .bare-site-foot button:hover { color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
-.bare-site-foot .bare-site-copy { margin-left: auto; color: var(--site-muted); }
-@media (max-width: 560px) { .bare-site-foot .bare-site-copy { margin-left: 0; width: 100%; } }
+@media (max-width: 800px) {
+  .bare-site-row { min-height: 72px; }
+  .bare-site-links { gap: 18px; }
+  .bare-site-head .ms-wordmark { width: 128px; }
+  .bare-site-head .ms-brand-mark { width: 28px; }
+  .bare-site-head .ms-brand { gap: 7px; }
+}
+@media (max-width: 580px) {
+  .bare-site-row { gap: 8px; }
+  .bare-site-links { gap: 7px; }
+  .bare-site-wide, .bare-site-navlink:not(.bare-site-keep) { display: none; }
+  .bare-site-head-link { font-size: 14px; }
+  .bare-site-head-post, .minimal-site a.bare-site-head-post { padding: 10px 13px; font-size: 14px; }
+  .bare-site-menu { display: inline-flex; }
+  .bare-site-head .ms-wordmark { width: 107px; }
+  .bare-site-head .ms-brand-mark { width: 23px; }
+  .bare-site-head .ms-brand { gap: 6px; }
+}
+@media (max-width: 372px) {
+  .bare-site-links { gap: 3px; }
+  .bare-site-head .ms-wordmark { width: 90px; }
+  .bare-site-head-post, .minimal-site a.bare-site-head-post { padding-inline: 10px; }
+}
+/* The footer (Bench): a rule above it, bold small links on the left, the company line on the right. It has no space of
+   its own above it, as Bench's has none: each page ends with its own bottom space (Bench's `.pad`, a section's padding),
+   and a closing band meets it with no gap. On a short page the page fills the screen and the footer sits at its foot. */
+.minimal-site { display: flex; flex-direction: column; }
+.minimal-site > main { flex: 1 0 auto; }
+.bare-site-foot { border-top: 1px solid var(--site-line); }
+.bare-site-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding-block: 30px;
+  width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }
+.bare-site-foot nav { display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; }
+.bare-site-foot a, .bare-site-foot button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 14px; font-weight: 700; line-height: 1.5; color: var(--site-ink); text-decoration: none; text-underline-offset: 4px; cursor: pointer; }
+.bare-site-foot a:hover, .bare-site-foot button:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; }
+.bare-site-foot .bare-site-copy { display: block; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
+@media (max-width: 800px) {
+  .bare-site-foot nav { gap: 0 18px; }
+  .bare-site-foot-row { gap: 14px; padding-block: 22px 32px; }
+}
 
 /* BareSteps: a numbered strip. */
 ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-step; }
@@ -58,21 +89,27 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-field > .bare-label { display: block; margin-bottom: var(--bare-s2); padding: 0; }
 .bare-field > .bare-helper, .bare-field > .bare-field-error, .bare-field > .bare-file + *, .bare-field > .bare-input + *,
 .bare-field > .bare-select + *, .bare-field > .bare-textarea + * { margin-top: var(--bare-s2); }
-.bare-field-error { font-size: 15px; color: var(--site-danger); }
-.bare-input, .bare-select, .bare-textarea, .bare-field input[role="combobox"] { display: block; width: 100%; min-height: 52px; padding: 12px 14px; border: 1.5px solid var(--site-control);
-  border-radius: var(--site-radius); background: var(--site-paper); font: inherit; font-size: 17px; line-height: 1.4; color: var(--bare-ink); box-sizing: border-box; }
+.bare-field > .bare-label { font-weight: 700; }
+.bare-field > .bare-helper { font-size: 14px; line-height: 1.5; }
+.bare-field-error { font-size: 15px; font-weight: 700; color: var(--site-danger); }
+/* A field (Bench, 2026-12-11): a 1 px border on white, green when focused, a 2 px red border when it needs fixing. */
+.bare-input, .bare-select, .bare-textarea, .bare-field input[role="combobox"] { display: block; width: 100%; min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control);
+  border-radius: var(--site-radius); background: var(--site-sheet); font: inherit; font-size: 16px; line-height: 1.45; color: var(--bare-ink); box-sizing: border-box; }
+.bare-input:focus, .bare-select:focus, .bare-textarea:focus, .bare-field input[role="combobox"]:focus { border-color: var(--site-green); }
+.bare-input::placeholder, .bare-textarea::placeholder { color: var(--site-muted); opacity: 1; }
 .bare-select { appearance: none; padding-right: 40px;
   background-image: linear-gradient(45deg, transparent 50%, var(--bare-muted) 50%), linear-gradient(135deg, var(--bare-muted) 50%, transparent 50%);
   background-position: calc(100% - 22px) 23px, calc(100% - 16px) 23px; background-size: 6px 6px; background-repeat: no-repeat; }
 .bare-textarea { min-height: 96px; resize: vertical; }
-.bare-input[aria-invalid="true"], .bare-select[aria-invalid="true"] { border-color: var(--site-danger); }
+.bare-input[aria-invalid="true"], .bare-select[aria-invalid="true"], .bare-textarea[aria-invalid="true"] { border: 2px solid var(--site-danger); }
 
 /* BareFile: an outlined, dashed control with the real input inside it. */
 .bare-file { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; width: 100%; min-height: 64px;
-  padding: 12px 16px; border: 1.5px dashed var(--site-control); border-radius: var(--site-radius); background: var(--site-paper); font-size: 17px; font-weight: 500; color: var(--bare-ink);
+  padding: 12px 16px; border: 1px dashed var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; font-weight: 700; color: var(--site-green);
   cursor: pointer; box-sizing: border-box; text-align: center; }
 .bare-file input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-.bare-file:focus-within { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.bare-file:hover { border-color: var(--site-green); background: var(--site-panel); }
+.bare-file:focus-within { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
 .bare-file small { font-weight: 400; color: var(--bare-muted); font-size: 15px; }
 .bare-file-chosen { border-style: solid; border-color: var(--bare-green); }
 
@@ -82,7 +119,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 /* The consent line under a button. */
 .bare-consent { font-size: 14px; line-height: 1.45; color: var(--bare-muted); }
-.bare-consent a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.bare-consent a { color: var(--site-green); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .bare-quote { margin: 0; padding-left: 12px; border-left: 3px solid var(--bare-rule); }
 
 /* BareProgress. */
@@ -91,88 +128,102 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-progress-wrap > * + * { margin-top: var(--bare-s2); }
 
 /* A quiet link that sits alone under a field. */
-.bare-inline-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--bare-ink);
-  background: none; font: inherit; font-size: 17px; color: var(--bare-ink); text-decoration: none; cursor: pointer; text-align: left; justify-content: flex-start; }
+.bare-inline-link { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 16px;
+  font-weight: 700; color: var(--site-green); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; text-align: left;
+  justify-content: flex-start; }
+.bare-inline-link:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
 .bare-site-foot button { text-align: left; }
 
-/* An inline disclosure (owner, 2026-11-12): a quiet link that opens its content in place, never a screen of its own.
-   Its mark points right while closed and down while open. */
-.bare-disclosure > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; list-style: none; cursor: pointer;
-  border-bottom: 1px solid var(--bare-ink); font-size: 17px; color: var(--bare-ink); }
-.bare-disclosure > summary::-webkit-details-marker { display: none; }
-.bare-disclosure > summary::after { content: "›"; display: inline-block; }
-.bare-disclosure[open] > summary::after { transform: rotate(90deg); }
+/* An inline disclosure (owner, 2026-11-12): it opens its content in place, never a screen of its own. Bench's accordion
+   row (2026-12-11): rules above and below, the title bold and green, "+" at the right while closed and "−" while open. */
+.bare-disclosure, details.site-accordion { border-block: 1px solid var(--site-line); }
+.bare-disclosure + .bare-disclosure, details.site-accordion + details.site-accordion { border-top: 0; }
+.bare-disclosure > summary, details.site-accordion > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px;
+  padding: 9px 0; list-style: none; cursor: pointer; color: var(--site-green); font-size: 16px; font-weight: 700; line-height: 1.5; }
+.bare-disclosure > summary:hover, details.site-accordion > summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.bare-disclosure > summary::-webkit-details-marker, details.site-accordion > summary::-webkit-details-marker { display: none; }
+.bare-disclosure > summary::after, details.site-accordion > summary::after { content: "+"; font-size: 24px; font-weight: 400; line-height: 1; }
+.bare-disclosure[open] > summary::after, details.site-accordion[open] > summary::after { content: "\2212"; }
+details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 /* Closed, its content is not laid out at all (a closed <details> otherwise keeps unpainted boxes): autofill, password
    managers and form-filling scripts skip it, as they did when these parts were a hidden screen of their own. */
 .bare-disclosure:not([open]) > :not(summary) { display: none; }
-.bare-disclosure-body { margin-top: var(--bare-s2); }
+.bare-disclosure-body { margin-top: var(--bare-s2); padding-bottom: 22px; }
 .bare-disclosure-body > * + * { margin-top: var(--bare-s2); }
 .bare-disclosure-body > * + .bare-label { margin-top: var(--bare-s3); }
 
-/* The public entry points share a wide intro and a focused card beside it. */
-.bare-home, .bare-company { display: grid; grid-template-columns: minmax(0, 560px); justify-content: center; gap: 32px; max-width: 1120px; margin: 0 auto; padding-top: clamp(28px, 5vw, 72px); }
-.bare-home > .bare-screen, .bare-company > .bare-screen { margin: 0; }
-.bare-home .bare-screen .bare-big, .bare-company .bare-company-intro .bare-big { margin: 0; color: var(--site-ink); font-weight: 700; font-size: clamp(40px, 6vw, 76px); line-height: 1.02; letter-spacing: -.055em; text-wrap: balance; }
-.bare-home .bare-home-intro .bare-sub, .bare-company .bare-company-intro .bare-sub { margin-top: 16px; max-width: 36ch; font-size: clamp(17px, 2vw, 21px); line-height: 1.5; }
-.bare-home .bare-home-start .bare-action { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-.bare-home .bare-home-start .bare-action > * + * { margin: 0; }
-.bare-home .bare-home-start .bare-button { width: auto; min-width: 158px; padding-inline: 24px; border-radius: var(--site-radius); font-weight: 600; }
-.bare-home .bare-button:hover { background: var(--site-green-hover); }
-.bare-home .bare-steps { padding-top: 12px; }
-.bare-home .bare-step { grid-template-columns: 28px 1fr; align-items: center; padding-block: 5px; }
-.bare-home .bare-step::before { width: 26px; height: 26px; border: 0; background: var(--site-green-pale); font-size: 13px; }
-.bare-home .bare-step-title { padding: 0; font-size: 16px; }
-@media (min-width: 900px) {
-  .bare-home, .bare-company { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); justify-content: space-between; align-items: start; gap: clamp(44px, 7vw, 100px); }
-  .bare-home > .bare-screen, .bare-company .bare-company-intro { padding-top: 16px; }
-}
+/* The public entry points (Find jobs, Apply to see jobs) are laid out in `partners.css`, in the Bench look (2026-12-11). */
 
-.bare-company .bare-company-intro .bare-big { font-size: clamp(36px, 5.2vw, 66px); }
-.bare-company .bare-company-access { margin-top: 20px; color: var(--ms-muted); }
-.bare-company-access a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-.bare-company-application { padding: clamp(20px, 3vw, 32px); border-radius: var(--site-radius); background: var(--site-panel); }
-.bare-company-application #partner-application { scroll-margin-top: 24px; }
-.bare-company-application .ms-partner-form h2 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
-.bare-company-application .ms-partner-form h2 + p { margin-top: 4px; color: var(--ms-muted); font-size: 15px; }
-.bare-forms .bare-company-application .ms-form { padding-top: 0; }
-.bare-forms .bare-company-application .ms-form fieldset { display: block; }
-.bare-forms .bare-company-application .ms-form label:not(.ms-check-row) { margin-top: 20px; }
-.bare-forms .bare-company-application .ms-form textarea { min-height: 68px; }
-.bare-forms .bare-company-application .ms-form textarea::placeholder { color: var(--site-muted); }
-.bare-forms .bare-company-application .ms-form .ms-check-row { margin-top: 24px; }
-.bare-forms .bare-company-application .ms-form details { margin-top: 12px; }
-@media (min-width: 480px) and (max-width: 899px), (min-width: 1080px) {
-  .bare-forms .bare-company-application .ms-form .ms-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* The illustrative job card (Bench's `.player`, 2026-12-11; `ExampleClipCard`): a white sheet. The head: "Example job"
+   after an amber bar, its second line, then previous, "1 of 6", next and an outlined square pause button. The clip. Each
+   example's title and line over a dark rule, then the companies' answers, a dot before each (a square for "Need more
+   details"). The free room is shared above the title and above the answers. The six examples' panels share one grid
+   cell, so the card is as tall as the tallest, whichever is shown. */
+.bare-example { display: flex; flex-direction: column; min-width: 0; padding: 6px 22px 14px; border: 1px solid var(--site-line);
+  border-radius: var(--site-radius); background: var(--site-sheet); color: var(--site-ink); }
+.bare-example-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 68px; padding: 10px 0 12px; }
+.bare-example-tag { display: block; margin: 0; padding-left: 8px; border-left: 4px solid var(--site-amber); color: var(--site-ink); font-size: 16px;
+  font-weight: 700; line-height: 1.5; letter-spacing: -0.02em; }
+.clip-head-note { display: block; margin: 0; color: var(--site-muted); font-size: 13px; line-height: 1.5; }
+.clip-head-controls, .clip-card-nav { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 2px; }
+.clip-card-nav p { min-width: 48px; margin: 0; color: var(--site-ink); font-size: 14px; font-weight: 400; line-height: 1.4; font-variant-numeric: tabular-nums;
+  text-align: center; white-space: nowrap; }
+.clip-card-nav button, .bare-example-pause { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px;
+  padding: 0; border: 0; border-radius: 3px; background: none; color: inherit; cursor: pointer;
+  transition: background-color var(--site-speed) var(--site-ease), color var(--site-speed); }
+.clip-card-nav button:hover, .bare-example-pause:hover { background: var(--site-panel); color: var(--site-green); }
+.bare-example-pause { margin-left: 5px; border: 1px solid var(--site-control); }
+.bare-example-head .bench-ic { width: 19px; }
+.bare-example .clip-media { border-radius: 5px; background: var(--site-panel); }
+.bare-example-content { display: flex; flex: 1 0 auto; flex-direction: column; }
+.bare-example-panels { display: grid; flex: 1 0 auto; }
+.bare-example-panel, .bare-example-panel[hidden] { display: flex; grid-area: 1 / 1; flex-direction: column; justify-content: space-between; min-width: 0; }
+.bare-example-panel[hidden] { visibility: hidden; }
+.bare-example-panel::before { content: ""; }
+.clip-legend { padding: 19px 0 14px; border-bottom: 1px solid var(--site-ink); }
+.bare-example-panel .bare-example-name { margin: 0 0 4px; color: var(--site-ink); font-size: clamp(21px, 1.7vw, 26px); font-weight: 700; line-height: 1.2;
+  letter-spacing: -0.035em; text-wrap: balance; }
+.clip-card-line { margin: 0; color: var(--site-muted); font-size: 14px; line-height: 1.5; }
+.bare-example-answers { display: grid; align-content: start; min-height: 132px; margin: 0; padding: 0; list-style: none; }
+.bare-example-answers > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; border-top: 1px solid var(--site-line);
+  font-size: 15px; line-height: 1.5; }
+.bare-example-answers > li:first-child { border-top: 0; }
+.bare-example-by { margin: 0; padding-top: 10px; color: var(--site-muted); font-size: 15px; }
+/* The tag a site sees for each answer (Bench's `.state`): green with a dot; "Need more details" ink with an amber square. */
+.bare-example-status { display: inline-flex; align-items: center; gap: 8px; color: var(--site-green); font-size: 14px; font-weight: 700; line-height: 1.5; }
+.bare-example-status::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.bare-example-status[data-state="needs_something"] { color: var(--site-ink); }
+.bare-example-status[data-state="needs_something"]::before { border-radius: 1px; background: var(--site-amber); }
+.bare-example-status[data-state="declined"] { color: var(--site-muted); }
+@media (max-width: 1179px) {
+  .bare-example-head { padding-block: 12px; }
+  .clip-head-note { font-size: 12px; }
+  .clip-head-controls, .clip-card-nav { gap: 0; }
 }
-
-/* The illustrative job card (2026-12-11): panel ground, no border or shadow; the tags as the site's job page draws them. */
-.bare-example { min-width: 0; border-radius: var(--site-radius); background: var(--site-panel); }
-.bare-example-stage { padding: 10px 17px 12px; border-radius: var(--site-radius) var(--site-radius) 0 0; }
-.bare-example-art { display: block; width: 100%; height: auto; max-height: 180px; color: var(--site-green); }
-.bare-example-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.bare-example-tag { display: block; width: fit-content; margin: 0; padding: 1px 7px; border-radius: var(--site-radius-tag); background: var(--site-amber); color: var(--site-ink);
-  font-size: 14px; font-weight: 700; line-height: 1.3; }
-.bare-example-pause { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--site-line);
-  border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); cursor: pointer; }
-.bare-example-pause:hover { border-color: var(--site-ink); }
-.bare-example-content { padding: 8px clamp(12px, 2vw, 22px) 16px; }
-.bare-example-tabs { display: flex; flex-wrap: wrap; gap: 0 2px; }
-.bare-example-tabs [role="tab"] { min-height: 44px; padding: 4px 7px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit;
-  font-size: 14px; color: var(--site-muted); cursor: pointer; }
-.bare-example-tabs [role="tab"][aria-selected="true"] { border-color: var(--site-amber); color: var(--site-ink); font-weight: 700; }
-/* The three examples' panels in one grid cell: the card is as tall as the tallest, whichever is shown. */
-.bare-example-panels { display: grid; margin-top: 16px; }
-.bare-example-panel { grid-area: 1 / 1; min-width: 0; }
-.bare-example-panel[hidden] { display: block; visibility: hidden; }
-.bare-example-panel .bare-example-name { margin: 0 0 12px; font-size: clamp(20px, 2vw, 22px); line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
-.bare-example-panel .bare-example-by { margin: 0; font-size: 15px; color: var(--site-muted); }
-/* The title keeps a 12 px gap above the answers or the empty line (2026-12-09: the count line used to sit there). */
-.bare-example-panel .bare-example-answers { list-style: none; margin: 0; padding: 0; }
-.bare-example-answers > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding-block: 6px; font-size: 15px; font-weight: 500; }
-.bare-example-answers > li:first-child { border-top: 1.5px solid var(--site-line); }
-/* The tag as the site's job page draws it beside an applicant (`job-page.css`, `.site-company-response-title`). */
-.bare-example-status { padding: 2px 9px; border-radius: var(--site-radius-tag); background: var(--site-panel-strong); color: var(--site-ink); font-size: 14px; font-weight: 600; line-height: 1.45; }
-.bare-example-status[data-state="interested"], .bare-example-status[data-state="tested_can_do"] { background: var(--site-green-pale); color: var(--site-green); }
+@media (max-width: 960px) {
+  .bare-example { padding-inline: 14px; }
+  .bare-example-head { flex-wrap: wrap; }
+  .clip-head-note { max-width: 142px; }
+}
+@media (max-width: 800px) {
+  .bare-example-head { flex-wrap: nowrap; }
+  .clip-head-note { max-width: none; }
+}
+@media (max-width: 580px) {
+  .bare-example { padding: 1px 13px 9px; }
+  .bare-example-head { gap: 3px; }
+  .clip-head-note { max-width: 137px; font-size: 12px; line-height: 1.32; }
+  .bare-example-pause { margin-left: 0; border: 0; }
+  .bare-example-answers { min-height: 120px; }
+  .bare-example-answers > li { min-height: 40px; font-size: 14px; }
+  .bare-example-status { font-size: 13px; }
+  .clip-legend { padding: 15px 0 12px; }
+}
+@media (max-width: 372px) {
+  .bare-example-head { flex-wrap: wrap; }
+  .clip-head-note { max-width: none; }
+  .clip-head-controls { width: 100%; }
+}
 
 .bare-forms .ms-beta-access { margin-top: 16px; }
 .ms-early-access .ms-task-empty { padding-bottom: 0; }
@@ -205,27 +256,15 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .company-job .ms-form textarea { min-height: 80px; }
 
 
-/* Auth screens: the bare form beside the kept illustration; on a phone the illustration is a short band. */
-.auth-shell.auth-bare h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
-.auth-shell.auth-bare .auth-description { font-size: 17px; margin-top: var(--bare-s2); }
-/* The rhythm on the auth screens: a paragraph and the buttons keep 16 px between them, either way round. */
-.auth-shell.auth-bare .auth-description + .auth-form, .auth-shell.auth-bare .auth-form + .auth-description { margin-top: var(--bare-s3); }
-@media (max-width: 760px) {
-  .auth-shell.auth-bare .auth-art { display: flex; position: relative; top: 0; height: 140px; overflow: hidden; order: -1; margin: 0 -20px; }
-  /* As wide as fits the 140 px band (320 x 196 artwork), so the band clips neither the drawing nor its pause button. */
-  .auth-shell.auth-bare .auth-art .robot-scene { max-width: 228px; }
-  .auth-shell.auth-bare .auth-body { min-height: 0; }
-  .auth-shell.auth-bare .auth-content { padding-block: 16px 40px; }
-  .auth-shell.auth-bare .auth-header { height: 64px; }
-  .auth-shell.auth-bare h1 { font-size: 28px; }
-}
+/* The sign-in pages are drawn in `auth.css` (Bench's Sign in, 2026-12-11). */
 
-/* Existing forms (partner and company applications) inside a bare screen: the same controls and one filled button. */
-.bare-forms .ms-form { display: block; }
-.bare-forms .ms-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.bare-forms .ms-form .ms-form-row { display: block; }
-.bare-forms .ms-form label:not(.ms-check-row) { display: block; margin-top: var(--bare-s4); font-size: 15px; font-weight: 600; color: var(--bare-ink); }
-.bare-forms .ms-form label:not(.ms-check-row) > input, .bare-forms .ms-form label:not(.ms-check-row) > textarea, .bare-forms .ms-form label:not(.ms-check-row) > select {
+/* Existing forms inside a bare screen: the same controls and one filled button. The deployment company's application
+   and the invitation link's form are Bench forms (`.b-form`, `partners.css`, 2026-12-11) and keep their own. */
+.bare-forms .ms-form:not(.b-form) { display: block; }
+.bare-forms .ms-form:not(.b-form) fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.bare-forms .ms-form:not(.b-form) .ms-form-row { display: block; }
+.bare-forms .ms-form:not(.b-form) label:not(.ms-check-row) { display: block; margin-top: var(--bare-s4); font-size: 15px; font-weight: 600; color: var(--bare-ink); }
+.bare-forms .ms-form:not(.b-form) label:not(.ms-check-row) > input, .bare-forms .ms-form:not(.b-form) label:not(.ms-check-row) > textarea, .bare-forms .ms-form:not(.b-form) label:not(.ms-check-row) > select {
   display: block; width: 100%; margin-top: var(--bare-s2); min-height: 52px; padding: 12px 14px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius);
   background: var(--site-paper); font: inherit; font-size: 17px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--bare-ink); box-sizing: border-box; }
 .bare-forms .ms-form textarea { min-height: 96px; }
@@ -236,7 +275,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-forms .ms-form .ms-check-row { display: grid; grid-template-columns: 24px 1fr; gap: 12px; margin-top: var(--bare-s4); font-size: 16px; }
 .bare-forms .ms-form .ms-check-row input { width: 22px; height: 22px; accent-color: var(--bare-green); }
 .bare-forms .ms-form .ms-form-note { margin-top: var(--bare-s12); font-size: 14px; color: var(--bare-muted); }
-.bare-forms .ms-form .ms-button, .bare-forms .ms-form button[type="submit"] { display: flex; width: 100%; min-height: 52px; margin-top: var(--bare-s4);
+.bare-forms .ms-form:not(.b-form) .ms-button, .bare-forms .ms-form:not(.b-form) button[type="submit"] { display: flex; width: 100%; min-height: 52px; margin-top: var(--bare-s4);
   align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; border: 0; border-radius: var(--site-radius); background: var(--bare-green);
   color: var(--bare-paper); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
 .bare-forms .ms-form .ms-button svg { display: none; }
@@ -245,10 +284,10 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 /* The site's link colour must not override the filled button's text. */
 .minimal-site a.bare-button, .bare-page a.bare-button, .bare-page a.bare-button:visited { color: var(--bare-paper); }
 
-/* The address field's own "Use my location" row, kept small under the field. */
-.bare-field input[role="combobox"] + div, .bare-field div:has(> input[role="combobox"]) > div:last-child { font-size: 14px !important; color: var(--bare-muted); }
-.bare-field div:has(> input[role="combobox"]) .ms-text-link { min-height: 44px; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 760px) { .auth-shell.auth-bare .auth-art > span { display: none; } }
+/* The address field's own "Use my location" row, kept small under the field; the link in Bench's green (2026-12-11). */
+.bare-field input[role="combobox"] + div, .bare-field div:has(> input[role="combobox"]) > div:last-child { font-size: 14px !important; line-height: 1.5; color: var(--bare-muted); }
+.bare-field div:has(> input[role="combobox"]) .ms-text-link { min-height: 44px; font-size: 14px; font-weight: 700; color: var(--site-green); text-decoration: underline;
+  text-underline-offset: 4px; text-decoration-thickness: 1px; }
 
 /* The recorded statements under a button, word for word, set compactly. */
 .bare-consent ul.bare-quote-list { margin: 4px 0; padding: 0; list-style: none; }
@@ -259,274 +298,224 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-company .bare-company-next .bare-company-access { margin-top: 8px; }
 
 /*
- * The public pages: home, Find jobs, the companies list (2026-12-06 redesign; the look of 2026-12-11, direction A). White
- * paper, ink, deep green, Schibsted Grotesk, from the `--site-*` tokens (index.css). One container (1120 px, the
- * header's), one section rhythm (`--pp-gap`), sections separated by space, not rules. A section's heading is a real h2.
+ * The home page (`Home.tsx`) and the public parts it is built from (`PublicParts.tsx`), in the Bench look (2026-12-11):
+ * Bench's page width between the gutters (the header's), its type, rules and spacing, from the `--site-*` tokens
+ * (index.css). Find jobs and the companies list are laid out in `partners.css` and share only the buttons.
  */
-.pp {
-  --pp-paper: var(--site-paper); --pp-ink: var(--site-ink); --pp-muted: var(--site-muted); --pp-green: var(--site-green);
-  --pp-green-hover: var(--site-green-hover); --pp-wash: var(--site-green-pale); --pp-card: var(--site-panel); --pp-rule: var(--site-line);
-  --pp-rule-strong: var(--site-line);
-  --pp-gap: clamp(64px, 8vw, 112px);
-  color: var(--pp-ink); font-size: 18px; line-height: 1.5;
-}
+.pp { color: var(--site-ink); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .pp :where(*, *::before, *::after) { box-sizing: border-box; }
 .pp :where(h1, h2, h3, h4, p) { margin: 0; }
 .pp :where(ul, ol) { margin: 0; padding: 0; list-style: none; }
-.pp-wrap { width: min(100% - 40px, 1120px); margin-inline: auto; }
-.pp :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-.pp a:not([class]) { color: var(--site-green); text-underline-offset: 3px; }
+.pp :where(h1, h2, h3) { color: var(--site-ink); font-weight: 700; letter-spacing: var(--site-track); text-wrap: balance; }
+.pp :where(h2) { font-size: var(--site-section); line-height: 1.1; }
+.pp :where(h3) { font-size: var(--site-sub); letter-spacing: -0.035em; line-height: 1.2; }
+.pp :where(p) { text-wrap: pretty; }
+.pp a:not([class]) { color: var(--site-green); font-weight: 700; text-underline-offset: 4px; }
+.home-width, .pp-wrap { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }
 
-/* Hero: the sentence, the two actions, the two small lines; the example job card beside it. */
-.pp-hero { padding-block: clamp(36px, 6vw, 80px) 0; }
-.pp-hero-grid { display: grid; gap: 40px; align-items: center; }
-.pp .pp-hero h1 { color: var(--pp-ink); font-size: clamp(48px, 6.4vw, 92px); font-weight: 700; line-height: .98; letter-spacing: -.035em; text-wrap: balance; max-width: 10.5ch; }
-.pp-hero-sub { margin-top: 24px; max-width: 520px; color: var(--pp-muted); font-size: clamp(18px, 1.9vw, 20px); line-height: 1.45; }
-.pp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
-.pp-note { margin-top: 16px; max-width: 52ch; font-size: 15px; color: var(--pp-ink); }
-.pp-hero .pp-note + .pp-note { margin-top: 6px; }
-.pp-note-quiet { color: var(--pp-muted); font-size: 15px; }
-@media (min-width: 960px) {
-  .pp-hero-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(48px, 6vw, 96px); }
+/* Buttons (Bench's `.btn` and `.btn.alt`): filled green, or outlined; 52 px, bold 16 px. */
+.pp-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 44px; min-height: 52px; padding: 13px 24px;
+  border: 1px solid var(--site-green); border-radius: var(--site-radius); background: var(--site-green); color: #fff; font: inherit; font-size: 16px; font-weight: 700;
+  line-height: 1.25; letter-spacing: -0.012em; text-align: center; text-decoration: none; cursor: pointer;
+  transition: background-color var(--site-speed) var(--site-ease), border-color var(--site-speed), color var(--site-speed); }
+.minimal-site a.pp-button, a.pp-button:visited { color: #fff; }
+.pp-button:hover, .minimal-site a.pp-button:hover { background: var(--site-green-hover); border-color: var(--site-green-hover); color: #fff; text-decoration: none; }
+.pp-button:active { transform: translateY(1px); }
+.pp-button-quiet, .minimal-site a.pp-button-quiet, a.pp-button-quiet:visited { background: transparent; border-color: var(--site-control); color: var(--site-green); }
+.pp-button-quiet:hover, .minimal-site a.pp-button-quiet:hover { background: var(--site-panel); border-color: var(--site-green); color: var(--site-green); }
+.pp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.pp-note { font-size: 14px; line-height: 1.5; color: var(--site-muted); }
+
+/* The hero (Bench's `.hero`): the headline and the job box on the left, the example job card on the right, the card as
+   tall as the left column (its top level with the headline, its bottom with the "free" line). */
+.home-hero-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: var(--site-gap); align-items: stretch;
+  padding-block: clamp(48px, 4.7vw, 76px) clamp(48px, 5vw, 84px); }
+.home-hero-left { display: flex; flex-direction: column; justify-content: space-between; gap: 29px; min-width: 0; }
+.pp .home-hero h1 { max-width: 22ch; font-size: clamp(68px, 6.6vw, 99px); font-weight: 760; line-height: 0.97; letter-spacing: -0.073em; }
+.home-hero .pp-hero-sub { max-width: 46ch; margin-top: 21px; color: var(--site-ink); font-size: clamp(18px, 1.4vw, 21px); line-height: 1.44; letter-spacing: -0.018em; }
+
+/* Find jobs is laid out in `partners.css` (the Bench look, 2026-12-11). */
+
+/* The posting form's example jobs, while the box is empty (Bench's starters, 2026-12-11): "Start from an example" in
+   small muted type, then the six as tone tiles with their drawn job icons, three to a row (two below 960 px wide). */
+.job-example-chips { margin-top: 15px; }
+.job-example-chips > p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--site-muted); }
+.job-example-chips ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.job-example-chips li { display: flex; min-width: 0; }
+.job-example-chips button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 9px; min-width: 44px; min-height: 50px; padding: 8px 10px;
+  border: 1px solid transparent; border-radius: var(--site-radius); background: var(--site-panel); color: var(--site-ink); font: inherit; font-size: 14px; font-weight: 700;
+  line-height: 1.25; letter-spacing: -.01em; text-align: center; cursor: pointer; transition: border-color var(--site-speed, 150ms), background-color var(--site-speed, 150ms); }
+.job-example-chips button .bench-task { flex: none; width: 25px; height: 28px; color: var(--site-green); }
+.job-example-chips button:hover { border-color: var(--site-green); }
+.job-example-chips button:active { transform: translateY(1px); }
+@media (max-width: 960px) {
+  .job-example-chips ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .job-example-chips button { gap: 10px; }
 }
-
-/* Buttons: one filled, one outlined; the same height. */
-.pp-button { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 12px 28px; border: 1.5px solid var(--pp-green);
-  border-radius: var(--site-radius); background: var(--pp-green); color: var(--pp-paper); font: inherit; font-size: 17px; font-weight: 600; line-height: 1.2; text-decoration: none;
-  transition: background-color 160ms ease, border-color 160ms ease; }
-.minimal-site a.pp-button, a.pp-button:visited { color: var(--pp-paper); }
-.pp-button:hover { background: var(--pp-green-hover); border-color: var(--pp-green-hover); }
-.pp-button-quiet, .minimal-site a.pp-button-quiet, a.pp-button-quiet:visited { padding-inline: 24px; border-color: var(--site-ink); background: var(--site-paper); color: var(--site-ink); }
-.pp-button-quiet:hover { background: var(--site-panel); border-color: var(--site-ink); }
-@media (max-width: 480px) { .pp-actions .pp-button { flex: 1 1 100%; } }
-
-/* Sections: a gap, the heading (an h2; a section with a title shows only the title), an optional lead, then the body. */
-.pp-section { padding-block: var(--pp-gap) 0; }
-.pp-section-head { display: grid; gap: 12px; margin-bottom: 32px; max-width: 62ch; }
-.pp .pp-label, .pp .pp-section-head h2 { color: var(--pp-ink); font-size: clamp(30px, 3vw, 42px); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
-.pp-lead { color: var(--pp-muted); font-size: 18px; }
-
-/* Wide screens: the heading (and the How it works tabs) in a left column, the body in the right (5fr / 7fr). */
-@media (min-width: 900px) {
-  .pp-split > .pp-wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: clamp(40px, 6vw, 72px); align-items: start; }
-  .pp-split .pp-section-head { grid-column: 1; grid-row: 1; margin-bottom: 0; }
-  .pp-split > .pp-wrap > :not(.pp-section-head) { grid-column: 2; grid-row: 1 / span 2; }
-  .pp-split.pp-how .how-switch { display: contents; }
-  .pp-split.pp-how .how-tabs { grid-column: 1; grid-row: 2; margin-top: 28px; }
-  .pp-split.pp-how .how-panels { grid-column: 2; grid-row: 1 / span 2; }
-}
-
-/* The three things a site can count on: an h3 and a line each, a plain list. */
-.pp-cards { display: grid; gap: 36px; }
-.pp-card { display: grid; gap: 6px; }
-.pp .pp-card h3 { font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
-.pp-card p { max-width: 600px; color: var(--pp-muted); font-size: 18px; }
-
-/* Steps: a large numeral, the title, the fact in bold ink run into its line. Rows separated by space. */
-.pp-steps { display: grid; gap: 36px; counter-reset: none; }
-.pp-step { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; align-items: start; }
-.pp-step-number { color: var(--pp-green); font-size: 56px; font-weight: 800; line-height: .9; letter-spacing: -.03em; }
-.pp-step-body { display: grid; gap: 8px; }
-.pp .pp-step-title { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
-.pp-step-line { color: var(--pp-muted); font-size: 18px; }
-.pp-step-fact { color: var(--pp-ink); font-weight: 600; }
-@media (max-width: 700px) {
-  .pp-step { grid-template-columns: 52px minmax(0, 1fr); }
-  .pp-step-number { font-size: 40px; }
-  .pp .pp-step-title { font-size: 22px; }
-}
-
-/* How it works on the home page: the steps, then the small line on a video under the step text. */
-.pp-how .how-panel > .pp-note { margin-top: 36px; padding-left: 88px; font-size: 16px; }
-@media (max-width: 700px) { .pp-how .how-panel > .pp-note { padding-left: 60px; } }
-
-/* The closing band: full-bleed green, a white heading, the two buttons (amber, and outlined in white). */
-.pp .pp-band { margin-top: var(--pp-gap); padding-block: clamp(72px, 9vw, 120px); background: var(--site-green); color: var(--site-paper); }
-.pp .pp-band .pp-section-head { max-width: 820px; margin-bottom: 40px; }
-.pp .pp-band .pp-section-head h2 { color: var(--site-paper); font-size: clamp(34px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -.03em; }
-.pp-band .pp-actions { margin-top: 0; }
-.pp-band .pp-button, .minimal-site .pp-band a.pp-button { background: var(--site-amber); border-color: var(--site-amber); color: var(--site-ink); }
-.pp-band .pp-button:hover { background: var(--site-amber-pale); border-color: var(--site-amber-pale); }
-.pp-band .pp-button-quiet, .minimal-site .pp-band a.pp-button-quiet { background: transparent; border-color: var(--site-paper); color: var(--site-paper); }
-.pp-band .pp-button-quiet:hover { background: var(--site-green-hover); }
-.pp-band :focus-visible { outline-color: var(--site-paper); }
-
-/* The example job card beside the hero keeps its own styles (above). */
-.pp-hero .bare-example { width: 100%; max-width: 560px; justify-self: end; }
-@media (max-width: 959px) { .pp-hero .bare-example { justify-self: start; } }
-
-/* Find jobs: the hero is copy and buttons in one column, the open jobs under it, the sample job full width, the application as a card. */
-.find-jobs-access a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
-.find-jobs .pp-hero .pp-note.find-jobs-access { margin-top: 8px; }
-.find-jobs-empty { margin-bottom: 20px; }
-.pp .sample-job { width: 100%; max-width: none; margin: 0; padding: 0; }
-.pp .find-jobs-apply .bare-company-application { width: 100%; max-width: 680px; margin: 0; scroll-margin-top: 24px; }
-.find-jobs-apply-grid { display: grid; gap: 24px; }
-@media (min-width: 960px) { .find-jobs-apply-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(40px, 6vw, 96px); align-items: start; } }
-/* One section for the steps and the form: the steps stacked and compact beside the form. */
-.pp .pp-steps-stacked { max-width: none; gap: 28px; }
-.pp-steps-stacked .pp-step { grid-template-columns: 52px minmax(0, 1fr); }
-.pp-steps-stacked .pp-step-number { font-size: 40px; }
-.pp .pp-steps-stacked .pp-step-title { font-size: 20px; }
-.pp-steps-stacked .pp-step-line { font-size: 16px; }
-.find-jobs .pp-hero h1 { max-width: 14ch; font-size: clamp(40px, 4.6vw, 56px); line-height: 1.02; }
-.pp .sample-job { scroll-margin-top: 24px; }
-
-/* The last section ends one gap above the footer, as every section starts one gap below the last (the footer keeps
-   48 px above it on every page; 2026-12-09). The closing band keeps its own padding. */
-.pp > :last-child:not(.pp-band) { padding-bottom: calc(var(--pp-gap) - 48px); }
-
-/* The posting form's example jobs, while the box is empty: small outlined chips under it. */
-.job-example-chips { margin-top: 8px; }
-.job-example-chips ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
-.job-example-chips button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 4px 10px; border: 1.5px solid var(--site-line);
-  border-radius: var(--site-radius); background: var(--site-panel); color: var(--ms-ink); font: inherit; font-size: 14px; line-height: 1.2; cursor: pointer; }
-.job-example-chips button svg { width: 14px; height: 14px; }
-.job-example-chips button svg { color: var(--ms-green); flex: none; }
-.job-example-chips button:hover { border-color: var(--site-ink); }
-.job-example-chips button:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-/* On a phone the examples are one row that scrolls sideways, so "Post my job" stays on the first screen (S2-8). The label
-   sits on its own line above the row (2026-12-06: beside it, it wrapped onto two lines and squeezed the row at 390 wide). */
-@media (max-width: 640px) {
-  .job-example-chips { min-width: 0; }
-  .job-example-chips > p { margin: 0; line-height: 1.3; }
-  .job-example-chips ul { min-width: 0; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0 0; padding: 2px 2px 2px 0; scrollbar-width: none; }
-  .job-example-chips ul::-webkit-scrollbar { display: none; }
+/* On a phone the examples are one row that scrolls sideways, its label first in the row, so "Post my job" stays on the
+   first screen at 390 x 844 (S2-8; e2e/site-journey-fold-390.spec.ts). Bench stacks them two to a row there. */
+@media (max-width: 580px) {
+  .job-example-chips { display: flex; align-items: center; gap: 10px; min-width: 0; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
+  .job-example-chips::-webkit-scrollbar { display: none; }
+  .job-example-chips > p { flex: none; white-space: nowrap; }
+  .job-example-chips ul { display: flex; flex: none; flex-wrap: nowrap; gap: 8px; margin: 0; }
   .job-example-chips li { flex: none; }
+  .job-example-chips button { min-height: 46px; padding: 7px 12px; gap: 8px; white-space: nowrap; }
+  .job-example-chips button .bench-task { width: 25px; height: 25px; }
+  /* The row scrolls sideways, so it clips anything outside it: the global ring is drawn just inside the button here. */
+  .job-example-chips button:focus-visible { outline-offset: -3px; }
 }
 
-/* Find jobs: the quiet link under the hero that jumps to the list (owner, 2026-12-10), at every width; the heading keeps a little room above it. */
-.find-jobs .pp-hero .pp-note.find-jobs-jump { margin-top: 0; }
-.open-jobs-section { scroll-margin-top: 16px; }
-/* The link's line, held empty (44px, as the link) until the list is read. */
-.find-jobs-jump-pending { min-height: 44px; }
+/* The home hero's job box (Bench's `.begin`, 2026-12-11): the label with "U.S. sites only for now" at its right, the box,
+   the six example buttons (Bench's starters, each with its drawn task) three to a row, Continue and "I deploy robots",
+   then the "free" line. The box starts at Bench's height and grows with the words (`HeroJobBox`), up to six rows. */
+.hero-box { min-width: 0; }
+.hero-box-describe { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.hero-box-describe label { display: block; font-size: 16px; font-weight: 700; }
+.hero-box-describe small { display: block; color: var(--site-muted); font-size: 13px; line-height: 1.5; }
+.hero-box textarea { display: block; width: 100%; min-height: 108px; padding: 13px 15px; border: 1px solid var(--site-control); border-radius: var(--site-radius);
+  background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
+.hero-box textarea:focus { border-color: var(--site-green); }
+.hero-box textarea::placeholder { color: var(--site-muted); opacity: 1; }
+.hero-examples ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.hero-examples li { display: flex; min-width: 0; }
+.hero-starter { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 9px; min-width: 44px; min-height: 50px; padding: 8px 10px;
+  border: 1px solid transparent; border-radius: var(--site-radius); background: var(--site-panel); color: var(--site-ink); font: inherit; font-size: 14px;
+  font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; text-align: center; cursor: pointer; transition: border-color var(--site-speed); }
+.hero-starter:hover { border-color: var(--site-green); }
+.hero-starter:active { transform: translateY(1px); }
+.hero-starter .hero-starter-icon { width: 25px; height: 28px; }
+.hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 13px; }
+.hero-box-row .pp-button { min-width: 156px; }
+.hero-box .hero-free { font-size: 13px; }
 
-/* Find jobs on a phone (owner, 2026-12-10): a shorter hero so the first job card shows on the first screen. The second
-   sentence of the lead stays on wider screens; the buttons sit side by side; less air above the list. */
-@media (max-width: 640px) {
-  .pp-hero-sub-more { display: none; }
-  .find-jobs .pp-hero { padding-block: 24px 0; }
-  .pp .find-jobs .pp-hero h1, .find-jobs .pp-hero h1 { font-size: 34px; max-width: none; }
-  .find-jobs .pp-hero .pp-hero-sub { margin-top: 12px; font-size: 17px; }
-  .find-jobs .pp-hero .pp-actions { margin-top: 16px; gap: 8px; flex-wrap: nowrap; }
-  .find-jobs .pp-hero .pp-actions .pp-button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 10px 8px; font-size: 15px; }
-  .find-jobs .pp-hero .pp-note.find-jobs-access { margin-top: 0; }
-  .find-jobs .open-jobs-section { padding-top: 16px; }
-  .find-jobs .open-jobs-section > .pp-wrap { padding-top: 16px; }
-}
+/* Under the hero: the newest open job (Bench's `.open`), on the pale ground between two rules. The strip keeps one height
+   whether or not the job has arrived (it is read after the page loads), so nothing below it moves; a long title is cut. */
+.open-now { background: var(--site-panel); border-block: 1px solid var(--site-line); }
+.open-now-row { display: flex; align-items: center; gap: 22px; min-height: 84px; padding-block: 19px; }
+.open-now-label { display: flex; flex: none; align-items: center; gap: 10px; font-weight: 700; }
+.open-now-beacon { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--site-amber); }
+.open-now-job, .open-now-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.open-now-job { display: block; line-height: 44px; color: var(--site-ink); font-weight: 700; text-decoration: none; text-underline-offset: 4px; }
+.open-now-job:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; }
+.open-now-meta { flex: 0 1 auto; color: var(--site-muted); font-size: 14px; }
+.open-now-all { display: inline-flex; flex: none; align-items: center; min-height: 44px; margin-left: auto; color: var(--site-green); font-size: 15px; font-weight: 700;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.open-now-all:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
 
-/* The home hero's job box (2026-12-10): label, box, six example buttons with the tiles' line drawings, Continue, the company's way in (2026-12-11: an outlined button beside Continue, full width under it on a phone). */
-.pp-hero-copy { min-width: 0; }
-.hero-box { margin-top: 28px; min-width: 0; max-width: 640px; }
-.hero-box label { display: block; font-size: 17px; font-weight: 600; color: var(--pp-ink); margin-bottom: 8px; }
-.hero-box textarea { display: block; width: 100%; padding: 10px 14px; border: 1.5px solid var(--site-ink); border-radius: var(--site-radius);
-  background: var(--site-paper); color: var(--pp-ink); font: inherit; font-size: 17px; line-height: 1.45; resize: none; overflow-y: auto; }
-.hero-box textarea::placeholder { color: var(--site-muted); }
-/* The typed example stays within the box's two rows on 360-375 px phones; the textarea itself stays 16px or more so iOS does not zoom on focus. */
-@media (max-width: 380px) { .hero-box textarea { font-size: 16px; } .hero-box textarea::placeholder { font-size: 14px; } }
-.hero-box textarea:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-.hero-examples { margin-top: 10px; }
-.hero-examples ul { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.hero-examples button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px 4px 6px; border: 1.5px solid var(--site-line);
-  border-radius: var(--site-radius); background: var(--site-panel); color: var(--pp-ink); font: inherit; font-size: 15px; font-weight: 500; line-height: 1.15; cursor: pointer; text-align: left; }
-.hero-examples button:hover { border-color: var(--site-ink); }
-.hero-example-picture { flex: none; width: 44px; }
-.hero-example-picture .job-drawing { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; }
-.hero-example-picture .job-drawing > rect { fill: transparent; }
-.hero-example-picture .job-drawing > g { stroke-width: 6; }
-.hero-box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
-.hero-box-row .pp-button { cursor: pointer; }
-.hero-box-link { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 52px; padding: 12px 24px;
-  border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); font-size: 17px; font-weight: 600; line-height: 1.2; text-decoration: none; }
-.minimal-site a.hero-box-link { color: var(--site-ink); }
-.hero-box-link:hover { background: var(--site-panel); text-decoration: none; }
-.hero-box-link:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-.pp-hero .pp-note.hero-free { max-width: none; margin-top: 12px; color: var(--site-muted); font-size: 15px; }
-@media (max-width: 480px) {
-  .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hero-box-row .pp-button, .hero-box-link { flex: 1 1 100%; min-height: 48px; padding-block: 10px; }
-  .hero-box { margin-top: 20px; }
-  .hero-box-row { gap: 8px; margin-top: 12px; }
-}
-/* On the smallest phones (320 px wide) the hero tightens, so "I deploy robots" stays on the first screen. */
-@media (max-width: 360px) {
-  .home-hero { padding-top: 20px; }
-  .pp .home-hero h1 { font-size: 40px; }
-  .home-hero .pp-hero-sub { margin-top: 14px; font-size: 17px; }
-  .hero-box { margin-top: 14px; }
-  .hero-box label { margin-bottom: 6px; }
-  .hero-box textarea { padding: 7px 12px; }
-  .hero-examples { margin-top: 8px; }
-  .hero-examples ul { gap: 6px; }
-  .hero-examples button { min-height: 40px; gap: 6px; padding-inline: 4px 6px; font-size: 14px; }
-  .hero-example-picture { width: 32px; }
-  .hero-box-row { gap: 6px; margin-top: 8px; }
-  .hero-box-row .pp-button, .hero-box-link { min-height: 46px; padding-block: 8px; }
-}
-/* From about 900 px: a taller box (about 4 rows), a shorter top. */
-@media (min-width: 900px) {
-  .hero-box textarea { min-height: 120px; padding: 14px 16px; font-size: 18px; }
-  .home-hero { padding-top: 56px; }
-}
-/* Side by side (owner, 2026-12-11): the card's top edge is level with the top of the headline's capital letters,
-   which sit .14 of the type size under the top of its line. */
-@media (min-width: 960px) {
-  .home-hero .pp-hero-grid { align-items: start; }
-  .home-hero .bare-example { margin-top: calc(clamp(48px, 6.4vw, 92px) * .14); }
-}
-/* And its bottom edge is level with the bottom of the second row of example buttons. The left column's parts take the
-   hero grid's rows (subgrid): headline 1, line 2, label 3, box 4, examples 5, buttons 6, free line 7. The card spans rows
-   1 to 5 and its three response rows share the extra height; the clip keeps its size. The rows' own padding is taken off
-   first, so the card never asks for more height than the left column has. Without subgrid the card keeps its own height. */
-@supports (grid-template-rows: subgrid) {
-  @media (min-width: 960px) {
-    .home-hero .pp-hero-grid { grid-template-rows: repeat(7, auto); row-gap: 0; align-items: stretch; }
-    .home-hero .pp-hero-copy { grid-column: 1; grid-row: 1 / span 7; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; }
-    .home-hero .pp-hero-copy > h1 { grid-row: 1; }
-    .home-hero .pp-hero-copy > .pp-hero-sub { grid-row: 2; }
-    .home-hero .pp-hero-copy > .hero-box { grid-row: 3 / span 4; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; }
-    .home-hero .hero-box > label { grid-row: 1; }
-    .home-hero .hero-box > textarea { grid-row: 2; }
-    .home-hero .hero-box > .hero-examples { grid-row: 3; }
-    .home-hero .hero-box > .hero-box-row { grid-row: 4; }
-    .home-hero .pp-hero-copy > .hero-free { grid-row: 7; }
-    .home-hero .bare-example { grid-column: 2; grid-row: 1 / span 5; display: flex; flex-direction: column; }
-    .home-hero .bare-example-content { flex: 1; display: flex; flex-direction: column; }
-    .home-hero .bare-example-panels { flex: 1; }
-    .home-hero .bare-example-panel { display: flex; flex-direction: column; }
-    .home-hero .bare-example-panel .bare-example-answers { flex: 1; display: flex; flex-direction: column; }
-    .home-hero .clip-card .bare-example-answers > li { flex: 1; padding-block: 1px; }
-  }
-}
-
-/* Home "How it works" switch (2026-12-10): two tabs, text with an amber underline on the selected one; the two panels share one grid cell so the section keeps the taller one's height. */
-.how-tabs { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-bottom: 32px; }
-.how-tabs button { padding: 10px 0 7px; min-height: 44px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--site-muted);
-  font: inherit; font-size: 17px; font-weight: 500; cursor: pointer; }
-.how-tabs button:hover { color: var(--site-ink); }
-.how-tabs button[aria-selected="true"] { border-bottom-color: var(--site-amber); color: var(--site-ink); font-weight: 700; }
+/* How it works and What you can count on (Bench's `.feature`): the heading on the left (with the switch under it), the
+   body on the right; a rule between the two sections. */
+.home-feature { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--site-gap); align-items: start;
+  padding-block: clamp(56px, 6.7vw, 108px); }
+.home-feature + .home-feature { border-top: 1px solid var(--site-line); }
+/* The switch (Bench's `.tabs`): two tabs over a rule, the chosen one green with a green underline. */
+.how-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; width: fit-content; max-width: 100%; margin-top: 24px; border-bottom: 1px solid var(--site-line); }
+.how-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 48px; margin-bottom: -1px; padding: 0;
+  border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--site-muted); font: inherit; font-size: 15px; font-weight: 700;
+  line-height: 1.25; text-align: left; cursor: pointer; transition: color var(--site-speed), border-color var(--site-speed); }
+.how-tabs [role="tab"]:hover, .how-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--site-green); color: var(--site-green); }
 .how-panels { display: grid; }
 .how-panel { grid-area: 1 / 1; min-width: 0; }
 .how-panel[hidden] { display: block; visibility: hidden; }
-.how-apply { color: var(--site-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.how-apply:hover { color: var(--site-ink); }
+/* The steps (Bench's `.list`): "01" in light green numerals, the title, the line; a rule between them. */
+.pp-step { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-bottom: 1px solid var(--site-line); }
+.pp-step:first-child { padding-top: 0; }
+.pp-step:last-child { padding-bottom: 0; border-bottom: 0; }
+.pp-step-number { color: var(--site-green); font-size: 27px; font-weight: 400; line-height: 1.2; }
+.pp-step-line { margin-top: 8px; color: var(--site-muted); }
+/* A deployment company's first step, "Apply", is the link to its application: the title in green, underlined. */
+.how-apply { display: inline-block; padding-block: calc((46px - 1.2em) / 2); margin-block: calc((1.2em - 46px) / 2); color: var(--site-green); text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 4px; }
+.how-apply:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+/* The three points (Bench's `.trust .facts`): a title and a line each, a rule between them. */
+.home-trust .pp-card { display: block; padding: 22px 0; border-top: 1px solid var(--site-line); }
+.home-trust .pp-card:first-child { padding-top: 0; border-top: 0; }
+.pp .home-trust .pp-card h3 { font-size: var(--site-sub); line-height: 1.2; letter-spacing: -0.03em; }
+.home-trust .pp-card p { margin-top: 8px; color: var(--site-muted); }
 
-/* "Open now" under the home hero (2026-12-11): a full-width panel strip. Its height is fixed, so the job read after the
-   page loads fills it without moving anything below; long words are cut with an ellipsis. */
-.open-now { margin-top: clamp(56px, 6vw, 80px); background: var(--site-panel); font-size: 16px; }
-.open-now-row { display: flex; align-items: center; column-gap: 20px; height: 84px; min-width: 0; }
-.open-now-label { flex: none; font-weight: 700; }
-.open-now-job, .open-now-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.open-now-job { flex: 0 1 auto; line-height: 44px; color: var(--site-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.open-now-meta { flex: 0 1 auto; color: var(--site-muted); }
-.open-now-all { flex: none; display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; color: var(--site-green); font-weight: 600;
-  text-decoration: underline; text-underline-offset: 3px; }
-.open-now a:hover { color: var(--site-ink); }
-@media (max-width: 700px) {
-  .open-now-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 44px 24px; align-content: center; column-gap: 12px;
-    height: 136px; }
-  .open-now-label { grid-area: 1 / 1; align-self: center; }
+/* The closing band (Bench's `.endcap`): full-bleed green, a white heading, a white button and an outlined one, the plate
+   drawn in white at the right. It meets the footer. */
+.pp .home-end { background: var(--site-green); color: #fff; }
+.home-end-row { display: flex; align-items: center; justify-content: space-between; gap: 38px; padding-block: 44px; }
+.pp .home-end h2 { color: #fff; font-size: clamp(36px, 4vw, 65px); }
+.home-end .pp-actions { margin-top: 30px; }
+.home-end .pp-button, .minimal-site .home-end a.pp-button { border-color: var(--site-green); background: #fff; color: var(--site-green); }
+.home-end .pp-button-quiet, .minimal-site .home-end a.pp-button-quiet { border-color: #ffffff9c; background: transparent; color: #fff; }
+.home-end .pp-button:hover, .minimal-site .home-end a.pp-button:hover { border-color: var(--site-green); background: var(--site-panel); color: var(--site-green); }
+.home-end .bench-plate { --plate-sheet: var(--site-green); --plate-shade: #ffffff33; width: 30%; max-width: 320px; margin-inline: auto 6vw; color: #fff; }
+
+@media (max-width: 1179px) {
+  .home-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hero-starter { gap: 5px; padding: 7px 4px; font-size: 13px; }
+  .hero-box-row .pp-button { min-width: 136px; }
+  .open-now-row { gap: 15px; }
+  .open-now-meta { font-size: 13px; }
+  .open-now-job, .open-now-all { font-size: 15px; }
+  .how-tabs { row-gap: 0; }
+}
+@media (max-width: 960px) {
+  .hero-examples ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-starter { gap: 10px; font-size: 14px; }
+  .hero-box-row .pp-button { min-width: 125px; padding-inline: 14px; }
+  .open-now-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 44px auto; gap: 0 20px; min-height: 140px; padding-block: 10px 20px; }
+  .open-now-label { grid-area: 1 / 1; }
   .open-now-all { grid-area: 1 / 2; }
-  .open-now-job { grid-area: 2 / 1 / 3 / 3; }
-  .open-now-meta { grid-area: 3 / 1 / 4 / 3; line-height: 24px; font-size: 15px; }
+  .open-now-job { grid-area: 2 / 1; }
+  .open-now-meta { grid-area: 3 / 1 / 4 / -1; }
+  .pp-step { grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
+}
+@media (max-width: 800px) {
+  .home-hero-grid { grid-template-columns: minmax(0, 1fr); max-width: 570px; gap: 36px; padding-block: 38px 48px; }
+  .home-hero-left { gap: 26px; }
+  .pp .home-hero h1 { font-size: clamp(58px, 11vw, 83px); }
+  .home-hero .pp-hero-sub { margin-top: 18px; font-size: 18px; }
+  .hero-box textarea { min-height: 112px; }
+  .home-feature { grid-template-columns: minmax(0, 1fr); padding-block: 44px; }
+  .how-tabs { margin-top: 18px; }
+  .home-trust h2 { max-width: 10ch; }
+  .home-trust h2 br, .home-end h2 br { display: none; }
+  .home-end-row { flex-direction: column; align-items: flex-start; }
+  .pp .home-end h2 { font-size: 36px; }
+  .home-end .pp-actions { gap: 9px; }
+  .home-end .pp-button { padding-inline: 17px; }
+  .home-end .bench-plate { width: 54%; margin: auto; }
+}
+@media (max-width: 580px) {
+  .home-hero-grid { gap: 32px; padding-top: 34px; }
+  .home-hero-left { gap: 22px; }
+  .hero-box-describe label { font-size: 16px; }
+  .hero-box-describe small { font-size: 12px; }
+  .hero-starter { gap: 8px; min-height: 46px; padding: 7px; font-size: 14px; }
+  .hero-starter .hero-starter-icon { width: 25px; height: 25px; }
+  .hero-box-row { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 8px; margin: 15px 0 12px; }
+  .hero-box-row .pp-button { min-width: 0; gap: 6px; padding-inline: 7px; font-size: 15px; }
+  .hero-box .hero-free { font-size: 14px; }
+  .open-now-row { gap: 0 8px; }
+  .open-now-job { grid-area: 2 / 1 / 3 / -1; font-size: 17px; }
+  .open-now-all { font-size: 14px; }
+  .open-now-meta { font-size: 13px; }
+  .how-tabs { gap: 0 16px; }
+  .how-tabs [role="tab"] { border-bottom-width: 2px; font-size: 14px; }
+  .home-feature { gap: 24px; }
+  .pp-step { grid-template-columns: 32px minmax(0, 1fr); }
+  .pp-step-number { font-size: 21px; }
+  .pp-step-line { font-size: 16px; }
+  /* Bench sets the points' titles in its small row-label size on a phone. */
+  .pp .home-trust .pp-card h3 { font-size: 14px; }
+  .home-trust h2 br { display: initial; }
+}
+@media (max-width: 372px) {
+  .hero-describe small, .hero-box-describe small { max-width: 105px; }
+  .hero-starter { gap: 4px; font-size: 13px; }
+  .pp-button { padding-inline: 16px; }
+}
+/* On the smallest phones, and on a short phone screen, the six are one row that scrolls sideways (the cut-off last one
+   shows there are more), so Continue and "I deploy robots" stay on the first screen at 320 x 640 and 375 x 667
+   (e2e/site-led-public.spec.ts). Bench stacks them two to a row there. The padding keeps each one's focus ring inside. */
+@media (max-width: 372px), (max-width: 580px) and (max-height: 700px) {
+  .hero-examples { margin: 2px -8px -8px; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; }
+  .hero-examples::-webkit-scrollbar { display: none; }
+  .hero-examples ul { display: flex; gap: 8px; width: max-content; padding-top: 8px; margin-top: 0; }
+  .hero-examples li { flex: none; }
+  .hero-starter { gap: 6px; padding: 7px 10px; white-space: nowrap; }
 }

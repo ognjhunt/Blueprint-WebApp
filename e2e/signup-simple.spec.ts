@@ -12,7 +12,8 @@ for (const width of [1440, 390]) {
     await expect(page.getByLabel('Work email', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Post a job' })).toHaveAttribute('href', '/post');
+    // In the page itself: the public header around it has its own "Post a job" (Bench, 2026-12-11).
+    await expect(page.getByRole('main').getByRole('link', { name: 'Post a job' })).toHaveAttribute('href', '/post');
     await expect(page.getByRole('link', { name: 'Apply to see jobs' })).toHaveAttribute('href', '/jobs#partner-application');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });

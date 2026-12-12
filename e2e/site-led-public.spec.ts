@@ -43,7 +43,7 @@ test("on a small phone both entry points are visible before scrolling", async ({
   // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Apply to see jobs", to the application, and
   // "Already approved? Sign in"; the example jobs come after them.
   await expect(page.getByRole("heading", { name: "Find jobs for the robots you deploy.", level: 1 })).toBeInViewport();
-  const intro = page.locator(".find-jobs .pp-hero");
+  const intro = page.locator(".find-jobs .fj-intro");
   await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toBeInViewport();
   await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toHaveAttribute("href", "#partner-application");
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
@@ -52,35 +52,62 @@ test("on a small phone both entry points are visible before scrolling", async ({
   const examples = page.locator("#sample-job");
   await expect(examples.getByRole("heading", { name: "Example jobs", level: 2 })).toBeAttached();
   await expect(examples.getByRole("tab")).toHaveText(["Pharmacy pickups", "Night restock", "Supply carts", "Café drinks", "Patch cords", "Tomato harvest"]);
-  await expect(examples).toContainText("Not a live job: no site posted it.");
+  // Bench (2026-12-11): each is said to be made up, and its clip to be computer-made, not a real site.
+  await expect(examples).toContainText("These are made up to show what you can learn from a job packet.");
+  await expect(examples).toContainText("Computer-made, not a real site");
   await expect(examples.locator("video")).toHaveCount(1);
   await examples.getByRole("tab", { name: "Supply carts" }).click();
   await expect(examples.getByRole("heading", { name: "Move a supply cart into its bay" })).toBeVisible();
   await expect(examples.locator("video")).toHaveAttribute("poster", "/example-clip-posters/hospital-carts.webp");
   await expect(examples.locator("video")).toHaveCount(1);
-  await expect(examples.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
+  // What a live job adds, and how a company answers, follow the examples once, with Apply to see jobs (Bench, 2026-12-11).
+  await expect(page.getByRole("region", { name: "On a live job" }).getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
   await expect(examples).not.toContainText(/Sample jobs|real deployment|YouTube/);
+  // Bench's Apply to see jobs: the application beside the intro, and "‹ Find jobs" back to its place on Find jobs.
   await page.goto("/contact/robot-team");
   await expect(page.getByRole("heading", { name: "Apply to see jobs", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
+  await expect(page.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
 });
 
-// The phone header (2026-12-09): one row, the brand, Sign in and "Post a job"; Find jobs from the footer. The site's
-// steps are on the home page, a deployment company's on Find jobs.
-test("on a phone the header is one row, Find jobs is in the footer, and each side's steps are on its page", async ({ page }) => {
+// The phone header (Bench, 2026-12-11): one row, the brand, "Post a job" and the menu button; the menu, a modal panel,
+// has every link. The site's steps are on the home page, a deployment company's on Find jobs.
+test("on a phone the header is one row with a menu, Find jobs is in the menu and the footer, and each side's steps are on its page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
   const header = page.locator("header.bare-site-head");
   await expect(header.getByRole("link", { name: "How it works" })).toHaveCount(0);
   await expect(header.getByRole("link", { name: "Find jobs" })).toBeHidden();
+  await expect(header.getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
+  const menuButton = header.getByRole("button", { name: "Open menu" });
   const brand = await header.getByRole("link", { name: "Blueprint home" }).boundingBox();
-  for (const name of ["Sign in", "Post a job"]) {
-    const box = (await header.getByRole("link", { name, exact: true }).boundingBox())!;
+  for (const target of [header.getByRole("link", { name: "Post a job", exact: true }), menuButton]) {
+    const box = (await target.boundingBox())!;
     expect(Math.abs(box.y + box.height / 2 - (brand!.y + brand!.height / 2))).toBeLessThan(4);
     expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  // The menu: a modal dialog named "Menu", every link one per row; Escape closes it and the keyboard is back on the button.
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  await expect(menuButton).toHaveAttribute("aria-controls", "site-menu");
+  await menuButton.click();
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  await expect(menu).toBeVisible();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("link")).toHaveText(["Home", "Find jobs", "Post a job", "Questions", "Sign in"]);
+  await expect(menu.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+  for (const link of await menu.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  await expect(menuButton).toBeFocused();
+  await menuButton.click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Close menu" }).click();
+  await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
+  await expect(menuButton).toBeFocused();
+
   await expect(page.getByRole("list", { name: "How it works for sites" })).toBeVisible();
   await page.getByRole("navigation", { name: "Footer navigation" }).getByRole("link", { name: "Find jobs" }).click();
   await expect(page).toHaveURL(/\/jobs$/);
@@ -114,8 +141,11 @@ test("the public pages show how sites post video and companies review jobs", asy
   await page.goto("/");
   const siteSteps = page.getByRole("list", { name: "How it works for sites" });
   await expect(siteSteps).toContainText("Describe the job");
-  await expect(siteSteps).toContainText("Your own words, the address and an email.");
-  await expect(siteSteps).toContainText("They see the job and your answers. Not your name, street address or contact details.");
+  // Bench's lines (2026-12-11); the privacy promise is the first of "What you can count on".
+  await expect(siteSteps).toContainText("Your own words, a site address and an email.");
+  await expect(siteSteps).toContainText("They see your job, your answers and your city and state, or just the state.");
+  await expect(page.getByRole("list", { name: "What you can count on" }))
+    .toContainText("Your name, street address and contact details go only to companies you agree to meet.");
 
   await page.goto("/how-it-works");
   await expect(page).toHaveURL(/\/#how-it-works$/);

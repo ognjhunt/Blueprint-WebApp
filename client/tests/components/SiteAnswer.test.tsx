@@ -59,6 +59,8 @@ const folded = (element: HTMLElement) => {
   expect(element.closest("details.site-first-look-why")).not.toHaveAttribute("open");
 };
 const words = (text: string | null) => (text?.match(/[^\s]+/g) ?? []).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+/** The page's buttons that act, without the rows that open and close its chapters (Bench, 2026-12-11). */
+const actions = () => screen.queryAllByRole("button").filter(button => !button.classList.contains("jp-chapter-button"));
 
 describe("the job page's sections, bare bones", () => {
   it("leads with deployment companies, then the first look: the robot, its source, why in plain ticks, how sure, two links and the limits", () => {
@@ -149,8 +151,9 @@ describe("the job page's sections, bare bones", () => {
   it("has three sections and no early trial, even where an early trial result was stored", () => {
     render(<SiteAnswer token="owner-token" answer={readyAnswer} outlook={serverOutlookFor(readyAnswer, winnerProof)} onShowDetails={() => {}} />);
     const page = screen.getByRole("region", { name: "Your job" });
-    expect([...page.querySelectorAll("h2, summary")].map(node => node.textContent)).toEqual(["Applicants", "First look", "Why",
-      "Simulation of your site"]);
+    // Bench's chapters (2026-12-11): the simulation is in the job packet, before the first look's chapter.
+    expect([...page.querySelectorAll("h2, summary")].map(node => node.textContent)).toEqual(["Applicants", "Simulation of your site",
+      "First look", "Why"]);
     expect(within(firstLook()).getByText(FIRST_LOOK)).toBeVisible();
     expect(within(region("Simulation of your site")).getByText("The simulation of your site is ready.")).toBeVisible();
     expect(page.textContent).not.toMatch(/early trial|our trial|openly available|running now/i);
@@ -335,7 +338,7 @@ describe("the job page's sections, bare bones", () => {
     folded(screen.getByText("From your video, the job looks like more than picking something up and putting it down."));
     fireEvent.click(screen.getByRole("button", { name: "Change my job description" }));
     expect(onEditJob).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(actions()).toHaveLength(1);
   });
 
   // Stress test, 2026-11-27: a cleaning job was told its video was unclear and offered a new video; it is cleaning, which
@@ -361,7 +364,7 @@ describe("the job page's sections, bare bones", () => {
     expect(screen.queryByText("We're watching your video.")).toBeNull();
     // The job goes on: its simulation is still being built.
     expect(screen.getByText("We're building the simulation of your site.")).toBeVisible();
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(actions()).toHaveLength(0);
   });
 
   it("says why there is no pick and offers no button", () => {
@@ -370,7 +373,7 @@ describe("the job page's sections, bare bones", () => {
     folded(screen.getByText(noPickAnswer.reason!));
     folded(screen.getByText(noPickAnswer.formNote!));
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(actions()).toHaveLength(0);
   });
 
   it("never shows a site a banned word or a raw code, in any state or on the details screen", () => {

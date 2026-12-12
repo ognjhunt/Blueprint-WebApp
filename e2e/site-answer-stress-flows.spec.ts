@@ -120,6 +120,7 @@ test("a company signs in from the gated job page and Back does not show a sign-i
   await expect(gate.getByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeVisible({ timeout: 30_000 });
   await gate.getByRole("main").getByRole("link", { name: "Sign in", exact: true }).click();
   await gate.locator("#email").fill(company.email);
+  await gate.getByText("Use a password", { exact: true }).click();
   await gate.locator("#password").fill(company.password);
   await gate.getByRole("button", { name: "Sign in", exact: true }).click();
   await gate.getByRole("button", { name: "I agree to the Terms and Privacy Policy" }).click({ timeout: 30_000 });

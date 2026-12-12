@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { MapPin, Users } from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { BareButton } from "@/components/bare/Bare";
+import { AssemblyPlate } from "@/components/site/BenchArt";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { RobotDrawing } from "@/components/site/RobotDrawing";
 import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
@@ -111,36 +111,46 @@ export default function Companies() {
   const showFilters = filtered || (companies !== null && !noneListed);
   return <>
     <SEO title={`${COMPANIES_TITLE} | Blueprint`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} />
-    <div className="bare-page cd-page">
-      <header className="cd-intro">
-        <h1>{COMPANIES_TITLE}</h1>
-        <p>{COMPANIES_LEAD}</p>
-      </header>
-      {showFilters && <div className="cd-filters">
-        <Chips label={FILTER_KIND_LABEL} value={filters.kind} onChange={kind => change({ ...filters, kind })}
-          options={PILOT_OFFER_JOB_TYPES.map(kind => ({ value: kind, label: jobKindLabel(kind) }))} />
-        <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
-          options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
-        <label className="cd-filter cd-state"><span className="cd-filter-label">{FILTER_STATE_LABEL}</span>
-          <select value={filters.state} onChange={event => change({ ...filters, state: event.target.value })}>
-            <option value="">{FILTER_ANY}</option>
-            {US_STATE_CODES.map(code => <option key={code} value={code}>{US_STATE_NAMES[code]}</option>)}
-          </select></label>
-      </div>}
-      {failed && <p className="cd-status" role="alert">{COMPANIES_LOAD_FAILED}</p>}
-      {companies === null && !failed && <p className="cd-status" role="status">Loading…</p>}
-      {companies !== null && <>
-        {!noneListed && <p className="cd-count" role="status">{companiesCount(total)}</p>}
-        {companies.length === 0 ? <div className="cd-empty">
-          <p role={noneListed ? "status" : undefined}>{filtered ? COMPANIES_NONE_MATCH : COMPANIES_EMPTY}</p>
-          {filtered ? <button type="button" className="bare-link" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>
-            : <>
-              <BareButton href={POST_PATH}>{POST_JOB}</BareButton>
-              <a className="bare-link" href={COMPANIES_APPLY_HREF}>{COMPANIES_APPLY_LINK}</a>
-            </>}
-        </div> : <ul className="cd-grid" aria-label={COMPANIES_TITLE}>{companies.map(company => <Card key={company.slug} company={company} />)}</ul>}
-        {nextPage !== null && <button type="button" className="ms-button cd-more" onClick={() => void more()} disabled={loadingMore}>
-          {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}
+    {/* Bench's page box and type (2026-12-11). With none listed at all: Bench's intro beside the drawing, the line, "Post a
+        job" and the way to apply. */}
+    <div className="cd-page bench-page bench-width b-pad">
+      {noneListed ? <section className="b-intro cd-none" aria-labelledby="cd-title">
+        <div className="b-intro-copy">
+          <h1 id="cd-title">{COMPANIES_TITLE}</h1>
+          <p className="b-lead" role="status">{COMPANIES_EMPTY}</p>
+          <div className="b-actions cd-none-actions">
+            <a className="cd-button" href={POST_PATH}>{POST_JOB}</a>
+            <a className="b-link" href={COMPANIES_APPLY_HREF}>{COMPANIES_APPLY_LINK}</a>
+          </div>
+        </div>
+        <div className="b-diagram"><AssemblyPlate /></div>
+      </section> : <>
+        <header className="cd-intro">
+          <h1>{COMPANIES_TITLE}</h1>
+          <p className="b-lead">{COMPANIES_LEAD}</p>
+        </header>
+        {showFilters && <div className="cd-filters">
+          <Chips label={FILTER_KIND_LABEL} value={filters.kind} onChange={kind => change({ ...filters, kind })}
+            options={PILOT_OFFER_JOB_TYPES.map(kind => ({ value: kind, label: jobKindLabel(kind) }))} />
+          <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
+            options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
+          <label className="cd-filter cd-state"><span className="cd-filter-label">{FILTER_STATE_LABEL}</span>
+            <select value={filters.state} onChange={event => change({ ...filters, state: event.target.value })}>
+              <option value="">{FILTER_ANY}</option>
+              {US_STATE_CODES.map(code => <option key={code} value={code}>{US_STATE_NAMES[code]}</option>)}
+            </select></label>
+        </div>}
+        {failed && <p className="cd-status" role="alert">{COMPANIES_LOAD_FAILED}</p>}
+        {companies === null && !failed && <p className="cd-status" role="status">Loading…</p>}
+        {companies !== null && <>
+          <p className="cd-count" role="status">{companiesCount(total)}</p>
+          {companies.length === 0 ? <div className="cd-empty">
+            <p>{filtered ? COMPANIES_NONE_MATCH : COMPANIES_EMPTY}</p>
+            {filtered && <button type="button" className="b-link cd-clear" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>}
+          </div> : <ul className="cd-grid" aria-label={COMPANIES_TITLE}>{companies.map(company => <Card key={company.slug} company={company} />)}</ul>}
+          {nextPage !== null && <button type="button" className="cd-more" onClick={() => void more()} disabled={loadingMore}>
+            {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}
+        </>}
       </>}
     </div>
   </>;

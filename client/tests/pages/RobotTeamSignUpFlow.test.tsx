@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, cleanup, within } from "@testing-library/react";
 import BusinessSignUpFlow from "@/pages/RobotTeamSignUpFlow";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 const mocks = vi.hoisted(() => ({ invitation: vi.fn(), google: vi.fn(), custom: vi.fn(), verify: vi.fn(), workspace: vi.fn(), assign: vi.fn() }));
@@ -54,7 +54,8 @@ describe("invitation-only account creation", () => {
   it("offers public intake without credentials or Google signup", () => {
     render(<BusinessSignUpFlow />);
     expect(screen.getByRole("heading", { name: "Access by invitation" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    // In the page itself: the public header around it has its own (Bench, 2026-12-11).
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs#partner-application");
     expect(screen.getByText("Deployment companies apply first.")).toBeVisible();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
@@ -118,7 +119,7 @@ describe("invitation-only account creation", () => {
     await openInvitation();
     fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("An account already uses this email. Sign in to continue.");
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
     // A used link is no dead end: a new link goes to the same address (a sign-in link, since the account exists).
     expect(screen.getByRole("button", { name: "Email me a new link" })).toBeVisible();
     expect(mocks.custom).not.toHaveBeenCalled(); expect(mocks.assign).not.toHaveBeenCalled();

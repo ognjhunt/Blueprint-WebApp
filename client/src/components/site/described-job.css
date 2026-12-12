@@ -4,171 +4,278 @@
  * One clear action per screen, tap targets of at least 48 px, icons beside short lines. The site's pages are light only
  * (`.minimal-site` sets `color-scheme: light`); colours come from the bare tokens.
  */
-/* The three-dot progress line */
-.dj-progress { display: flex; gap: 0; list-style: none; margin: 16px 0 4px; padding: 0; max-width: 360px; }
-.dj-progress li { flex: 1 1 0; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-.dj-progress li + li::before { content: ""; position: absolute; top: 8px; left: -2px; right: calc(100% - 2px); height: 2px;
-  background: var(--site-line); transform: translateX(calc(-100% + 18px)); width: calc(100% - 22px); }
-.dj-progress li.dj-progress-done + li::before, .dj-progress li.dj-progress-now::before { background: var(--site-green); }
-.dj-progress-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%;
-  border: 2px solid var(--site-line); background: var(--site-paper); box-sizing: border-box; color: var(--site-paper);
-  position: relative; z-index: 1; }
-.dj-progress-now .dj-progress-dot { border-color: var(--site-green); background: var(--site-green); outline: 4px solid var(--site-green-pale); }
-.dj-progress-done .dj-progress-dot { border-color: var(--site-green); background: var(--site-green); }
-.dj-progress-label { font-size: 14px; font-weight: 600; color: var(--site-muted); white-space: nowrap; }
-.dj-progress-now .dj-progress-label, .dj-progress-done .dj-progress-label { color: var(--site-ink); }
+/* Bench's stepper (2026-12-11; `.progress` in the design): a 29 px numbered circle per step on one line, a 1 px line
+   between them, the current step filled with a ring of the panel tone, a done step filled with a tick. The numeral is
+   the circle's `data-n`, drawn here, so each step's text stays its name. */
+.dj-progress { display: flex; margin: 0 0 12px; padding: 0; list-style: none; }
+.dj-progress li { position: relative; flex: 1; min-width: 0; color: var(--site-muted); font-size: 14px; line-height: 1.3; }
+.dj-progress li:last-child { flex: 0 0 auto; min-width: 48px; }
+.dj-progress li:not(:last-child)::after { content: ""; position: absolute; top: 14px; left: 29px; right: 0; height: 1px; background: var(--site-control); }
+.dj-progress-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 29px; height: 29px; margin-bottom: 9px;
+  border: 1px solid var(--site-control); border-radius: 50%; background: var(--site-paper); box-sizing: border-box;
+  font-size: 14px; font-weight: 400; line-height: 1; color: var(--site-muted); }
+.dj-progress-dot:empty::before { content: attr(data-n); }
+.dj-progress-dot .bench-ic { width: 16px; height: 16px; stroke-width: 2.5; }
+.dj-progress-label { display: block; }
+.dj-progress li.dj-progress-now, .dj-progress li.dj-progress-done { color: var(--site-green); font-weight: 700; }
+.dj-progress-now .dj-progress-dot, .dj-progress-done .dj-progress-dot { border-color: var(--site-green); background: var(--site-green); color: #fff; }
+.dj-progress-now .dj-progress-dot { box-shadow: 0 0 0 4px var(--site-panel); }
+.dj-progress li.dj-progress-done::after { background: var(--site-green); }
 
-/* The start form's one card. Compact enough that "Post my job" is above the fold on a 390 x 844 phone with the form
-   empty (owner, 2026-11-30; friction audit S2-8): measured by e2e/site-journey-fold-390.spec.ts. */
-.dj-start .dj-progress { margin-top: 4px; }
-.dj-start .bare-screen > h1 { margin-top: 10px; }
-.dj-card { margin-top: 10px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); padding: 2px 16px; }
-.dj-field { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 8px 0; }
-.dj-field .bare-field > .bare-label { margin-bottom: 6px; }
-/* "Use my location" on the place field's label row, at its right; what it says stays under the box. */
-.location-actions { margin-top: 8px; }
-/* Only while it reads "Use my location" (its longer words, once pressed, would cover the label: they stay under the box).
-   The box's own wrapper is the positioned one: the label row is 17 px tall and 6 px above the box. */
-.dj-start .location-actions > .location-use[data-idle] { position: absolute; top: -37px; right: 0; min-height: 44px; }
-.dj-start .location-actions:has(> .location-use[data-idle]):not(:has(> :not(.location-use):not(:empty))) { margin-top: 0; }
-.dj-start .bare-group.dj-submit { margin-top: 16px; }
-.dj-field + .dj-field { border-top: 1.5px solid var(--site-line); }
-/* The line above the description box (owner, 2026-12-02): jobs are shown only from the United States for now. One quiet
-   line, so "Post my job" stays above the fold at 390. The address field's notice for a place outside it sits under the box. */
-.dj-card > .dj-region-line { margin: 8px 0 0; }
-.dj-region-status > .bare-notice { margin-top: 8px; }
-.dj-field-plain { grid-template-columns: minmax(0, 1fr); }
-.dj-field-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: 2px;
-  border-radius: var(--site-radius); background: var(--site-panel); color: var(--site-green); }
-.dj-field .bare-field { margin: 0; }
-.dj-field .bare-textarea, .dj-field .bare-input, .dj-field input[type="text"] { min-height: 48px; font-size: 17px; }
-.dj-field .bare-helper { margin-top: 4px; }
-/* On a phone the field icons are not a column (owner, 2026-12-07): each sits small, inline before its label, and the field
-   takes the card's full width. */
-@media (max-width: 640px) {
-  .dj-field { position: relative; grid-template-columns: minmax(0, 1fr); }
-  .dj-field > .dj-field-icon { position: absolute; top: 8px; left: 0; width: 18px; height: 18px; margin: 0; border-radius: 0; background: none; }
-  .dj-field > .dj-field-icon svg { width: 16px; height: 16px; }
-  .dj-field > .bare-field > .bare-label { padding-left: 24px; }
-}
-/* The job, described (owner, 2026-11-30: "as descriptive as possible"): a box that grows with the text from three lines
-   (`BareGrowingTextarea`; five before S2-8), then the error or, near the limit, the counter, then one quiet line, "What
-   helps ›" (the helper line, what helps, never required, and the example) beside "Add details ›". No line under it asks to
-   be agreed to (owner, 2026-12-01): the press under the one line confirms. */
-.dj-field .bare-textarea-grows { min-height: 0; line-height: 1.45; resize: vertical; overflow-y: hidden; }
-.dj-field .bare-textarea-grows::placeholder { color: var(--site-muted); opacity: 1; }
-.dj-describe .bare-field-error { margin-top: 6px; }
-.dj-describe-count { text-align: right; }
-/* One quiet line under the box (S2-8): "What helps ›" (the helper line, the four helps and the worked example) and "Add
-   details ›" (the optional success rule), each opening in place under the line, full width. */
-.dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 24px; margin-top: 2px; }
-/* The four optional details under the box (owner, 2026-12-07): labelled fields of their own, one rhythm: a step of 12 px
-   between the box and the group and between its parts, 4 px between a label and its field. */
-.dj-details { margin: var(--bare-s3, 16px) 0 0; padding: 0; border: 0; min-width: 0; }
-.dj-details > legend { display: block; width: 100%; padding: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--site-ink); }
-.dj-details > .bare-helper { margin: var(--bare-s1, 4px) 0 0; }
-/* The kind the four questions are for, one quiet line with "Change" (owner, 2026-12-07). */
-.dj-details > .dj-details-kind { display: flex; align-items: baseline; justify-content: space-between; gap: var(--bare-s2, 8px); margin: var(--bare-s1, 4px) 0 0; font-size: 14px; line-height: 1.4; color: var(--site-muted); }
-.dj-details-kind strong { font-weight: 600; color: var(--site-ink); }
-.dj-details-kind button { flex: none; padding: 6px 2px; border: 0; background: none; font: inherit; color: var(--site-ink); text-decoration: underline; cursor: pointer; }
-.dj-details-kind label { display: block; margin-bottom: var(--bare-s1, 4px); }
-.dj-details-kind select.bare-select { width: auto; min-height: 40px; max-width: 100%; padding: 6px 36px 6px 10px; font-size: 15px; background-position: calc(100% - 18px) 17px, calc(100% - 12px) 17px; }
-.dj-details .dj-detail { margin: var(--bare-s12, 12px) 0 0; }
-.dj-details .dj-detail > .bare-label { margin: 0 0 var(--bare-s1, 4px); font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--site-ink); }
-.dj-details .bare-textarea-grows { min-height: 0; font-size: 16px; }
-/* One line tall on a wide screen, growing as the site types; two lines on a phone, where a hint is longer than a line
-   (16 px * 1.45 line * 2 + 24 px padding + 2 px border). The box's own growing measure still raises it above this. */
-@media (max-width: 640px) { .dj-details .bare-textarea-grows { min-height: 72.4px; } }
-.dj-details .bare-textarea-grows::placeholder { color: var(--site-muted); opacity: 1; }
-.dj-describe-links > details[open] { flex: 1 0 100%; }
-.dj-describe-more-body { margin-top: 0; }
-.dj-describe-more .bare-field { margin-top: 4px; }
-/* Its line is one unbroken rule from the first letter through the chevron, closed or open (owner, 2026-12-01: a text
-   underline broke under the "p" of "helps" and stopped before the "›", which is its own box). It is drawn under the text's
-   line box across the whole summary, so no descender breaks it and the chevron, pointing right or down, sits on it. The
-   summary is still a 44 px target: 12 px above and below one 20 px line. */
-.dj-describe-more > summary { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 44px;
-  padding: 12px 0; line-height: 20px; list-style: none; cursor: pointer; font-size: 15px; color: var(--site-ink);
-  text-decoration: none; background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 11px) / 100% 1px; }
-.dj-describe-more > summary::-webkit-details-marker { display: none; }
-.dj-describe-more > summary::after { content: "›"; display: inline-block; }
-.dj-describe-more[open] > summary::after { transform: rotate(90deg); }
+/* Bench's privacy panel (`.privacy`): a lock, a bold line and what it means, on the panel tone with a green rule. */
+.bench-privacy { display: flex; align-items: flex-start; gap: 12px; padding: 18px; border-left: 3px solid var(--site-green);
+  background: var(--site-panel); color: var(--site-ink); font-size: 15px; line-height: 1.5; }
+.bench-privacy > .bench-ic { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--site-green); }
+.bench-privacy b { font-weight: 700; }
+.bench-privacy p { margin: 4px 0 0; color: var(--site-muted); }
+
+/* Post a job (Bench `post`, 2026-12-11): the side column (Back, the heading, the steps, the United States line, who sees
+   the site's details) beside the form, 0.78 : 1.22, at most 1110 px, Bench's gutter and gap at each width. The form is
+   one stack, 21 px between its parts. "Post my job" is above the fold on a 390 x 844 phone with the form empty (owner,
+   2026-11-30; friction audit S2-8): measured by e2e/site-journey-fold-390.spec.ts and e2e/contact.spec.ts. */
+.bare-page.dj-post-page { --dj-gutter: clamp(22px, 5.6vw, 92px); --dj-gap: clamp(36px, 5.45vw, 86px); padding: 0; }
+.bare-screen.dj-post { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); gap: var(--dj-gap); align-items: start;
+  width: min(calc(100% - 2 * var(--dj-gutter)), 1110px); max-width: none; margin: 0 auto; padding-block: 52px 100px;
+  font-size: 16px; line-height: 1.5; color: var(--site-ink); }
+.dj-post-side { position: sticky; top: 28px; min-width: 0; }
+.dj-post .bare-back { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-bottom: 22px; font-size: 15px; font-weight: 700;
+  line-height: 1.5; color: var(--site-green); text-decoration: none; }
+.dj-post .bare-back:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.dj-post .bare-back .bench-ic { width: 20px; height: 20px; }
+.bare-screen.dj-post h1 { max-width: 22ch; margin: 0; font-size: clamp(42px, 4.6vw, 70px); font-weight: 700; line-height: 1.04;
+  letter-spacing: -.055em; text-wrap: balance; }
+.dj-post h1:focus { outline: none; }
+.dj-post-side .dj-progress { margin: 36px 0; }
+.dj-post-side > p { max-width: 68ch; color: var(--site-muted); text-wrap: pretty; }
+.dj-post-side .dj-post-privacy { margin-top: 25px; }
+.dj-post-form { display: flex; flex-direction: column; gap: 21px; min-width: 0; }
+.dj-post-form > *, .dj-post-form > fieldset > * { margin-block: 0; }
+.dj-post-form .bare-group, .dj-post-form .bare-field { margin-top: 0; }
+/* The fields, as Bench draws them: a bold label 8 px above a white box with a 1 px edge, the small line 7 px under it. */
+.dj-post .bare-field > .bare-label { display: block; margin: 0 0 8px; font-size: 16px; font-weight: 700; line-height: 1.5; color: var(--site-ink); }
+.dj-post .bare-field > .bare-helper { margin-top: 7px; font-size: 14px; line-height: 1.5; color: var(--site-muted); }
+.dj-post .bare-input, .dj-post .bare-textarea, .dj-post .bare-field input[role="combobox"] { min-height: 0; padding: 13px 15px;
+  border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; line-height: 1.45; color: var(--site-ink); }
+.dj-post .bare-input:focus, .dj-post .bare-textarea:focus, .dj-post .bare-field input[role="combobox"]:focus { border-color: var(--site-green); }
+.dj-post .bare-input[aria-invalid="true"], .dj-post .bare-textarea[aria-invalid="true"], .dj-post .bare-field input[role="combobox"][aria-invalid="true"] {
+  border: 2px solid var(--site-danger); }
+.dj-post .bare-input::placeholder, .dj-post .bare-textarea::placeholder, .dj-post input[role="combobox"]::placeholder { color: var(--site-muted); opacity: 1; }
+/* The description box: 126 px tall, as Bench's, on a wide screen; three lines on a phone. It grows with the text. */
+.dj-post .bare-textarea-grows { resize: vertical; overflow-y: hidden; }
+.dj-post #start-task { min-height: 126px; }
+.dj-describe .bare-field-error { margin-top: 7px; }
+.dj-post .bare-field > .job-example-chips { margin-top: 15px; }
+.dj-describe-count { margin-top: 7px; text-align: right; }
+/* "What helps" and "Add details" (Bench's accordion rows, 2026-12-11): a full-width row each, a 1 px rule above and
+   below, the title in bold green and "+" at its right ("−" when open). They open in place; closed, their fields are
+   still sent, so a restored answer is never lost. */
+.dj-describe-links { margin-top: 21px; }
+.dj-describe-more, .dj-post .bare-consent .bare-disclosure { border-block: 1px solid var(--site-line); }
+.dj-describe-more + .dj-describe-more { border-top: 0; }
+.dj-describe-more > summary, .dj-post .bare-consent .bare-disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  min-height: 56px; padding: 9px 0; list-style: none; cursor: pointer; color: var(--site-green); font-size: 16px; font-weight: 700; line-height: 1.5;
+  text-decoration: none; }
+.dj-describe-more > summary:hover, .dj-post .bare-consent .bare-disclosure > summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.dj-describe-more > summary::-webkit-details-marker, .dj-post .bare-consent .bare-disclosure > summary::-webkit-details-marker { display: none; }
+.dj-describe-more > summary::after, .dj-post .bare-consent .bare-disclosure > summary::after { content: "+"; transform: none; font-size: 24px; font-weight: 400; line-height: 1; }
+.dj-describe-more[open] > summary::after, .dj-post .bare-consent .bare-disclosure[open] > summary::after { content: "\2212"; transform: none; }
 .dj-describe-more:not([open]) > :not(summary) { display: none; }
-.dj-describe-helps { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
-.dj-describe-helps li { margin: 0; display: list-item; }
-.dj-describe-helps li + li { margin-top: 2px; }
+.dj-describe-more-body, .dj-reveal, .dj-post .bare-consent .bare-disclosure-body { margin: 0; padding: 8px 0 22px; }
+.dj-describe-more-body { font-size: 16px; line-height: 1.5; color: var(--site-ink); }
 .dj-describe-more-body p { margin: 0; }
-/* The worked example reads as an example (owner, 2026-12-07): a small caption, then the words quoted, on the tint and
-   left rule of a sample job (`.company-job-success`), one sentence a line, apart from the helper text above it. */
-.dj-describe-more-body .dj-describe-example { margin: 12px 0 4px; }
-.dj-describe-example figcaption { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--site-ink); }
-.dj-describe-example blockquote { margin: 0; padding: 12px 14px; border-radius: var(--site-radius);
-  background: var(--site-panel); color: var(--site-ink); font-size: 15px; line-height: 1.45; white-space: pre-line; }
-.dj-account-line { padding: 12px 0; margin: 0; }
-.dj-more { margin-top: 0; }
-.dj-start .bare-button { min-height: 52px; font-size: 17px; border-radius: var(--site-radius); }
+.dj-describe-helps { margin: 8px 0 0; padding-left: 20px; list-style: disc; }
+.dj-describe-helps li { display: list-item; margin: 0; }
+.dj-describe-helps li + li { margin-top: 2px; }
+/* The worked example reads as an example (owner, 2026-12-07): a small caption, then the words quoted on the panel tone. */
+.dj-describe-more-body .dj-describe-example { margin: 14px 0 0; }
+.dj-describe-example figcaption { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--site-ink); }
+.dj-describe-example blockquote { margin: 0; padding: 14px 16px; border-left: 3px solid var(--site-green); border-radius: 0;
+  background: var(--site-panel); color: var(--site-ink); font-size: 15px; line-height: 1.5; white-space: pre-line; }
+.dj-reveal > .bare-field + *, .dj-reveal > * + * { margin-top: 16px; }
+/* The four optional details under the box, once it has text (owner, 2026-12-07): labelled fields of their own. */
+.dj-details { margin: 21px 0 0; padding: 0; border: 0; min-width: 0; }
+.dj-details > legend { display: block; width: 100%; margin: 0; padding: 0; font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--site-ink); }
+.dj-details > .bare-helper { margin: 6px 0 0; }
+/* The kind the four questions are for, one quiet line with "Change" (owner, 2026-12-07). */
+.dj-details > .dj-details-kind { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--site-muted); }
+.dj-details-kind strong { font-weight: 700; color: var(--site-ink); }
+.dj-details-kind button { flex: none; min-height: 44px; padding: 0 2px; border: 0; background: none; font: inherit; font-weight: 700; color: var(--site-green);
+  text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.dj-details-kind label { display: block; margin-bottom: 4px; }
+.dj-details-kind select.bare-select { width: auto; min-height: 44px; max-width: 100%; padding: 6px 36px 6px 12px; border: 1px solid var(--site-control);
+  font-size: 15px; background-position: calc(100% - 18px) 19px, calc(100% - 12px) 19px; }
+.dj-details .dj-detail { margin: 16px 0 0; }
+.dj-details .dj-detail > .bare-label { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+.dj-details .bare-textarea-grows { min-height: 0; }
+/* One line tall on a wide screen, growing as the site types; two lines on a phone, where a hint is longer than a line. */
+@media (max-width: 640px) { .dj-post .dj-details .bare-textarea-grows { min-height: 74.4px; } }
+/* "Use my location" on the address label's row, at its right (Bench `.addr .link`): a green underlined link with the
+   pin. Only while it reads "Use my location"; its longer words, once pressed, stay under the box. */
+.dj-address { position: relative; }
+.location-actions { margin-top: 8px; }
+.dj-start .location-actions > .location-use[data-idle] { position: absolute; top: -43px; right: 0; display: inline-flex; align-items: center; gap: 7px;
+  min-height: 44px; padding: 0 !important; color: var(--site-green); font-size: 14px !important; font-weight: 700 !important; line-height: 1.5 !important;
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.dj-start .location-actions > .location-use[data-idle]:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.dj-start .location-actions > .location-use .bench-ic { width: 20px; height: 20px; }
+.dj-start .location-actions:has(> .location-use[data-idle]):not(:has(> :not(.location-use):not(:empty))) { margin-top: 0; }
+.dj-region-status > .bare-notice { margin-top: 8px; }
+.dj-account-line { margin: 0; }
+/* "Post my job": Bench's full-width filled button; the recorded line under it word for word, its two links bold, then
+   "What you're agreeing to" as an accordion row. */
+.dj-post .dj-submit .bare-action > * + * { margin-top: 21px; }
+.dj-post .dj-submit .bare-button { min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-green); border-radius: var(--site-radius);
+  background: var(--site-green); color: #fff; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -.012em; }
+.dj-post .dj-submit .bare-button:hover { border-color: var(--site-green-hover); background: var(--site-green-hover); }
+.dj-post .bare-consent { font-size: 14px; line-height: 1.73; color: var(--site-muted); }
+.dj-post .bare-consent [data-consent-line] { max-width: 68ch; }
+.dj-post .bare-consent a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; vertical-align: middle; color: var(--site-green);
+  font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.dj-post .bare-consent a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.bench-agreement-links { white-space: nowrap; }
+.dj-post .bare-consent .bare-disclosure { margin-top: 21px; }
+.dj-post .bare-consent .bare-disclosure-body { font-size: 16px; line-height: 1.5; color: var(--site-ink); }
+.dj-post .bare-consent .bare-disclosure-body > * + * { margin-top: 6px; }
+.dj-post .bare-consent .bare-disclosure-body .bare-label { font-size: 14px; font-weight: 700; }
+/* After the press: the screens the start form shows when the job page does not open by itself (a video to send, the
+   saved job) sit in Bench's narrow column (`.narrow`, 680 px) with its title. A job outside the United States is Bench's
+   `saved`: the heading and the reason beside the assembly drawing on the panel tone (`.jobsintro`). */
+.bare-page.dj-post-page > .bare-screen:not(.dj-post) { width: min(calc(100% - 2 * var(--dj-gutter)), 680px); max-width: none; margin: 0 auto; padding-block: 52px 100px; font-size: 16px; line-height: 1.5; }
+.bare-page.dj-post-page > .bare-screen:not(.dj-post) h1 { max-width: 22ch; margin: 0; font-size: clamp(42px, 4.6vw, 70px); font-weight: 700; line-height: 1.04;
+  letter-spacing: -.055em; text-wrap: balance; }
+.bare-page.dj-post-page > .bare-screen:not(.dj-post):not(.dj-saved) h1 { margin-top: 8px; font-size: clamp(36px, 3.8vw, 52px); }
+.bare-page.dj-post-page > .bare-screen.dj-saved { width: min(calc(100% - 2 * var(--dj-gutter)), 1160px); }
+.dj-jobsintro { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, .88fr); gap: var(--dj-gap); align-items: center; padding: 14px 0 55px; }
+.dj-jobsintro-text { display: flex; flex-direction: column; align-items: flex-start; gap: 21px; min-width: 0; }
+.dj-jobsintro-text > * { margin: 0; }
+.dj-lead { max-width: 47ch; font-size: clamp(18px, 1.45vw, 22px); line-height: 1.44; letter-spacing: -.018em; color: var(--site-muted); }
+.dj-diagram { display: grid; place-items: center; padding: 20px 32px; background: var(--site-panel); color: var(--site-green); }
+.dj-diagram .bench-plate { display: block; width: 100%; max-width: 378px; justify-self: center; }
+@media (max-width: 1179px) { .bare-page.dj-post-page { --dj-gutter: 4.5vw; --dj-gap: 4vw; } }
+@media (max-width: 960px) {
+  .bare-page.dj-post-page { --dj-gutter: 4vw; }
+  .bare-screen.dj-post { grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr); }
+  .dj-diagram { padding: 12px; }
+  .dj-post-side { position: static; }
+  .dj-post-side .dj-progress li { font-size: 13px; }
+}
+@media (max-width: 800px) {
+  .bare-page.dj-post-page { --dj-gutter: clamp(18px, 5vw, 40px); --dj-gap: 36px; }
+  .bare-screen.dj-post { grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 580px; padding-block: 28px 60px; }
+  .bare-screen.dj-post h1 { font-size: clamp(39px, 8vw, 56px); }
+  .dj-post .bare-back { margin-bottom: 10px; }
+  .dj-post-side .dj-progress { margin-block: 20px; }
+  .dj-post-side .dj-post-privacy { margin-top: 18px; padding: 12px; font-size: 14px; }
+  .dj-post-side .dj-post-privacy p { display: none; }
+  .dj-post-side .dj-post-privacy > .bench-ic { width: 17px; height: 17px; }
+  .bare-page.dj-post-page > .bare-screen:not(.dj-post) { padding-block: 28px 60px; }
+  .bare-page.dj-post-page > .bare-screen:not(.dj-post) h1 { font-size: clamp(39px, 8vw, 56px); }
+  .dj-jobsintro { grid-template-columns: minmax(0, 1fr); padding: 0 0 36px; }
+  .dj-diagram { padding: 14px; }
+  .dj-diagram .bench-plate { max-width: 210px; }
+}
+/* A phone (Bench's 580 px step: a 42 px heading, a 15 px line, tighter steps), pressed together so the empty form's
+   "Post my job" is on the first screen at 390 x 844 with the header above it: the description box three lines tall, the
+   examples one row that scrolls, "What helps" and "Add details" side by side, and who sees the site's details after the
+   form (Bench puts a short version above it). */
+@media (max-width: 580px) {
+  .bare-screen.dj-post { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding-block: 4px 60px; }
+  .dj-post-side { display: contents; }
+  .dj-post .bare-back { margin-bottom: 0; }
+  .bare-screen.dj-post h1 { font-size: 36px; }
+  .dj-post-side .dj-progress { margin: 10px 0 8px; }
+  .dj-post-side .dj-progress-dot { margin-bottom: 5px; }
+  .dj-post-side > p { font-size: 14px; }
+  .dj-post-form { gap: 12px; margin-top: 14px; }
+  .dj-post-side .dj-post-privacy { order: 1; margin-top: 32px; padding: 18px; font-size: 15px; }
+  .dj-post-side .dj-post-privacy p { display: block; }
+  .dj-post-side .dj-post-privacy > .bench-ic { width: 20px; height: 20px; }
+  .dj-post .bare-field > .bare-label { margin-bottom: 6px; }
+  .dj-post .bare-field > .bare-helper { margin-top: 6px; }
+  .dj-post #start-task { min-height: 0; }
+  .dj-post .bare-field > .job-example-chips { margin-top: 8px; }
+  .dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 16px; margin-top: 8px; }
+  .dj-describe-links > .dj-describe-more { flex: 1 1 0; min-width: 0; }
+  .dj-describe-links > .dj-describe-more + .dj-describe-more { border-top: 1px solid var(--site-line); }
+  .dj-describe-links > .dj-describe-more[open] { flex-basis: 100%; }
+  .dj-describe-more > summary { min-height: 46px; padding-block: 6px; }
+  .dj-start .location-actions > .location-use[data-idle] { top: -44px; font-size: 13px !important; }
+}
 
-/* The quick taps */
-.dj-taps, .dj-posted { display: flex; flex-direction: column; min-height: 62vh; }
-.dj-taps-bar { margin-top: 20px; height: 6px; border-radius: 3px; background: var(--site-panel-strong); overflow: hidden; }
-.dj-taps-bar > span { display: block; height: 100%; background: var(--site-green); border-radius: 3px; transition: width 220ms ease; }
-.dj-taps-count { margin: 8px 0 0; font-size: 14px; font-weight: 600; color: var(--site-muted); }
-.dj-taps-head { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
-.dj-taps-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: var(--site-radius);
-  background: var(--site-green-pale); color: var(--site-green); }
+/* The quick taps (Bench `taps`, 2026-12-11): Bench's narrow column, one stack 21 px apart: the steps, a thin bar and its
+   count with "Skip for now", the question as the heading, why it is asked in small type, then the answers as Bench's radio
+   cards: white, a 1 px edge, a circle at the left, the one being saved outlined in green on the panel tone. A tap saves
+   the answer and moves on (ours); Bench's "Next" is only on the business screen, where the rows wait for it. */
+.dj-taps, .dj-posted { display: flex; flex-direction: column; gap: 21px; font-size: 16px; line-height: 1.5; color: var(--site-ink); }
+.dj-taps > *, .dj-posted > * { margin-block: 0; }
+.dj-taps .dj-progress, .dj-posted .dj-progress { margin: 0; }
+.dj-taps-bar { height: 4px; margin: 0; border-radius: 2px; background: var(--site-panel); overflow: hidden; }
+.dj-taps-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--site-green); transition: width 220ms ease; }
+.dj-taps .jp-taps-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: -13px; }
+.dj-taps-count { margin: 0; font-size: 14px; font-weight: 400; line-height: 1.5; color: var(--site-muted); }
+.dj-taps-head { display: flex; flex-direction: column; gap: 10px; margin: 0; }
 /* A step's heading takes focus when the step changes (so a screen reader reads it); it is not a control, so no ring. */
 .dj-taps h1:focus, .dj-posted h1:focus, .dj-page > h1:focus { outline: none; }
-.dj-taps h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
-/* Why companies ask the question: one quiet line under it (owner, 2026-11-30). */
-.dj-taps-why { margin: -4px 0 0; font-size: 15px; line-height: 1.4; color: var(--site-muted); max-width: 52ch; }
+.dj-taps h1 { margin: 0; max-width: 22ch; font-size: clamp(30px, 3vw, 44px); font-weight: 700; line-height: 1.1; letter-spacing: -.055em; text-wrap: balance; }
+/* Why companies ask the question (owner, 2026-11-30): Bench's small line. */
+.dj-taps-why { margin: 0; max-width: 60ch; font-size: 14px; line-height: 1.5; color: var(--site-muted); }
 @media (prefers-reduced-motion: reduce) { .dj-taps-bar > span { transition: none; } }
-/* "We read" (owner, 2026-12-02): what the description already says, one short line each, with Change. */
-.dj-we-read { margin-top: 16px; padding: 12px 14px; border-radius: var(--site-radius); background: var(--site-panel); }
-.dj-we-read-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--site-ink); }
-.dj-we-read ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+/* "We read" (owner, 2026-12-02): what the description already says, one short line each, with Change, on the panel tone. */
+.dj-we-read { margin: 0; padding: 18px 20px; border-radius: var(--site-radius); background: var(--site-panel); }
+.dj-we-read-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--site-ink); }
+.dj-we-read ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .dj-we-read-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.dj-we-read-fact { font-size: 15px; font-weight: 600; color: var(--site-ink); overflow-wrap: anywhere; }
-.dj-we-read-change { flex: none; min-height: 32px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 14px;
-  color: var(--site-green); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dj-we-read-fact { font-size: 15px; font-weight: 700; color: var(--site-ink); overflow-wrap: anywhere; }
+.dj-we-read-change { flex: none; min-height: 44px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700;
+  color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .dj-we-read-quote { display: block; margin-top: 2px; font-size: 14px; color: var(--site-muted); overflow-wrap: anywhere; }
 .dj-we-read-edit { margin-top: 8px; }
-.dj-we-read-question { margin: 0; font-size: 15px; font-weight: 600; }
+.dj-we-read-question { margin: 0; font-size: 15px; font-weight: 700; }
 .dj-we-read-question:focus { outline: none; }
 .dj-we-read-edit .dj-taps-number { margin-top: 10px; }
 .dj-we-read-choices { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
 @media (min-width: 600px) { .dj-we-read-choices { grid-template-columns: 1fr 1fr; } }
-.dj-we-read-choices .dj-chip { min-height: 48px; font-size: 16px; }
-.dj-we-read-choices .dj-chip[aria-pressed="true"] { border-color: var(--site-green); background: var(--site-green-pale); color: var(--site-green); font-weight: 600; }
-.dj-we-read .dj-we-read-remove { display: block; margin-top: 4px; padding: 8px 0; min-height: 40px; font-size: 15px; }
-.dj-chips { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 22px; }
-@media (min-width: 600px) { .dj-chips { grid-template-columns: 1fr 1fr; } }
-.dj-chip { min-height: 52px; padding: 12px 16px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-paper);
-  color: var(--site-ink); font: inherit; font-size: 17px; font-weight: 500; text-align: left; cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease; }
-/* The keyboard's place is the screen's own focus ring (`.bare-screen :focus-visible`); hover only shades the chip. */
-.dj-chip:hover, .dj-chip:focus-visible { border-color: var(--site-ink); background: var(--site-panel); }
-.dj-chip[aria-busy="true"] { border-color: var(--site-green); background: var(--site-green-pale); }
-.dj-chip-quiet { color: var(--site-muted); border-style: dashed; }
-.dj-chip-solid { background: var(--site-green); color: var(--site-paper); border-color: var(--site-green); text-align: center; }
-.dj-taps-number { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.dj-taps-number input, .dj-taps-number select { min-height: 52px; padding: 0 14px; border: 1.5px solid var(--site-control);
-  border-radius: var(--site-radius); font: inherit; font-size: 17px; background: var(--site-paper); max-width: 100%; box-sizing: border-box; }
+.dj-we-read .dj-we-read-remove { display: block; margin-top: 4px; padding: 0; min-height: 44px; font-size: 14px; }
+.dj-chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; }
+.dj-chip { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--site-control); border-radius: var(--site-radius);
+  background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 16px; font-weight: 400; line-height: 1.4; text-align: left; cursor: pointer;
+  transition: border-color var(--site-speed, 150ms), background-color var(--site-speed, 150ms); }
+/* The circle of a radio card, drawn: filled once the answer is chosen or being saved. */
+.dj-chips .dj-chip::before, .dj-we-read-choices .dj-chip::before { content: ""; flex: none; width: 20px; height: 20px; border: 1px solid var(--site-control);
+  border-radius: 50%; background: var(--site-sheet); box-sizing: border-box; }
+.dj-chip:hover { border-color: var(--site-green); }
+.dj-chip:focus-visible { border-color: var(--site-green); }
+.dj-chip[aria-busy="true"], .dj-chip[aria-pressed="true"] { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); }
+.dj-chips .dj-chip[aria-busy="true"]::before, .dj-chips .dj-chip[aria-pressed="true"]::before,
+.dj-we-read-choices .dj-chip[aria-pressed="true"]::before { border: 6px solid var(--site-green); }
+.dj-chip-quiet { color: var(--site-ink); }
+.dj-chip-solid { justify-content: center; border-color: var(--site-green); background: var(--site-green); color: #fff; font-weight: 700; text-align: center; }
+.dj-chip-solid:hover { border-color: var(--site-green-hover); background: var(--site-green-hover); }
+.dj-chips .dj-chip-solid::before { display: none; }
+.dj-taps-number { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.dj-taps-number input, .dj-taps-number select { min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control);
+  border-radius: var(--site-radius); font: inherit; font-size: 16px; line-height: 1.45; background: var(--site-sheet); max-width: 100%; box-sizing: border-box; }
+.dj-taps-number input:focus, .dj-taps-number select:focus { border-color: var(--site-green); }
 .dj-taps-number input { width: 160px; }
-.dj-skip { align-self: center; margin-top: auto; padding: 16px 20px; min-height: 48px; border: 0; background: none; font: inherit;
-  font-size: 16px; color: var(--site-muted); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.dj-error { margin: 12px 0 0; color: var(--site-danger); font-size: 15px; }
+.dj-taps-number .dj-chip-solid { min-height: 52px; padding: 13px 24px; }
+/* "Skip for now" and the other quiet presses: Bench's link, bold green and underlined, 44 px tall. */
+.dj-skip { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit;
+  font-size: 16px; font-weight: 700; color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; cursor: pointer; }
+.dj-skip:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.dj-taps .jp-taps-row .dj-skip { align-self: center; }
+.dj-error { margin: 0; color: var(--site-danger); font-size: 15px; font-weight: 700; }
 .dj-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* The posted state */
-.dj-posted { align-items: center; text-align: center; }
-.dj-posted .dj-progress { align-self: center; width: 100%; }
-.dj-posted-tick { margin-top: 40px; display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 96px;
-  border-radius: 50%; background: var(--site-green-pale); color: var(--site-green); }
-.dj-posted-tick-wait { background: var(--site-amber-pale); color: var(--site-ink); }
-.dj-posted h1 { margin: 20px 0 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
-.dj-posted-line { margin: 8px 0 0; font-size: 17px; color: var(--site-muted); max-width: 34ch; }
-.dj-posted .dj-mail { justify-content: center; }
-.dj-posted .bare-button { margin-top: 32px; }
+/* The posted state (Bench `live`): the steps done to "Live", the heading, its lines, who sees the site's details, then
+   "See my job" as Bench's button at its own width. */
+.dj-posted h1 { margin: 0; max-width: 22ch; font-size: clamp(42px, 4.6vw, 70px); font-weight: 700; line-height: 1.04; letter-spacing: -.055em; text-wrap: balance; }
+.dj-posted-line { margin: 0; max-width: 68ch; font-size: 16px; color: var(--site-ink); }
+.dj-posted .dj-posted-line + .dj-posted-line { margin-top: -7px; }
+.dj-posted .dj-mail { justify-content: flex-start; }
+.dj-posted-privacy .bench-privacy-plain { margin: 0; }
+.dj-posted-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.dj-posted .dj-posted-actions .bare-button, .dj-posted .bare-button.dj-wide { width: auto; min-width: 0; max-width: none; margin: 0; padding: 13px 24px;
+  border: 1px solid var(--site-green); border-radius: var(--site-radius); font-size: 16px; font-weight: 700; letter-spacing: -.012em; }
 .dj-wide { width: 100%; max-width: 420px; }
 
 /* The job page: status, mail line, "Add a video" */
@@ -190,21 +297,22 @@
 .dj-mail-to { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; }
 .dj-mail-to .dj-status-line { overflow-wrap: anywhere; }
 .dj-mail-to .dj-skip { align-self: flex-start; margin-top: 0; padding: 8px 0; }
-.dj-posted .dj-mail-to { align-items: center; margin-top: 16px; }
-.dj-posted .dj-mail-to .dj-skip { align-self: center; }
-.dj-posted .dj-mail-to .bare-button { margin-top: 4px; }
+/* On the posted step (Bench `live`), left-aligned with the rest of the column. */
+.dj-posted .dj-mail-to { align-items: flex-start; gap: 10px; margin-top: 0; }
+.dj-posted .dj-mail-to .dj-skip { align-self: flex-start; }
+.dj-posted .dj-mail-to .bare-button { width: auto; margin-top: 0; }
 /* The code field under the address, "Use code" its one solid press, then quiet links (S2-1, owner 2026-11-30). */
 .dj-mail-to .proof-code { margin-top: 4px; }
 .dj-mail-to .proof-code-row .bare-button { margin-top: 0; }
-.dj-posted .dj-mail-to .proof-code { align-self: center; text-align: left; }
+.dj-posted .dj-mail-to .proof-code { align-self: stretch; text-align: left; }
 .dj-posted .dj-mail-to .dj-skip { padding: 6px 0; min-height: 44px; }
 .dj-posted > .dj-posted-quiet { margin-top: 0; padding: 6px 0; min-height: 44px; }
 .dj-change-email { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; text-align: left; }
-.dj-change-email label { font-size: 15px; font-weight: 600; }
-.dj-change-email input { min-height: 48px; padding: 0 12px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); font: inherit;
-  font-size: 16px; box-sizing: border-box; width: 100%; background: var(--site-paper); }
+.dj-change-email label { font-size: 16px; font-weight: 700; }
+.dj-change-email input { min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control); border-radius: var(--site-radius); font: inherit;
+  font-size: 16px; box-sizing: border-box; width: 100%; background: var(--site-sheet); }
 .dj-reword { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-.dj-reword textarea { min-height: 72px; padding: 12px; border: 1.5px solid var(--site-control); border-radius: var(--site-radius); font: inherit;
+.dj-reword textarea { min-height: 72px; padding: 13px 15px; border: 1px solid var(--site-control); border-radius: var(--site-radius); font: inherit;
   font-size: 16px; box-sizing: border-box; width: 100%; }
 .dj-video-card { margin-top: 32px; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px 14px; align-items: start;
   padding: 18px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); }
@@ -241,24 +349,30 @@
 .bare-home .bare-home-aside { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 0; padding: 4px 10px; border-radius: var(--site-radius-tag);
   background: var(--site-green-pale); color: var(--site-green); font-size: 14px; font-weight: 600; }
 
-/* The 6-digit code from the job's link email (S-2): on the job page, and beside a press refused for lack of proof */
-.proof-code { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; margin-top: 8px; }
-.proof-code label { font-size: 15px; font-weight: 600; }
-.proof-code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
-.proof-code-row input { flex: 1 1 140px; min-width: 0; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--site-control);
-  border-radius: var(--site-radius); font: inherit; font-size: 20px; letter-spacing: 4px; background: var(--site-paper);
-  box-sizing: border-box; }
-.proof-code-row .bare-button { flex: 0 0 auto; margin-top: 0; }
-.proof-refusal { display: flex; flex-direction: column; gap: 4px; }
+/* The 6-digit code from the job's link email (S-2), in Bench's proof look (2026-12-11): asked for where it is needed, beside
+   the refused press (no screen of its own): what it is for in body type, the field's label 16 px bold, the field and its
+   press 52 px tall, side by side where there is room; "Email me a code" Bench's link under them. */
+.proof-code { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 520px; margin-top: 0; }
+.proof-code label { color: var(--site-ink); font-size: 16px; font-weight: 700; line-height: 1.5; }
+.proof-code-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.proof-code-row input { flex: 1 1 180px; min-width: 0; min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control);
+  border-radius: var(--site-radius); font: inherit; font-size: 18px; letter-spacing: 4px; background: var(--site-sheet); color: var(--site-ink);
+  box-sizing: border-box; transition: border-color var(--site-speed) var(--site-ease); }
+.proof-code-row input:hover { border-color: var(--site-green); }
+.proof-code-row input[aria-invalid="true"] { border-color: var(--site-danger); }
+.proof-code-row .bare-button { flex: 0 0 auto; width: auto; min-height: 52px; margin-top: 0; }
+.proof-refusal { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 16px; }
+.proof-refusal > p[role="alert"] { margin: 0; max-width: 68ch; color: var(--site-ink); font-size: 16px; font-weight: 400; line-height: 1.5; }
+.proof-refusal > .dj-skip { margin-top: -4px; }
+@media (max-width: 580px) { .proof-code-row .bare-button { flex: 1 1 100%; } }
 
 /* The start form while its saved copy is checked: as tall as the screen, so
    the footer starts below it rather than jumping when the form arrives. */
 .bare-screen.dj-start-pending { min-height: 100vh; min-height: 100svh; }
 
 /* The business questions on one screen (owner, 2026-12-07): one labelled group per row; a row keeps its size when answered. */
-.dj-taps-business .dj-taps-business-row { display: block; margin-top: 24px; min-width: 0; }
-.dj-taps-business .dj-taps-business-question { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+.dj-taps-business .dj-taps-business-row { display: block; margin: 0; min-width: 0; }
+.dj-taps-business .dj-taps-business-question { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .dj-taps-business .dj-taps-business-row .dj-taps-why { margin: 4px 0 0; }
-.dj-taps-business .dj-taps-business-row .dj-chips { margin-top: 12px; grid-template-columns: 1fr; }
-@media (min-width: 600px) { .dj-taps-business .dj-taps-business-row .dj-chips { grid-template-columns: 1fr 1fr; } }
-.dj-taps-business .dj-taps-next { margin-top: 28px; width: 100%; }
+.dj-taps-business .dj-taps-business-row .dj-chips { margin-top: 13px; }
+.dj-taps-business .dj-taps-next { align-self: flex-start; width: auto; min-height: 52px; padding: 13px 24px; font-size: 16px; }

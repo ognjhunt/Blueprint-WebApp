@@ -13,14 +13,16 @@ test.beforeEach(async ({ page }) => {
 test("no cookie banner on a first visit, and cookie settings say only essential storage is used", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await page.goto("/");
-  const panel = page.getByRole("region", { name: "Cookie preferences" });
+  // A modal panel (Bench, 2026-12-11), so a dialog, no longer a region.
+  const panel = page.getByRole("dialog", { name: "Cookie preferences" });
   await page.waitForTimeout(2800);
   await expect(panel).toHaveCount(0);
 
   await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
   await expect(panel).toBeVisible();
-  await expect(panel).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(panel).toHaveCSS("border-top-color", "rgb(20, 32, 26)");
+  // Bench's dialog: the paper ground and the control border (2026-12-11).
+  await expect(panel).toHaveCSS("background-color", "rgb(255, 254, 250)");
+  await expect(panel).toHaveCSS("border-top-color", "rgb(115, 132, 118)");
   await expect(panel).toHaveCSS("box-shadow", "none");
   await expect(panel).toContainText("only essential cookies and browser storage");
   await expect(panel.getByRole("checkbox")).toHaveCount(0);

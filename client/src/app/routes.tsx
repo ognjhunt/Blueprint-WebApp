@@ -63,10 +63,17 @@ const OnboardingChecklist = lazyRoute(() => import("../pages/OnboardingChecklist
 const Contact = lazyRoute(() => import("../pages/Contact"));
 const Login = lazyRoute(() => import("../pages/Login"));
 const ForgotPassword = lazyRoute(() => import("../pages/ForgotPassword"));
-const Privacy = lazyRoute(() => import("../pages/Privacy"));
-const Terms = lazyRoute(() => import("../pages/Terms"));
-const PrivacyPrevious = lazyRoute(() => import("../pages/PrivacyPrevious"));
-const TermsPrevious = lazyRoute(() => import("../pages/TermsPrevious"));
+// The legal pages keep their files byte for byte (a digest pins each version); Bench's docs layout, with the index of
+// their sections, is drawn around them (`LegalDocs.tsx`, 2026-12-11).
+const legalRoute = (loader: () => Promise<{ default: ComponentType }>) =>
+  lazyRoute<{}>(async () => {
+    const [page, docs] = await Promise.all([loader(), import("../components/site/LegalDocs")]);
+    return { default: docs.withLegalIndex(page.default) };
+  });
+const Privacy = legalRoute(() => import("../pages/Privacy"));
+const Terms = legalRoute(() => import("../pages/Terms"));
+const PrivacyPrevious = legalRoute(() => import("../pages/PrivacyPrevious"));
+const TermsPrevious = legalRoute(() => import("../pages/TermsPrevious"));
 const Settings = lazyRoute(() => import("../pages/workspace/Settings"));
 const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings"));
 // Spec 10: the deployment companies anyone may see, and each one's page.
@@ -144,8 +151,9 @@ export const appRoutes: AppRoute[] = [
   { path: "/companies", layout: "public", component: Companies },
   { path: "/companies/:slug", layout: "public", component: CompanyPublicPage },
   // The site's own capture link and claim.
-  // The link in a dispatch email. Bare shell and no nav: whoever opens this was
-  // sent here to do one thing, and has no account to navigate with.
+  // The link in a dispatch email. Bare shell: the page draws Bench's public header
+  // and footer itself (`MinimalSiteLayout`, its footer without "Companies"), so
+  // whoever opens it reaches the site's job with no account to navigate with.
   { path: "/capture-upload/:token", layout: "public", shell: "bare", component: SelfCaptureUpload },
   // A site's list of all its jobs, behind the link we email to its own address (owner, 2026-11-28).
   { path: "/your-jobs/:token", layout: "public", shell: "bare", component: YourJobs },

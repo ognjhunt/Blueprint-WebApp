@@ -1,7 +1,8 @@
 /**
  * Find jobs (/jobs) on a phone shows a job on its first screen (owner, 2026-12-10), in a real browser: only layout can show it.
- * The hero keeps its first sentence and the two buttons in one row; "See 1 open job ↓" jumps to the list. On a wide screen
- * the hero is as it was, with the full lead. `/jobs.json` is mocked (synthetic job, no real address).
+ * The intro keeps its first sentence and the two buttons in one row, and the list sits right under it (Bench, 2026-12-11:
+ * the "See 1 open job ↓" link down to it is gone). On a wide screen the intro has the full lead. `/jobs.json` is mocked
+ * (synthetic job, no real address).
  */
 import { expect, test, devices } from "@playwright/test";
 import { mockExternalFonts } from "./helpers/static-assets";
@@ -25,35 +26,33 @@ test.beforeEach(async ({ page }) => {
 test.describe("on an iPhone 13", () => {
   test.use(IPHONE_13);
 
-  test("the first job's title is on the first screen and the link jumps to the list", async ({ page }) => {
+  test("the first job's title is on the first screen, right under the intro", async ({ page }) => {
     await page.goto("/jobs");
     const title = page.getByRole("link", { name: "Move a capsule into a container" });
     await expect(title).toBeVisible();
     const viewport = page.viewportSize()!;
     const box = (await title.boundingBox())!;
     expect(box.y + box.height).toBeLessThan(viewport.height);
-    // The hero is short: the first sentence only, the buttons side by side and 44px tall.
-    await expect(page.locator(".find-jobs .pp-hero-sub-more")).toBeHidden();
-    const [apply, sample] = await Promise.all(["Apply to see jobs", "See example jobs"].map(async name => (await page.locator(".find-jobs .pp-hero").getByRole("link", { name, exact: true }).boundingBox())!));
-    expect(Math.abs(apply.y - sample.y)).toBeLessThan(2);
+    // The intro is short: the first sentence only, the buttons side by side and 44px tall.
+    await expect(page.locator(".find-jobs .fj-lead-more")).toBeHidden();
+    const [apply, sample] = await Promise.all(["Apply to see jobs", "See example jobs"].map(async name => (await page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true }).boundingBox())!));
+    // One row: Bench's filled button is 52 px and the link 44 px, centred on one line.
+    expect(Math.abs(apply.y + apply.height / 2 - (sample.y + sample.height / 2))).toBeLessThan(2);
     expect(apply.height).toBeGreaterThanOrEqual(44);
     expect(sample.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    const jump = page.getByRole("link", { name: "See 1 open job ↓" });
-    await expect(jump).toHaveAttribute("href", "#open-jobs");
-    expect((await jump.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await jump.tap();
     await expect(page.locator("#open-jobs-heading")).toBeInViewport();
-    expect((await page.locator("#open-jobs-heading").boundingBox())!.y).toBeGreaterThan(0);
+    await expect(page.getByRole("link", { name: /open jobs? ↓/ })).toHaveCount(0);
   });
 });
 
-test("on a wide screen the hero keeps the full lead and its two buttons as they were", async ({ page }) => {
+test("on a wide screen the intro keeps the full lead and its two buttons", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/jobs");
-  const lead = page.locator(".find-jobs .pp-hero-sub");
+  const lead = page.locator(".find-jobs .fj-lead");
   await expect(lead).toHaveText("Review real jobs and apply to the ones you can do. Know from the job packet whether a site visit is worth it; the visit confirms.");
-  await expect(page.locator(".find-jobs .pp-hero-sub-more")).toBeVisible();
-  await expect(page.getByRole("link", { name: "See 1 open job ↓" })).toHaveAttribute("href", "#open-jobs");
+  await expect(page.locator(".find-jobs .fj-lead-more")).toBeVisible();
+  for (const name of ["Apply to see jobs", "See example jobs"]) await expect(page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /open jobs? ↓/ })).toHaveCount(0);
 });

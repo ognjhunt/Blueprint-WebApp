@@ -3,7 +3,7 @@
    outlined once ticked), with the offer form's colours. Its own copy under `.rp-tiles`, loaded with the site's styles from
    `main.tsx`, because the start form is prerendered and a component's own stylesheet cannot be (the offer form's stays
    with its page). A legend in the start form's label style (`.bare-label`, as "What counts as success?") and one quiet
-   line under it. */
+   line under it. Bench's choices (2026-12-11): the sheet, a 1 px edge, the ticked tile outlined in green on the tone. */
 .rp-tiles {
   --rp-green: var(--site-green);
   --rp-green-mid: var(--site-green-mid);
@@ -14,27 +14,27 @@
   padding: 0;
   border: 0;
 }
-.rp-legend { margin: 0 0 6px; padding: 0; font-size: 15px; font-weight: 600;
+.rp-legend { margin: 0 0 6px; padding: 0; font-size: 16px; font-weight: 700;
   line-height: 1.35; color: var(--site-ink); }
 .rp-hint { margin: 0 0 12px !important; color: var(--rp-muted); font-size: 14px; line-height: 1.45; }
 /* Two tiles a row in the start form's column and in Job settings, so no name breaks inside a word. */
 .rp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .rp-tile { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px;
-  padding: 8px 40px 8px 8px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease; }
-.rp-tile:hover { border-color: var(--site-ink); }
+  padding: 8px 40px 8px 8px; border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); cursor: pointer;
+  transition: border-color var(--site-speed) var(--site-ease), background var(--site-speed); }
+.rp-tile:hover { border-color: var(--site-green); }
 /* The tile's own checkbox is its tick, drawn round and filled once ticked; a press anywhere on the tile (its label) ticks
    it, and keyboards and screen readers meet a plain checkbox named by the tile's words. */
 .rp-tile input { position: absolute; top: 50%; right: 12px; z-index: 1; width: 22px; height: 22px; margin: -11px 0 0;
-  -webkit-appearance: none; appearance: none; border: 1.5px solid var(--site-control); border-radius: 50%; background: var(--site-paper); cursor: pointer; }
-.rp-tile input:checked { border-color: var(--rp-green-mid); background: var(--rp-green-mid) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 14px no-repeat; }
+  -webkit-appearance: none; appearance: none; border: 1px solid var(--site-control); border-radius: 50%; background: var(--site-sheet); cursor: pointer; }
+.rp-tile input:checked { border-color: var(--rp-green); background: var(--rp-green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 14px no-repeat; }
 /* The tile's outline is the keyboard's place, so the round tick draws no second ring. */
-.rp-tiles .rp-tile input:focus-visible { outline: none; }
-.rp-tile:has(input:checked) { border-color: var(--rp-green-mid); background: var(--site-green-pale); }
-.rp-tile:has(input:focus-visible) { outline: 2px solid var(--site-ink); outline-offset: 2px; }
-.rp-tile-picture { display: block; overflow: hidden; border-radius: var(--site-radius); background: var(--rp-tint); }
+.rp-tiles .rp-tile input:focus-visible { outline: none !important; box-shadow: none; }
+.rp-tile:has(input:checked) { border-color: var(--rp-green); outline: 2px solid var(--rp-green); outline-offset: -2px; background: var(--site-panel); }
+.rp-tile:has(input:focus-visible) { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
+.rp-tile-picture { display: block; overflow: hidden; border-radius: var(--site-radius); background: var(--site-panel); }
 .rp-tile-picture svg { display: block; width: 56px; height: 42px; }
-.rp-tile-label { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--site-ink); }
+.rp-tile-label { font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--site-ink); }
 
 /* Job settings: the tiles, then Save and what it says. The row above them already says "Kind of robot", so the legend is
    kept for screen readers only. */

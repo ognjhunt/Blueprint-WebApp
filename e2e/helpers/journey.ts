@@ -247,6 +247,8 @@ export async function companyBrowser(browser: Browser, company: Company, missing
   const page = await context.newPage();
   await page.goto(`/sign-in?next=${encodeURIComponent(`/jobs/${jobId}`)}`);
   await page.locator("#email").fill(company.email);
+  // The password sits in the "Use a password" row, which opens in place (Bench, 2026-12-11).
+  await page.getByText("Use a password", { exact: true }).click();
   await page.locator("#password").fill(company.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}`), { timeout: 30_000 });

@@ -24,10 +24,7 @@
  * Every word is the site's own page's (`client/src/lib/videoAsk.ts` and below); nothing says a video is required.
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import {
-  BadgeCheck, Box, Calendar, Camera, CircleCheck, Clock, DoorOpen, Gauge, Layers, MapPin, Move, PenLine,
-  Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, Wallet, type LucideIcon,
-} from "lucide-react";
+import { Camera, Clock, PenLine, Users } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { singleFlightSaves } from "@/lib/singleFlightSaves";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
@@ -54,6 +51,7 @@ import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_E
   jobEmailsTo } from "@/lib/jobLinkEmail";
 import { BareGrowingTextarea } from "@/components/bare/BareForm";
 import { StartProgress } from "@/components/site/StartProgress";
+import { PrivacyPanel, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -98,13 +96,6 @@ export const AGREE_FAILED = "Your job could not be posted just now. Try again.";
 /** The most questions the focused step asks (owner, 2026-12-02: at most three). */
 export { TAPS_MAX };
 
-/** An icon for each question, where one fits; decoration only, the question says it in words. */
-const QUESTION_ICONS: Partial<Record<JobFactKey, LucideIcon>> = {
-  weight: Scale, maxLoadedWeightKg: Scale, size: Ruler, perHour: Gauge, peakPerMinute: Gauge, hours: Clock, timing: Calendar,
-  palletPattern: Layers, incomingLoads: Layers, pickupHandoff: Move, packPresentation: Package, itemsPerCase: Box,
-  machineAccess: DoorOpen, machineCycleSeconds: Timer, inspectionTarget: Search, route: MapPin, routeObstacles: DoorOpen,
-  variation: Shuffle, areaChange: Repeat, funding: BadgeCheck, deciderRole: UserCheck, peopleOnJob: Users, budget: Wallet,
-};
 
 /* ------------------------------------------------------------------------------------------------ progress */
 
@@ -332,7 +323,6 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     <button type="button" className="dj-chip dj-chip-solid dj-taps-next" onClick={() => setBusinessDone(true)}>{BUSINESS_TAPS_NEXT}</button>
   </section>;
   const key = asked.kind === "catalog" ? asked.key : null;
-  const Icon = key ? QUESTION_ICONS[key] : undefined;
   const numeric = key ? JOB_FACT_NUMBERS[key] : undefined;
   // The catalog's own choices, or the brief's with "Not sure" added, exactly as the job page shows them.
   const choices: ReadonlyArray<{ code: string; label: string }> = asked.kind === "custom"
@@ -345,7 +335,6 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     {/* What the description already says, read by the job's brief: never asked, and changed or removed in place. */}
     <WeRead token={token} facts={stored} reading={named} onStored={next => take(next, {})} />
     <div className="dj-taps-head" key={asked.slot}>
-      {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={26} /></span>}
       <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{asked.kind === "catalog" ? jobFactQuestion(asked.key, named) : asked.question}</h1>
       {why && <p className="dj-taps-why" id="dj-taps-why">{why}</p>}
     </div>
@@ -474,9 +463,7 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
   // taps" after the taps).
   return <section className="dj-posted jp-posted" aria-live="polite">
     <StartProgress step={2} />
-    <span className={`dj-posted-tick${posted ? "" : " dj-posted-tick-wait"}`} aria-hidden="true">
-      {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : view.waiting === "words" ? <PenLine size={52} strokeWidth={1.75} />
-        : <Clock size={52} strokeWidth={1.75} />}</span>
+    {/* Bench `live` (2026-12-11): the steps, the heading and its lines, who sees the site's details, one button. */}
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <>
       <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p>
@@ -484,7 +471,8 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
     </> : view.waiting === "words"
       ? <><p className="dj-posted-line">{REWORD_LINE}</p>{view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}</> : null}
     {address && token ? <LinkEmailControls token={token} email={address} onChanged={onChanged} /> : null}
-    <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
+    {posted && <PrivacyPanel className="dj-posted-privacy">{WHO_YOU_MEET_LINE}</PrivacyPanel>}
+    <div className="dj-posted-actions"><button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button></div>
   </section>;
 }
 

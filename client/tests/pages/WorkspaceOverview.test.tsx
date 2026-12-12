@@ -143,8 +143,10 @@ describe("what the account page says when there is no job to list", () => {
     await screen.findByRole("heading", { name: "Not approved yet" });
     // C2-4 (owner-approved, 2026-11-30): no "Jobs from sites" block beside the page's own Find jobs press.
     expect(screen.queryByRole("heading", { name: "Jobs from sites" })).toBeNull();
-    expect(screen.getAllByRole("link", { name: "Find jobs" })).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/contact/robot-team");
+    // Bench (2026-12-11): the page's own Find jobs press, and the same place in the company's links on the left; no third.
+    const findJobs = screen.getAllByRole("link", { name: "Find jobs" });
+    expect(findJobs).toHaveLength(2);
+    for (const link of findJobs) expect(link).toHaveAttribute("href", "/contact/robot-team");
     expect(screen.queryByText(/opportunit/i)).toBeNull();
     vi.unstubAllGlobals();
   });

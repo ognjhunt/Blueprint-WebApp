@@ -203,10 +203,12 @@ const ANY_EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
 const ANY_PHONE = /(?<![\w.])(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?![\w])/g;
 const ANY_STREET = /\b\d{1,6}\s+(?:[A-Z][\w'.-]*\s+){1,3}(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Boulevard|Blvd|Way|Court|Ct|Place|Pl|Parkway|Pkwy|Highway|Hwy|Terrace|Square)\b/g;
 
-/** Text a company receives, with what may carry long digit runs by chance (signatures, digests, epochs) taken out. */
+/** Text a company receives, with what may carry long digit runs by chance (signatures, digests, epochs) taken out. An
+ * expiry inside a URL-encoded link (`expires%3D1797035645`) is an epoch too: for about 16 minutes on 2026-12-12 it held
+ * the planted postal code 97035 and failed every check. */
 function scrubbed(text: string): string {
   return text.split(COMPANY_POSTAL_LINE).join(" ").split(COMPANY.mailingAddress).join(" ")
-    .replace(/\b[a-f0-9]{16,}\b/gi, " ").replace(/expires=\d+/g, " ");
+    .replace(/\b[a-f0-9]{16,}\b/gi, " ").replace(/expires(?:=|%3D)\d+/gi, " ");
 }
 
 /** None of the planted values, and no email (but Blueprint's and the recipient's own), phone or street address. */
@@ -398,7 +400,7 @@ describe("before the site asks for an introduction, nothing a company receives n
     const card = JSON.parse((await get("/api/site-worlds/tasks", auth)).text).items.find((entry: { id: string }) => entry.id === ID);
     expect(card.region).toBe("Glimmerton, OR, United States");
     for (const text of [JSON.stringify(page), JSON.stringify(card)]) {
-      for (const planted of PLANTED.filter(value => value !== SITE.city)) expect(text).not.toContain(planted);
+      for (const planted of PLANTED.filter(value => value !== SITE.city)) expect(scrubbed(text)).not.toContain(planted);
     }
   });
 

@@ -106,18 +106,20 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   },
 ];
 
-/** What every example shares (`SampleJob.tsx`): the heading, the lead, the one meta line under every title, and the right column. */
+/**
+ * What every example shares (`SampleJob.tsx`) and what Find jobs says under them (the Bench look, 2026-12-11): the heading,
+ * the lead, what a live job also shows, and how a company answers.
+ */
 export const SAMPLE_JOB = {
   tag: "Example jobs",
-  lead: "Made up for this page: each job is written the way a site would post it and shown in a computer-made clip.",
-  notLive: "Example job, made up for this page and shown in a computer-made clip. Not a live job: no site posted it.",
-  liveAlso: [
-    "The site's answers to a few questions about the job, such as the heaviest item and the peak rate.",
-    // Built when a company asks (owner, 2026-11-28), on a job with a video. Whether the job's object is in it is said on
-    // the job's own page, where it applies (owner, 2026-12-01: no "super depth on how something works").
-    "A simulation of the site, when you ask for one on a job with a video, to open in your own tools.",
-  ],
-  introduction: "The site sees your company's name and website when you answer. You see no site name, address or contact details until the site accepts you. Then we email you both each other's details.",
+  lead: "These are made up to show what you can learn from a job packet.",
+  liveAlsoTitle: "What else you can see",
+  // The simulation is built when a company asks (owner, 2026-11-28), on a job with a video. Whether the job's object is in
+  // it is said on the job's own page, where it applies (owner, 2026-12-01: no "super depth on how something works").
+  liveAlso: "The site's answers, such as the heaviest item and peak rate. If the site adds a video, you can ask for a simulation to open in your own tools.",
+  // Before an introduction a site sees the company's name and website with its answer, and the company sees nothing that
+  // names the site (`teamJobAccess.ts`); each side's details go to the other only when both agree (`requestIntroduction`).
+  introduction: "The site sees your company's name and website. Its name, street address and contact details stay private until you both agree to meet.",
   cta: "Apply to see jobs",
 } as const;
 
@@ -129,12 +131,16 @@ export const SAMPLE_JOB = {
 // code does: three fields and no account (`SiteCaptureStart`), city and state only (`teamJobAccess.ts`), the site's
 // press before any contact detail (`requestIntroduction`), four fields (`PartnerApplication`), approval once and the
 // Terms before the first job (`companyCheck.ts`, `companyTerms.ts`), the three answers (`companyResponses.ts`).
-export type HowStep = { key: string; title: string; fact: string; line: string };
+// The site's three take Bench's words (2026-12-11), each still what the code does: a picked address shows its city and
+// state, a typed one only its state (`teamJobAccess.ts`); a company answers Apply, Need more details (its question) or
+// sends its offer; the details go out by email when both agree (`requestIntroduction`). "Add a video any time." follows
+// step 1 (`HOW_VIDEO_ASIDE`).
+export type HowStep = { key: string; title: string; fact?: string; line: string };
 export const HOW_STEPS: readonly HowStep[] = [
-  { key: "describe", title: "Describe the job", fact: "Three fields. No account.", line: "Your own words, the address and an email." },
-  { key: "companies", title: "Approved companies look", fact: "City and state only.",
-    line: "They see the job and your answers. Not your name, street address or contact details." },
-  { key: "meet", title: "Choose who to meet", fact: "Your press decides.", line: "When you both agree to meet, we email you each other's details." },
+  { key: "describe", title: "Describe the job", line: "Your own words, a site address and an email." },
+  { key: "companies", title: "Approved companies look",
+    line: "They see your job, your answers and your city and state, or just the state. They can apply, ask a question or send their offer." },
+  { key: "meet", title: "Choose who to meet", line: "When you both agree, we email you each other’s contact details. You take it from there." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
   { key: "apply", title: "Apply", fact: "Four fields.", line: "Your name, work email, company and website." },
@@ -144,15 +150,22 @@ export const HOW_COMPANY_STEPS: readonly HowStep[] = [
     line: "Use the job packet to decide if a site visit is worth making. You meet when the site agrees." },
 ] as const;
 
-/** The home page's three cards (2026-12-06 redesign): privacy, approval and cost, each as the code has it. */
+/**
+ * The home page's three points (2026-12-06 redesign; Bench's words, 2026-12-11): privacy, approval and cost, each as the
+ * code has it. The name, street address and contact details go out only with an introduction, which both sides agree to
+ * (`requestIntroduction`); a company sees a job's packet only once approved and past the Terms (`companyCheck.ts`,
+ * `companyTerms.ts`); nothing is charged and no account is asked to post (`SiteCaptureStart`).
+ */
 export const TRUST_CARDS = [
   { key: "private", title: "Your identity stays private",
-    line: "Companies see your city and state. Your name, address and contact details are shared only when you choose to meet." },
+    line: "Your name, street address and contact details go only to companies you agree to meet." },
   { key: "approved", title: "Every company is approved",
-    line: "A company sees jobs only after Blueprint approves it and it accepts the Terms." },
-  { key: "free", title: "Free for both sides",
-    line: "Posting a job, answering it and agreeing to meet cost nothing." },
+    line: "A company sees the full job only after Blueprint approves it and it accepts the Terms." },
+  { key: "free", title: "Free for sites and for deployment companies.",
+    line: "No account needed to post." },
 ] as const;
+/** Beside "Describe the job" on the home page (Bench, 2026-12-11): jobs are shown to companies only from U.S. sites for now. */
+export const HOME_US_ONLY = "U.S. sites only for now";
 /** The second action beside "Post a job" on the home page: the company's way in. */
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
 export const HERO_BOX_LABEL = "Describe the job";

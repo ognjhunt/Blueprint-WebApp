@@ -1,13 +1,19 @@
 import { useRef, useState, useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Helmet } from "@/lib/helmet";
-import { AppShell, type AppView } from "@/components/blueprint/app/AppShell";
+import { AppShell, SignOutButton, type AppView } from "@/components/blueprint/app/AppShell";
+import { LineIcon } from "@/components/site/BenchArt";
 import { WorkspaceSetup } from "./WorkspaceSetup";
 import {
   useWorkspace,
   WorkspaceRequestError,
 } from "@/lib/workspace";
 export type WorkspaceQuery = ReturnType<typeof useWorkspace>;
+/**
+ * A signed-in page in the Bench look (2026-12-11): the frame, then the page in one of Bench's two widths, `workspace`
+ * (the full page: a company's home, a site's jobs) or `narrow` (one reading column: settings and forms). Its head is the
+ * small line naming the account, an optional way back, and the title with the page's one action beside it.
+ */
 export function Frame({
   query,
   active,
@@ -17,6 +23,7 @@ export function Frame({
   back,
   contentClassName,
   heading,
+  layout = "workspace",
 }: {
   query: WorkspaceQuery;
   active: AppView;
@@ -25,9 +32,11 @@ export function Frame({
   action?: ReactNode;
   back?: { href: string; label: string };
   contentClassName?: string;
-  /** The page's own header in place of the title row, once the account has loaded (a company's home). */
+  /** The page's own head in place of the title row, once the account has loaded (a company's home). */
   heading?: ReactNode;
+  layout?: "workspace" | "narrow";
 }) {
+  const ready = !query.isLoading && !query.error;
   return (
     <AppShell
       active={active}
@@ -40,52 +49,57 @@ export function Frame({
         <title>{title} · Blueprint</title>
         <meta name="robots" content="noindex" />
       </Helmet>
-      {query.needsSetup ? (
-        <WorkspaceSetup />
-      ) : (
-        <>
-          {back && (
-            <Link className="ws-back" href={back.href}>
-              ← {back.label}
-            </Link>
-          )}
-          {heading && !query.isLoading && !query.error ? heading : <header className="ws-heading">
-            <div>
-              {!back && (
-                <p>{query.data?.profile.organization || "Your account"}</p>
-              )}
-              <h1>{title}</h1>
-            </div>
-            {!query.isLoading && !query.error && action}
-          </header>}
-          {query.isLoading ? (
-            <p className="ws-loading" role="status">
-              Loading…
-            </p>
-          ) : query.error ? (
-            <div className="ws-alert" role="alert">
-              <p>{query.error.message}</p>
-              {query.error instanceof WorkspaceRequestError &&
-              query.error.status === 401 ? (
-                <Link className="ws-link" href="/sign-in">
-                  Sign in again
+      <div className={layout === "narrow" || query.needsSetup ? "cw-narrow cw-pad cw-stack" : "cw-width cw-workspace"}>
+        {query.needsSetup ? (
+          <>
+            <WorkspaceSetup />
+            <SignOutButton />
+          </>
+        ) : (
+          <>
+            {heading && ready ? heading : <>
+              <p className="cw-note">{query.data?.profile.organization || "Your account"}</p>
+              {back && (
+                <Link className="cw-back" href={back.href}>
+                  <LineIcon name="prev" />{back.label}
                 </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="ws-link"
-                  disabled={query.isFetching}
-                  onClick={() => query.refetch()}
-                >
-                  {query.isFetching ? "Trying…" : "Try again"}
-                </button>
               )}
-            </div>
-          ) : (
-            children
-          )}
-        </>
-      )}
+              {layout === "narrow" ? <h1>{title}</h1> : (
+                <div className="cw-between">
+                  <h1>{title}</h1>
+                  {ready && action}
+                </div>
+              )}
+            </>}
+            {query.isLoading ? (
+              <p className="ws-loading" role="status">
+                Loading…
+              </p>
+            ) : query.error ? (
+              <div className="ws-alert" role="alert">
+                <p>{query.error.message}</p>
+                {query.error instanceof WorkspaceRequestError &&
+                query.error.status === 401 ? (
+                  <Link className="ws-link" href="/sign-in">
+                    Sign in again
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="ws-link"
+                    disabled={query.isFetching}
+                    onClick={() => query.refetch()}
+                  >
+                    {query.isFetching ? "Trying…" : "Try again"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              children
+            )}
+          </>
+        )}
+      </div>
     </AppShell>
   );
 }
