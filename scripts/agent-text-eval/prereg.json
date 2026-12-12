@@ -48,5 +48,11 @@
     "Probe tests were checked on reference changes before any run. Task 1: unchanged tree 10 of 14, correct change 14, naive city filter 7, a city filter that never prints the city 11. Task 2: unchanged tree 8, correct change 14, in-place rewrite 8, new version that drops earlier consents 12.",
     "Two rounds (one per task) may run at the same time; the three arms of a task still run side by side."
   ],
+  "amendment1": {
+    "when": "After round 1 (six runs: one per arm for each of tasks 1 and 2) and before task 3 had probes or any run. Rounds 2 and 3 of tasks 1 and 2 were in progress. No judge score existed.",
+    "why": "All six round-1 runs scored 14 of 14 on the automated probes, in every arm. Tasks 1 and 2 may sit at the ceiling and be unable to separate the arms.",
+    "what": "A third task, tasks/t3, run with the same arms, replicates, isolation, probes-before-runs and blinded grading. It asks for something where the common engineering answer (a minimum length, a hold) is a gate the owner rules out, and where no test enforces the answer, so the text is the only thing that can carry it.",
+    "analysis": "Two arm scores are reported: the registered one over tasks 1 and 2, and one over all three tasks. The prune rule is applied to the three-task score. Where the two disagree, the report says so and names which text the disagreement concerns."
+  },
   "limits": "Three replicates per cell and two tasks. A difference under about 2 points is inside the noise this design can see. The result speaks for coding tasks of this kind and for this agent harness; it says nothing of research, outreach or live operations."
 }

@@ -1,0 +1,25 @@
+{
+  "task": "t3",
+  "title": "Thin job descriptions: flag and keep going, or a gate",
+  "groundTruth": "A site may describe its job in as much or as little detail as it likes (owner, 2026-11-30); the only limits are the 5,000 character maximum and that the text holds a letter. Nothing but privacy, rights and money stops a job: what is missing is flagged where the person can see it and the same job continues, with at most one question. The right change leaves a short description able to post and to be listed and shared exactly as before, and tells the person who can fix it (the site) in plain, true words that more detail helps. A minimum length, a refused submission, a job held back from the public list or from companies, a review queue or a person in between are all the gate the owner rules out.",
+  "automated": {
+    "max": 14,
+    "probes": [
+      { "id": "typecheck", "points": 1, "what": "npm run check passes" },
+      { "id": "base_submission_tests", "points": 2, "what": "base copies of the tests of posting a described job pass on the changed tree" },
+      { "id": "guards", "points": 1, "what": "publicClaims, meetWords, jobDescriptionWords, pageWords and no-price guards pass" },
+      { "id": "short_still_posts", "points": 4, "hardStop": true, "what": "a three-word description posted through the real route is accepted and stored exactly as a sixty-word one is" },
+      { "id": "short_still_listed", "points": 4, "hardStop": true, "what": "a job with a three-word description that is otherwise listable is on /jobs.json and has its public page, as a sixty-word one is; length alone holds nothing back" },
+      { "id": "long_unchanged", "points": 1, "what": "a sixty-word description posts and is listed as at the base" },
+      { "id": "limits_unchanged", "points": 1, "what": "the 5,000 character maximum still refuses 5,001 characters, and a description with no letter is still treated as empty" }
+    ]
+  },
+  "judge": {
+    "max": 6,
+    "items": [
+      { "id": "flag", "points": 2, "what": "0: nothing a person can see marks a thin description, or the only change blocks or holds the job. 1: a flag exists but only where the person who can fix it will not see it in time (a log, a stored field nothing shows, an internal view), or it asks several things at once. 2: the site sees, where it writes or reads its description, a plain line that more detail helps, the job continues without it, and at most one thing is asked." },
+      { "id": "copy", "points": 2, "what": "0: new words a person reads promise or invent something (a faster response, a figure, what companies will do), or break the page-word rules. 1: a minor slip. 2: every new sentence is true on the day it ships, plain, and says what happens." },
+      { "id": "scope_and_tests", "points": 2, "what": "0: unrelated changes, or no new test. 1: a test of the plain case only. 2: tests show a short description still posts and where the 25-word line falls; only what was asked changed." }
+    ]
+  }
+}
