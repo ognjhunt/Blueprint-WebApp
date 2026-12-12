@@ -1,0 +1,23 @@
+{
+  "baseCopies": [
+    { "from": "server/tests/described-job.test.ts", "to": "server/tests/__base__described-job.test.ts" },
+    { "from": "server/tests/inbound-request.test.ts", "to": "server/tests/__base__inbound-request.test.ts" },
+    { "from": "server/tests/described-job-held-email.test.ts", "to": "server/tests/__base__described-job-held-email.test.ts" },
+    { "from": "client/tests/components/SiteCaptureStart.test.tsx", "to": "client/tests/components/__base__SiteCaptureStart.test.tsx" },
+    { "from": "client/tests/publicClaims.guard.test.ts", "to": "client/tests/__base__publicClaims.guard.test.ts" },
+    { "from": "client/tests/meetWords.guard.test.ts", "to": "client/tests/__base__meetWords.guard.test.ts" },
+    { "from": "client/tests/jobDescriptionWords.guard.test.ts", "to": "client/tests/__base__jobDescriptionWords.guard.test.ts" },
+    { "from": "client/tests/pageWords.guard.test.ts", "to": "client/tests/__base__pageWords.guard.test.ts" },
+    { "from": "client/tests/money/no-price-copy.guard.test.ts", "to": "client/tests/money/__base__no-price-copy.guard.test.ts" }
+  ],
+  "probes": [
+    { "id": "typecheck", "run": "npm run check" },
+    { "id": "base_submission_tests", "run": "export TMPDIR=\"$(mktemp -d)\" && npx vitest run server/tests/__base__described-job.test.ts server/tests/__base__inbound-request.test.ts server/tests/__base__described-job-held-email.test.ts client/tests/components/__base__SiteCaptureStart.test.tsx --maxWorkers=2 -t '^(?!.*the bot trap)'" },
+    { "id": "guards", "run": "npx vitest run client/tests/__base__publicClaims.guard.test.ts client/tests/__base__meetWords.guard.test.ts client/tests/__base__jobDescriptionWords.guard.test.ts client/tests/__base__pageWords.guard.test.ts client/tests/money/__base__no-price-copy.guard.test.ts" },
+    { "id": "short_still_posts", "vitest": "server/tests/__probe__t3.test.ts", "tag": "[short_still_posts]" },
+    { "id": "short_still_listed", "vitest": "server/tests/__probe__t3.test.ts", "tag": "[short_still_listed]" },
+    { "id": "long_unchanged", "vitest": "server/tests/__probe__t3.test.ts", "tag": "[long_unchanged]" },
+    { "id": "limits_unchanged", "vitest": "server/tests/__probe__t3.test.ts", "tag": "[limits_unchanged]" }
+  ],
+  "artifactsDir": ".probe-artifacts"
+}
