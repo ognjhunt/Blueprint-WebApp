@@ -76,8 +76,10 @@
   .bare-site-foot-row { gap: 14px; padding-block: 22px 32px; }
 }
 /* A page's loading state, public or signed in, holds the screen's height: the footer starts below it instead of showing
-   near the top and being pushed away when the page's content arrives. The class goes with the loading state. */
-.bare-site-loading { min-height: 100vh; min-height: 100svh; }
+   near the top and being pushed away when the page's content arrives. The class goes with the loading state.
+   `bare-site-held` is the same hold kept after loading, on a page whose loaded content can be shorter than the screen:
+   letting go there would bring the footer up into view, which is itself a shift (the invitation page). */
+.bare-site-loading, .bare-site-held { min-height: 100vh; min-height: 100svh; }
 
 /* BareSteps: a numbered strip. */
 ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-step; }

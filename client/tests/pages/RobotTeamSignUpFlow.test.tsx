@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, cleanup, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, cleanup, within } from "@testing-library/react";
 import BusinessSignUpFlow from "@/pages/RobotTeamSignUpFlow";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 const mocks = vi.hoisted(() => ({ invitation: vi.fn(), google: vi.fn(), custom: vi.fn(), verify: vi.fn(), workspace: vi.fn(), assign: vi.fn() }));
@@ -159,5 +159,61 @@ describe("invitation-only account creation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
     expect(mocks.custom).toHaveBeenCalledTimes(1); expect(mocks.invitation.mock.calls.filter(call => call[0] === "redeem")).toHaveLength(1);
+  });
+});
+
+// Measured layout shift (2026-12-12): while the invitation was checked the page showed its heading, "Already have an
+// account? Sign in" and the footer; the checked page was then drawn above that line and pushed it and the footer down
+// (0.1956 on a phone, 0.0705 on a laptop).
+describe("while the invitation is checked", () => {
+  const shell = () => document.querySelector(".auth-shell");
+  function openWithCheckPending() {
+    let answer: (value: unknown) => void = () => undefined;
+    let refuse: (reason: unknown) => void = () => undefined;
+    mocks.invitation.mockImplementation((path: string) => path === "inspect"
+      ? new Promise((resolve, reject) => { answer = resolve; refuse = reject; }) : Promise.resolve({ ok: true, message: "" }));
+    window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation");
+    render(<BusinessSignUpFlow />);
+    return { answer: (value: unknown) => act(async () => { answer(value); }), refuse: (reason: unknown) => act(async () => { refuse(reason); }) };
+  }
+
+  it("holds a screen's height and shows only its heading, then draws the checked page as new elements in its place", async () => {
+    const check = openWithCheckPending();
+    const checking = screen.getByRole("heading", { level: 1, name: "Checking your invitation" });
+    const held = shell();
+    expect(held).toHaveClass("bare-site-held");
+    // Only the heading: the sign-in line comes with the checked page, below it, instead of being pushed down by it.
+    expect(screen.queryByText(/Already have an account\?/)).toBeNull();
+    expect(within(screen.getByRole("main")).queryAllByRole("link")).toHaveLength(0);
+    expect(held?.querySelector(".auth-content")?.children).toHaveLength(1);
+    await check.answer(invitation);
+    expect(await screen.findByRole("heading", { level: 1, name: "Create your account" })).toBeVisible();
+    // A new element, not the checking heading grown into the page.
+    expect(checking).not.toBeInTheDocument();
+    expect(shell()).toBe(held);
+    expect(held).toHaveClass("bare-site-held");
+    expect(screen.getByText(/Already have an account\?/)).toBeVisible();
+  });
+
+  // "Your account is ready" and a link that no longer works are shorter than most screens: letting go of the hold there
+  // would bring the footer up into view, itself a shift. The hold stays, so nothing moves on any of them.
+  it("keeps the hold on the shorter pages the check can end in", async () => {
+    let check = openWithCheckPending();
+    await check.answer({ ...invitation, accountExists: true });
+    expect(await screen.findByRole("heading", { level: 1, name: "Your account is ready" })).toBeVisible();
+    expect(shell()).toHaveClass("bare-site-held");
+    cleanup();
+    check = openWithCheckPending();
+    await check.refuse(new Error("This invitation link no longer works. Use the link on this page to get a new one."));
+    expect(await screen.findByRole("heading", { level: 1, name: "Access by invitation" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("This invitation link no longer works.");
+    expect(shell()).toHaveClass("bare-site-held");
+  });
+
+  it("holds nothing on the page without an invitation, which checks nothing", () => {
+    render(<BusinessSignUpFlow />);
+    expect(screen.getByRole("heading", { level: 1, name: "Access by invitation" })).toBeVisible();
+    expect(shell()).not.toHaveClass("bare-site-held");
+    expect(screen.getByText(/Already have an account\?/)).toBeVisible();
   });
 });

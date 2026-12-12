@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { signInWithCustomToken, sendEmailVerification, type User } from "firebase/auth";
 import { Helmet } from "@/lib/helmet";
 import { SEO } from "@/components/SEO";
@@ -106,16 +106,26 @@ export default function RobotTeamSignUpFlow() {
   return <>
     <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
     <SEO noIndex title={`${invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"} | Blueprint`} description="Accounts for deployment companies Blueprint has approved." canonical="/signup/business" />
-    <AuthLayout>
-      <h1>{checking ? "Checking your invitation" : invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"}</h1>
+    {/* Measured 2026-12-12: while the invitation was checked the page showed its heading, the "Already have an account?"
+        line and the footer; the checked page then arrived above the line and pushed it and the footer down (0.1956 on a
+        phone, 0.0705 on a laptop). Now, opened with an invitation, the page holds a screen's height from its first render
+        (`held`), so the footer starts below the screen; while checking it shows only its heading, and the checked page is
+        drawn as new elements in that heading's place, so nothing on screen moves when the check answers.
+        The hold stays after the check. The form is taller than a phone's or a laptop's screen, but "Your account is
+        ready" and a link that no longer works are shorter than most screens: letting go of the hold there would bring the
+        footer up into view, itself a shift (about 0.05 on a phone, 0.02 on a laptop). Holding it moves nothing in any of
+        them; the cost is that on those shorter pages the footer sits just below the screen rather than at its foot. */}
+    <AuthLayout held={Boolean(token)}>
+      {checking ? <h1 key="checking">Checking your invitation</h1> : <Fragment key="checked">
+      <h1>{invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"}</h1>
       {!invitation ? <>
-        {!checking && !token && <p className="auth-description">Deployment companies apply first.</p>}
-        {!checking && !token && <div className="auth-form">
+        {!token && <p className="auth-description">Deployment companies apply first.</p>}
+        {!token && <div className="auth-form">
           <a className="auth-primary" href="/jobs#partner-application">Apply to see jobs</a>
           <a className="auth-google" href="/post">Post a job</a>
         </div>}
-        {!checking && token && <div className="auth-form">{newLinkButton}</div>}
-        {!checking && <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>}
+        {token && <div className="auth-form">{newLinkButton}</div>}
+        <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>
       </> : invitation.accountExists ? <>
         <p className="auth-description">{invitation.organization ? <><strong>{invitation.organization}</strong> is approved</> : "Your company is approved"} and its account is set up. Sign in to see jobs.</p>
         {!newLinkStatus && <div className="auth-form">
@@ -142,6 +152,7 @@ export default function RobotTeamSignUpFlow() {
       {newLinkStatus && <p role="status" className="auth-account-link">{newLinkStatus}</p>}
       {error && <div className="auth-error" role="alert">{error}</div>}
       <p className="auth-account-link">Already have an account? <a href={`/sign-in?next=${encodeURIComponent(authReturnPath(invitation?.returnTo ?? null) ?? "/contact/robot-team")}`}>Sign in</a></p>
+      </Fragment>}
     </AuthLayout>
   </>;
 }
