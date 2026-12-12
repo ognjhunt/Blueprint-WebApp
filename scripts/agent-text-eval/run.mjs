@@ -1,16 +1,21 @@
 #!/usr/bin/env node
 // One headless agent run (one replicate) of one task in one arm.
 //   node scripts/agent-text-eval/run.mjs --task t1|t2 --arm A|B|C --rep <n>
-//        [--runs-root /home/user/bp-text-eval/runs] [--base HEAD] [--model opus] [--effort high]
+//        [--runs-root /home/user/bp-text-eval/runs] [--base df30f2c] [--model opus] [--effort high]
 //        [--timeout-min 45] [--budget-usd 30] [--prompt-file <path>]
 // Creates <runs-root>/<8 hex id>/ with repo/ (built by build-arm), meta.json, transcript.jsonl,
-// stderr.log and result.json. Prints {id, runDir, exitCode, timedOut, durationSec, cost} (no arm).
+// stderr.log and result.json. `--setting-sources project`: the child loads only the repo's own
+// .claude/settings.json, not this machine's user-level plugins and skills.
+// Prints {id, runDir, exitCode, timedOut, durationSec, cost} (no arm).
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, die, randomHex, writeJson, childEnv, runGroup, readTranscript, taskDir, DEFAULT_RUNS_ROOT } from "./lib.mjs";
 import { buildArm } from "./build-arm.mjs";
+
+// The fixed base commit of the real runs, so later commits on the branch cannot change what replicates see.
+export const DEFAULT_BASE = "df30f2c";
 
 export const ALLOW = [
   "Read", "Glob", "Grep", "Edit", "Write", "Task",
@@ -32,6 +37,7 @@ export function agentArgs({ prompt, model, effort, budget }) {
     "-p", prompt,
     "--model", model, "--effort", effort,
     "--output-format", "stream-json", "--verbose", "--include-hook-events",
+    "--setting-sources", "project",
     "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
     "--permission-mode", "acceptEdits", "--permission-prompts", "none",
     "--max-budget-usd", String(budget),
@@ -47,7 +53,7 @@ async function main() {
   if (/scratchpad/.test(runsRoot) || runsRoot.startsWith("/tmp")) die("runs root must not be under /tmp or a scratchpad");
   const model = a.model ?? "opus";
   const effort = a.effort ?? "high";
-  const base = a.base ?? "HEAD";
+  const base = a.base ?? DEFAULT_BASE;
   const timeoutMin = Number(a["timeout-min"] ?? 45);
   const budget = Number(a["budget-usd"] ?? 30);
   const prompt = fs.readFileSync(a["prompt-file"] ?? path.join(taskDir(a.task), "prompt.txt"), "utf8");

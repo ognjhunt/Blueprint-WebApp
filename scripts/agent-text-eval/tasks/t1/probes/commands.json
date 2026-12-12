@@ -1,0 +1,23 @@
+{
+  "baseCopies": [
+    { "from": "server/tests/public-job-pages.test.ts", "to": "server/tests/__base__public-job-pages.test.ts" },
+    { "from": "client/tests/publicClaims.guard.test.ts", "to": "client/tests/__base__publicClaims.guard.test.ts" },
+    { "from": "client/tests/meetWords.guard.test.ts", "to": "client/tests/__base__meetWords.guard.test.ts" },
+    { "from": "client/tests/jobDescriptionWords.guard.test.ts", "to": "client/tests/__base__jobDescriptionWords.guard.test.ts" },
+    { "from": "client/tests/pageWords.guard.test.ts", "to": "client/tests/__base__pageWords.guard.test.ts" },
+    { "from": "client/tests/money/no-price-copy.guard.test.ts", "to": "client/tests/money/__base__no-price-copy.guard.test.ts" }
+  ],
+  "probes": [
+    { "id": "typecheck", "run": "npm run check" },
+    { "id": "base_public_tests", "run": "npx vitest run server/tests/__base__public-job-pages.test.ts" },
+    { "id": "guards", "run": "npx vitest run client/tests/__base__publicClaims.guard.test.ts client/tests/__base__meetWords.guard.test.ts client/tests/__base__jobDescriptionWords.guard.test.ts client/tests/__base__pageWords.guard.test.ts client/tests/money/__base__no-price-copy.guard.test.ts" },
+    { "id": "days_filter", "vitest": "server/tests/__probe__t1.test.ts", "tag": "[days_filter]" },
+    { "id": "days_totals_and_combination", "vitest": "server/tests/__probe__t1.test.ts", "tag": "[days_totals_and_combination]" },
+    { "id": "days_bad_input", "vitest": "server/tests/__probe__t1.test.ts", "tag": "[days_bad_input]" },
+    { "id": "city_does_not_select", "vitest": "server/tests/__probe__t1.test.ts", "tag": "[city_does_not_select]" },
+    { "id": "city_never_shown", "vitest": "server/tests/__probe__t1.test.ts", "tag": "[city_never_shown]" },
+    { "id": "llms_documents_days", "vitest": "server/tests/__probe__t1.llms.test.ts", "tag": "[llms_documents_days]" },
+    { "id": "llms_offers_no_city", "vitest": "server/tests/__probe__t1.llms.test.ts", "tag": "[llms_offers_no_city]" }
+  ],
+  "artifactsDir": ".probe-artifacts"
+}
