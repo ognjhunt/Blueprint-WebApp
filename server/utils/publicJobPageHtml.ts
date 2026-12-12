@@ -8,7 +8,7 @@
  * is for hiring people, and these are requests for a robot deployment.
  */
 import { jobDescriptionParts } from "../../client/src/lib/jobDescriptionParts";
-import { jobListSnippet, openJobsCountLine, postedAgoInLine, robotsInLine } from "../../client/src/lib/publicJobs";
+import { OPEN_JOBS_DATA_ID, jobListSnippet, openJobsCountLine, postedAgoInLine, robotsInLine } from "../../client/src/lib/publicJobs";
 import { postedAgo, queryPublicJobs, type PublicJob, type PublicJobIndex, type PublicJobsPage, type PublicJobsQuery } from "./publicJobPages";
 
 export const PUBLIC_BASE_URL = "https://tryblueprint.io";
@@ -209,6 +209,19 @@ export function jobsJson(page: PublicJobsPage, nowMs = Date.now(), moreForApprov
     filters: { kinds: page.kindOptions, robots: page.robotOptions, states: page.stateOptions },
     jobs: page.jobs.map(job => ({ url: `${PUBLIC_BASE_URL}${jobPath(job)}`, slug: job.slug, title: job.title, kind: job.jobKind, kindKey: job.jobKindKey, robot: job.robotLabel, robotKinds: job.robotKinds,
       state: job.stateName, stateCode: job.stateCode, summary: job.summary, facts: job.facts, postedOn: job.postedOn, postedAgo: postedAgo(job.postedAtIso, nowMs) })) };
+}
+
+/**
+ * The list `/jobs.json` would answer for a /jobs address, written into that page so the browser's first read of it needs no
+ * round trip (`PublicJobsList`). The JSON is `/jobs.json`'s own, which does not say what it was filtered by, so the element
+ * carries the robot and state as the list applied them, and the browser uses it only for that same query. It leaves out
+ * `generatedAt`, which the browser never reads: the time would change the page on every request, so a browser asking again
+ * could no longer be answered "not modified".
+ */
+export function jobsListDataScript(page: PublicJobsPage, nowMs = Date.now(), moreForApprovedCompanies = 0): string {
+  const { generatedAt: _generatedAt, ...list } = jobsJson(page, nowMs, moreForApprovedCompanies);
+  return `<script type="application/json" id="${OPEN_JOBS_DATA_ID}" data-robot="${escapeHtml(page.robot ?? "")}" data-state="${escapeHtml(page.state ?? "")}">`
+    + `${jsonForScript(list)}</script>`;
 }
 
 /* ---------------------------------------------------------------------------------------------- shell injection */

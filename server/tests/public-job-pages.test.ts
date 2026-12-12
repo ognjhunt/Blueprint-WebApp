@@ -36,6 +36,7 @@ const { resetJobBriefForTests, useJobBriefWriter } = await import("../utils/jobB
 const { forgetSharedReads } = await import("../utils/sharedRead");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { setShellProvider } = await import("../utils/publicShell");
+const { jobsListDataScript } = await import("../utils/publicJobPageHtml");
 const { publicJobIndex, publicJobSlug, jobIdForPublicSlug, publicJobPathFor, PUBLIC_JOB_SLUG, queryPublicJobs, moreForApprovedCompanies } = await import("../utils/publicJobPages");
 const { listOpenNowRows } = await import("../utils/taskBrowse");
 const { buildJobSharedListing } = await import("../utils/jobSharedListing");
@@ -81,7 +82,7 @@ let server: Server;
 let base = "";
 const realFetch = globalThis.fetch;
 const redactor = vi.hoisted(() => ({ answering: true, calls: 0 }));
-const get = (path: string) => realFetch(`${base}${path}`);
+const get = (path: string, headers?: Record<string, string>) => realFetch(`${base}${path}`, { headers });
 const slug = () => publicJobSlug(ID)!;
 
 async function mount(limiter?: express.RequestHandler) {
@@ -432,7 +433,7 @@ describe("the list on /jobs: kinds, the count of jobs shown only to approved com
     setSentence(SENTENCE, OLDER);
     forgetSharedReads();
     const html = await (await get("/jobs")).text();
-    const section = html.slice(html.indexOf('id="open-jobs-static"'));
+    const section = html.slice(html.indexOf('id="open-jobs-static"'), html.indexOf("</section>", html.indexOf('id="open-jobs-static"')));
     expect(section).toContain("<p data-open-jobs-count>1 open job, plus 1 more shown only to approved companies</p>");
     const at = (needle: string) => section.indexOf(needle);
     expect(at("<h2 id=\"open-jobs-heading\">Open jobs</h2>")).toBeGreaterThan(-1);
@@ -445,6 +446,83 @@ describe("the list on /jobs: kinds, the count of jobs shown only to approved com
     // The JSON's own summary is still the full text, for agents.
     const body = await (await get("/jobs.json")).json() as { jobs: Array<{ summary: string }> };
     expect(body.jobs[0].summary).toContain("What the robot handles: Glass vials.");
+  });
+
+  describe("the list the browser reads first, in the page (open-jobs-data)", () => {
+    const DATA = /<script type="application\/json" id="open-jobs-data" data-robot="([^"]*)" data-state="([^"]*)">([\s\S]*?)<\/script>/g;
+    const inPage = (html: string) => {
+      const found = [...html.matchAll(DATA)];
+      expect(found.length).toBeLessThanOrEqual(1);
+      return found[0] ? { robot: found[0][1], state: found[0][2], data: JSON.parse(found[0][3]) as Record<string, unknown> } : null;
+    };
+    const untimed = ({ generatedAt: _at, ...rest }: Record<string, unknown>) => rest;
+    const answer = async (path: string) => untimed(await (await get(path)).json() as Record<string, unknown>);
+
+    it("is what /jobs.json answers for the same address, with the robot and state as the list applied them, after the crawler copy", async () => {
+      await screened();
+      putJob({ ...postedJob({}, V7), requestId: OLDER }, OLDER);
+      setSentence(SENTENCE, OLDER);
+      forgetSharedReads();
+      const cases: Array<[string, string, string, string]> = [["/jobs", "", "", ""], ["/jobs?robot=humanoid&state=tx", "humanoid", "TX", "&robot=humanoid&state=TX"],
+        ["/jobs?state=CA", "", "CA", "&state=CA"], ["/jobs?robot=not-a-kind&next=%2Fjobs", "", "", ""]];
+      for (const [path, robot, state, query] of cases) {
+        const html = await (await get(path)).text();
+        const found = inPage(html)!;
+        expect(found, path).toMatchObject({ robot, state });
+        // The time is /jobs.json's alone: in the page it would change every request's body.
+        expect(found.data, path).not.toHaveProperty("generatedAt");
+        expect(untimed(found.data), path).toEqual(await answer(`/jobs.json?limit=20&page=1${query}`));
+        expect(html.indexOf('id="open-jobs-data"'), path).toBeGreaterThan(html.indexOf("</section>", html.indexOf('id="open-jobs-static"')));
+      }
+      // The jobs shown only to approved companies are counted as /jobs.json counts them, filtered or not.
+      expect(inPage(await (await get("/jobs?state=CA")).text())!.data).toMatchObject({ total: 0, jobs: [], moreForApprovedCompanies: 1 });
+      // With nothing changed the page is the same, so a browser asking again with its copy's tag is answered "not modified".
+      // (Cache-Control as a browser's reload sends it: left out, fetch adds "no-cache" beside If-None-Match, which is never fresh.)
+      const first = await get("/jobs");
+      const firstBody = await first.text();
+      await new Promise(resolve => setTimeout(resolve, 5));
+      expect(await (await get("/jobs")).text()).toBe(firstBody);
+      expect(first.headers.get("etag")).toBeTruthy();
+      expect((await get("/jobs", { "If-None-Match": first.headers.get("etag")!, "Cache-Control": "max-age=0" })).status).toBe(304);
+    });
+
+    it("is the second page of the list on page 2", async () => {
+      const ids = Array.from({ length: 21 }, (_, at) => `req-public-page-many-${at}`);
+      for (const id of ids) { putJob({ ...postedJob(), requestId: id }, id); setSentence(SENTENCE, id); }
+      for (let wait = 0; wait < 200; wait += 1) {
+        forgetSharedReads();
+        if ((await publicJobIndex()).open.length >= 22) break;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      await settled();
+      forgetSharedReads();
+      const found = inPage(await (await get("/jobs?page=2")).text())!;
+      expect(found.data).toMatchObject({ total: 22, page: 2, pages: 2 });
+      expect(found.data.jobs).toHaveLength(2);
+      expect(untimed(found.data)).toEqual(await answer("/jobs.json?limit=20&page=2"));
+    });
+
+    it("cannot be closed early by a job's words or title", async () => {
+      setSentence('Stack cartons </script><script>alert("x")</script> <!-- onto the pallet.');
+      await screened();
+      const html = await (await get("/jobs")).text();
+      expect(html).not.toContain("<script>alert");
+      const found = inPage(html)!;
+      expect((found.data.jobs as Array<{ summary: string }>)[0].summary).toContain('</script><script>alert("x")</script> <!--');
+      const title = 'Stack </SCRIPT ><script>alert("x")</script> <!-- \u2028';
+      const index = { open: [{ slug: `j-${"a".repeat(32)}`, title, jobKind: "x", jobKindKey: "other", robotKinds: [], robotLabel: "x", stateCode: "TX",
+        stateName: "Texas", summary: "s", facts: [], postedOn: "2026-12-08", postedAtIso: AT }], bySlug: new Map(), gone: new Set<string>(), builtAtIso: AT };
+      const script = jobsListDataScript(queryPublicJobs(index, {}), Date.parse(AT));
+      expect(script.match(/<\/script/gi)).toHaveLength(1);
+      expect(script).not.toMatch(/<!--|<script>alert|\u2028/i);
+      expect((inPage(script)!.data.jobs as Array<{ title: string }>)[0].title).toBe(title);
+    });
+
+    it("is not in the page when no job is open", async () => {
+      state.docs.clear();
+      forgetSharedReads();
+      expect(await (await get("/jobs")).text()).not.toContain("open-jobs-data");
+    });
   });
 
   it("writes the count line for crawlers when every open job is shown only to approved companies", async () => {

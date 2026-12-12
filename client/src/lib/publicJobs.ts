@@ -36,6 +36,9 @@ export interface PublicJobsListView {
   filters: { robots: Array<{ value: string; label: string; count: number }>; states: Array<{ code: string; name: string; count: number }> };
 }
 
+/** The element in which a cold load of /jobs carries the list `/jobs.json` would answer for its address (`jobsListDataScript`). */
+export const OPEN_JOBS_DATA_ID = "open-jobs-data";
+
 export const publicJobHref = (slug: string) => `/jobs/${slug}`;
 
 const text = (value: unknown): value is string => typeof value === "string";
