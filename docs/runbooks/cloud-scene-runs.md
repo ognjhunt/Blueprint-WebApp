@@ -252,9 +252,11 @@ Anything the door refuses comes back with its rule (`secret_name_refused`,
    A missing input comes back as a blocker naming its path; pull that path and
    rerun. Never pass `--allow-paid`.
 
-   A stopped Atlas preview job replays the same way: pull its capture root's
-   `pipeline/atlas/preview_job.json`, `configuration.json`,
-   `pipeline/website_task_context.json` and `raw/` to the same absolute paths,
+   A stopped Atlas preview job replays the same way: pull
+   `<capture root>/pipeline/atlas/preview_job.json`,
+   `<capture root>/configuration.json`,
+   `<capture root>/pipeline/website_task_context.json` and `<capture root>/raw/`
+   from the host to the same absolute paths,
    then `python -m blueprint_pipeline.atlas_preview_replay --job <that job>
    --configuration <current allowance>`. It runs the job's next steps on a
    scratch copy with every paid call stubbed and reports the first stop and
