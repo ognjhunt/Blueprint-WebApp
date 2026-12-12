@@ -8,6 +8,14 @@
  *     elements that moved), --cpuprofile <stepId>,
  *     --server-trace (HTTP requests, Firestore transactions with every attempt, and writes, from inside the app process,
  *     to <profile>/iter-<n>.server-trace.jsonl; read it with `node scripts/perf/server-trace-report.mjs <file>`)
+ *   Transport (off by default): --h2 serves the pages over HTTP/2, as production does behind Cloudflare, through a local TLS
+ *     front (`h2-front.mjs` on https://127.0.0.1:4443, a self-signed certificate under output/perf/h2-cert) that forwards to
+ *     the app's HTTP/1.1. Without it Chromium opens at most 6 connections to the app, so a cold load of many small chunks
+ *     queues them on the throttled phone profile (a 1 kB chunk took 570 ms). The front is this runner's own child: started
+ *     once before the passes (it only forwards, so it outlives each pass's app) and stopped at the end, on a failed pass and
+ *     on SIGINT/SIGTERM. The passes get `--base https://127.0.0.1:4443 --ignore-https-errors --trust-spki <key hash>` and
+ *     NODE_TLS_REJECT_UNAUTHORIZED=0 (for the harness's own requests to the front); every pass, summary.json and summary.md
+ *     are labelled h2.
  *
  * For each pass: stop this runner's own app (never anything else), clear the Firestore and Auth emulators over REST, start
  * `scripts/qa/answer-journey-local-app.mjs` on 4183 with the given built client and the edge's compression
@@ -17,6 +25,7 @@
  * The Firebase emulators are never stopped.
  */
 import { spawn, spawnSync, execFileSync } from "node:child_process";
+import { X509Certificate, createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +44,8 @@ const profiles = profileArg === "both" ? ["desktop", "phone"] : [profileArg];
 if (!profiles.every(p => ["desktop", "phone"].includes(p)) || !(iterations >= 1)) { console.error("--profile desktop|phone|both, --iterations N"); process.exit(2); }
 const phoneIterations = Number(arg("phone-iterations", String(iterations)));
 const PORT = 4183, BASE = `http://127.0.0.1:${PORT}`;
+const H2 = flag("h2"), H2_PORT = 4443, H2_BASE = `https://127.0.0.1:${H2_PORT}`, H2_CERT_DIR = "output/perf/h2-cert";
+const H2_TRANSPORT = "HTTP/2 over TLS through a local front (scripts/perf/h2-front.mjs) that forwards to the app's HTTP/1.1, as production is HTTP/2 behind Cloudflare";
 const FIRESTORE = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
 const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
 const PROJECT = "demo-blueprint-reliability";
@@ -125,12 +136,47 @@ async function clearEmulators() {
   }
 }
 
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => { await stopApp(); process.exit(130); });
+// ------------------------------------------------------------------------------------------- the HTTP/2 front (--h2)
+let front = null; // this runner's own h2-front.mjs child, never anything else
+async function startFront() {
+  const log = fs.createWriteStream(path.join(resultsDir, "h2-front.log"), { flags: "a" });
+  const child = spawn(process.execPath, ["scripts/perf/h2-front.mjs", "--listen", String(H2_PORT), "--upstream", BASE, "--cert-dir", H2_CERT_DIR],
+    { stdio: ["ignore", "pipe", "pipe"] });
+  front = child;
+  child.stderr.on("data", chunk => log.write(chunk));
+  await new Promise((resolve, reject) => {
+    let seen = "";
+    const timer = setTimeout(() => reject(new Error(`The h2 front was not ready in 30 s; see ${resultsDir}/h2-front.log`)), 30_000);
+    child.stdout.on("data", chunk => {
+      log.write(chunk);
+      if (seen === null) return;
+      seen += chunk;
+      if (seen.includes(`h2-front listening on ${H2_BASE}`)) { seen = null; clearTimeout(timer); resolve(); }
+    });
+    child.once("exit", code => { clearTimeout(timer); reject(new Error(`The h2 front exited (${code}) before it was ready; see ${resultsDir}/h2-front.log`)); });
+  });
+  // The certificate's key, for Chromium's --ignore-certificate-errors-spki-list (see core-flow.ts).
+  const certificate = new X509Certificate(fs.readFileSync(path.join(H2_CERT_DIR, "cert.pem")));
+  return createHash("sha256").update(certificate.publicKey.export({ type: "spki", format: "der" })).digest("base64");
+}
+async function stopFront() {
+  if (!front) return;
+  const child = front;
+  front = null;
+  try { child.kill("SIGTERM"); } catch { /* already gone */ }
+  for (let n = 0; n < 60 && child.exitCode === null && child.signalCode === null; n++) await sleep(50);
+  if (child.exitCode === null && child.signalCode === null) try { child.kill("SIGKILL"); } catch { /* gone */ }
+}
+// However this runner ends (a thrown error included), its front does not outlive it.
+process.on("exit", () => { try { front?.kill("SIGTERM"); } catch { /* gone */ } });
+
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => { await stopApp(); await stopFront(); process.exit(130); });
 
 // ------------------------------------------------------------------------------------------------------- the passes
 const passthrough = [...(flag("coverage") ? ["--coverage"] : []), ...(flag("waterfall") ? ["--waterfall"] : []), ...(flag("shifts") ? ["--shifts"] : []),
   ...(arg("cpuprofile") ? ["--cpuprofile", arg("cpuprofile")] : [])];
 if (!flag("summarize-only")) {
+  const h2Args = H2 ? ["--ignore-https-errors", "--trust-spki", await startFront()] : [];
   for (const profile of profiles) {
     const dir = path.join(resultsDir, profile);
     fs.mkdirSync(dir, { recursive: true });
@@ -144,8 +190,8 @@ if (!flag("summarize-only")) {
       const server = await startApp(tracePath);
       const cpuBefore = serverCpuSeconds(server.serverPid);
       const out = path.join(dir, `iter-${n}.json`);
-      const pass = spawnSync("npx", ["tsx", "scripts/perf/core-flow.ts", "--base", BASE, "--profile", profile, "--out", out, "--iter", String(n), ...passthrough],
-        { stdio: "inherit", env: { ...process.env, QA_EDGE_COMPRESSION: "1" } });
+      const pass = spawnSync("npx", ["tsx", "scripts/perf/core-flow.ts", "--base", H2 ? H2_BASE : BASE, "--profile", profile, "--out", out, "--iter", String(n),
+        ...passthrough, ...h2Args], { stdio: "inherit", env: { ...process.env, QA_EDGE_COMPRESSION: "1", ...(H2 ? { NODE_TLS_REJECT_UNAUTHORIZED: "0" } : {}) } });
       const cpuAfter = serverCpuSeconds(server.serverPid);
       const rss = rssKb(server.serverPid);
       await stopApp();
@@ -155,24 +201,34 @@ if (!flag("summarize-only")) {
           rssMb: +(rss / 1024).toFixed(1), pid: server.serverPid, launcherPid: server.launcherPid, ...(tracePath ? { trace: tracePath } : {}) };
         record.meta.dist = dist;
         record.meta.label = label;
+        if (H2) Object.assign(record.meta, { h2: true, http: H2_TRANSPORT });
         fs.writeFileSync(out, JSON.stringify(record, null, 1));
       }
-      if (pass.status !== 0) { console.error(`\nPass ${n} (${profile}) failed; see ${out} and the screenshot beside it.`); process.exit(1); }
+      if (pass.status !== 0) { console.error(`\nPass ${n} (${profile}) failed; see ${out} and the screenshot beside it.`); await stopFront(); process.exit(1); }
     }
   }
+  await stopFront();
 }
 
 // ----------------------------------------------------------------------------------------------------- the summary
+const passesOf = Object.fromEntries(["desktop", "phone"].map(profile => [profile, readPasses(path.join(resultsDir, profile))]));
+// Labelled from the passes too, so a label measured with --h2 stays labelled when it is summarized again without the flag.
+const overH2 = Object.values(passesOf).flat().map(pass => pass.meta?.h2 === true);
+const h2 = H2 || overH2.some(Boolean);
 const summary = { label, dist, generatedAt: new Date().toISOString(), edgeCompression: "brotli q4 (QA_EDGE_COMPRESSION=1)",
-  transport: "HTTP/1.1, 6 connections per host (local harness); production is HTTP/2 behind Cloudflare, so many-small-request waterfalls are somewhat overstated on the phone profile",
-  profiles: {} };
+  transport: h2 ? H2_TRANSPORT
+    : "HTTP/1.1, 6 connections per host (local harness); production is HTTP/2 behind Cloudflare, so many-small-request waterfalls are somewhat overstated on the phone profile",
+  ...(h2 ? { h2: true } : {}), profiles: {} };
 const md = [`# Core flow: ${label}`, "", `Client: \`${dist}\`. Edge compression: brotli quality 4 on the fly (\`QA_EDGE_COMPRESSION=1\`).`,
-  `Transport: ${summary.transport}.`, "Phone: 390×844, mobile, 4× CPU throttle, 150 ms / 1.6 Mbps down / 750 kbps up. Desktop: 1280×900, unthrottled.",
+  h2 ? "Transport: the pages were served over HTTP/2 through a local TLS front (`scripts/perf/h2-front.mjs`, a self-signed certificate the browser accepts) that forwards to the app over HTTP/1.1, as production serves them over HTTP/2 behind Cloudflare: a cold load's requests go out at once on one connection."
+    : `Transport: ${summary.transport}.`,
+  ...(h2 && overH2.some(over => !over) ? ["Mixed: some passes of this label were served over HTTP/1.1 (measured without `--h2`); compare like with like."] : []),
+  "Phone: 390×844, mobile, 4× CPU throttle, 150 ms / 1.6 Mbps down / 750 kbps up. Desktop: 1280×900, unthrottled.",
   "No request interception: the browser's cache is on; outside hosts are blocked by host-resolver rules; Firebase Auth talks to its emulator over the real (throttled) network; the address is typed, with no suggestion provider answering.",
   "Each navigation step says how the app moved (document = a new document, route = in place) and its cache: cold = the browser's cache cleared first (a first visit, an emailed link, another day), warm = the same visit.",
   "The Firebase SDK shows its fixed-position emulator banner in these runs (it is not on production pages).", ""];
 for (const profile of ["desktop", "phone"]) {
-  const passes = readPasses(path.join(resultsDir, profile));
+  const passes = passesOf[profile];
   if (!passes.length) continue;
   summary.profiles[profile] = summarize(passes);
   md.push(`## ${profile} (${passes.length} passes)`, "", tables(profile, summary.profiles[profile]));
