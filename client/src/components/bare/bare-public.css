@@ -525,3 +525,13 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-examples li { flex: none; }
   .hero-starter { gap: 6px; padding: 7px 10px; white-space: nowrap; }
 }
+/* The site header's link to the page you are on: every page's header. It sat at the top of `marketplace-jobs.css`,
+   which only the pages with job lists load now; here it keeps the place it had among the site's styles. */
+.bare-site-head-link[aria-current="page"] {
+  color: var(--site-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-decoration-color: var(--site-amber);
+  text-underline-offset: 8px;
+  font-weight: 600;
+}

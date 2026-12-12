@@ -1,9 +1,9 @@
 /* The kind of robot a site wants (owner, 2026-12-01; `RobotPreferenceTiles.tsx`): the offer form's robot tiles, the same
    look as `offer-form.css`'s `.of-tile` and `.of-robot-tile` (a drawing beside its name, a round tick top right, the tile
-   outlined once ticked), with the offer form's colours. Its own copy under `.rp-tiles`, loaded with the site's styles from
-   `main.tsx`, because the start form is prerendered and a component's own stylesheet cannot be (the offer form's stays
-   with its page). A legend in the start form's label style (`.bare-label`, as "What counts as success?") and one quiet
-   line under it. Bench's choices (2026-12-11): the sheet, a 1 px edge, the ticked tile outlined in green on the tone. */
+   outlined once ticked), with the offer form's colours. Its own copy under `.rp-tiles`, loaded with a job's styles
+   (`jobPageStyles.ts`), as the start form does not load the offer form's page. A legend in the start form's label style
+   (`.bare-label`, as "What counts as success?") and one quiet line under it. Bench's choices (2026-12-11): the sheet, a
+   1 px edge, the ticked tile outlined in green on the tone. */
 .rp-tiles {
   --rp-green: var(--site-green);
   --rp-green-mid: var(--site-green-mid);

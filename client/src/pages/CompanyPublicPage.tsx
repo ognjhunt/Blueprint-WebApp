@@ -8,6 +8,7 @@ import {
   BACK_TO_COMPANIES, COMPANIES_PATH, COMPANY_NOT_FOUND, COMPANY_PAGE_LOAD_FAILED, COMPANY_SLUG, PUBLIC_PROFILE_LINE, companyPagePath, jobKindLabel,
   sanitizeCompanyProfile, statesShort, type CompanyProfileView,
 } from "@/lib/companyProfiles";
+import "@/components/site/jobListStyles";
 
 /**
  * One deployment company's page for anyone (/companies/:slug, spec 10): the company page without its terms and without

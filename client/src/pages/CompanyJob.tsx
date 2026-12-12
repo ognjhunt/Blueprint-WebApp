@@ -61,6 +61,7 @@ import { busyButton } from "@/lib/keepFocus";
 import { SEO } from "@/components/SEO";
 import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
+import "@/components/workspace/workspaceStyles";
 
 /** Beside "How you charge" and "Earliest start" while they hold the company's published offer's own answers (C-12). */
 export const FROM_YOUR_OFFER = "How you charge and Earliest start are filled in from your deployment offer. Change them for this job if you need to.";

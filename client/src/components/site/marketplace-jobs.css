@@ -1,13 +1,4 @@
 /* Product surfaces use the public site's paper and green, with quiet borders for controls and records. */
-.bare-site-head-link[aria-current="page"] {
-  color: var(--site-ink);
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-decoration-color: var(--site-amber);
-  text-underline-offset: 8px;
-  font-weight: 600;
-}
-
 .bare-screen.opportunities-page,
 .bare-screen.company-job-ready {
   max-width: 1040px;

@@ -12,6 +12,7 @@ import {
   ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
   statesShort, type CompanyCard, type RobotKind,
 } from "@/lib/companyProfiles";
+import "@/components/site/jobListStyles";
 
 type Filters = { kind: OfferJobType | ""; robot: RobotKind | ""; state: string };
 const NO_FILTERS: Filters = { kind: "", robot: "", state: "" };

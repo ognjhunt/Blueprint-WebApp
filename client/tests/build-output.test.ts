@@ -509,4 +509,69 @@ describe("build output", () => {
     // The Vite manifest is read by the prerender step and not published.
     expect(fs.existsSync(distPath(".vite"))).toBe(false);
   });
+
+  // The job lists', a job's and the company workspace's styles come with the pages that use them, in sets
+  // (`client/src/components/site/jobListStyles.ts`, `client/tests/route-styles.test.ts`). A prerendered page links its
+  // sets after the site's stylesheet, as the client would add them, none blocking, and its inline rules come from all of
+  // them; a page that uses no set links only the site's.
+  it("links each prerendered page's own stylesheets after the site's, without blocking", () => {
+    const pages: Array<[string, string[]]> = [
+      ["index.html", []],
+      ["jobs/index.html", []],
+      ["questions/index.html", []],
+      ["sign-in/index.html", []],
+      ["signup/business/index.html", []],
+      ["privacy/index.html", []],
+      ["terms/index.html", []],
+      ["companies/index.html", ["styles-job-lists"]],
+      ["post/index.html", ["styles-job-lists", "styles-job", "styles-workspace"]],
+      ["contact/robot-team/index.html", ["styles-job-lists", "styles-job", "styles-workspace"]],
+    ];
+    for (const [file, sets] of pages) {
+      const html = fs.readFileSync(distPath(file), "utf8");
+      const applied = [...html.matchAll(/<link rel="stylesheet" crossorigin href="\/assets\/([^"]+)-[\w-]{8}\.css" media="print" onload="this\.media='all'">/g)];
+      expect(applied.map((match) => match[1]), file).toEqual(["index", ...sets]);
+      for (const set of sets) expect(html, file).toMatch(new RegExp(`<noscript><link rel="stylesheet" crossorigin href="/assets/${set}-[\\w-]{8}\\.css"></noscript>`));
+    }
+    // The list of companies is drawn from its set's rules (company-profiles.css) before any stylesheet has loaded.
+    const companies = fs.readFileSync(distPath("companies/index.html"), "utf8").match(/<style data-critical-css>([^<]*)<\/style>/)?.[1] ?? "";
+    expect(companies.includes(".cd-intro{") && companies.includes(".cd-status{"), "the companies page's inline rules").toBe(true);
+  });
+
+  // Vite's preload helper adds a page's stylesheets in the order of its chunk's imports: each set and each page
+  // stylesheet that follows the sets has a chunk of its own (`vite.config.ts`), so wherever a later set loads, the
+  // sets before it load first and a page's own stylesheet comes last, whichever page is opened first.
+  it("adds the stylesheet sets to every page in order", () => {
+    const assets = distPath("assets");
+    const order = ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell"];
+    const last = ["styles-company-home", "styles-offer-form"];
+    const name = (file: string) => file.replace(/^assets\//, "").replace(/-[\w-]{8}\.css$/, "");
+    const loads = new Map<string, string[]>();
+    for (const file of fs.readdirSync(assets).filter((entry) => entry.endsWith(".js"))) {
+      const code = fs.readFileSync(path.join(assets, file), "utf8");
+      const table = code.match(/m\.f=\[([^\]]*)\]/);
+      if (!table) continue;
+      const deps = [...table[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+      for (const match of code.matchAll(/import\("\.\/([^"]+?)-[\w-]{8}\.js"\)(?:\.then\([^)]*\))?,__vite__mapDeps\(\[([\d,]*)\]\)/g)) {
+        const sheets = match[2] ? match[2].split(",").map((index) => deps[Number(index)]).filter((dep) => dep.endsWith(".css")).map(name) : [];
+        loads.set(match[1], sheets.filter((sheet) => sheet.startsWith("styles-")));
+      }
+    }
+    expect(loads.get("Companies")).toEqual(["styles-job-lists"]);
+    expect(loads.get("SelfCaptureUpload")).toEqual(["styles-job-lists", "styles-job"]);
+    expect(loads.get("CompanyJob")).toEqual(["styles-job-lists", "styles-job", "styles-workspace"]);
+    expect(loads.get("Overview")).toEqual([...order, "styles-company-home"]);
+    expect(loads.get("PilotOfferSettings")).toEqual([...order, "styles-offer-form"]);
+    for (const page of ["Home", "Partners", "Beta", "Login", "BusinessSignUpFlow", "ForgotPassword", "Privacy", "Terms", "AdminJobConsole"]) {
+      expect(loads.get(page), page).toEqual([]);
+    }
+    for (const [page, sheets] of loads) {
+      const sets = sheets.filter((sheet) => !last.includes(sheet));
+      expect(sets, `${page} gets the sets in order, each with the ones before it`).toEqual(order.slice(0, sets.length));
+      for (const sheet of sheets.filter((entry) => last.includes(entry))) {
+        expect(sheets.indexOf(sheet), `${page}: ${sheet} after the sets`).toBe(sheets.length - 1);
+        expect(sets, `${page}: ${sheet} with the workspace's sets`).toEqual(order);
+      }
+    }
+  });
 });

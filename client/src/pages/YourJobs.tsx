@@ -6,6 +6,7 @@ import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { TaskThumbnail } from "@/components/site/TaskThumbnail";
 import { OPEN_JOB, OPEN_JOB_FAILED, POST_ANOTHER_JOB, SENTENCE_PENDING, YOUR_JOBS_EMPTY, YOUR_JOBS_LINK_ENDED, YOUR_JOBS_TITLE,
   YOUR_JOBS_UNAVAILABLE, posterJobStatusLabel, type PosterJobRow } from "@/lib/siteJobs";
+import "@/components/site/jobListStyles";
 
 /** Where "Post another job" goes: the start page, as it is (its required fields and its consent unchanged). */
 export const START_JOB_PATH = "/post";

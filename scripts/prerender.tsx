@@ -4,7 +4,8 @@ import { appRoutePatterns, matchAppRoute, preloadMatchedRoute } from "../client/
 import { AppRoot } from "../client/src/app/AppRoot";
 import { HYDRATE_ATTRIBUTE } from "../client/src/app/hydration";
 import { ROUTE_PATTERNS_FILE } from "../client/src/app/routeMatch";
-import { criticalCss, deferStylesheet } from "./criticalCss";
+import { criticalCss, deferStylesheets } from "./criticalCss";
+import { routeAssets, type Manifest } from "./routeAssets";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -114,9 +115,6 @@ const staticRoutes: StaticRoute[] = [
 
 const rootPattern = /<div id="root"><\/div>/;
 
-type ManifestChunk = { file: string; imports?: string[]; css?: string[]; name?: string; isDynamicEntry?: boolean };
-type Manifest = Record<string, ManifestChunk>;
-
 // Vite writes the manifest inside the served directory; it is read here and
 // then removed so the build graph is not published.
 const MANIFEST_DIR = ".vite";
@@ -127,49 +125,17 @@ async function readManifest(distPath: string): Promise<Manifest> {
 }
 
 /**
- * The manifest key of a page's own chunk. Usually the module's path; but when
- * Rollup folds a small shared chunk into the page's chunk
- * (`experimentalMinChunkSize`), Vite keys it as a shared chunk
- * (`_Companies-<hash>.js`) without the path. It is then the one lazy-loaded
- * chunk named after the module.
- */
-function manifestKeyOf(manifest: Manifest, module: string): string | undefined {
-  if (manifest[module]) return module;
-  const name = path.basename(module).replace(/\.[^.]+$/, "");
-  const keys = Object.keys(manifest).filter((key) => key.startsWith("_") && manifest[key].isDynamicEntry && manifest[key].name === name);
-  return keys.length === 1 ? keys[0] : undefined;
-}
-
-/**
  * The page's own chunk and every chunk it imports statically, as tags for its
  * HTML. Without them the browser learns of them only once the entry script
  * has run and asked for the route: a second round of downloads before the
  * page can start (about half a second on a phone). Files the template
- * already names are left out.
+ * already names are left out. The page's stylesheets are linked with the
+ * site's (`deferStylesheets`).
  */
-function routePreloadTags(manifest: Manifest, module: string, template: string): string[] {
-  const rootKey = manifestKeyOf(manifest, module);
-  if (!rootKey) {
-    throw new Error(`The Vite manifest has no chunk for ${module}; update its route in scripts/prerender.tsx.`);
-  }
-  const scripts: string[] = [];
-  const styles: string[] = [];
-  const seen = new Set<string>();
-  const visit = (key: string) => {
-    if (seen.has(key)) return;
-    seen.add(key);
-    const chunk = manifest[key];
-    if (!chunk) return;
-    scripts.push(chunk.file);
-    for (const css of chunk.css ?? []) styles.push(css);
-    for (const imported of chunk.imports ?? []) visit(imported);
-  };
-  visit(rootKey);
-  const named = (file: string) => template.includes(`/${file}"`);
-  return [
-    ...[...new Set(styles)].filter((file) => !named(file)).map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`),
-    ...[...new Set(scripts)].filter((file) => !named(file)).map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`),
-  ];
+function routePreloadTags(scripts: string[], template: string): string[] {
+  return scripts
+    .filter((file) => !template.includes(`/${file}"`))
+    .map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`);
 }
 
 function injectRoutePreloads(template: string, tags: string[]): string {
@@ -358,18 +324,23 @@ async function main() {
   );
 
   const manifest = await readManifest(distPath);
-  // The site's one stylesheet, which every page links and none can paint before.
+  // The site's stylesheet, which every page links and none can paint before.
   const entryStylesheet = template.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/)?.[1];
   if (!entryStylesheet) throw new Error("Could not find the built stylesheet link in the HTML template.");
-  const entryCss = await fs.promises.readFile(path.join(distPath, entryStylesheet.slice(1)), "utf8");
+  const readCss = (href: string) => fs.promises.readFile(path.join(distPath, href.slice(1)), "utf8");
+  const entryCss = await readCss(entryStylesheet);
 
   for (const route of staticRoutes.filter((route) => !minimalMarketingRedirects[route.path])) {
     const hydrate = hydratable(route);
     const { markup, helmet } = hydrate ? await renderHydratableRoute(route.path) : renderStaticRoute(route);
     // Only a hydrated page's client renders `module`; a redirect path's would not use its chunks.
-    const routeTemplate = hydrate && route.module
-      ? injectRoutePreloads(template, routePreloadTags(manifest, route.module, template))
-      : template;
+    const assets = hydrate && route.module ? routeAssets(manifest, [route.module]) : { scripts: [], styles: [] };
+    const routeTemplate = injectRoutePreloads(template, routePreloadTags(assets.scripts, template));
+    // The page's own stylesheets (`jobListStyles.ts`), after the site's, as the client adds them: the page is drawn
+    // from both, so both go into its inline rules, and the client waits for both before it hydrates (`main.tsx`).
+    const pageStylesheets = assets.styles.map((file) => `/${file}`).filter((href) => href !== entryStylesheet);
+    const stylesheets = [entryStylesheet, ...pageStylesheets];
+    const css = [entryCss, ...(await Promise.all(pageStylesheets.map(readCss)))].join("\n");
     const withMarkup = injectHelmet(
       routeTemplate.replace(
         rootPattern,
@@ -380,7 +351,7 @@ async function main() {
     // A hydrated page keeps the images it was drawn with, so they keep the
     // loading the page asks for; a replaced snapshot's images wait.
     const page = stampCanvasSurface(hydrate ? withMarkup : deferImageLoading(withMarkup), route.path);
-    const html = deferStylesheet(page, entryStylesheet, criticalCss(entryCss, page));
+    const html = deferStylesheets(page, stylesheets, criticalCss(css, page));
     const outputFile = routePathToFile(distPath, route.path);
 
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });

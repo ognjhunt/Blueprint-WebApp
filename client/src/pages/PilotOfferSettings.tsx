@@ -33,6 +33,7 @@ import {
 import { RobotIcon } from "@/components/site/RobotDrawing";
 import { CompanyStatementsBlock } from "@/components/workspace/CompanyStatementsBlock";
 import { sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
+import "@/components/workspace/workspaceStyles";
 import "@/components/workspace/offer-form.css";
 
 /** The form's own words. */

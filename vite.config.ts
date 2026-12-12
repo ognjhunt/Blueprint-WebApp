@@ -12,6 +12,27 @@ function packageNameFromId(id: string) {
   return scopeOrName.startsWith("@") ? `${scopeOrName}/${maybeName}` : scopeOrName;
 }
 
+// The stylesheets that come with their pages (`client/src/components/site/jobListStyles.ts` and the sets after it), one
+// stylesheet per set. Vite adds a page's own stylesheet before the ones of chunks that hold nothing but CSS, and Rollup
+// folds a small chunk into one that other pages load: a set's files left to Rollup landed in a chunk of the admin
+// helpers, ahead of the sets before it. Each set is a chunk of its own, and so is each page stylesheet that has to follow
+// them, so every page adds them in import order (`client/tests/build-output.test.ts`).
+const STYLE_CHUNKS: Record<string, string> = {
+  "/components/site/marketplace-jobs.css": "styles-job-lists",
+  "/components/site/company-profiles.css": "styles-job-lists",
+  "/components/site/record-blocks.css": "styles-job-lists",
+  "/components/site/text-alerts.css": "styles-job",
+  "/components/site/described-job.css": "styles-job",
+  "/components/site/public-job.css": "styles-job",
+  "/components/site/job-page.css": "styles-job",
+  "/components/site/summary-line.css": "styles-job",
+  "/components/site/robot-preference.css": "styles-job",
+  "/components/workspace/company-workspace.css": "styles-workspace",
+  "/components/workspace/workspace.css": "styles-app-shell",
+  "/components/workspace/company-home.css": "styles-company-home",
+  "/components/workspace/offer-form.css": "styles-offer-form",
+};
+
 export default defineConfig({
   plugins: [
     react(),
@@ -38,6 +59,8 @@ export default defineConfig({
         // into a chunk that imports them instead.
         experimentalMinChunkSize: 2_000,
         manualChunks(id) {
+          const styleChunk = Object.entries(STYLE_CHUNKS).find(([file]) => id.endsWith(file));
+          if (styleChunk) return styleChunk[1];
           if (!id.includes("node_modules")) return;
           const packageName = packageNameFromId(id);
           if (!packageName) return;

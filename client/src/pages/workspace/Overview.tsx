@@ -7,6 +7,7 @@ import { JobDrawing } from "@/components/site/TaskThumbnail";
 import { jobDrawingFor } from "@/lib/jobDrawings";
 import { placeLine, rowTitle } from "@/lib/yourJobsRow";
 import type { WorkspaceTask } from "@/types/workspace";
+import "@/components/workspace/workspaceStyles";
 
 /**
  * A row's picture, about 96x64 (64x44 on a phone): the job's own video frame, or the render of its simulation, when the

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { criticalCss, deferStylesheet, staticSelector } from "./criticalCss";
+import { criticalCss, deferStylesheets, staticSelector } from "./criticalCss";
 
 const page = `<!doctype html><html data-surface="paper"><head></head><body class="font-sans">
 <div id="root"><main class="bare-page"><h1 class="title">Start</h1><a class="cta" href="/x">Go</a>
@@ -76,11 +76,11 @@ describe("criticalCss", () => {
   });
 });
 
-describe("deferStylesheet", () => {
+describe("deferStylesheets", () => {
   const html = '<head>\n    <link rel="stylesheet" crossorigin href="/assets/index-abc.css">\n</head>';
 
   it("inlines the critical rules and loads the whole stylesheet without blocking the first paint", () => {
-    const out = deferStylesheet(html, "/assets/index-abc.css", ".title{color:red}");
+    const out = deferStylesheets(html, ["/assets/index-abc.css"], ".title{color:red}");
 
     expect(out).toContain("<style data-critical-css>.title{color:red}</style>");
     expect(out).toContain('<link rel="preload" as="style" crossorigin href="/assets/index-abc.css">');
@@ -90,11 +90,35 @@ describe("deferStylesheet", () => {
     expect(out).not.toContain('<link rel="stylesheet" crossorigin href="/assets/index-abc.css">\n</head>');
   });
 
+  // A page's own stylesheets (`jobListStyles.ts`): after the site's, as the client adds them, none blocking.
+  it("loads a page's own stylesheets after the site's, the same way", () => {
+    const hrefs = ["/assets/index-abc.css", "/assets/styles-job-lists-1.css", "/assets/styles-job-2.css"];
+    const out = deferStylesheets(html, hrefs, ".title{color:red}");
+
+    const applied = [...out.matchAll(/<link rel="stylesheet" crossorigin href="([^"]+)" media="print" onload="this\.media='all'">/g)];
+    expect(applied.map((match) => match[1])).toEqual(hrefs);
+    for (const href of hrefs) {
+      expect(out).toContain(`<link rel="preload" as="style" crossorigin href="${href}">`);
+      expect(out).toContain(`<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`);
+    }
+    // The inline rules come first; every plain link is for browsers without JavaScript.
+    expect(out.indexOf("<style data-critical-css>")).toBeLessThan(out.indexOf("<link"));
+    const plain = out.match(/(?:<noscript>)?<link rel="stylesheet" crossorigin href="[^"]+">/g) ?? [];
+    expect(plain).toHaveLength(hrefs.length);
+    expect(plain.every((tag) => tag.startsWith("<noscript>"))).toBe(true);
+  });
+
   it("cannot close its own style element early", () => {
-    expect(deferStylesheet(html, "/assets/index-abc.css", "a{content:'</style>'}")).toContain("<\\/style>");
+    expect(deferStylesheets(html, ["/assets/index-abc.css"], "a{content:'</style>'}")).toContain("<\\/style>");
+  });
+
+  it("keeps rules that look like replacement patterns as they are", () => {
+    const rules = "a[href$='.pdf']{color:red}b::after{content:'$&'}";
+    expect(deferStylesheets(html, ["/assets/index-abc.css"], rules)).toContain(`<style data-critical-css>${rules}</style>`);
   });
 
   it("refuses a page with no such stylesheet", () => {
-    expect(() => deferStylesheet(html, "/assets/other.css", "")).toThrow(/No blocking stylesheet/);
+    expect(() => deferStylesheets(html, ["/assets/other.css"], "")).toThrow(/No blocking stylesheet/);
+    expect(() => deferStylesheets(html, [], "")).toThrow(/No blocking stylesheet/);
   });
 });

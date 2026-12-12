@@ -190,6 +190,7 @@ import { Helmet } from "@/lib/helmet";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import { SiteProofCodeContext } from "@/components/site/ProofCode";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
+import "@/components/site/jobPageStyles";
 
 type LinkState =
   | { status: "checking" }

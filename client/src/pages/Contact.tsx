@@ -14,6 +14,7 @@ import { CompanyAsideNav } from "@/components/workspace/CompanyAsideNav";
 import { COMPANY_APPLICATION_PATH, FIND_JOBS, POST_JOB, POST_PATH, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH, BROWSE_JOBS_TITLE } from "@/lib/robotTeamAccess";
 import { useOptionalAuth } from "@/contexts/AuthContext";
+import "@/components/workspace/workspaceStyles";
 
 /** What the page is, for a visitor who may apply, and for an approved company (or staff) the library is shown to. */
 const ROBOT_TEAM_INTRO = { apply: "Apply to see jobs", library: BROWSE_JOBS_TITLE } as const;

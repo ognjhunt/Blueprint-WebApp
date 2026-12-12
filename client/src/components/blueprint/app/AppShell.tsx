@@ -11,6 +11,7 @@ import { LineIcon } from "@/components/site/BenchArt";
 import { footerLinks, menuLinks, OFFERS_LINK, SETTINGS_LINK, signedInLinks, type NavLink } from "@/components/site/navigation";
 import { openCookieSettings } from "@/components/CookieConsent";
 import type { WorkspaceRole } from "@/types/workspace";
+import "@/components/workspace/workspaceStyles";
 import "@/components/workspace/workspace.css";
 
 export type AppView =

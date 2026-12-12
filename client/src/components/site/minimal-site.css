@@ -230,6 +230,9 @@ button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid
 .ms-task-thumbnail { margin: 0; width: 100%; }
 .ms-task-thumbnail img, .ms-task-thumbnail svg { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-radius: var(--site-radius); background: var(--site-panel); }
 .ms-task-thumbnail figcaption { font-size: 13px; color: var(--ms-muted); line-height: 1.4; margin-top: 5px; }
+/* A job's drawing wherever it is shown on its own (`JobDrawing` in `TaskThumbnail.tsx`): Find jobs, Your jobs, a company's
+   home. */
+.job-drawing { display: block; width: 100%; height: auto; border-radius: var(--site-radius); }
 .ms-pilot-art { display: block; width: 100%; max-width: 440px; margin-top: 36px; color: var(--ms-green); }
 .ms-pilot-art-scene { animation: ms-pilot-in 420ms ease both; }
 @media (prefers-reduced-motion: reduce) { .ms-pilot-art-scene { animation: none; } }

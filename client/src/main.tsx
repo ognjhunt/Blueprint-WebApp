@@ -1,21 +1,15 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
+// The styles every page may use. The job lists', a job's and the company workspace's come with the pages that use them
+// (`jobListStyles.ts`, `jobPageStyles.ts`, `workspaceStyles.ts`). `partners.css` and `job-workspace.css` stay here,
+// before the bare forms' files: their rules and those files' break ties by this order. Pinned in
+// `client/tests/route-styles.test.ts`.
 import "./index.css";
 import "./components/site/minimal-site.css";
 import "./components/site/partners.css";
 import "./components/site/job-workspace.css";
 import "./components/bare/bare.css";
 import "./components/bare/bare-public.css";
-import "./components/site/marketplace-jobs.css";
 import "./components/site/example-clips.css";
-import "./components/site/company-profiles.css";
-import "./components/site/record-blocks.css";
-import "./components/site/text-alerts.css";
-import "./components/site/described-job.css";
-import "./components/site/public-job.css";
-import "./components/site/job-page.css";
-import "./components/site/summary-line.css";
-import "./components/site/robot-preference.css";
-import "./components/workspace/company-workspace.css";
 import "./components/auth/auth.css";
 import { installClientLogger } from "./utils/clientLogger";
 import { AppRoot } from "./app/AppRoot";

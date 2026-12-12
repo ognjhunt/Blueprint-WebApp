@@ -16,6 +16,7 @@ import {
   Feedback,
   useAction,
 } from "@/components/workspace/WorkspaceUI";
+import "@/components/workspace/workspaceStyles";
 /**
  * Whether a deployment company has a published deployment offer, read with its own sign-in as its offer form reads it;
  * null until known. Its job-email choice says, without one, that it gets every new job (owner-approved, 2026-11-30).

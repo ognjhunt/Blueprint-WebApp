@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildContentSecurityPolicy, INLINE_SCRIPT_HASHES } from "../utils/contentSecurityPolicy";
-import { deferStylesheet } from "../../scripts/criticalCss";
+import { deferStylesheets } from "../../scripts/criticalCss";
 
 function parseDirective(policy: string, directiveName: string) {
   const directive = policy
@@ -104,7 +104,10 @@ describe("production script-src has no 'unsafe-inline'", () => {
     // The stylesheet link the prerender step writes into every prerendered page (its onload handler), so the handler is
     // covered on a checkout with no build too: the source HTML has no inline handler since the web fonts are self-hosted.
     const stylesheet = '<link rel="stylesheet" crossorigin href="/assets/index.css">';
-    sources.push({ name: "deferStylesheet (scripts/criticalCss.ts)", html: deferStylesheet(stylesheet, "/assets/index.css", "") });
+    sources.push({
+      name: "deferStylesheets (scripts/criticalCss.ts)",
+      html: deferStylesheets(stylesheet, ["/assets/index.css", "/assets/styles-job-lists.css"], ""),
+    });
     return sources;
   }
 

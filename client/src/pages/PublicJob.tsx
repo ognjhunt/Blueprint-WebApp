@@ -10,6 +10,7 @@ import { APPLY_TO_SEE_LABEL, JOB_GONE_HEADING, JOB_GONE_LINE, OPEN_JOBS_HEADING,
 import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
 import { AssemblyPlate, LineIcon } from "@/components/site/BenchArt";
 import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
+import "@/components/site/jobPageStyles";
 const CompanyJob = lazy(() => import("./CompanyJob"));
 
 const BASE_URL = "https://tryblueprint.io";
