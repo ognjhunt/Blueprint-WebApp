@@ -171,8 +171,7 @@ describe("the robot page while Firebase starts, which empties local storage's sa
 
   /**
    * Firebase's sign-in as the provider meets it: every listener hears the user once Firebase knows it, and a listener added
-   * after that hears it at once (the provider adds a new one when its effect runs again). The account's record and the job
-   * list are read once each, whoever asks.
+   * after that hears it at once. The account's record and the job list answer every read, and the reads are counted.
    */
   function firebaseAnswers() {
     const listeners = new Set<(user: unknown) => Promise<void> | void>();
@@ -217,6 +216,11 @@ describe("the robot page while Firebase starts, which empties local storage's sa
     expect(container.querySelector(".rt-board-page")).not.toHaveClass("bare-site-loading");
     expect(container.querySelector("h1#robot-team-title")).toBe(title);
     expect(container.querySelector(".rt-board")).toBe(board);
+    // One sign-in, one read of the account's record and one of the jobs: the provider kept its first listener while
+    // Firebase's start had the session out of local storage (before, 2 listeners and 2 record reads on the laptop's order).
+    expect(firebase.onAuthStateChanged).toHaveBeenCalledTimes(1);
+    expect(firebase.getUserData).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
   }
 
   // The phone's order: Firebase is in before React adopts the page.

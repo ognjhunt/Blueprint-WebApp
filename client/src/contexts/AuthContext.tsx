@@ -162,18 +162,21 @@ const noSessionOnServer = () => false;
  * visitor's until the sign-in answered, then moved into the board's loading layout in the same elements (CLS 0.051).
  */
 const sessionHeldAtLoad = hasPersistedFirebaseAuthSession();
-/** Held when the page loaded, or saved since (a sign-in on this page). */
+/** Held when the page loaded, or saved since (a sign-in on this page). `sessionHeld` and `startsSignInAtOnce` read it. */
 const readSessionHeld = () => sessionHeldAtLoad || hasPersistedFirebaseAuthSession();
 
 /**
  * Whether the page at `path` starts the sign-in as soon as it loads: a page that needs an account, or a page that reads
- * the sign-in in a browser that holds a session in local or session storage. Never on the server. False for a
- * first-time or signed-out visitor on a marketing page, who never downloads the SDK.
+ * the sign-in in a browser that held a session in local or session storage when the page loaded, or has saved one since
+ * (`readSessionHeld`). Never on the server. False for a first-time or signed-out visitor on a marketing page, who never
+ * downloads the SDK. Read from storage alone, it turned false while Firebase's start had the session out of local storage
+ * and true again once `setPersistence` put it back: each time the provider dropped its auth listener, added another and
+ * read the account's record again, and a page that waits for the sign-in was drawn before the record came.
  */
 function startsSignInAtOnce(path: string) {
   return (
     typeof window !== "undefined" &&
-    (isAuthRequiredPath(path) || (isAuthSensitivePath(path) && hasPersistedFirebaseAuthSession()))
+    (isAuthRequiredPath(path) || (isAuthSensitivePath(path) && readSessionHeld()))
   );
 }
 
@@ -301,7 +304,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const operatorQaAuth = React.useMemo(() => resolveOperatorQaAuth(viteEnv), []);
   const [location, setLocation] = useLocation();
   // `startFirebaseEarly` asks the same question at boot, so on these pages the download is usually under way already.
-  const initializeAuthImmediately = !operatorQaAuth.enabled && startsSignInAtOnce(location);
+  // Asked once per page. A sign-in on the page (the claim form) saves a session and would turn the answer true, but the
+  // listener the page started when it loaded Firebase for that form hears the sign-in already: running the effects below
+  // again only dropped it for another, which read the account's record again. The next page asks afresh. Memoized to
+  // save that work, not for correctness: asked again, the page would still get a listener.
+  const initializeAuthImmediately = React.useMemo(
+    () => !operatorQaAuth.enabled && startsSignInAtOnce(location),
+    [location, operatorQaAuth.enabled],
+  );
 
   // Set persistence to LOCAL
   React.useEffect(() => {
