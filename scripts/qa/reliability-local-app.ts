@@ -3,6 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { mkdir, readFile } from 'node:fs/promises';
 const project = process.env.GOOGLE_CLOUD_PROJECT;
 if (!/^demo-blueprint-reliability(?:-a|-b)?$/.test(project ?? '') || !/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? '')
@@ -20,6 +21,63 @@ for (const module of [http, https]) {
   module.request = ((input: any, ...args: any[]) => { assertLocal(input, args[0]); return (request as any)(input, ...args); }) as typeof module.request;
   module.get = ((input: any, ...args: any[]) => { assertLocal(input, args[0]); return (get as any)(input, ...args); }) as typeof module.get;
 }
+/**
+ * The edge's on-the-fly compression (`QA_EDGE_COMPRESSION=1` only): brotli at quality 4 for compressible types when the
+ * request accepts `br`. Streams (wraps write/end); leaves HEAD, 204, 206, 304, ranges, media and already-encoded
+ * responses as they are. A compressed response's strong ETag becomes weak, as an edge makes it.
+ */
+const EDGE_COMPRESSIBLE = /^(?:text\/|application\/(?:javascript|x-javascript|json|manifest\+json|xml|wasm)|image\/svg\+xml)/i;
+function edgeCompression(req: import('express').Request, res: import('express').Response, next: import('express').NextFunction) {
+  if (req.method === 'HEAD' || !/\bbr\b/i.test(String(req.headers['accept-encoding'] ?? ''))) return next();
+  const write = res.write.bind(res) as (...args: any[]) => boolean;
+  const end = res.end.bind(res) as (...args: any[]) => any;
+  const writeHead = res.writeHead.bind(res) as (...args: any[]) => any;
+  let brotli: zlib.BrotliCompress | null = null;
+  let decided = false;
+  const decide = () => {
+    if (decided || res.headersSent) { decided = true; return; }
+    decided = true;
+    const type = String(res.getHeader('content-type') ?? '');
+    if ([204, 206, 304].includes(res.statusCode) || res.getHeader('content-encoding') || res.getHeader('content-range')
+      || !EDGE_COMPRESSIBLE.test(type)) return;
+    res.setHeader('Content-Encoding', 'br');
+    const vary = String(res.getHeader('vary') ?? '');
+    if (!/accept-encoding/i.test(vary)) res.setHeader('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+    res.removeHeader('Content-Length');
+    const etag = res.getHeader('etag');
+    if (typeof etag === 'string' && !etag.startsWith('W/')) res.setHeader('ETag', `W/${etag}`);
+    brotli = zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+    brotli.on('data', (chunk: Buffer) => write(chunk));
+    brotli.on('end', () => end());
+  };
+  res.writeHead = ((statusCode: number, ...rest: any[]) => {
+    res.statusCode = statusCode;
+    const reason = typeof rest[0] === 'string' ? rest.shift() : undefined;
+    const headers = rest[0];
+    if (headers && typeof headers === 'object' && !Array.isArray(headers)) for (const [name, value] of Object.entries(headers))
+      if (value !== undefined) res.setHeader(name, value as any);
+    decide();
+    return reason === undefined ? writeHead(statusCode) : writeHead(statusCode, reason);
+  }) as typeof res.writeHead;
+  res.write = ((chunk: any, encoding?: any, callback?: any) => {
+    decide();
+    if (!brotli) return write(chunk, encoding, callback);
+    if (typeof encoding === 'function') { callback = encoding; encoding = undefined; }
+    brotli.write(typeof chunk === 'string' ? Buffer.from(chunk, encoding || 'utf8') : chunk, callback);
+    return true;
+  }) as typeof res.write;
+  res.end = ((chunk?: any, encoding?: any, callback?: any) => {
+    if (typeof chunk === 'function') { callback = chunk; chunk = undefined; }
+    if (typeof encoding === 'function') { callback = encoding; encoding = undefined; }
+    decide();
+    if (!brotli) return end(chunk, encoding, callback);
+    if (callback) res.once('finish', callback);
+    if (chunk !== undefined && chunk !== null) brotli.write(typeof chunk === 'string' ? Buffer.from(chunk, encoding || 'utf8') : chunk);
+    brotli.end();
+    return res;
+  }) as typeof res.end;
+  next();
+}
 const originalFetch = globalThis.fetch;
 globalThis.fetch = ((input: any, options?: any) => { assertLocal(input instanceof Request ? input.url : input); return originalFetch(input, { ...options, redirect: 'error' }); }) as typeof fetch;
 // Probe the emulator TCP ports before importing routes; there is no production fallback.
@@ -33,6 +91,9 @@ const [{ default: express }, { createServer: createVite }, { default: react }, {
 const app = express();
 // Deployed server trusts its one ingress hop; this local harness trusts loopback proxies only.
 app.set('trust proxy', 'loopback');
+// Opt-in (perf measurement, 2026-12-12): compress responses as production's edge does (Cloudflare serves text, scripts and
+// JSON as brotli), so a throttled run times the bytes a site really downloads. Unset, nothing here changes any response.
+if (process.env.QA_EDGE_COMPRESSION === '1') app.use(edgeCompression);
 app.use(express.json({ limit: '8mb' }));
 app.get('/api/csrf', csrfCookieHandler); app.get('/api/csrf-token', csrfCookieHandler);
 app.use('/api/inbound-request', csrfProtection, intake);

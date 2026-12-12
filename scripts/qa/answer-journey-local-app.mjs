@@ -44,4 +44,13 @@ for (const [name, from] of [['BLUEPRINT_INTAKE_DAILY_LIMIT', 'QA_INTAKE_DAILY_LI
 // production serves it, so a run times pages as a site loads them; unset, Vite serves the source as before.
 if (/^(?:output|dist)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(process.env.QA_CLIENT_DIST ?? '') && !process.env.QA_CLIENT_DIST.includes('..'))
   env.QA_CLIENT_DIST = process.env.QA_CLIENT_DIST;
+// Opt-in (perf measurement, 2026-12-12): brotli on the fly, as production's edge serves it (`edgeCompression` in
+// reliability-local-app.ts). Passed through only when exactly 1; unset, responses are served raw as before.
+if (process.env.QA_EDGE_COMPRESSION === '1') env.QA_EDGE_COMPRESSION = '1';
+// Opt-in (perf diagnosis, 2026-12-12): a trace of HTTP requests, Firestore transactions and writes
+// (scripts/perf/server-trace.mjs) to a .server-trace.jsonl file under output/perf/. Unset, nothing is preloaded.
+if (/^output\/perf\/[A-Za-z0-9._\/-]+\.server-trace\.jsonl$/.test(process.env.QA_SERVER_TRACE ?? '') && !process.env.QA_SERVER_TRACE.includes('..')) {
+  env.QA_SERVER_TRACE = process.env.QA_SERVER_TRACE;
+  env.NODE_OPTIONS = `--import=${new URL('../perf/server-trace.mjs', import.meta.url).href}`;
+}
 launchReliabilityHarness('scripts/qa/answer-journey-local-app.ts', env);
