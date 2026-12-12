@@ -36,6 +36,15 @@ const LANE_TEMPLATES: Array<{ name: (lane: string) => string; source: string }> 
 ];
 const LANE_NAMES = new Set(LANES.flatMap(lane => LANE_TEMPLATES.map(template => template.name(lane))));
 
+/**
+ * Other names built in the code from a template, so rule 2 cannot list them one by one. None is in an example file
+ * today; each is checked against its source below.
+ */
+const BUILT_FAMILIES = [
+  { pattern: /^BLUEPRINT_AGENT_COST_(WARN|STOP)_(15M|HOUR|DAY)_USD$/, file: "server/agents/runtime.ts", source: "readUsdThreshold(`BLUEPRINT_AGENT_COST_${kind}_15M_USD`)" },
+  { pattern: /^BLUEPRINT_OPS_ALERT_THRESHOLD_[A-Z0-9_]+$/, file: "server/utils/ops-alerts.ts", source: "`BLUEPRINT_OPS_ALERT_THRESHOLD_${kind.toUpperCase()}`" },
+];
+
 /** Read by the server or the site, and deliberately not a Render setting. */
 const NOT_RENDER_SETTINGS: Record<string, string> = {
   DEV: "Vite sets it at build time",
@@ -138,7 +147,7 @@ const runtimeReads = envReads([...filesUnder("server", isSource), ...filesUnder(
 
 const examples = EXAMPLE_FILES.map(file => ({ file, ...exampleNames(file) }));
 const named = new Set(examples.flatMap(example => [...example.active, ...example.commented]));
-const isRead = (name: string) => productReads.has(name) || LANE_NAMES.has(name);
+const isRead = (name: string) => productReads.has(name) || LANE_NAMES.has(name) || BUILT_FAMILIES.some(family => family.pattern.test(name));
 
 const FIX_UNREAD = "Delete the line from the example file if the setting is dead (render:import-env pushes these files, "
   + "so ask the owner first), or read it in the code. A read the test cannot see goes in scripts/env/env-reads.ts.";
@@ -171,7 +180,7 @@ describe("environment variable parity", () => {
       .toEqual([]);
   });
 
-  it("builds the per-lane names the way this test declares them", () => {
+  it("builds the per-lane and other templated names the way this test declares them", () => {
     const source = fs.readFileSync(path.join(ROOT, LANE_SOURCE), "utf8");
     const table = /const TASK_MODEL_SUFFIXES[^{]*\{([^}]*)\}/.exec(source)?.[1] ?? "";
     const declared = [...table.matchAll(/"([A-Z0-9_]+)_MODEL"/g)].map(match => match[1]);
@@ -179,6 +188,8 @@ describe("environment variable parity", () => {
       ...LANE_TEMPLATES.filter(template => !source.includes(template.source))
         .map(template => `${LANE_SOURCE} no longer reads ${template.name("<LANE>")} as \`${template.source}\`. Update LANE_TEMPLATES here.`),
       ...(declared.join(",") === LANES.join(",") ? [] : [`TASK_MODEL_SUFFIXES in ${LANE_SOURCE} has lanes ${declared.join(", ")}; LANES here has ${LANES.join(", ")}. Make LANES match.`]),
+      ...BUILT_FAMILIES.filter(family => !fs.readFileSync(path.join(ROOT, family.file), "utf8").includes(family.source))
+        .map(family => `${family.file} no longer builds ${family.pattern} as \`${family.source}\`. Update BUILT_FAMILIES here.`),
     ];
     expect(problems).toEqual([]);
   });

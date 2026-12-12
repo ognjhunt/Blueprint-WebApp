@@ -188,8 +188,8 @@ export function envReads(files: string[]): { reads: Map<string, string>; helpers
 
 /**
  * The names in a Render example file. `active` are the lines `render:import-env` pushes (the parser in
- * `scripts/render/import-render-env.mjs` skips every line starting with `#`); `commented` are `# NAME=` lines, named
- * for the reader but not pushed.
+ * `scripts/render/import-render-env.mjs` skips every line starting with `#`); `commented` are `# NAME=value` lines,
+ * named for the reader but not pushed.
  */
 export function exampleNames(file: string): { active: string[]; commented: string[] } {
   const active: string[] = [];
@@ -198,7 +198,7 @@ export function exampleNames(file: string): { active: string[]; commented: strin
     const trimmed = line.trim();
     const on = /^([A-Z][A-Z0-9_]*)=/.exec(trimmed);
     if (on) active.push(on[1]);
-    const off = /^#\s*([A-Z][A-Z0-9_]*)=/.exec(trimmed);
+    const off = /^#\s*([A-Z][A-Z0-9_]*)=\S*$/.exec(trimmed); // not a usage line such as "# KEY=... npm run …"
     if (off) commented.push(off[1]);
   }
   return { active, commented };
