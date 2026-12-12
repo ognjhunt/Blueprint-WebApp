@@ -18,11 +18,36 @@ async function openDatabase(): Promise<IDBDatabase> {
     request.onsuccess = () => { clearTimeout(timeout); if (settled) request.result.close(); else resolve(request.result); };
   });
 }
+// The post form saves its draft on every keystroke, so the page opens the database once and keeps the connection
+// for later saves instead of opening and closing it per letter. It is let go (closed, and the next save opens
+// afresh) when another tab upgrades or deletes the database (versionchange, so that tab is never blocked), when
+// the browser closes it, when opening fails or times out, and when starting a transaction on it throws.
+let connection: Promise<IDBDatabase> | null = null;
+function letGo(opened: Promise<IDBDatabase>, db?: IDBDatabase) {
+  db?.close();
+  if (connection === opened) connection = null;
+}
+function connect(): Promise<IDBDatabase> {
+  if (connection) return connection;
+  const opened: Promise<IDBDatabase> = openDatabase().then(db => {
+    db.onversionchange = () => letGo(opened, db);
+    db.onclose = () => letGo(opened, db);
+    return db;
+  }, error => { letGo(opened); throw error; });
+  return connection = opened;
+}
 async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore, setResult: (value: T) => void) => void): Promise<T> {
-  const db = await openDatabase();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, mode, mode === "readwrite" ? { durability: "strict" } : undefined);
+  for (let retried = false; ; retried = true) {
+    const opened = connect(), db = await opened;
+    let tx: IDBTransaction;
+    try { tx = db.transaction(STORE, mode, mode === "readwrite" ? { durability: "strict" } : undefined); }
+    catch (error) {
+      letGo(opened, db);
+      // A connection closed under us (InvalidStateError) is reopened once; any other error fails as before.
+      if (retried || (error as { name?: unknown } | null)?.name !== "InvalidStateError") throw error;
+      continue;
+    }
+    return new Promise<T>((resolve, reject) => {
       if (mode === "readwrite" && tx.durability !== "strict") { tx.abort(); reject(new Error("Strict browser durability is unavailable")); return; }
       let result: T;
       tx.oncomplete = () => resolve(result);
@@ -31,7 +56,7 @@ async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjec
       try { action(tx.objectStore(STORE), value => { result = value; }); }
       catch (error) { tx.abort(); reject(error); }
     });
-  } finally { db.close(); }
+  }
 }
 export async function readDurableSiteCaptureRecovery(key: string): Promise<DurableSiteCaptureRow | null> {
   return transaction("readonly", (store, done) => { const request = store.get(key); request.onsuccess = () => done(request.result ?? null); });
