@@ -14,7 +14,10 @@
  * certificate's key to Chromium (`--ignore-certificate-errors-spki-list`), so that it counts as valid rather than as an
  * ignored error: Chromium does not keep responses with certificate errors in its HTTP cache, which the warm steps rely on
  * (a warm step's `network.fromCache` shows whether it did). The harness's own Node-side requests to the front need
- * NODE_TLS_REJECT_UNAUTHORIZED=0, which the runner sets for this mode only. Without these flags nothing here changes.
+ * NODE_TLS_REJECT_UNAUTHORIZED=0, which the runner sets for this mode only. The runner also starts the app with the front's
+ * origin as its public one (QA_PUBLIC_ORIGIN, the app's APP_URL), so the links it makes are on `--base`: S5 follows the job
+ * page link the post form opens only on its own origin, and the emailed links read from the outbox are on the front too.
+ * Without these flags nothing here changes.
  *
  * Normally run by `scripts/perf/run-core-flow.mjs`, which owns the app process, clears the emulators and restarts the app
  * before each pass, so every pass starts from the same empty database and a cold server.

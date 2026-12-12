@@ -10,13 +10,19 @@
  * from the repo root; output/ is git-ignored); the measured browser is told to accept it. `allowHTTP1` keeps HTTP/1.1
  * clients (Node's fetch in the harness) working over the same TLS port.
  *
+ * The app behind it runs with the front's origin as its public one: QA_PUBLIC_ORIGIN=https://127.0.0.1:<listen>, which
+ * `scripts/qa/answer-journey-local-app.mjs` makes its APP_URL (the runner sets it with --h2). The links the server makes (the
+ * job page the post form opens, emailed links) are then on the origin the browser is on; without it they point at the
+ * app's own http origin, and the post form, which opens the job page only on its own origin, stays on "Your job is saved."
+ *
  * Bodies stream both ways. Hop-by-hop and connection-specific headers are dropped both ways, with any the `connection`
- * header names and HTTP/2's pseudo-headers; `host` becomes the upstream's; an `origin` or `referer` on the front's origin is
- * rewritten to the upstream's (the app sees the request it sees without the front) and an absolute `location` on the
- * upstream's origin back to the front's. Nothing else changes: no `content-encoding` (the app already compresses as the
- * edge does), no X-Forwarded-* headers of its own (the harness's X-Forwarded-For passes as sent), no WebSocket upgrades.
- * When the upstream does not answer, the browser gets a 502. Prints `h2-front listening on https://127.0.0.1:<port>` once
- * ready; SIGTERM or SIGINT closes it.
+ * header names and HTTP/2's pseudo-headers. `host` becomes the upstream's, and the front's own scheme and authority go as
+ * X-Forwarded-Proto (https) and X-Forwarded-Host, replacing any the client sent, as a TLS-terminating proxy sends them (the
+ * harness trusts loopback proxies, so the app's `req.protocol` is https). `origin` and `referer` pass as sent: they are on
+ * the app's public origin. An absolute `location` on the upstream's origin is rewritten to the front's. Nothing else changes:
+ * no `content-encoding` (the app already compresses as the edge does), no X-Forwarded-For of its own (the harness's passes as
+ * sent, each actor's address), no WebSocket upgrades. When the upstream does not answer, the browser gets a 502. Prints
+ * `h2-front listening on https://127.0.0.1:<port>` once ready; SIGTERM or SIGINT closes it.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -62,10 +68,12 @@ const rebase = (value, from, to) => typeof value === "string" && value.startsWit
 const reason = error => error?.code ?? error?.message ?? "closed";
 
 function onRequest(req, res) {
-  const frontOrigin = `https://${req.headers[":authority"] ?? req.headers.host ?? `127.0.0.1:${port}`}`;
+  const frontHost = req.headers[":authority"] ?? req.headers.host ?? `127.0.0.1:${port}`;
+  const frontOrigin = `https://${frontHost}`;
   const headers = forwardable(req.headers);
   headers.host = upstream.host;
-  for (const name of ["origin", "referer"]) if (headers[name] !== undefined) headers[name] = rebase(headers[name], frontOrigin, upstream.origin);
+  headers["x-forwarded-proto"] = "https";
+  headers["x-forwarded-host"] = frontHost;
   let answered = false; // the upstream's response was read to its end, or the exchange is over
   const fail = error => {
     if (answered) return;

@@ -13,14 +13,18 @@
  *     the app's HTTP/1.1. Without it Chromium opens at most 6 connections to the app, so a cold load of many small chunks
  *     queues them on the throttled phone profile (a 1 kB chunk took 570 ms). The front is this runner's own child: started
  *     once before the passes (it only forwards, so it outlives each pass's app) and stopped at the end, on a failed pass and
- *     on SIGINT/SIGTERM. The passes get `--base https://127.0.0.1:4443 --ignore-https-errors --trust-spki <key hash>` and
- *     NODE_TLS_REJECT_UNAUTHORIZED=0 (for the harness's own requests to the front); every pass, summary.json and summary.md
- *     are labelled h2.
+ *     on SIGINT/SIGTERM. The app is started with QA_PUBLIC_ORIGIN=https://127.0.0.1:4443, which the launcher makes its
+ *     APP_URL: the links the server makes (the job page it opens after "Post my job", emailed links) are then on the
+ *     front's origin, as production's are on its public one, not on the app's own http://127.0.0.1:4183 (the post form
+ *     opens the job page only on its own origin). The passes get `--base https://127.0.0.1:4443 --ignore-https-errors
+ *     --trust-spki <key hash>` and NODE_TLS_REJECT_UNAUTHORIZED=0 (for the harness's own requests to the front); every
+ *     pass, summary.json and summary.md are labelled h2.
  *
  * For each pass: stop this runner's own app (never anything else), clear the Firestore and Auth emulators over REST, start
- * `scripts/qa/answer-journey-local-app.mjs` on 4183 with the given built client and the edge's compression
- * (`QA_EDGE_COMPRESSION=1`), time its cold start to the first healthy answer, run one pass, read the server's CPU and RSS
- * from /proc (the child node process that listens, and its children), stop the app. Writes
+ * `scripts/qa/answer-journey-local-app.mjs` on 4183 with the given built client, the edge's compression
+ * (`QA_EDGE_COMPRESSION=1`) and, with --h2, the front's origin as its public one (`QA_PUBLIC_ORIGIN`), time its cold start
+ * to the first healthy answer, run one pass, read the server's CPU and RSS from /proc (the child node process that listens,
+ * and its children), stop the app. Writes
  * output/perf/results/<label>/<profile>/iter-<n>.json, then summary.json and summary.md for the label, and prints the tables.
  * The Firebase emulators are never stopped.
  */
@@ -110,9 +114,11 @@ async function startApp(tracePath = null) {
   if (await healthy()) throw new Error(`Something else answers on ${BASE}; this runner starts and stops only its own app. Stop it first.`);
   const log = fs.openSync(path.join(resultsDir, "app.log"), "a");
   const started = Date.now();
-  const launcher = spawn(process.execPath, ["scripts/qa/answer-journey-local-app.mjs"], {
-    env: { ...process.env, QA_CLIENT_DIST: dist, QA_EDGE_COMPRESSION: "1", ANSWER_JOURNEY_APP_PORT: String(PORT),
-      ...(tracePath ? { QA_SERVER_TRACE: tracePath } : {}) }, stdio: ["ignore", log, log] });
+  const env = { ...process.env, QA_CLIENT_DIST: dist, QA_EDGE_COMPRESSION: "1", ANSWER_JOURNEY_APP_PORT: String(PORT),
+    ...(tracePath ? { QA_SERVER_TRACE: tracePath } : {}) };
+  // With --h2 the app's public origin is the front's, so the links it makes are where the browser is; without it, never.
+  if (H2) env.QA_PUBLIC_ORIGIN = H2_BASE; else delete env.QA_PUBLIC_ORIGIN;
+  const launcher = spawn(process.execPath, ["scripts/qa/answer-journey-local-app.mjs"], { env, stdio: ["ignore", log, log] });
   app = { launcher, server: null };
   fs.writeFileSync(pidFile, String(launcher.pid));
   for (;;) {
