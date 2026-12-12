@@ -24,8 +24,13 @@ import { HYDRATE_ATTRIBUTE } from "./app/hydration";
 import { carryArrivalTagsOnLinks, rememberArrivalSource } from "./lib/arrivalSource";
 import { installCsrfWarmUp } from "./lib/csrfWarmUp";
 import { startFirebaseEarly } from "./contexts/AuthContext";
+import { startEarlyReads } from "./lib/earlyReads";
 
 installClientLogger();
+// The site's job page (`/capture-upload/:token`) asks for its job now, while its code downloads and runs, and takes each
+// answer once when it mounts (`earlyReads.ts`): on a throttled phone those reads used to start only after the page's
+// chunk had run. Any other page reads nothing here.
+startEarlyReads(window.location.pathname);
 // Where this visit came from, kept in this tab until a job or an application is sent (`arrivalSource.ts`); read before
 // any route redirects and drops the address's query.
 rememberArrivalSource();

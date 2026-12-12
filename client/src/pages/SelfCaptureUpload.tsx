@@ -74,6 +74,7 @@ import { readSimulationContents, type SimulationContents } from "@/lib/simulatio
 import { isCaptureVideoTooLarge, receivedVideoResult, retrySelfCaptureProcessing, uploadSelfCaptureVideo, VIDEO_TOO_LARGE,
   type VideoUploadResult } from "@/lib/selfCaptureVideo";
 import { pollStatus, statusFingerprint } from "@/lib/statusPolling";
+import { jobPageReads, takeEarlyRead } from "@/lib/earlyReads";
 
 /** Mirrors the server's `projectTaskStatus`; the shared truth about where a task stands. */
 /** The button under recording statement v4 for a job started without a video. */
@@ -524,10 +525,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
     let cancelled = false;
 
+    // The first read of each of the two below after boot takes the answer the entry asked for while this page's code
+    // loaded (`earlyReads.ts`); every later one fetches.
     // A missing brief must not prevent the capture page from opening.
     (async () => {
       try {
-        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}`);
+        const url = jobPageReads(token).brief;
+        const response = await (takeEarlyRead(url) ?? fetch(url));
         const data = (await response.json().catch(() => null)) as {
           ready?: boolean;
           scope?: "owner" | "film";
@@ -562,7 +566,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
     (async () => {
       try {
-        const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/status`);
+        const url = jobPageReads(token).upload;
+        const response = await (takeEarlyRead(url) ?? fetch(url));
         const data = await response.json().catch(() => null);
         if (cancelled) return;
 
@@ -710,7 +715,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       reading = controller;
       const abortTimer = setTimeout(() => controller.abort(), STATUS_POLL_TIMEOUT_MS);
       try {
-        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/status`, { signal: controller.signal });
+        // The first read after boot takes the entry's early answer (`earlyReads.ts`), under this read's own timeout.
+        const url = jobPageReads(token).status;
+        const response = await (takeEarlyRead(url, controller.signal) ?? fetch(url, { signal: controller.signal }));
         const refused = typeof response.status === "number" && response.status >= 400 && response.status < 500;
         const data = refused ? null : await response.json();
         if (alive && refused) readFailed(true);
