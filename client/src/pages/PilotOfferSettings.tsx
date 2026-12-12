@@ -434,7 +434,9 @@ export default function PilotOfferSettings() {
     <p className="cw-note">{company?.name || "Your account"}</p>
     <Link className="cw-back" href="/app"><LineIcon name="prev" />Overview</Link>
     <h1>{PILOT_OFFER_FORM_HEADING}</h1>
-    {state === "loading" && <p role="status">Loading…</p>}
+    {/* While the offer loads, the line holds the screen's height (`bare-site-loading`), so the footer stays below it rather
+        than being pushed away when the form arrives in its place. */}
+    {state === "loading" && <p role="status" className="bare-site-loading">Loading…</p>}
     {state === "error" && <p role="alert">{PILOT_FORM_LOAD_FAILED}</p>}
     {state === "refused" && <p role="alert">{refusal}</p>}
     {state === "ready" && <>

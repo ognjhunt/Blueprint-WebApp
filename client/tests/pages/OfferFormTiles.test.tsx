@@ -329,3 +329,39 @@ describe("the fold, opened from the company's home", () => {
     }
   });
 });
+
+// Measured layout shift (2026-12-12): from Settings, the footer sat under the short "Loading…" line on a phone and was
+// pushed out of view when the form arrived. The line now holds the screen's height until the form takes its place.
+describe("the page while the offer loads", () => {
+  function heldRead() {
+    let respond: (response: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+    return (response: unknown) => act(async () => { respond(response); });
+  }
+
+  it("holds the screen's height under Loading…, then draws the form in its place", async () => {
+    const respond = heldRead();
+    render(<PilotOfferSettings />);
+    const loading = screen.getByRole("status");
+    expect(loading).toHaveTextContent("Loading…");
+    expect([...loading.classList]).toEqual(["bare-site-loading"]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await respond(answer({ offer: null, statement, offers: [] }));
+    expect(await screen.findByRole("form", { name: "Your deployment offer" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(document.querySelector(".bare-site-loading")).toBeNull();
+  });
+
+  it("says a refusal as before, in the held line's place", async () => {
+    const respond = heldRead();
+    render(<PilotOfferSettings />);
+    expect(screen.getByRole("status")).toHaveClass("bare-site-loading");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await respond({ ok: false, status: 403, json: async () => ({ error: "Only an approved deployment company can publish a deployment offer." }) });
+    const refusal = await screen.findByRole("alert");
+    expect(refusal).toHaveTextContent("Only an approved deployment company can publish a deployment offer.");
+    expect(refusal.className).toBe("");
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(document.querySelector(".bare-site-loading")).toBeNull();
+  });
+});
