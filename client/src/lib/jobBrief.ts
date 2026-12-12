@@ -32,7 +32,6 @@
  * title for companies (`title`, owner 2026-11-30), screened like the brief's other words before a company reads it; and
  * the line drawing for the job's picture, from a closed list (`drawing`, owner 2026-12-01; `jobDrawings.ts`).
  */
-import { z } from "zod";
 import type { FitSummaryRow } from "./companyJobPage";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
 import { isDescriptionOfferJobType, type DescriptionOfferJobType } from "./pilotOffers";
@@ -139,15 +138,52 @@ export function jobBriefWordsRefused(text: string): "money" | "identity" | "robo
 
 /* ------------------------------------------------------------------------------------------------ the row's shape */
 
-const oneLine = (max: number) => z.string().transform(text => text.replace(/\s+/g, " ").trim()).pipe(z.string().min(1).max(max));
-const jobBriefRowSchema = z.discriminatedUnion("evidence", [
-  z.object({ evidence: z.literal("site_answer"), answer_key: z.string() }),
-  z.object({ evidence: z.literal("video_estimate"), estimate_fields: z.array(z.string()).min(1).max(JOB_BRIEF_ESTIMATE_FIELDS.length * 2) }),
-  z.object({ evidence: z.literal("site_sentence"), quote: oneLine(JOB_BRIEF_QUOTE_MAX) }),
-  z.object({ evidence: z.literal("ask_site"), question: oneLine(JOB_BRIEF_QUESTION_MAX),
-    choices: z.array(z.string()).min(JOB_BRIEF_CHOICES_MIN).max(JOB_BRIEF_CHOICES_MAX + 2), why: z.unknown().optional(),
-    follow_up: z.unknown().optional() }),
-]).and(z.object({ id: z.string().regex(JOB_BRIEF_ID), label: oneLine(JOB_BRIEF_LABEL_MAX) }));
+// Plain checks, not a schema library: this module is in the site's job page, and the library was a third of its script.
+/** A string with every run of spaces read as one and trimmed, of 1 to `max` characters; else null. */
+function oneLine(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length >= 1 && text.length <= max ? text : null;
+}
+/** An array of `min` to `max` strings (every index, holes included, must hold one); else null. */
+function stringList(value: unknown, min: number, max: number): string[] | null {
+  if (!Array.isArray(value) || value.length < min || value.length > max) return null;
+  for (let index = 0; index < value.length; index += 1) if (typeof value[index] !== "string") return null;
+  return value.slice();
+}
+type RowShape = { id: string; label: string } & (
+  | { evidence: "site_answer"; answer_key: string }
+  | { evidence: "video_estimate"; estimate_fields: string[] }
+  | { evidence: "site_sentence"; quote: string }
+  | { evidence: "ask_site"; question: string; choices: string[]; why?: unknown; follow_up?: unknown });
+/** The row's shape, or null: an object with its id and one-line label, and the fields its kind of evidence needs. */
+function rowShape(raw: unknown): RowShape | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  const id = typeof value.id === "string" && JOB_BRIEF_ID.test(value.id) ? value.id : null;
+  const label = oneLine(value.label, JOB_BRIEF_LABEL_MAX);
+  if (id === null || label === null) return null;
+  switch (value.evidence) {
+    case "site_answer":
+      return typeof value.answer_key === "string" ? { id, label, evidence: "site_answer", answer_key: value.answer_key } : null;
+    case "video_estimate": {
+      const fields = stringList(value.estimate_fields, 1, JOB_BRIEF_ESTIMATE_FIELDS.length * 2);
+      return fields ? { id, label, evidence: "video_estimate", estimate_fields: fields } : null;
+    }
+    case "site_sentence": {
+      const quote = oneLine(value.quote, JOB_BRIEF_QUOTE_MAX);
+      return quote === null ? null : { id, label, evidence: "site_sentence", quote };
+    }
+    case "ask_site": {
+      const question = oneLine(value.question, JOB_BRIEF_QUESTION_MAX);
+      const choices = stringList(value.choices, JOB_BRIEF_CHOICES_MIN, JOB_BRIEF_CHOICES_MAX + 2);
+      return question === null || !choices ? null
+        : { id, label, evidence: "ask_site", question, choices, why: value.why, follow_up: value.follow_up };
+    }
+    default:
+      return null;
+  }
+}
 
 /** A choice the code adds itself: the site's page always offers "Not sure". */
 const NOT_SURE_LIKE = /^(?:not sure|unsure|don'?t know|do not know|unknown|n\/a|other)$/i;
@@ -285,9 +321,8 @@ export function sanitizeJobBriefTitle(raw: unknown): string | null {
  */
 export function sanitizeJobBriefRow(raw: unknown, context: { sentence?: string; estimates?: ReadonlySet<JobBriefEstimateField> } = {}):
   JobBriefRow | null {
-  const parsed = jobBriefRowSchema.safeParse(raw);
-  if (!parsed.success) return null;
-  const row = parsed.data;
+  const row = rowShape(raw);
+  if (!row) return null;
   if (/\p{N}/u.test(row.label) || jobBriefWordsRefused(row.label)) return null;
   const base = { id: row.id, label: row.label };
   switch (row.evidence) {

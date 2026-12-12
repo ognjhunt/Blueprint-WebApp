@@ -19,15 +19,19 @@ import "./components/workspace/company-workspace.css";
 import "./components/auth/auth.css";
 import { installClientLogger } from "./utils/clientLogger";
 import { AppRoot } from "./app/AppRoot";
-import { preloadMatchedRoute } from "./app/routes";
+import { matchAppRoute, preloadMatchedRoute } from "./app/routes";
 import { HYDRATE_ATTRIBUTE } from "./app/hydration";
 import { carryArrivalTagsOnLinks, rememberArrivalSource } from "./lib/arrivalSource";
+import { installCsrfWarmUp } from "./lib/csrfWarmUp";
 
 installClientLogger();
 // Where this visit came from, kept in this tab until a job or an application is sent (`arrivalSource.ts`); read before
 // any route redirects and drops the address's query.
 rememberArrivalSource();
 carryArrivalTagsOnLinks();
+// The first write of a page load needs no extra round trip for its CSRF token: read it on the first focus of a form
+// control, or when idle on a signed-in page. Not on a plain view of a public page: `/api/csrf` sets a cookie.
+installCsrfWarmUp((pathname) => matchAppRoute(pathname)?.layout === "protected");
 
 // index.html loads the web fonts non-blocking (media="print" flipped by an
 // inline onload). The production CSP allows that one handler by hash, but a

@@ -57,3 +57,12 @@ export const withCsrfHeader = async (
   ...headers,
   "X-CSRF-Token": await getCsrfToken(options),
 });
+
+/**
+ * Starts the token read before the first write needs it, so that write is one
+ * request, not two. A failed read is ignored here: the write's own
+ * `getCsrfToken()` starts a new one, as it always has.
+ */
+export const warmCsrfToken = (): void => {
+  getCsrfToken().catch(() => {});
+};

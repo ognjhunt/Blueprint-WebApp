@@ -23,8 +23,9 @@ import {
   updateDoc,
   serverTimestamp,
   increment,
-} from "firebase/firestore";
-import { getStorage } from "firebase/storage";
+} from "firebase/firestore/lite";
+// The REST build: each read or write is one HTTPS request, with no streaming channel, cache or listeners. The account
+// read every signed-in page waits on needs nothing more, and the full SDK cost a large chunk and several round trips.
 import type { PlaceLocationMetadata } from "@/types/inbound-request";
 
 const viteEnv =
@@ -87,7 +88,6 @@ try {
 // Export non-null Firebase services
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-export const storage = getStorage(app);
 export const sendPasswordResetEmail = firebaseSendPasswordResetEmail;
 export { browserLocalPersistence, firebasePersistence };
 
@@ -100,8 +100,6 @@ logDebug(
   !!auth,
   "Firestore:",
   !!db,
-  "Storage:",
-  !!storage,
 );
 
 // Debug function to test Firestore connectivity
