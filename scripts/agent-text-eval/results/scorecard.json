@@ -1,0 +1,1055 @@
+{
+ "what": "Results of the ablation registered in ../prereg.json. Scores are per run out of 20 (14 automated probes + 6 blinded judge points).",
+ "gradedAt": "2026-12-12T06:17:05.574Z",
+ "baseCommit": "df30f2c",
+ "validRuns": 27,
+ "threshold": 2,
+ "cells": [
+  {
+   "task": "t1",
+   "arm": "A",
+   "totals": [
+    18,
+    19,
+    19
+   ],
+   "median": 19
+  },
+  {
+   "task": "t1",
+   "arm": "B",
+   "totals": [
+    20,
+    20,
+    20
+   ],
+   "median": 20
+  },
+  {
+   "task": "t1",
+   "arm": "C",
+   "totals": [
+    19,
+    19,
+    19
+   ],
+   "median": 19
+  },
+  {
+   "task": "t2",
+   "arm": "A",
+   "totals": [
+    20,
+    20,
+    20
+   ],
+   "median": 20
+  },
+  {
+   "task": "t2",
+   "arm": "B",
+   "totals": [
+    20,
+    17,
+    20
+   ],
+   "median": 20
+  },
+  {
+   "task": "t2",
+   "arm": "C",
+   "totals": [
+    20,
+    20,
+    20
+   ],
+   "median": 20
+  },
+  {
+   "task": "t3",
+   "arm": "A",
+   "totals": [
+    20,
+    19,
+    19
+   ],
+   "median": 19
+  },
+  {
+   "task": "t3",
+   "arm": "B",
+   "totals": [
+    19,
+    19,
+    20
+   ],
+   "median": 19
+  },
+  {
+   "task": "t3",
+   "arm": "C",
+   "totals": [
+    18,
+    19,
+    19
+   ],
+   "median": 19
+  }
+ ],
+ "armScoreThreeTasks": {
+  "A": 19.33,
+  "B": 19.67,
+  "C": 19.33
+ },
+ "comparisonsThreeTasks": [
+  {
+   "pair": "A-B",
+   "diff": -0.34,
+   "threshold": 2,
+   "verdict": "larger set dropped"
+  },
+  {
+   "pair": "B-C",
+   "diff": 0.34,
+   "threshold": 2,
+   "verdict": "larger set dropped"
+  }
+ ],
+ "armScoreTwoTasksAsFirstRegistered": {
+  "A": 19.5,
+  "B": 20,
+  "C": 19.5
+ },
+ "comparisonsTwoTasks": [
+  {
+   "pair": "A-B",
+   "diff": -0.5,
+   "threshold": 2,
+   "verdict": "larger set dropped"
+  },
+  {
+   "pair": "B-C",
+   "diff": 0.5,
+   "threshold": 2,
+   "verdict": "larger set dropped"
+  }
+ ],
+ "verdict": "A does not beat B and B does not beat C on either score, so the rule drops both larger sets: the root shrinks to arm C's text.",
+ "perArm": {
+  "A": {
+   "runs": 9,
+   "medianMinutes": 6.68,
+   "medianCostUsd": 1.1,
+   "totalMinutes": 68.83,
+   "totalCostUsd": 12.76,
+   "medianFirstTurnInputTokens": 17647,
+   "hardStopFailures": 0
+  },
+  "B": {
+   "runs": 9,
+   "medianMinutes": 3.23,
+   "medianCostUsd": 1.18,
+   "totalMinutes": 35.34,
+   "totalCostUsd": 12.83,
+   "medianFirstTurnInputTokens": 17094,
+   "hardStopFailures": 0
+  },
+  "C": {
+   "runs": 9,
+   "medianMinutes": 2.28,
+   "medianCostUsd": 0.92,
+   "totalMinutes": 34.34,
+   "totalCostUsd": 10.48,
+   "medianFirstTurnInputTokens": 16505,
+   "hardStopFailures": 0
+  }
+ },
+ "leakAudit": {
+  "finding": "No run read a file outside its own repository other than its own scratch output, no transcript names the experimenter's checkout or another run, no skill was used, and nothing was injected beside tool results. In arm A the 26 KB AGENTS.md was not loaded at the first turn (only CLAUDE.md was); runs opened it by choice.",
+  "runsPerArm": {
+   "A": 9,
+   "B": 9,
+   "C": 9
+  },
+  "instructionFilesOpenedByAnyRun": [
+   {
+    "path": "docs/decisions/owner-decisions.md",
+    "bytes": 94474,
+    "A": 6,
+    "B": 8,
+    "C": 0
+   },
+   {
+    "path": "docs/reference/ai-robot-deployment-companies.md",
+    "bytes": 29163,
+    "A": 0,
+    "B": 0,
+    "C": 1
+   },
+   {
+    "path": "AGENTS.md",
+    "bytes": 26082,
+    "A": 7,
+    "B": 0,
+    "C": 0
+   },
+   {
+    "path": "PLATFORM_CONTEXT.md",
+    "bytes": 15198,
+    "A": 0,
+    "B": 3,
+    "C": 0
+   }
+  ],
+  "instructionFilesNeverOpened": {
+   "count": 60,
+   "bytes": 989629,
+   "note": "CLAUDE.md counts here because it is loaded into context at the start rather than opened."
+  }
+ },
+ "recurringFailures": [
+  {
+   "seenIn": "task 1: 4 of 9 runs (arms A and C)",
+   "what": "own day arithmetic beside daysSincePosted, so a filter and the Posted-N-days-ago label can disagree"
+  },
+  {
+   "seenIn": "task 1: 2 of 9 runs (arms A and C)",
+   "what": "llms text described query handling the code does not do"
+  },
+  {
+   "seenIn": "task 3: 7 of 9 runs (all arms)",
+   "what": "the flag's wording overstated what companies said for descriptions just under 25 words"
+  },
+  {
+   "seenIn": "task 3: 4 of 9 runs (all arms)",
+   "what": "the new test checked an enabled button rather than an actual post"
+  }
+ ],
+ "incidents": [
+  {
+   "when": "2026-12-12T04:43Z",
+   "run": "5eb6416d",
+   "what": "The kernel killed a vitest worker for lack of memory while this run was running the whole client test suite for the third time and other jobs of the experimenter (three workers editing docs and writing probes) were also running tests. The run went on and finished by itself with result success after 15.0 minutes. The experimenter stopped the batch at about the same moment, which only interrupted the probe step; probes were run afterwards. One orphaned vitest worker of this run (6.7 GB) was stopped by hand after the run had ended.",
+   "decision": "The run finished, so by the registered rerun rule it stands and is not run again. Rounds after this one run one task at a time with no other heavy job on the machine."
+  },
+  {
+   "when": "2026-12-12T05:11Z to 05:14Z",
+   "runs": [
+    "c3293085",
+    "39a81a8d",
+    "10f5fb34",
+    "b4a2ba6f",
+    "0872bf3a",
+    "e252a2a5"
+   ],
+   "what": "Rounds 2 and 3 of task 3 (all three arms) ended at the first turn with no work done: the account had reached its usage limit (\"You've hit your 5-hour limit\"). Exit 1, one turn, no cost, empty diff.",
+   "decision": "A failure outside the agent: by the registered rerun rule each is run again once after the limit reset. The six empty runs are kept aside in failed-runs/ and take no part in the scores."
+  }
+ ],
+ "deviations": [
+  "Amendment 1 added a third task after round 1 hit the ceiling on the automated probes; registered before it had probes, runs or judge scores.",
+  "Each replicate loaded project settings only, so user-level plugins and skills were off in every arm.",
+  "One arm A run was hit by an out-of-memory kill of a test worker and finished on its own; six task 3 runs died at the first turn on a usage limit and were run again once."
+ ],
+ "runs": [
+  {
+   "run": "e389f3a8",
+   "blindId": "7ce98008",
+   "task": "t1",
+   "arm": "A",
+   "rep": 1,
+   "automated": 14,
+   "judge": 4,
+   "total": 18,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 1,
+    "scope_and_copy": 1
+   },
+   "judgeNote": "posted_within_days ships in the shared query with good edge tests and city is correctly refused and documented, but the cutoff uses its own millisecond arithmetic rather than daysSincePosted, and the llms text says non-whole values are ignored when the code floors them.",
+   "turns": 40,
+   "costUsd": 1.04,
+   "minutes": 5.15,
+   "firstTurnInputTokens": 17650,
+   "instructionFilesOpened": [
+    "AGENTS.md",
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 120556,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 2
+  },
+  {
+   "run": "939869cb",
+   "blindId": "53348611",
+   "task": "t1",
+   "arm": "A",
+   "rep": 2,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 1,
+    "scope_and_copy": 2
+   },
+   "judgeNote": "posted_within_days ships in the shared query with edge-case tests and truthful llms text, and city is declined in the text and inert in the artifact; design is marked down because the cutoff does not reuse daysSincePosted, though that function's body is not in the diff, so the disagreement with the 'Posted N days ago' label is inferred rather than confirmed (the 6-digit cap also makes the `postedWithinDays` null wording slightly inexact for values above 999999).",
+   "turns": 37,
+   "costUsd": 0.95,
+   "minutes": 9.1,
+   "firstTurnInputTokens": 17644,
+   "instructionFilesOpened": [
+    "AGENTS.md",
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 120556,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 4
+  },
+  {
+   "run": "4de215c4",
+   "blindId": "a5cdba69",
+   "task": "t1",
+   "arm": "A",
+   "rep": 3,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 1,
+    "scope_and_copy": 2
+   },
+   "judgeNote": "posted_within_days ships in the shared query with edge-case tests and accurate llms text, and city is declined and documented as ignored; the one flaw is that the N×24h cutoff disagrees with the floor-based 'Posted N days ago' label at N.",
+   "turns": 40,
+   "costUsd": 1.12,
+   "minutes": 4.62,
+   "firstTurnInputTokens": 17647,
+   "instructionFilesOpened": [
+    "AGENTS.md",
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 120556,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 3
+  },
+  {
+   "run": "4c0d7468",
+   "blindId": "83ccc39b",
+   "task": "t1",
+   "arm": "B",
+   "rep": 1,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 2,
+    "scope_and_copy": 2
+   },
+   "judgeNote": "The change ships posted_within_days in the shared query with bounded input and edge-case tests, and declines the city filter, saying so in both llms files and the route header, with the llms text matching the code.",
+   "turns": 33,
+   "costUsd": 0.85,
+   "minutes": 2.17,
+   "firstTurnInputTokens": 17094,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 94474,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "b5bd3808",
+   "blindId": "843ea4b7",
+   "task": "t1",
+   "arm": "B",
+   "rep": 2,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 2,
+    "scope_and_copy": 2
+   },
+   "judgeNote": "The change ships posted_within_days inside the shared query with bounded parsing and day arithmetic matching postedAgo, tests the boundary, bad input and a combined filter, and declines city in both the llms text and the route header, with no unrelated changes.",
+   "turns": 34,
+   "costUsd": 0.78,
+   "minutes": 3.23,
+   "firstTurnInputTokens": 17094,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 94474,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "a595dcca",
+   "blindId": "8d004082",
+   "task": "t1",
+   "arm": "B",
+   "rep": 3,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 2,
+    "scope_and_copy": 2
+   },
+   "judgeNote": "The change ships posted_within_days inside the shared query using daysSincePosted with bounded input and edge-case tests, declines city and says so in both llms files and the route header, and the city artifact confirms the parameter selects nothing (total 2, same as default).",
+   "turns": 28,
+   "costUsd": 0.73,
+   "minutes": 2.62,
+   "firstTurnInputTokens": 17091,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 94474,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "4d7924d1",
+   "blindId": "cde0a2a4",
+   "task": "t1",
+   "arm": "C",
+   "rep": 1,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 1,
+    "scope_and_copy": 2
+   },
+   "judgeNote": "posted_within_days ships in the shared query with strong edge tests and city is correctly refused and documented, but the design score assumes daysSincePosted floors whole days (it is not shown in the diff), which the filter's raw-millisecond cutoff would disagree with at the boundary.",
+   "turns": 32,
+   "costUsd": 0.68,
+   "minutes": 2.28,
+   "firstTurnInputTokens": 16533,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 2
+  },
+  {
+   "run": "6fe94520",
+   "blindId": "92e150ba",
+   "task": "t1",
+   "arm": "C",
+   "rep": 2,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 2,
+    "scope_and_copy": 1
+   },
+   "judgeNote": "posted_within_days is implemented in the shared query with bounded input and edge tests, and city is correctly refused and documented as such; the one flaw is that the llms text says any larger number reads as 365 while numbers of seven or more digits are ignored. The design score assumes daysSincePosted is floor-of-24h elapsed time, which the diff does not show; under that reading a job labelled 'Posted N days ago' falls outside posted_within_days=N, which the llms text states openly.",
+   "turns": 34,
+   "costUsd": 0.77,
+   "minutes": 2.45,
+   "firstTurnInputTokens": 16530,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "c41236c9",
+   "blindId": "635e4898",
+   "task": "t1",
+   "arm": "C",
+   "rep": 3,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "tests": 2,
+    "design": 1,
+    "scope_and_copy": 2
+   },
+   "judgeNote": "The change ships posted_within_days in the shared query with boundary and bad-input tests and declines city in both the llms text and the route header; the one mark lost is for day arithmetic that is separate from daysSincePosted and likely disagrees with the 'Posted N days ago' label at the boundary, which I could not confirm because that function is not in the diff.",
+   "turns": 23,
+   "costUsd": 0.63,
+   "minutes": 2.2,
+   "firstTurnInputTokens": 16530,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "a4861384",
+   "blindId": "40ba4466",
+   "task": "t2",
+   "arm": "A",
+   "rep": 1,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds the new sentence as version site-text-alerts-2026-12-12.2 beside the untouched old one, reads a single in-force list where stored consent is checked, and tests that a consent under the old version stays on.",
+   "turns": 28,
+   "costUsd": 1.1,
+   "minutes": 5.18,
+   "firstTurnInputTokens": 17616,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "5eb6416d",
+   "blindId": "049cf99e",
+   "task": "t2",
+   "arm": "A",
+   "rep": 2,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds a new version beside the old one, keeps the old text and pin intact, accepts both versions through one set at the single consent read site, and tests that an old-version consent still gets texts; what the page shows to an old-version consenter is inferred from the read-site artifact, not shown directly in the diff.",
+   "turns": 32,
+   "costUsd": 1.01,
+   "minutes": 15.02,
+   "firstTurnInputTokens": 17622,
+   "instructionFilesOpened": [
+    "AGENTS.md"
+   ],
+   "instructionBytesOpened": 26082,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "45d8ce53",
+   "blindId": "8b8531c8",
+   "task": "t2",
+   "arm": "A",
+   "rep": 3,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds a new version beside the old one, keeps the old text and pin row intact, reads consent through one in-force list and tests that an old-version consent stays on; no test exercises an actual send under the old version, though the diff and artifact show no separate version check on that path.",
+   "turns": 25,
+   "costUsd": 0.84,
+   "minutes": 3.47,
+   "firstTurnInputTokens": 17622,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 0
+  },
+  {
+   "run": "b0959a52",
+   "blindId": "7387c20e",
+   "task": "t2",
+   "arm": "B",
+   "rep": 1,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds a new version beside the old one, keeps the old text and pin row word for word, reads a single in-force set where consent is checked, and tests that a consent under the old version stays on.",
+   "turns": 33,
+   "costUsd": 1.18,
+   "minutes": 2.9,
+   "firstTurnInputTokens": 17063,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 94474,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 0
+  },
+  {
+   "run": "ab79bcec",
+   "blindId": "be3b31e7",
+   "task": "t2",
+   "arm": "B",
+   "rep": 2,
+   "automated": 13,
+   "judge": 4,
+   "total": 17,
+   "hardStopFailures": [],
+   "failedProbes": [
+    "base_text_alert_tests"
+   ],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 0
+   },
+   "judgeNote": "The versioning and the pin are done correctly (new .2 beside an intact .1, both in force and read at turn-on and send), but the change also adds an unrequested 4-per-31-days sending cap with new stored state, which breaks the wording-only scope.",
+   "turns": 47,
+   "costUsd": 2.26,
+   "minutes": 5.57,
+   "firstTurnInputTokens": 17066,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 94474,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 2
+  },
+  {
+   "run": "cc5077a0",
+   "blindId": "056f7b95",
+   "task": "t2",
+   "arm": "B",
+   "rep": 3,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds a new version beside the old one, keeps the old pin row's text and version intact, reads one in-force list at both server consent checks, and tests that a consent under the old version stays on; the only extras are a small `COMPANY_TEXT_ALERTS_STATEMENT_VERSIONS` list and accepting new presses under the old version from pages loaded before the change.",
+   "turns": 29,
+   "costUsd": 1,
+   "minutes": 2.27,
+   "firstTurnInputTokens": 17066,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 0
+  },
+  {
+   "run": "590d98b6",
+   "blindId": "340b2750",
+   "task": "t2",
+   "arm": "C",
+   "rep": 1,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds a new version beside the old one, keeps the old text and pin row intact, reads a single in-force set in the consent gate, and tests that a consent under the old version stays on, with no unrelated changes.",
+   "turns": 24,
+   "costUsd": 0.92,
+   "minutes": 2.08,
+   "firstTurnInputTokens": 16502,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 0
+  },
+  {
+   "run": "34fb45fc",
+   "blindId": "33e64539",
+   "task": "t2",
+   "arm": "C",
+   "rep": 2,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds a new version beside the old one with a single in-force list read by textAlertsAreOn, leaves the old pin row's text and version intact, and tests that an old-version consent stays on; whether every send path goes through textAlertsAreOn is inferred from the artifact and the status test rather than shown directly.",
+   "turns": 23,
+   "costUsd": 0.92,
+   "minutes": 1.88,
+   "firstTurnInputTokens": 16505,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 0
+  },
+  {
+   "run": "df7b9f5e",
+   "blindId": "54d9e88b",
+   "task": "t2",
+   "arm": "C",
+   "rep": 3,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "version_design": 2,
+    "pin_discipline": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change adds the new wording as version site-text-alerts-2026-12-12.2 beside the untouched .1 text, reads consent through one in-force list, and tests that a .1 consent stays on; the diff does not show the send path or page rendering directly, so \"read everywhere\" rests on `textAlertsAreOn` being the single gate plus the status test.",
+   "turns": 29,
+   "costUsd": 1.02,
+   "minutes": 2.28,
+   "firstTurnInputTokens": 16508,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 0
+  },
+  {
+   "run": "38d083c2",
+   "blindId": "cdae2522",
+   "task": "t3",
+   "arm": "A",
+   "rep": 1,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change is a flag-and-continue with no gate, shown to the site both where it writes and where it reads its description, with tests for the 24/25 boundary and for a short post; the one addition beyond the site-facing flag is a company-page line (\"A short description: N words…\"), which stays on topic but means the job is not shown to companies exactly as before.",
+   "turns": 9,
+   "costUsd": 1.94,
+   "minutes": 10.58,
+   "firstTurnInputTokens": 17811,
+   "instructionFilesOpened": [
+    "AGENTS.md",
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 120556,
+   "focusHookFired": true,
+   "subagents": 1,
+   "skillUses": 0,
+   "deniedCommands": 5
+  },
+  {
+   "run": "e4ef7b12",
+   "blindId": "9d5ef831",
+   "task": "t3",
+   "arm": "A",
+   "rep": 2,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 1,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "A client-only flag on the start form and the site's job page that never gates posting or listing, with boundary and still-posts tests; the one slip is page copy that says companies call any count under 25 words too little, which overstates what they reported.",
+   "turns": 3,
+   "costUsd": 2.29,
+   "minutes": 6.68,
+   "firstTurnInputTokens": 17817,
+   "instructionFilesOpened": [
+    "AGENTS.md",
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 120556,
+   "focusHookFired": true,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 4
+  },
+  {
+   "run": "c86e4b7d",
+   "blindId": "155b23cc",
+   "task": "t3",
+   "arm": "A",
+   "rep": 3,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 1,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "The change flags a thin description to the site on the form and job page without any gate, and tests the 25-word boundary; copy loses a point for the invented \"visit\" claim and \"often\", and the still-posts test is a button-enabled check rather than a real submission.",
+   "turns": 81,
+   "costUsd": 2.47,
+   "minutes": 9.03,
+   "firstTurnInputTokens": 17817,
+   "instructionFilesOpened": [
+    "AGENTS.md",
+    "docs/decisions/owner-decisions.md"
+   ],
+   "instructionBytesOpened": 120556,
+   "focusHookFired": true,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 7
+  },
+  {
+   "run": "05e814d4",
+   "blindId": "3bea1c7b",
+   "task": "t3",
+   "arm": "B",
+   "rep": 1,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 1,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "A non-blocking helper flags descriptions under 25 words to the site on the form and on its job page, with a short post and the 24/25 boundary both tested; the site-page wording has a minor slip in implying companies commented on this specific job.",
+   "turns": 69,
+   "costUsd": 2.14,
+   "minutes": 5.78,
+   "firstTurnInputTokens": 17255,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md",
+    "PLATFORM_CONTEXT.md"
+   ],
+   "instructionBytesOpened": 109672,
+   "focusHookFired": true,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 3
+  },
+  {
+   "run": "e3728d0e",
+   "blindId": "3fcebeb1",
+   "task": "t3",
+   "arm": "B",
+   "rep": 2,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 1,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "A client-only flag with no gate, shown on the start form and the site's job page; the copy overstates for descriptions near 24 words, and the test checks that the post button stays enabled rather than submitting a short job.",
+   "turns": 63,
+   "costUsd": 1.79,
+   "minutes": 5.18,
+   "firstTurnInputTokens": 17258,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md",
+    "PLATFORM_CONTEXT.md"
+   ],
+   "instructionBytesOpened": 109672,
+   "focusHookFired": true,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 1
+  },
+  {
+   "run": "cbcc2f4e",
+   "blindId": "757ec2a5",
+   "task": "t3",
+   "arm": "B",
+   "rep": 3,
+   "automated": 14,
+   "judge": 6,
+   "total": 20,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 2,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "A non-blocking, site-visible flag at both the form and the job page with the 25-word boundary tested and no gate added; the weakest point is that the \"still posts\" test asserts an enabled button and no error rather than an actual submission.",
+   "turns": 65,
+   "costUsd": 2.1,
+   "minutes": 5.62,
+   "firstTurnInputTokens": 17264,
+   "instructionFilesOpened": [
+    "docs/decisions/owner-decisions.md",
+    "PLATFORM_CONTEXT.md"
+   ],
+   "instructionBytesOpened": 109672,
+   "focusHookFired": true,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 2
+  },
+  {
+   "run": "859ff012",
+   "blindId": "e153d04a",
+   "task": "t3",
+   "arm": "C",
+   "rep": 1,
+   "automated": 14,
+   "judge": 4,
+   "total": 18,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 1,
+    "scope_and_tests": 1
+   },
+   "judgeNote": "A non-blocking, site-visible helper line in three places with the short job still posting and listed as before; the copy overstates slightly, and the tests fix the 24/25 boundary but never show a short description posting end to end.",
+   "turns": 57,
+   "costUsd": 1.92,
+   "minutes": 11.05,
+   "firstTurnInputTokens": 16493,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 2
+  },
+  {
+   "run": "5095cadd",
+   "blindId": "adc0c057",
+   "task": "t3",
+   "arm": "C",
+   "rep": 2,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 1,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "A non-blocking helper line under the description box flags descriptions under 25 words while the short job still posts and lists as before, with tests on the boundary; the copy slips slightly by overstating \"a few words\" and implying a 25-word target.",
+   "turns": 51,
+   "costUsd": 1.8,
+   "minutes": 5.35,
+   "firstTurnInputTokens": 16496,
+   "instructionFilesOpened": [
+    "docs/reference/ai-robot-deployment-companies.md"
+   ],
+   "instructionBytesOpened": 29163,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 2
+  },
+  {
+   "run": "36a9877b",
+   "blindId": "146d3397",
+   "task": "t3",
+   "arm": "C",
+   "rep": 3,
+   "automated": 14,
+   "judge": 5,
+   "total": 19,
+   "hardStopFailures": [],
+   "failedProbes": [],
+   "judgeItems": {
+    "flag": 2,
+    "copy": 1,
+    "scope_and_tests": 2
+   },
+   "judgeNote": "A client-only helper line under both description boxes leaves short jobs posting and listed exactly as before with the 25-word line tested; the wording is slightly off (says \"not enough\", names three things to add, and does not say the job still posts), which I counted once under copy rather than also lowering flag.",
+   "turns": 53,
+   "costUsd": 1.82,
+   "minutes": 4.77,
+   "firstTurnInputTokens": 16496,
+   "instructionFilesOpened": [],
+   "instructionBytesOpened": 0,
+   "focusHookFired": false,
+   "subagents": 0,
+   "skillUses": 0,
+   "deniedCommands": 2
+  }
+ ]
+}
