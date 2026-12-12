@@ -20,11 +20,7 @@
       "referencesChecked": false,
       "why": "decided by the text ablation in this branch"
     },
-    "DEPLOYMENT.md": {
-      "role": "runbook",
-      "referencesChecked": false,
-      "why": "being pruned in this branch"
-    },
+    "DEPLOYMENT.md": "runbook",
     "PLATFORM_CONTEXT.md": "guide",
     "README.md": {
       "role": "guide",
@@ -75,22 +71,14 @@
     "docs/runbooks/DATA_BACKUP_AND_DR_RUNBOOK.md": "runbook",
     "docs/runbooks/account-data-deletion.md": "runbook",
     "docs/runbooks/account-notice-email.md": "runbook",
-    "docs/runbooks/beta-monitoring.md": {
-      "role": "runbook",
-      "referencesChecked": false,
-      "why": "being pruned in this branch"
-    },
+    "docs/runbooks/beta-monitoring.md": "runbook",
     "docs/runbooks/ci-gated-deploy-2026-07-16.md": {
       "role": "runbook",
       "referencesChecked": false,
-      "why": "being pruned in this branch"
+      "why": "holds dated incident notes that name files since removed"
     },
     "docs/runbooks/cloud-scene-runs.md": "runbook",
-    "docs/runbooks/resend-email.md": {
-      "role": "runbook",
-      "referencesChecked": false,
-      "why": "being pruned in this branch"
-    },
+    "docs/runbooks/resend-email.md": "runbook",
     "docs/security/third-party-data-inventory-2026-10-19.md": "record",
     "docs/strategy/friction-review-2026-12/README.md": "record",
     "docs/strategy/later-if-robots-get-easy-to-deploy.md": "record",
@@ -138,5 +126,8 @@
       "pattern": "scripts/sync_shared_doctrine.py",
       "repository": "BlueprintCapturePipeline"
     }
+  ],
+  "buildOutputs": [
+    "dist/**"
   ]
 }

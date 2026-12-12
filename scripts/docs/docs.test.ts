@@ -15,6 +15,8 @@ type Registry = {
   files: Record<string, Entry>;
   /** Paths that live in another repository, by exact path or glob, and which repository. */
   otherRepositories: { pattern: string; repository: string }[];
+  /** Paths a build writes; they are not tracked, so they are named but not looked for. */
+  buildOutputs: string[];
 };
 
 const REGISTRY_PATH = "scripts/docs/docs.json";
@@ -57,6 +59,8 @@ function globRegExp(glob: string) {
 const otherRepository = (token: string) =>
   registry.otherRepositories.find(({ pattern }) => (pattern.includes("*") ? globRegExp(pattern).test(token) : pattern === token));
 
+const buildOutput = (token: string) => registry.buildOutputs.some(pattern => globRegExp(pattern).test(token));
+
 /** Blank out fenced code blocks, keeping offsets, so inline spans and links are read outside them only. */
 const withoutFences = (text: string) => text.replace(/^(\s*)(```|~~~)[\s\S]*?^\s*\2/gm, block => block.replace(/[^\n]/g, " "));
 
@@ -83,7 +87,7 @@ function referenceProblems(file: string): string[] {
   for (const span of prose.matchAll(/(`+)([^`]+?)\1/g)) {
     for (const word of span[2].trim().split(/\s+/)) {
       const token = asRepoPath(word);
-      if (!token || otherRepository(token)) continue;
+      if (!token || otherRepository(token) || buildOutput(token)) continue;
       const exists = token.includes("*")
         ? [...repoPaths].some(p => globRegExp(token).test(p))
         : existsSync(path.join(root, token));
