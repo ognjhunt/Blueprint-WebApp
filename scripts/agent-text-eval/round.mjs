@@ -2,7 +2,7 @@
 // One round: the arms of one task and replicate run side by side, then collect, audit and probe each.
 //   node scripts/agent-text-eval/round.mjs --task t1|t2 --rep <n> [--arms A,B,C]
 //        [--runs-root ...] [--base ...] [--model ...] [--effort ...] [--timeout-min ...] [--budget-usd ...] [--prompt-file ...]
-// Prints one line per run (run id, exit, minutes, cost, probe total) in random order, never the arm.
+// Prints one line per run (run id, exit, minutes, cost) in random order, never the arm or a score.
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,14 +26,13 @@ async function main() {
     const last = r.stdout.trim().split("\n").at(-1) ?? "";
     let info;
     try { info = JSON.parse(last); } catch { lines.push(`run failed to start: ${r.stderr.slice(-400)}`); continue; }
-    let probeTotal = "-";
+    let post = "collected, audited, probed";
     try {
       collect(info.runDir);
       audit(info.runDir);
-      const p = await probe(info.runDir);
-      probeTotal = `${p.total}/${p.max}`;
-    } catch (e) { probeTotal = `error: ${e.message.split("\n")[0]}`; }
-    lines.push(`${info.id}  exit ${info.exitCode}${info.timedOut ? " TIMEOUT" : ""}  ${(info.durationSec / 60).toFixed(1)} min  $${info.cost?.toFixed(2) ?? "-"}  probes ${probeTotal}`);
+      await probe(info.runDir); // scores stay in probes.json; not printed here
+    } catch (e) { post = `post-run error: ${e.message.split("\n")[0]}`; }
+    lines.push(`${info.id}  exit ${info.exitCode}${info.timedOut ? " TIMEOUT" : ""}  ${(info.durationSec / 60).toFixed(1)} min  $${info.cost?.toFixed(2) ?? "-"}  ${post}`);
   }
   process.stdout.write(lines.join("\n") + "\n");
 }
