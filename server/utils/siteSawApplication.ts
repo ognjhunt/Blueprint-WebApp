@@ -58,13 +58,28 @@ export function applicationUnseenWrite(prior: Data | undefined, state: string, a
 }
 
 /**
+ * The recording under way for each job in this process. The site's page makes several status reads at once when it loads;
+ * each found the marker and ran its own transaction on the same job, and the copies held the job document against each
+ * other and against Accept. A read that comes while one is under way shares its result. An application recorded during
+ * it sets the marker again, and the page's next status read records it.
+ */
+const recordingByJob = new Map<string, Promise<number>>();
+
+/**
  * The site's own job page read: when an application was recorded that it has not seen, records that it saw each one now
  * (see the top). `record` is the job as the read loaded it. Best effort: never throws. Returns how many companies were told.
  */
 export async function recordSiteSawApplications(jobId: string, record: Data | null | undefined, now: () => Date = () => new Date()):
   Promise<number> {
   if (!db || isPullRequestPreview() || !record?.[APPLICATION_UNSEEN_FIELD]) return 0;
-  const store = db;
+  const underWay = recordingByJob.get(jobId);
+  if (underWay) return underWay;
+  const recording = recordOnce(db, jobId, record, now);
+  recordingByJob.set(jobId, recording);
+  try { return await recording; } finally { recordingByJob.delete(jobId); }
+}
+
+async function recordOnce(store: NonNullable<typeof db>, jobId: string, record: Data, now: () => Date): Promise<number> {
   try {
     const [{ isInternalTestJob }, { projectWebsiteCaptureRights }, { loadCompanyJobAccess }, { companyMayActOnJob },
       { ROBOT_TEAM_ACCESS_COLLECTION }, { requestEmailRecipient }, { introductionOutcomeOf }, { answerConsentsToIntroduction },
