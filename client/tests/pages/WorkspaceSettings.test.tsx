@@ -112,6 +112,8 @@ describe("account settings while the account loads", () => {
       profile: { name: "Robot Owner", organization: "Robot Team", email: "team@example.test" }, tasks: [] })); });
     expect(await screen.findByRole("heading", { name: "Account" })).toBeInTheDocument();
     expect(document.querySelector(".bare-site-loading")).toBeNull();
+    // The home's hold kept after loading (`Frame`'s `held`) is the home's own; the settings form holds nothing once in.
+    expect(document.querySelector(".bare-site-held")).toBeNull();
     view.unmount(); client.clear();
   });
 });

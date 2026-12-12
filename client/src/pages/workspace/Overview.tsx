@@ -125,8 +125,14 @@ export default function Overview() {
   const offers = useCompanyOffers(company);
   // With no published offer, publishing it is the company's one primary action; Find jobs stays one press away (C2-4).
   const publishFirst = company && home.state === "ready" && !home.offerPublished;
+  // Measured 2026-12-12 (a deployment company's cold load of `/app`, phone 390x844, throttled): while the account loaded,
+  // the page was the title and "Loading…", and the frame put the footer at the foot of the screen (y=666); the company's
+  // home then pushed it below the screen, CLS 0.064. The page now holds the screen's height from its first render
+  // (`held`), so the footer starts below the screen, and keeps it once the account is in, so a home or a list shorter than
+  // the screen does not bring the footer back up.
   return (
     <Frame
+      held
       query={query}
       active="overview"
       title={site ? "Your jobs" : "Overview"}
