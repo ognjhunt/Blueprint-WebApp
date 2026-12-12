@@ -64,7 +64,8 @@ const { default: briefRouter } = await import("../routes/site-task-brief");
 const { default: worldsRouter } = await import("../routes/site-worlds");
 const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
 const { forgetSharedReads } = await import("../utils/sharedRead");
-const { siteSawApplicationIsCurrent, siteSawApplicationKey, SITE_SAW_APPLICATION_KIND, siteSawApplicationEmail } = await import("../utils/siteSawApplication");
+const { siteSawApplicationIsCurrent, siteSawApplicationKey, SITE_SAW_APPLICATION_KIND, siteSawApplicationEmail, recordSiteSawApplications } =
+  await import("../utils/siteSawApplication");
 const { ANSWER_SPEED_MIN_ANSWERED, answerSpeedOf, requestOutcomeOf } = await import("../utils/companyAnswerSpeed");
 
 const ID = "req-seen";
@@ -266,6 +267,59 @@ describe("the site saw your application", () => {
     expect(siteSawApplicationEmail({ jobUrl: "https://app.seen.example/jobs/x", title: "Stack sealed cartons" }).subject)
       .toBe("The site saw your application: Stack sealed cartons");
     expect(siteSawApplicationEmail({ jobUrl: "https://app.seen.example/jobs/x" }).subject).toBe("The site saw your application");
+  });
+});
+
+describe("one recording per job at a time", () => {
+  /** Holds every transaction until `release`, counting the ones started. */
+  function holdTransactions() {
+    const original = sharedFakeFirestore.runTransaction.bind(sharedFakeFirestore);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const started: number[] = [];
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation((async (work: never) => {
+      started.push(1);
+      await gate;
+      return original(work);
+    }) as never);
+    return { started, release, restore: () => spy.mockRestore() };
+  }
+  /** Until `count` transactions have started, then a while longer for any more to show. */
+  async function reached(started: number[], count: number) {
+    await vi.waitFor(() => expect(started.length).toBeGreaterThanOrEqual(count), { timeout: 5000 });
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+
+  it("runs one transaction for several reads of one job at once, and another once it has settled", async () => {
+    await answer(NORTH, "interested");
+    const loaded = jobDoc();
+    const held = holdTransactions();
+    try {
+      const reads = [recordSiteSawApplications(ID, loaded), recordSiteSawApplications(ID, loaded), recordSiteSawApplications(ID, loaded)];
+      await reached(held.started, 1);
+      expect(held.started).toHaveLength(1);
+      held.release();
+      expect(await Promise.all(reads)).toEqual([1, 1, 1]);
+      expect(seenRows()).toHaveLength(1);
+      expect(jobDoc()).not.toHaveProperty("application_unseen");
+      // Settled: a later read that still holds the marker runs its own (which finds nothing to record).
+      expect(await recordSiteSawApplications(ID, loaded)).toBe(0);
+      expect(held.started).toHaveLength(2);
+    } finally { held.restore(); }
+  });
+
+  it("does not share a recording between two jobs", async () => {
+    await answer(NORTH, "interested");
+    const other = "req-seen-other";
+    state.docs.set(`inboundRequests/${other}`, { requestId: other, application_unseen: { sinceIso: "2026-12-07T10:00:00.000Z" } });
+    const held = holdTransactions();
+    try {
+      const reads = [recordSiteSawApplications(ID, jobDoc()), recordSiteSawApplications(other, state.docs.get(`inboundRequests/${other}`) as never)];
+      await reached(held.started, 2);
+      expect(held.started).toHaveLength(2);
+      held.release();
+      await Promise.all(reads);
+    } finally { held.restore(); }
   });
 });
 
