@@ -48,8 +48,9 @@ export const REVIEW_JOB = "Review job";
 export const NEW_JOBS_HEADING = "New jobs that fit";
 export const NEW_JOBS_NO_OFFER = "Publish an offer and the jobs that fit it show here.";
 export const SEE_ALL = "See all";
-/** Bench's quiet link under the new jobs that fit: their count, opening Find jobs filtered to new, unanswered jobs. */
-export const newJobsLinkWords = (count: number) => count === 1 ? "See 1" : `${SEE_ALL} ${count}`;
+/** Bench's quiet link under a section's rows: the count, opening Find jobs filtered to those jobs ("See all 4 in Find
+ * jobs"); a screen reader also hears what it counts. */
+export const countLinkWords = (count: number) => count === 1 ? "See 1" : `${SEE_ALL} ${count}`;
 /** The two folds under the new jobs (Bench): what the company sent, and the sites it agreed to meet. */
 export const RESPONSES_HEADING = "Responses sent";
 export const RESPONSES_EMPTY = "No responses sent yet.";
@@ -242,8 +243,10 @@ export function recentActivity(items: readonly TaskBrowseCard[], lines: readonly
 
 type ReadyHome = Extract<CompanyHomeState, { state: "ready" }>;
 
-function SeeAll({ href, label }: { href: string; label: string }) {
-  return <Link className="cw-link" href={href}>{SEE_ALL}<span className="sr-only"> {label}</span></Link>;
+function SeeInFindJobs({ count, filter, what }: { count: number; filter: StandingFilter; what: readonly [string, string] }) {
+  return <Link className="cw-link" href={standingJobsPath(filter)}>
+    {countLinkWords(count)}<span className="sr-only"> {count === 1 ? what[0] : what[1]}</span> in Find jobs
+  </Link>;
 }
 
 /** A count beside a heading (Bench's counter): the number only, read with the heading. */
@@ -271,7 +274,7 @@ function WaitingOnYou({ home }: { home: ReadyHome }) {
         </li>;
       })}
     </ul>}
-    {waiting.length > shown.length && <SeeAll href={standingJobsPath("waiting")} label="waiting on you" />}
+    {waiting.length > 0 && <SeeInFindJobs count={waiting.length} filter="waiting" what={["request waiting on you", "requests waiting on you"]} />}
   </section>;
 }
 
@@ -298,9 +301,7 @@ function NewJobs({ home }: { home: ReadyHome }) {
           </li>;
         })}
       </ul>}
-    {home.offerPublished && fresh.length > 0 && <Link className="cw-link" href={standingJobsPath("new")}>
-      {newJobsLinkWords(fresh.length)}<span className="sr-only"> {fresh.length === 1 ? "new job that fits" : "new jobs that fit"}</span> in Find jobs
-    </Link>}
+    {home.offerPublished && fresh.length > 0 && <SeeInFindJobs count={fresh.length} filter="new" what={["new job that fits", "new jobs that fit"]} />}
   </section>;
 }
 
