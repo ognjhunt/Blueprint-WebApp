@@ -57,7 +57,7 @@ export function audit(runDir) {
     model: initEv.model ?? null, permissionMode: initEv.permissionMode ?? null,
     plugins: (initEv.plugins ?? []).map((p) => p.name ?? p), skills: initEv.skills ?? [],
     mcp_servers: initEv.mcp_servers ?? [], tools: (initEv.tools ?? []).length, toolNames: initEv.tools ?? [],
-    agents: initEv.agents ?? [], additional_directories: initEv.additional_directories ?? [],
+    slash_commands: initEv.slash_commands ?? [], agents: initEv.agents ?? [], additional_directories: initEv.additional_directories ?? [],
     memory_paths: initEv.memory_paths ?? null,
   };
 
@@ -127,8 +127,10 @@ export function audit(runDir) {
 
   const shell = { typecheck: 0, vitest: 0, vitestTargets: [], commands: [] };
   const subagents = { count: 0, spawned: [], modelsSeen: [] };
+  const skillUses = [];
   for (const t of toolUses) {
     const inp = t.input ?? {};
+    if (t.name === "Skill") skillUses.push({ by: t.by, skill: inp.skill ?? inp.name ?? inp.command ?? null, args: inp.args ?? null });
     if (t.name === "Read" || t.name === "Edit" || t.name === "Write") {
       const rel = toRel(inp.file_path, t.name, t.by);
       if (t.name === "Read") note(rel, "Read", t.by);
@@ -218,7 +220,7 @@ export function audit(runDir) {
     init, firstTurn, turnInputTokens, rootTextLoaded,
     opened: openedList, agentTextOpened,
     injected, focusHookSeen, hooks,
-    subagents, denied, outsideRepo, shell,
+    skillUses, subagents, denied, outsideRepo, shell,
     usage: { num_turns: fin.num_turns ?? result.num_turns ?? null, total_cost_usd: fin.total_cost_usd ?? result.total_cost_usd ?? null, durationSec: result.durationSec ?? null, events: events.length },
   };
   writeJson(path.join(runDir, "audit.json"), out);
