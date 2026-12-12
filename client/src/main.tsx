@@ -59,7 +59,13 @@ const rootElement = document.getElementById("root")!;
 // awaited first (or a timeout), so React neither shows a loading fallback
 // over the prerendered page nor draws anything unstyled. Routes with no
 // prerendered markup (app-shell.html) mount at once with the usual Suspense
-// fallback.
+// fallback, and their chunk starts downloading at the same moment instead of
+// when the page first renders. A signed-in page (layout "protected") renders
+// only after sign-in and the account's Firestore read, so without this its
+// chunk waited for both: on a throttled phone, `/app`'s Overview chunk was
+// requested at 2.5 s, after the Firestore read. Now it downloads while
+// sign-in resolves. `lazyRoute` memoizes the loader, so React.lazy reuses
+// this same download when the page renders.
 const ROUTE_PRELOAD_TIMEOUT_MS = 3000;
 const hasPrerenderedMarkup = rootElement.hasChildNodes();
 
@@ -106,5 +112,11 @@ if (routePreload) {
     .catch(() => {})
     .then(mountApp);
 } else {
+  if (!hasPrerenderedMarkup) {
+    // Not awaited: the page mounts now. If the download fails, React.lazy
+    // gets the same rejected promise when the page renders and reports it
+    // there; the catch only keeps it from being logged as unhandled.
+    preloadMatchedRoute(window.location.pathname)?.catch(() => {});
+  }
   mountApp();
 }

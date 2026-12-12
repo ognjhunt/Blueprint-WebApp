@@ -1,8 +1,13 @@
-import { appRoutes, matchAppRoute } from "@/app/routes";
+import { appRoutes, matchAppRoute, preloadMatchedRoute } from "@/app/routes";
 import { minimalMarketingRedirects, queryDroppingRedirects } from "@/data/minimalPublicSite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+
+// Stand-ins for the signed-in pages, so preloading them below loads no page code.
+vi.mock("@/pages/workspace/Overview", () => ({ default: () => null }));
+vi.mock("@/pages/workspace/Settings", () => ({ default: () => null }));
+vi.mock("@/pages/PilotOfferSettings", () => ({ default: () => null }));
 
 describe("Route registration", () => {
   it("registers one destination per path and preserves protected results workflows", () => {
@@ -51,5 +56,19 @@ describe("Route registration", () => {
       "/requests/:requestId/qualification",
     ]);
     for (const path of queryDroppingRedirects) expect(minimalMarketingRedirects[path], path).toBe("/");
+  });
+});
+
+// main.tsx starts an app-shell page's chunk at boot, so a signed-in page downloads while sign-in resolves instead of
+// after it. React.lazy must then get that same download when the page renders, not start a second one.
+describe("Signed-in page preload", () => {
+  it("preloads /app, /settings and /settings/deployment-offer, once each", async () => {
+    for (const pathname of ["/app", "/settings", "/settings/deployment-offer"]) {
+      expect(matchAppRoute(pathname)?.layout, pathname).toBe("protected");
+      const preload = preloadMatchedRoute(pathname);
+      expect(preload, pathname).toBeInstanceOf(Promise);
+      expect(preloadMatchedRoute(pathname), pathname).toBe(preload);
+      await expect(preload, pathname).resolves.toHaveProperty("default");
+    }
   });
 });
