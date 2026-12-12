@@ -86,4 +86,41 @@ describe("CSRF token request lifecycle", () => {
     expect(await getCsrfToken()).toBe("recovered");
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
+
+  it("warms the token with one request that a second warm-up and a later read share", async () => {
+    const pending = deferred<Response>(), fetcher = vi.fn(() => pending.promise);
+    vi.stubGlobal("fetch", fetcher);
+    const { getCsrfToken, warmCsrfToken } = await import("@/lib/csrf");
+    expect(warmCsrfToken()).toBeUndefined();
+    warmCsrfToken();
+    const read = getCsrfToken();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    pending.resolve(response("warm"));
+    expect(await read).toBe("warm");
+    warmCsrfToken();
+    expect(await getCsrfToken()).toBe("warm");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("swallows a failed warm-up and lets the next real read fetch again", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const fetcher = vi.fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(new Response("", { status: 500 }))
+        .mockResolvedValueOnce(response("after-failure"));
+      vi.stubGlobal("fetch", fetcher);
+      const { getCsrfToken, warmCsrfToken } = await import("@/lib/csrf");
+      warmCsrfToken();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      warmCsrfToken();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(await getCsrfToken()).toBe("after-failure");
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
 });
