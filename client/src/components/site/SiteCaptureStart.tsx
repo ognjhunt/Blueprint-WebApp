@@ -1285,7 +1285,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
               for now, said above the box rather than only under the button once the form is filled. */}
           <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
-          <PrivacyPanel className="dj-post-privacy" title={WHO_YOU_MEET_TITLE}>{WHO_YOU_MEET_LINE}</PrivacyPanel>
+          {/* Drawn after the form on a phone though it comes first here: until the page's script has taken the form over
+              (`interactive`), a phone keeps its place unseen (`dj-privacy-waits`, described-job.css), so a page painted
+              while it is still read never shows it under half a form. */}
+          <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{WHO_YOU_MEET_LINE}</PrivacyPanel>
         </div>
         <div className="dj-post-form">
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">

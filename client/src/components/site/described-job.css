@@ -204,14 +204,14 @@
 /* On a phone the details panel is drawn after the form (`order: 1`, above) but comes before it in the page's markup. A
    throttled phone paints the prerendered page while it is still reading that markup, so the panel was drawn under the
    part of the form read so far (y=553 at 390 x 844) and then pushed off the screen by the rest: a shift of 0.098 on a
-   full load from the home page, in 4 passes of 5 (measured 2026-12-12). It is drawn once the form has been read past
-   "Post my job" (the line under the button, `.bare-consent`, which the form always draws), so it first appears in its
-   place under the form, below the first screen. A browser without `:has()` draws it as before. */
-@media (max-width: 580px) {
-  @supports selector(:has(*)) {
-    .dj-post-side .dj-post-privacy { display: none; }
-    .dj-post:has(.dj-submit .bare-consent) .dj-post-side .dj-post-privacy { display: flex; }
-  }
+   full load from the home page, in 4 passes of 5 (measured 2026-12-12). The prerendered page and the page's first draw
+   mark it (`dj-privacy-waits`, SiteCaptureStart.tsx) until the page's script has taken the form over, when the whole
+   form has been read: it holds its place under the form unseen, then shows there, below the first screen, and nothing
+   moves. It replaces a rule on the form itself, `.dj-post:has(.dj-submit .bare-consent)` (743a7f1), which Chrome checked
+   again on every change React made inside the form: typing a 313-character description on a throttled phone took
+   979 ms of style recalculation, up from 381 ms. A browser that runs no script draws the panel as before. */
+@media (max-width: 580px) and (scripting: enabled) {
+  .dj-post-side .dj-post-privacy.dj-privacy-waits { visibility: hidden; }
 }
 
 /* The quick taps (Bench `taps`, 2026-12-11): Bench's narrow column, one stack 21 px apart: the steps, a thin bar and its

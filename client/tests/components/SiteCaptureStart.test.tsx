@@ -14,7 +14,7 @@ import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLAC
 import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
-import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, jobDetailFields } from "@/lib/jobDetails";
+import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, composeJobDescription, jobDetailFields } from "@/lib/jobDetails";
 import { EXAMPLE_KIND, jobDetailHints, jobKindLabel } from "@/lib/jobDetailKinds";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
@@ -25,6 +25,7 @@ import { FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 /** The share box the start form had until 2026-11-12: sharing is now the service, said in the line under the button. */
 const SHARE_LABEL = "Also share an anonymised summary of this job with robot companies Blueprint has approved (optional)";
 import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import postcss, { type AtRule } from "postcss";
@@ -204,67 +205,135 @@ it("prerenders the form ready to type in, with its button held until handlers at
 // Measured layout shift (2026-12-12), a full load of /post from the home page's "Post a job" on a throttled phone
 // (390 x 844): the panel on who sees the site's details ("You choose who to meet.") comes before the form in the page's
 // markup but is drawn after it on a phone (`order: 1`). Painted while the browser was still reading the form, it sat
-// under the part read so far (y=553) and the rest of the form pushed it off the screen: 0.098, in 4 passes of 5. On a
-// phone it is now drawn only once the form has been read past "Post my job" (`described-job.css`), so it first appears
-// in its place under the form.
-describe("on a phone, the panel on who sees the site's details waits for the form drawn above it", () => {
+// under the part read so far (y=553) and the rest of the form pushed it off the screen: 0.098, in 4 passes of 5. A rule on
+// the form's screen, `.dj-post:has(.dj-submit .bare-consent)` (743a7f1), held it back until the form was read, but Chrome
+// checked it again on every change React made inside the form: typing the 313-character description on that phone took
+// 979 ms of style recalculation, up from 381 ms. Now the prerendered page and the browser's first draw mark the panel,
+// where a phone keeps its place unseen, and the mark goes once the page's script has taken the form over.
+describe("on a phone, the panel on who sees the site's details waits unseen until the page's script has the form", () => {
   const css = readFileSync(path.resolve(__dirname, "../../src/components/site/described-job.css"), "utf8");
-  const HIDDEN = ".dj-post-side .dj-post-privacy";
-  const SHOWN = ".dj-post:has(.dj-submit .bare-consent) .dj-post-side .dj-post-privacy";
-  /** The rules for a phone where the browser knows `:has()`, each selector with the `display` it sets. */
-  function phoneRules(source: string) {
-    const rules: Array<{ selector: string; display?: string }> = [];
+  const WAITS = ".dj-post-side .dj-post-privacy.dj-privacy-waits";
+  const MARK = "dj-privacy-waits";
+  const panel = (root: ParentNode = document) => root.querySelector<HTMLElement>(".dj-post-privacy")!;
+  /** Every rule that names the mark: the media it sits in (null: none) and what it sets. */
+  function waitingRules(source: string) {
+    const rules: Array<{ media: string | null; selector: string; sets: string[] }> = [];
     postcss.parse(source).walkRules(rule => {
-      const supports = rule.parent?.type === "atrule" ? rule.parent as AtRule : null;
-      const media = supports?.parent?.type === "atrule" ? supports.parent as AtRule : null;
-      if (supports?.name !== "supports" || supports.params !== "selector(:has(*))") return;
-      if (media?.name !== "media" || media.params !== "(max-width: 580px)" || media.parent?.type !== "root") return;
-      let display: string | undefined;
-      rule.walkDecls("display", decl => { display = decl.value; });
-      rules.push({ selector: rule.selector, display });
+      if (!rule.selector.includes(MARK)) return;
+      const group = rule.parent?.type === "atrule" ? rule.parent as AtRule : null;
+      rules.push({ media: group?.name === "media" && group.parent?.type === "root" ? group.params : null, selector: rule.selector,
+        sets: (rule.nodes ?? []).flatMap(node => node.type === "decl" ? [`${node.prop}: ${node.value}`] : []) });
     });
     return rules;
   }
+  const PHONE_RULE = { media: "(max-width: 580px) and (scripting: enabled)", selector: WAITS, sets: ["visibility: hidden"] };
 
-  it.each([true, false])("is not drawn while the markup read so far ends above the line under Post my job (one-line consent: %s)", short => {
+  it.each([true, false])("is marked in the prerendered page before any of the form is read (one-line consent: %s)", short => {
     consentSwitch.short = short;
     const markup = renderToString(<SiteCaptureStart />);
     const page = new DOMParser().parseFromString(markup, "text/html");
-    const panel = page.querySelector<HTMLElement>(".dj-post-privacy")!;
-    const line = page.querySelector(".dj-submit .bare-consent")!;
-    expect(panel.textContent).toContain("You choose who to meet.");
-    // The panel comes first in the markup, in the same screen as the form and the line under its button.
-    expect(panel.compareDocumentPosition(page.querySelector(".dj-post-form")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(line.closest(".dj-post")).toBe(panel.closest(".dj-post"));
-    // The whole page read: the rule that draws it again matches it.
-    expect(page.querySelector(SHOWN)).toBe(panel);
-    // Read only as far as the line under the button (the button included): the panel is still not drawn.
-    const cut = markup.indexOf('<div class="bare-helper bare-consent"');
-    expect(cut).toBeGreaterThan(markup.indexOf("Post my job"));
-    const partial = new DOMParser().parseFromString(markup.slice(0, cut), "text/html");
-    expect(partial.querySelector(HIDDEN)).not.toBeNull();
-    expect(partial.querySelector(SHOWN)).toBeNull();
+    expect(panel(page).textContent).toContain("You choose who to meet.");
+    // The panel comes first in the markup, in the same screen as the form.
+    expect(panel(page).compareDocumentPosition(page.querySelector(".dj-post-form")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.querySelector(".dj-post-form")!.closest(".dj-post")).toBe(panel(page).closest(".dj-post"));
+    expect(page.querySelector(WAITS)).toBe(panel(page));
+    // Read only as far as the start of the form: the panel is already marked, so it is never drawn under half a form.
+    const cut = markup.indexOf('<div class="dj-post-form"');
+    expect(cut).toBeGreaterThan(markup.indexOf("You choose who to meet."));
+    expect(new DOMParser().parseFromString(markup.slice(0, cut), "text/html").querySelector(WAITS)).not.toBeNull();
   });
 
-  it("is drawn in the form the page's script draws, in both consent modes", async () => {
+  // The client's first draw must be the prerendered page exactly: React 18 does not mend a class that differs when it
+  // adopts the page, it only warns, so a panel marked by the server alone would keep its mark and stay unseen.
+  it.each([false, true])("keeps the mark as the browser adopts the prerendered page, without a mismatch, and drops it straight after (sign-in still loading: %s)", async loading => {
+    account.loading = loading;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<SiteCaptureStart />);
+    document.body.appendChild(container);
+    const prerendered = panel(container);
+    const classes: string[] = [];
+    const watch = new MutationObserver(records => { for (const record of records) classes.push((record.target as HTMLElement).className); });
+    watch.observe(prerendered, { attributes: true, attributeFilter: ["class"] });
+    const errors = vi.spyOn(console, "error");
+    const mismatch = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      expect(prerendered).toHaveClass(MARK);
+      await act(async () => { root = hydrateRoot(container, <SiteCaptureStart />, { onRecoverableError: mismatch }); });
+      expect(mismatch).not.toHaveBeenCalled();
+      expect(errors).not.toHaveBeenCalled();
+      // The same element, adopted as it was and then changed once: its mark taken off, nothing else.
+      for (const record of watch.takeRecords()) classes.push((record.target as HTMLElement).className);
+      expect(panel(container)).toBe(prerendered);
+      expect(classes).toEqual(["bench-privacy dj-post-privacy"]);
+    } finally {
+      watch.disconnect();
+      errors.mockRestore();
+      act(() => root?.unmount());
+      container.remove();
+    }
+  });
+
+  it("is not marked in a form the page's script draws itself, in both consent modes", async () => {
     for (const short of [true, false]) {
       consentSwitch.short = short;
+      // A page reached from another page of the site, with no prerendered markup: unmarked once its first draw is done.
       const { unmount } = await renderReady(<SiteCaptureStart />);
-      expect(document.querySelector(SHOWN)).toBe(document.querySelector(".dj-post-privacy"));
+      expect(panel()).toHaveClass("dj-post-privacy");
+      expect(panel()).not.toHaveClass(MARK);
       unmount();
     }
   });
 
-  it("is hidden and then drawn again by a phone's rules only where the browser knows :has(), and the prerendered page inlines both", () => {
-    const rules = [{ selector: HIDDEN, display: "none" }, { selector: SHOWN, display: "flex" }];
-    expect(phoneRules(css)).toEqual(rules);
-    // Drawn again as the panel draws itself everywhere else (Bench's privacy panel).
-    let own: string | undefined;
-    postcss.parse(css).walkRules(".bench-privacy", rule => { if (rule.parent?.type === "root") rule.walkDecls("display", decl => { own = decl.value; }); });
-    expect(own).toBe("flex");
-    // A prerendered page paints with only the CSS it inlines (`scripts/criticalCss.ts`), the rest loading after: both rules
-    // must be in it, or the panel would be drawn as before while the form is read.
-    expect(phoneRules(criticalCss(css, renderToString(<SiteCaptureStart />)))).toEqual(rules);
+  it("is not marked once a saved draft is put back in a form drawn again", async () => {
+    seedDraft(null, { task: "Move totes to the cart", location: "Austin, TX", email: "draft@example.test" });
+    account.loading = true;
+    const view = await renderReady(<SiteCaptureStart />);
+    const before = panel();
+    account.loading = false;
+    await act(async () => { view.rerender(<SiteCaptureStart />); });
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Move totes to the cart"));
+    expect(panel()).not.toBe(before);
+    expect(panel()).not.toHaveClass(MARK);
+  });
+
+  it("is not marked beside a job this browser already saved", async () => {
+    const key = siteCaptureDraftKey(null, "default");
+    const fresh = newSiteCaptureRecovery();
+    const draft = { ...fresh.draft, task: "Move totes to the cart", location: "Austin, TX", region: "us" as const };
+    const body = JSON.stringify({ requestId: fresh.requestId, retryToken: fresh.retryToken, buyerType: "site_operator",
+      taskStatement: composeJobDescription(draft.task, null), siteLocation: draft.location, captureRegion: draft.region });
+    const saved = { ...fresh, draft, pending: { body, endpoint: "/api/inbound-request", acknowledged: true } };
+    window.localStorage.setItem(key, JSON.stringify(saved));
+    durability.rows.set(key, { retired: false, value: JSON.parse(JSON.stringify(saved)) });
+    await renderReady(<SiteCaptureStart />);
+    await screen.findByRole("button", { name: "Return to saved job" });
+    expect(panel()).not.toHaveClass(MARK);
+  });
+
+  it("is not marked for a signed-in account, nor in the new form drawn for another account", async () => {
+    signedIn({ workspaceType: "site_operator" }, []);
+    const view = await renderReady(<SiteCaptureStart />);
+    await screen.findByText(/This job will be saved to your account\./);
+    const first = panel();
+    expect(first).not.toHaveClass(MARK);
+    account.user = { uid: "owner-2", email: "other@example.invalid", getIdToken: async () => "other-token" };
+    await act(async () => { view.rerender(<SiteCaptureStart />); });
+    expect(panel()).not.toBe(first);
+    expect(panel()).not.toHaveClass(MARK);
+  });
+
+  it("is kept unseen in its place by a phone's rule alone, where scripts run, and the prerendered page inlines that rule", () => {
+    expect(waitingRules(css)).toEqual([PHONE_RULE]);
+    // Unseen, not taken out: the space under the form stays as it will be, so nothing below it moves when it shows.
+    // No rule on the form's screen or the form waits on what they hold (`:has()`): Chrome checks such a rule again on every
+    // change React makes inside it, which is every keystroke.
+    postcss.parse(css).walkRules(rule => {
+      expect(rule.selector, rule.selector).not.toMatch(/\.(?:dj-post|dj-start|bare-start-form)\b[^\s>+~,]*:has\(/);
+    });
+    // A prerendered page paints with only the CSS it inlines (`scripts/criticalCss.ts`), the rest loading after: the rule
+    // must be in it, or the panel would be drawn under the part of the form read so far.
+    expect(waitingRules(criticalCss(css, renderToString(<SiteCaptureStart />)))).toEqual([PHONE_RULE]);
   });
 });
 
