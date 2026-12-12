@@ -504,6 +504,12 @@ describe("build output", () => {
     expect(home).not.toMatch(/<video\b[^>]*preload="auto"/);
     expect(home).not.toContain("<source");
     expect(home).not.toContain("/example-clips/");
+    // Find jobs' clip is nearly three screens down on a phone: no poster in the page (it is given one near the screen), so
+    // the poster does not share the link with the scripts that show the open jobs.
+    const jobs = fs.readFileSync(distPath("jobs/index.html"), "utf8");
+    expect(jobs.match(/<video\b/g)).toHaveLength(1);
+    expect(jobs).not.toMatch(/<video\b[^>]*poster/);
+    expect(jobs).not.toContain("/example-clip-posters/");
     // A path the client answers with a redirect keeps a snapshot the client replaces.
     expect(fs.readFileSync(distPath("signup/robot-team/index.html"), "utf8")).toContain('<div id="root">');
     // The Vite manifest is read by the prerender step and not published.

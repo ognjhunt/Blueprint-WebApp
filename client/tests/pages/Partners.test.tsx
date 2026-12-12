@@ -98,6 +98,31 @@ describe("the page for deployment companies", () => {
     }
   });
 
+  // On a phone the clip is nearly three screens down: its poster waits until the clip is within 1000 px of the screen (its
+  // sources until 300 px), so the page does not download it alongside the scripts that show the open jobs.
+  it("gives the example clip its poster only once the clip has been near the screen", () => {
+    const observers: Array<{ rootMargin?: string; callback: (entries: Array<{ isIntersecting: boolean }>) => void }> = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void, options?: IntersectionObserverInit) {
+        observers.push({ rootMargin: options?.rootMargin, callback });
+      }
+      observe() {}
+      disconnect() {}
+    });
+    render(<Partners />);
+    const video = document.getElementById("sample-job")!.querySelector("video")!;
+    const poster = `/example-clip-posters/${SAMPLE_JOBS[0]!.slug}.webp`;
+    expect(video).not.toHaveAttribute("poster");
+    const wide = observers.filter(observer => observer.rootMargin === "1000px");
+    expect(wide).toHaveLength(1);
+    act(() => wide[0]!.callback([{ isIntersecting: true }]));
+    expect(video).toHaveAttribute("poster", poster);
+    expect(video.querySelector("source")).toBeNull();
+    // Scrolled away again, it keeps its poster.
+    act(() => wide[0]!.callback([{ isIntersecting: false }]));
+    expect(video).toHaveAttribute("poster", poster);
+  });
+
   it("clicking a tab or Next shows that example and hides the others; Previous goes back", () => {
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
