@@ -6,7 +6,7 @@
  * records navigation, interaction, CPU, stutter, memory and API figures. Writes one JSON file.
  *
  *   npx tsx scripts/perf/core-flow.ts --base http://127.0.0.1:4183 --profile desktop --out output/perf/results/x/desktop/iter-1.json
- *     [--coverage] [--cpuprofile S3.type-description] [--waterfall] [--shifts] [--headed]
+ *     [--coverage] [--cpuprofile S3.type-description] [--waterfall] [--shifts] [--shots <dir>] [--headed]
  *     [--ignore-https-errors [--trust-spki <base64 SHA-256 of the certificate's public key>]]
  *
  * Over HTTP/2 (`run-core-flow.mjs --h2`): `--base https://127.0.0.1:4443` is the local TLS front (`h2-front.mjs`), and
@@ -54,6 +54,9 @@ const WATERFALL = flag("waterfall");
 const CPUPROFILE_STEP = arg("cpuprofile");
 const HEADED = flag("headed");
 const SHIFTS = flag("shifts");
+/** Opt-in, for checking how pages look (not for timing runs): a full-page screenshot of each navigation step at its end, after
+ * its figures are taken, as <dir>/<profile>-iter-<n>-<step>.png. */
+const SHOTS_DIR = arg("shots");
 /** Opt-in, for the local TLS front (`h2-front.mjs`): accept its self-signed certificate (see the comment at the top). */
 const IGNORE_HTTPS_ERRORS = flag("ignore-https-errors");
 const TRUST_SPKI = arg("trust-spki");
@@ -532,6 +535,10 @@ async function step(options: StepOptions): Promise<StepResult> {
     for (const row of profileTop as Array<Record<string, unknown>>) console.log(`  ${String(row.selfMs).padStart(8)} ms  ${row.fn}  ${row.url}:${row.line}`);
   }
   if (options.note) record.note = options.note;
+  if (SHOTS_DIR && options.navigation) {
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${PROFILE}-iter-${ITER}-${id.replace(/[^A-Za-z0-9.-]+/g, "_")}.png`), fullPage: true, animations: "disabled", caret: "hide" }).catch(() => {});
+  }
   result.steps.push(record);
   console.log(`${id.padEnd(30)} ${record.kind.padEnd(11)} ${transition.padEnd(8)} ${(options.navigation?.cache ?? "").padEnd(4)} ready ${String(record.readyMs).padStart(7)} ms  cpu ${String((record.cpu as any).taskMs).padStart(7)} ms  req ${(record.network as any).requests} cached ${(record.network as any).fromCache}`);
   return record;

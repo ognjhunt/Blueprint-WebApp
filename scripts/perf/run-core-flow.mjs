@@ -5,7 +5,8 @@
  *   node scripts/perf/run-core-flow.mjs --label my-change --rebuild --iterations 5 --profile both   (builds dist/ into output/perf/my-change)
  *   node scripts/perf/run-core-flow.mjs --summarize-only --label baseline                             (re-read iter files)
  *   Diagnostics (off by default): --coverage, --waterfall, --shifts (every layout shift of each navigation step, with the
- *     elements that moved), --cpuprofile <stepId>,
+ *     elements that moved), --cpuprofile <stepId>, --shots <dir> (a full-page screenshot of each navigation step, taken after
+ *     its figures; for comparing how pages look between builds, not for timing runs),
  *     --server-trace (HTTP requests, Firestore transactions with every attempt, and writes, from inside the app process,
  *     to <profile>/iter-<n>.server-trace.jsonl; read it with `node scripts/perf/server-trace-report.mjs <file>`)
  *   Transport (off by default): --h2 serves the pages over HTTP/2, as production does behind Cloudflare, through a local TLS
@@ -180,7 +181,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => { awa
 
 // ------------------------------------------------------------------------------------------------------- the passes
 const passthrough = [...(flag("coverage") ? ["--coverage"] : []), ...(flag("waterfall") ? ["--waterfall"] : []), ...(flag("shifts") ? ["--shifts"] : []),
-  ...(arg("cpuprofile") ? ["--cpuprofile", arg("cpuprofile")] : [])];
+  ...(arg("cpuprofile") ? ["--cpuprofile", arg("cpuprofile")] : []), ...(arg("shots") ? ["--shots", path.resolve(arg("shots"))] : [])];
 if (!flag("summarize-only")) {
   const h2Args = H2 ? ["--ignore-https-errors", "--trust-spki", await startFront()] : [];
   for (const profile of profiles) {
