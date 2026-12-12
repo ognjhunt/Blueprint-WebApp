@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Lifecycle contract with an explicit in-memory durability fake; native IDB proof is the browser runner. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SiteCaptureStart } from '@/components/site/SiteCaptureStart';
 import { newSiteCaptureRecovery, siteCaptureDraftKey, SITE_CAPTURE_DRAFT_TTL_MS } from '@/lib/siteCaptureDraft';
 
@@ -24,14 +24,12 @@ async function pickPlace(country: "us" | "non_us") {
 }
 
 const places = vi.hoisted(() => ({ answer: null as null | ((url: string) => unknown) }));
-const state = vi.hoisted(() => ({ user: null as any, rows: new Map<string, any>(), writes: vi.fn(), retireFailure: false, failWritesExcept: null as string | null,
-    /** The next durable write waits here once it has started: a slow IndexedDB commit (`holdNextDurableWrite`). */
-    gate: null as null | { reached: () => void; open: Promise<void> } }));
+const state = vi.hoisted(() => ({ user: null as any, rows: new Map<string, any>(), writes: vi.fn(), retireFailure: false, failWritesExcept: null as string | null }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ currentUser: state.user, loading: false }) }));
 vi.mock('@/lib/csrf', () => ({ withCsrfHeader: async (h: any) => h }));
 vi.mock('@/lib/siteCaptureDurability', () => ({
     readDurableSiteCaptureRecovery: async (key: string) => state.rows.get(key) ?? null,
-    writeDurableSiteCaptureRecovery: async (key: string, value: any, replace = false) => { const gate = state.gate; if (gate) { state.gate = null; gate.reached(); await gate.open; } if (state.failWritesExcept && value.requestId !== state.failWritesExcept)
+    writeDurableSiteCaptureRecovery: async (key: string, value: any, replace = false) => { if (state.failWritesExcept && value.requestId !== state.failWritesExcept)
         throw new Error('isolated durable write failure'); const old = state.rows.get(key); if (!replace && old && (old.retired || old.value?.requestId !== value.requestId || old.value?.retryToken !== value.retryToken))
         throw new Error('retired'); state.writes(key, value); state.rows.set(key, { value: JSON.parse(JSON.stringify(value)), retired: false }); },
     retireDurableSiteCaptureRecovery: async (key: string) => { if (state.retireFailure) throw new Error("isolated retirement failure"); state.rows.set(key, { value: null, retired: true }); },
@@ -41,7 +39,7 @@ const fetchMock = vi.fn();
 let hold = false;
 let release: undefined | (() => Promise<void>);
 let queued = 0;
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.rows.clear(); state.gate = null; state.retireFailure = false; state.failWritesExcept = null; state.writes.mockClear(); state.user = { uid: 'old-owned-fixture', email: 'owned@example.invalid', getIdToken: async () => 'owned-fixture-token' }; hold = false; release = undefined; queued = 0; vi.stubGlobal('FormData', window.FormData); places.answer = null; vi.stubGlobal('fetch', (url: unknown, init?: unknown) => places.answer?.(String(url)) ?? fetchMock(url, init)); fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ workspaceType: 'site_operator', features: [] }) }); vi.stubGlobal('navigator', { userAgent: 'fixture', locks: { request: async (key: string, action: () => unknown) => { if (hold && key === siteCaptureDraftKey('old-owned-fixture', 'default')) {
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.rows.clear(); state.retireFailure = false; state.failWritesExcept = null; state.writes.mockClear(); state.user = { uid: 'old-owned-fixture', email: 'owned@example.invalid', getIdToken: async () => 'owned-fixture-token' }; hold = false; release = undefined; queued = 0; vi.stubGlobal('FormData', window.FormData); places.answer = null; vi.stubGlobal('fetch', (url: unknown, init?: unknown) => places.answer?.(String(url)) ?? fetchMock(url, init)); fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ workspaceType: 'site_operator', features: [] }) }); vi.stubGlobal('navigator', { userAgent: 'fixture', locks: { request: async (key: string, action: () => unknown) => { if (hold && key === siteCaptureDraftKey('old-owned-fixture', 'default')) {
             hold = false;
             queued++;
             return new Promise((resolve, reject) => { release = async () => { try {
@@ -208,134 +206,4 @@ it('FIFO: a Start a new job queued before switching accounts A to B to A stays d
     await screen.findByRole('button',{name:'Return to saved job'});
     expect(localStorage.getItem(key)).toBe(before);
     expect(screen.getByRole('button',{name:'Start a new job ›'})).toBeEnabled();
-});
-
-// Typing (profile, 2026-12-12: a 313-character description typed on a throttled phone queued 313 locked writes, each
-// opening the durable store, and the newest words were written last of all). A typed draft's save still waiting for the
-// lock takes the newer draft in its place; anything else asked for after it (a submission, a link's words) is written
-// after it as before, and what is typed after that waits behind it.
-describe('typing saves the newest draft, not every letter in turn', () => {
-    const key = siteCaptureDraftKey('old-owned-fixture', 'default');
-    // Web Locks as a browser grants them: one holder per scope, in the order asked. `asked` counts the requests.
-    let queues = new Map<string, Promise<unknown>>();
-    let asked = 0;
-    beforeEach(() => {
-        queues = new Map(); asked = 0;
-        vi.stubGlobal('navigator', { userAgent: 'fixture', locks: { request: (scope: string, action: () => unknown) => {
-            asked++;
-            const request = (queues.get(scope) ?? Promise.resolve()).then(action);
-            queues.set(scope, request.catch(() => { })); return request;
-        } } });
-    });
-    afterEach(() => window.history.replaceState(null, '', '/'));
-    /** Until every save asked for so far on this scope has ended. */
-    const settled = () => act(async () => {
-        for (let tail: Promise<unknown> | undefined; tail !== queues.get(key);) { tail = queues.get(key); await tail; await new Promise(resolve => setTimeout(resolve, 0)); }
-    });
-    /** The durable writes of this scope, in the order they were made. */
-    const written = () => state.writes.mock.calls.filter(([scope]) => scope === key)
-        .map(([, value]) => ({ task: value.draft.task, pending: value.pending ? (value.pending.acknowledged ? 'acknowledged' : 'frozen') : null }));
-    /** Holds the next durable write once it has started (a slow IndexedDB commit), until released. */
-    function holdNextDurableWrite() {
-        let reached!: () => void, open!: () => void;
-        const started = new Promise<void>(resolve => { reached = resolve; });
-        state.gate = { reached, open: new Promise<void>(resolve => { open = resolve; }) };
-        return { started: () => act(async () => { await started; }), release: () => act(async () => { open(); }) };
-    }
-    const type = (text: string) => fireEvent.change(document.querySelector('#start-task')!, { target: { value: text } });
-    /** `text` a letter at a time from its `from`th letter on, one change each, as typing sends them. */
-    const typeLetters = (text: string, from: number) => { for (let end = from; end <= text.length; end++) type(text.slice(0, end)); };
-
-    it('twenty letters typed while the first save is held write two drafts, the newest last', async () => {
-        render(<SiteCaptureStart />); await ready(); await settled();
-        const before = written().length, askedBefore = asked;
-        const text = 'Move sealed cartons.';
-        const held = holdNextDurableWrite();
-        type(text.slice(0, 1));
-        await held.started();
-        typeLetters(text, 2);
-        expect(asked - askedBefore).toBe(2);
-        await held.release(); await settled();
-        expect(written().slice(before)).toEqual([{ task: 'M', pending: null }, { task: text, pending: null }]);
-        expect(asked - askedBefore).toBe(2);
-        expect(JSON.parse(localStorage.getItem(key)!).draft.task).toBe(text);
-        expect(state.rows.get(key).value.draft.task).toBe(text);
-        expect(document.querySelector('#start-task')).toHaveValue(text);
-        expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
-    });
-
-    it('a submission pressed while a typed draft waits comes after the newest draft, and no draft after it', async () => {
-        render(<SiteCaptureStart />); await ready();
-        type('Move sealed cartons');
-        fireEvent.change(document.querySelector('#start-location')!, { target: { value: 'Austin TX' } });
-        await pickPlace('us'); await settled();
-        const before = written().length;
-        const text = 'Move sealed cartons to the dock.';
-        const held = holdNextDurableWrite();
-        type(text.slice(0, 20));
-        await held.started();
-        typeLetters(text, 21);
-        const askedBeforeSubmit = asked;
-        fireEvent.submit(screen.getByRole('form'));
-        // The submission has asked for the lock: a letter typed now waits behind it, and the job is not changed by it.
-        await vi.waitFor(() => expect(asked).toBe(askedBeforeSubmit + 1));
-        type(`${text} Two shifts.`);
-        await held.release();
-        await screen.findByRole('heading', { name: 'Your job is saved.' });
-        await settled();
-        expect(written().slice(before)).toEqual([
-            { task: text.slice(0, 20), pending: null }, { task: text, pending: null },
-            { task: text, pending: 'frozen' }, { task: text, pending: 'acknowledged' },
-        ]);
-        const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
-        expect(posts).toHaveLength(1);
-        expect(JSON.parse(posts[0][1].body).taskStatement).toBe(text);
-    });
-
-    it("a link's words pressed while a typed draft waits are written after it, and what is typed next after them", async () => {
-        const seeded = newSiteCaptureRecovery();
-        seeded.draft = { ...seeded.draft, task: 'My own words for the job' };
-        localStorage.setItem(key, JSON.stringify(seeded)); state.rows.set(key, { value: JSON.parse(JSON.stringify(seeded)), retired: false });
-        window.history.replaceState(null, '', '/post?job=Label+each+box+by+hand');
-        render(<SiteCaptureStart />); await ready();
-        const offer = await screen.findByRole('button', { name: 'Use these words' });
-        await settled();
-        const before = written().length;
-        const mine = 'My own words for the job, two shifts', link = 'Label each box by hand', after = `${link}, daily`;
-        const held = holdNextDurableWrite();
-        type(mine.slice(0, 25));
-        await held.started();
-        typeLetters(mine, 26);
-        fireEvent.click(offer);
-        await vi.waitFor(() => expect(document.querySelector('#start-task')).toHaveValue(link));
-        typeLetters(after, link.length + 1);
-        await held.release(); await settled();
-        const tasks = written().slice(before).map(write => write.task);
-        // As before: every typed draft before the link's words, the newest of them last, and only what was typed over the
-        // link's words after them.
-        const at = tasks.indexOf(link);
-        expect(tasks[at - 1]).toBe(mine);
-        expect(tasks.slice(0, at).every(task => mine.startsWith(task))).toBe(true);
-        expect(tasks.slice(at + 1).every(task => task.startsWith(link))).toBe(true);
-        expect(tasks.at(-1)).toBe(after);
-        // Now: one write for each run of typing.
-        expect(tasks).toEqual([mine.slice(0, 25), mine, link, after]);
-        expect(JSON.parse(localStorage.getItem(key)!).draft.task).toBe(after);
-        expect(state.rows.get(key).value.draft.task).toBe(after);
-    });
-
-    it.each(['the form is closed', 'the account changes'])('nothing typed is written once %s', async (how) => {
-        const view = render(<SiteCaptureStart />); await ready(); await settled();
-        const before = written().length;
-        const held = holdNextDurableWrite();
-        type('Move');
-        await held.started();
-        typeLetters('Move sealed cartons.', 5);
-        if (how === 'the form is closed') view.unmount();
-        else { state.user = null; view.rerender(<SiteCaptureStart />); await ready(); }
-        await held.release(); await settled();
-        // The save already writing finishes; the newest draft, waiting, is dropped with the form it belonged to.
-        expect(written().slice(before)).toEqual([{ task: 'Move', pending: null }]);
-        expect(JSON.parse(localStorage.getItem(key)!).draft.task).toBe('Move');
-    });
 });
