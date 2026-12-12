@@ -310,8 +310,7 @@ let pageSize = 200;
 export function setJobCompaniesPageSizeForTests(size: number): void { pageSize = Math.max(1, Math.floor(size)); }
 
 /**
- * Every document a query matches, in document-id order, page by page: never a first page taken as the whole record
- * (`server/AGENTS.md`: page relevant history rather than stopping at a result count).
+ * Every document a query matches, in document-id order, page by page: never a first page taken as the whole record.
  */
 async function readAll(query: FirebaseFirestore.Query): Promise<Array<{ id: string; data: Data }>> {
   const rows: Array<{ id: string; data: Data }> = [];

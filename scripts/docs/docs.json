@@ -15,11 +15,6 @@
       "referencesChecked": false,
       "why": "decided by the text ablation in this branch"
     },
-    "CLAUDE.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
     "DEPLOYMENT.md": "runbook",
     "PLATFORM_CONTEXT.md": "guide",
     "README.md": {
@@ -32,27 +27,7 @@
     "client/public/samples/sample-hosted-review-report.md": "public",
     "client/public/samples/sample-rights-sheet.md": "public",
     "client/public/splat-viewer/README.md": "public",
-    "client/src/AGENTS.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
     "contracts/pipeline/decision-evidence-router.v1/README.md": "data",
-    "docs/architecture/ai-onboarding-map.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
-    "docs/architecture/command-safety-matrix.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
-    "docs/architecture/source-of-truth-map.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
     "docs/architecture/task-evaluation-run-migration-2026-07-29.md": "record",
     "docs/architecture/task-preparation-outcomes.md": "design",
     "docs/atlas-beta-integration.md": "runbook",
@@ -61,11 +36,6 @@
     "docs/decisions/owner-decisions.md": "record",
     "docs/launch-readiness/2026-10-16-retention-and-recording-counsel-review.md": "record",
     "docs/legal/": "legal",
-    "docs/onboarding/ai-agent-onboarding-runbook.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
     "docs/qa/stress-2026-12-03/": "record",
     "docs/reference/ai-robot-deployment-companies.md": "data",
     "docs/runbooks/DATA_BACKUP_AND_DR_RUNBOOK.md": "runbook",
@@ -87,18 +57,8 @@
     "e2e/fixtures/synthetic-transport.md": "fixture",
     "reports/Agent swarms versus hiring.md": "record",
     "research_notes/": "record",
-    "scripts/AGENTS.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
     "scripts/claims/fixtures/": "fixture",
     "scripts/qa/reliability-README.md": "runbook",
-    "server/AGENTS.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
     "server/tests/fixtures/recorded-app-bundles/README.md": "fixture"
   },
   "otherRepositories": [

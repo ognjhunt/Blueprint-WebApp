@@ -1,6 +1,6 @@
 /**
- * Every document a query matches, read a page at a time in document-id order, however many there are (server/AGENTS.md:
- * page the relevant history rather than stopping at a result count). A check that trusts "not found" must read them all.
+ * Every document a query matches, read a page at a time in document-id order, however many there are, never
+ * stopping at a result count. A check that trusts "not found" must read them all.
  */
 type Doc = { id: string; data: () => Record<string, unknown> | undefined };
 type Page = { startAfter: (id: string) => Page; get: () => Promise<{ docs: Doc[] }> };

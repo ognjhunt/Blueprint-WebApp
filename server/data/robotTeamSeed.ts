@@ -4,9 +4,9 @@
  * ## What this is, and what it is emphatically not
  *
  * These are real companies that have not agreed to anything. Every record here
- * is `status: "prospect"`, and `CLAUDE.md` is explicit that a third party cited
- * as evidence is never implied to be a Blueprint customer or Blueprint-prepared
- * work. Nothing in this file may be presented to anyone as a relationship.
+ * is `status: "prospect"`, and a third party cited as evidence is never
+ * implied to be a Blueprint customer or Blueprint-prepared work
+ * (`server/tests/robot-team-seed.test.ts` checks it). Nothing in this file may be presented to anyone as a relationship.
  *
  * ## Every figure carries its source and its own words
  *

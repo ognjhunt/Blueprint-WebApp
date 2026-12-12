@@ -1,9 +1,9 @@
 /**
  * The seed file's own discipline, enforced.
  *
- * These are real companies that have agreed to nothing. CLAUDE.md is explicit
- * that a third party cited as evidence is never implied to be a Blueprint
- * customer, and that a public figure without a source does not ship. A comment
+ * These are real companies that have agreed to nothing. A third party cited as
+ * evidence is never implied to be a Blueprint customer, and a public figure
+ * without a source does not ship. A comment
  * saying so is a hope; this is the check.
  */
 import { describe, expect, it } from "vitest";

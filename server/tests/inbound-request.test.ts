@@ -1490,7 +1490,7 @@ describe("an email it cannot send to", () => {
 });
 
 /**
- * Owner, 2026-11-30 (friction audit S-7; CLAUDE.md "a sentence, the place and an email"): a site's job is posted with its
+ * Owner, 2026-11-30 (friction audit S-7; docs/decisions/owner-decisions.md: "a description, ... the place, an email"): a site's job is posted with its
  * place. One with no place was saved (201) and its page opened, and companies then got no city or state. It is refused now
  * with the place field named and the form's own sentence, and nothing is saved; a place typed (not picked) is enough.
  */

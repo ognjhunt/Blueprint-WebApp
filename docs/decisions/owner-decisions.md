@@ -842,7 +842,7 @@ tokens".
   Who may post a job and how a company is approved are unchanged.
 - **Models.** The owner's preference the same day: the most capable model for
   planning and analysis only, the next model down for the working.
-- For agents: `CLAUDE.md`, "Focus: AI robots" and "Which model does what".
+- For agents: `AGENTS.md`, "Working with the owner".
 
 ## 2026-12-05, later: no rules for outreach (owner)
 
@@ -860,7 +860,16 @@ we should have an OPTION of reaching out with a job/task specifically in mind
   and others as they come up. The Playbook tab of the private CRM sheet lists
   them.
 - Still standing: the hard stops (privacy, rights, money).
-- For agents: `CLAUDE.md`, "Working with the owner: no rules".
+- For agents: `AGENTS.md`, "Working with the owner".
+- The owner's words, as `CLAUDE.md` quoted them: "you always take it way too
+  far and reate a strict rule about stuff - NO RULES - different A/B
+  testing/ways of reaching out" and "STOP WITH THE RULES". What set this off:
+  the owner wanted "an OPTION of reaching out with a job/task specifically in
+  mind". An agent made it a requirement, added more of its own (a named
+  person, two matched companies, the opening on the site's own page) and
+  turned away most of the sites it found. It was said about outreach; that it
+  holds for all work for this owner is the agent's own reading.
+  Carried over from `CLAUDE.md`, removed 2026-12-12.
 
 ## 2026-12-05: free for both sides; outreach cut down (owner)
 
