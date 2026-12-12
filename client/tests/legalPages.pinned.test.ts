@@ -49,7 +49,13 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const digest = (file: string) => createHash("sha256").update(fs.readFileSync(path.join(ROOT, file))).digest("hex");
-const MESSAGE = "this page's text changed; a change needs a new version approved by the owner";
+/**
+ * Printed when a pin fails: what the rule is and what to do. The check itself is the digest below.
+ */
+const MESSAGE = "this page's text changed. This is wording people agreed to under this version. Do not edit the page under this "
+  + "version, and do not edit this pin to match. To change the wording: add a new version beside the old one (a new page), keep "
+  + "the old page word for word for the records made under it, keep the old version accepted where it still covers what "
+  + "happens, and record the new version and its digest in `legalAcceptance.ts`. Only the owner approves new wording.";
 
 describe("legal pages are pinned to their versions", () => {
   it("covers every legal page in client/src/pages", () => {

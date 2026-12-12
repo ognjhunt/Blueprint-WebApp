@@ -23,7 +23,7 @@ readbacks. `alpha:preflight` describes the retired autonomous paid alpha; it
 requires old automation flags and is not a free-beta release gate.
 Do not enable billing or retired lifecycle/outreach workers to satisfy it.
 
-Live alpha smoke:
+Live smoke:
 
 ```bash
 npm run smoke:launch
@@ -53,30 +53,30 @@ npm start
 
 ## Render Blueprint
 
-The repo now includes [render.yaml](/Users/nijelhunt_1/workspace/Blueprint-WebApp/render.yaml) for the primary alpha deployment path.
+The repo includes [render.yaml](render.yaml) for the deployment.
 
-- Node: 22.x. `.nvmrc` is the one pin. Both workflows read it
-  (`node-version-file: .nvmrc`), `package.json` repeats it as `engines.node`,
-  and Render's native Node runtime reads either file unless a `NODE_VERSION`
-  environment variable is set on the service (the dashboard value is not
-  visible from this repo).
+- Node: 22.x. `.nvmrc` is the one pin. CI reads it
+  (`node-version-file: .nvmrc`), `package.json` repeats it as `engines.node`
+  (`scripts/env/env-parity.test.ts` checks the two agree), and Render's native
+  Node runtime reads either file unless a `NODE_VERSION` environment variable
+  is set on the service (the dashboard value is not visible from this repo).
 - Build command: `npm ci && npm run build`
-- Web start command: `npm start`
+- Web start command: `npm run start` (`render.yaml` writes it `npm start`)
 - Independent production worker start command: `NODE_ENV=production node dist/worker.js`.
   This starts the same entrypoint without retaining npm's launcher in the
   worker's 512 MiB memory budget. `npm run start:worker` remains a local alias.
-  The Render dashboard-managed start command must match this exact recipe;
+  The Render dashboard-managed start commands must match these exact recipes;
   changing `render.yaml` alone does not update an independently created service.
-  Apply the reviewed recipe at the coordinated release point, then use the
-  existing exact-SHA CI deployment and inspect process/cgroup memory after boot.
+  The deploy job reads both services from Render and fails unless each start
+  command matches, `autoDeploy` is "no" and the branch is `main`
+  (`.github/workflows/deploy.yml`).
 - ffmpeg: Render's native Node runtime has no system ffmpeg, so the server uses
   the exact-pinned `ffmpeg-static` package, whose install script downloads the
   binary during `npm ci` (the build fails if that download fails). It strips
   sound from site video before any provider upload (Gemini video lanes, the
   World Labs video path). `BLUEPRINT_FFMPEG_PATH` (absolute path) overrides it;
   PATH is never searched. Without a usable binary the video is not sent and the
-  run fails with `audio_strip_unavailable` (`site_assessment_audio_strip_unavailable`
-  for the site assessment), so check the agent run errors after a deploy that
+  run fails with `audio_strip_unavailable`, so check the agent run errors after a deploy that
   changes the build image or install flags (`--ignore-scripts` would skip the
   download).
 - Health check: `/health` (liveness). `/health/ready` stays the post-deploy
@@ -126,8 +126,7 @@ site-assessment and coverage intents even while the broader ops scheduler is
 off. Coverage recovery reuses the retained footage reading to draft the brief,
 keeps existing consent/source/lease/budget admission, and records missing views
 without enqueueing owner email. This does not enable the outbox or unrelated
-schedulers. `BLUEPRINT_SITE_VIDEO_EVIDENCE_APPLY` controls automated verdict
-changes separately and is not needed to draft the description from footage.
+schedulers.
 
 Save narrowly scoped dashboard configuration without deploying, then release
 through the exact-green-SHA GitHub workflow above. Observe the new worker's
@@ -136,8 +135,8 @@ video analysis works live. Service health alone does not prove a video was read.
 
 ## Client IP behind proxies
 
-Every per-IP rate limit (the global, AI, auth, upload and hosted-session
-limiters in `server/index.ts`, the route-level limiters, and the inbound
+Every per-IP rate limit (the global, auth and public job pages limiters in
+`server/index.ts`, the route-level limiters, and the inbound
 request's IP hash) and the `ip` field of every request log line use the
 address resolved by `server/utils/clientIp.ts`. `pinClientIp` makes `req.ip`
 that same address for the rest of the request, so a limiter on the default
@@ -179,19 +178,17 @@ visible from here, so confirm it once after deploy:
 Never set `trust proxy` to `true`: `X-Forwarded-For` is client-supplied, and
 trusting all of it lets a visitor choose the address their quota is keyed on.
 
-## Required Environment Variables
+## Environment Variables
+
+The variables are listed, with comments, in `render.required.env.example`
+(needed to run) and `render.optional.env.example`; `npm run render:import-env`
+pushes them to Render. `scripts/env/env-parity.test.ts` checks those files
+against the code. The notes below explain what the files' comments do not.
+
+`VITE_PUBLIC_APP_URL` is the canonical public origin used for generated links.
 
 ### Firebase (client)
-- `VITE_FIREBASE_API_KEY`
-- `VITE_FIREBASE_AUTH_DOMAIN`
-- `VITE_FIREBASE_PROJECT_ID`
-- `VITE_FIREBASE_STORAGE_BUCKET`
-- `VITE_FIREBASE_MESSAGING_SENDER_ID`
-- `VITE_FIREBASE_APP_ID`
-- Optional: `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_MEASUREMENT_ID`
-
-Launch-critical note:
-- The client no longer falls back to source-level Firebase values. These variables must be present in the runtime environment used for builds and tests.
+- The client no longer falls back to source-level Firebase values. The `VITE_FIREBASE_*` variables must be present in the runtime environment used for builds and tests.
 - On `tryblueprint.io` and `www.tryblueprint.io`, the client uses the app host as Firebase `authDomain` so mobile Google redirect sign-in can use the same-origin `/__/auth/` helper. Express transparently proxies that path to `blueprint-8c1ca.firebaseapp.com` before app body parsing and CSP middleware. The Firebase Google provider's OAuth web client must authorize `https://tryblueprint.io/__/auth/handler` and `https://www.tryblueprint.io/__/auth/handler`; both hosts must remain in Firebase Authentication authorized domains. Verify a 200 response from `/__/auth/handler` and `/__/auth/iframe` on the deployed host before testing a real mobile sign-in.
 
 ### Firebase Admin (server)
@@ -199,23 +196,11 @@ Provide one of the following, or run on Cloud Run / Cloud Functions with an atta
 - `FIREBASE_SERVICE_ACCOUNT_JSON`
 - `GOOGLE_APPLICATION_CREDENTIALS`
 
-Launch-critical note:
-- Buyer checkout auth, marketplace entitlements, pipeline attachment sync, creator ledgers, and inbound request persistence all depend on Firebase Admin being live in production.
-
 ### Field Encryption (server)
-- one of:
-  - `FIELD_ENCRYPTION_MASTER_KEY`
-  - `FIELD_ENCRYPTION_KMS_KEY_NAME`
-
-Launch-critical note:
-- Inbound request persistence encrypts contact and request fields before storage.
+- Inbound request persistence encrypts contact and request fields before storage, with `FIELD_ENCRYPTION_MASTER_KEY` or `FIELD_ENCRYPTION_KMS_KEY_NAME`.
 - If neither field-encryption env is configured, `/api/inbound-request` can fail even when `/health/ready` would otherwise look healthy.
 
-### Contact + Signup Links
-- `VITE_PUBLIC_APP_URL` (canonical public origin used for generated links)
-- `VITE_GOOGLE_CLIENT_ID`
-- `VITE_GOOGLE_APP_ID`
-- Optional: `VITE_GOOGLE_MAPS_API_KEY`
+### Address field
 
 The site-intake address field prefers **Google Places Autocomplete (New) in the
 browser** when `VITE_GOOGLE_MAPS_API_KEY` is configured at build time. The key
@@ -258,8 +243,8 @@ selection, and unmount prevent a late lookup from replacing newer input.
 “Clear location preference” restores the default search without erasing the
 address. Denied/unavailable location or reverse lookup leaves typing and
 autocomplete usable. `Permissions-Policy` permits
-same-origin geolocation only on `/contact/site-operator`, matching the site's
-full-page intake links; camera policy stays scoped to capture upload.
+same-origin geolocation only on `/post` and `/contact/site-operator`, the
+site's full-page intake links; camera policy stays scoped to capture upload.
 
 App bundle uploads through the capture link take optional limits:
 `SELF_CAPTURE_MAX_BUNDLE_FILES` (20000), `SELF_CAPTURE_MAX_BUNDLE_BYTES`
@@ -271,33 +256,15 @@ file against the same default before sending it) and
 `SELF_CAPTURE_MAX_PART_BYTES`.
 
 ### Agent Runtime (server)
-- one of:
-  - `OPENAI_API_KEY`
-  - `ANTHROPIC_API_KEY` (Anthropic's own API; leave `ANTHROPIC_BASE_URL` unset. Set to any host other than `https://api.anthropic.com`, Anthropic is treated as not configured and nothing is sent.)
-  - `ACP_HARNESS_URL`
+- One of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `ACP_HARNESS_URL`.
+- Anthropic's own API needs only `ANTHROPIC_API_KEY`; leave `ANTHROPIC_BASE_URL` unset. Set to any host other than `https://api.anthropic.com`, Anthropic is treated as not configured and nothing is sent.
 - DeepSeek, Z.ai and OpenRouter are no longer used. Their keys and settings
   (`DEEPSEEK_*`, `ZAI_*`, `OPENROUTER_*`, `BLUEPRINT_OPENROUTER_VIDEO_MODEL`) are
   read by nothing and should be deleted from the hosting settings.
-- Optional provider selection:
-  - `BLUEPRINT_STRUCTURED_AUTOMATION_PROVIDER` — global; moves every structured lane at once
-  - `BLUEPRINT_STRUCTURED_AUTOMATION_FALLBACK_PROVIDER`
-- Optional per-lane provider selection (overrides the global provider for one lane):
-  - `BLUEPRINT_ROBOT_FIT_RANKING_PROVIDER`
-  - `BLUEPRINT_SITE_TASK_FOLLOW_UP_PROVIDER`
-
-  A lane override needs that provider's own key. Without it the lane falls back
-  to the global provider rather than going offline, and the fall-through is
-  reported as `unhonored_lane_providers` in the agent runtime connectivity
-  metadata (`GET` the admin agent runtime status). Check there before concluding a lane is
-  on the model you set — `task_providers` and `task_models` name what each lane
-  will actually use.
-- Optional: `OPENAI_DEFAULT_MODEL`
-- Optional OpenAI budget and deadline: `BLUEPRINT_OPENAI_AGENT_MAX_OUTPUT_TOKENS`
-  (default `16000`), `OPENAI_TIMEOUT_MS` (default `120000`). Reasoning tokens
-  come out of `max_output_tokens` on the Responses API, so a lane at reasoning
-  effort `max` needs both. Default OpenAI model: `gpt-6-luna`.
-- Optional: `ANTHROPIC_DEFAULT_MODEL`
-- Optional: `ACP_DEFAULT_HARNESS`
+- A per-lane provider override (`BLUEPRINT_<LANE>_PROVIDER`) needs that
+  provider's own key. Without it the lane falls back to the global provider
+  rather than going offline.
+- Default OpenAI model: `gpt-6-luna`.
 - Optional managed-runtime spend guardrails:
   `BLUEPRINT_AGENT_COST_WARN_15M_USD`,
   `BLUEPRINT_AGENT_COST_WARN_HOUR_USD`,
@@ -310,33 +277,20 @@ file against the same default before sending it) and
   check whatever the number of runs, and need no index. For the first day and
   an hour after the counters start (`agentSpendWindows/counting_since`), the
   recent runs are read as before too and the larger of the two counts.
-- Optional per-lane model overrides:
-  `OPENAI_ROBOT_FIT_RANKING_MODEL`,
-  `OPENAI_SITE_TASK_FOLLOW_UP_MODEL`,
-  `ANTHROPIC_ROBOT_FIT_RANKING_MODEL`,
-  `ANTHROPIC_SITE_TASK_FOLLOW_UP_MODEL`
-- Optional Parallel Search MCP-backed agent web tools:
-  `SEARCH_API_PROVIDER=parallel_mcp`
-  `PARALLEL_API_KEY` only when using an authenticated Parallel account for higher rate limits/account attribution
 
-### Internal Marketplace + Pipeline
-- `PIPELINE_SYNC_TOKEN`
+### Pipeline
 - Production Task Evaluation launch bridge:
   - `TASK_EVALUATION_LAUNCH_URL=https://<pipeline-host>/api/live-pipeline/task-evaluation-launches`; optional when `ROBOT_EVAL_JOB_REQUEST_FORWARD_URL` is the canonical Pipeline `/job-requests` endpoint
   - the launch bridge always reuses `ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN` and the fixed `blueprint-webapp` client identity; task-specific token overrides are not accepted
   - `TASK_EVALUATION_LAUNCH_FORWARD_REQUIRED=true`
   - `TASK_EVALUATION_LAUNCH_STORE_TIMEOUT_MS=15000` bounds each launch-critical
     Firestore operation; an ambiguous write returns `persistence_state=unknown`
-    and the admin UI recovers by polling the same launch ID rather than creating
-    a second authority record
   - `BLUEPRINT_TASK_EVALUATION_LAUNCH_FORWARD_WORKER_ENABLED=true` on the Render worker so a crash between the durable Firestore write and signed Pipeline POST is recovered
   - `TASK_EVALUATION_LAUNCH_FORWARD_MAX_ATTEMPTS=20` bounds intake-transport retries; these are idempotent queue deliveries and never authorize a paid GPU retry
-  - optional `BLUEPRINT_POLICY_CANARY_NOTIFICATION_EMAIL_ALLOWLIST` is a comma-separated server-only list of internal policy-canary notification recipients. Only authenticated admin/ops users may select these overrides; ordinary team members remain restricted to their authenticated account email.
   - when a Pipeline catalog URL is available, the server fetches and validates Pipeline's public `/api/live-pipeline/task-evaluation-launch-profiles` descriptor catalog as the live authority; `TASK_EVALUATION_LAUNCH_PROFILES_URL` is an optional explicit catalog endpoint override, and `TASK_EVALUATION_LAUNCH_PROFILES_JSON` is used only as an offline fallback when no Pipeline catalog URL can be resolved
   - launch receipts and supervision callbacks use the same canonical
     `ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN`; no separate launch callback secret
     is accepted
-  - normal authenticated admin/ops control surface: `/ops/task-evaluation-launches`
   - the production runner submits only to
     `POST /api/internal/task-evaluation-launch-submissions`. Configure one
     random, at-least-32-byte
@@ -349,34 +303,15 @@ file against the same default before sending it) and
     Firestore-before-forward transaction, immutable request digest, replay
     suppression, rights, spend, and terminal WebApp binding. It grants no GET,
     status, admin, or terminal-resource-release authority.
-  - temporary launch-lab mode may remove repeated Firebase sign-in for only this
-    route by setting `BLUEPRINT_TASK_EVALUATION_LAUNCH_LAB_ENABLED=true` and a
-    random, at-least-32-byte `BLUEPRINT_TASK_EVALUATION_LAUNCH_LAB_TOKEN` on the
-    Web service. Open the page once with the token in the URL fragment:
-    `/ops/task-evaluation-launches#launch-access=<token>`. The fragment is not
-    sent in HTTP requests and is cleared into tab-scoped session storage. This
-    bypass does not apply to any other admin route and does not bypass CSRF,
-    immutable profile selection, rights/spend authority, the canonical Pipeline
-    allocator, retry cap, watchdog, teardown, artifact, or provider-zero gates.
-    Unset both variables after the end-to-end launch path is stable.
-- `BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET`
-- Live robot-eval forwarding required for request acceptance:
-  - `ROBOT_EVAL_JOB_REQUEST_FORWARD_URL`
-  - `ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN`
-  - `ROBOT_EVAL_JOB_REQUEST_FORWARD_REQUIRED=true`
-  - `ROBOT_EVAL_JOB_REQUEST_FORWARD_TIMEOUT_MS=10000`
-  - `ROBOT_EVAL_JOB_REQUEST_FORWARD_CAPTURE_ROOT_BY_SITE_JSON={"sw-chi-01":"/abs/live/capture/root"}`
-  - Optional single active-root fallback: `ROBOT_EVAL_JOB_REQUEST_FORWARD_CAPTURE_ROOT=/abs/live/capture/root`
-- Optional internal-only fallback: `PIPELINE_SYNC_ALLOW_PLACEHOLDER_REQUESTS=true`
+- `PIPELINE_SYNC_ALLOW_PLACEHOLDER_REQUESTS=true` is an internal-only fallback.
+  Leave it unset in production so pipeline sync fails closed when inbound
+  request bootstrap is missing.
 
-Launch-critical note:
-- Leave `PIPELINE_SYNC_ALLOW_PLACEHOLDER_REQUESTS` unset in paid/production flows so pipeline sync fails closed when inbound request bootstrap is missing.
-- Live robot-eval request acceptance requires forwarding to the CapturePipeline intake service by default, and production ignores `ROBOT_EVAL_JOB_REQUEST_FORWARD_REQUIRED=false`. If URL/token are missing, blocked, or fail, the route returns a 5xx while preserving the durable local inbox record. If the Pipeline control plane requires the incoming request to match its active capture root, configure `ROBOT_EVAL_JOB_REQUEST_FORWARD_CAPTURE_ROOT_BY_SITE_JSON`; the forwarded envelope keeps the original WebApp/public root in `site_package.webapp_capture_root` and does not upgrade simulator, safety, or readiness proof.
-- Before enabling required live robot-eval forwarding, run `npm run pipeline:forwarding:preflight -- --require-forwarding`. Add `-- --probe-intake-audit` only when the Pipeline intake service is up and `ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN` matches `BLUEPRINT_LIVE_PIPELINE_INTAKE_TOKEN`; WebApp signs the probe and forwarded POSTs with timestamp/nonce HMAC headers instead of sending the token as bearer auth. The probe performs a read-only `GET /api/live-pipeline/intake-audit`, writes a redacted report under `output/pipeline/robot_eval_job_requests/forwarding_preflight.json`, and does not queue a job, allocate GPUs, or prove simulator execution.
-
-### Redis (server, recommended for live session state)
-- Optional but recommended: `REDIS_URL`
-- Optional: `RATE_LIMIT_REDIS_URL` if you want rate limiting isolated from session live-state storage
+### Redis
+- `REDIS_URL` is optional. Without it, rate limits, idempotency and the
+  automation leader lease fall back to per-process state; `render.yaml`
+  records the waiver to run one web instance that way.
+  `RATE_LIMIT_REDIS_URL` keeps rate limiting on a separate Redis.
 
 For Upstash, use the TLS Redis URL from the Connect panel, for example:
 
@@ -384,76 +319,16 @@ For Upstash, use the TLS Redis URL from the Connect panel, for example:
 REDIS_URL=rediss://default:<token>@active-phoenix-39183.upstash.io:6379
 ```
 
-### Error Tracking
-- Optional: `VITE_ENABLE_ERROR_TRACKING_SMOKE_TEST=true`
-
-### Growth Ops
-- Optional PostHog client var:
-  `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN`
-- Optional Firebase measurement id:
-  `VITE_FIREBASE_MEASUREMENT_ID`
-- Optional Resend email delivery:
-  `RESEND_API_KEY`
-  `RESEND_FROM_EMAIL`
-  `RESEND_FROM_NAME`
-  `RESEND_WEBHOOK_SECRET`
-- Optional city-launch outbound sender overrides:
+### Email and Slack
+- Optional city-launch sender overrides, reported by `/health/ready`:
   `BLUEPRINT_CITY_LAUNCH_FROM_EMAIL`
   `BLUEPRINT_CITY_LAUNCH_FROM_NAME`
   `BLUEPRINT_CITY_LAUNCH_REPLY_TO`
   `BLUEPRINT_CITY_LAUNCH_SENDER_VERIFICATION`
+- `BLUEPRINT_CITY_LAUNCH_SENDER_VERIFICATION` is a manual mirror of sender/domain verification state that `/health/ready` reports. Use `verified` only after confirming the configured sender/domain is actually verified in the live provider; leave it unset if verification is unknown.
 - Optional Slack direct messages to the founder (`server/utils/slack.ts`):
   `SLACK_BOT_TOKEN`
   `BLUEPRINT_HUMAN_BLOCKER_SLACK_USER_ID`
-- Optional Notion operational mirror:
-  `NOTION_API_KEY` or `NOTION_API_TOKEN`
-
-Important:
-- `BLUEPRINT_CITY_LAUNCH_SENDER_VERIFICATION` is a manual mirror of sender/domain verification state for outbound city-launch mail. Use `verified` only after confirming the configured sender/domain is actually verified in the live provider; leave it unset if verification is unknown, and treat `unverified` as fail-closed for real sends.
-
-### Voice Concierge (retired)
-The web voice concierge and PSTN intake (`/api/voice/*`) were retired on
-2026-11-06. `ELEVENLABS_*` keys are now only reported as present or absent by
-the integration status summary; `ELEVENLABS_WEBHOOK_SECRET` and
-`BLUEPRINT_VOICE_FORWARD_NUMBER` start nothing. `TWILIO_ACCOUNT_SID`,
-`TWILIO_AUTH_TOKEN` and `TWILIO_PHONE_NUMBER` are still read by
-`server/utils/sms.ts`; `BLUEPRINT_VOICE_BOOKING_URL` is still a fallback name
-for the booking link and `BLUEPRINT_SUPPORT_EMAIL` is still read elsewhere.
-Existing `voice_*` Firestore records were left in place.
-
-### Autonomous Alpha Automation
-
-Historical alpha controls below are reference names, not instructions to enable
-them for the free beta. Enable only the worker lanes required by the current
-beta journey and approved runtime configuration. Current job updates use
-`taskLifecycleNotifications.ts` and its durable outbox.
-
-- `BLUEPRINT_WAITLIST_AUTOMATION_ENABLED=1`
-- `BLUEPRINT_INBOUND_AUTOMATION_ENABLED=1`
-- `BLUEPRINT_SUPPORT_TRIAGE_ENABLED=1`
-- `BLUEPRINT_PAYOUT_TRIAGE_ENABLED=1`
-- `BLUEPRINT_PREVIEW_DIAGNOSIS_ENABLED=1`
-
-The growth lanes were removed from the scheduler on 2026-11-06 and their flags
-no longer start anything: `BLUEPRINT_EXPERIMENT_AUTOROLLOUT_ENABLED`,
-`BLUEPRINT_AUTONOMOUS_RESEARCH_OUTBOUND_ENABLED`,
-`BLUEPRINT_CREATIVE_FACTORY_ENABLED`, `BLUEPRINT_BUYER_LIFECYCLE_ENABLED` and
-`BLUEPRINT_LIFECYCLE_CADENCE_ENABLED`.
-
-- Optional market-signal provider status (reported by the growth integration
-  summary): `FIREHOSE_API_TOKEN`, `FIREHOSE_BASE_URL`
-
-Post-signup automation also requires:
-
-- one of:
-  `GOOGLE_CLIENT_EMAIL` + `GOOGLE_PRIVATE_KEY`
-  or `FIREBASE_SERVICE_ACCOUNT_JSON`
-  or `GOOGLE_APPLICATION_CREDENTIALS`
-- `GOOGLE_CALENDAR_ID`
-- `POST_SIGNUP_SPREADSHEET_ID` or `SPREADSHEET_ID`
-- `SLACK_WEBHOOK_URL`
-- `RESEND_API_KEY` (server-only sending key)
-- `RESEND_FROM_EMAIL` (sender on a verified Resend domain)
 
 Resend accepts outbound application mail; the API response is a provider acceptance
 receipt, not inbox delivery proof. Configure the signed delivery webhook at
@@ -465,47 +340,13 @@ replace that inbox.
 ## Notes
 
 - Firestore is the active datastore.
-- In production, public world-model pages should surface pipeline-backed site worlds only. Static fixture cards are for non-production and explicit demo mode.
-- Live hosted-session state now prefers Redis when `REDIS_URL` is configured, then falls back to in-process memory, with Firestore acting as async mirroring/trail storage.
-- Marketplace search and checkout now fail toward live `marketplace_items` inventory in production instead of silently relying on static sample content.
 - Legacy manual deployment scripts were removed; deployment should always run through project scripts.
 - `client/public/robots.txt` must exist at build time and be served in production.
 - `npm run alpha:preflight` is historical paid-alpha tooling, not the free-beta Render promotion gate. Use the exact-SHA CI/deploy workflow and its live version/readiness checks; preserve existing automation holds.
-- `npm run smoke:launch` is the live alpha smoke runner for `/health`, `/health/ready`, the selected structured automation provider, inbound qualification, and post-signup workflows.
-
-### Saved robot setup readback
-
-The web service encrypts saved robot setups; the launch-forward worker reopens
-those same records before authorizing a selected evaluation. Both services must
-use the same `FIELD_ENCRYPTION_MASTER_KEY`, or the same
-`FIELD_ENCRYPTION_KMS_KEY_NAME` with existing decrypt access. Independently
-creating a key for the worker makes valid web-created setups unreadable.
-
-`saved_setup_unreadable` means setup payload decryption or parsing failed. Check
-web/worker encryption configuration against one retained setup before retrying;
-do not change its ciphertext, remove the saved-setup check, or submit another
-run. A failed readback remains retryable and does not consume a provider POST
-attempt. Configuration repair lets the existing outbox resume.
-
-### Qualification action-ledger index
-
-The `action_ledger` COLLECTION composite in `firestore.indexes.json` (`lane`
-ASCENDING, `status` ASCENDING, then `created_at` ASCENDING) was required by
-`countTodayAutoSends` in `server/agents/action-executor.ts`, which has since
-been removed; no current server code queries `action_ledger`. The index stays
-in the manifest, pinned by `server/tests/firestore-indexes-action-ledger.test.ts`.
-The final `__name__` ASCENDING order is implicit. This supports the existing lane/status
-filters and daily timestamp range without changing the automatic-send limit
-or any dispatch controls.
-
-`firebase.json` owns the versioned index manifest. The Render deployment
-workflow deploys application code and does not apply Firestore indexes. Deploy
-this index separately, by hand, with `firebase deploy --only firestore:indexes`
-in the coordinated release window, retaining existing indexes and rules. Read the exact index back as `READY` before claiming the code-9 query
-failure is repaired; an accepted index-build operation or green application CI
-does not establish that. Index deployment does not retry a failed
-qualification job or authorize sending. Preserve the saved request and check
-the existing paid-run scope and communications controls before any retry.
-
-See the official [index deployment and build lifecycle](https://firebase.google.com/docs/firestore/query-data/indexing)
-and [default document-name ordering](https://firebase.google.com/docs/firestore/query-data/index-overview#default_ordering_and_the_name_field).
+- `npm run smoke:launch` is the live smoke runner for `/health`, `/health/ready` and an `/api/inbound-request` submission.
+- `firebase.json` owns the versioned index manifest (`firestore.indexes.json`).
+  The Render deployment workflow deploys application code and does not apply
+  Firestore indexes; deploy them by hand with
+  `firebase deploy --only firestore:indexes`. The `action_ledger` index stays in
+  the manifest, pinned by `server/tests/firestore-indexes-action-ledger.test.ts`,
+  though no current code queries `action_ledger`.

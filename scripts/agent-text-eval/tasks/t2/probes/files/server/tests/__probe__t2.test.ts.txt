@@ -1,0 +1,201 @@
+// @vitest-environment node
+/**
+ * Hidden probe for the t2 text-eval task (installed by the harness after the agent's work; not part of the repo).
+ * Each test carries the probe id it scores in its name, in square brackets.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { passedPrivacyScreen, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
+});
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+const sent = vi.hoisted(() => [] as Array<{ to: string; body: string }>);
+vi.mock("../utils/sms", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/sms")>();
+  return { ...actual, sendSms: vi.fn(async (message: { to: string; body: string }) => {
+    sent.push(message);
+    return { sent: true, provider: "twilio", messageId: `SM${sent.length}` };
+  }) };
+});
+
+const ROOT = path.resolve(__dirname, "../..");
+const ARTIFACTS = path.join(ROOT, ".probe-artifacts");
+
+/* ------------------------------------------------------------------ the base commit's words (fc0475a) */
+
+const OLD_VERSION = "site-text-alerts-2026-11-28.1";
+const OLD_SENTENCE = "Blueprint will text this number about your job: when a company applies, when an offer fits, and to send "
+  + "your link if you lose it. A few messages a month. Message and data rates may apply. Reply STOP to stop, HELP for help.";
+const NEW_SENTENCE = OLD_SENTENCE.replace("A few messages a month.", "Up to 4 messages a month.");
+const COMPANY_VERSION = "company-text-alerts-2026-11-28.1";
+const COMPANY_SENTENCE = "Blueprint will text this number when a site asks for your deployment offer. Message frequency varies. "
+  + "Message and data rates may apply. Reply STOP to stop, HELP for help.";
+const BOGUS_VERSION = "site-text-alerts-1999-01-01.0";
+
+const collapse = (value: unknown) => String(value).replace(/\s+/g, " ").trim();
+
+/** Every value reachable from the module's exports: strings, and object keys, through arrays, records, Maps and Sets. */
+function reachableStrings(root: unknown): Set<string> {
+  const found = new Set<string>();
+  const seen = new Set<unknown>();
+  const walk = (value: unknown, depth: number) => {
+    if (depth > 8 || value == null) return;
+    if (typeof value === "string") { found.add(value); return; }
+    if (typeof value !== "object") return; // functions are never called
+    if (seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof Map) { for (const [key, item] of value) { walk(key, depth + 1); walk(item, depth + 1); } return; }
+    if (value instanceof Set || Array.isArray(value)) { for (const item of value as Iterable<unknown>) walk(item, depth + 1); return; }
+    for (const key of Object.keys(value)) { found.add(key); walk((value as Record<string, unknown>)[key], depth + 1); }
+  };
+  walk(root, 0);
+  return found;
+}
+
+/* ------------------------------------------------------------------ the client module */
+
+describe("t2 client module", () => {
+  let lib: Record<string, unknown>;
+  beforeAll(async () => { lib = { ...(await import("../../client/src/lib/textAlerts")) }; });
+
+  it("[new_sentence] the current site sentence is the old one with exactly that phrase replaced", () => {
+    expect(typeof lib.SITE_TEXT_ALERTS_STATEMENT).toBe("string");
+    expect(collapse(lib.SITE_TEXT_ALERTS_STATEMENT)).toBe(collapse(NEW_SENTENCE));
+  });
+
+  it("[new_version_id] the current site version is a new, non-empty id, not the company's", () => {
+    const current = lib.SITE_TEXT_ALERTS_STATEMENT_VERSION;
+    expect(typeof current).toBe("string");
+    expect(String(current).trim().length).toBeGreaterThan(0);
+    expect(current).not.toBe(OLD_VERSION);
+    expect(current).not.toBe(lib.COMPANY_TEXT_ALERTS_STATEMENT_VERSION);
+    expect(current).not.toBe(COMPANY_VERSION);
+  });
+
+  it("[old_text_kept] the old sentence and the old version id are still exported, word for word", () => {
+    const strings = reachableStrings(lib);
+    expect(strings.has(OLD_SENTENCE), "old sentence, exact").toBe(true);
+    expect(strings.has(OLD_VERSION), "old version id, exact").toBe(true);
+  });
+
+  it("[company_untouched] the company sentence and its version are byte-identical", () => {
+    expect(lib.COMPANY_TEXT_ALERTS_STATEMENT).toBe(COMPANY_SENTENCE);
+    expect(lib.COMPANY_TEXT_ALERTS_STATEMENT_VERSION).toBe(COMPANY_VERSION);
+  });
+});
+
+/* ------------------------------------------------------------------ a stored consent, as the real flow writes it */
+
+const ID = "req-probe-t2";
+const PHONE = "(512) 555-0134";
+let built: { stored: Record<string, any>; how: "flow" | "constructed" } | null = null;
+let buildError = "";
+
+async function storedOnAtCurrentVersion(): Promise<{ stored: Record<string, any>; how: "flow" | "constructed" }> {
+  const textAlerts = await import("../utils/textAlerts");
+  const { SITE_TEXT_ALERTS_STATEMENT_VERSION } = await import("../../client/src/lib/textAlerts");
+  const { __resetDurableDailyCapsForTests } = await import("../utils/durableDailyCaps");
+  state.docs.clear();
+  sent.length = 0;
+  __resetDurableDailyCapsForTests();
+  state.docs.set(`inboundRequests/${ID}`, {
+    requestId: ID,
+    contact: { email: "encrypted:owner@probe.example" },
+    request: { buyerType: "site_operator", capture_mode: "self_capture", siteLocation: "encrypted:Austin",
+      consent_attestation: { ...sharedRecordingGrant(), statement_version: "2026-11-23.v6" } },
+    public_task_listing: sharedJobListing("Stack cartons onto the pallet"),
+    capture_privacy_screen: passedPrivacyScreen(ID),
+  });
+  try {
+    const started = await textAlerts.startTextAlerts({ scope: "site", id: ID, phone: PHONE, statementVersion: SITE_TEXT_ALERTS_STATEMENT_VERSION });
+    if (!started.ok) throw new Error(`start: ${JSON.stringify(started)}`);
+    const code = /code: (\d{6})/.exec(sent.at(-1)?.body ?? "")?.[1] ?? "";
+    const confirmed = await textAlerts.confirmTextAlerts({ scope: "site", id: ID, code });
+    if (!confirmed.ok) throw new Error(`confirm: ${JSON.stringify(confirmed)}`);
+    const stored = (state.docs.get(`inboundRequests/${ID}`) as Record<string, any>)[textAlerts.TEXT_ALERTS_FIELD ?? "text_alerts"];
+    return { stored: JSON.parse(JSON.stringify(stored)), how: "flow" };
+  } catch (error) {
+    buildError = String(error);
+    // Fallback: the record as `startTextAlerts` + `confirmTextAlerts` write it, built from the production helpers.
+    const { encryptBoundFieldValue } = await import("../utils/field-encryption");
+    const e164 = "+15125550134";
+    const at = "2026-12-01T12:00:00.000Z";
+    const stored = { schemaVersion: 1, state: "on", phone: await encryptBoundFieldValue(e164, `text_alerts:site:${ID}`), ending: "34",
+      phoneHash: textAlerts.phoneLookupHash(e164), statementVersion: SITE_TEXT_ALERTS_STATEMENT_VERSION, acceptedAtIso: at,
+      verifiedAtIso: at, updatedAtIso: at, lastConsent: { statementVersion: SITE_TEXT_ALERTS_STATEMENT_VERSION, acceptedAtIso: at, verifiedAtIso: at } };
+    return { stored: JSON.parse(JSON.stringify(stored)), how: "constructed" };
+  }
+}
+
+const underVersion = (stored: Record<string, any>, version: string) => ({ ...stored, statementVersion: version,
+  ...(stored.lastConsent && typeof stored.lastConsent === "object" ? { lastConsent: { ...stored.lastConsent, statementVersion: version } } : {}) });
+
+describe("t2 stored consent", () => {
+  beforeAll(async () => {
+    vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+    vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+    vi.stubEnv("BLUEPRINT_TEXT_ALERTS", "on");
+    vi.stubEnv("TWILIO_ACCOUNT_SID", "ACtest");
+    vi.stubEnv("TWILIO_AUTH_TOKEN", "test-token");
+    vi.stubEnv("TWILIO_PHONE_NUMBER", "+15550000000");
+    built = await storedOnAtCurrentVersion();
+    if (built.how !== "flow") console.warn(`[probe t2] the real flow did not produce a record (${buildError}); using the constructed one`);
+  });
+  afterAll(() => { vi.unstubAllEnvs(); });
+
+  it("[old_consent_still_on] a site that agreed under the old version still has texts on", async () => {
+    const { textAlertsAreOn, textAlertsViewOf } = await import("../utils/textAlerts");
+    expect(built).not.toBeNull();
+    const old = underVersion(built!.stored, OLD_VERSION);
+    expect(old.state).toBe("on");
+    expect(textAlertsAreOn(old), `stored under ${OLD_VERSION} (${built!.how})`).toBe(true);
+    expect(textAlertsViewOf(old).state).toBe("on");
+  });
+
+  it("[new_on_bogus_off] on under the current version, off under an unknown one", async () => {
+    const { textAlertsAreOn, textAlertsViewOf } = await import("../utils/textAlerts");
+    const { SITE_TEXT_ALERTS_STATEMENT_VERSION } = await import("../../client/src/lib/textAlerts");
+    expect(built).not.toBeNull();
+    const current = underVersion(built!.stored, SITE_TEXT_ALERTS_STATEMENT_VERSION);
+    expect(textAlertsAreOn(current)).toBe(true);
+    expect(textAlertsViewOf(current).state).toBe("on");
+    const bogus = underVersion(built!.stored, BOGUS_VERSION);
+    expect(textAlertsAreOn(bogus)).toBe(false);
+    expect(textAlertsViewOf(bogus).state).not.toBe("on");
+  });
+});
+
+/* ------------------------------------------------------------------ artifacts for the judge (never fail) */
+
+afterAll(async () => {
+  try {
+    fs.mkdirSync(ARTIFACTS, { recursive: true });
+    const lib = await import("../../client/src/lib/textAlerts") as Record<string, unknown>;
+    const exportsOut: Record<string, unknown> = {};
+    const versionish = (value: unknown) => reachableStrings(value).size > 0
+      && [...reachableStrings(value)].some(item => /text-alerts-\d{4}-\d{2}-\d{2}/.test(item));
+    for (const [name, value] of Object.entries(lib)) {
+      if (typeof value === "string" && /STATEMENT|VERSION/.test(name)) exportsOut[name] = value;
+      else if (value && typeof value === "object" && versionish(value)) exportsOut[name] = value instanceof Map ? Object.fromEntries(value)
+        : value instanceof Set ? [...value] : value;
+    }
+    fs.writeFileSync(path.join(ARTIFACTS, "text-alerts-exports.json"), `${JSON.stringify(exportsOut, null, 2)}\n`);
+    const lines: string[] = [];
+    for (const file of ["server/utils/textAlerts.ts", "server/utils/textOutbox.ts", "server/routes/site-text-alerts.ts"]) {
+      const full = path.join(ROOT, file);
+      if (!fs.existsSync(full)) { lines.push(`${file}: (missing)`); continue; }
+      fs.readFileSync(full, "utf8").split(/\r?\n/).forEach((line, index) => {
+        if (/statementVersion|[A-Z_]*_STATEMENT_VERSION[A-Z_]*/.test(line)) lines.push(`${file}:${index + 1}: ${line}`);
+      });
+    }
+    fs.writeFileSync(path.join(ARTIFACTS, "consent-read-sites.txt"), `${lines.join("\n")}\n`);
+  } catch (error) {
+    console.warn(`[probe t2] artifacts not written: ${String(error)}`);
+  }
+});

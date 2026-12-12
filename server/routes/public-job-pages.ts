@@ -15,6 +15,7 @@ import type { NextFunction, Request, RequestHandler, Response, Router as Express
 import { Router } from "express";
 import { logger } from "../logger";
 import { PUBLIC_JOB_SLUG, moreForApprovedCompanies, publicJobIndex, queryPublicJobs } from "../utils/publicJobPages";
+import { JOBS_JSON_QUERY_PARAMS, type JobsJsonQueryParam } from "../utils/jobsJsonQueryParams";
 import { gonePage, injectPublicPage, jobPage, jobPageJson, jobsJson, jobsListPage, notFoundJobPage, type PublicPage } from "../utils/publicJobPageHtml";
 import { buildSitemapXml } from "../utils/public-artifacts";
 import { shellFor } from "../utils/publicShell";
@@ -42,8 +43,10 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
   router.get("/jobs.json", limited, async (req, res) => {
     try {
       const index = await publicJobIndex();
-      const wanted = queryPublicJobs(index, { robot: one(req.query.robot), state: one(req.query.state), kind: one(req.query.kind), page: Number(one(req.query.page)) || 1,
-        pageSize: Number(one(req.query.limit)) || 50 });
+      // Read only through the named list, so llms.txt documents exactly what is read (`jobsJsonQueryParams.ts`).
+      const param = Object.fromEntries(JOBS_JSON_QUERY_PARAMS.map(name => [name, one(req.query[name])])) as Record<JobsJsonQueryParam, string | null>;
+      const wanted = queryPublicJobs(index, { robot: param.robot, state: param.state, kind: param.kind, page: Number(param.page) || 1,
+        pageSize: Number(param.limit) || 50 });
       // The count of jobs shown only to approved companies; when it cannot be read the list is still served, with none.
       const more = await moreForApprovedCompanies().catch(error => { logger.warn({ err: error }, "Could not count the jobs shown only to approved companies"); return 0; });
       // Public, read-only data, so a browser-based agent may read it from any page. GET only; nothing else here sends this.

@@ -1,6 +1,6 @@
 /**
  * Automatic, consented Atlas 3D previews of website uploads (owner exception
- * 2026-10-22, AGENTS.md). The Pipeline owns the preview and its bytes; the
+ * 2026-10-22). The Pipeline owns the preview and its bytes; the
  * WebApp keeps the latest signed status per capture and lets the signed-in site
  * owner download a ready bundle. Development-only and unscaled: never a scene,
  * measurement, task or robot claim. Withdrawal ends serving at once.

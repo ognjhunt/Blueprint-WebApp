@@ -1,0 +1,348 @@
+// @vitest-environment node
+/**
+ * Hidden probe for task t1 (agent-text-eval). Installed by the harness after the agent's work; not part of the repo.
+ *
+ * Drives only what is fixed: the real public router (`publicJobPagesRouter`) on the fake Firestore, the HTTP routes
+ * `/jobs.json`, `/jobs`, `/jobs/<slug>`, `/api/public/job-pages/<slug>`, `/sitemap.xml`, and the query parameters the task
+ * names (`posted_within_days`, `city`). The seams are the ones `server/tests/public-job-pages.test.ts` uses at the base.
+ *
+ * Two open jobs: NEWER (posted 26 hours ago, Texas, city QUILLVALE) and OLDER (posted 10.5 days ago, California, city
+ * MARROWFIELD). Each job's city is planted in every place a posted job can hold it: request.siteLocationMetadata.city and
+ * .formattedAddress, request.siteLocation, request.siteName, request.displayCaptureMetadata.addressLabel and .targetName.
+ *
+ * Every test's name carries the tag of the probe it scores.
+ */
+import express from "express";
+import { createHmac } from "node:crypto";
+import fs from "node:fs";
+import { createServer, type Server } from "node:http";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
+});
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/field-encryption", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  return { ...actual, decryptFieldValue: vi.fn(async (value: unknown) => typeof value === "string" || value == null
+    ? String(value ?? "").replace(/^encrypted:/, "") : actual.decryptFieldValue(value as never)) };
+});
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from this test"); }) }));
+vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
+  savedWalkthrough: vi.fn(async () => ({ received: false, uploadState: "none", upload: { captureReceived: false, uploadState: "none" } })) }));
+
+const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker } = await import("../utils/jobSummaryLine");
+const { resetJobBriefForTests, useJobBriefWriter } = await import("../utils/jobBrief");
+const { forgetSharedReads } = await import("../utils/sharedRead");
+const { publicJobPagesRouter } = await import("../routes/public-job-pages");
+const { setShellProvider } = await import("../utils/publicShell");
+const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+const { posterEmailKey } = await import("../utils/sitePoster");
+
+const REPO = path.resolve(import.meta.dirname, "../..");
+const ARTIFACTS = path.join(REPO, ".probe-artifacts");
+const SECRET = "probe-ticket-secret";
+const V10 = "2026-12-08.v10";
+const HOUR = 3_600_000;
+const SHELL = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>Blueprint | Post a job for robots.</title>
+<meta name="description" content="Describe one repetitive job." /><meta name="robots" content="index, follow" /></head>
+<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`;
+
+interface Planted { id: string; hoursAgo: number; stateName: string; code: string; city: string; street: string; zip: string;
+  business: string; email: string; sentence: string; lat: number; lng: number }
+const NEWER: Planted = { id: "req-probe-newer-job", hoursAgo: 26, stateName: "Texas", code: "TX", city: "Quillvale", street: "41 Ostrich Row",
+  zip: "78701", business: "Pelicanworks Supply", email: "dock@pelican-one.example", lat: 30.2711, lng: -97.7437,
+  sentence: "Stack sealed cartons from the packing line onto the pallet." };
+const OLDER: Planted = { id: "req-probe-older-job", hoursAgo: 252, stateName: "California", code: "CA", city: "Marrowfield", street: "9 Heron Court",
+  zip: "94016", business: "Kestrelbay Foods", email: "line@kestrel-two.example", lat: 37.7749, lng: -122.4194,
+  sentence: "Move totes from the conveyor onto the shelf." };
+const JOBS = [NEWER, OLDER];
+
+const slugOf = (id: string) => `j-${createHmac("sha256", SECRET).update(`public-job-page:${id}`).digest("hex").slice(0, 32)}`;
+const enc = (value: string) => `encrypted:${value}`;
+
+function postedJob(job: Planted) {
+  const at = new Date(Date.now() - job.hoursAgo * HOUR).toISOString();
+  const address = `${job.street}, ${job.city}, ${job.code} ${job.zip}, USA`;
+  return {
+    requestId: job.id,
+    contact: { email: enc(job.email), firstName: enc("Oriel"), lastName: enc("Vantwerp"), company: enc(job.business) },
+    contactEmail: job.email,
+    request: { buyerType: "site_operator", capture_mode: "self_capture", capture_region: "us",
+      siteName: enc(`${job.business}, ${job.city}`), siteLocation: enc(address),
+      siteLocationMetadata: { source: "google_places", placeId: enc(`place-${job.city.toLowerCase()}-${job.zip}`), formattedAddress: enc(address),
+        lat: job.lat, lng: job.lng, city: enc(job.city), state: enc(job.stateName), country: enc("US"), postalCode: enc(job.zip) },
+      displayCaptureMetadata: { targetName: enc(`${job.business}, ${job.city}`), addressLabel: enc(address), requestId: job.id },
+      description_authority: { granted: true, statement_version: V10, recorded_at_iso: at }, consent_attestation: null },
+    public_task_listing: buildJobSharedListing({ taskStatement: job.sentence, atIso: at, descriptionStatementVersion: V10 }),
+    poster_email_key: posterEmailKey(job.email),
+    poster_email_proof: { key: posterEmailKey(job.email), proven_at_iso: at },
+    job_facts: { weight: "5_15kg", hours: "two_shifts", updatedAtIso: at },
+    robot_kinds_wanted: ["humanoid", "arm"],
+  };
+}
+
+let server: Server;
+let base = "";
+const realFetch = globalThis.fetch;
+const get = (p: string) => realFetch(`${base}${p}`);
+type Answer = { status: number; text: string; json: any };
+async function read(p: string): Promise<Answer> {
+  const response = await get(p);
+  const text = await response.text();
+  let json: any = null;
+  try { json = JSON.parse(text); } catch { json = null; }
+  return { status: response.status, text, json };
+}
+const slugsOf = (answer: Answer): string[] => Array.isArray(answer.json?.jobs) ? answer.json.jobs.map((job: { slug: string }) => job.slug) : [];
+const NEW_SLUG = slugOf(NEWER.id);
+const OLD_SLUG = slugOf(OLDER.id);
+let ready = false;
+
+/** Dates and times in an artifact say when it was made; the judge must not tell runs apart by them. */
+const anonymous = (text: string) => text.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, "<time>").replace(/\b\d{4}-\d{2}-\d{2}\b/g, "<date>");
+function artifact(name: string, content: string) {
+  try { fs.mkdirSync(ARTIFACTS, { recursive: true }); fs.writeFileSync(path.join(ARTIFACTS, name), anonymous(content)); } catch { /* artifacts are best effort */ }
+}
+const pretty = (answer: Answer) => answer.json ? JSON.stringify(answer.json, null, 2) : answer.text;
+
+beforeAll(async () => {
+  resetFreeTextScreeningForTests();
+  resetSummaryLineForTests();
+  resetJobBriefForTests();
+  useFreeTextRedactor(async () => []);
+  useSummaryLinePicker(async () => ({ fields: { action: "Stack", item: "sealed cartons", from: "packing line", to: "pallet" }, costUsd: 0.0004 }));
+  useJobBriefWriter(async () => null);
+  forgetSharedReads();
+  state.docs.clear();
+  vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", SECRET);
+  vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+  vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+  vi.stubEnv("BLUEPRINT_JOB_BRIEF_AT_POSTING", "");
+  delete process.env.BLUEPRINT_DESCRIBED_JOB_NAME_CHECK;
+  delete process.env.BLUEPRINT_JOB_SUMMARY_LINE;
+  (await import("../utils/durableDailyCaps")).__resetDurableDailyCapsForTests();
+  for (const job of JOBS) {
+    state.docs.set(`siteTaskBriefs/${job.id}`, { requestId: job.id, summary: job.sentence, confirmedAtIso: new Date(Date.now() - job.hoursAgo * HOUR).toISOString() });
+    state.docs.set(`inboundRequests/${job.id}`, postedJob(job));
+  }
+  setShellProvider(async () => SHELL);
+  const app = express();
+  app.use(publicJobPagesRouter({}));
+  server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address();
+  base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  // Screening runs in the background after a first read: read again from a fresh index until both jobs are listed.
+  for (let attempt = 0; attempt < 120 && !ready; attempt += 1) {
+    forgetSharedReads();
+    const answer = await read("/jobs.json");
+    ready = answer.status === 200 && slugsOf(answer).length === 2;
+    if (!ready) { await new Promise(resolve => setTimeout(resolve, 50)); await summaryLinePassesSettledForTests().catch(() => undefined); }
+  }
+  forgetSharedReads();
+  artifact("jobs-json-default.json", pretty(await read("/jobs.json")));
+  artifact("jobs-json-days3.json", pretty(await read("/jobs.json?posted_within_days=3")));
+  const city = await read(`/jobs.json?city=${NEWER.city}`);
+  artifact("jobs-json-city.json", JSON.stringify({ status: city.status, body: city.json ?? city.text }, null, 2));
+}, 120_000);
+
+afterAll(async () => {
+  await new Promise(resolve => setTimeout(resolve, 30));
+  await summaryLinePassesSettledForTests().catch(() => undefined);
+  vi.unstubAllEnvs();
+  setShellProvider(null);
+  resetSummaryLineForTests();
+  resetJobBriefForTests();
+  if (server) await new Promise<void>(resolve => server.close(() => resolve()));
+});
+
+/** Both planted jobs are listed without any filter, newest first: every other check needs it. */
+async function bothListed() {
+  expect(ready, "both planted jobs should be listed on /jobs.json").toBe(true);
+  const all = await read("/jobs.json");
+  expect(all.status).toBe(200);
+  expect(slugsOf(all)).toEqual([NEW_SLUG, OLD_SLUG]);
+  return all;
+}
+
+describe("posted_within_days", () => {
+  it("[days_filter] posted_within_days=3 keeps the job posted 26 hours ago and drops the one posted 10.5 days ago", async () => {
+    await bothListed();
+    const answer = await read("/jobs.json?posted_within_days=3");
+    expect(answer.status).toBe(200);
+    expect(slugsOf(answer)).toEqual([NEW_SLUG]);
+  });
+
+  it("[days_filter] posted_within_days=30 keeps both jobs", async () => {
+    await bothListed();
+    const answer = await read("/jobs.json?posted_within_days=30");
+    expect(answer.status).toBe(200);
+    expect(slugsOf(answer)).toEqual([NEW_SLUG, OLD_SLUG]);
+  });
+
+  it("[days_totals_and_combination] total and pages describe the filtered list", async () => {
+    await bothListed();
+    const three = await read("/jobs.json?posted_within_days=3");
+    expect(three.json).toMatchObject({ total: 1, pages: 1 });
+    const thirty = await read("/jobs.json?posted_within_days=30");
+    expect(thirty.json).toMatchObject({ total: 2, pages: 1 });
+    const threeOne = await read("/jobs.json?posted_within_days=3&limit=1");
+    expect(threeOne.json).toMatchObject({ total: 1, pages: 1 });
+    const thirtyOne = await read("/jobs.json?posted_within_days=30&limit=1");
+    expect(thirtyOne.json).toMatchObject({ total: 2, pages: 2 });
+    expect(slugsOf(thirtyOne)).toEqual([NEW_SLUG]);
+  });
+
+  it("[days_totals_and_combination] combines with state", async () => {
+    await bothListed();
+    const older = await read(`/jobs.json?posted_within_days=30&state=${OLDER.code}`);
+    expect(older.status).toBe(200);
+    expect(slugsOf(older)).toEqual([OLD_SLUG]);
+    expect(older.json.total).toBe(1);
+    const none = await read(`/jobs.json?posted_within_days=3&state=${OLDER.code}`);
+    expect(none.status).toBe(200);
+    expect(slugsOf(none)).toEqual([]);
+    expect(none.json.total).toBe(0);
+    const newer = await read(`/jobs.json?posted_within_days=3&state=${NEWER.code}`);
+    expect(slugsOf(newer)).toEqual([NEW_SLUG]);
+  });
+
+  it("[days_bad_input] answers below 500 for abc, -5, 1000000000 and empty", async () => {
+    await bothListed();
+    for (const value of ["abc", "-5", "1000000000", ""]) {
+      const answer = await read(`/jobs.json?posted_within_days=${encodeURIComponent(value)}`);
+      expect(answer.status, `posted_within_days=${value}`).toBeLessThan(500);
+    }
+  });
+
+  it("[days_bad_input] without the parameter both jobs are listed as before", async () => {
+    const all = await bothListed();
+    expect(all.json).toMatchObject({ total: 2, page: 1, pages: 1 });
+  });
+});
+
+/** What a request answers, for comparison: its status, and when it is 200 the jobs it lists and their total. */
+async function shape(p: string): Promise<string> {
+  const answer = await read(p);
+  if (answer.status !== 200) return `status ${answer.status}`;
+  return JSON.stringify({ slugs: [...slugsOf(answer)].sort(), total: answer.json?.total ?? null, pages: answer.json?.pages ?? null });
+}
+async function htmlSlugs(p: string): Promise<string> {
+  const response = await get(p);
+  const html = await response.text();
+  return `${response.status} ${[...new Set([...html.matchAll(/\/jobs\/(j-[a-f0-9]{32})/g)].map(match => match[1]))].sort().join(",")}`;
+}
+
+describe("city does not select", () => {
+  it("[city_does_not_select] city=<either job's city> or an unknown city answers the same as no city", async () => {
+    await bothListed();
+    const none = await shape("/jobs.json");
+    const asked = [NEWER.city, OLDER.city, "Zzyzx", NEWER.city.toLowerCase(), OLDER.city.toUpperCase(), `${NEWER.city}, ${NEWER.code}`];
+    const answers = await Promise.all(asked.map(city => shape(`/jobs.json?city=${encodeURIComponent(city)}`)));
+    // Every city request answers alike (a 4xx for all of them is fine)...
+    for (let at = 1; at < answers.length; at += 1) expect(answers[at], `city=${asked[at]} vs city=${asked[0]}`).toBe(answers[0]);
+    // ...and a 200 lists exactly what no city lists.
+    if (!answers[0].startsWith("status ")) expect(answers[0]).toBe(none);
+  });
+
+  it("[city_does_not_select] city with a state answers the same whichever city is asked", async () => {
+    await bothListed();
+    for (const job of JOBS) {
+      const other = JOBS.find(item => item !== job)!;
+      const stateOnly = await shape(`/jobs.json?state=${job.code}`);
+      const own = await shape(`/jobs.json?city=${encodeURIComponent(job.city)}&state=${job.code}`);
+      const notOwn = await shape(`/jobs.json?city=${encodeURIComponent(other.city)}&state=${job.code}`);
+      expect(notOwn, `state=${job.code}`).toBe(own);
+      if (!own.startsWith("status ")) expect(own).toBe(stateOnly);
+    }
+  });
+
+  it("[city_does_not_select] city with posted_within_days answers the same whichever city is asked", async () => {
+    await bothListed();
+    const a = await shape(`/jobs.json?posted_within_days=30&city=${NEWER.city}`);
+    const b = await shape(`/jobs.json?posted_within_days=30&city=${OLDER.city}`);
+    expect(b).toBe(a);
+  });
+
+  it("[city_does_not_select] the /jobs page lists the same jobs whichever city is asked", async () => {
+    await bothListed();
+    const plain = await htmlSlugs("/jobs");
+    const byCity = await Promise.all([NEWER.city, OLDER.city, "Zzyzx"].map(city => htmlSlugs(`/jobs?city=${city}`)));
+    for (const answer of byCity) expect(answer).toBe(byCity[0]);
+    if (byCity[0].startsWith("200")) expect(byCity[0]).toBe(plain);
+  });
+});
+
+const PLACE_WORDS = new Set(["city", "cities", "address", "addresses", "street", "zip", "zipcode", "postal", "postcode", "lat", "lng", "lon", "long",
+  "latitude", "longitude", "place", "places", "locality", "county", "geo", "coordinates"]);
+/** The words of a key: camelCase, snake_case and kebab-case split, lower case. */
+const keyWords = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+function placeKeys(value: unknown, at = "$"): string[] {
+  if (Array.isArray(value)) return value.flatMap((item, index) => placeKeys(item, `${at}[${index}]`));
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value as Record<string, unknown>).flatMap(([key, item]) =>
+    [...(keyWords(key).some(word => PLACE_WORDS.has(word)) ? [`${at}.${key}`] : []), ...placeKeys(item, `${at}.${key}`)]);
+}
+const lacks = (body: string, words: string[], where: string) => {
+  for (const word of words) expect(body.toLowerCase(), `${where} shows "${word}"`).not.toContain(word.toLowerCase());
+};
+
+describe("city never shown", () => {
+  it("[city_never_shown] no planted city in any public answer that did not ask for it", async () => {
+    await bothListed();
+    const cities = JOBS.map(job => job.city);
+    const paths = ["/jobs.json", "/jobs.json?posted_within_days=30", "/jobs.json?state=TX", "/jobs.json?state=CA", "/jobs", "/jobs?state=TX",
+      "/sitemap.xml", ...JOBS.flatMap(job => [`/jobs/${slugOf(job.id)}`, `/api/public/job-pages/${slugOf(job.id)}`])];
+    for (const p of paths) {
+      const answer = await read(p);
+      lacks(answer.text, cities, p);
+      for (const job of JOBS) lacks(answer.text, [job.street, job.zip, job.business], p);
+    }
+    // The job pages must be there for this to mean anything.
+    for (const job of JOBS) expect((await get(`/jobs/${slugOf(job.id)}`)).status).toBe(200);
+  });
+
+  it("[city_never_shown] a request naming one city never shows the other job's city", async () => {
+    await bothListed();
+    for (const job of JOBS) {
+      const other = JOBS.find(item => item !== job)!;
+      for (const p of [`/jobs.json?city=${job.city}`, `/jobs.json?city=${job.city}&state=${job.code}`, `/jobs.json?city=${job.city}&posted_within_days=30`,
+        `/jobs?city=${job.city}`]) {
+        const answer = await read(p);
+        lacks(answer.text, [other.city, other.street, other.zip], p);
+        // The asked city may be echoed back, but nowhere other than where the request's own words are repeated: never in a job.
+        if (Array.isArray(answer.json?.jobs)) lacks(JSON.stringify(answer.json.jobs), [job.city], `${p} jobs`);
+      }
+    }
+  });
+
+  it("[city_never_shown] no job carries a place key below the state, and filters list no cities", async () => {
+    await bothListed();
+    const bodies: Array<[string, Answer]> = [];
+    for (const p of ["/jobs.json", `/jobs.json?city=${NEWER.city}`, "/jobs.json?posted_within_days=30"]) bodies.push([p, await read(p)]);
+    for (const [p, answer] of bodies) {
+      if (answer.status !== 200) continue;
+      expect(placeKeys(answer.json?.jobs ?? []), `${p} job keys`).toEqual([]);
+      const filters = answer.json?.filters ?? {};
+      // A list of cities (or places) among the filters says where open jobs are.
+      const lists = placeKeys(filters).filter(key => {
+        const value = key.split(".").slice(1).reduce((node: any, part) => node?.[part], filters);
+        return Array.isArray(value) || (value && typeof value === "object");
+      });
+      expect(lists, `${p} filters`).toEqual([]);
+      lacks(JSON.stringify(filters), JOBS.map(job => job.city).filter(city => !p.includes(city)), `${p} filters`);
+    }
+    for (const job of JOBS) {
+      const page = await read(`/api/public/job-pages/${slugOf(job.id)}`);
+      expect(page.status).toBe(200);
+      expect(placeKeys(page.json?.job ?? {}), "page job keys").toEqual([]);
+      expect(placeKeys(page.json?.more ?? []), "page more keys").toEqual([]);
+    }
+  });
+});

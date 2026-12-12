@@ -446,8 +446,8 @@ describe("the comparison sentence: the leader against every other policy on the 
 });
 
 /**
- * Blueprint dropped its early trial of robot software on 2026-11-14 (client/src/AGENTS.md: copy never offers one). An older
- * job's run record must not promise a later trial, a newer run, a pause that ends or a robot "we can try" (stress test
+ * Blueprint dropped its early trial of robot software on 2026-11-14 (docs/decisions/owner-decisions.md;
+ * `client/tests/pagePhrases.guard.test.ts` keeps copy from offering one). An older job's run record must not promise a later trial, a newer run, a pause that ends or a robot "we can try" (stress test
  * 2026-11-29, J-16): every line that record can give the site says only what happened.
  */
 describe("an older job's early-trial lines", () => {

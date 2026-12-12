@@ -427,7 +427,7 @@ function shortDate(value: string): string {
 
 /**
  * Where the job stands, as a shipment tracker shows a load: six steps, each done, current or not yet. A step ahead is
- * "not yet", never "to come": nothing promises a response, a visit or a deployment (client/src/AGENTS.md).
+ * "not yet", never "to come": nothing promises a response, a visit or a deployment.
  *
  * Each step shows its label, and its date or short count once done; what is true now is one line under the tracker, not
  * wrapped text under a step (owner, 2026-12-01). With no response yet that line is only "No responses yet." (the same
@@ -912,7 +912,7 @@ export function companyCardsListed(sharing: JobSharing, ended: "withdrawn" | "cl
   return !ends && (sharing.state === "visible" || sharing.state === "preparing" || sharing.state === "not_visible");
 }
 
-/** Whether any company has answered the job: the first look stays open until one has (AGENTS.md, "The job page"). */
+/** Whether any company has answered the job: the first look stays open until one has. */
 export function anyCompanyAnswered(activity: SiteCompanyActivity | null | undefined): boolean {
   return isSiteCompanyActivity(activity) && activity.entries.some(entry => entry.kind === "answered");
 }
@@ -1169,7 +1169,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
     {/* The job packet, open: exactly what companies read, the quick questions (one at a time, always), the simulation of the
         site and what it asks, and the way to stop using the video. */}
     {packet && <JobChapter title="Job packet" open className="jp-chapter-packet">{packet}</JobChapter>}
-    {/* The first look, open until a company has answered (AGENTS.md, "The job page"), with the page's one limits line. */}
+    {/* The first look, open until a company has answered, with the page's one limits line. */}
     <JobChapter title={SECTION_FIRST_LOOK} open={!anyCompanyAnswered(answer.companies)} className="jp-chapter-first-look">
       <Section id="site-job-first-look" title={SECTION_FIRST_LOOK}>{firstLook}</Section>
       <BareFine>{LIMITS_JOB_PAGE}</BareFine>

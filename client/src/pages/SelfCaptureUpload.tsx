@@ -1200,7 +1200,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // (Applicants), then the offers it can ask for; or the offers first when only they wait. With nothing waiting, the
   // order stays: the sentence, the status, the offers, Applicants.
   const describedRespondFirst = Boolean(describedResponses) && responsesToActOn(companyStatus?.companies);
-  // Whether any company has answered: the first look stays open until one has (AGENTS.md, "The job page").
+  // Whether any company has answered: the first look stays open until one has.
   const describedAnswered = anyCompanyAnswered(companyStatus?.companies);
   // Bench's meta line under "Your job" (2026-12-11), from the job's own data only: its kind and when it was posted.
   const describedKind = companyStatus?.jobKind && companyStatus.jobKind !== "other" ? PILOT_OFFER_JOB_TYPE_LABELS[companyStatus.jobKind]
@@ -1269,7 +1269,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
         {described.posted && !described.agreementAvailable && siteFactsFold}
       </JobChapter>}
-      {/* First look: open until responses exist (AGENTS.md, "The job page"). The first look on paper, as a job with a video
+      {/* First look: open until responses exist. The first look on paper, as a job with a video
           has it (walk F4, 2026-12-02), and what is publicly known today about AI robots doing this kind of job (owner,
           2026-12-06), which stays with the site, as the first look does. */}
       <JobChapter title="First look" open={!describedAnswered} className="jp-chapter-first-look">

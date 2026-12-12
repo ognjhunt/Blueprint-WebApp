@@ -1,0 +1,86 @@
+{
+  "roles": {
+    "guide": "tells an agent or engineer how to work here; its references are checked",
+    "runbook": "steps to carry out; its references are checked",
+    "record": "a dated record of a decision, review, test run or research; it may name things that no longer exist",
+    "design": "a spec or plan",
+    "legal": "legal text or a draft of it",
+    "public": "served to users",
+    "data": "read by code",
+    "fixture": "input to a test"
+  },
+  "files": {
+    "AGENTS.md": "guide",
+    "DEPLOYMENT.md": "runbook",
+    "PLATFORM_CONTEXT.md": "guide",
+    "README.md": "guide",
+    "VISION.md": "guide",
+    "WORLD_MODEL_STRATEGY_CONTEXT.md": "guide",
+    "client/public/samples/sample-hosted-review-report.md": "public",
+    "client/public/samples/sample-rights-sheet.md": "public",
+    "client/public/splat-viewer/README.md": "public",
+    "contracts/pipeline/decision-evidence-router.v1/README.md": "data",
+    "docs/architecture/task-evaluation-run-migration-2026-07-29.md": "record",
+    "docs/architecture/task-preparation-outcomes.md": "design",
+    "docs/atlas-beta-integration.md": "runbook",
+    "docs/beta/2026-10-06-acceptance-history.md": "record",
+    "docs/beta/ROBOT_TEAM_SUPPLY_AGREEMENTS.md": "record",
+    "docs/decisions/owner-decisions.md": "record",
+    "docs/launch-readiness/2026-10-16-retention-and-recording-counsel-review.md": "record",
+    "docs/legal/": "legal",
+    "docs/qa/stress-2026-12-03/": "record",
+    "docs/reference/ai-robot-deployment-companies.md": "data",
+    "docs/runbooks/DATA_BACKUP_AND_DR_RUNBOOK.md": "runbook",
+    "docs/runbooks/account-data-deletion.md": "runbook",
+    "docs/runbooks/account-notice-email.md": "runbook",
+    "docs/runbooks/beta-monitoring.md": "runbook",
+    "docs/runbooks/ci-gated-deploy-2026-07-16.md": {
+      "role": "runbook",
+      "referencesChecked": false,
+      "why": "holds dated incident notes that name files since removed"
+    },
+    "docs/runbooks/cloud-scene-runs.md": "runbook",
+    "docs/runbooks/resend-email.md": "runbook",
+    "docs/security/third-party-data-inventory-2026-10-19.md": "record",
+    "docs/strategy/friction-review-2026-12/README.md": "record",
+    "docs/strategy/later-if-robots-get-easy-to-deploy.md": "record",
+    "docs/superpowers/plans/2026-12-09-deployment-record-and-profiles.md": "design",
+    "docs/superpowers/specs/2026-12-09-deployment-record-and-profiles-design.md": "design",
+    "e2e/fixtures/synthetic-transport.md": "fixture",
+    "reports/Agent swarms versus hiring.md": "record",
+    "research_notes/": "record",
+    "scripts/claims/fixtures/": "fixture",
+    "scripts/qa/reliability-README.md": "runbook",
+    "server/tests/fixtures/recorded-app-bundles/README.md": "fixture"
+  },
+  "otherRepositories": [
+    {
+      "pattern": "BlueprintCapturePipeline/**",
+      "repository": "BlueprintCapturePipeline"
+    },
+    {
+      "pattern": "config/website_job_spend_cap.v1.json",
+      "repository": "BlueprintCapturePipeline"
+    },
+    {
+      "pattern": "deploy/operator-door/install.sh",
+      "repository": "BlueprintCapturePipeline"
+    },
+    {
+      "pattern": "docs/OPERATOR_DOOR.md",
+      "repository": "BlueprintCapturePipeline"
+    },
+    {
+      "pattern": "scripts/operator_door.py",
+      "repository": "BlueprintCapturePipeline"
+    },
+    {
+      "pattern": "scripts/sync_shared_doctrine.py",
+      "repository": "BlueprintCapturePipeline"
+    }
+  ],
+  "buildOutputs": [
+    "dist/**"
+  ],
+  "rootGuideBudgetBytes": 2000
+}

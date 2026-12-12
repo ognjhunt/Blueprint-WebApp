@@ -15,10 +15,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { ROOT, isClassNames, sourceFiles, sourceStrings } from "../../scripts/qa/source-strings";
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
 const WORD = /introduc/i;
 
 /** Files no site or company reads, or whose words belong to someone else. */
@@ -47,63 +46,18 @@ const RECORDED: ReadonlyArray<{ file: string; name: string }> = [
   { file: "client/src/lib/companyResponses.ts", name: "COMPANY_RESPONSE_STATEMENT_2026_11_12" },
 ];
 
-function sourceFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
-    const rel = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) {
-      if (rel === "server/tests" || entry.name === "node_modules") continue;
-      out.push(...sourceFiles(rel));
-    } else if (/\.tsx?$/.test(entry.name) && !/\.(test|spec)\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
-      out.push(rel);
-    }
-  }
-  return out;
-}
-
-const declaredName = (node: ts.Node): string | null => {
-  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
-    if (ts.isVariableDeclaration(at) && ts.isIdentifier(at.name)) return at.name.text;
-    if (ts.isSourceFile(at)) return null;
-  }
-  return null;
-};
-
-/** A string passed straight to `logger.*` or `console.*`: a log line, read by no site or company. */
-const isLogLine = (node: ts.Node): boolean => {
-  let at: ts.Node = node;
-  while (at.parent && (ts.isBinaryExpression(at.parent) || ts.isParenthesizedExpression(at.parent)
-    || ts.isTemplateSpan(at.parent) || ts.isTemplateExpression(at.parent))) at = at.parent;
-  const call = at.parent;
-  return Boolean(call && ts.isCallExpression(call) && /^(logger|console)\.\w+$/.test(call.expression.getText()));
-};
-
-/** CSS class names ("pilot-offer-introduced", "company-response-status company-response-introduced"): never read. */
-const isClassNames = (text: string) => text.trim().split(/\s+/).every(token => /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(token));
 /**
  * Words a person reads: text with a space in it (a sentence, or a piece of one between `${…}`), or one word on its own
- * that starts with a capital; never a run of class names.
+ * that starts with a capital; never a run of class names (the shared reader, `scripts/qa/source-strings.ts`, reads the
+ * strings and leaves out log lines).
  */
 const isWords = (text: string) => !isClassNames(text) && (/\s/.test(text) || /^Introduc[a-z]*[.:!?]?$/.test(text.trim()));
 
 function introductionWords(file: string, text = fs.readFileSync(path.join(ROOT, file), "utf8")): string[] {
   if (!WORD.test(text)) return [];
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const found: string[] = [];
-  const visit = (node: ts.Node) => {
-    let value: string | null = null;
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)
-      || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) value = node.text;
-    if (value !== null && WORD.test(value) && isWords(value) && !isLogLine(node)) {
-      const name = declaredName(node);
-      if (!RECORDED.some(entry => entry.file === file && entry.name === name)) {
-        found.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${JSON.stringify(value.trim())}`);
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return found;
+  return sourceStrings(file, text, value => WORD.test(value) && isWords(value))
+    .filter(entry => !RECORDED.some(recorded => recorded.file === file && recorded.name === entry.name))
+    .map(entry => `${file}:${entry.line} ${JSON.stringify(entry.value.trim())}`);
 }
 
 describe("pages and emails say meet, never introduction", () => {

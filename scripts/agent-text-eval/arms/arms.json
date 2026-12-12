@@ -1,0 +1,48 @@
+{
+  "note": "Three text arms built on identical code. An arm is the base tree with `remove` deleted and `write` written. Nothing but text and the text-carrying keys of .claude/settings.json differs. The harness directory itself is left out of every arm.",
+  "excludeFromEveryArm": ["scripts/agent-text-eval"],
+  "arms": {
+    "A": {
+      "label": "full current instructions",
+      "remove": [],
+      "write": {},
+      "settings": "keep"
+    },
+    "B": {
+      "label": "domain-only instructions",
+      "remove": [
+        "CLAUDE.md",
+        "client/src/AGENTS.md", "server/AGENTS.md", "scripts/AGENTS.md",
+        "README.md", "DEPLOYMENT.md",
+        "docs/architecture", "docs/onboarding", "docs/superpowers", "docs/qa", "docs/runbooks",
+        "docs/beta", "docs/launch-readiness", "docs/security", "docs/legal",
+        "docs/monitoring.md", "docs/atlas-beta-integration.md", "docs/ai-skills-governance-2026-04-07.md",
+        "scripts/qa/reliability-README.md",
+        "research_notes", "reports"
+      ],
+      "write": { "AGENTS.md": "arms/B.AGENTS.txt" },
+      "settings": "keep"
+    },
+    "C": {
+      "label": "minimal root only, no skills, no extra docs",
+      "remove": [
+        "CLAUDE.md",
+        "client/src/AGENTS.md", "server/AGENTS.md", "scripts/AGENTS.md",
+        "README.md", "DEPLOYMENT.md",
+        "docs/architecture", "docs/onboarding", "docs/superpowers", "docs/qa", "docs/runbooks",
+        "docs/beta", "docs/launch-readiness", "docs/security", "docs/legal",
+        "docs/monitoring.md", "docs/atlas-beta-integration.md", "docs/ai-skills-governance-2026-04-07.md",
+        "scripts/qa/reliability-README.md",
+        "research_notes", "reports",
+        "PLATFORM_CONTEXT.md", "VISION.md", "WORLD_MODEL_STRATEGY_CONTEXT.md",
+        "docs/decisions", "docs/strategy"
+      ],
+      "write": { "AGENTS.md": "arms/C.AGENTS.txt" },
+      "settings": "drop-text-hook-and-plugins"
+    }
+  },
+  "keptInEveryArmBecauseCodeReadsThem": [
+    "docs/reference/ai-robot-deployment-companies.md",
+    "client/public", "scripts/claims/fixtures", "e2e/fixtures", "server/tests/fixtures", "contracts"
+  ]
+}

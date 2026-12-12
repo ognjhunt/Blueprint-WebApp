@@ -2696,7 +2696,7 @@ describe("the bot trap", () => {
 });
 
 /**
- * Owner, 2026-11-30 (friction audit S-7; CLAUDE.md "a sentence, the place and an email"): the place is required. The form
+ * Owner, 2026-11-30 (friction audit S-7; docs/decisions/owner-decisions.md: "a description, ... the place, an email"): the place is required. The form
  * says so under its field, in page order after the sentence, and sends nothing; the server's refusal of a job with no place
  * lands under the same field.
  */

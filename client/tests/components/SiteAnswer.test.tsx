@@ -940,7 +940,7 @@ describe("the deployment companies section, with sends, answers and introduction
       "ApplicantChargesEstimateSimilar jobs doneEarliest start",
       "Northwind RoboticsMonthly subscription$12,000 to $18,000 a month6 to 20Within a month",
       "Company BNot givenNot givenNot givenNot given"]);
-    // AGENTS.md and the Terms: a company's estimate is its own, not a quote, and Blueprint does not check or guarantee it.
+    // The Terms: a company's estimate is its own, not a quote, and Blueprint does not check or guarantee it.
     expect(within(companies()).getByText("Estimates are each company's own, before a site visit. They are not quotes, and Blueprint "
       + "does not check or guarantee them. You can accept as many as you like and choose after meeting them.")).toBeVisible();
     // The card says the same, the estimate with its label.
@@ -1211,8 +1211,8 @@ describe("the first look from the published table", () => {
   });
 });
 
-// Stress test 2026-11-29 (lane J, words against behaviour): "Nothing promises a response, a result, a date or a
-// deployment"; "A plain 'not yet' is better" (client/src/AGENTS.md). The tracker's spoken words read each step ahead as
+// Stress test 2026-11-29 (lane J, words against behaviour): nothing promises a response, a result, a date or a
+// deployment, and a plain "not yet" is better. The tracker's spoken words read each step ahead as
 // "(to come)", Site visit and Deployment agreed included.
 describe("where the job stands promises nothing", () => {
   it("reads a step still ahead as not yet, never as to come", () => {

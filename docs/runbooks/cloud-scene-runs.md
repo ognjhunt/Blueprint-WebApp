@@ -2,8 +2,8 @@
 
 A cloud session (claude.ai/code, Anthropic-hosted VM) can drive a website
 scene end to end: both repositories with working toolchains, the source video,
-the website in headless Chromium (account-free upload and the signed-in robot
-team step), the Firestore authority, host observation, stage replays against
+the website in headless Chromium (account-free upload and signed-in pages),
+the Firestore authority, host observation, stage replays against
 pulled inputs, and deploys of merged commits. What it cannot do is SSH: all cloud egress goes through an
 HTTPS proxy, so everything on the control-plane host goes through the
 **operator door** (BlueprintCapturePipeline `docs/OPERATOR_DOOR.md`).
@@ -252,9 +252,11 @@ Anything the door refuses comes back with its rule (`secret_name_refused`,
    A missing input comes back as a blocker naming its path; pull that path and
    rerun. Never pass `--allow-paid`.
 
-   A stopped Atlas preview job replays the same way: pull its capture root's
-   `pipeline/atlas/preview_job.json`, `configuration.json`,
-   `pipeline/website_task_context.json` and `raw/` to the same absolute paths,
+   A stopped Atlas preview job replays the same way: pull
+   `<capture root>/pipeline/atlas/preview_job.json`,
+   `<capture root>/configuration.json`,
+   `<capture root>/pipeline/website_task_context.json` and `<capture root>/raw/`
+   from the host to the same absolute paths,
    then `python -m blueprint_pipeline.atlas_preview_replay --job <that job>
    --configuration <current allowance>`. It runs the job's next steps on a
    scratch copy with every paid call stubbed and reports the first stop and
@@ -280,7 +282,7 @@ Anything the door refuses comes back with its rule (`secret_name_refused`,
 5. To run a controller step now: `door unit start
    blueprint-task-evaluation-scene-progression.service`.
 
-### 7. Step 13: the robot team picks its saved setup
+### 7. Signing in as the ops account
 
 ```bash
 npx tsx scripts/cloud/ops-session.ts
@@ -289,16 +291,15 @@ npx tsx scripts/cloud/ops-session.ts
 It mints a session for the allowlisted ops account from the service account
 (no password) and writes `~/.blueprint-cloud/ops-storage-state.json` and
 `~/.blueprint-cloud/ops-id-token`, both 0600, printing only paths, uid and
-expiry. Open the task page in a context created with
-`browser.newContext({ storageState: <that file> })`, choose the saved setup and
-start the evaluation. For API calls, send `Authorization: Bearer <id token>` and
+expiry. Open signed-in pages in a context created with
+`browser.newContext({ storageState: <that file> })`. For API calls, send
+`Authorization: Bearer <id token>` and
 `x-blueprint-native-client: blueprint-capture`.
 
-### 8. Step 14 and the evidence matrix
+### 8. The evidence matrix
 
-Results, replay media and status must appear on the same website task page.
 Confirm provider teardown and provider-zero in the run's closeout receipts and
-`door status`. Keep the scene's 14-step evidence matrix in a WebApp doc on the
+`door status`. Keep the scene's evidence matrix in a WebApp doc on the
 session's branch and PR, which the Mac lanes can read; do not claim a step
 without its artifact.
 

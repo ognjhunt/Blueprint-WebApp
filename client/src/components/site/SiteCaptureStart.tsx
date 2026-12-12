@@ -799,7 +799,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const taskMissing = !retained && !jobDescriptionHasWords(typedWords);
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
     const taskTooLong = !retained && typedTask.length > JOB_DESCRIPTION_MAX_LENGTH;
-    // The place is required (CLAUDE.md: "a description, the place and an email"; owner, 2026-11-30, S-7).
+    // The place is required (docs/decisions/owner-decisions.md: "a description, ... the place, an email"; owner, 2026-11-30, S-7).
     const typedPlace = String(new FormData(formRef.current!).get("startLocation") ?? "").trim();
     const placeMissing = !retained && !typedPlace;
     // The job's dates, optional: only an end before the start is refused (`parseJobDates`), said under the end date.

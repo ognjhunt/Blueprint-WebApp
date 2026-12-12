@@ -1232,7 +1232,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // A sentence, the place and an email post a site's job (CLAUDE.md; owner, 2026-11-29): with no place it is refused with
+    // A sentence, the place and an email post a site's job (docs/decisions/owner-decisions.md; owner, 2026-11-29): with no place it is refused with
     // the place field named and the start form's own sentence, before anything is recorded (owner, 2026-11-30; S-7). The
     // signed-in start route posts through here too. A test job has no place (`internal-test-jobs.ts`).
     if (buyerType === "site_operator" && !internalTest && !siteLocation) {

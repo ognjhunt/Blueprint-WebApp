@@ -36,6 +36,12 @@ import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const sourceText = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\s+/g, " ");
 
+/** Printed when a pinned statement fails: what the rule is and what to do. It changes nothing that is checked. */
+const pinMessage = (version: string, where: string) => `${where}: this is wording someone agreed to under version ${version}. `
+  + "Do not edit the text under this version, and do not edit this pin to match. To change the wording: add a new version "
+  + "beside the old one, keep the old text for the records made under it, keep the old version accepted where it still "
+  + "covers what happens, and add a row for the new version here. Only the owner approves new wording.";
+
 /** Statements held as constants: version → exact text, written out here so a change to either fails. */
 const CONSTANT_STATEMENTS = [
   { name: "recording rights", version: "2026-11-02.v2", actual: RECORDING_RIGHTS_STATEMENT, text: "I am authorized to record this site and to let Blueprint use the recording to draft the job brief, build a simulation of the work area and run candidate robot policies in it." },
@@ -274,8 +280,8 @@ function statementCarriers(source: string, tag: string, text: string): Array<{ t
 const carrierTexts = (source: string, tag: string, text: string) => statementCarriers(source, tag, text).map(row => row.text);
 
 describe("recorded statements keep their exact text under their version", () => {
-  it.each(CONSTANT_STATEMENTS)("$name ($version)", ({ actual, text }) => {
-    expect(actual).toBe(text);
+  it.each(CONSTANT_STATEMENTS)("$name ($version)", ({ name, version, actual, text }) => {
+    expect(actual, pinMessage(version, name)).toBe(text);
   });
 
   it("covers every version the stores accept", () => {
@@ -428,9 +434,9 @@ describe("recorded statements keep their exact text under their version", () => 
       expect(fs.readFileSync(path.join(ROOT, "client/src", file), "utf8").replace(/\s+/g, " "), file).not.toContain(anchor);
   });
 
-  it.each(SUPERSEDED_IN_PLACE)("superseded: $version is no longer said in $file", ({ file, tag, text, by }) => {
+  it.each(SUPERSEDED_IN_PLACE)("superseded: $version is no longer said in $file", ({ version, file, tag, text, by }) => {
     const source = fs.readFileSync(path.join(ROOT, file), "utf8");
-    expect(carrierTexts(source, tag, text)).not.toContain(text);
+    expect(carrierTexts(source, tag, text), pinMessage(version, `${file}, superseded and kept only as a record`)).not.toContain(text);
     expect(INLINE_STATEMENTS.some(row => row.file === file && row.tag === tag && row.text !== text
       && (by ? row.version === by : anchorOf(row.text) === anchorOf(text))), file).toBe(true);
   });
@@ -459,13 +465,13 @@ describe("recorded statements keep their exact text under their version", () => 
       .toMatch(/if \(isTaskConfirmationLineVersion\(consent\.statementVersion\) && consent\.statementVersion !== params\.descriptionAuthorityVersion\) return null;/);
   });
 
-  it.each(INLINE_STATEMENTS)("$version in $file", ({ file, tag, text }) => {
+  it.each(INLINE_STATEMENTS)("$version in $file", ({ version, file, tag, text }) => {
     const source = fs.readFileSync(path.join(ROOT, file), "utf8");
     const carriers = carrierTexts(source, tag, text);
-    expect(carriers, `${file}: no <${tag}> carries this statement`).toContain(text);
+    expect(carriers, pinMessage(version, `${file}: no <${tag}> carries this statement`)).toContain(text);
     // Every element that starts like this statement must say exactly a pinned statement: no near-copy beside it.
     const pinned = INLINE_STATEMENTS.filter(row => row.file === file).map(row => row.text);
-    for (const carrier of carriers) expect(pinned, `${file}: <${tag}> says "${carrier}"`).toContain(carrier);
+    for (const carrier of carriers) expect(pinned, pinMessage(version, `${file}: <${tag}> says "${carrier}"`)).toContain(carrier);
   });
 
   it.each(INLINE_STATEMENTS)("test of the test, a changed word and an appended sentence fail: $version in $file", ({ file, tag, text }) => {

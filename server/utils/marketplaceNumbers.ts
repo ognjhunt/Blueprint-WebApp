@@ -33,7 +33,7 @@
  *
  * ## Every record, a page at a time
  *
- * The whole window is read, never a first page taken as the whole (`server/AGENTS.md`), so no number leans toward the
+ * The whole window is read, never a first page taken as the whole, so no number leans toward the
  * newest jobs: one range query on the share time (Firestore's automatic single-field index), newest first, paged with a
  * cursor on the last document (its share time, then its id) until the window ends; with test jobs, every test job by
  * the marker's creation time, paged the same way. Per job: its answers, introductions, billable events and counters,

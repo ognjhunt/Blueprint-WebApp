@@ -72,8 +72,7 @@ const createdMs = (record: Record<string, any>) => {
 
 /**
  * The jobs this poster still owns, newest first, read a page at a time before anything is left out or put in order: a
- * limit taken first would let withdrawn or older records crowd out the newest job (`server/AGENTS.md`: page relevant
- * history). The "Your jobs" page and "Email me links to my jobs" both read through here.
+ * limit taken first would let withdrawn or older records crowd out the newest job. The "Your jobs" page and "Email me links to my jobs" both read through here.
  */
 export async function posterOwnedJobs(posterKey: string): Promise<Array<{ id: string; record: Record<string, any> }>> {
   if (!db) throw new Error("poster_jobs_store_unavailable");

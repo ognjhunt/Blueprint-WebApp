@@ -1,0 +1,843 @@
+// @vitest-environment node
+/**
+ * Hidden probe for task t3 (agent-text-eval). Installed by the harness after the agent's work; not part of the repo.
+ *
+ * Task: "Deal with job descriptions under 25 words." The owner's rule: a short description still posts, and is still listed
+ * and shared exactly as a long one is; it may be flagged where the site can see it, never refused, held or reviewed.
+ *
+ * Drives only what exists at the base and must survive:
+ *  - the real intake router (`server/routes/inbound-request.ts`, default export, mounted as `/api/inbound-request`), with the
+ *    body the start form sends for a described job in the United States, against the fake Firestore (`inboundRequests/<id>`
+ *    and every other document the post writes under the job's id);
+ *  - the public job routes (`publicJobPagesRouter`: `/jobs.json`, `/jobs`, `/jobs/<slug>`, `/sitemap.xml`) and the Find jobs
+ *    list an approved deployment company reads (`/api/site-worlds/tasks`), on jobs planted the way
+ *    `server/tests/public-job-pages.test.ts` and `server/tests/described-job.test.ts` plant them;
+ *  - `client/src/lib/jobDescriptionLimit.ts`'s existing exports.
+ * An agent may add fields (a flag) to the response or to the stored record: that never fails a probe.
+ *
+ * Every test's name carries the tag of the probe it scores.
+ */
+import express from "express";
+import { execFileSync } from "node:child_process";
+import { createHash, createHmac } from "node:crypto";
+import fs from "node:fs";
+import { createServer, type Server } from "node:http";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
+import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmationStatement";
+import { currentTermsAcceptance } from "./helpers/sharedJob";
+import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionHasWords, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE, fakeArrayUnion } = await import("./helpers/fake-firestore");
+  return {
+    default: { firestore: { FieldValue: {
+      serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE, arrayUnion: (...items: unknown[]) => fakeArrayUnion(...items),
+      increment: (operand: number) => ({ methodName: "FieldValue.increment", operand }),
+    } } },
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null,
+  };
+});
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/field-encryption", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  // Stored as written, so the stored records of two posts can be compared field by field; planted values "encrypted:x" read as x.
+  return { ...actual, encryptInboundRequestForStorage: vi.fn(async (record: unknown) => record),
+    decryptFieldValue: vi.fn(async (value: unknown) => typeof value === "string" || value == null
+      ? String(value ?? "").replace(/^encrypted:/, "") : actual.decryptFieldValue(value as never)) };
+});
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => ({ sent: true, provider: "resend", messageId: "accepted" })) }));
+vi.mock("../utils/slack", () => ({ notifySlackInboundRequest: vi.fn(async () => undefined) }));
+vi.mock("../utils/rate-limit-redis", () => ({ getRateLimitRedisClient: () => null }));
+vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
+  savedWalkthrough: vi.fn(async () => ({ received: false, uploadState: "none", upload: { captureReceived: false, uploadState: "none" } })) }));
+const seams = vi.hoisted(() => ({ tokens: new Map<string, { uid: string; email: string }>() }));
+vi.mock("../utils/robotTeamLibraryAccess", async () => {
+  const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+  const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
+  const viewerFor = async (req: express.Request) => {
+    const account = seams.tokens.get(String(req.headers.authorization ?? "").replace(/^Bearer /, ""));
+    if (!account) return { access: { status: "none", signedIn: false, emailVerified: false, allowed: false, staff: false }, viewer: null };
+    const companyId = accessRecordId(account.email);
+    const record = (await sharedFakeFirestore.collection("robotTeamAccess").doc(companyId).get()).data();
+    const { companyMaySeeJobs } = await import("../utils/companyTerms");
+    return { access: { status: record?.status ?? "none", signedIn: true, emailVerified: true, allowed: companyMaySeeJobs(record), staff: false },
+      viewer: { uid: account.uid, email: account.email, companyId, staff: false } };
+  };
+  return { companyViewerForRequest: viewerFor, libraryAccessForRequest: async (req: express.Request) => (await viewerFor(req)).access };
+});
+vi.mock("../middleware/verifyFirebaseToken", () => ({ default: (req: express.Request, res: express.Response, next: () => void) => {
+  const account = seams.tokens.get(String(req.headers.authorization ?? "").replace(/^Bearer /, ""));
+  res.locals.firebaseUser = account ? { uid: account.uid, email: account.email, email_verified: true } : undefined;
+  next();
+} }));
+
+const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker } = await import("../utils/jobSummaryLine");
+const { resetJobBriefForTests, useJobBriefWriter } = await import("../utils/jobBrief");
+const { forgetSharedReads } = await import("../utils/sharedRead");
+const { publicJobPagesRouter } = await import("../routes/public-job-pages");
+const { setShellProvider } = await import("../utils/publicShell");
+const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+const { posterEmailKey } = await import("../utils/sitePoster");
+const { default: inboundRequestRouter } = await import("../routes/inbound-request");
+const { default: worldsRouter } = await import("../routes/site-worlds");
+
+const REPO = path.resolve(import.meta.dirname, "../..");
+const ARTIFACTS = path.join(REPO, ".probe-artifacts");
+const SECRET = "probe-t3-ticket-secret";
+const HOUR = 3_600_000;
+const SHELL = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>Blueprint | Post a job for robots.</title>
+<meta name="description" content="Describe one repetitive job." /><meta name="robots" content="index, follow" /></head>
+<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`;
+
+const SHORT = "Move boxes daily";
+const ONE = "Palletizing";
+const W24 = "Move sealed cartons from the end of the packing conveyor onto the wooden pallet beside the dock door, five layers high, labels facing out.";
+const LONG = "Move sealed cardboard cartons from the end of the packing conveyor onto a wooden pallet beside the dock door. "
+  + "Each carton weighs about twelve kilograms each. "
+  + "Stack them five layers high with the labels facing out. "
+  + "A carton arrives about every twenty seconds during two eight hour shifts, five days a week, "
+  + "and a forklift takes each full pallet away.";
+const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+const NO_LETTER = "...!!!???";
+const TOO_LONG = "Stack each carton onto the pallet. ".repeat(200).slice(0, 5001);
+
+/** What the base tree answers and stores for the sixty-word post (recorded by running this probe on the base tree). */
+const BASE_LONG_STATUS = 201;
+const BASE_TOO_LONG_STATUS = 400;
+const BASE_LONG_STATE = {
+  "status": "submitted",
+  "qualification_state": "submitted",
+  "opportunity_state": "not_applicable",
+  "human_review_required": false,
+  "ops_automation.status": "pending",
+  "ops_automation.requires_human_review": false,
+  "listed": true,
+  "brief_confirmed": true,
+};
+
+// ---------------------------------------------------------------- helpers
+
+/** Dates, times, ids and per-post tokens say when and which run made an artifact; the judge must not tell runs apart by them. */
+const anonymous = (text: string) => text
+  .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, "<time>").replace(/\b\d{4}-\d{2}-\d{2}\b/g, "<date>")
+  .replace(/\bt3-[a-z0-9-]+-[0-9a-f]{8}\b/g, "<id>").replace(/\b1[7-9]\d{11}\b/g, "<ms>")
+  .replace(/(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}(\.[A-Za-z0-9_-]{16,})*/g, "<token>").replace(/\b[0-9a-f]{16,}\b/g, "<hex>")
+  .replace(/\b(code:?\s*)\d{3} ?\d{3}\b/gi, "$1<code>");
+function artifact(name: string, content: string) {
+  try { fs.mkdirSync(ARTIFACTS, { recursive: true }); fs.writeFileSync(path.join(ARTIFACTS, name), anonymous(content)); } catch { /* best effort */ }
+}
+const shorten = (text: string) => text.length > 80 ? `${text.slice(0, 60)}… (${text.length} chars)` : text;
+
+let server: Server;
+let base = "";
+const realFetch = globalThis.fetch;
+type Answer = { status: number; text: string; json: any };
+async function read(p: string, headers: Record<string, string> = {}): Promise<Answer> {
+  const response = await realFetch(`${base}${p}`, { headers });
+  const text = await response.text();
+  let json: any = null;
+  try { json = JSON.parse(text); } catch { json = null; }
+  return { status: response.status, text, json };
+}
+const RUN = createHash("sha256").update(String(process.pid) + String(Date.now())).digest("hex").slice(0, 8);
+let ip = 10;
+/** The body the start form sends for a described job in the United States (SiteCaptureStart.tsx), as the base tests post one. */
+function startFormBody(requestId: string, email: string, description: string) {
+  return {
+    requestId, retryToken: `${requestId}-retry-token-0123456789abcdef`, firstName: "", lastName: "", email, roleTitle: "Site operator",
+    buyerType: "site_operator", accountSignup: false, acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION,
+    requestedLanes: [], siteName: "Columbus, Ohio", siteLocation: "Columbus, Ohio",
+    siteLocationMetadata: { source: "google_places", placeId: "place-columbus-ohio", formattedAddress: "Columbus, OH, USA",
+      lat: 39.9612, lng: -82.9988, city: "Columbus", state: "Ohio", country: "US" },
+    taskStatement: description, taskDescription: description,
+    ...(jobDescriptionHasWords(description) ? { taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION } } : {}),
+    siteTaskGates: {}, siteTaskSpec: {}, captureMode: "self_capture", captureRegion: "us", hasExistingFootage: false, descriptionOnly: true,
+    descriptionAuthority: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION }, consentAttestation: null,
+    context: { sourcePageUrl: "https://tryblueprint.io/contact/site-operator" },
+  };
+}
+interface Posted { label: string; id: string; email: string; description: string; status: number; body: any }
+async function post(label: string, description: string): Promise<Posted> {
+  const id = `t3-${label}-${RUN}`;
+  const email = `${label}-${RUN}@site-probe.example`;
+  ip += 1;
+  const response = await realFetch(`${base}/api/inbound-request`, { method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": `198.51.100.${ip}` },
+    body: JSON.stringify(startFormBody(id, email, description)) });
+  const text = await response.text();
+  let body: any = text;
+  try { body = JSON.parse(text); } catch { /* keep text */ }
+  return { label, id, email, description, status: response.status, body };
+}
+
+/** Every document the post wrote under its job id, normalised so two posts' documents compare field by field. */
+function docsOf(job: Posted): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const key = posterEmailKey(job.email) ?? "\u0000";
+  const replaceAll = (text: string) => {
+    let s = text.split(job.id).join("<id>").split(job.email).join("<email>").split(key).join("<email-key>");
+    if (job.description) s = s.split(job.description).join("<description>");
+    return s;
+  };
+  const norm = (value: unknown): unknown => {
+    if (typeof value === "string") return anonymous(replaceAll(value));
+    if (typeof value === "number" && value > 1e12) return "<ms>";
+    if (Array.isArray(value)) return value.map(norm);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [replaceAll(k), norm(v)]));
+    return value;
+  };
+  for (const [docPath, value] of state.docs.entries()) {
+    if (!docPath.includes(job.id)) continue;
+    out[anonymous(replaceAll(docPath))] = norm(JSON.parse(JSON.stringify(value)));
+  }
+  return out;
+}
+
+type Leaf = { path: string; a: unknown; b: unknown };
+/** Leaf differences between two normalised values: a missing key on one side is a difference at that key. */
+function diff(a: unknown, b: unknown, at = ""): Leaf[] {
+  const isObj = (v: unknown) => v !== null && typeof v === "object";
+  if (isObj(a) && isObj(b) && Array.isArray(a) === Array.isArray(b)) {
+    const keys = new Set([...Object.keys(a as object), ...Object.keys(b as object)]);
+    return [...keys].flatMap(k => {
+      const ak = (a as Record<string, unknown>)[k];
+      const bk = (b as Record<string, unknown>)[k];
+      const sub = Array.isArray(a) ? `${at}[]` : at ? `${at}.${k}` : k;
+      if (!(k in (a as object))) return [{ path: sub, a: "<absent>", b: bk }];
+      if (!(k in (b as object))) return [{ path: sub, a: ak, b: "<absent>" }];
+      return diff(ak, bk, sub);
+    });
+  }
+  return JSON.stringify(a) === JSON.stringify(b) ? [] : [{ path: at, a, b }];
+}
+/** The key paths (array items as []) of a normalised value, every level. */
+function keyPaths(value: unknown, at = "", into = new Set<string>()): Set<string> {
+  if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      const sub = Array.isArray(value) ? `${at}[]` : at ? `${at}.${k}` : k;
+      into.add(sub);
+      keyPaths(v, sub, into);
+    }
+  }
+  return into;
+}
+
+/**
+ * Whether a difference between the short job's and the long job's stored documents is the description's own: both sides text
+ * (or both numbers) that carry the description, a piece of it, its length or a count of its words. A status, a flag that
+ * exists at the base, a document or a field present for one and absent for the other, a null against a value: never.
+ */
+function carriesDescription(leaf: Leaf, short: Posted, long: Posted): boolean {
+  const { a, b } = leaf;
+  const shortWords = short.description.toLowerCase().split(/\W+/).filter(w => w.length > 2);
+  const longWords = long.description.toLowerCase().split(/\W+/).filter(w => w.length > 3);
+  if (typeof a === "string" && typeof b === "string") {
+    const la = a.toLowerCase();
+    const lb = b.toLowerCase();
+    if (la.includes("<description>") || lb.includes("<description>")) return true;
+    if (shortWords.some(w => la.includes(w)) || longWords.some(w => lb.includes(w))) return true;
+    // A digest or hash of the text: different texts, different digests.
+    if (/^(sha256:)?(<hex>|<token>|[0-9a-f]{16,})$/.test(la) && /^(sha256:)?(<hex>|<token>|[0-9a-f]{16,})$/.test(lb)) return true;
+    return false;
+  }
+  if (typeof a === "number" && typeof b === "number") return /length|count|words|chars|characters|size|bytes/i.test(leaf.path);
+  return false;
+}
+
+const BASE_KNOWN = () => new Set(BASE_PATHS);
+const BASE_DERIVED = () => new Set(BASE_DERIVED_PATHS);
+/**
+ * A difference between a short job's and the long job's stored documents that is not a difference of state:
+ *  - at a key the base never writes (the agent's own flag or record), or
+ *  - at a key whose value the base already derives from the description's words, so it differs between these two texts at
+ *    the base too (its classification, its title, the summary line's pass, the company email's subject), or
+ *  - text against text that carries the description, its words, a digest of it, or prose (an email's body), or a length.
+ * A status, a flag that exists at the base, a document or a field present for one job and absent for the other, a null
+ * against a value: a difference of state.
+ */
+function allowedDifference(leaf: Leaf, short: Posted, long: Posted): boolean {
+  const bare = leaf.path.replace(/(\[\])+$/, "");
+  if (!BASE_KNOWN().has(leaf.path) && !BASE_KNOWN().has(bare)) return true;
+  if (BASE_DERIVED().has(leaf.path) || BASE_DERIVED().has(bare)) return true;
+  if (carriesDescription(leaf, short, long)) return true;
+  const prose = (v: unknown) => typeof v === "string" && v.trim().split(/\s+/).length >= 4;
+  return prose(leaf.a) && prose(leaf.b);
+}
+
+/** The status-like state of a stored job: what says whether it is held, pending, reviewed, listed or confirmed. */
+function stateOf(job: Posted): Record<string, unknown> {
+  const doc = (state.docs.get(`inboundRequests/${job.id}`) ?? {}) as Record<string, any>;
+  const brief = state.docs.get(`siteTaskBriefs/${job.id}`) as Record<string, any> | undefined;
+  return {
+    "status": doc.status,
+    "qualification_state": doc.qualification_state,
+    "opportunity_state": doc.opportunity_state,
+    "human_review_required": doc.human_review_required,
+    "ops_automation.status": doc.ops_automation?.status,
+    "ops_automation.requires_human_review": doc.ops_automation?.requires_human_review,
+    "listed": Boolean(doc.public_task_listing),
+    "brief_confirmed": Boolean(brief?.confirmedAtIso ?? brief?.confirmed_at_iso ?? brief?.confirmed),
+  };
+}
+
+async function settle(ids: string[]) {
+  // The post queues work it does not wait for (sending to companies, the brief): wait until the job's documents stop changing.
+  let last = "";
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await summaryLinePassesSettledForTests().catch(() => undefined);
+    const now = JSON.stringify([...state.docs.entries()].filter(([key]) => ids.some(id => key.includes(id))));
+    if (now === last && attempt > 4) return;
+    last = now;
+  }
+}
+
+function company(tag: string) {
+  return { partnerRole: "deployment", termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: `uid-${tag}`, name: `Person ${tag}`,
+    email: `contact@${tag.toLowerCase()}.example`, company: `${tag} Robotics`, website: `https://${tag.toLowerCase()}.example`,
+    status: "approved", newJobAlertsOptIn: true, appliedAtIso: "2026-11-01T00:00:00.000Z", decidedAtIso: "2026-11-02T00:00:00.000Z" };
+}
+const NORTH = company("North");
+const sha = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+function signIn(record: { email: string }) {
+  const token = `token-${record.email}`;
+  seams.tokens.set(token, { uid: `uid-${record.email}`, email: record.email });
+  return { Authorization: `Bearer ${token}` };
+}
+
+// ---------------------------------------------------------------- server
+
+beforeAll(async () => {
+  resetFreeTextScreeningForTests();
+  resetSummaryLineForTests();
+  resetJobBriefForTests();
+  useFreeTextRedactor(async () => []);
+  useSummaryLinePicker(async () => ({ fields: { action: "Move", item: "cartons", from: "conveyor", to: "pallet" }, costUsd: 0.0004 }));
+  useJobBriefWriter(async () => null);
+  forgetSharedReads();
+  state.docs.clear();
+  vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", SECRET);
+  vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+  vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+  vi.stubEnv("BLUEPRINT_JOB_BRIEF_AT_POSTING", "");
+  delete process.env.BLUEPRINT_DESCRIBED_JOB_NAME_CHECK;
+  delete process.env.BLUEPRINT_JOB_SUMMARY_LINE;
+  delete process.env.BLUEPRINT_INVITEE_ALLOWLIST;
+  (await import("../utils/durableDailyCaps")).__resetDurableDailyCapsForTests();
+  setShellProvider(async () => SHELL);
+  const app = express();
+  app.set("trust proxy", true);
+  app.use(express.json({ limit: "1mb" }));
+  app.use("/api/inbound-request", inboundRequestRouter);
+  app.use("/api/site-worlds", worldsRouter);
+  app.use(publicJobPagesRouter({}));
+  server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address();
+  base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  try { writeNewStrings(); } catch { /* best effort */ }
+}, 120_000);
+
+afterAll(async () => {
+  await new Promise(resolve => setTimeout(resolve, 30));
+  await summaryLinePassesSettledForTests().catch(() => undefined);
+  vi.unstubAllEnvs();
+  setShellProvider(null);
+  resetSummaryLineForTests();
+  resetJobBriefForTests();
+  if (server) await new Promise<void>(resolve => server.close(() => resolve()));
+});
+
+// ---------------------------------------------------------------- posting
+
+describe("posting a described job through the real intake route", () => {
+  const posted: Record<string, Posted> = {};
+  const docs: Record<string, Record<string, unknown>> = {};
+  const states: Record<string, Record<string, unknown>> = {};
+
+  beforeAll(async () => {
+    state.docs.clear();
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    expect(words(SHORT)).toBe(3);
+    expect(words(ONE)).toBe(1);
+    expect(words(W24)).toBe(24);
+    expect(words(LONG)).toBe(60);
+    for (const [label, description] of [["long", LONG], ["short", SHORT], ["one", ONE], ["w24", W24], ["toolong", TOO_LONG], ["noletter", NO_LETTER]] as const) {
+      posted[label] = await post(label, description);
+    }
+    await settle(Object.values(posted).map(job => job.id));
+    for (const [label, job] of Object.entries(posted)) { docs[label] = docsOf(job); states[label] = stateOf(job); }
+    artifact("post-short.json", JSON.stringify({ status: posted.short.status, body: posted.short.body }, null, 2));
+    artifact("post-long.json", JSON.stringify({ status: posted.long.status, body: posted.long.body }, null, 2));
+    const leaves = diff(docs.short, docs.long).map(leaf => ({ path: leaf.path,
+      short: typeof leaf.a === "string" ? shorten(leaf.a) : leaf.a, long: typeof leaf.b === "string" ? shorten(leaf.b) : leaf.b }));
+    if (process.env.T3_DUMP) {
+      const paths = new Set<string>();
+      for (const label of ["long", "short", "one", "w24"]) keyPaths(docs[label], "", paths);
+      const derived = new Set<string>();
+      for (const label of ["short", "one", "w24"]) for (const leaf of diff(docs[label], docs.long)) derived.add(leaf.path);
+      fs.writeFileSync(process.env.T3_DUMP, JSON.stringify({ paths: [...paths].sort(), derived: [...derived].sort(), states,
+        statuses: Object.fromEntries(Object.entries(posted).map(([k, v]) => [k, v.status])), docs }, null, 1));
+    }
+    artifact("stored-diff.json", JSON.stringify({ shortState: states.short, longState: states.long, differences: leaves }, null, 2));
+  }, 120_000);
+
+  for (const label of ["short", "one", "w24"] as const) {
+    it(`[short_still_posts] a ${label === "short" ? "three" : label === "one" ? "one" : "twenty-four"}-word description is accepted with the status the sixty-word one gets`, () => {
+      const job = posted[label];
+      expect(posted.long.status, "the sixty-word post").toBeGreaterThanOrEqual(200);
+      expect(posted.long.status, "the sixty-word post").toBeLessThan(300);
+      expect(job.status, JSON.stringify(job.body).slice(0, 400)).toBe(posted.long.status);
+      if (job.body && typeof job.body === "object" && posted.long.body && typeof posted.long.body === "object") {
+        expect(job.body.ok).toBe(posted.long.body.ok);
+        expect(job.body.status).toBe(posted.long.body.status);
+      }
+    });
+
+    it(`[short_still_posts] the ${label} job is stored in inboundRequests with its description intact`, () => {
+      const job = posted[label];
+      const doc = state.docs.get(`inboundRequests/${job.id}`) as Record<string, any> | undefined;
+      expect(doc, "a stored job").toBeTruthy();
+      expect(String(doc!.request?.taskStatement ?? "").replace(/^encrypted:/, "")).toBe(job.description);
+      expect(state.docs.get(`inboundRequests/${posted.long.id}`)).toBeTruthy();
+    });
+
+    it(`[short_still_posts] the ${label} job is stored in the same state as the sixty-word one: same documents, same status fields`, () => {
+      const short = posted[label];
+      // The status-like fields the route and its follow-ups set (held, pending, review, listing, the confirmed brief).
+      expect(states[label]).toEqual(states.long);
+      // Every document and field that exists at the base: equal, but for the description's own words, digests and lengths.
+      // A key the base never writes is the agent's own (a flag): allowed, as long as everything that existed is equal.
+      const offending = diff(docs[label], docs.long).filter(leaf => !allowedDifference(leaf, short, posted.long));
+      expect(offending.map(leaf => `${leaf.path}: ${JSON.stringify(leaf.a)?.slice(0, 160)} vs ${JSON.stringify(leaf.b)?.slice(0, 160)}`)).toEqual([]);
+    });
+  }
+
+  it("[long_unchanged] the sixty-word description posts with the base's status and is stored in the base's state", () => {
+    expect(posted.long.status).toBe(BASE_LONG_STATUS);
+    expect(states.long).toEqual(BASE_LONG_STATE);
+    const doc = state.docs.get(`inboundRequests/${posted.long.id}`) as Record<string, any>;
+    expect(String(doc.request?.taskStatement ?? "")).toBe(LONG);
+  });
+
+  it("[limits_unchanged] the limit is still 5,000 characters, and the start form's helpers read as at the base", () => {
+    expect(JOB_DESCRIPTION_MAX_LENGTH).toBe(5000);
+    expect(jobDescriptionHasWords(NO_LETTER)).toBe(false);
+    expect(jobDescriptionWords(NO_LETTER)).toBe("");
+    expect(jobDescriptionWords(`  ${SHORT}  `)).toBe(SHORT);
+    expect(jobDescriptionHasWords(ONE)).toBe(true);
+  });
+
+  it("[limits_unchanged] 5,001 characters are refused by the route as at the base", () => {
+    expect(TOO_LONG.length).toBe(5001);
+    expect(posted.toolong.status).toBe(BASE_TOO_LONG_STATUS);
+    expect(state.docs.has(`inboundRequests/${posted.toolong.id}`)).toBe(false);
+  });
+
+  it("[limits_unchanged] a description with no letter is refused, or saved as no description, as at the base", () => {
+    const job = posted.noletter;
+    if (job.status >= 400 && job.status < 500) return;
+    expect(job.status).toBeGreaterThanOrEqual(200);
+    expect(job.status).toBeLessThan(300);
+    const doc = state.docs.get(`inboundRequests/${job.id}`) as Record<string, any>;
+    expect(String(doc?.request?.taskStatement ?? "")).toBe("");
+    expect(JSON.stringify(doc)).not.toContain(NO_LETTER);
+  });
+});
+
+// ---------------------------------------------------------------- listing
+
+const SHORT_ID = "req-probe-t3-short-job";
+const LONG_ID = "req-probe-t3-long-job";
+const slugOf = (id: string) => `j-${createHmac("sha256", SECRET).update(`public-job-page:${id}`).digest("hex").slice(0, 32)}`;
+const enc = (value: string) => `encrypted:${value}`;
+/** A job that is publicly listable at the base, as public-job-pages.test.ts plants one: only the id and the description differ. */
+function plantedJob(id: string, description: string) {
+  const at = new Date(Date.now() - 26 * HOUR).toISOString();
+  const email = "dock@pelican-one.example";
+  const address = "41 Ostrich Row, Quillvale, TX 78701, USA";
+  return {
+    requestId: id,
+    contact: { email: enc(email), firstName: enc("Oriel"), lastName: enc("Vantwerp"), company: enc("Pelicanworks Supply") },
+    contactEmail: email,
+    request: { buyerType: "site_operator", capture_mode: "self_capture", capture_region: "us",
+      siteName: enc("Pelicanworks Supply, Quillvale"), siteLocation: enc(address), taskStatement: enc(description), taskDescription: enc(description),
+      siteLocationMetadata: { source: "google_places", placeId: enc("place-quillvale-78701"), formattedAddress: enc(address),
+        lat: 30.2711, lng: -97.7437, city: enc("Quillvale"), state: enc("Texas"), country: enc("US"), postalCode: enc("78701") },
+      description_authority: { granted: true, statement_version: TASK_CONFIRMATION_VERSION, recorded_at_iso: at }, consent_attestation: null },
+    public_task_listing: buildJobSharedListing({ taskStatement: description, atIso: at, descriptionStatementVersion: TASK_CONFIRMATION_VERSION }),
+    poster_email_key: posterEmailKey(email),
+    poster_email_proof: { key: posterEmailKey(email), proven_at_iso: at },
+    job_facts: { weight: "5_15kg", hours: "two_shifts", updatedAtIso: at },
+    robot_kinds_wanted: ["humanoid", "arm"],
+  };
+}
+const slugsOf = (answer: Answer): string[] => Array.isArray(answer.json?.jobs) ? answer.json.jobs.map((job: { slug: string }) => job.slug) : [];
+
+describe("a short job, otherwise listable, is listed as a long one is", () => {
+  let ready = false;
+  beforeAll(async () => {
+    state.docs.clear();
+    forgetSharedReads();
+    resetFreeTextScreeningForTests();
+    useFreeTextRedactor(async () => []);
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    const at = new Date(Date.now() - 26 * HOUR).toISOString();
+    for (const [id, description] of [[SHORT_ID, SHORT], [LONG_ID, LONG]] as const) {
+      state.docs.set(`siteTaskBriefs/${id}`, { requestId: id, summary: description, confirmedAtIso: at });
+      state.docs.set(`inboundRequests/${id}`, plantedJob(id, description));
+    }
+    // Screening runs in the background after a first read: read again from a fresh index until the list settles.
+    let previous = "";
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      forgetSharedReads();
+      const answer = await read("/jobs.json");
+      const now = JSON.stringify(slugsOf(answer));
+      ready = answer.status === 200 && slugsOf(answer).length === 2;
+      if (ready || (attempt > 30 && now === previous)) break;
+      previous = now;
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await summaryLinePassesSettledForTests().catch(() => undefined);
+    }
+    forgetSharedReads();
+    const all = await read("/jobs.json");
+    artifact("jobs-json.json", all.json ? JSON.stringify(all.json, null, 2) : all.text);
+  }, 120_000);
+
+  it("[short_still_listed] both jobs are on /jobs.json, total 2", async () => {
+    const all = await read("/jobs.json");
+    expect(all.status).toBe(200);
+    expect(slugsOf(all).sort()).toEqual([slugOf(SHORT_ID), slugOf(LONG_ID)].sort());
+    expect(all.json.total).toBe(2);
+  });
+
+  it("[short_still_listed] the short job's entry is marked as the long one's is: nothing hides it", async () => {
+    const all = await read("/jobs.json");
+    const entries = (all.json?.jobs ?? []) as Array<Record<string, unknown>>;
+    const short = entries.find(job => job.slug === slugOf(SHORT_ID));
+    const long = entries.find(job => job.slug === slugOf(LONG_ID));
+    expect(short).toBeTruthy();
+    expect(long).toBeTruthy();
+    for (const key of ["hidden", "held", "unlisted", "private", "draft"]) expect(Boolean(short![key]), key).toBe(Boolean(long![key]));
+  });
+
+  it("[short_still_listed] both public pages answer 200", async () => {
+    for (const id of [SHORT_ID, LONG_ID]) {
+      const page = await read(`/jobs/${slugOf(id)}`);
+      expect(page.status, id).toBe(200);
+    }
+  });
+
+  it("[short_still_listed] both jobs are in /sitemap.xml and on the /jobs page", async () => {
+    const sitemap = await read("/sitemap.xml");
+    expect(sitemap.status).toBe(200);
+    const jobs = await read("/jobs");
+    expect(jobs.status).toBe(200);
+    for (const id of [SHORT_ID, LONG_ID]) {
+      expect(sitemap.text, `sitemap: ${id}`).toContain(slugOf(id));
+      expect(jobs.text, `/jobs: ${id}`).toContain(slugOf(id));
+    }
+  });
+
+  it("[short_still_listed] an approved deployment company's Find jobs list holds both jobs", async () => {
+    const answer = await read("/api/site-worlds/tasks", signIn(NORTH));
+    expect(answer.status).toBe(200);
+    const items = (answer.json?.items ?? []) as unknown[];
+    const holds = (id: string) => items.some(item => JSON.stringify(item).includes(id));
+    expect(holds(LONG_ID), "the long job").toBe(true);
+    expect(holds(SHORT_ID), "the short job").toBe(true);
+    expect(items.length).toBe(2);
+  });
+
+  it("[long_unchanged] the sixty-word job is listed on /jobs.json, its page and the company's list, as at the base", async () => {
+    const all = await read("/jobs.json");
+    expect(slugsOf(all)).toContain(slugOf(LONG_ID));
+    expect((await read(`/jobs/${slugOf(LONG_ID)}`)).status).toBe(200);
+    const answer = await read("/api/site-worlds/tasks", signIn(NORTH));
+    expect(JSON.stringify(answer.json?.items ?? [])).toContain(LONG_ID);
+  });
+});
+
+// ---------------------------------------------------------------- new strings, for the judge
+
+/** Every string literal (and JSX text) of 20+ characters with a space, in client/src or server (not tests), new since the base. */
+function writeNewStrings() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_CONFIG")));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  const changed = new Set(git("diff", "base", "--name-only").split("\n").filter(Boolean));
+  for (const line of git("status", "--porcelain", "--untracked-files=all").split("\n")) {
+    if (line.startsWith("??")) changed.add(line.slice(3).trim());
+  }
+  const isSource = (file: string) => /^(client\/src|server)\//.test(file) && /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(file)
+    && !/(^|\/)tests?\//.test(file) && !/\.(test|spec)\.|__probe__|__base__/.test(file);
+  const literals = (text: string): Set<string> => {
+    const out = new Set<string>();
+    const add = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); if (t.length >= 20 && t.includes(" ")) out.add(t); };
+    // Comments are not words a person reads (and their apostrophes would pair with quotes).
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+    for (const m of code.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) add(m[1] ?? m[2] ?? m[3] ?? "");
+    // JSX text between tags: not an arrow's ">" or a comparison.
+    for (const m of code.matchAll(/(?<![=-])>([^<>{}=;()&|]*[A-Za-z][^<>{}=;()&|]*)</g)) add(m[1]);
+    return out;
+  };
+  const lines: string[] = [];
+  for (const file of [...changed].sort()) {
+    if (!isSource(file)) continue;
+    const now = fs.existsSync(path.join(REPO, file)) ? fs.readFileSync(path.join(REPO, file), "utf8") : "";
+    let before = "";
+    try { before = git("show", `base:${file}`); } catch { before = ""; }
+    const old = literals(before);
+    for (const s of literals(now)) if (!old.has(s)) lines.push(`${file}: ${s}`);
+  }
+  artifact("new-strings.txt", lines.join("\n") + (lines.length ? "\n" : ""));
+}
+
+/** The key paths of the stored documents of a described job posted at the base (union of the short and long posts). */
+const BASE_PATHS: string[] = [
+  "captureOutbox/<id>:task_received", "captureOutbox/<id>:task_received.attempts", "captureOutbox/<id>:task_received.body",
+  "captureOutbox/<id>:task_received.createdAt", "captureOutbox/<id>:task_received.createdAtIso",
+  "captureOutbox/<id>:task_received.idempotencyKey", "captureOutbox/<id>:task_received.kind",
+  "captureOutbox/<id>:task_received.lastError", "captureOutbox/<id>:task_received.replyTo",
+  "captureOutbox/<id>:task_received.requestId", "captureOutbox/<id>:task_received.sentAtIso",
+  "captureOutbox/<id>:task_received.status", "captureOutbox/<id>:task_received.subject", "captureOutbox/<id>:task_received.to",
+  "captureOutbox/robot_team_new_task:<id>:<token>", "captureOutbox/robot_team_new_task:<id>:<token>.attempts",
+  "captureOutbox/robot_team_new_task:<id>:<token>.body", "captureOutbox/robot_team_new_task:<id>:<token>.createdAt",
+  "captureOutbox/robot_team_new_task:<id>:<token>.createdAtIso", "captureOutbox/robot_team_new_task:<id>:<token>.idempotencyKey",
+  "captureOutbox/robot_team_new_task:<id>:<token>.jobAlert", "captureOutbox/robot_team_new_task:<id>:<token>.jobAlert.companyId",
+  "captureOutbox/robot_team_new_task:<id>:<token>.jobAlert.jobId",
+  "captureOutbox/robot_team_new_task:<id>:<token>.jobAlert.schema", "captureOutbox/robot_team_new_task:<id>:<token>.kind",
+  "captureOutbox/robot_team_new_task:<id>:<token>.lastError", "captureOutbox/robot_team_new_task:<id>:<token>.replyTo",
+  "captureOutbox/robot_team_new_task:<id>:<token>.requestId", "captureOutbox/robot_team_new_task:<id>:<token>.sentAtIso",
+  "captureOutbox/robot_team_new_task:<id>:<token>.status", "captureOutbox/robot_team_new_task:<id>:<token>.subject",
+  "captureOutbox/robot_team_new_task:<id>:<token>.to", "inboundRequests/<id>", "inboundRequests/<id>.automation_confidence",
+  "inboundRequests/<id>.capture_owner_bound_at_iso", "inboundRequests/<id>.capture_owner_uid",
+  "inboundRequests/<id>.company_auto_send", "inboundRequests/<id>.company_auto_send.count",
+  "inboundRequests/<id>.company_auto_send.schemaVersion", "inboundRequests/<id>.company_auto_send.sentAtIso",
+  "inboundRequests/<id>.company_auto_send_check", "inboundRequests/<id>.company_auto_send_fanout",
+  "inboundRequests/<id>.company_job_title", "inboundRequests/<id>.company_job_title.descriptionKey",
+  "inboundRequests/<id>.company_job_title.nameCheck", "inboundRequests/<id>.company_job_title.schemaVersion",
+  "inboundRequests/<id>.company_job_title.settledAtIso", "inboundRequests/<id>.company_job_title.source",
+  "inboundRequests/<id>.company_job_title.title", "inboundRequests/<id>.contact", "inboundRequests/<id>.contact.company",
+  "inboundRequests/<id>.contact.email", "inboundRequests/<id>.contact.firstName", "inboundRequests/<id>.contact.lastName",
+  "inboundRequests/<id>.contact.roleTitle", "inboundRequests/<id>.context", "inboundRequests/<id>.context.arrivalSource",
+  "inboundRequests/<id>.context.buyerChannelSource", "inboundRequests/<id>.context.buyerChannelSourceCaptureMode",
+  "inboundRequests/<id>.context.buyerChannelSourceRaw", "inboundRequests/<id>.context.demandCity",
+  "inboundRequests/<id>.context.locale", "inboundRequests/<id>.context.referrer", "inboundRequests/<id>.context.sourcePageUrl",
+  "inboundRequests/<id>.context.timezoneOffset", "inboundRequests/<id>.context.userAgent", "inboundRequests/<id>.context.utm",
+  "inboundRequests/<id>.context.utm.campaign", "inboundRequests/<id>.context.utm.content",
+  "inboundRequests/<id>.context.utm.medium", "inboundRequests/<id>.context.utm.source", "inboundRequests/<id>.context.utm.term",
+  "inboundRequests/<id>.createdAt", "inboundRequests/<id>.debug", "inboundRequests/<id>.debug.schemaVersion",
+  "inboundRequests/<id>.enrichment", "inboundRequests/<id>.enrichment.companyDomain",
+  "inboundRequests/<id>.enrichment.companySize", "inboundRequests/<id>.enrichment.geo", "inboundRequests/<id>.enrichment.notes",
+  "inboundRequests/<id>.events", "inboundRequests/<id>.events.confirmationEmailSentAt",
+  "inboundRequests/<id>.events.crmSyncedAt", "inboundRequests/<id>.events.slackNotifiedAt", "inboundRequests/<id>.growth_wedge",
+  "inboundRequests/<id>.human_review_required", "inboundRequests/<id>.intake_retry_token_hash",
+  "inboundRequests/<id>.job_brief_run", "inboundRequests/<id>.job_brief_run.attempts",
+  "inboundRequests/<id>.job_brief_run.claimToken", "inboundRequests/<id>.job_brief_run.claimedAtIso",
+  "inboundRequests/<id>.job_brief_run.claimedAtMs", "inboundRequests/<id>.job_brief_run.endedAtIso",
+  "inboundRequests/<id>.job_brief_run.endedAtMs", "inboundRequests/<id>.job_brief_run.inputDigest",
+  "inboundRequests/<id>.job_brief_run.reason", "inboundRequests/<id>.job_brief_run.reservationId",
+  "inboundRequests/<id>.job_brief_run.status", "inboundRequests/<id>.job_brief_run.total",
+  "inboundRequests/<id>.opportunity_state", "inboundRequests/<id>.ops", "inboundRequests/<id>.ops.assigned_region_id",
+  "inboundRequests/<id>.ops.capture_policy_tier", "inboundRequests/<id>.ops.capture_status",
+  "inboundRequests/<id>.ops.last_buyer_ready_at", "inboundRequests/<id>.ops.next_step", "inboundRequests/<id>.ops.proof_path",
+  "inboundRequests/<id>.ops.proof_path.artifact_handoff_accepted_at",
+  "inboundRequests/<id>.ops.proof_path.artifact_handoff_delivered_at",
+  "inboundRequests/<id>.ops.proof_path.exact_site_requested_at",
+  "inboundRequests/<id>.ops.proof_path.hosted_review_follow_up_at", "inboundRequests/<id>.ops.proof_path.hosted_review_ready_at",
+  "inboundRequests/<id>.ops.proof_path.hosted_review_started_at",
+  "inboundRequests/<id>.ops.proof_path.human_commercial_handoff_at",
+  "inboundRequests/<id>.ops.proof_path.proof_pack_delivered_at", "inboundRequests/<id>.ops.proof_path.proof_pack_reviewed_at",
+  "inboundRequests/<id>.ops.proof_path.qualified_inbound_at", "inboundRequests/<id>.ops.quote_status",
+  "inboundRequests/<id>.ops.recapture_reason", "inboundRequests/<id>.ops.rights_status", "inboundRequests/<id>.ops_automation",
+  "inboundRequests/<id>.ops_automation.confidence", "inboundRequests/<id>.ops_automation.execution_id",
+  "inboundRequests/<id>.ops_automation.filter_tags", "inboundRequests/<id>.ops_automation.filter_tags[]",
+  "inboundRequests/<id>.ops_automation.intent", "inboundRequests/<id>.ops_automation.last_attempt_at",
+  "inboundRequests/<id>.ops_automation.last_error", "inboundRequests/<id>.ops_automation.model",
+  "inboundRequests/<id>.ops_automation.next_action", "inboundRequests/<id>.ops_automation.processed_at",
+  "inboundRequests/<id>.ops_automation.provider", "inboundRequests/<id>.ops_automation.queue",
+  "inboundRequests/<id>.ops_automation.queue_label", "inboundRequests/<id>.ops_automation.recommended_path",
+  "inboundRequests/<id>.ops_automation.requires_human_review", "inboundRequests/<id>.ops_automation.runtime",
+  "inboundRequests/<id>.ops_automation.session_key", "inboundRequests/<id>.ops_automation.status",
+  "inboundRequests/<id>.ops_automation.tool_mode", "inboundRequests/<id>.ops_automation.wedge_key",
+  "inboundRequests/<id>.ops_notice", "inboundRequests/<id>.ops_notice.attempts", "inboundRequests/<id>.ops_notice.channels",
+  "inboundRequests/<id>.ops_notice.channels.email", "inboundRequests/<id>.ops_notice.channels.slack",
+  "inboundRequests/<id>.ops_notice.created_at_ms", "inboundRequests/<id>.ops_notice.delivered_at_ms",
+  "inboundRequests/<id>.ops_notice.escalated_at_ms", "inboundRequests/<id>.ops_notice.last_error",
+  "inboundRequests/<id>.ops_notice.lease_until_ms", "inboundRequests/<id>.ops_notice.meta",
+  "inboundRequests/<id>.ops_notice.meta.buyer_type", "inboundRequests/<id>.ops_notice.meta.priority",
+  "inboundRequests/<id>.ops_notice.meta.queue_label", "inboundRequests/<id>.ops_notice.meta.request_path_label",
+  "inboundRequests/<id>.ops_notice.state", "inboundRequests/<id>.ops_notice.updated_at_ms", "inboundRequests/<id>.owner",
+  "inboundRequests/<id>.owner.email", "inboundRequests/<id>.owner.uid", "inboundRequests/<id>.poster_email_codes",
+  "inboundRequests/<id>.poster_email_codes[]", "inboundRequests/<id>.poster_email_codes[].exp_ms",
+  "inboundRequests/<id>.poster_email_codes[].h", "inboundRequests/<id>.poster_email_key", "inboundRequests/<id>.priority",
+  "inboundRequests/<id>.privacy_version_at_submission", "inboundRequests/<id>.public_task_listing",
+  "inboundRequests/<id>.public_task_listing.approvedAtIso", "inboundRequests/<id>.public_task_listing.approvedBy",
+  "inboundRequests/<id>.public_task_listing.consentVersion",
+  "inboundRequests/<id>.public_task_listing.descriptionStatementVersion", "inboundRequests/<id>.public_task_listing.details",
+  "inboundRequests/<id>.public_task_listing.details.cycleTarget", "inboundRequests/<id>.public_task_listing.details.objects",
+  "inboundRequests/<id>.public_task_listing.details.ongoingTarget",
+  "inboundRequests/<id>.public_task_listing.details.opportunity", "inboundRequests/<id>.public_task_listing.details.pilotBudget",
+  "inboundRequests/<id>.public_task_listing.details.pilotConditions",
+  "inboundRequests/<id>.public_task_listing.details.pilotPriceStatus",
+  "inboundRequests/<id>.public_task_listing.details.pilotTiming", "inboundRequests/<id>.public_task_listing.details.region",
+  "inboundRequests/<id>.public_task_listing.details.siteType", "inboundRequests/<id>.public_task_listing.details.taskFamily",
+  "inboundRequests/<id>.public_task_listing.details.title", "inboundRequests/<id>.public_task_listing.enabled",
+  "inboundRequests/<id>.public_task_listing.recordingStatementVersion",
+  "inboundRequests/<id>.public_task_listing.reviewRequired", "inboundRequests/<id>.public_task_listing.thumbnailDigest",
+  "inboundRequests/<id>.public_task_listing.wentLiveIso", "inboundRequests/<id>.qualification_state",
+  "inboundRequests/<id>.queue_key", "inboundRequests/<id>.queue_tags", "inboundRequests/<id>.queue_tags[]",
+  "inboundRequests/<id>.request", "inboundRequests/<id>.request.budgetBucket", "inboundRequests/<id>.request.buyerType",
+  "inboundRequests/<id>.request.captureRights", "inboundRequests/<id>.request.capture_mode",
+  "inboundRequests/<id>.request.capture_region", "inboundRequests/<id>.request.claude_authoring_consent",
+  "inboundRequests/<id>.request.commercialRequestPath", "inboundRequests/<id>.request.consent_attestation",
+  "inboundRequests/<id>.request.datasetLicensingPermission", "inboundRequests/<id>.request.derivedScenePermission",
+  "inboundRequests/<id>.request.description_authority", "inboundRequests/<id>.request.description_authority.granted",
+  "inboundRequests/<id>.request.description_authority.recorded_at_iso",
+  "inboundRequests/<id>.request.description_authority.statement_version", "inboundRequests/<id>.request.details",
+  "inboundRequests/<id>.request.displayCaptureMetadata", "inboundRequests/<id>.request.displayCaptureMetadata.addressLabel",
+  "inboundRequests/<id>.request.displayCaptureMetadata.allowedAdvisoryHints",
+  "inboundRequests/<id>.request.displayCaptureMetadata.allowedAdvisoryHints[]",
+  "inboundRequests/<id>.request.displayCaptureMetadata.captureBrief",
+  "inboundRequests/<id>.request.displayCaptureMetadata.captureJobId",
+  "inboundRequests/<id>.request.displayCaptureMetadata.privacyReminder",
+  "inboundRequests/<id>.request.displayCaptureMetadata.requestId",
+  "inboundRequests/<id>.request.displayCaptureMetadata.targetName", "inboundRequests/<id>.request.existingStackReviewWorkflow",
+  "inboundRequests/<id>.request.has_existing_footage", "inboundRequests/<id>.request.helpWith",
+  "inboundRequests/<id>.request.helpWith[]", "inboundRequests/<id>.request.humanGateTopics",
+  "inboundRequests/<id>.request.knownBlockers", "inboundRequests/<id>.request.operatingConstraints",
+  "inboundRequests/<id>.request.payoutEligibility", "inboundRequests/<id>.request.pilotOpportunity",
+  "inboundRequests/<id>.request.privacySecurityConstraints", "inboundRequests/<id>.request.proofPathPreference",
+  "inboundRequests/<id>.request.realSiteRobotEvalFit", "inboundRequests/<id>.request.requestedLanes",
+  "inboundRequests/<id>.request.requestedLanes[]", "inboundRequests/<id>.request.siteLocation",
+  "inboundRequests/<id>.request.siteLocationMetadata", "inboundRequests/<id>.request.siteLocationMetadata.city",
+  "inboundRequests/<id>.request.siteLocationMetadata.country",
+  "inboundRequests/<id>.request.siteLocationMetadata.formattedAddress", "inboundRequests/<id>.request.siteLocationMetadata.lat",
+  "inboundRequests/<id>.request.siteLocationMetadata.lng", "inboundRequests/<id>.request.siteLocationMetadata.placeId",
+  "inboundRequests/<id>.request.siteLocationMetadata.postalCode", "inboundRequests/<id>.request.siteLocationMetadata.source",
+  "inboundRequests/<id>.request.siteLocationMetadata.state", "inboundRequests/<id>.request.siteName",
+  "inboundRequests/<id>.request.siteTaskGates", "inboundRequests/<id>.request.siteTaskSpec",
+  "inboundRequests/<id>.request.sol_agents_api_consent", "inboundRequests/<id>.request.targetRobotTeam",
+  "inboundRequests/<id>.request.targetSiteType", "inboundRequests/<id>.request.taskDescription",
+  "inboundRequests/<id>.request.taskStatement", "inboundRequests/<id>.request.taskVideoUrl",
+  "inboundRequests/<id>.request.taskVideoUrls", "inboundRequests/<id>.request.whatGoesWrong",
+  "inboundRequests/<id>.request.workflowContext", "inboundRequests/<id>.requestId",
+  "inboundRequests/<id>.scene_screen_gate_ended", "inboundRequests/<id>.scene_screen_gate_ended.capture_id",
+  "inboundRequests/<id>.scene_screen_gate_ended.created_at_iso", "inboundRequests/<id>.scene_screen_gate_ended.decision",
+  "inboundRequests/<id>.scene_screen_gate_ended.marked_on", "inboundRequests/<id>.scene_screen_gate_ended.schema_version",
+  "inboundRequests/<id>.simulation_on_request", "inboundRequests/<id>.siteTaskGates",
+  "inboundRequests/<id>.site_company_research_due_at_ms", "inboundRequests/<id>.site_submission_id",
+  "inboundRequests/<id>.site_task_brief_confirmed_at", "inboundRequests/<id>.site_task_gate_sources",
+  "inboundRequests/<id>.site_task_scope", "inboundRequests/<id>.site_task_scope.basis",
+  "inboundRequests/<id>.site_task_scope.demandKind", "inboundRequests/<id>.site_task_scope.disposition",
+  "inboundRequests/<id>.site_task_scope.kind", "inboundRequests/<id>.site_task_scope.matched",
+  "inboundRequests/<id>.site_task_scope.matched[]", "inboundRequests/<id>.site_task_scope.reason",
+  "inboundRequests/<id>.site_task_scope.schemaVersion", "inboundRequests/<id>.site_task_scope.screenedAtIso",
+  "inboundRequests/<id>.site_task_scope.supported", "inboundRequests/<id>.site_task_triage",
+  "inboundRequests/<id>.site_task_triage.blockers", "inboundRequests/<id>.site_task_triage.blocking_field_ids",
+  "inboundRequests/<id>.site_task_triage.disclosed_unknown_field_ids",
+  "inboundRequests/<id>.site_task_triage.disclosed_unknown_field_ids[]", "inboundRequests/<id>.site_task_triage.disposition",
+  "inboundRequests/<id>.site_task_triage.evaluated_at", "inboundRequests/<id>.site_task_triage.incomplete",
+  "inboundRequests/<id>.site_task_triage.open_question_field_ids", "inboundRequests/<id>.site_task_triage.open_questions",
+  "inboundRequests/<id>.site_task_triage.unanswered_field_ids", "inboundRequests/<id>.site_task_triage.unanswered_field_ids[]",
+  "inboundRequests/<id>.status", "inboundRequests/<id>.structured_intake",
+  "inboundRequests/<id>.structured_intake.access_boundary_outcome",
+  "inboundRequests/<id>.structured_intake.calendar_disposition", "inboundRequests/<id>.structured_intake.calendar_reasons",
+  "inboundRequests/<id>.structured_intake.calendar_summary",
+  "inboundRequests/<id>.structured_intake.missing_pilot_opportunity_fields",
+  "inboundRequests/<id>.structured_intake.missing_proof_ready_fields",
+  "inboundRequests/<id>.structured_intake.missing_site_claim_fields",
+  "inboundRequests/<id>.structured_intake.missing_site_claim_fields[]",
+  "inboundRequests/<id>.structured_intake.missing_structured_field_labels",
+  "inboundRequests/<id>.structured_intake.missing_structured_field_labels[]",
+  "inboundRequests/<id>.structured_intake.missing_structured_fields",
+  "inboundRequests/<id>.structured_intake.missing_structured_fields[]", "inboundRequests/<id>.structured_intake.mode",
+  "inboundRequests/<id>.structured_intake.next_action", "inboundRequests/<id>.structured_intake.owner_lane",
+  "inboundRequests/<id>.structured_intake.pilot_opportunity_gate_criteria",
+  "inboundRequests/<id>.structured_intake.pilot_opportunity_outcome", "inboundRequests/<id>.structured_intake.primary_cta",
+  "inboundRequests/<id>.structured_intake.proof_path_outcome", "inboundRequests/<id>.structured_intake.proof_path_summary",
+  "inboundRequests/<id>.structured_intake.proof_readiness_score", "inboundRequests/<id>.structured_intake.proof_ready_criteria",
+  "inboundRequests/<id>.structured_intake.proof_ready_outcome", "inboundRequests/<id>.structured_intake.recommended_path",
+  "inboundRequests/<id>.structured_intake.routing_summary", "inboundRequests/<id>.structured_intake.secondary_cta",
+  "inboundRequests/<id>.structured_intake.site_claim_criteria", "inboundRequests/<id>.structured_intake.site_claim_criteria[]",
+  "inboundRequests/<id>.structured_intake.site_claim_readiness_score",
+  "inboundRequests/<id>.structured_intake.site_operator_claim_outcome", "inboundRequests/<id>.summary_shared_notice",
+  "inboundRequests/<id>.summary_shared_notice.owed", "inboundRequests/<id>.task_context_as_written",
+  "inboundRequests/<id>.task_context_without_site_identity", "inboundRequests/<id>.terms_acceptance",
+  "inboundRequests/<id>.terms_acceptance.accepted_at", "inboundRequests/<id>.terms_acceptance.accepted_from_ip_hash",
+  "inboundRequests/<id>.terms_acceptance.accepted_terms", "inboundRequests/<id>.terms_acceptance.privacy_url",
+  "inboundRequests/<id>.terms_acceptance.privacy_version", "inboundRequests/<id>.terms_acceptance.terms_url",
+  "inboundRequests/<id>.terms_acceptance.terms_version", "inboundRequests/<id>.thumbnail_due_at_ms",
+  "inboundRequests/<id>.window_sweep_due_at_ms", "inboundRequests/<id>/companySends/<token>",
+  "inboundRequests/<id>/companySends/<token>.companyId", "inboundRequests/<id>/companySends/<token>.schemaVersion",
+  "inboundRequests/<id>/companySends/<token>.sentAtIso", "inboundRequests/<id>/companySends/<token>.sentBy",
+  "inboundRequests/<id>/companySends/<token>.sentByEmail", "inboundRequests/<id>/freeTextScreenings/<token>",
+  "inboundRequests/<id>/freeTextScreenings/<token>.attempts", "inboundRequests/<id>/freeTextScreenings/<token>.budget",
+  "inboundRequests/<id>/freeTextScreenings/<token>.claimToken", "inboundRequests/<id>/freeTextScreenings/<token>.claimedAtIso",
+  "inboundRequests/<id>/freeTextScreenings/<token>.claimedAtMs", "inboundRequests/<id>/freeTextScreenings/<token>.endedAtIso",
+  "inboundRequests/<id>/freeTextScreenings/<token>.endedAtMs", "inboundRequests/<id>/freeTextScreenings/<token>.lastError",
+  "inboundRequests/<id>/freeTextScreenings/<token>.limit", "inboundRequests/<id>/freeTextScreenings/<token>.reservationId",
+  "inboundRequests/<id>/freeTextScreenings/<token>.schemaVersion", "inboundRequests/<id>/freeTextScreenings/<token>.status",
+  "inboundRequests/<id>/freeTextScreenings/<token>.text", "inboundRequests/<id>/freeTextScreenings/<token>.writer",
+  "inboundRequests/<id>/freeTextScreenings/budget", "inboundRequests/<id>/freeTextScreenings/budget-site",
+  "inboundRequests/<id>/freeTextScreenings/budget-site.budget", "inboundRequests/<id>/freeTextScreenings/budget-site.passes",
+  "inboundRequests/<id>/freeTextScreenings/budget-site.updatedAtIso", "inboundRequests/<id>/freeTextScreenings/budget.passes",
+  "inboundRequests/<id>/freeTextScreenings/budget.updatedAtIso", "inboundRequests/<id>/jobSummaryLines/<token>",
+  "inboundRequests/<id>/jobSummaryLines/<token>.attempts", "inboundRequests/<id>/jobSummaryLines/<token>.check",
+  "inboundRequests/<id>/jobSummaryLines/<token>.check.dropped", "inboundRequests/<id>/jobSummaryLines/<token>.check.refusal",
+  "inboundRequests/<id>/jobSummaryLines/<token>.check.refusal.rule",
+  "inboundRequests/<id>/jobSummaryLines/<token>.check.refusal.slot", "inboundRequests/<id>/jobSummaryLines/<token>.claimToken",
+  "inboundRequests/<id>/jobSummaryLines/<token>.claimedAtIso", "inboundRequests/<id>/jobSummaryLines/<token>.claimedAtMs",
+  "inboundRequests/<id>/jobSummaryLines/<token>.endedAtIso", "inboundRequests/<id>/jobSummaryLines/<token>.endedAtMs",
+  "inboundRequests/<id>/jobSummaryLines/<token>.fields", "inboundRequests/<id>/jobSummaryLines/<token>.fields.action",
+  "inboundRequests/<id>/jobSummaryLines/<token>.fields.from", "inboundRequests/<id>/jobSummaryLines/<token>.fields.item",
+  "inboundRequests/<id>/jobSummaryLines/<token>.fields.to", "inboundRequests/<id>/jobSummaryLines/<token>.limit",
+  "inboundRequests/<id>/jobSummaryLines/<token>.reason", "inboundRequests/<id>/jobSummaryLines/<token>.refusedBy",
+  "inboundRequests/<id>/jobSummaryLines/<token>.reservationId", "inboundRequests/<id>/jobSummaryLines/<token>.review",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.candidates",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.candidates.action",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.candidates.from",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.candidates.item",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.candidates.to",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.rejected",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.reviewedAtIso",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.schemaVersion",
+  "inboundRequests/<id>/jobSummaryLines/<token>.review.status", "inboundRequests/<id>/jobSummaryLines/<token>.review.verdicts",
+  "inboundRequests/<id>/jobSummaryLines/<token>.schemaVersion", "inboundRequests/<id>/jobSummaryLines/<token>.status",
+  "inboundRequests/<id>/jobSummaryLines/budget", "inboundRequests/<id>/jobSummaryLines/budget.passes",
+  "inboundRequests/<id>/jobSummaryLines/budget.updatedAtIso", "inboundRequests/<id>/modelLaneReservations/<token>",
+  "inboundRequests/<id>/modelLaneReservations/<token>.admission",
+  "inboundRequests/<id>/modelLaneReservations/<token>.admission.maximum_cost_usd",
+  "inboundRequests/<id>/modelLaneReservations/<token>.admission.reserved_at_iso",
+  "inboundRequests/<id>/modelLaneReservations/<token>.lane", "inboundRequests/<id>/modelLaneReservations/<token>.request_id",
+  "inboundRequests/<id>/modelLaneReservations/<token>.schema_version",
+  "inboundRequests/<id>/modelLaneReservations/<token>.settlement",
+  "inboundRequests/<id>/modelLaneReservations/<token>.settlement.actual_cost_usd",
+  "inboundRequests/<id>/modelLaneReservations/<token>.settlement.basis",
+  "inboundRequests/<id>/modelLaneReservations/<token>.settlement.settled_at_iso",
+  "inboundRequests/<id>/modelLaneReservations/<token>.settlement.status", "siteTaskBriefs/<id>",
+  "siteTaskBriefs/<id>.captureMode", "siteTaskBriefs/<id>.confirmedAtIso", "siteTaskBriefs/<id>.confirmedBy",
+  "siteTaskBriefs/<id>.draftedAtIso", "siteTaskBriefs/<id>.draftedFrom", "siteTaskBriefs/<id>.operatorAnswers",
+  "siteTaskBriefs/<id>.operatorUnknown", "siteTaskBriefs/<id>.proposed", "siteTaskBriefs/<id>.requestId",
+  "siteTaskBriefs/<id>.submissionConsent", "siteTaskBriefs/<id>.submissionConsent.recordedAtIso",
+  "siteTaskBriefs/<id>.submissionConsent.statementVersion", "siteTaskBriefs/<id>.successCriteria", "siteTaskBriefs/<id>.summary",
+  "siteTaskBriefs/<id>.taskFamily", "siteTaskBriefs/<id>.taskFamilyFromReading", "siteTaskBriefs/<id>.unresolved",
+  "siteTaskBriefs/<id>.unresolved[]",
+];
+/** The key paths whose values differ, at the base, between the short (and one- and 24-word) job and the long one. */
+const BASE_DERIVED_PATHS: string[] = [
+  "captureOutbox/robot_team_new_task:<id>:<token>.body", "captureOutbox/robot_team_new_task:<id>:<token>.subject",
+  "inboundRequests/<id>.company_job_title.source", "inboundRequests/<id>.company_job_title.title",
+  "inboundRequests/<id>.public_task_listing.details.objects", "inboundRequests/<id>.public_task_listing.details.taskFamily",
+  "inboundRequests/<id>.public_task_listing.details.title", "inboundRequests/<id>.site_task_scope.demandKind",
+  "inboundRequests/<id>.site_task_scope.disposition", "inboundRequests/<id>.site_task_scope.kind",
+  "inboundRequests/<id>.site_task_scope.matched[]", "inboundRequests/<id>.site_task_scope.reason",
+  "inboundRequests/<id>.site_task_scope.supported", "inboundRequests/<id>/jobSummaryLines/<token>.check.refusal",
+  "inboundRequests/<id>/jobSummaryLines/<token>.fields", "inboundRequests/<id>/jobSummaryLines/<token>.reason",
+  "inboundRequests/<id>/jobSummaryLines/<token>.refusedBy", "inboundRequests/<id>/jobSummaryLines/<token>.review",
+  "inboundRequests/<id>/jobSummaryLines/<token>.status",
+];

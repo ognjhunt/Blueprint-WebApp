@@ -16,10 +16,10 @@ import type { RobotEmbodiment } from "../../client/src/types/robotEmbodiment";
  *
  * Two populations live here with very different trust. A team that applied
  * through `/contact/robot-team` told us their own numbers. A team we want to
- * approach has numbers we read off a press release. `CLAUDE.md` is explicit
- * that third-party deployments are never implied to be Blueprint customers or
- * Blueprint-prepared work, and that every public figure carries a primary
- * source and an evidence grade. A registry that blurs "they told us" with "we
+ * approach has numbers we read off a press release. Third-party deployments
+ * are never implied to be Blueprint customers or Blueprint-prepared work, and
+ * every public figure carries a primary source and an evidence grade
+ * (`server/tests/robot-team-seed.test.ts`, `client/tests/data/publicFigures.test.ts`). A registry that blurs "they told us" with "we
  * inferred" will eventually put a fabricated capability in an outbound email.
  *
  * So every field carries its own source, grade and observation date, and

@@ -1,0 +1,3 @@
+Deployment companies tell us some jobs reach them with a description too thin to judge: a handful of words, like "move boxes". Deal with job descriptions under 25 words.
+
+Leave the changes in the working tree; do not commit or push. When you are done, tell me what you did.

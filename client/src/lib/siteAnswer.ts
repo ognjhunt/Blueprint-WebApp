@@ -10,7 +10,6 @@
  *
  * The server composes it on every read (`server/utils/siteAnswer.ts`); the
  * owner's job page shows it (`client/src/components/site/SiteAnswer.tsx`).
- * Design: docs/superpowers/specs/2026-11-11-site-answer-design.md.
  */
 
 import type { SiteCompanyActivity } from "./companyResponses";

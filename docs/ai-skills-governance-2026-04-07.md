@@ -1,1 +1,0 @@
-Retired 2026-11-12. This file is kept only because the Paperclip plugin reads it at this path. The old text is in `docs/archive/2026-11-12-pre-packet/docs/ai-skills-governance-2026-04-07.md`. Current frame: the shared block of PLATFORM_CONTEXT.md.
