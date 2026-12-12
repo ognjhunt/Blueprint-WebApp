@@ -1,0 +1,202 @@
+{
+  "npm": {
+    "email:account-notice": {
+      "class": "live",
+      "effect": "Reads the real Firebase Auth accounts and users records to write a private local preview and recipient audit; with --enqueue --reviewed <selection.json> (the saved selection must match the notice digest) it enqueues live account-notice emails that the outbox then sends."
+    },
+    "dev": {
+      "class": "live",
+      "effect": "Starts the dev server (server/index.ts) with this shell's env plus .env, .env.local and ../.paperclip-blueprint.env; with live credentials it reads and writes the real Firestore and its ops scheduler can send email, unless BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER=1."
+    },
+    "build": {
+      "class": "local-heavy",
+      "effect": "Checks client env keys, builds the Vite client, prerenders pages, writes the sitemap and build info, and bundles the server into dist/."
+    },
+    "start": {
+      "class": "live",
+      "effect": "Runs the production web server from dist/ with this shell's env and dotenv files; with live credentials it serves against the real Firestore and runs the ops scheduler, with no guard."
+    },
+    "start:worker": {
+      "class": "live",
+      "effect": "Runs the production background worker from dist/; with live credentials it delivers queued email, forwards jobs to the Pipeline and writes the real Firestore, with no guard."
+    },
+    "check": {
+      "class": "local",
+      "effect": "Typechecks client/src and server with tsc -p tsconfig.full.json --noEmit."
+    },
+    "rules:firestore-parity": {
+      "class": "local",
+      "effect": "Reads firestore.rules and fails if a retired collection or role has a client grant or scenes lose owner scope."
+    },
+    "rules:storage-parity": {
+      "class": "local",
+      "effect": "Compares storage.rules with a sibling BlueprintCapture checkout's copy, if present."
+    },
+    "rules:parity": {
+      "class": "local",
+      "effect": "Runs rules:firestore-parity and rules:storage-parity."
+    },
+    "perf:pages": {
+      "class": "local-heavy",
+      "effect": "Loads every app route in Playwright Chromium against PERF_BASE_URL (default http://127.0.0.1:5187, page loads only) and writes a report under output/performance/page-load/."
+    },
+    "pipeline:forwarding:preflight": {
+      "class": "local",
+      "effect": "Checks the ROBOT_EVAL_JOB_REQUEST_FORWARD_* env shape and writes a redacted report under output/pipeline/; only with --probe-intake-audit does it make one authenticated read-only GET to the Pipeline."
+    },
+    "pipeline:robot-spec-catalog:verify": {
+      "class": "local",
+      "effect": "Compares the mirrored robot spec catalog with a sibling Pipeline checkout's file by SHA-256."
+    },
+    "pipeline:website-job-spend-cap:verify": {
+      "class": "local",
+      "effect": "Compares the mirrored website job spend cap with a sibling Pipeline checkout's file by SHA-256."
+    },
+    "pipeline:mirrors:verify": {
+      "class": "local",
+      "effect": "Compares every Pipeline mirror in contracts/pipeline with a Pipeline checkout (PIPELINE_CHECKOUT, default ../BlueprintCapturePipeline)."
+    },
+    "smoke:launch": {
+      "class": "live",
+      "effect": "GETs /health and /health/ready on ALPHA_BASE_URL or BASE_URL, then POSTs a smoke inbound request; a non-localhost target refuses the POST unless ALPHA_SMOKE_ALLOW_LIVE_WRITE=1 and ALPHA_SMOKE_EMAIL, ALPHA_SMOKE_COMPANY and ALPHA_SMOKE_SITE_NAME are set."
+    },
+    "smoke:launch:local": {
+      "class": "local-heavy",
+      "effect": "Bundles the server if needed, starts dist/index.js on a local port with an allowlisted env that drops every credential and pins automation off, and runs the launch smoke against it."
+    },
+    "deploy:rollback": {
+      "class": "live",
+      "effect": "Creates git revert commits on the current branch for every commit after --target (refuses a dirty tree or merges), runs a verify command and optionally GETs a health URL; it does not push or deploy."
+    },
+    "doctrine:verify": {
+      "class": "local",
+      "effect": "Hashes the shared doctrine blocks in repo docs and compares them with contracts/shared-doctrine.lock.json."
+    },
+    "test": {
+      "class": "local-heavy",
+      "effect": "Runs the full Vitest suite."
+    },
+    "test:fixtures:browser": {
+      "class": "local-heavy",
+      "effect": "Runs Playwright against loopback Vite servers with no backend, dotenv files or live APIs; every API call is a fixture."
+    },
+    "test:answer-journey:browser": {
+      "class": "local-heavy",
+      "effect": "Runs the answer-journey Playwright specs on a local harness that refuses to start without the demo project's Firebase emulators and blocks outbound requests."
+    },
+    "test:core-journey:gates": {
+      "class": "local-heavy",
+      "effect": "Runs six stress lanes, each in its own Firebase emulator session on the local answer-journey harness, writing to test-results/core-journey-gates/."
+    },
+    "test:core-journey": {
+      "class": "local-heavy",
+      "effect": "Starts the Firestore, Storage and Auth emulators for the demo project and runs the answer-journey Playwright specs on the local harness."
+    },
+    "test:company-links": {
+      "class": "local-heavy",
+      "effect": "Starts the Firebase emulators for the demo project and runs the outreach company-links Playwright spec on the local harness."
+    },
+    "test:workspace:browser": {
+      "class": "local-heavy",
+      "effect": "Serves dist/e2e-auth-public with vite preview on 127.0.0.1:5191 and runs the workspace account-setup Playwright spec."
+    },
+    "test:rules": {
+      "class": "local-heavy",
+      "effect": "Starts the Firestore and Storage emulators and runs the rules tests in vitest.rules.config.ts."
+    },
+    "audit:assets": {
+      "class": "local",
+      "effect": "Scans repo and client/public assets for root screenshots, oversized files and unreferenced public images."
+    },
+    "qa:operator": {
+      "class": "local-heavy",
+      "effect": "Starts a local server with operator fake auth, Firebase credentials blanked and the ops scheduler off, and runs the job-companies and admin-owner-tools Playwright specs with /api calls mocked."
+    },
+    "test:coverage": {
+      "class": "local-heavy",
+      "effect": "Runs the full Vitest suite with coverage, excluding the build-output test, and writes coverage/."
+    },
+    "test:build-output": {
+      "class": "local",
+      "effect": "Runs the Vitest test that inspects an existing dist/ build."
+    },
+    "test:e2e": {
+      "class": "local-heavy",
+      "effect": "Runs the default Playwright suite against a local server (or one already on the port) with Firebase credentials blanked and the ops scheduler off; live Firebase only with BLUEPRINT_E2E_ALLOW_LIVE_FIREBASE=1."
+    },
+    "alpha:check": {
+      "class": "local-heavy",
+      "effect": "Runs npm run check, then the full Vitest suite with coverage on one worker, and fails on any skipped assertion."
+    },
+    "alpha:preflight": {
+      "class": "local",
+      "effect": "Reads env and local Codex auth files (and runs codex --version) to report launch readiness; it calls no service."
+    },
+    "alpha:env": {
+      "class": "local",
+      "effect": "Reads env or a supplied env file and reports missing launch config."
+    },
+    "claims:guard": {
+      "class": "local",
+      "effect": "Scans repo docs and copy for unsupported claims and writes a report file."
+    },
+    "render:import-env": {
+      "class": "live",
+      "effect": "Dry-run with --dry-run (prints redacted values); without it PUTs every key in the env file to the Render service's env vars using RENDER_API_KEY and RENDER_SERVICE_ID."
+    }
+  },
+  "files": {
+    "scripts/amend-website-preparation-limit.ts": {
+      "class": "live",
+      "effect": "Previews by default; with --apply it changes a website job's preparation request limit in the real Firestore."
+    },
+    "scripts/requeue-capture-coverage-review.ts": {
+      "class": "live",
+      "effect": "Previews by default; with --apply --approved-by <owner> --approval-evidence <text> it requeues an exhausted video reading in the real Firestore."
+    },
+    "scripts/restore-granted-brief.ts": {
+      "class": "live",
+      "effect": "Previews by default; with --apply it rewrites a website job's brief and item inventory in the real Firestore."
+    },
+    "scripts/issue-atlas-operator-admission.ts": {
+      "class": "live",
+      "effect": "Validates only by default; with --apply, on a clean pushed codex/ branch and with PIPELINE_SYNC_TOKEN, it reserves World Labs Atlas spend in the real Firestore and writes a signed admission file."
+    },
+    "scripts/seed-robot-teams.ts": {
+      "class": "live",
+      "effect": "Writes the seeded robot teams into the real robot team registry in Firestore; --dry-run prints instead."
+    },
+    "scripts/apply_firestore_ttl_policies.sh": {
+      "class": "live",
+      "effect": "Enables Firestore TTL policies with gcloud on FIREBASE_PROJECT_ID or --project, defaulting to the production project blueprint-8c1ca."
+    },
+    "scripts/deploy-rollback.mjs": {
+      "class": "live",
+      "effect": "Creates git revert commits on the current branch for every commit after --target (refuses a dirty tree or merges); it does not push or deploy."
+    },
+    "scripts/release/render-rollback.mjs": {
+      "class": "live",
+      "effect": "snapshot reads the live Render deploys; restore deploys the recorded SHA to both production Render services; it refuses unless RENDER_SERVICE_ID and RENDER_WORKER_SERVICE_ID are the production IDs and RENDER_API_KEY and ROLLBACK_TARGET_FILE are set."
+    },
+    "scripts/render/import-render-env.mjs": {
+      "class": "live",
+      "effect": "Dry-run with --dry-run; without it PUTs every key in the env file to the Render service's env vars."
+    },
+    "scripts/email/account-notice.ts": {
+      "class": "live",
+      "effect": "Reads real Auth and users records for a preview; with --enqueue --reviewed <selection.json> it enqueues live account-notice emails."
+    },
+    "scripts/launch-smoke.mjs": {
+      "class": "live",
+      "effect": "POSTs a smoke inbound request to ALPHA_BASE_URL or BASE_URL; a non-localhost target needs ALPHA_SMOKE_ALLOW_LIVE_WRITE=1 and explicit smoke identity values."
+    },
+    "scripts/ops/uptime-probe.mjs": {
+      "class": "live",
+      "effect": "GETs the production health endpoints and, when a check fails and SLACK_WEBHOOK_URL is set, posts an alert to the ops Slack channel."
+    },
+    "scripts/cloud/ops-session.ts": {
+      "class": "live",
+      "effect": "Mints a custom token with the service account and signs in to production Firebase Auth as an allowlisted ops account (BLUEPRINT_CLOUD_OPS_EMAIL, default its first entry), saving an ID token and refresh-token session under ~/.blueprint-cloud."
+    }
+  }
+}
