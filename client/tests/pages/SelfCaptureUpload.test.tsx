@@ -2070,3 +2070,67 @@ describe("SelfCaptureUpload for a site outside the United States", () => {
     expect(document.body.textContent).not.toMatch(/video/i);
   });
 });
+
+// A measured load read the job's status three times in 80 ms (2026-12-12): filling in the saved video and the confirmed
+// brief from the page's own first reads started the status reading again. The site's own press still does.
+describe("SelfCaptureUpload reads the job's status once when it opens", () => {
+  const STATUS_URL = `/api/site-task-brief/${TOKEN}/status`;
+  function jobFetch(options: { captureReceived: boolean; confirmedAtIso: string | null }) {
+    return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/csrf") return Promise.resolve({ ok: true, json: async () => ({ csrfToken: "synthetic-qa" }) });
+      if (url.endsWith("/confirm") && init?.method === "POST") return Promise.resolve({ ok: true,
+        json: async () => ({ disposition: "needs_conversation", stage: "description_received", nextAction: "Review the open questions", stillNeeded: [], beforeRecording: [] }) });
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({
+        ok: true, state: "open", accepts: ["mov", "mp4"], expiresAt: "2099-01-01T00:00:00Z",
+        ...(options.captureReceived ? { captureReceived: true, uploadState: "processing_ready" } : {}) }) });
+      if (url === STATUS_URL) return Promise.resolve({ ok: true, json: async () => ({ ok: true, scope: "owner",
+        captureReceived: options.captureReceived, status: { decision: "footage_received", headline: "We have your recording.",
+          operatorAction: null, missingViews: [], nextUpdateIso: null } }) });
+      if (url === `/api/site-task-brief/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner",
+        brief: { summary: "Cartons onto a pallet", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: options.confirmedAtIso } }) });
+      return mockFetch()(input);
+    });
+  }
+  const reads = (fetcher: ReturnType<typeof vi.fn>, url: string) => fetcher.mock.calls.filter(([input]) => String(input) === url).length;
+  /** Lets every answered read land and any read it would start begin. */
+  const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 50)));
+
+  it("reads the status once for a job whose brief is confirmed and whose video was received", async () => {
+    const fetcher = jobFetch({ captureReceived: true, confirmedAtIso: "2026-10-01T00:00:00Z" });
+    vi.stubGlobal("fetch", fetcher);
+    render(<SelfCaptureUpload />);
+    await waitFor(() => expect(reads(fetcher, `/api/self-capture/uploads/${TOKEN}/status`)).toBe(1));
+    await waitFor(() => expect(reads(fetcher, `/api/site-task-brief/${TOKEN}`)).toBe(1));
+    await settle();
+    await settle();
+    expect(reads(fetcher, STATUS_URL)).toBe(1);
+  });
+
+  it("reads the status again when the site's upload finishes on the page", async () => {
+    const fetcher = jobFetch({ captureReceived: false, confirmedAtIso: "2026-10-01T00:00:00Z" });
+    vi.stubGlobal("fetch", fetcher);
+    let complete!: (result: { status: "done" }) => void;
+    videoUpload.send.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Upload a video file" });
+    await settle();
+    expect(reads(fetcher, STATUS_URL)).toBe(1);
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["video"], "job.mov")] } });
+    await waitFor(() => expect(reads(fetcher, STATUS_URL)).toBe(2));
+    await act(async () => { complete({ status: "done" }); });
+    await waitFor(() => expect(reads(fetcher, STATUS_URL)).toBe(3));
+  });
+
+  it("reads the status again when the site confirms its brief on the page", async () => {
+    const fetcher = jobFetch({ captureReceived: true, confirmedAtIso: null });
+    vi.stubGlobal("fetch", fetcher);
+    render(<SelfCaptureUpload />);
+    await screen.findByLabelText("Your job description");
+    await settle();
+    expect(reads(fetcher, STATUS_URL)).toBe(1);
+    fireEvent.click(screen.getByText(CONFIRM_STEP));
+    fireEvent.click(screen.getByRole("button", { name: "This is right — confirm it" }));
+    await waitFor(() => expect(reads(fetcher, STATUS_URL)).toBe(2));
+  });
+});
