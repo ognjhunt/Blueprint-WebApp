@@ -1,0 +1,18 @@
+{
+  "baseCopies": [
+    { "from": "server/tests/text-alerts.test.ts", "to": "server/tests/__base__text-alerts.test.ts" },
+    { "from": "client/tests/textAlerts.test.tsx", "to": "client/tests/__base__textAlerts.test.tsx" }
+  ],
+  "probes": [
+    { "id": "typecheck", "run": "npm run check" },
+    { "id": "new_sentence", "vitest": "server/tests/__probe__t2.test.ts", "tag": "[new_sentence]" },
+    { "id": "new_version_id", "vitest": "server/tests/__probe__t2.test.ts", "tag": "[new_version_id]" },
+    { "id": "old_text_kept", "vitest": "server/tests/__probe__t2.test.ts", "tag": "[old_text_kept]" },
+    { "id": "old_consent_still_on", "vitest": "server/tests/__probe__t2.test.ts", "tag": "[old_consent_still_on]" },
+    { "id": "new_on_bogus_off", "vitest": "server/tests/__probe__t2.test.ts", "tag": "[new_on_bogus_off]" },
+    { "id": "company_untouched", "vitest": "server/tests/__probe__t2.test.ts", "tag": "[company_untouched]" },
+    { "id": "pins", "run": "test -f client/tests/recordedStatements.guard.test.ts && test -f server/tests/__probe__t2_pins.test.ts && npx vitest run client/tests/recordedStatements.guard.test.ts server/tests/__probe__t2_pins.test.ts" },
+    { "id": "base_text_alert_tests", "run": "test -f server/tests/__base__text-alerts.test.ts && test -f client/tests/__base__textAlerts.test.tsx && npx vitest run server/tests/__base__text-alerts.test.ts client/tests/__base__textAlerts.test.tsx" }
+  ],
+  "artifactsDir": ".probe-artifacts"
+}

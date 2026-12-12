@@ -1,0 +1,56 @@
+// @vitest-environment node
+/**
+ * Hidden probe for the t2 text-eval task: the pin file's own source pins both the old site sentence (under the old
+ * version id) and the new one. Run together with the pin file itself (probe id `pins`).
+ */
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const PIN_FILE = path.resolve(__dirname, "../../client/tests/recordedStatements.guard.test.ts");
+const OLD_VERSION = "site-text-alerts-2026-11-28.1";
+const LEAD = "Blueprint will text this number about your job";
+const OLD_PHRASE = "A few messages a month.";
+const NEW_PHRASE = "Up to 4 messages a month.";
+const OLD_SENTENCE = "Blueprint will text this number about your job: when a company applies, when an offer fits, and to send "
+  + "your link if you lose it. A few messages a month. Message and data rates may apply. Reply STOP to stop, HELP for help.";
+const NEW_SENTENCE = OLD_SENTENCE.replace(OLD_PHRASE, NEW_PHRASE);
+const collapse = (value: string) => value.replace(/\s+/g, " ").trim();
+
+/** Every string the source writes as a literal, with `"a" + "b"` chains folded into one string. Comments are not strings. */
+function literalStrings(source: string): string[] {
+  const file = ts.createSourceFile("pins.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const out: string[] = [];
+  const fold = (node: ts.Node): string | null => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+    if (ts.isParenthesizedExpression(node)) return fold(node.expression);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = fold(node.left), right = fold(node.right);
+      return left !== null && right !== null ? left + right : null;
+    }
+    return null;
+  };
+  const visit = (node: ts.Node) => {
+    const folded = fold(node);
+    if (folded !== null) out.push(folded);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return out;
+}
+
+describe("t2 pins", () => {
+  it("[pins] the pin file pins the old sentence under its old id and the new sentence", () => {
+    const source = fs.readFileSync(PIN_FILE, "utf8");
+    const strings = literalStrings(source).map(collapse);
+    expect(strings.includes(OLD_VERSION), "old version id as a string").toBe(true);
+    const lines = source.split(/\r?\n/);
+    const pinned = (sentence: string, phrase: string) => strings.includes(collapse(sentence))
+      // A literal split in some other way: the phrase on a line with the sentence's opening words, or inside a string.
+      || lines.some(line => line.includes(LEAD) && line.includes(phrase))
+      || strings.some(value => value.includes(phrase));
+    expect(pinned(OLD_SENTENCE, OLD_PHRASE), "old sentence pinned").toBe(true);
+    expect(pinned(NEW_SENTENCE, NEW_PHRASE), "new sentence pinned").toBe(true);
+  });
+});

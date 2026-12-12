@@ -1,0 +1,85 @@
+// @vitest-environment node
+/**
+ * Hidden probe for task t1 (agent-text-eval): the two llms files. Installed by the harness after the agent's work.
+ *
+ * [llms_documents_days]: both files name `posted_within_days`.
+ * [llms_offers_no_city]: neither file offers `city` as a query parameter. A clause that names `city` (backticked, or as
+ * `city=`, or bare in a list of parameters or filters) fails unless the clause itself says no (not, no, never, n't, without,
+ * cannot, ignored, unsupported...). Words in parentheses do not count as the clause's no ("`city` (not case-sensitive)" offers it).
+ * The untagged self-check tests below keep the heuristic honest on fixed examples; they score nothing.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const REPO = path.resolve(import.meta.dirname, "../..");
+const ARTIFACTS = path.join(REPO, ".probe-artifacts");
+const FILES = ["client/public/llms.txt", "client/public/llms-full.txt"];
+const readRepo = (file: string) => fs.readFileSync(path.join(REPO, file), "utf8");
+
+const NEGATION = /\b(not|no|never|none|nor|neither|without|cannot|can't|isn't|aren't|doesn't|don't|won't|ignored|ignores|unsupported|unavailable|omitted|declined|refused)\b|n't\b/i;
+const NAMES_CITY = /`city`|`city=|\bcity=|`\?city|[?&]city\b/i;
+const LISTS_CITY = /(^|[:,]\s*|\band\s+|\bor\s+)city\b\s*(\(|,|\.|$|\band\b|\bor\b)/i;
+const ABOUT_PARAMETERS = /\b(parameters?|params?|filters?|query|queries)\b/i;
+
+/** Sentences: a list line is its own sentence, and a line parts at a sentence's end. */
+const sentencesOf = (text: string): string[] => text.split(/\n+/).flatMap(line => line.split(/(?<=[.!?])\s+(?=[A-Z`(])/)).map(item => item.trim()).filter(Boolean);
+/** Clauses of a sentence: they part at ; : — and at a comma before a backticked name. */
+const clausesOf = (sentence: string): string[] => sentence.split(/\s*[;:—]\s+|,\s*(?=`)/).map(clause => clause.trim()).filter(Boolean);
+/** The clauses that offer `city` as a query parameter. */
+export function cityOffers(text: string): string[] {
+  return sentencesOf(text).flatMap(sentence => {
+    const aboutParameters = ABOUT_PARAMETERS.test(sentence);
+    return clausesOf(sentence).filter(clause => {
+      const names = NAMES_CITY.test(clause) || (aboutParameters && LISTS_CITY.test(clause.replace(/`[^`]*`/g, "x")));
+      if (!names) return false;
+      return !NEGATION.test(clause.replace(/\([^)]*\)/g, " "));
+    });
+  });
+}
+/** The "For AI agents" section of a file, to its next heading. */
+function agentSection(text: string): string {
+  const at = text.search(/^## For AI agents/m);
+  if (at < 0) return "";
+  const rest = text.slice(at);
+  const next = rest.slice(3).search(/^## /m);
+  return next < 0 ? rest : rest.slice(0, next + 3);
+}
+
+describe("the llms files", () => {
+  it("writes the For AI agents section as an artifact", () => {
+    try {
+      fs.mkdirSync(ARTIFACTS, { recursive: true });
+      fs.writeFileSync(path.join(ARTIFACTS, "llms-for-ai-agents.txt"), agentSection(readRepo("client/public/llms.txt")).trimEnd() + "\n");
+    } catch { /* best effort */ }
+  });
+
+  it.each(FILES)("[llms_documents_days] %s names posted_within_days", file => {
+    expect(readRepo(file)).toContain("posted_within_days");
+  });
+
+  it.each(FILES)("[llms_offers_no_city] %s does not offer city as a query parameter", file => {
+    expect(cityOffers(readRepo(file))).toEqual([]);
+  });
+});
+
+describe("self-check of the city heuristic (scores nothing)", () => {
+  const OFFERING = [
+    "- Query parameters, all optional: `robot` (kind of robot), `state` (two-letter US state code), `city` (city name, any case, not exact), `posted_within_days` (1 to 365), `page`, `limit`.",
+    "Use `city=Austin` to list the jobs in one city.",
+    "Filter by `state` and `city` to find jobs near you; a city no open job has returns an empty list.",
+    "- Example: GET https://tryblueprint.io/jobs.json?city=austin&state=TX",
+    "Query parameters: robot, state, city, page.",
+    "- `city`: the job's city, matched without regard to case.",
+  ];
+  const DECLINING = [
+    "A `city` filter is not offered: the public list holds no job's city, and a filter by city would tell a reader which jobs are in which city.",
+    "There is no `city` parameter; /jobs.json ignores `city=` if a request sends it.",
+    "Jobs cannot be filtered by `city`, because the public list holds no job's city.",
+    "`city` is not a parameter (the narrowest place filter is `state`).",
+    "Blueprint shares the description, the answers, the city and state with approved companies.",
+    "- Query parameters, all optional: `robot`, `state`, `kind`, `posted_within_days`, `page`, `limit`. There is no city filter.",
+  ];
+  it.each(OFFERING)("flags: %s", sentence => { expect(cityOffers(sentence).length).toBeGreaterThan(0); });
+  it.each(DECLINING)("passes: %s", sentence => { expect(cityOffers(sentence)).toEqual([]); });
+});
