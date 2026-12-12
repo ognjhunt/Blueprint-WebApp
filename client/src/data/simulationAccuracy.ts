@@ -21,7 +21,8 @@ export interface SimulationAccuracySource {
 export interface SimulationAccuracy {
   statement: string;
   conditions: string;
-  sources: SimulationAccuracySource[];
+  /** At least one: the type will not take a figure with no source (`client/tests/data/publicFigures.test.ts`). */
+  sources: [SimulationAccuracySource, ...SimulationAccuracySource[]];
   retrievedOn: string;
 }
 
