@@ -10,18 +10,10 @@
     "fixture": "input to a test"
   },
   "files": {
-    "AGENTS.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
+    "AGENTS.md": "guide",
     "DEPLOYMENT.md": "runbook",
     "PLATFORM_CONTEXT.md": "guide",
-    "README.md": {
-      "role": "guide",
-      "referencesChecked": false,
-      "why": "decided by the text ablation in this branch"
-    },
+    "README.md": "guide",
     "VISION.md": "guide",
     "WORLD_MODEL_STRATEGY_CONTEXT.md": "guide",
     "client/public/samples/sample-hosted-review-report.md": "public",
@@ -89,5 +81,6 @@
   ],
   "buildOutputs": [
     "dist/**"
-  ]
+  ],
+  "rootGuideBudgetBytes": 2000
 }

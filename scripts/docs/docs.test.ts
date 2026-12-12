@@ -17,6 +17,8 @@ type Registry = {
   otherRepositories: { pattern: string; repository: string }[];
   /** Paths a build writes; they are not tracked, so they are named but not looked for. */
   buildOutputs: string[];
+  /** The most bytes the root guide, AGENTS.md, may hold. */
+  rootGuideBudgetBytes: number;
 };
 
 const REGISTRY_PATH = "scripts/docs/docs.json";
@@ -145,5 +147,28 @@ describe("document registry", () => {
       return entry && (entry.role === "guide" || entry.role === "runbook") && entry.referencesChecked !== false;
     });
     expect(checked.flatMap(referenceProblems), REFERENCE_HELP).toEqual([]);
+  });
+
+  it("keeps the root guide within its byte budget", () => {
+    const budget = registry.rootGuideBudgetBytes;
+    const bytes = readFileSync(path.join(root, "AGENTS.md")).byteLength;
+    expect(Number.isInteger(budget) && budget > 0, `${REGISTRY_PATH} needs a positive whole rootGuideBudgetBytes.`).toBe(true);
+    expect(
+      bytes <= budget,
+      `AGENTS.md is ${bytes} bytes; the budget is ${budget}. A rule a machine can check belongs in a guard test, a lint or a `
+        + "type; a decision belongs in docs/decisions/owner-decisions.md. To raise the budget, change rootGuideBudgetBytes in "
+        + `${REGISTRY_PATH} and show the added text earns it with scripts/agent-text-eval.`,
+    ).toBe(true);
+  });
+
+  it("keeps model names out of the guides", () => {
+    const modelName = /claude-|opus|sonnet|haiku|gpt-|gemini/gi;
+    const problems = markdownFiles
+      .filter(file => lookup(file)?.role === "guide")
+      .flatMap(file => {
+        const text = readFileSync(path.join(root, file), "utf8");
+        return [...text.matchAll(modelName)].map(match => `${file}:${lineAt(text, match.index!)} says "${match[0]}".`);
+      });
+    expect(problems, "A guide names roles, not models.").toEqual([]);
   });
 });
