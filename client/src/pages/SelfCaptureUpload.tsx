@@ -374,6 +374,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
    */
   const [brief, setBrief] = useState<DraftedBrief | null>(null);
   const [briefConfirmed, setBriefConfirmed] = useState(false);
+  // What the page's own first reads filled in: the saved video's state and whether the brief was confirmed. The status
+  // read starts with those reads and already reads the same job, so filling them in does not start it again.
+  const loadedUpload = useRef<UploadState | null>(null);
+  const loadedBriefConfirmed = useRef(false);
   // Set only when the footage was read and showed no job to draft from.
   const [taskStatementNeeded, setTaskStatementNeeded] = useState(false);
   const [taskStatement, setTaskStatement] = useState("");
@@ -505,6 +509,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     setSavingConsent(false);
     setConsentError(null);
     setBrief(null);
+    setBriefConfirmed(false);
+    loadedUpload.current = null;
+    loadedBriefConfirmed.current = false;
     setScope("owner");
     setExistingVideoOnly(new URLSearchParams(window.location.search).get("video") === "existing");
     if (!token) {
@@ -541,7 +548,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           confirmedBy: data.brief.confirmedBy ?? null,
           confirmedAtSubmission: data.brief.confirmedAtSubmission === true,
         });
-        setBriefConfirmed(Boolean(data.brief.confirmedAtIso));
+        loadedBriefConfirmed.current = Boolean(data.brief.confirmedAtIso);
+        setBriefConfirmed(loadedBriefConfirmed.current);
         setTaskStatementNeeded(data.taskStatementNeeded === true);
         setSiteAccount(data.account ?? null);
       } catch {
@@ -572,6 +580,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
             expiresAt: String(data.expiresAt || ""),
           });
+          loadedUpload.current = received;
           setUpload(received);
           return;
         }
@@ -598,7 +607,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         });
         if (data.uploadState === "status_unavailable") {
           setExistingVideoOnly(true);
-          setUpload({ status: "failed", message: "We could not confirm your video's saved status. Keep the original file and check this page again before sending it." });
+          loadedUpload.current = { status: "failed", message: "We could not confirm your video's saved status. Keep the original file and check this page again before sending it." };
+          setUpload(loadedUpload.current);
         }
       } catch {
         if (!cancelled) {
@@ -668,6 +678,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     }
   }
 
+  // The site's own changes to the upload and the brief, for the status reading below: what the first reads filled in counts
+  // as the state before them (no upload, not confirmed).
+  const uploadPressed = upload === loadedUpload.current ? "idle" : upload.status;
+  const briefConfirmedPressed = briefConfirmed && !loadedBriefConfirmed.current;
   useEffect(() => {
     let alive = true;
     let reading: AbortController | null = null;
@@ -760,10 +774,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       return null;
     }
     // Read now and while the page is visible, less often while nothing changes (`statusPolling.ts`); the site's own press
-    // (a new `statusRefresh`, an upload, a confirmed brief) starts it again from now.
+    // (a new `statusRefresh`, an upload, a confirmed brief) starts it again from now. What the page's first reads filled in
+    // is not a press: the first status read already reads it.
     const stop = pollStatus(poll);
     return () => { alive = false; stop(); reading?.abort(); };
-  }, [token, upload.status, briefConfirmed, statusRefresh]);
+  }, [token, uploadPressed, briefConfirmedPressed, statusRefresh]);
 
   // The hold ends on time even while a read is still waiting: the status is then unknown, as before any read.
   useEffect(() => {
