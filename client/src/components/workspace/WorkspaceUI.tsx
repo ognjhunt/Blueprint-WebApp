@@ -24,6 +24,7 @@ export function Frame({
   contentClassName,
   heading,
   layout = "workspace",
+  holdWhileLoading = false,
 }: {
   query: WorkspaceQuery;
   active: AppView;
@@ -35,6 +36,11 @@ export function Frame({
   /** The page's own head in place of the title row, once the account has loaded (a company's home). */
   heading?: ReactNode;
   layout?: "workspace" | "narrow";
+  /**
+   * While the account loads, the loading line holds the screen's height (`bare-site-loading`), so the footer stays below it
+   * rather than being pushed away when the page arrives: for a page whose whole content comes with the account (Settings).
+   */
+  holdWhileLoading?: boolean;
 }) {
   const ready = !query.isLoading && !query.error;
   return (
@@ -72,7 +78,7 @@ export function Frame({
               )}
             </>}
             {query.isLoading ? (
-              <p className="ws-loading" role="status">
+              <p className={holdWhileLoading ? "ws-loading bare-site-loading" : "ws-loading"} role="status">
                 Loading…
               </p>
             ) : query.error ? (

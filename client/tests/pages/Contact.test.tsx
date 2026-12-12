@@ -10,7 +10,7 @@
  * explanation closed, and each persona pointing at the other.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import Contact from "@/pages/Contact";
 
 // Explicit unit store contract; native durability is covered by the separate browser lane.
@@ -26,11 +26,15 @@ vi.mock("wouter", () => ({ useLocation: () => [mockLocation, vi.fn()] }));
 vi.mock("@/lib/csrf", () => ({
   withCsrfHeader: async (headers: Record<string, string>) => headers,
 }));
+// The account's sign-in as a marker header, so a signed-in list read needs no Firebase.
+vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (user: unknown, headers: Record<string, string> = {}) =>
+  user ? { ...headers, Authorization: "Bearer test-token" } : headers }));
 
 beforeEach(() => {
   durability.rows.clear(); localStorage.clear();
   vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: {request: async (_key: string, action: () => unknown) => action()} });
   mockLocation = "/contact/site-operator";
+  auth.currentUser = null;
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, items: [] }) }),
@@ -141,9 +145,37 @@ describe("the robot page", () => {
     expect(screen.queryByRole("heading", { name: "Apply to see jobs" })).toBeNull();
     expect(screen.queryByText(/Nothing is charged today\./)).toBeNull();
   });
+
+  // Measured layout shift (2026-12-12): signed in, the jobs' "Loading…" sat in one full-width column with the footer close
+  // under it; the board then arrived beside the company's own links and pushed the footer away.
+  it("holds the screen and an approved company's columns while a signed-in account's jobs load, then lets go", async () => {
+    mockLocation = "/contact/robot-team";
+    auth.currentUser = { uid: "company-1", email: "ops@north.example.test" };
+    let respond: (response: unknown) => void = () => undefined;
+    const read = vi.fn(() => new Promise(resolve => { respond = resolve; }));
+    vi.stubGlobal("fetch", read);
+    render(<Contact />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    const page = document.querySelector(".rt-board-page")!;
+    const board = document.querySelector(".rt-board")!;
+    expect(page).toHaveClass("cw", "bare-site-loading");
+    expect(board).toHaveClass("rt-board-company");
+    // Only the space: nothing of the company's own is drawn before its access is read.
+    expect(document.querySelector(".rt-board-overview")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Your company" })).toBeNull();
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    await act(async () => { respond({ ok: true, json: async () => ({ items: [],
+      access: { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false } }) }); });
+    expect(await screen.findByRole("heading", { name: "No jobs yet." })).toBeInTheDocument();
+    await waitFor(() => expect(page).not.toHaveClass("bare-site-loading"));
+    expect(board).toHaveClass("rt-board-company");
+    expect(document.querySelector(".rt-board-overview")).toHaveAttribute("href", "/app");
+    expect(screen.getByRole("navigation", { name: "Your company" })).toBeInTheDocument();
+  });
 });
 
+const auth = vi.hoisted(() => ({ currentUser: null as null | { uid: string; email: string }, loading: false }));
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ currentUser: null, loading: false }),
-  useOptionalAuth: () => ({ currentUser: null, loading: false }),
+  useAuth: () => auth,
+  useOptionalAuth: () => auth,
 }));

@@ -44,7 +44,7 @@ function WorkspaceSettings() {
   const robot = query.data?.role === "robot_team";
   const offerPublished = useOfferPublished(robot);
   return (
-    <Frame query={query} active="settings" title="Account settings" layout="narrow" back={{ href: "/app", label: "Overview" }}>
+    <Frame query={query} active="settings" title="Account settings" layout="narrow" back={{ href: "/app", label: "Overview" }} holdWhileLoading>
       <Feedback error={action.error} notice={action.notice} />
       <h2 className="sr-only">Account</h2>
       <form

@@ -9,8 +9,8 @@
  * - Where the job stands is said in that header card, once; the posting flow's three-step line is not on the job page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
-import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
+import { act, render, screen, within } from "@testing-library/react";
+import SelfCaptureUpload, { STATUS_READ_FAILED } from "@/pages/SelfCaptureUpload";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
 
@@ -141,5 +141,66 @@ describe("the site's job page shows the job's picture", () => {
     expect(within(page).queryByRole("list", { name: /^Step \d of 3$/ })).toBeNull();
     expect(within(page).getAllByText("Live")).toHaveLength(1);
     expect(within(page).queryByText("Approved companies can see your job.")).toBeNull();
+  });
+});
+
+// Measured layout shift (2026-12-12): reloaded after a company applied, the page drew the plain saved-job layout in the narrow
+// column, then swapped it for the first look's page at full width when the status arrived, and the footer was pushed away.
+describe("the site's job page holds its place until the job's first status read ends", () => {
+  const STATUS = `/api/site-task-brief/${TOKEN}/status`;
+  /** `answerFetch`, its status reads held until the test answers them. */
+  function heldStatus() {
+    const answered = answerFetch({ interested: true, entries: [declined] });
+    const waiting: Array<(response: unknown) => void> = [];
+    const read = vi.fn((input: RequestInfo | URL) => String(input) === STATUS
+      ? new Promise(resolve => { waiting.push(resolve); }) : answered(input));
+    // Every read still waiting gets the answer; a read the page has already left behind is ignored by it.
+    const answer = async (response: () => Promise<unknown>) => {
+      const pending = waiting.splice(0);
+      for (const resolve of pending) resolve(await response());
+    };
+    return { read, answer, answered };
+  }
+  const heldScreen = () => document.querySelector<HTMLElement>(".bare-screen.bare-site-loading");
+
+  it("shows only the heading and where the job stands, at the first look's width, until the status answers; then its page", async () => {
+    const harness = heldStatus();
+    vi.stubGlobal("fetch", harness.read);
+    render(<SelfCaptureUpload />);
+    await screen.findByText("Checking where your job stands…");
+    const held = heldScreen()!;
+    expect(held).not.toBeNull();
+    expect(held).toHaveClass("site-job-status", "jp-screen");
+    expect([...held.children].map(child => child.textContent)).toEqual(["Your job", "Checking where your job stands…"]);
+    expect(within(held).getByRole("heading", { level: 1, name: "Your job" })).toBeVisible();
+    // Not the plain layout the first look's page would replace.
+    expect(screen.queryByRole("region", { name: "More for this job" })).toBeNull();
+    expect(screen.queryByTestId("video-job")).toBeNull();
+
+    await act(async () => { await harness.answer(() => harness.answered(STATUS) as Promise<unknown>); });
+    const page = await screen.findByTestId("video-job");
+    expect(within(page).getByRole("heading", { name: "Oak Robotics" })).toBeVisible();
+    // The held place is gone with the wait, and the page is its own element at the same width.
+    expect(heldScreen()).toBeNull();
+    const shown = page.closest(".bare-screen")!;
+    expect(shown).toHaveClass("site-job-status", "jp-screen");
+    expect(shown).not.toBe(held);
+    expect(screen.queryByText("Checking where your job stands…")).toBeNull();
+  });
+
+  it.each([503, 404])("draws the page as before once a first status read fails (%i), and holds nothing", async status => {
+    const harness = heldStatus();
+    vi.stubGlobal("fetch", harness.read);
+    render(<SelfCaptureUpload />);
+    await screen.findByText("Checking where your job stands…");
+    expect(heldScreen()).not.toBeNull();
+    await act(async () => { await harness.answer(async () => ({ ok: false, status, json: async () => ({ error: "Status unavailable" }) })); });
+    expect(await screen.findByRole("region", { name: "More for this job" })).toBeInTheDocument();
+    expect(heldScreen()).toBeNull();
+    expect(document.querySelector(".bare-screen")).toHaveClass("site-job-status");
+    expect(document.querySelector(".bare-screen")).not.toHaveClass("jp-screen");
+    if (status === 503) expect(screen.getByRole("alert")).toHaveTextContent(STATUS_READ_FAILED);
+    else expect(screen.getByText("Checking where your job stands…")).toBeVisible();
+    expect(screen.queryByTestId("video-job")).toBeNull();
   });
 });

@@ -462,6 +462,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The last read failed on our side (5xx, the network, a timeout). Past the hold the page says so, with a retry, and
   // keeps the last applicants it read, dated (stress test, 2026-11-24). A refused read (4xx) is not this: it is unknown.
   const [statusReadFailing, setStatusReadFailing] = useState(false);
+  // Whether a status read has ended in this page load, answered or failed. Until one has, a saved job's page holds its
+  // place (`statusPending`) rather than drawing the plain layout that its first look would replace at once.
+  const [statusReadEnded, setStatusReadEnded] = useState(false);
   const lastStatusReadAt = useRef<number | null>(null);
   // When the server last gave an outlook in time. A late one keeps that outlook only within the same hold as a kept
   // status; past it the page shows its plain working screen, never a phase it can no longer vouch for.
@@ -689,6 +692,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // simulation link cleared. A read that fails on our side (5xx, the network, a timeout) after a good one keeps
     // that status, said with its time, within the hold; otherwise the status is unknown, as it is before any read.
     const readFailed = (refused: boolean) => {
+      setStatusReadEnded(true);
       setStatusReadFailing(!refused);
       const at = lastStatusReadAt.current;
       if (!refused && at !== null && Date.now() - at < LAST_STATUS_HOLD_MS) { setStatusStale(true); return; }
@@ -720,6 +724,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           else if (!keptOutlook) lastOutlookReadAt.current = null;
           setOutlookKept(keptOutlook);
           setStatusReadAt(readAt);
+          setStatusReadEnded(true);
           setStatusStale(false);
           setStatusReadFailing(false);
           setCurrentStatusKnown(true);
@@ -1189,6 +1194,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // 2026-11-29). "Add a video" (`?step=video`) still opens the filming step at once.
   const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
     && link.holdReason === "recording_consent_required" && describedStep !== "video";
+  // A saved job whose first status read has not ended yet in this page load: as above, the heading and where the job stands,
+  // in a place that holds the screen (`bare-site-loading`) at the width of the first look's page, rather than the plain
+  // layout that page would replace at once. A read that fails or is refused ends it, and the page is then drawn as it
+  // always was; a withdrawn recording, which no status read decides, is never held.
+  const statusPending = ownerJob && view === "main" && !statusReadEnded && !recordingWithdrawn;
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it, with "Email me a code", while
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
@@ -1692,13 +1702,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
       {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
       <SiteProofCodeContext.Provider value={proofCode}>
-      <BareScreen className={saved && view === "main" ? (answer ? "site-job-status jp-screen" : "site-job-status")
+      {/* The held place is its own element (`key`): the page that follows it, at its width, takes its place rather than
+          moving it. */}
+      <BareScreen key={statusPending ? "status-pending" : "job"} className={statusPending ? "site-job-status jp-screen bare-site-loading"
+        : saved && view === "main" ? (answer ? "site-job-status jp-screen" : "site-job-status")
         : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
         : describedPage ? describedPage
-        : waitingForStatus ? <>
+        : waitingForStatus || statusPending ? <>
           <h1 tabIndex={-1}>Your job</h1>
           {statusUnknownNotice}
         </>

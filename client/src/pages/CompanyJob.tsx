@@ -345,7 +345,10 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   useLandOnSection(COMPANY_SECTIONS, state === "ready",
     () => document.querySelector<HTMLElement>(".company-pilot-request[data-awaits-confirm]"));
 
-  if (state === "loading") return <div className="bare-screen company-job"><p role="status">Loading…</p></div>;
+  // While the job loads, the screen holds the job page's width (`cw-job`) and the screen's height (`bare-site-loading`), so
+  // the footer stays below it rather than being pushed away when the job arrives. Its own element (`key`): the job, or a
+  // narrower notice, takes its place instead of moving it.
+  if (state === "loading") return <div key="loading" className="bare-screen company-job cw-job bare-site-loading"><p role="status">Loading…</p></div>;
   if (state === "signed_out" && link && linkState === "unused") return <div className="bare-screen company-job">
     <h1>{LINK_SIGN_IN_HEADING}</h1><p>{LINK_SIGN_IN_LINE}</p>
     {linkRetry && <p role="status">{linkRetry}</p>}
