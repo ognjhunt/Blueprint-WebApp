@@ -47,8 +47,18 @@ function ClipSources({ slug }: { slug: string }) {
 const clipLabel = (clip: ExampleClip) => `${EXAMPLE_TAG}: ${clip.title}. A computer-made example, not a real site.`;
 
 /**
- * One clip: lazy (no poster until within 1000 px of the screen, no sources until within 300 px, each then kept), playing
- * only while at least a third of it is in view and the card is not paused.
+ * Whether a Find jobs clip has been within 1000 px of the screen on this page. Once one has, each clip shown after it (a tab
+ * change or the examples moving on) has its poster from its first render, so its panel is never shown empty. Only an effect
+ * sets it, so it is false on the server and at hydration.
+ */
+let findJobsPostersNear = false;
+
+/** For tests only: forget that a Find jobs clip has been near, as on a freshly loaded page. */
+export function resetFindJobsPostersNearForTests() { findJobsPostersNear = false; }
+
+/**
+ * One clip: lazy (no poster until within 1000 px of the screen, or until an earlier clip on the page has been; no sources
+ * until within 300 px; each then kept), playing only while at least a third of it is in view and the card is not paused.
  */
 export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean }) {
   const box = useRef<HTMLDivElement>(null);
@@ -57,8 +67,8 @@ export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean
   const [everNear, setEverNear] = useState(false);
   useEffect(() => { if (near) setEverNear(true); }, [near]);
   const posterNear = useSeen(box, { rootMargin: "1000px" });
-  const [hasPoster, setHasPoster] = useState(false);
-  useEffect(() => { if (posterNear) setHasPoster(true); }, [posterNear]);
+  const [hasPoster, setHasPoster] = useState(() => findJobsPostersNear);
+  useEffect(() => { if (posterNear) { findJobsPostersNear = true; setHasPoster(true); } }, [posterNear]);
   const inView = useSeen(box, { threshold: 0.3 });
   const play = everNear && inView && !paused;
   useEffect(() => {

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Partners from "@/pages/Partners";
+import { resetFindJobsPostersNearForTests } from "@/components/site/ExampleClips";
 import { JOBS_CLIPS } from "@/lib/exampleClips";
 import { EXAMPLE_CLIPS_HEAD_NOTE } from "@/lib/exampleClips";
 import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
 
 describe("the page for deployment companies", () => {
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); resetFindJobsPostersNearForTests(); window.history.replaceState(null, "", "/"); });
   it("explains the offer and gives new and approved companies their own next step", () => {
     render(<Partners />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find jobs for the robots you deploy.");
@@ -100,7 +101,7 @@ describe("the page for deployment companies", () => {
 
   // On a phone the clip is nearly three screens down: its poster waits until the clip is within 1000 px of the screen (its
   // sources until 300 px), so the page does not download it alongside the scripts that show the open jobs.
-  it("gives the example clip its poster only once the clip has been near the screen", () => {
+  it("gives the example clips their posters only once a clip has been near the screen", () => {
     const observers: Array<{ rootMargin?: string; callback: (entries: Array<{ isIntersecting: boolean }>) => void }> = [];
     vi.stubGlobal("IntersectionObserver", class {
       constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void, options?: IntersectionObserverInit) {
@@ -110,17 +111,31 @@ describe("the page for deployment companies", () => {
       disconnect() {}
     });
     render(<Partners />);
-    const video = document.getElementById("sample-job")!.querySelector("video")!;
-    const poster = `/example-clip-posters/${SAMPLE_JOBS[0]!.slug}.webp`;
-    expect(video).not.toHaveAttribute("poster");
-    const wide = observers.filter(observer => observer.rootMargin === "1000px");
-    expect(wide).toHaveLength(1);
-    act(() => wide[0]!.callback([{ isIntersecting: true }]));
-    expect(video).toHaveAttribute("poster", poster);
+    const sample = document.getElementById("sample-job")!;
+    const posterOf = (i: number) => `/example-clip-posters/${SAMPLE_JOBS[i]!.slug}.webp`;
+    const wide = () => observers.filter(observer => observer.rootMargin === "1000px");
+    expect(wide()).toHaveLength(1);
+    expect(sample.querySelector("video")).not.toHaveAttribute("poster");
+    // Before any clip has been near, another tab's clip has no poster either.
+    fireEvent.click(within(sample).getByRole("tab", { name: TABS[1] }));
+    expect(sample.querySelector("video")).not.toHaveAttribute("poster");
+    expect(wide()).toHaveLength(2);
+    act(() => wide()[1]!.callback([{ isIntersecting: true }]));
+    const video = sample.querySelector("video")!;
+    expect(video).toHaveAttribute("poster", posterOf(1));
     expect(video.querySelector("source")).toBeNull();
     // Scrolled away again, it keeps its poster.
-    act(() => wide[0]!.callback([{ isIntersecting: false }]));
-    expect(video).toHaveAttribute("poster", poster);
+    act(() => wide()[1]!.callback([{ isIntersecting: false }]));
+    expect(video).toHaveAttribute("poster", posterOf(1));
+    // Once one has been near, each clip shown after it has its poster from its first render: the stand-in observer never
+    // answers the new clip's, so nothing but that first render can give it one, and the panel is never shown empty.
+    for (const i of [2, 0]) {
+      fireEvent.click(within(sample).getByRole("tab", { name: TABS[i] }));
+      const next = sample.querySelector("video")!;
+      expect(next).not.toBe(video);
+      expect(next).toHaveAttribute("poster", posterOf(i));
+    }
+    expect(wide()).toHaveLength(4);
   });
 
   it("clicking a tab or Next shows that example and hides the others; Previous goes back", () => {
