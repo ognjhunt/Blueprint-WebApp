@@ -127,7 +127,8 @@ and on what evidence.
   stays the fallback, since a missed name is the worse error.
 - **The job page** leads with what waits on the site (an application to
   Accept, a company that sent its offer, a question to Reply to), then the
-  stepper, the comparison and the companies met. Until responses exist it shows
+  comparison and the companies met; the stepper sits beside them under "Job
+  progress" (after them on a phone; the Bench layout, 2026-12-11). Until responses exist it shows
   the first look (one sentence, the rest behind "Why"), the offers that fit and
   where the job stands. Nothing promises a response that has not been given.
   When the site opens its own job page after a deployment company's application
