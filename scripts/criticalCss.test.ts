@@ -108,25 +108,6 @@ describe("deferStylesheets", () => {
     expect(plain.every((tag) => tag.startsWith("<noscript>"))).toBe(true);
   });
 
-  // The next page's stylesheets (`next` in scripts/prerender.tsx): fetched into the cache with the same `crossorigin` as
-  // that page's links, never applied here, and not asked for again when this page links them already.
-  it("prefetches the next page's stylesheets that this page does not link, without applying them", () => {
-    const next = ["/assets/index-abc.css", "/assets/styles-job-lists-1.css", "/assets/styles-job-2.css"];
-    const out = deferStylesheets(html, ["/assets/index-abc.css"], ".title{color:red}", next);
-
-    const prefetched = [...out.matchAll(/<link rel="prefetch" as="style" crossorigin href="([^"]+)">/g)].map((match) => match[1]);
-    expect(prefetched).toEqual(["/assets/styles-job-lists-1.css", "/assets/styles-job-2.css"]);
-    for (const href of prefetched) {
-      expect(out).not.toMatch(new RegExp(`<link rel="(?:stylesheet|preload)"[^>]*href="${href}"`));
-    }
-    expect(out.match(/<link [^>]*href="\/assets\/index-abc\.css"[^>]*>/g)).toEqual([
-      '<link rel="preload" as="style" crossorigin href="/assets/index-abc.css">',
-      `<link rel="stylesheet" crossorigin href="/assets/index-abc.css" media="print" onload="this.media='all'">`,
-      '<link rel="stylesheet" crossorigin href="/assets/index-abc.css">',
-    ]);
-    expect(deferStylesheets(html, ["/assets/index-abc.css"], "")).not.toContain('rel="prefetch"');
-  });
-
   it("cannot close its own style element early", () => {
     expect(deferStylesheets(html, ["/assets/index-abc.css"], "a{content:'</style>'}")).toContain("<\\/style>");
   });

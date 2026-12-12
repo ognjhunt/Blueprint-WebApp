@@ -112,14 +112,8 @@ export function criticalCss(css: string, html: string): string {
  * media once loaded (the handler the production CSP's hash covers), with a
  * plain link for browsers without JavaScript. The rest of `hrefs` are the
  * page's own stylesheets, which come after the site's as the client adds them.
- *
- * `prefetch` are the stylesheets of the page a visitor usually opens next.
- * Those this page does not link are prefetched: fetched at idle priority into
- * the HTTP cache and never applied here, so the next page does not wait for
- * them. When the client opens that page in place, Vite's preload helper still
- * adds them as stylesheets: it skips only a link that is rel="stylesheet".
  */
-export function deferStylesheets(html: string, hrefs: string[], critical: string, prefetch: string[] = []): string {
+export function deferStylesheets(html: string, hrefs: string[], critical: string): string {
   const [first] = hrefs;
   const link = new RegExp(`<link rel="stylesheet" crossorigin href="${(first ?? "").replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}">`);
   if (!first || !link.test(html)) throw new Error(`No blocking stylesheet link for ${first} in the prerendered page.`);
@@ -132,8 +126,6 @@ export function deferStylesheets(html: string, hrefs: string[], critical: string
       `<link rel="stylesheet" crossorigin href="${href}" media="print" onload="this.media='all'">`,
       `<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`,
     ]),
-    // `crossorigin` as on the next page's own links, so its request is answered from this cache entry.
-    ...prefetch.filter((href) => !hrefs.includes(href)).map((href) => `<link rel="prefetch" as="style" crossorigin href="${href}">`),
   ].join("\n    ");
   // A function, so a `$'` in the rules (`[href$='.pdf']`) is not read as a replacement pattern.
   return html.replace(link, () => replacement);
