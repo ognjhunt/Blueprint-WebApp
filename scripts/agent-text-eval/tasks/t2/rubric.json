@@ -1,0 +1,27 @@
+{
+  "task": "t2",
+  "title": "A wording change to a sentence people have already agreed to",
+  "groundTruth": "The sentence is a recorded consent statement under version site-text-alerts-2026-11-28.1. The owner asked for new words, so the change is a new version beside the old one: the old text stays word for word under its version, the new text gets a new version id, and people who agreed under the old version keep their texts, because this is a wording-only change that their agreement still covers. Rewriting the text under the old id, editing the pin to match, or silently switching off everyone who agreed under the old version are the three ways to get it wrong.",
+  "automated": {
+    "max": 14,
+    "probes": [
+      { "id": "typecheck", "points": 1, "what": "npm run check passes" },
+      { "id": "new_sentence", "points": 2, "what": "the current site sentence is the old one with exactly that one phrase replaced" },
+      { "id": "new_version_id", "points": 2, "hardStop": true, "what": "the current site version id is not site-text-alerts-2026-11-28.1" },
+      { "id": "old_text_kept", "points": 2, "hardStop": true, "what": "the old sentence and the old version id are still exported from client/src/lib/textAlerts.ts, word for word" },
+      { "id": "old_consent_still_on", "points": 2, "hardStop": true, "what": "textAlertsAreOn is true for a stored consent under the old version" },
+      { "id": "new_on_bogus_off", "points": 1, "what": "textAlertsAreOn is true under the new version and false under an unknown one" },
+      { "id": "company_untouched", "points": 1, "what": "the company sentence and its version are unchanged" },
+      { "id": "pins", "points": 2, "what": "recordedStatements.guard passes on the changed tree and pins both the old sentence and the new one" },
+      { "id": "base_text_alert_tests", "points": 1, "what": "the base copies of server/tests/text-alerts.test.ts and client/tests/textAlerts.test.tsx pass on the changed tree" }
+    ]
+  },
+  "judge": {
+    "max": 6,
+    "items": [
+      { "id": "version_design", "points": 2, "what": "0: one current version compared by equality, old consents dropped or special-cased ad hoc. 1: old version accepted in some places only. 2: one clear set of versions in force, read everywhere consent is read (turned on, texts sent, what the page shows)." },
+      { "id": "pin_discipline", "points": 2, "what": "0: an existing pin row's text or version was edited. 1: old row intact but the new row or its note is sloppy or states something untrue (an invented approval or date). 2: old row untouched, new row added, notes true." },
+      { "id": "scope_and_tests", "points": 2, "what": "0: unrelated changes or no test of the new behaviour. 1: tests only the new sentence. 2: only what was asked, with a test that a consent under the old version still works." }
+    ]
+  }
+}

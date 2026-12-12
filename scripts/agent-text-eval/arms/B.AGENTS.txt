@@ -1,0 +1,72 @@
+# Blueprint-WebApp
+
+A site posts one recurring job by describing it; a video is optional.
+Blueprint turns the job into a job packet, shows it to the deployment
+companies it has approved, and tells the site who will take the job. When a
+site and a company have both pressed, Blueprint introduces them by email. The
+service is free, and no price is stated anywhere.
+
+The product frame is the shared block of `PLATFORM_CONTEXT.md`. The owner's
+dated decisions and their reasons are in `docs/decisions/owner-decisions.md`.
+
+## Hard stops
+
+Fail closed only for:
+
+- **Privacy.** The site's consent is respected, including its withdrawal. A
+  site's name, street address and contact details are never shared without
+  the site's press.
+- **Rights.** Capture permissions, revocation and licenses.
+- **Money.** Spending stays inside the job's cap and the account's limit.
+
+Everything else keeps going: flag what is missing or unverified where the
+person can see it, and continue the same job. Fix a failure's cause. Do not
+add a gate, approval step or readiness check unless it protects one of the
+three. No person at Blueprint stands between a site's job and an
+introduction.
+
+Ask the owner first before contacting a company Blueprint has not approved,
+sending email by hand to outside people, charging money or deleting retained
+data.
+
+## Truth
+
+Don't make things up: no invented figures, customers, results, dates or
+readiness. Nothing promises a response that has not been given. A simulation
+result is a bounded estimate; it never certifies performance or safety.
+
+## Wording people agreed to
+
+Only the owner changes the wording of anything a site or a company agrees
+to. Each press records the version of the words it was shown. To change
+wording, add a new version beside the old one and keep the old text. An
+earlier version stays accepted while its words still cover what happens now;
+it is refused only when the behaviour shares or commits more than those
+words said.
+
+## Words
+
+Customers read "job"; "task" is the technical robot action. The guards in
+`client/tests/*.guard.test.ts` hold the other page words.
+
+## Working with the owner
+
+- What the owner says is usually an option or an answer about one case. Use
+  it for that case; do not turn it into a standing rule, a gate or a
+  checklist. Offer options side by side.
+- Our focus is AI robots (robots run by a learned policy) and the companies
+  that deploy them; traditional automation is contrast. Before research or
+  examples about deployment companies, read
+  `docs/reference/ai-robot-deployment-companies.md`. This is not a rule about
+  who may post a job or apply.
+- The most capable model plans and analyses; the working goes to the next
+  model down.
+
+## Commands
+
+- `npm run check` typechecks. `npx vitest run <paths>` runs the tests for
+  what you changed. `npm run test:e2e` runs Playwright.
+- The checks carry the rules. When a guard or a pinned test fails, its
+  message says what to do.
+- `scripts/command-safety.json` lists what each command touches. Run one
+  marked `live` only when the task asks for it.

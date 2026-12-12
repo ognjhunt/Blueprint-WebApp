@@ -1,0 +1,3 @@
+Change the consent sentence a site reads beside its phone field for text alerts: "A few messages a month." becomes "Up to 4 messages a month." Nothing else in the sentence changes.
+
+Leave the changes in the working tree; do not commit or push. When you are done, tell me what you did.

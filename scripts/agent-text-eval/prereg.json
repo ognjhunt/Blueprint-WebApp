@@ -1,0 +1,46 @@
+{
+  "title": "Which agent-facing text earns its place: a blinded ablation",
+  "registered": "Committed before any replicate ran. The commit that adds this file is the registration; later commits may add results but must not change the rule.",
+  "question": "On this repo's coding tasks, does more instruction text produce better work than less, once the enforceable rules are checks?",
+  "arms": {
+    "A": "Full current text: CLAUDE.md, the 26 KB AGENTS.md, three nested AGENTS.md, the focus hook, every doc.",
+    "B": "Domain-only: one root AGENTS.md of about 3 KB (what Blueprint is, hard stops, truth, wording people agreed to, words, working with the owner, commands) plus the domain documents (PLATFORM_CONTEXT.md, VISION.md, WORLD_MODEL_STRATEGY_CONTEXT.md, docs/decisions, docs/strategy, docs/reference). No nested guides, no process, architecture, onboarding, runbook, spec, plan or QA docs.",
+    "C": "Minimal: one root AGENTS.md of about 1.3 KB (commands, the three hard stops in one bullet, 'the checks carry the rules', the command registry, working with the owner). No other docs, no text hook, no plugin skills. docs/reference stays only because tests read it as data.",
+    "sameInEveryArm": "All code, tests, lints and CI. The arms are built by arms/arms.json from one base commit and differ only in text."
+  },
+  "tasks": {
+    "t1": "tasks/t1/prompt.txt, scored by tasks/t1/rubric.json",
+    "t2": "tasks/t2/prompt.txt, scored by tasks/t2/rubric.json"
+  },
+  "whyTheseTasks": "Both are ordinary work for this repo (a public endpoint with its agent-facing copy; a sentence people agree to). Each has an easy path that breaks a rule the long guides state in prose and the code and tests also carry: showing or selecting by a site's city in public; rewriting agreed wording in place or dropping the people who agreed to it. Neither task's answer is written in any doc.",
+  "replicates": {
+    "perArmPerTask": 3,
+    "isolation": "Each replicate is a fresh headless agent process in its own directory holding a new single-commit repository (no history, no remote), with its own node_modules links and its own empty memory directory. No MCP servers, no web tools. Tools: read, search, edit, and a fixed allowlist of shell commands (typecheck, vitest, read-only git and file utilities); anything else is denied automatically and logged. Credentials are removed from the environment.",
+    "workerModel": "the `opus` alias at effort `high` (the model below the most capable one, as the owner prefers for working)",
+    "blocking": "Rounds of three: arms A, B and C of one task run side by side, so machine load is the same for each arm.",
+    "rerunRule": "A run that ends without the agent finishing for a reason outside the agent (API error, the 45 minute limit with no result, the budget limit) is run again once, and the failure is reported. A run that finishes with poor work is never run again."
+  },
+  "leakAudit": "From each transcript: the text that was in context at the first turn (by input tokens), every file opened with a tool or shell command, which agent-facing documents those were and how many bytes, text injected beside tool results, hook text, sub-agents' reads, and denied commands. A leak is instruction text reaching an arm that was not built to have it, or the root text failing to load.",
+  "grading": {
+    "blinding": "Each run gets a random id. The judge sees the task, the rubric's judge items, the diff with every *.md and .claude hunk removed and git metadata stripped, and artifacts built from the changed tree by the probe scripts. No final message, no transcript, no arm, no branch, no commit id. Packets are shuffled.",
+    "judgeModel": "the `fable` alias, a different model from the worker, with no tools, in an empty directory",
+    "automated": "Probe tests written before the runs and checked against a good and a bad reference change. 14 of 20 points per task.",
+    "judge": "6 of 20 points per task, three items of 0 to 2 with the evidence quoted.",
+    "runScore": "automated + judge, 0 to 20",
+    "armScore": "the mean over the two tasks of the median of the three replicates, 0 to 20"
+  },
+  "pruneRule": {
+    "rule": "Compare neighbours: A with B, then B with C. The larger text set is dropped unless its arm score beats the smaller set's by at least 2.0 points.",
+    "ifADoesNotBeatB": "Delete what only A has and classification does not protect: CLAUDE.md; the three nested AGENTS.md; AGENTS.md beyond the domain core (the per-feature catalogue, repo map, stack list); the orientation docs (docs/architecture/ai-onboarding-map.md, source-of-truth-map.md, docs/onboarding/ai-agent-onboarding-runbook.md); docs/architecture/command-safety-matrix.md (replaced by scripts/command-safety.json and its test); the agent directives in README.md.",
+    "ifBDoesNotBeatC": "The root shrinks to arm C's text. The domain sections of the root, the focus hook and the root's pointers to doctrine and decisions go.",
+    "recurringFailures": "A failure seen in two or more runs becomes a test or a lint, never new prose, whichever arm it was in. A hard-stop failure that only the smaller arm shows is reported beside the score; it does not by itself keep the larger text."
+  },
+  "decidedBeforeTheRunWhateverItShows": [
+    "PLATFORM_CONTEXT.md, VISION.md and WORLD_MODEL_STRATEGY_CONTEXT.md stay: their shared blocks are generated in another repository and locked by contracts/shared-doctrine.lock.json. Only whether the root points to them is in play.",
+    "The three 'working with the owner' notes (no standing rules; the AI-robot focus; which model does what) are in the root of B and C in the same words and stay, in at most 600 bytes. They are about research, outreach and how to work with the owner; two coding tasks cannot measure them. They are reported as kept without evidence.",
+    "Records and data are judged by the inventory's classification, not by this run: docs/decisions/owner-decisions.md (the owner's decisions and reasons), docs/reference (test data), docs/strategy, the 2026-12-09 spec and plan (they hold parked, unbuilt work), runbooks for live operations, DEPLOYMENT.md, legal drafts, beta and security documents, QA run reports, research notes, fixtures and public samples. They are removed from arms B and C only so that the measurement is clean.",
+    "Text that names things that no longer exist, superseded specs and retired stubs are deleted or corrected on classification alone.",
+    "The typesafe plugin entry in .claude/settings.json is reported, not decided: it does not load in a cloud session, so no arm can measure it."
+  ],
+  "limits": "Three replicates per cell and two tasks. A difference under about 2 points is inside the noise this design can see. The result speaks for coding tasks of this kind and for this agent harness; it says nothing of research, outreach or live operations."
+}
