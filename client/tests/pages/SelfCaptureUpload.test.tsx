@@ -2026,10 +2026,11 @@ describe("a described job's page", () => {
   });
 
   // Measured layout shift (2026-12-12): straight after posting, on a phone, "Your job" and "Checking your link…" sat in a
-  // short screen with the footer under it, and that same screen grew into the quick questions and pushed the footer away.
-  // Until the job's first status read ends, the checking screen is now its own element, which the questions replace. It
-  // holds no height: a held screen brought the footer back up into view under a short first question, a dead link or a
-  // failed read (measured on the core flow, 2026-12-12).
+  // short screen with the footer under it, and the quick questions that replaced it pushed the footer away (0.041). A
+  // held checking screen alone brought the footer back up under a first question shorter than the screen, a dead link or
+  // a failed read. Now the checking screen holds a screen's height (`bare-site-loading`) and is its own element until the
+  // job's first status read ends, and whatever replaces it keeps the hold (`bare-site-held`): the footer starts below
+  // the screen and stays there. Every load of the page starts this way, however the link was opened.
   describe("straight after posting, while the link is checked", () => {
     const LINK = `/api/self-capture/uploads/${TOKEN}/status`;
     const STATUS = `/api/site-task-brief/${TOKEN}/status`;
@@ -2053,95 +2054,111 @@ describe("a described job's page", () => {
       };
       return { read, answer };
     }
-    /** Any screen holding a screen's height: none on this page while its link is checked after posting. */
-    const held = () => document.querySelector<HTMLElement>(".bare-screen.bare-site-loading");
+    /** The screen while the page checks: it holds a screen's height as a loading state does. */
+    const loading = () => document.querySelector<HTMLElement>(".bare-screen.bare-site-loading");
     const failed = (status: number) => ({ ok: false, status, json: async () => ({ error: "Not available" }) });
 
-    it("keeps the checking screen its own element through both checks, holding no height, then draws the questions as a new one", async () => {
+    it("holds the checking screen as its own element through both checks, then draws the questions as a new one that keeps the hold", async () => {
       window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
       const reads = heldReads();
       vi.stubGlobal("fetch", reads.read);
       render(<SelfCaptureUpload />);
       const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-      expect([...place.classList]).toEqual(["bare-screen"]);
-      expect(held()).toBeNull();
+      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
       expect(within(place).getByRole("heading", { level: 1, name: "Your job" })).toBeVisible();
       // Held for its recording agreement, its status not read yet: the same screen says where the job stands.
       await reads.answer(LINK);
       const waiting = await screen.findByText("Checking where your job stands…");
       expect(screen.queryByText("Checking your link…")).toBeNull();
       expect(waiting.closest(".bare-screen")).toBe(place);
-      expect([...place.classList]).toEqual(["bare-screen"]);
+      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
       await reads.answer(STATUS);
       const progress = await screen.findByRole("progressbar");
-      // The questions are a new element, in the same narrow column; the checking screen is gone rather than grown.
+      // The questions are a new element, in the same narrow column, still a screen tall: the checking screen is gone rather
+      // than grown, and the footer stays below the screen even where the first question is shorter than it.
       const questions = progress.closest(".bare-screen")!;
-      expect([...questions.classList]).toEqual(["bare-screen"]);
+      expect([...questions.classList]).toEqual(["bare-screen", "bare-site-held"]);
       expect(questions).not.toBe(place);
       expect(place.isConnected).toBe(false);
-      expect(held()).toBeNull();
+      expect(loading()).toBeNull();
+      // Their end keeps it too: the same screen, still held.
+      fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+      const posted = await screen.findByRole("heading", { name: "Your job is posted." });
+      expect(posted.closest(".bare-screen")).toBe(questions);
+      expect([...questions.classList]).toEqual(["bare-screen", "bare-site-held"]);
     });
 
-    it("draws the questions as a new element in the checking screen's place when the status is read before the link check ends", async () => {
+    it("draws the questions as a new held element in the checking screen's place when the status is read before the link check ends", async () => {
       window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
       const reads = heldReads();
       vi.stubGlobal("fetch", reads.read);
       render(<SelfCaptureUpload />);
       const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-      expect([...place.classList]).toEqual(["bare-screen"]);
+      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
       await reads.answer(STATUS);
       const progress = await screen.findByRole("progressbar");
-      expect(progress.closest(".bare-screen")).not.toBe(place);
+      const questions = progress.closest(".bare-screen")!;
+      expect(questions).not.toBe(place);
       expect(place.isConnected).toBe(false);
+      expect([...questions.classList]).toEqual(["bare-screen", "bare-site-held"]);
       await reads.answer(LINK);
-      expect(screen.getByRole("progressbar")).toBeVisible();
-      expect(held()).toBeNull();
+      expect(screen.getByRole("progressbar").closest(".bare-screen")).toBe(questions);
+      expect([...questions.classList]).toEqual(["bare-screen", "bare-site-held"]);
+      expect(loading()).toBeNull();
     });
 
-    it("says so as before when the link no longer works", async () => {
+    it("keeps the hold, in a new element, when the link no longer works, and says so as before", async () => {
       window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
       const reads = heldReads();
       vi.stubGlobal("fetch", reads.read);
       render(<SelfCaptureUpload />);
-      await screen.findByText("Checking your link…");
-      expect(held()).toBeNull();
+      const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
+      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
       await reads.answer(LINK, { ok: false, status: 404, json: async () => ({ error: "This job link is not valid or has expired." }) });
       const heading = await screen.findByRole("heading", { level: 1, name: "This link doesn't work anymore" });
-      expect(held()).toBeNull();
-      expect([...heading.closest(".bare-screen")!.classList]).toEqual(["bare-screen"]);
+      const page = heading.closest(".bare-screen")!;
+      expect(page).not.toBe(place);
+      expect([...page.classList]).toEqual(["bare-screen", "bare-site-held"]);
+      expect(loading()).toBeNull();
       expect(screen.getByText("This job link is not valid or has expired.")).toBeVisible();
       expect(screen.getByRole("button", { name: "Email me a new link" })).toBeVisible();
     });
 
-    it.each([503, 404])("draws the wait as before when the first status read fails (%i)", async status => {
+    it.each([503, 404])("keeps the hold, in a new element, when the first status read fails (%i), and draws the wait as before", async status => {
       window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
       const reads = heldReads();
       vi.stubGlobal("fetch", reads.read);
       render(<SelfCaptureUpload />);
       await reads.answer(LINK);
-      expect(await screen.findByText("Checking where your job stands…")).toBeVisible();
-      expect(held()).toBeNull();
+      const place = (await screen.findByText("Checking where your job stands…")).closest(".bare-screen")!;
+      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
       await reads.answer(STATUS, failed(status));
       if (status === 503) expect(await screen.findByRole("alert")).toHaveTextContent(STATUS_READ_FAILED);
-      else expect(screen.getByText("Checking where your job stands…")).toBeVisible();
+      else expect(await screen.findByText("Checking where your job stands…")).toBeVisible();
       const page = screen.getByRole("heading", { level: 1, name: "Your job" }).closest(".bare-screen")!;
-      expect([...page.classList]).toEqual(["bare-screen"]);
-      expect(held()).toBeNull();
+      expect(page).not.toBe(place);
+      expect([...page.classList]).toEqual(["bare-screen", "bare-site-held"]);
+      expect(loading()).toBeNull();
       expect(screen.queryByRole("progressbar")).toBeNull();
     });
 
-    it.each([["the site's own link opened another way", "owner"], ["a colleague's filming link", "film"]] as const)(
-      "checks %s as before, without holding", async (_name, scope) => {
+    it.each([["the site's own link opened another way", "owner", ["bare-screen", "jp-screen", "bare-site-held"]],
+      ["a colleague's filming link", "film", ["bare-screen", "bare-site-held"]]] as const)(
+      "holds the checking screen of %s too, and the page that replaces it keeps the hold", async (_name, scope, classes) => {
         const reads = heldReads(scope);
         vi.stubGlobal("fetch", reads.read);
         render(<SelfCaptureUpload />);
-        const checking = await screen.findByText("Checking your link…");
-        expect(held()).toBeNull();
-        expect([...checking.closest(".bare-screen")!.classList]).toEqual(["bare-screen"]);
+        const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
+        expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
         await reads.answer(LINK);
         await reads.answer(STATUS);
         expect(screen.queryByText("Checking your link…")).toBeNull();
-        expect(held()).toBeNull();
+        if (scope === "owner") await screen.findByTestId("described-job");
+        const page = document.querySelector(".bare-screen")!;
+        expect(page).not.toBe(place);
+        expect(place.isConnected).toBe(false);
+        expect([...page.classList]).toEqual(classes);
+        expect(loading()).toBeNull();
       });
   });
 });

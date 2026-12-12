@@ -1202,19 +1202,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
     && link.holdReason === "recording_consent_required" && describedStep !== "video";
   // A saved job whose first status read has not ended yet in this page load: as above, the heading and where the job stands,
-  // in a place that holds the screen (`bare-site-loading`) at the width of the first look's page, rather than the plain
-  // layout that page would replace at once. A read that fails or is refused ends it, and the page is then drawn as it
-  // always was; a withdrawn recording, which no status read decides, is never held.
+  // at the width of the first look's page, rather than the plain layout that page would replace at once. A read that fails
+  // or is refused ends it, and the page is then drawn as it always was; a withdrawn recording, which no status read
+  // decides, is never in this state.
   const statusPending = ownerJob && view === "main" && !statusReadEnded && !recordingWithdrawn;
-  // Straight after posting (`?step=taps`, the address the start form opens with the site's own link), the link is checked
-  // and the job's status read before the quick questions are drawn. Until that first status read ends, the short screen
-  // that says "Checking your link…", and the "Checking where your job stands…" that can follow it, is its own element
-  // (`key` below), so the questions arrive as a new element in its place rather than that screen growing and moving.
-  // No height is held: the first question's screen is shorter than a phone's, and a link that no longer works or a failed
-  // read is shorter still, so a held screen would bring the footer back up into view when any of them arrived. A link
-  // that no longer works, a hold of another kind or a failed read ends this; the page is then drawn as before.
-  const tapsPending = describedStep === "taps" && scope === "owner" && view === "main" && !statusReadEnded
-    && (link.status === "checking" || waitingForStatus);
+  // Every load of this page starts with "Your job" and "Checking your link…", and a job held for its recording agreement
+  // then says "Checking where your job stands…" until its first status read ends. Until then that short screen is its own
+  // element (`key` below), so whatever the page turns out to be (the quick questions straight after posting, the job's own
+  // page, a link that no longer works, a failed read) arrives as a new element in its place rather than that screen
+  // growing and moving. A link held for another reason, or a failed read, ends it; the page is then drawn as before.
+  const checkingPending = view === "main" && !statusReadEnded && (link.status === "checking" || waitingForStatus);
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it, with "Email me a code", while
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
@@ -1718,12 +1715,19 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
       {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
       <SiteProofCodeContext.Provider value={proofCode}>
-      {/* A saved job's held place, and the checking screen straight after posting, are each their own element (`key`): the
-          page that follows takes its place rather than moving it. */}
-      <BareScreen key={statusPending ? "status-pending" : tapsPending ? "taps-pending" : "job"}
-        className={statusPending ? "site-job-status jp-screen bare-site-loading"
-        : saved && view === "main" ? (answer ? "site-job-status jp-screen" : "site-job-status")
-        : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
+      {/* Every screen of the page holds a screen's height, from the first (`bare-site-loading` while the page checks,
+          `bare-site-held` after), so the footer starts below the screen and stays there. Measured with the Layout
+          Instability API (2026-12-12): each load drew the short checking screen with the footer in view, and the page that
+          followed pushed it away (on a throttled phone 0.041 straight after posting and 0.089 on a reload after a company
+          applied; 0.030 on a laptop). A hold on the checking screen alone brought the footer back up under whatever was
+          shorter than the screen (the first question on a phone, a link that no longer works, a failed read), so the hold
+          stays after the check, as on the invitation page (`AuthLayout`'s `held`): on a short screen the footer sits just
+          below it. The saved job's wait and the checking screen are each their own element (`key`): the page that follows
+          takes their place rather than moving them. */}
+      <BareScreen key={statusPending ? "status-pending" : checkingPending ? "checking" : "job"}
+        className={`${statusPending ? "site-job-status jp-screen "
+        : saved && view === "main" ? (answer ? "site-job-status jp-screen " : "site-job-status ")
+        : view === "main" && described && !describedStep ? "jp-screen " : ""}${statusPending || checkingPending ? "bare-site-loading" : "bare-site-held"}`}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen

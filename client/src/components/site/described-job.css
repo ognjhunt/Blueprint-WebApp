@@ -201,6 +201,18 @@
   .dj-describe-more > summary { min-height: 46px; padding-block: 6px; }
   .dj-start .location-actions > .location-use[data-idle] { top: -44px; font-size: 13px !important; }
 }
+/* On a phone the details panel is drawn after the form (`order: 1`, above) but comes before it in the page's markup. A
+   throttled phone paints the prerendered page while it is still reading that markup, so the panel was drawn under the
+   part of the form read so far (y=553 at 390 x 844) and then pushed off the screen by the rest: a shift of 0.098 on a
+   full load from the home page, in 4 passes of 5 (measured 2026-12-12). It is drawn once the form has been read past
+   "Post my job" (the line under the button, `.bare-consent`, which the form always draws), so it first appears in its
+   place under the form, below the first screen. A browser without `:has()` draws it as before. */
+@media (max-width: 580px) {
+  @supports selector(:has(*)) {
+    .dj-post-side .dj-post-privacy { display: none; }
+    .dj-post:has(.dj-submit .bare-consent) .dj-post-side .dj-post-privacy { display: flex; }
+  }
+}
 
 /* The quick taps (Bench `taps`, 2026-12-11): Bench's narrow column, one stack 21 px apart: the steps, a thin bar and its
    count with "Skip for now", the question as the heading, why it is asked in small type, then the answers as Bench's radio

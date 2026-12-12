@@ -25,6 +25,10 @@ import { FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 /** The share box the start form had until 2026-11-12: sharing is now the service, said in the line under the button. */
 const SHARE_LABEL = "Also share an anonymised summary of this job with robot companies Blueprint has approved (optional)";
 import { renderToString } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import postcss, { type AtRule } from "postcss";
+import { criticalCss } from "../../../scripts/criticalCss";
 import { SITE_CAPTURE_START_FORM, siteCaptureStartSubmission } from "../../../server/tests/helpers/siteCaptureStartSubmission";
 
 /**
@@ -195,6 +199,73 @@ it("prerenders the form ready to type in, with its button held until handlers at
   expect(document.querySelector("#start-robots")?.hasAttribute("disabled")).toBe(true);
   // A screen tall while the saved copy is checked, so a restored draft does not push the footer about.
   expect(document.querySelector(".bare-screen")?.classList.contains("dj-start-pending")).toBe(true);
+});
+
+// Measured layout shift (2026-12-12), a full load of /post from the home page's "Post a job" on a throttled phone
+// (390 x 844): the panel on who sees the site's details ("You choose who to meet.") comes before the form in the page's
+// markup but is drawn after it on a phone (`order: 1`). Painted while the browser was still reading the form, it sat
+// under the part read so far (y=553) and the rest of the form pushed it off the screen: 0.098, in 4 passes of 5. On a
+// phone it is now drawn only once the form has been read past "Post my job" (`described-job.css`), so it first appears
+// in its place under the form.
+describe("on a phone, the panel on who sees the site's details waits for the form drawn above it", () => {
+  const css = readFileSync(path.resolve(__dirname, "../../src/components/site/described-job.css"), "utf8");
+  const HIDDEN = ".dj-post-side .dj-post-privacy";
+  const SHOWN = ".dj-post:has(.dj-submit .bare-consent) .dj-post-side .dj-post-privacy";
+  /** The rules for a phone where the browser knows `:has()`, each selector with the `display` it sets. */
+  function phoneRules(source: string) {
+    const rules: Array<{ selector: string; display?: string }> = [];
+    postcss.parse(source).walkRules(rule => {
+      const supports = rule.parent?.type === "atrule" ? rule.parent as AtRule : null;
+      const media = supports?.parent?.type === "atrule" ? supports.parent as AtRule : null;
+      if (supports?.name !== "supports" || supports.params !== "selector(:has(*))") return;
+      if (media?.name !== "media" || media.params !== "(max-width: 580px)" || media.parent?.type !== "root") return;
+      let display: string | undefined;
+      rule.walkDecls("display", decl => { display = decl.value; });
+      rules.push({ selector: rule.selector, display });
+    });
+    return rules;
+  }
+
+  it.each([true, false])("is not drawn while the markup read so far ends above the line under Post my job (one-line consent: %s)", short => {
+    consentSwitch.short = short;
+    const markup = renderToString(<SiteCaptureStart />);
+    const page = new DOMParser().parseFromString(markup, "text/html");
+    const panel = page.querySelector<HTMLElement>(".dj-post-privacy")!;
+    const line = page.querySelector(".dj-submit .bare-consent")!;
+    expect(panel.textContent).toContain("You choose who to meet.");
+    // The panel comes first in the markup, in the same screen as the form and the line under its button.
+    expect(panel.compareDocumentPosition(page.querySelector(".dj-post-form")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.closest(".dj-post")).toBe(panel.closest(".dj-post"));
+    // The whole page read: the rule that draws it again matches it.
+    expect(page.querySelector(SHOWN)).toBe(panel);
+    // Read only as far as the line under the button (the button included): the panel is still not drawn.
+    const cut = markup.indexOf('<div class="bare-helper bare-consent"');
+    expect(cut).toBeGreaterThan(markup.indexOf("Post my job"));
+    const partial = new DOMParser().parseFromString(markup.slice(0, cut), "text/html");
+    expect(partial.querySelector(HIDDEN)).not.toBeNull();
+    expect(partial.querySelector(SHOWN)).toBeNull();
+  });
+
+  it("is drawn in the form the page's script draws, in both consent modes", async () => {
+    for (const short of [true, false]) {
+      consentSwitch.short = short;
+      const { unmount } = await renderReady(<SiteCaptureStart />);
+      expect(document.querySelector(SHOWN)).toBe(document.querySelector(".dj-post-privacy"));
+      unmount();
+    }
+  });
+
+  it("is hidden and then drawn again by a phone's rules only where the browser knows :has(), and the prerendered page inlines both", () => {
+    const rules = [{ selector: HIDDEN, display: "none" }, { selector: SHOWN, display: "flex" }];
+    expect(phoneRules(css)).toEqual(rules);
+    // Drawn again as the panel draws itself everywhere else (Bench's privacy panel).
+    let own: string | undefined;
+    postcss.parse(css).walkRules(".bench-privacy", rule => { if (rule.parent?.type === "root") rule.walkDecls("display", decl => { own = decl.value; }); });
+    expect(own).toBe("flex");
+    // A prerendered page paints with only the CSS it inlines (`scripts/criticalCss.ts`), the rest loading after: both rules
+    // must be in it, or the panel would be drawn as before while the form is read.
+    expect(phoneRules(criticalCss(css, renderToString(<SiteCaptureStart />)))).toEqual(rules);
+  });
 });
 
 it.each([DEVELOPMENT_AUTHORING_LINKS.managedAgentAuthoringConsent])(
