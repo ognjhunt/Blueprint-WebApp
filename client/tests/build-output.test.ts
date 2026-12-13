@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import zlib from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 
 function currentSitemapDate() {
@@ -150,6 +151,30 @@ describe("build output", () => {
       expect(source, file).not.toContain("For this development test");
       expect(source, file).not.toContain("managed-agent 3D authoring");
       expect(source, file).not.toMatch(/start-[a-z0-9-]+-authoring/);
+    }
+  });
+
+  // The server sends these to a client that takes brotli (`serveStatic`), and Cloudflare passes them on as they are.
+  it("writes a brotli copy beside every built script and stylesheet that brotli shrinks, which decompresses to the file", () => {
+    const assets = distPath("assets");
+    const files = fs.readdirSync(assets).filter((name) => /\.(?:js|css)$/.test(name));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const source = fs.readFileSync(path.join(assets, file));
+      const copy = path.join(assets, `${file}.br`);
+      if (fs.existsSync(copy)) {
+        expect(zlib.brotliDecompressSync(fs.readFileSync(copy)).equals(source), file).toBe(true);
+        continue;
+      }
+      // As `scripts/compress-assets.mjs` compresses it.
+      const smallest = zlib.brotliCompressSync(source, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+          [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+          [zlib.constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+        },
+      });
+      expect(smallest.length, `${file} has no brotli copy`).toBeGreaterThanOrEqual(source.length);
     }
   });
 

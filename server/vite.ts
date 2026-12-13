@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { createHash } from "node:crypto";
 import fs from "fs";
 import path, { dirname } from "path";
 import { fileURLToPath } from "url";
@@ -139,6 +140,15 @@ export function cacheControlForStaticPath(urlPath: string): string {
   return REVALIDATE_CACHE_CONTROL;
 }
 
+/** A URL path as express.static reads it, or as it came when its escapes are invalid (express.static refuses it). */
+function decodedPath(urlPath: string) {
+  try {
+    return decodeURIComponent(urlPath);
+  } catch {
+    return urlPath;
+  }
+}
+
 export function serveStatic(
   app: Express,
   distPathOverride?: string,
@@ -179,6 +189,67 @@ export function serveStatic(
   // Used as the catch-all fallback for client-rendered routes that have no dedicated
   // prerendered document, so they parse a ~3KB shell instead of the ~39KB homepage.
   const shellHtml = readCachedHtml(path.resolve(distPath, "app-shell.html")) ?? indexHtml;
+
+  // A hashed script or stylesheet goes to a client that takes brotli as the
+  // build's own brotli copy (`scripts/compress-assets.mjs`, quality 11), held
+  // in memory. Cloudflare asks for brotli and passes an origin's brotli on as
+  // it is, so a visitor gets these, some 15% smaller than the edge's own; and
+  // each file is read once, not stat'd, opened and read on every request.
+  // Anything else, and a client without brotli, gets express.static as before.
+  type BrotliCopy = { body: Buffer; etag: string; type: string };
+  const brotliCopies = new Map<string, BrotliCopy | null>();
+  const brotliCopy = (urlPath: string) => {
+    if (brotliCopies.has(urlPath)) return brotliCopies.get(urlPath) ?? null;
+    // Only the plain addresses the build writes: an escaped, `..` or `.` path
+    // is left to express.static, so nothing outside `distPath` is read here
+    // and one file has one entry.
+    if (/[%\\]/.test(urlPath) || path.posix.normalize(urlPath) !== urlPath) return null;
+    const file = path.resolve(distPath, `.${urlPath}`);
+    if (path.relative(distPath, file).startsWith("..")) return null;
+    // A made-up address is never remembered, so it cannot grow the map; a
+    // built file without a copy (brotli did not shrink it) is, so it is not
+    // looked for again.
+    if (!fs.existsSync(file)) return null;
+    let copy: BrotliCopy | null = null;
+    try {
+      const body = fs.readFileSync(`${file}.br`);
+      // The type as express.static (send) writes it, so both encodings carry the same one.
+      const type = express.static.mime.lookup(file);
+      const charset = express.static.mime.charsets.lookup(type, "");
+      copy = {
+        body,
+        etag: `"${createHash("sha256").update(body).digest("base64url").slice(0, 27)}"`,
+        type: charset ? `${type}; charset=${charset}` : type,
+      };
+    } catch {
+      // No copy: express.static sends the file.
+    }
+    brotliCopies.set(urlPath, copy);
+    return copy;
+  };
+
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    // The copies are not a second address for the files, however the address
+    // is spelled: read as express.static reads it, escapes and all.
+    if (/\.br$/i.test(decodedPath(req.path))) {
+      res.set("Cache-Control", "no-store").sendStatus(404);
+      return;
+    }
+    const copy = /^\/assets\/.+\.(?:js|css)$/.test(req.path) ? brotliCopy(req.path) : null;
+    if (!copy) return next();
+    // Both encodings share the address, so no cache may hand one to a client that asked for the other.
+    res.vary("Accept-Encoding");
+    if (!req.acceptsEncodings("br")) return next();
+    res.set({ "Cache-Control": cacheControlForStaticPath(req.path), ETag: copy.etag });
+    if (req.fresh) {
+      res.status(304).end();
+      return;
+    }
+    // The whole file, whatever `Range` asks: a range of the copy's bytes is no range of the file.
+    res.set({ "Content-Type": copy.type, "Content-Encoding": "br", "Content-Length": String(copy.body.length) });
+    res.status(200).end(req.method === "HEAD" ? undefined : copy.body);
+  });
 
   app.use(
     express.static(distPath, {

@@ -5,6 +5,7 @@ import http from "http";
 import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
+import zlib from "zlib";
 
 import { ROUTE_PRELOADS_FILE } from "../../client/src/app/routeMatch";
 import { serveStatic } from "../vite";
@@ -123,6 +124,58 @@ async function createBuiltServer(files: {
   }
   return `http://127.0.0.1:${address.port}`;
 }
+
+const SCRIPT = `export const rows = [${Array.from({ length: 200 }, (_, index) => `"row ${index}"`).join(", ")}];\n`;
+const STYLES = `${Array.from({ length: 100 }, (_, index) => `.row-${index}{margin:${index}px;color:#333}`).join("\n")}\n`;
+const brotli = (text: string) => zlib.brotliCompressSync(Buffer.from(text), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
+
+/**
+ * A build with the brotli copies `scripts/compress-assets.mjs` writes: a script and a stylesheet with one, a script
+ * without (brotli did not shrink it), and a script with a copy beside `public`, outside what is served.
+ */
+async function createBrotliServer() {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "blueprint-static-br-"));
+  tmpRoots.push(base);
+  const root = path.join(base, "public");
+  await fs.mkdir(path.join(root, "assets"), { recursive: true });
+  await fs.writeFile(path.join(root, "index.html"), "home shell", "utf8");
+  await fs.writeFile(path.join(root, "assets", "index-abc123.js"), SCRIPT, "utf8");
+  await fs.writeFile(path.join(root, "assets", "index-abc123.js.br"), brotli(SCRIPT));
+  await fs.writeFile(path.join(root, "assets", "index-abc123.css"), STYLES, "utf8");
+  await fs.writeFile(path.join(root, "assets", "index-abc123.css.br"), brotli(STYLES));
+  await fs.writeFile(path.join(root, "assets", "tiny-abc123.js"), "export {};", "utf8");
+  await fs.writeFile(path.join(base, "secret.js"), "secret", "utf8");
+  await fs.writeFile(path.join(base, "secret.js.br"), brotli("secret"));
+
+  const app = express();
+  serveStatic(app, root, { routePatterns: ["/"], routePreloads: null });
+  const server = http.createServer(app);
+  servers.push(server);
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Static test server did not bind to a TCP address.");
+  }
+  return { port: address.port, root };
+}
+
+/** One request with the path sent as written (fetch would resolve `..`) and the body as it came, still encoded. */
+function rawRequest(port: number, pathname: string, headers: Record<string, string> = {}, method = "GET") {
+  return new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+    const request = http.request({ host: "127.0.0.1", port, path: pathname, method, headers }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on("data", (chunk: Buffer) => chunks.push(chunk));
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks) }));
+      response.on("error", reject);
+    });
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+const BR = { "accept-encoding": "gzip, deflate, br" };
 
 const stamped = (html: string) => html.replace("<html lang=\"en\">", "<html lang=\"en\" data-surface=\"light\">");
 
@@ -319,5 +372,142 @@ describe("serveStatic", () => {
     expect((await fetch(`${baseUrl}/brand/mark.svg`)).headers.get("cache-control")).toBe("public, max-age=3600");
     // A chunk this instance lacks may exist on the next one mid-deploy.
     expect((await fetch(`${baseUrl}/assets/gone-abc123.js`)).headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+// Cloudflare asks the origin for brotli and passes an origin's brotli on as it is, so the build's quality-11 copies
+// reach a visitor some 15% smaller than the edge's own on-the-fly brotli.
+describe("serveStatic: hashed scripts and stylesheets as their brotli copies", () => {
+  it("sends a client that takes brotli the copy, with the file's own type, a year's cache and its own ETag", async () => {
+    const { port } = await createBrotliServer();
+
+    for (const [file, text] of [["index-abc123.js", SCRIPT], ["index-abc123.css", STYLES]] as const) {
+      const response = await rawRequest(port, `/assets/${file}`, BR);
+      expect(response.status, file).toBe(200);
+      expect(response.headers["content-encoding"], file).toBe("br");
+      expect(response.headers.vary, file).toMatch(/accept-encoding/i);
+      expect(response.headers["cache-control"], file).toBe("public, max-age=31536000, immutable");
+      expect(response.body.length, file).toBeLessThan(Buffer.byteLength(text));
+      expect(response.headers["content-length"], file).toBe(String(response.body.length));
+      expect(response.headers.etag, file).toMatch(/^"[\w-]+"$/);
+      expect(zlib.brotliDecompressSync(response.body).toString("utf8"), file).toBe(text);
+
+      // The same type express.static sends the file with to a client without brotli.
+      const identity = await rawRequest(port, `/assets/${file}`, { "accept-encoding": "gzip" });
+      expect(identity.status, file).toBe(200);
+      expect(identity.headers["content-encoding"], file).toBeUndefined();
+      expect(identity.body.toString("utf8"), file).toBe(text);
+      expect(response.headers["content-type"], file).toBe(identity.headers["content-type"]);
+      expect(identity.headers.etag, file).not.toBe(response.headers.etag);
+    }
+    expect((await rawRequest(port, "/assets/index-abc123.js", BR)).headers["content-type"]).toMatch(/javascript/);
+    expect((await rawRequest(port, "/assets/index-abc123.css", BR)).headers["content-type"]).toMatch(/^text\/css/);
+  });
+
+  it("sends the file as it is, still varying by Accept-Encoding, to a client that does not take brotli", async () => {
+    const { port } = await createBrotliServer();
+
+    for (const headers of [{}, { "accept-encoding": "gzip, deflate" }, { "accept-encoding": "br;q=0, gzip" }, { "accept-encoding": "identity" }]) {
+      const response = await rawRequest(port, "/assets/index-abc123.js", headers);
+      const label = JSON.stringify(headers);
+      expect(response.status, label).toBe(200);
+      expect(response.headers["content-encoding"], label).toBeUndefined();
+      expect(response.headers.vary, label).toMatch(/accept-encoding/i);
+      expect(response.headers["cache-control"], label).toBe("public, max-age=31536000, immutable");
+      expect(response.body.toString("utf8"), label).toBe(SCRIPT);
+    }
+  });
+
+  it("sends a file with no copy as it is, and remembers that it has none", async () => {
+    const { port, root } = await createBrotliServer();
+
+    const response = await rawRequest(port, "/assets/tiny-abc123.js", BR);
+    expect(response.status).toBe(200);
+    expect(response.headers["content-encoding"]).toBeUndefined();
+    expect(response.headers.vary ?? "").not.toMatch(/accept-encoding/i);
+    expect(response.body.toString("utf8")).toBe("export {};");
+
+    // Looked for once: a copy written later is not read by this process.
+    await fs.writeFile(path.join(root, "assets", "tiny-abc123.js.br"), brotli("export {};"));
+    expect((await rawRequest(port, "/assets/tiny-abc123.js", BR)).headers["content-encoding"]).toBeUndefined();
+  });
+
+  it("keeps a copy in memory once read", async () => {
+    const { port, root } = await createBrotliServer();
+
+    const first = await rawRequest(port, "/assets/index-abc123.js", BR);
+    await fs.rm(path.join(root, "assets", "index-abc123.js.br"));
+    const second = await rawRequest(port, "/assets/index-abc123.js", BR);
+    expect(second.headers["content-encoding"]).toBe("br");
+    expect(second.body.equals(first.body)).toBe(true);
+  });
+
+  it("answers HEAD with the copy's headers and no body", async () => {
+    const { port } = await createBrotliServer();
+
+    const get = await rawRequest(port, "/assets/index-abc123.js", BR);
+    const head = await rawRequest(port, "/assets/index-abc123.js", BR, "HEAD");
+    expect(head.status).toBe(200);
+    expect(head.body.length).toBe(0);
+    for (const header of ["content-encoding", "content-type", "content-length", "etag", "cache-control", "vary"]) {
+      expect(head.headers[header], header).toBe(get.headers[header]);
+    }
+  });
+
+  it("answers a matching If-None-Match with 304, and a Range with the whole copy", async () => {
+    const { port } = await createBrotliServer();
+
+    const { headers, body } = await rawRequest(port, "/assets/index-abc123.js", BR);
+    const etag = headers.etag!;
+    for (const ifNoneMatch of [etag, `W/${etag}`, `"other", ${etag}`]) {
+      const notModified = await rawRequest(port, "/assets/index-abc123.js", { ...BR, "if-none-match": ifNoneMatch });
+      expect(notModified.status, ifNoneMatch).toBe(304);
+      expect(notModified.body.length, ifNoneMatch).toBe(0);
+      expect(notModified.headers.etag, ifNoneMatch).toBe(etag);
+      expect(notModified.headers["cache-control"], ifNoneMatch).toBe("public, max-age=31536000, immutable");
+    }
+    const changed = await rawRequest(port, "/assets/index-abc123.js", { ...BR, "if-none-match": '"other"' });
+    expect(changed.status).toBe(200);
+    expect(changed.body.equals(body)).toBe(true);
+
+    const ranged = await rawRequest(port, "/assets/index-abc123.js", { ...BR, range: "bytes=0-9" });
+    expect(ranged.status).toBe(200);
+    expect(ranged.headers["content-range"]).toBeUndefined();
+    expect(ranged.body.equals(body)).toBe(true);
+  });
+
+  it("does not serve the copies at an address of their own", async () => {
+    const { port } = await createBrotliServer();
+
+    for (const file of [
+      "/assets/index-abc123.js.br",
+      "/assets/index-abc123.css.br",
+      "/assets/index-abc123.js.BR",
+      "/assets/index-abc123.js%2Ebr",
+      "/%61ssets/index-abc123.js.br",
+      "//assets/index-abc123.js.br",
+    ]) {
+      for (const headers of [BR, {}]) {
+        const response = await rawRequest(port, file, headers);
+        expect(response.status, file).toBe(404);
+        expect(response.headers["cache-control"], file).toBe("no-store");
+        expect(response.headers["content-encoding"], file).toBeUndefined();
+      }
+    }
+    // A missing file is still a 404, brotli or not.
+    const missing = await rawRequest(port, "/assets/gone-abc123.js", BR);
+    expect(missing.status).toBe(404);
+    expect(missing.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("reads nothing outside the served directory", async () => {
+    const { port } = await createBrotliServer();
+
+    for (const pathname of ["/assets/../../secret.js", "/assets/%2e%2e/%2e%2e/secret.js", "/assets/..%2f..%2fsecret.js", "/assets/./../../secret.js"]) {
+      const response = await rawRequest(port, pathname, BR);
+      expect(response.status, pathname).toBe(404);
+      expect(response.headers["content-encoding"], pathname).toBeUndefined();
+      expect(response.body.toString("utf8"), pathname).not.toContain("secret");
+    }
   });
 });
