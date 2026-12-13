@@ -1,4 +1,4 @@
-import { appRoutes, matchAppRoute, preloadMatchedRoute } from "@/app/routes";
+import { appRoutes, matchAppRoute, preloadMatchedRoute, warmsCsrfWhenIdle } from "@/app/routes";
 import { minimalMarketingRedirects, queryDroppingRedirects } from "@/data/minimalPublicSite";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -56,6 +56,30 @@ describe("Route registration", () => {
       "/requests/:requestId/qualification",
     ]);
     for (const path of queryDroppingRedirects) expect(minimalMarketingRedirects[path], path).toBe("/");
+  });
+});
+
+// main.tsx reads the CSRF token when idle after load where `warmsCsrfWhenIdle` says so. `/api/csrf` sets a cookie, so a
+// public page a visitor only views reads none; the site's job page is where the site presses on its job.
+describe("CSRF warm-up pages", () => {
+  const concrete = (pattern: string) => pattern.replace(/:[A-Za-z]+/g, "example-1");
+
+  it("warms on the site's job page and on every signed-in page", () => {
+    expect(warmsCsrfWhenIdle("/capture-upload/example-1")).toBe(true);
+    const signedIn = appRoutes.filter((route) => route.path && route.layout === "protected");
+    expect(signedIn.length).toBeGreaterThan(0);
+    for (const route of signedIn) expect(warmsCsrfWhenIdle(concrete(route.path!)), route.path).toBe(true);
+  });
+
+  it("marks no public page but the site's job page, and reads nothing on a plain view of the others", () => {
+    expect(appRoutes.filter((route) => route.warmsCsrf).map((route) => route.path)).toEqual(["/capture-upload/:token"]);
+    for (const route of appRoutes) {
+      if (route.layout !== "public" || route.path === "/capture-upload/:token") continue;
+      const pathname = route.path ? concrete(route.path) : "/no-such-page";
+      expect(warmsCsrfWhenIdle(pathname), pathname).toBe(false);
+    }
+    expect(warmsCsrfWhenIdle("/jobs")).toBe(false);
+    expect(warmsCsrfWhenIdle("/post")).toBe(false);
   });
 });
 

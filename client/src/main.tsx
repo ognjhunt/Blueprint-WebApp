@@ -13,7 +13,7 @@ import "./components/site/example-clips.css";
 import "./components/auth/auth.css";
 import { installClientLogger } from "./utils/clientLogger";
 import { AppRoot } from "./app/AppRoot";
-import { matchAppRoute, preloadMatchedRoute } from "./app/routes";
+import { preloadMatchedRoute, warmsCsrfWhenIdle } from "./app/routes";
 import { HYDRATE_ATTRIBUTE } from "./app/hydration";
 import { carryArrivalTagsOnLinks, rememberArrivalSource } from "./lib/arrivalSource";
 import { installCsrfWarmUp } from "./lib/csrfWarmUp";
@@ -30,8 +30,12 @@ startEarlyReads(window.location.pathname);
 rememberArrivalSource();
 carryArrivalTagsOnLinks();
 // The first write of a page load needs no extra round trip for its CSRF token: read it on the first focus of a form
-// control, or when idle on a signed-in page. Not on a plain view of a public page: `/api/csrf` sets a cookie.
-installCsrfWarmUp((pathname) => matchAppRoute(pathname)?.layout === "protected");
+// control, or when idle on a signed-in page or the site's job page (`warmsCsrfWhenIdle`). Not on a plain view of any
+// other public page: `/api/csrf` sets a cookie. The job page is the site's own page for acting on its job, opened from
+// the emailed link, which already sets the site's own `bp_site_` cookie, and its presses are buttons, not form fields:
+// on a phone at 150 ms round trip, Accept after a reload waited 154–163 ms for the token, then ~165 ms for itself and
+// ~175 ms for the status read.
+installCsrfWarmUp(warmsCsrfWhenIdle);
 
 // index.html loads the web fonts non-blocking (media="print" flipped by an
 // inline onload). The production CSP allows that one handler by hash, but a

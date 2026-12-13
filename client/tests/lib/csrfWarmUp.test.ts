@@ -33,10 +33,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function install(path: string) {
+async function install(path: string, predicate = isAppPage) {
   window.history.replaceState(null, "", path);
   const { installCsrfWarmUp } = await import("@/lib/csrfWarmUp");
-  installCsrfWarmUp(isAppPage);
+  installCsrfWarmUp(predicate);
 }
 
 describe("CSRF warm-up wiring", () => {
@@ -84,4 +84,40 @@ describe("CSRF warm-up wiring", () => {
     runIdle();
     expect(warmCsrfToken).not.toHaveBeenCalled();
   });
+});
+
+// What main.tsx passes: the route table's `warmsCsrfWhenIdle`.
+describe("CSRF warm-up with the route table's pages", () => {
+  const installAt = async (path: string) => {
+    const { warmsCsrfWhenIdle } = await import("@/app/routes");
+    await install(path, warmsCsrfWhenIdle);
+  };
+
+  it("warms when idle after load on the site's job page, whose presses are buttons", async () => {
+    await installAt("/capture-upload/owner-token");
+    document.body.innerHTML = `<button>Accept</button>`;
+    document.querySelector("button")!.focus();
+    expect(warmCsrfToken).not.toHaveBeenCalled();
+    runIdle();
+    expect(warmCsrfToken).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["/", "/jobs", "/post", "/companies", "/your-jobs/owner-token", "/sign-in"])(
+    "reads nothing on a plain view of another public page: %s",
+    async (path) => {
+      await installAt(path);
+      expect(idleTasks).toHaveLength(0);
+      runIdle();
+      expect(warmCsrfToken).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["/app", "/settings", "/settings/deployment-offer"])(
+    "still warms when idle after load on a signed-in page: %s",
+    async (path) => {
+      await installAt(path);
+      runIdle();
+      expect(warmCsrfToken).toHaveBeenCalledTimes(1);
+    },
+  );
 });

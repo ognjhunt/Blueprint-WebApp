@@ -15,7 +15,7 @@ const boot = vi.hoisted(() => ({
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({ startFirebaseEarly: boot.startFirebaseEarly }));
-vi.mock("@/app/routes", () => ({ matchAppRoute: () => null, preloadMatchedRoute: boot.preloadMatchedRoute }));
+vi.mock("@/app/routes", () => ({ preloadMatchedRoute: boot.preloadMatchedRoute, warmsCsrfWhenIdle: () => false }));
 vi.mock("@/app/AppRoot", () => ({ AppRoot: () => null }));
 vi.mock("react-dom/client", () => ({ createRoot: boot.createRoot, hydrateRoot: boot.hydrateRoot }));
 vi.mock("@/utils/clientLogger", () => ({ installClientLogger: () => {} }));

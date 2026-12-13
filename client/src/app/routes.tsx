@@ -13,6 +13,9 @@ export type AppRoute = {
   shell?: "site" | "bare";
   // Restrict a protected route to users holding at least one of these roles.
   requireRoles?: AccessRole[];
+  // A public page that exists to be pressed on: main.tsx reads its CSRF token when idle after load, as on a signed-in
+  // page (`warmsCsrfWhenIdle`). Every other public page reads none on a plain view: `/api/csrf` sets a cookie.
+  warmsCsrf?: true;
   // Some route components require `params` props from wouter dynamic segments.
   component: ComponentType<any>;
   // For a component that is not itself a lazy page but picks one by the address: the chunk `preloadMatchedRoute`
@@ -162,8 +165,9 @@ export const appRoutes: AppRoute[] = [
   // The site's own capture link and claim.
   // The link in a dispatch email. Bare shell: the page draws Bench's public header
   // and footer itself (`MinimalSiteLayout`, its footer without "Companies"), so
-  // whoever opens it reaches the site's job with no account to navigate with.
-  { path: "/capture-upload/:token", layout: "public", shell: "bare", component: SelfCaptureUpload },
+  // whoever opens it reaches the site's job with no account to navigate with. The site acts on its job here, so the
+  // CSRF token is read when idle (`warmsCsrf`).
+  { path: "/capture-upload/:token", layout: "public", shell: "bare", warmsCsrf: true, component: SelfCaptureUpload },
   // A site's list of all its jobs, behind the link we email to its own address (owner, 2026-11-28).
   { path: "/your-jobs/:token", layout: "public", shell: "bare", component: YourJobs },
   // A deployment company's own application, behind the link emailed to its address (owner, 2026-12-02).
@@ -242,6 +246,15 @@ export function matchAppRoute(pathname: string): AppRoute | undefined {
   const staticMatch = appRoutes.find((route) => route.path !== undefined && routePatternMatches(route.path, pathname));
 
   return staticMatch ?? appRoutes.find((route) => !route.path);
+}
+
+/**
+ * Whether main.tsx reads the CSRF token when idle on this page (`installCsrfWarmUp`): a signed-in page, or a route
+ * marked `warmsCsrf`.
+ */
+export function warmsCsrfWhenIdle(pathname: string): boolean {
+  const route = matchAppRoute(pathname);
+  return route?.layout === "protected" || route?.warmsCsrf === true;
 }
 
 /** Every path pattern the router renders, for the server's 404 decision. */
