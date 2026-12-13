@@ -507,7 +507,8 @@ describe("the company's page for one job", () => {
   });
 
   // Measured layout shift (2026-12-12): "Loading…" sat in the narrow column, then the job at the page's width pushed the
-  // footer out of view. While it loads the page now has the job page's width and holds the screen's height.
+  // footer out of view. While it loads the page now has the job page's width (`company-job-loading`, main's frame for it)
+  // and holds the screen's height.
   it("holds the job page's width and the screen's height while the job loads, then draws the job in its place", async () => {
     let respond: (response: unknown) => void = () => undefined;
     fetchMock.mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
@@ -515,7 +516,7 @@ describe("the company's page for one job", () => {
     const loading = screen.getByRole("status");
     expect(loading).toHaveTextContent("Loading…");
     const held = loading.closest(".bare-screen")!;
-    expect([...held.classList]).toEqual(["bare-screen", "company-job", "cw-job", "bare-site-loading"]);
+    expect([...held.classList]).toEqual(["bare-screen", "company-job", "company-job-loading", "bare-site-loading"]);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await act(async () => { respond({ ok: true, status: 200, json: async () => ({ item: item() }) }); });
     const job = await screen.findByRole("region", { name: "Job" });

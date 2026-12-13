@@ -2070,14 +2070,14 @@ describe("a described job's page", () => {
       vi.stubGlobal("fetch", reads.read);
       render(<SelfCaptureUpload />);
       const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+      expect([...place.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
       expect(within(place).getByRole("heading", { level: 1, name: "Your job" })).toBeVisible();
       // Held for its recording agreement, its status not read yet: the same screen says where the job stands.
       await reads.answer(LINK);
       const waiting = await screen.findByText("Checking where your job stands…");
       expect(screen.queryByText("Checking your link…")).toBeNull();
       expect(waiting.closest(".bare-screen")).toBe(place);
-      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+      expect([...place.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
       await reads.answer(STATUS);
       const progress = await screen.findByRole("progressbar");
       // The questions are a new element, in the same narrow column, still a screen tall: the checking screen is gone rather
@@ -2100,7 +2100,7 @@ describe("a described job's page", () => {
       vi.stubGlobal("fetch", reads.read);
       render(<SelfCaptureUpload />);
       const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+      expect([...place.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
       await reads.answer(STATUS);
       const progress = await screen.findByRole("progressbar");
       const questions = progress.closest(".bare-screen")!;
@@ -2119,7 +2119,7 @@ describe("a described job's page", () => {
       vi.stubGlobal("fetch", reads.read);
       render(<SelfCaptureUpload />);
       const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+      expect([...place.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
       await reads.answer(LINK, { ok: false, status: 404, json: async () => ({ error: "This job link is not valid or has expired." }) });
       const heading = await screen.findByRole("heading", { level: 1, name: "This link doesn't work anymore" });
       const page = heading.closest(".bare-screen")!;
@@ -2137,13 +2137,13 @@ describe("a described job's page", () => {
       render(<SelfCaptureUpload />);
       await reads.answer(LINK);
       const place = (await screen.findByText("Checking where your job stands…")).closest(".bare-screen")!;
-      expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+      expect([...place.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
       await reads.answer(STATUS, failed(status));
       if (status === 503) expect(await screen.findByRole("alert")).toHaveTextContent(STATUS_READ_FAILED);
       else expect(await screen.findByText("Checking where your job stands…")).toBeVisible();
       const page = screen.getByRole("heading", { level: 1, name: "Your job" }).closest(".bare-screen")!;
       expect(page).not.toBe(place);
-      expect([...page.classList]).toEqual(["bare-screen", "bare-site-held"]);
+      expect([...page.classList]).toEqual(status === 404 ? ["bare-screen", "jp-screen", "bare-site-held"] : ["bare-screen", "bare-site-held"]);
       expect(loading()).toBeNull();
       expect(screen.queryByRole("progressbar")).toBeNull();
     });
@@ -2155,7 +2155,7 @@ describe("a described job's page", () => {
         vi.stubGlobal("fetch", reads.read);
         render(<SelfCaptureUpload />);
         const place = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-        expect([...place.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+        expect([...place.classList]).toEqual(scope === "owner" ? ["bare-screen", "jp-screen", "bare-site-loading"] : ["bare-screen", "bare-site-loading"]);
         await reads.answer(LINK);
         await reads.answer(STATUS);
         expect(screen.queryByText("Checking your link…")).toBeNull();

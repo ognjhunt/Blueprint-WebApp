@@ -222,7 +222,7 @@ describe("the site's job page holds its place until the job's first status read 
     // The first screen of every load, before the link's check answers: a screen tall, so the footer starts below it.
     const checking = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
     expect(screens()).toEqual([checking]);
-    expect([...checking.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+    expect([...checking.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
     expect([...checking.children].map(child => child.textContent)).toEqual(["Your job", "Checking your link…"]);
     // The link answers with the saved video: the saved job's wait, at the first look's width, as a new element.
     await reads.answer("link");
@@ -246,7 +246,7 @@ describe("the site's job page holds its place until the job's first status read 
     vi.stubGlobal("fetch", reads.read);
     render(<SelfCaptureUpload />);
     const checking = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-    expect([...checking.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+    expect([...checking.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
     await reads.answer("status");
     const page = await screen.findByTestId("video-job");
     const shown = page.closest(".bare-screen")!;
@@ -264,11 +264,11 @@ describe("the site's job page holds its place until the job's first status read 
     vi.stubGlobal("fetch", reads.read);
     render(<SelfCaptureUpload />);
     const checking = (await screen.findByText("Checking your link…")).closest(".bare-screen")!;
-    expect([...checking.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+    expect([...checking.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
     // Held for its recording agreement, its status not read yet: the same screen says where the job stands.
     await reads.answer("link");
     expect((await screen.findByText("Checking where your job stands…")).closest(".bare-screen")).toBe(checking);
-    expect([...checking.classList]).toEqual(["bare-screen", "bare-site-loading"]);
+    expect([...checking.classList]).toEqual(["bare-screen", "jp-screen", "bare-site-loading"]);
     await reads.answer("status");
     const page = await screen.findByTestId("described-job");
     expect(within(page).getByRole("heading", { name: "Fir Robotics" })).toBeVisible();
@@ -292,7 +292,7 @@ describe("the site's job page holds its place until the job's first status read 
     // A new element, in the narrow column as before, that keeps the screen's height: the plain page is shorter than a
     // screen, and letting go would bring the footer up into view.
     expect(document.querySelector(".bare-screen")).not.toBe(held);
-    expect([...document.querySelector(".bare-screen")!.classList]).toEqual(["bare-screen", "site-job-status", "bare-site-held"]);
+    expect([...document.querySelector(".bare-screen")!.classList]).toEqual(status === 404 ? ["bare-screen", "site-job-status", "jp-screen", "bare-site-held"] : ["bare-screen", "site-job-status", "bare-site-held"]);
     if (status === 503) expect(screen.getByRole("alert")).toHaveTextContent(STATUS_READ_FAILED);
     else expect(screen.getByText("Checking where your job stands…")).toBeVisible();
     expect(screen.queryByTestId("video-job")).toBeNull();

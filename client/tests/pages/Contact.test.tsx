@@ -162,8 +162,8 @@ describe("the robot page", () => {
     const board = document.querySelector(".rt-board")!;
     expect(page).toHaveClass("cw", "bare-site-loading");
     expect(board).toHaveClass("rt-board-company");
-    // Only the space: nothing of the company's own is drawn before its access is read.
-    expect(document.querySelector(".rt-board-overview")).toBeNull();
+    // Only the space (main's hidden stand-in holds the Overview button's row): nothing of the company's own is drawn before its access is read.
+    expect(document.querySelector("a.rt-board-overview")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Your company" })).toBeNull();
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     await act(async () => { respond({ ok: true, json: async () => ({ items: [],
@@ -197,7 +197,7 @@ describe("the robot page", () => {
       // Only the layout: not the visitor's application and way back, and none of the company's own links.
       expect(screen.queryByRole("form", { name: APPLICATION })).toBeNull();
       expect(document.querySelector(".b-back")).toBeNull();
-      expect(document.querySelector(".rt-board-overview")).toBeNull();
+      expect(document.querySelector("a.rt-board-overview")).toBeNull();
       expect(screen.queryByRole("navigation", { name: "Your company" })).toBeNull();
       expect(read).not.toHaveBeenCalled();
     });
