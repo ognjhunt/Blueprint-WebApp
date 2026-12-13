@@ -345,7 +345,9 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   useLandOnSection(COMPANY_SECTIONS, state === "ready",
     () => document.querySelector<HTMLElement>(".company-pilot-request[data-awaits-confirm]"));
 
-  if (state === "loading") return <div className="bare-screen company-job"><p role="status">Loading…</p></div>;
+  // The loading line has the ready page's frame (`company-job-loading`), and its own key: React would otherwise move this
+  // node into the narrow screens below (signed out, terms, missing) across the page.
+  if (state === "loading") return <div key="loading" className="bare-screen company-job company-job-loading"><p role="status">Loading…</p></div>;
   if (state === "signed_out" && link && linkState === "unused") return <div className="bare-screen company-job">
     <h1>{LINK_SIGN_IN_HEADING}</h1><p>{LINK_SIGN_IN_LINE}</p>
     {linkRetry && <p role="status">{linkRetry}</p>}

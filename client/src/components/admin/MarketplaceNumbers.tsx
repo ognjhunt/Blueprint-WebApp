@@ -277,6 +277,6 @@ export function MarketplaceNumbers() {
     </div>
     {numbers.data ? <MarketplaceNumbersView numbers={numbers.data} />
       : numbers.error ? <p className="staff-alert" role="status">{(numbers.error as Error).message}</p>
-        : <p className="staff-muted" role="status">Loading the numbers…</p>}
+        : <p className="staff-muted staff-pending-line" role="status">Loading the numbers…</p>}
   </section>;
 }

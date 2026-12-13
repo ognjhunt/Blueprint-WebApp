@@ -547,3 +547,7 @@
 
 /* The quick taps and the posted step: Bench's `taps` and `live` (2026-12-11), styled with the posting flow in
    `described-job.css`. */
+
+/* The container's top stays fixed whatever its first child's top margin does (the heading's margin collapsed through it
+   while the status was being read, and not once the job page was drawn). */
+.jp-frame > .bare-screen { display: flow-root; }
