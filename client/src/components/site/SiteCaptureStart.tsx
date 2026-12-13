@@ -567,19 +567,24 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const length = draftLength(initial.draft);
     return length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null;
   });
-  // The description's length as the routes count it, for the counter shown only near the limit (owner, 2026-11-30).
-  const [taskLength, setTaskLengthShown] = useState(() => initial.draft.task.trim().length);
-  // Whether the box's words already end a sentence: with details filled, the description joins them after a full stop.
-  const [taskClosed, setTaskClosed] = useState(() => endsSentence(initial.draft.task));
-  const taskClosedNow = useRef(taskClosed);
-  function setTaskLength(length: number, words: string) { setTaskLengthShown(length); taskClosedNow.current = endsSentence(words); setTaskClosed(taskClosedNow.current); }
+  // The description's length as the routes count it, and whether the box's words already end a sentence (with details
+  // filled, the description joins them after a full stop), as just typed. The form keeps in state only what it shows from
+  // them: whether the box is empty, and the counter near the limit (`taskCount`, below). A letter redraws the form only
+  // when one of those changes; far from the limit it redraws nothing (a letter used to redraw the whole form).
+  const taskLengthNow = useRef(initial.draft.task.trim().length);
+  const taskClosedNow = useRef(endsSentence(initial.draft.task));
+  const [taskEmpty, setTaskEmpty] = useState(() => initial.draft.task.trim().length === 0);
+  function setTaskLength(length: number, words: string) {
+    taskLengthNow.current = length; taskClosedNow.current = endsSentence(words);
+    setTaskEmpty(length === 0); showTaskCount();
+  }
   // The four optional details under the box and the example whose hints they show (owner, 2026-12-07). The refs hold them
   // as just changed, so the draft saved in the same change reads them (like `robotKindsNow`).
   const [details, setDetailsShown] = useState<JobDetails>(() => cleanJobDetails(initial.draft.details) ?? {});
   const detailsNow = useRef<JobDetails>(details);
   const [example, setExample] = useState<string | null>(() => jobExampleByKey(initial.draft.example)?.key ?? null);
   const exampleNow = useRef<string | null>(example);
-  function setDetails(next: JobDetails) { detailsNow.current = next; setDetailsShown(next); }
+  function setDetails(next: JobDetails) { detailsNow.current = next; setDetailsShown(next); showTaskCount(); }
   // The kind of job whose four questions are shown (`jobDetailKinds.ts`): the example's, else read from the words by plain
   // code while no answer is typed and the site has not picked one, else generic. Nothing is sent anywhere to read it.
   const [kind, setKindShown] = useState<OfferJobType | null>(() => isJobKind(initial.draft.kind) ? initial.draft.kind : jobKindFromWords(initial.draft.task));
@@ -588,7 +593,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const kindByHandNow = useRef(kindByHand);
   const [choosingKind, setChoosingKind] = useState(false);
   function setKind(next: OfferJobType | null, byHand = false) {
-    kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand);
+    kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand); showTaskCount();
+  }
+  // The counter under the box, shown only near the limit (owner, 2026-11-30). The limit counts the description as sent:
+  // the box's words with each filled detail joined to them, so it is set again whenever the words, a detail or the kind
+  // (whose questions label the details) changes.
+  const [taskCount, setTaskCount] = useState(() =>
+    jobDescriptionCount(composedLength(initial.draft.task.trim().length, endsSentence(initial.draft.task), details, kind)));
+  function showTaskCount() {
+    setTaskCount(jobDescriptionCount(composedLength(taskLengthNow.current, taskClosedNow.current, detailsNow.current, kindNow.current)));
   }
   const kindTimer = useRef<number | null>(null);
   /** `retainDraft` as of the latest render, for the kind timer below (set beside `retainDraft`). */
@@ -603,14 +616,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       const read = jobKindFromWords(box.value);
       // The latest render's `retainDraft`: this timer's own render may predate the place picked since, and a draft kept
       // with that stale place would no longer match the job sent (`validSiteCaptureRecovery`).
-      if (read !== kindNow.current) { kindNow.current = read; setKindShown(read); retainDraftNow.current(); }
+      if (read !== kindNow.current) { kindNow.current = read; setKindShown(read); showTaskCount(); retainDraftNow.current(); }
     }, 400);
   }
   const fields = jobDetailFields(kind);
   const hints = jobDetailHints(kind, example);
-  // The limit counts the description as sent: the box's words with each filled detail joined to them.
-  const totalLength = composedLength(taskLength, taskClosed, details, kind);
-  const taskCount = jobDescriptionCount(totalLength);
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -1348,11 +1358,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
             {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
             {/* While the box is empty (2026-12-06 redesign): six example jobs, each filling the box to edit; no extra step. */}
-            {taskLength === 0 && <JobExampleChips textareaId="start-task" onPick={key => { exampleNow.current = key; setExample(key); setKind(EXAMPLE_KIND[key] ?? null); }} />}
+            {taskEmpty && <JobExampleChips textareaId="start-task" onPick={key => { exampleNow.current = key; setExample(key); setKind(EXAMPLE_KIND[key] ?? null); }} />}
             {/* Once the box has text (typed, from an example, a link or a restored draft): the four optional details, each a
                 labelled field of its own, so no label is ever text in the site's own box (owner, 2026-12-07). Their hints are
                 placeholders only. They are joined to the description when it is sent (`composeJobDescription`). */}
-            {taskLength > 0 && <fieldset className="dj-details" aria-describedby="start-details-line">
+            {!taskEmpty && <fieldset className="dj-details" aria-describedby="start-details-line">
               <legend>{JOB_DETAILS_TITLE}</legend>
               <p className="bare-helper" id="start-details-line">{JOB_DETAILS_LINE}</p>
               <p className="dj-details-kind" id="start-details-kind">
@@ -1373,7 +1383,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                   onChange={event => {
                     const next = { ...detailsNow.current, [field.key]: event.currentTarget.value };
                     setDetails(next);
-                    const total = composedLength(taskLength, taskClosedNow.current, next, kindNow.current);
+                    const total = composedLength(taskLengthNow.current, taskClosedNow.current, next, kindNow.current);
                     if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
                     else if (taskError) setTaskError(null);
                   }} />
