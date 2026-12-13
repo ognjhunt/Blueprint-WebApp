@@ -68,8 +68,11 @@ export function newSiteCaptureRecovery(): SiteCaptureRecovery {
 }
 export function readSiteCaptureRecovery(key: string | null): SiteCaptureRecovery | null {
   if (!key || typeof window === "undefined") return null;
+  try { return parsedSiteCaptureRecovery(window.localStorage.getItem(key)); } catch { return null; }
+}
+/** Saved bytes, checked as `readSiteCaptureRecovery` checks them: null when absent, past the store's bound, or invalid. */
+function parsedSiteCaptureRecovery(raw: string | null): SiteCaptureRecovery | null {
   try {
-    const raw = window.localStorage.getItem(key);
     if (!raw || raw.length > SITE_CAPTURE_RECOVERY_MAX_CHARS) return null;
     return validSiteCaptureRecovery(JSON.parse(raw));
   } catch { return null; }
@@ -123,30 +126,40 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
 }
 export function writeSiteCaptureRecovery(key: string | null, value: SiteCaptureRecovery, options: { releasePendingBody?: string } = {}): boolean {
   if (!key || typeof window === "undefined") return false;
+  try { return fencedSiteCaptureRecoveryWrite(key, value, options) !== null; } catch { return false; }
+}
+/**
+ * The write behind `writeSiteCaptureRecovery`. It reads the stored bytes once and fences against that same copy, then
+ * returns those bytes and the copy written in their place, or null when it refuses or the write fails. Only reading the
+ * stored bytes can throw.
+ */
+function fencedSiteCaptureRecoveryWrite(key: string, value: SiteCaptureRecovery, options: { releasePendingBody?: string }):
+  { before: string | null; written: string } | null {
+  const raw = window.localStorage.getItem(key);
   try {
-    const raw = window.localStorage.getItem(key);
-    const latest = readSiteCaptureRecovery(key);
+    // The bytes are read once: the copy checked below is parsed from them, not read from the store again.
+    const latest = parsedSiteCaptureRecovery(raw);
     // An ordinary save never replaces invalid/expired bytes: only the reset on the next load does (hydration).
-    if (raw !== null && !latest) return false;
-    if (latest && (latest.requestId !== value.requestId || latest.retryToken !== value.retryToken)) return false;
+    if (raw !== null && !latest) return null;
+    if (latest && (latest.requestId !== value.requestId || latest.retryToken !== value.retryToken)) return null;
     if (latest?.pending) {
       if (!value.pending) {
-        if (options.releasePendingBody !== latest.pending.body || latest.pending.acknowledged) return false;
+        if (options.releasePendingBody !== latest.pending.body || latest.pending.acknowledged) return null;
       } else {
-        if (latest.pending.body !== value.pending.body) return false;
+        if (latest.pending.body !== value.pending.body) return null;
         // Only a matching workspace refusal can change the retry route.
         if (latest.pending.endpoint !== value.pending.endpoint && !(latest.pending.endpoint === "/api/workspace/capture-start"
-          && value.pending.endpoint === "/api/inbound-request" && !latest.pending.acknowledged)) return false;
+          && value.pending.endpoint === "/api/inbound-request" && !latest.pending.acknowledged)) return null;
         value = { ...latest, savedAt: Math.max(latest.savedAt, value.savedAt), pending: { ...value.pending,
           acknowledged: latest.pending.acknowledged || value.pending.acknowledged } };
       }
     }
     const serialized = serializedSiteCaptureRecovery(value);
     // A copy the store could not read back is never written: the last one that fits stays.
-    if (serialized.length > SITE_CAPTURE_RECOVERY_MAX_CHARS) return false;
+    if (serialized.length > SITE_CAPTURE_RECOVERY_MAX_CHARS) return null;
     window.localStorage.setItem(key, serialized);
-    return true;
-  } catch { return false; }
+    return { before: raw, written: serialized };
+  } catch { return null; }
 }
 
 /**
@@ -221,11 +234,13 @@ export function forgetSiteCaptureRecovery(key: string | null): boolean {
 export async function writeSiteCaptureRecoveryDurably(key: string | null, value: SiteCaptureRecovery,
   options: { releasePendingBody?: string; replaceIdentity?: boolean } = {}): Promise<boolean> {
   if (!key) return false;
-  const before = window.localStorage.getItem(key);
-  if (!writeSiteCaptureRecovery(key, value, options)) return false;
-  const written = window.localStorage.getItem(key);
+  // The stored bytes are read once, by the fenced write, and the canonical copy is parsed from what it wrote: the store
+  // is not read back.
+  const write = fencedSiteCaptureRecoveryWrite(key, value, options);
+  if (!write) return false;
+  const { before, written } = write;
   try {
-    const canonical = readSiteCaptureRecovery(key);
+    const canonical = parsedSiteCaptureRecovery(written);
     if (!canonical) throw new SiteCaptureRecoveryError("Saved recovery details could not be read.");
     await writeDurableSiteCaptureRecovery(key, canonical, options.replaceIdentity);
     return true;

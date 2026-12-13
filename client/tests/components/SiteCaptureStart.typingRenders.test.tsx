@@ -149,3 +149,19 @@ it("counts the details and the kind that labels them with the words, as sent, an
   await change(screen.getByLabelText("The stacking pattern, and anything unusual"), "");
   expect(counter()).toBeNull();
 });
+
+it("reads the saved draft once for each letter it saves", async () => {
+  await renderCounted();
+  const key = siteCaptureDraftKey(null, "default");
+  const words = "Stack each carton onto the pallet";
+  await type(words);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+  await settle();
+  const getItem = vi.spyOn(Storage.prototype, "getItem"), setItem = vi.spyOn(Storage.prototype, "setItem");
+  const of = (calls: unknown[][]) => calls.filter(call => call[0] === key).length;
+  for (const more of [".", ". ", ". O", ". On", ". One"]) await type(`${words}${more}`);
+  await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(`${words}. One`));
+  // Each letter saved the draft once, and read the saved copy once, to check it before writing over it.
+  expect(of(setItem.mock.calls)).toBe(5);
+  expect(of(getItem.mock.calls)).toBe(5);
+});

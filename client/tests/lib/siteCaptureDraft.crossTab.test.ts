@@ -124,3 +124,39 @@ it("DURABILITY-VALIDATION-001 invalid frozen body preserves exact prior recovery
   expect(readSiteCaptureRecovery(key)).toEqual(previous);
   expect(durability.rows.get(key)?.value).toEqual(previous);
 });
+// The post form saves its draft with each letter typed: the stored bytes are read once per save, and the copy mirrored is
+// parsed from what was written (profile, 2026-12-13: five reads of the same bytes per letter before).
+it("DURABILITY-WRITE-001 a saved draft leaves both stores holding what was written, read once", async () => {
+  const helper = await import("@/lib/siteCaptureDraft");
+  const previous = frozen(); previous.pending = null;
+  expect(await helper.writeSiteCaptureRecoveryDurably(key, previous)).toBe(true);
+  const next = { ...previous, savedAt: previous.savedAt + 1, draft: { ...previous.draft, task: "Move sealed cartons" } };
+  const getItem = vi.spyOn(Storage.prototype, "getItem");
+  expect(await helper.writeSiteCaptureRecoveryDurably(key, next)).toBe(true);
+  expect(getItem).toHaveBeenCalledTimes(1);
+  getItem.mockRestore();
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(next);
+  expect(readSiteCaptureRecovery(key)).toEqual(next);
+  expect(durability.rows.get(key)).toEqual({ retired: false, value: next });
+});
+it("DURABILITY-WRITE-002 a receipt over a frozen job mirrors the frozen job with its acknowledgement", async () => {
+  const helper = await import("@/lib/siteCaptureDraft");
+  const winner = frozen();
+  expect(await helper.writeSiteCaptureRecoveryDurably(key, winner)).toBe(true);
+  const receipt = { ...winner, savedAt: winner.savedAt - 100, draft: { ...winner.draft, task: "Changed" },
+    pending: { ...winner.pending!, acknowledged: true } };
+  expect(await helper.writeSiteCaptureRecoveryDurably(key, receipt)).toBe(true);
+  const kept = { ...winner, pending: { ...winner.pending!, acknowledged: true } };
+  expect(readSiteCaptureRecovery(key)).toEqual(kept);
+  expect(durability.rows.get(key)).toEqual({ retired: false, value: kept });
+});
+it("DURABILITY-WRITE-003 a write under another identity is refused and leaves both stores as they were", async () => {
+  const helper = await import("@/lib/siteCaptureDraft");
+  const saved = frozen(); saved.pending = null;
+  expect(await helper.writeSiteCaptureRecoveryDurably(key, saved)).toBe(true);
+  const bytes = localStorage.getItem(key), mirrored = JSON.stringify(durability.rows.get(key));
+  const other = newSiteCaptureRecovery(); other.draft = { ...other.draft, task: "Another tab's job" };
+  expect(await helper.writeSiteCaptureRecoveryDurably(key, other)).toBe(false);
+  expect(localStorage.getItem(key)).toBe(bytes);
+  expect(JSON.stringify(durability.rows.get(key))).toBe(mirrored);
+});

@@ -323,8 +323,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     try {
       const result = await withSiteCaptureRecoveryLock(storageKey, async () => {
         if (!active.current) return {saved: false, latest: null};
+        const waiting = Boolean(next.pending);
         const saved = await writeSiteCaptureRecoveryDurably(storageKey, next, {releasePendingBody});
-        return { saved, latest: readSiteCaptureRecovery(storageKey) };
+        // A draft saved with no submission waiting is stored under its own identity, and every writer holds this lock, so
+        // reading it back could change nothing below: the saved copy is read again only when the save failed or a
+        // submission is waiting.
+        return { saved, latest: saved && !waiting ? null : readSiteCaptureRecovery(storageKey) };
       });
       if (!active.current) return;
       // A rejected stale autosave adopts the whole winner, not just its identity.
