@@ -26,10 +26,21 @@ export const ROUTE_PRELOADS_FILE = "app-signed-in-preloads.json";
  * plus `:param` segments, compared segment by segment.
  */
 export function routePatternMatches(pattern: string, pathname: string): boolean {
+  return routePatternParams(pattern, pathname) !== null;
+}
+
+/**
+ * The `:param` segments of `pathname` under `pattern`, as the address has them
+ * (not decoded, like wouter's `useParams`), or null when it does not match.
+ */
+export function routePatternParams(pattern: string, pathname: string): Record<string, string> | null {
   const segments = pathname.split("/").filter(Boolean);
   const routeSegments = pattern.split("/").filter(Boolean);
-  if (routeSegments.length !== segments.length) return false;
-  return routeSegments.every(
-    (segment, index) => segment.startsWith(":") || segment === segments[index],
-  );
+  if (routeSegments.length !== segments.length) return null;
+  const params: Record<string, string> = {};
+  for (const [index, segment] of routeSegments.entries()) {
+    if (segment.startsWith(":")) params[segment.slice(1)] = segments[index];
+    else if (segment !== segments[index]) return null;
+  }
+  return params;
 }

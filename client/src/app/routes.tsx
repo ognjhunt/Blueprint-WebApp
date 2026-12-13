@@ -5,7 +5,7 @@ import { PUBLIC_JOB_SLUG } from "../lib/publicJobSlug";
 import type { ComponentType, LazyExoticComponent } from "react";
 import { MarketingRedirect } from "../pages/MarketingRedirect";
 import type { AccessRole } from "../lib/adminAccess";
-import { routePatternMatches } from "./routeMatch";
+import { routePatternMatches, routePatternParams } from "./routeMatch";
 
 export type AppRoute = {
   path?: string;
@@ -15,6 +15,9 @@ export type AppRoute = {
   requireRoles?: AccessRole[];
   // Some route components require `params` props from wouter dynamic segments.
   component: ComponentType<any>;
+  // For a component that is not itself a lazy page but picks one by the address: the chunk `preloadMatchedRoute`
+  // starts for these params, or null for none. A lazy page's own `preload` needs none.
+  preload?: (params: Record<string, string>) => Promise<unknown> | null;
 };
 
 // A lazy route component that also exposes its raw module loader, so
@@ -51,6 +54,12 @@ const JobRoute = () => {
   const { jobId = "" } = useParams();
   return PUBLIC_JOB_SLUG.test(jobId) ? <PublicJob /> : <CompanyJob />;
 };
+// The company's page starts downloading at boot, while the sign-in runs; it was asked for only when first drawn, after
+// the sign-in and the profile read. A `j-` address starts nothing, as before: the server answers it with a page in its
+// markup (a public reference, `PUBLIC_JOB_SLUG`, or a malformed one; `public-job-pages.ts`), and main.tsx would hold
+// that page's mount for the download.
+const preloadJobRoute = ({ jobId = "" }: Record<string, string>) =>
+  jobId.startsWith("j-") ? null : CompanyJob.preload();
 const YourJobs = lazyRoute(() => import("../pages/YourJobs"));
 const CompanyApplicationStatus = lazyRoute(() => import("../pages/CompanyApplicationStatus"));
 const Beta = lazyRoute(() => import("../pages/Beta"));
@@ -169,7 +178,7 @@ export const appRoutes: AppRoute[] = [
   { path: "/contact", layout: "public", component: ContactRedirect },
   { path: "/contact/robot-team", layout: "public", component: Contact },
   // The company's page for one job (package E, E3): signed-in, approved companies only; the server decides.
-  { path: "/jobs/:jobId", layout: "public", shell: "bare", component: JobRoute },
+  { path: "/jobs/:jobId", layout: "public", shell: "bare", component: JobRoute, preload: preloadJobRoute },
   { path: "/contact/site-operator", layout: "public", component: Contact },
 
   // Auth & account
@@ -240,9 +249,12 @@ export function appRoutePatterns(): string[] {
   return appRoutes.flatMap((route) => (route.path === undefined ? [] : [route.path]));
 }
 
-// Preloads the JS chunk for the route matching `pathname`, if it's lazy. Used
-// on initial boot so the first client render doesn't suspend (see main.tsx).
+// Preloads the JS chunk for the route matching `pathname`: the route's own
+// `preload` for its params, else the component's if it's lazy. Used on initial
+// boot so the first client render doesn't suspend (see main.tsx).
 export function preloadMatchedRoute(pathname: string): Promise<unknown> | null {
-  const component = matchAppRoute(pathname)?.component;
-  return component && hasPreload(component) ? component.preload() : null;
+  const route = matchAppRoute(pathname);
+  if (!route) return null;
+  if (route.preload) return route.preload((route.path && routePatternParams(route.path, pathname)) || {});
+  return hasPreload(route.component) ? route.component.preload() : null;
 }
