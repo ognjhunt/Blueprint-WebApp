@@ -1,6 +1,6 @@
 /*
- * A job's styles: the site's job page (`/capture-upload/:token`) and a job's public page, after the job lists' (see
- * `jobListStyles.ts`).
+ * A job's styles: the site's job page (`/capture-upload/:token`), a job's public page and the post form (`/post`), after
+ * the job lists' (see `jobListStyles.ts`).
  */
 import "./jobListStyles";
 import "./text-alerts.css";

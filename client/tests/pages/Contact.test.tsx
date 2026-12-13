@@ -12,6 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import Contact from "@/pages/Contact";
+import PostJob from "@/pages/PostJob";
 
 // Explicit unit store contract; native durability is covered by the separate browser lane.
 const durability = vi.hoisted(() => ({ rows: new Map<string, any>() }));
@@ -47,7 +48,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the site page", () => {
   it("is the start form alone, with no explanations around it", async () => {
-    render(<Contact />);
+    render(<PostJob />);
     const form = await screen.findByRole("form", { name: "Post a job" });
     expect(form).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Post a job" })).toBeInTheDocument();
@@ -56,14 +57,14 @@ describe("the site page", () => {
   });
 
   it("no longer carries the six-question screen", () => {
-    render(<Contact />);
+    render(<PostJob />);
     expect(screen.queryByRole("form", { name: /screening questions/i })).toBeNull();
     expect(screen.queryByText(/Want the full read first/i)).toBeNull();
     expect(document.querySelector("#gate-sceneStability")).toBeNull();
   });
 
   it("leads nowhere but the job: no partner or contact links beside the form", async () => {
-    render(<Contact />);
+    render(<PostJob />);
     expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: /become a partner/i })).toBeNull();
   });

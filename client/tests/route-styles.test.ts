@@ -64,6 +64,8 @@ const IMPORTERS: Array<{ module: string; set: string; then?: string }> = [
   { module: "client/src/pages/YourJobs.tsx", set: JOB_LISTS },
   { module: "client/src/pages/SelfCaptureUpload.tsx", set: JOB_PAGE },
   { module: "client/src/pages/PublicJob.tsx", set: JOB_PAGE },
+  // Post a job draws the job page's form styles (`described-job.css`); Find jobs is the company workspace's.
+  { module: "client/src/pages/PostJob.tsx", set: JOB_PAGE },
   { module: "client/src/pages/Contact.tsx", set: WORKSPACE },
   { module: "client/src/pages/CompanyJob.tsx", set: WORKSPACE },
   { module: "client/src/pages/workspace/Overview.tsx", set: WORKSPACE },

@@ -74,6 +74,8 @@ const BusinessSignUpFlow = lazyRoute(() => import("../pages/BusinessSignUpFlow")
 const OnboardingChecklist = lazyRoute(() => import("../pages/OnboardingChecklist"));
 // /robot-team/eval merged into /for-robot-teams (#intake); keep the URL as a redirect.
 const Contact = lazyRoute(() => import("../pages/Contact"));
+// Post a job is its own chunk, apart from the companies' board above: neither page downloads the other's code.
+const PostJob = lazyRoute(() => import("../pages/PostJob"));
 const Login = lazyRoute(() => import("../pages/Login"));
 const ForgotPassword = lazyRoute(() => import("../pages/ForgotPassword"));
 // The legal pages keep their files byte for byte (a digest pins each version); Bench's docs layout, with the index of
@@ -167,7 +169,7 @@ export const appRoutes: AppRoute[] = [
   { path: "/jobs", layout: "public", component: Partners },
   // The posting form and the Questions page at the addresses a person reads (2026-12-06); the older addresses below
   // render the same pages, so every link already emailed keeps its query (`?job=`, `ref`, `utm_*`).
-  { path: "/post", layout: "public", component: Contact },
+  { path: "/post", layout: "public", component: PostJob },
   { path: "/questions", layout: "public", component: Beta },
   { path: "/beta", layout: "public", component: Beta },
   { path: "/companies", layout: "public", component: Companies },
@@ -193,7 +195,7 @@ export const appRoutes: AppRoute[] = [
   { path: "/contact/robot-team", layout: "public", component: Contact },
   // The company's page for one job (package E, E3): signed-in, approved companies only; the server decides.
   { path: "/jobs/:jobId", layout: "public", shell: "bare", component: JobRoute, preload: preloadJobRoute },
-  { path: "/contact/site-operator", layout: "public", component: Contact },
+  { path: "/contact/site-operator", layout: "public", component: PostJob },
 
   // Auth & account
   { path: "/portal", layout: "public", shell: "bare", component: LegacyLoginRedirect },

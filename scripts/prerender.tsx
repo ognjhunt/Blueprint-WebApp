@@ -23,6 +23,7 @@ import Home from "../client/src/pages/Home";
 import Partners from "../client/src/pages/Partners";
 import Companies from "../client/src/pages/Companies";
 import Contact from "../client/src/pages/Contact";
+import PostJob from "../client/src/pages/PostJob";
 import Privacy from "../client/src/pages/Privacy";
 import Terms from "../client/src/pages/Terms";
 import Login from "../client/src/pages/Login";
@@ -100,8 +101,8 @@ const staticRoutes: StaticRoute[] = [
   { path: "/beta", component: Beta, module: "src/pages/Beta.tsx" },
   { path: "/companies", component: Companies, module: "src/pages/Companies.tsx" },
   { path: "/contact/robot-team", component: Contact, module: "src/pages/Contact.tsx" },
-  { path: "/post", component: Contact, module: "src/pages/Contact.tsx" },
-  { path: "/contact/site-operator", component: Contact, module: "src/pages/Contact.tsx" },
+  { path: "/post", component: PostJob, module: "src/pages/PostJob.tsx" },
+  { path: "/contact/site-operator", component: PostJob, module: "src/pages/PostJob.tsx" },
   { path: "/sign-in", component: Login, module: "src/pages/Login.tsx", shell: "bare" },
   { path: "/signup", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
   { path: "/signup/business", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },

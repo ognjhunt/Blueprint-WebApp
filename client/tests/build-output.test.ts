@@ -595,8 +595,9 @@ describe("build output", () => {
   it("ships each prerendered page ready to paint at once and to hydrate", () => {
     const pages: Array<[string, string]> = [
       ["index.html", "Home"],
-      ["post/index.html", "Contact"],
-      ["contact/site-operator/index.html", "Contact"],
+      ["post/index.html", "PostJob"],
+      ["contact/site-operator/index.html", "PostJob"],
+      ["contact/robot-team/index.html", "Contact"],
       ["jobs/index.html", "Partners"],
       ["questions/index.html", "Beta"],
       ["beta/index.html", "Beta"],
@@ -653,7 +654,9 @@ describe("build output", () => {
       ["privacy/index.html", []],
       ["terms/index.html", []],
       ["companies/index.html", ["styles-job-lists"]],
-      ["post/index.html", ["styles-job-lists", "styles-job", "styles-workspace"]],
+      // Post a job draws the job page's form styles, not the company workspace's (Find jobs, a page of its own).
+      ["post/index.html", ["styles-job-lists", "styles-job"]],
+      ["contact/site-operator/index.html", ["styles-job-lists", "styles-job"]],
       ["contact/robot-team/index.html", ["styles-job-lists", "styles-job", "styles-workspace"]],
     ];
     for (const [file, sets] of pages) {

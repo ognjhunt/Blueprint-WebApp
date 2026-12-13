@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
-import { CaptureLiveStatus } from "@/components/site/CaptureLiveStatus";
+import { CaptureLiveStatus } from "@/components/site/CaptureLiveStatusLater";
 import { LocationAutocomplete, type ChosenPlace, type LocationFieldHandle, type SettledPlace } from "@/components/site/LocationAutocomplete";
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
 import { typedUsAddress } from "@/lib/typedUsAddress";
@@ -33,7 +33,7 @@ import { robotKindsOf, type RobotKind } from "@/lib/robotKinds";
 import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
 import { JobDatesFields } from "@/components/site/JobDatesFields";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
-import { PrivacyPanel, WHO_YOU_MEET_LINE, WHO_YOU_MEET_TITLE } from "@/components/site/JobPage";
+import { PrivacyPanel, WHO_YOU_MEET_LINE, WHO_YOU_MEET_TITLE } from "@/components/site/PrivacyPanel";
 import { AssemblyPlate, LineIcon } from "@/components/site/BenchArt";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";

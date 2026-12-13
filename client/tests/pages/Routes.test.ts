@@ -48,6 +48,13 @@ describe("Route registration", () => {
     expect(source).not.toContain("OpsSpendControls");
   });
 
+  // Post a job and Find jobs are separate pages, each its own chunk: neither downloads the other's code.
+  it("draws the site's form and the companies' board with different pages", () => {
+    const form = matchAppRoute("/post")?.component;
+    expect(matchAppRoute("/contact/site-operator")?.component).toBe(form);
+    expect(matchAppRoute("/contact/robot-team")?.component).not.toBe(form);
+  });
+
   it("drops the query only on the retired buyer review links, which carried an access token", () => {
     expect([...queryDroppingRedirects].sort()).toEqual([
       "/requests/:requestId",

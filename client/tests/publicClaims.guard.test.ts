@@ -22,6 +22,7 @@ const CLAIM_FILES = [
   "client/src/pages/Beta.tsx",
   "client/src/pages/Partners.tsx",
   "client/src/pages/Contact.tsx",
+  "client/src/pages/PostJob.tsx",
   "client/src/lib/publicCopy.ts",
   "client/src/lib/siteStartConsent.ts",
   "client/src/components/site/SiteCaptureStart.tsx",
