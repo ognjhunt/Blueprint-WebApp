@@ -22,6 +22,7 @@ import { navigationPreparationReference } from "./navigationSceneIntake";
 import { taskTargetSelectionApplies } from "./websiteTaskTargetChoice";
 import { jobManagedEvidenceBindingSchema, type JobManagedEvidenceBinding } from "./jobManagedEvidenceBinding";
 import type { ManagedJobEvidenceSummary } from "./managedJobEvidenceSummary";
+import { isMissingIndexError } from "./firestoreMissingIndex";
 
 /** Resolve the existing canonical source pointer, never a guessed capture ID. */
 export async function readManagedJobSourceSession(record: Record<string, any> | undefined,
@@ -352,9 +353,7 @@ export async function loadManagedJobEvidence(jobId: string, currentBriefDigest: 
 export async function loadManagedJobEvidenceForWorkspace(jobId: string, currentBriefDigest: string) {
   try { return { managedEvidence: await loadManagedJobEvidence(jobId, currentBriefDigest) }; }
   catch (error) {
-    const value = error as { code?: unknown; message?: unknown; details?: unknown };
-    const code = String(value?.code ?? "").toLowerCase().replace(/_/g, "-");
-    if (["9", "failed-precondition"].includes(code) && /index/i.test(`${value?.message ?? ""} ${value?.details ?? ""}`)) {
+    if (isMissingIndexError(error)) {
       return { managedEvidence: [], managedEvidenceUnavailable: true as const };
     }
     throw error;

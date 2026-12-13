@@ -7,6 +7,8 @@ type Row = Record<string, any>;
 const state = vi.hoisted(() => ({
   collections: new Map<string, Map<string, Record<string, any>>>(),
   checkpoints: [] as Array<Record<string, any>>,
+  /** When set, a query filtered on request.buyerType fails as Firestore does while that index is not built. */
+  missingBuyerTypeIndex: false,
 }));
 
 function table(name: string) {
@@ -25,13 +27,16 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => {
     collection: (sub: string) => ({ doc: (subId: string) => docRef(`${collection}/${id}/${sub}`, subId),
       ...query(`${collection}/${id}/${sub}`, [], null, null, 10_000) }),
   });
-  const query = (collection: string, filters: Array<(row: Row) => boolean>, order: string | null, after: string | null, limit: number): any => ({
+  const query = (collection: string, filters: Array<(row: Row) => boolean>, order: string | null, after: string | null, limit: number, fields: string[] = []): any => ({
     where: (field: string, op: string, value: unknown) => query(collection, [...filters,
-      (row: Row) => op === "in" ? (value as unknown[]).includes(read(row, field)) : read(row, field) === value], order, after, limit),
-    orderBy: (field: string) => query(collection, filters, field, after, limit),
-    startAfter: (snapshot: { id: string }) => query(collection, filters, order, snapshot.id, limit),
-    limit: (count: number) => query(collection, filters, order, after, count),
+      (row: Row) => op === "in" ? (value as unknown[]).includes(read(row, field)) : read(row, field) === value], order, after, limit, [...fields, field]),
+    orderBy: (field: string) => query(collection, filters, field, after, limit, fields),
+    startAfter: (snapshot: { id: string }) => query(collection, filters, order, snapshot.id, limit, fields),
+    limit: (count: number) => query(collection, filters, order, after, count, fields),
     get: async () => {
+      if (state.missingBuyerTypeIndex && fields.includes("request.buyerType")) {
+        throw Object.assign(new Error("9 FAILED_PRECONDITION: The query requires an index."), { code: 9 });
+      }
       let rows = [...table(collection).entries()].filter(([, row]) => filters.every((filter) => filter(row)));
       if (order) rows = rows.sort(([, a], [, b]) => String(read(b, order)).localeCompare(String(read(a, order))));
       if (after) rows = rows.slice(rows.findIndex(([id]) => id === after) + 1);
@@ -160,6 +165,29 @@ describe("the job brief's lessons", () => {
 describe("GET /api/admin/jobs", () => {
   it("requires authentication", async () => {
     expect((await fetch(baseUrl)).status).toBe(401);
+  });
+
+  it("lists the site jobs on page one when many newer records of other kinds exist", async () => {
+    siteJob("job-a", "2026-10-02T00:00:00.000Z");
+    siteJob("job-b", "2026-10-01T00:00:00.000Z");
+    for (let index = 0; index < 250; index += 1) {
+      table("inboundRequests").set(`team-${index}`, { createdAt: `2026-11-01T00:00:${String(index % 60).padStart(2, "0")}.${String(index).padStart(3, "0")}Z`,
+        request: { buyerType: "robot_team" } });
+    }
+    const body = await (await fetch(baseUrl, admin)).json();
+    expect(body.jobs.map((job: Row) => job.requestId)).toEqual(["job-a", "job-b"]);
+  });
+
+  it("falls back to the unfiltered scan while the buyer type index is not built", async () => {
+    state.missingBuyerTypeIndex = true;
+    try {
+      siteJob("job-a", "2026-10-02T00:00:00.000Z");
+      siteJob("job-b", "2026-10-01T00:00:00.000Z");
+      table("inboundRequests").set("team-1", { createdAt: "2026-11-01T00:00:00.000Z", request: { buyerType: "robot_team" } });
+      const response = await fetch(baseUrl, admin);
+      expect(response.status).toBe(200);
+      expect((await response.json()).jobs.map((job: Row) => job.requestId)).toEqual(["job-a", "job-b"]);
+    } finally { state.missingBuyerTypeIndex = false; }
   });
 
   it("requires an admin or ops role", async () => {

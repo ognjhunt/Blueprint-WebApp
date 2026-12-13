@@ -350,3 +350,8 @@ replace that inbox.
   `firebase deploy --only firestore:indexes`. The `action_ledger` index stays in
   the manifest, pinned by `server/tests/firestore-indexes-action-ledger.test.ts`,
   though no current code queries `action_ledger`.
+  The `inboundRequests` (`request.buyerType`, `createdAt`) composite and the
+  `companySends.companyId` collection-group override serve the admin job list
+  and the open-jobs email. Until they are deployed by hand, both fall back to
+  the older reads and log a warning, so deploy them with
+  `firebase deploy --only firestore:indexes`.

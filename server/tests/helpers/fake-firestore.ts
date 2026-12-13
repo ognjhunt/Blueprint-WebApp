@@ -296,6 +296,8 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       orderBy: (field: string, direction: "asc" | "desc" = "asc") =>
         makeQuery(collectionName, filters, [...orders, { field, direction }], limitCount, afterId),
       limit: (count: number) => makeQuery(collectionName, filters, orders, count, afterId),
+      /** The projection is ignored: the full data comes back. */
+      select: (..._fields: string[]) => makeQuery(collectionName, filters, orders, limitCount, afterId),
       startAfter: (id: string) => makeQuery(collectionName, filters, orders, limitCount, id),
       get: async () => {
         const entries = matching();
@@ -331,9 +333,33 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       orderBy: (field: string, direction: "asc" | "desc" = "asc") =>
         makeQuery(collectionName, [], [{ field, direction }]),
       limit: (count: number) => makeQuery(collectionName, [], [], count),
+      select: (..._fields: string[]) => makeQuery(collectionName, []),
       count: () => makeQuery(collectionName, []).count(),
     }; }
+  /** `Firestore.collectionGroup`: every document in any collection of this name, with its full path on `ref.path`. */
+  function makeCollectionGroup(name: string, filters: QueryFilter[] = [], limitCount: number | null = null): any {
+    return {
+      where: (field: string, op: string, value: unknown) => makeCollectionGroup(name, [...filters, { field, op, value }], limitCount),
+      select: (..._fields: string[]) => makeCollectionGroup(name, filters, limitCount),
+      limit: (count: number) => makeCollectionGroup(name, filters, count),
+      get: async () => {
+        let entries = Array.from(state.docs.entries()).filter(([key, data]) => {
+          const segments = key.split("/");
+          return segments.length >= 2 && segments.length % 2 === 0 && segments[segments.length - 2] === name
+            && filters.every(filter => queryMatches(data, filter));
+        });
+        if (limitCount !== null) entries = entries.slice(0, limitCount);
+        countRead(name, entries.length);
+        const docs = entries.map(([key, data]) => {
+          const cut = key.lastIndexOf("/");
+          return { id: key.slice(cut + 1), data: () => clone(data), ref: makeDocRef(key.slice(0, cut), key.slice(cut + 1)) };
+        });
+        return { docs, empty: docs.length === 0, size: docs.length };
+      },
+    };
+  }
   return {
+    collectionGroup: makeCollectionGroup,
     doc: (path: string) => makeDocRef(path.slice(0, path.lastIndexOf("/")), path.slice(path.lastIndexOf("/") + 1)),
     collection: makeCollection,
     /** `Firestore.getAll`: one snapshot per ref, in order, missing ones with `exists: false`. */
