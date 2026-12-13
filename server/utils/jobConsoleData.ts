@@ -9,6 +9,8 @@
  * Every read past the job's own record is best effort: one that fails leaves its part out, never the page.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { logger } from "../logger";
+import { isMissingIndexError } from "./firestoreMissingIndex";
 import { ADMIN_PHASE_WORDS, STANDING_NO_VIDEO, STANDING_ON_HOLD, STANDING_PACKAGE_BUILT, STANDING_UNREAD, type AdminJobDetail, type AdminJobEvent, type AdminJobInternalTest,
   type AdminJobRow, type AdminJobStop } from "../../client/src/types/jobConsole";
 import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
@@ -117,12 +119,24 @@ export async function listJobConsoleRows(params: { limit: number; cursor?: strin
   Promise<{ rows: AdminJobRow[]; nextCursor: string | null }> {
   if (!db) throw new Error("job_console_store_unavailable");
   const limit = Math.max(1, Math.min(PAGE_LIMIT_MAX, Math.floor(params.limit)));
-  let query = db.collection("inboundRequests").orderBy("createdAt", "desc") as FirebaseFirestore.Query;
-  if (params.cursor) {
-    const start = await db.collection("inboundRequests").doc(params.cursor).get();
-    if (start.exists) query = query.startAfter(start);
+  const start = params.cursor ? await db.collection("inboundRequests").doc(params.cursor).get() : null;
+  const read = (filtered: boolean, usedLimit: number) => {
+    let query = (filtered ? db!.collection("inboundRequests").where("request.buyerType", "==", "site_operator")
+      : db!.collection("inboundRequests")).orderBy("createdAt", "desc") as FirebaseFirestore.Query;
+    if (start?.exists) query = query.startAfter(start);
+    return query.limit(usedLimit).get();
+  };
+  // Only site jobs are read; the filter below still drops workspace evaluations. Until the (request.buyerType, createdAt)
+  // index is deployed, the page scans every kind of record as it did before.
+  let usedLimit = Math.min(SCAN_LIMIT, limit + 1);
+  let snapshot;
+  try { snapshot = await read(true, usedLimit); }
+  catch (error) {
+    if (!isMissingIndexError(error)) throw error;
+    logger.warn({ error }, "The request.buyerType + createdAt index is not built yet; the job list uses the unfiltered scan");
+    usedLimit = SCAN_LIMIT;
+    snapshot = await read(false, usedLimit);
   }
-  const snapshot = await query.limit(SCAN_LIMIT).get();
   const docs = snapshot.docs as unknown as Array<{ id: string; data: () => Data | undefined }>;
   const page: Array<{ id: string; record: Data }> = [];
   let consumed = 0;
@@ -152,7 +166,7 @@ export async function listJobConsoleRows(params: { limit: number; cursor?: strin
       receivedAtIso: iso(record.createdAt),
     } satisfies AdminJobRow;
   }));
-  const more = consumed < docs.length || docs.length === SCAN_LIMIT;
+  const more = consumed < docs.length || docs.length === usedLimit;
   return { rows, nextCursor: more && docs.length ? docs[consumed - 1].id : null };
 }
 
