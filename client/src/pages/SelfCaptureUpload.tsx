@@ -58,7 +58,7 @@ import { JobChapter, JobFold, JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE,
  * two-minute wait is how someone decides the page is broken and closes it.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureRecorder, type ChecklistItem } from "@/components/site/CaptureRecorder";
@@ -528,6 +528,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
     // The first read of each of the two below after boot takes the answer the entry asked for while this page's code
     // loaded (`earlyReads.ts`); every later one fetches.
+    // These two reads' good answers, like the status read's below, are transitions: the page's first reads draw it
+    // whole, and React renders them together and in slices, so the page stays responsive. A failed or refused read
+    // applies at once.
     // A missing brief must not prevent the capture page from opening.
     (async () => {
       try {
@@ -541,25 +544,27 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           account?: SiteAccount | null;
         } | null;
         if (cancelled || !response.ok) return;
-        if (data?.scope === "film" || data?.scope === "owner") setScope(data.scope);
-        if (!data?.ready || !data.brief) return;
-        if (Array.isArray(data.brief.shotList)) setShotList(data.brief.shotList);
-        setBrief({
-          summary: data.brief.summary,
-          captureMode: data.brief.captureMode,
-          proposed: data.brief.proposed ?? [],
-          unresolved: data.brief.unresolved ?? [],
-          successCriteria: data.brief.successCriteria ?? null,
-          operatorAnswers: data.brief.operatorAnswers ?? null,
-          operatorUnknown: data.brief.operatorUnknown ?? null,
-          pilotIntent: data.brief.pilotIntent ?? null,
-          confirmedBy: data.brief.confirmedBy ?? null,
-          confirmedAtSubmission: data.brief.confirmedAtSubmission === true,
+        if (data?.ready && data.brief) loadedBriefConfirmed.current = Boolean(data.brief.confirmedAtIso);
+        startTransition(() => {
+          if (data?.scope === "film" || data?.scope === "owner") setScope(data.scope);
+          if (!data?.ready || !data.brief) return;
+          if (Array.isArray(data.brief.shotList)) setShotList(data.brief.shotList);
+          setBrief({
+            summary: data.brief.summary,
+            captureMode: data.brief.captureMode,
+            proposed: data.brief.proposed ?? [],
+            unresolved: data.brief.unresolved ?? [],
+            successCriteria: data.brief.successCriteria ?? null,
+            operatorAnswers: data.brief.operatorAnswers ?? null,
+            operatorUnknown: data.brief.operatorUnknown ?? null,
+            pilotIntent: data.brief.pilotIntent ?? null,
+            confirmedBy: data.brief.confirmedBy ?? null,
+            confirmedAtSubmission: data.brief.confirmedAtSubmission === true,
+          });
+          setBriefConfirmed(loadedBriefConfirmed.current);
+          setTaskStatementNeeded(data.taskStatementNeeded === true);
+          setSiteAccount(data.account ?? null);
         });
-        loadedBriefConfirmed.current = Boolean(data.brief.confirmedAtIso);
-        setBriefConfirmed(loadedBriefConfirmed.current);
-        setTaskStatementNeeded(data.taskStatementNeeded === true);
-        setSiteAccount(data.account ?? null);
       } catch {
         // No list. The camera still works.
       }
@@ -581,21 +586,23 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           return;
         }
 
-        setIsVideoUpdate(data.isVideoUpdate === true);
+        startTransition(() => setIsVideoUpdate(data.isVideoUpdate === true));
         const received = receivedVideoResult(data);
         if (received) {
-          setLink({
-            status: "valid",
-            accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
-            expiresAt: String(data.expiresAt || ""),
-          });
           loadedUpload.current = received;
-          setUpload(received);
+          startTransition(() => {
+            setLink({
+              status: "valid",
+              accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
+              expiresAt: String(data.expiresAt || ""),
+            });
+            setUpload(received);
+          });
           return;
         }
 
         if (data.state === "held") {
-          setLink({
+          startTransition(() => setLink({
             status: "held",
             detail: String(data.detail || "This job can't take a video yet."),
             blockers: Array.isArray(data.blockers) ? data.blockers.map(String) : [],
@@ -605,20 +612,25 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             holdReason: typeof data.holdReason === "string" ? data.holdReason : null,
             selfCaptureSwitch: data.selfCaptureSwitchAvailable === true,
             recordingConsentAvailable: data.recordingConsentAvailable === true,
-          });
+          }));
           return;
         }
 
-        setLink({
-          status: "valid",
-          accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
-          expiresAt: String(data.expiresAt || ""),
+        const unconfirmed: UploadState | null = data.uploadState === "status_unavailable"
+          ? { status: "failed", message: "We could not confirm your video's saved status. Keep the original file and check this page again before sending it." }
+          : null;
+        if (unconfirmed) loadedUpload.current = unconfirmed;
+        startTransition(() => {
+          setLink({
+            status: "valid",
+            accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
+            expiresAt: String(data.expiresAt || ""),
+          });
+          if (unconfirmed) {
+            setExistingVideoOnly(true);
+            setUpload(unconfirmed);
+          }
         });
-        if (data.uploadState === "status_unavailable") {
-          setExistingVideoOnly(true);
-          loadedUpload.current = { status: "failed", message: "We could not confirm your video's saved status. Keep the original file and check this page again before sending it." };
-          setUpload(loadedUpload.current);
-        }
       } catch {
         if (!cancelled) {
           setLink({ status: "invalid", message: "We could not check this link. Try again shortly." });
@@ -728,17 +740,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           const outlookLate = data.outlookLate === true;
           const outlookAt = lastOutlookReadAt.current;
           const keptOutlook = outlookLate && outlookAt !== null && readAt - outlookAt < LAST_STATUS_HOLD_MS;
-          if (!outlookLate) { lastOutlookReadAt.current = readAt; setOutlookReadAt(readAt); }
+          if (!outlookLate) lastOutlookReadAt.current = readAt;
           else if (!keptOutlook) lastOutlookReadAt.current = null;
-          setOutlookKept(keptOutlook);
-          setStatusReadAt(readAt);
-          setStatusReadEnded(true);
-          setStatusStale(false);
-          setStatusReadFailing(false);
-          setCurrentStatusKnown(true);
-          setBlueprintActionPending(data.status.outcome?.actionOwner === "blueprint" || data.status.outcome?.actionOwner === "none");
-          setHeldWithoutStep(data.status.outcome?.actionOwner === "none");
-          setStatus({
+          const nextStatus: TaskStatus = {
             ...data.status,
             siteAdvisory: data.siteAdvisory ?? null,
             claimUrl: data.claimUrl ?? null,
@@ -779,6 +783,19 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             proofCodeTo: data.scope === "owner" && data.proofCodeEntry === true && typeof data.proofCodeTo === "string"
               && data.proofCodeTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.proofCodeTo) ? data.proofCodeTo : null,
             proofCodeHeld: data.scope === "owner" && data.proofCodeEntry === true && data.proofCodeHeld === true,
+          };
+          // A transition, as the brief and upload reads' good answers above; `readFailed` applies at once.
+          startTransition(() => {
+            if (!outlookLate) setOutlookReadAt(readAt);
+            setOutlookKept(keptOutlook);
+            setStatusReadAt(readAt);
+            setStatusReadEnded(true);
+            setStatusStale(false);
+            setStatusReadFailing(false);
+            setCurrentStatusKnown(true);
+            setBlueprintActionPending(data.status.outcome?.actionOwner === "blueprint" || data.status.outcome?.actionOwner === "none");
+            setHeldWithoutStep(data.status.outcome?.actionOwner === "none");
+            setStatus(nextStatus);
           });
           return outlookLate ? null : statusFingerprint(data);
         } else if (alive) readFailed(false);
