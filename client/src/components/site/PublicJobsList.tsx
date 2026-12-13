@@ -112,10 +112,14 @@ export function PublicJobsList({ onEmptyChange }: { onEmptyChange?: (empty: bool
     window.history.replaceState(window.history.state, "", `${jobsListHref(merged)}${window.location.hash}`);
     setQuery(merged);
   };
-  // While the list is read, its space is held (an empty card's outline, no words) so the page below does not jump when it arrives.
-  // The prerendered page has it too.
+  // While the list is read, its space is held so the page below does not jump when it arrives: the heading's words (the same
+  // element, so the same height; no counter) and an empty card's outline. That is the height of the usual case, one open job
+  // and no filter row; more jobs or a filter row grow the section and push the page below. The prerendered page has it too.
   if (!list && !unread) return <section className="open-jobs-section open-jobs-pending" aria-hidden="true" data-pj-pending>
-    <div className="pj-pending-card" />
+    <div>
+      <h2>{OPEN_JOBS_HEADING}</h2>
+      <div className="pj-pending-card" />
+    </div>
   </section>;
   if (!list || (!list.jobs.length && !filtered && list.total === 0 && list.moreForApprovedCompanies === 0)) return null;
   // A filter is offered only when it has a choice to make (2 or more options), and always when the address sets it, so it can be cleared.

@@ -30,6 +30,7 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { isMissingIndexError } from "./firestoreMissingIndex";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { COMPANY_SENDS_COLLECTION, companyJobUrl } from "./jobCompanies";
 import { companyMaySeeJobs } from "./companyTerms";
@@ -463,6 +464,27 @@ const OPEN_JOBS_PAGE = 200;
 export const openJobsKey = (companyId: string) => `robot_team_open_jobs:${companyId}`;
 
 /**
+ * The ids of the jobs already sent to a company: one collection-group read (`companySends.companyId`,
+ * firestore.indexes.json) instead of one query per shared job. Null until that index is built; the caller then reads
+ * each job's own sends.
+ */
+async function jobsSentToCompany(store: FirebaseFirestore.Firestore, companyId: string): Promise<Set<string> | null> {
+  try {
+    const snapshot = await store.collectionGroup(COMPANY_SENDS_COLLECTION).where("companyId", "==", companyId).select().get();
+    const jobIds = new Set<string>();
+    for (const doc of snapshot.docs) {
+      const parts = doc.ref.path.split("/");
+      if (parts.length === 4 && parts[0] === "inboundRequests" && parts[2] === COMPANY_SENDS_COLLECTION) jobIds.add(parts[1]);
+    }
+    return jobIds;
+  } catch (error) {
+    if (!isMissingIndexError(error)) throw error;
+    logger.warn({ error }, "The companySends.companyId collection-group index is not built yet; each job's sends are read in turn");
+    return null;
+  }
+}
+
+/**
  * Once per company, right after it accepts the Terms (audit B-03): when a listed job was already sent before it could
  * see jobs, one email points it to Find jobs. It goes through the new-job email's own dispatch gate (`jobAlertIsCurrent`:
  * that job still listed, the company approved with the Terms accepted, job emails not turned off, not suppressed).
@@ -482,6 +504,7 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
     // Every page of shared jobs is read: a full first page of withdrawn or already-sent jobs must not hide an open one
     // behind it. Every job open to the company is named on the row (up to `OPEN_JOBS_ALERT_MAX_JOBS`), so the email
     // stands while any of them is still open (finding G-08).
+    const sentJobs = await jobsSentToCompany(store, companyId);
     const jobIds: string[] = [];
     let after: FirebaseFirestore.QueryDocumentSnapshot | null = null;
     while (jobIds.length < OPEN_JOBS_ALERT_MAX_JOBS) {
@@ -491,8 +514,8 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
       const jobs = await query.get();
       for (const doc of jobs.docs) {
         if (!doc.data()?.[AUTO_SEND_FIELD]?.sentAtIso) continue;
-        const sent = await doc.ref.collection(COMPANY_SENDS_COLLECTION).where("companyId", "==", companyId).limit(1).get();
-        if (!sent.empty) continue;
+        if (sentJobs ? sentJobs.has(doc.id)
+          : !(await doc.ref.collection(COMPANY_SENDS_COLLECTION).where("companyId", "==", companyId).limit(1).get()).empty) continue;
         if ((await loadCompanyJobAccess(doc.id, doc.data())).access.listed) jobIds.push(doc.id);
         if (jobIds.length >= OPEN_JOBS_ALERT_MAX_JOBS) break;
       }

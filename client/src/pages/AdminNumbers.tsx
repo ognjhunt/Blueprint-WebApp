@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { StaffShell } from "@/components/admin/StaffShell";
-import { MarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
+import { MarketplaceNumbers, useMarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
 import { saveResponse, useAdminFetch } from "@/components/admin/adminFetch";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -61,9 +61,11 @@ function JobTotals() {
 }
 
 export default function AdminNumbers() {
+  // The same read the numbers make for the first view (one cache entry): the totals are drawn once the numbers above them are known.
+  const first = useMarketplaceNumbers(7, false);
   return <StaffShell current="numbers" wide>
     <h1>Numbers</h1>
     <MarketplaceNumbers />
-    <JobTotals />
+    {first.isLoading ? null : <JobTotals />}
   </StaffShell>;
 }

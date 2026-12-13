@@ -16,7 +16,10 @@
 .bare-site-head .ms-brand { min-height: 44px; color: var(--site-ink); gap: 10px; white-space: nowrap; text-decoration: none; }
 .bare-site-head .ms-brand-mark { width: 37px; height: auto; }
 .bare-site-head .ms-wordmark { width: 168px; height: auto; }
-.bare-site-links { display: flex; align-items: center; gap: 34px; }
+/* The link group takes the room after the brand and ends at the right, so its left edge does not move when sign-in
+   resolves and swaps the signed-out links for the signed-in ones. The brand keeps its size. */
+.bare-site-links { display: flex; align-items: center; justify-content: flex-end; flex: 1 1 auto; min-width: 0; gap: 34px; }
+.bare-site-head .ms-brand { flex: none; }
 .bare-site-nav, .bare-site-account { display: contents; }
 .bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-ink); font-size: 15px; font-weight: 700;
   line-height: 1.5; text-decoration: none; }
@@ -62,7 +65,9 @@
    its own above it, as Bench's has none: each page ends with its own bottom space (Bench's `.pad`, a section's padding),
    and a closing band meets it with no gap. On a short page the page fills the screen and the footer sits at its foot. */
 .minimal-site { display: flex; flex-direction: column; }
-.minimal-site > main { flex: 1 0 auto; }
+/* A full viewport tall (100vh, the large one on a phone) so the footer always starts below the first screen: on a first
+   visit on a slow connection the footer moved when the page's content, or the footer's Companies link, arrived. */
+.minimal-site > main { flex: 1 0 auto; min-height: 100vh; }
 .bare-site-foot { border-top: 1px solid var(--site-line); }
 .bare-site-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding-block: 30px;
   width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }

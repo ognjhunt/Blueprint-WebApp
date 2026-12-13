@@ -479,6 +479,14 @@ export function CompanyHome({ home, offers, children }: { home: CompanyHomeState
   // The same jobs Find jobs shows under each filter (`standingMatches`), so a fold's count and its list agree.
   const responded = home.state === "ready" ? home.items.filter(item => standingMatches(item, "responded")) : [];
   const met = home.state === "ready" ? home.items.filter(item => standingMatches(item, "introduced")) : [];
+  // Two reads decide what goes above what (the publish callout and the folds from one, the offers, nudges and activity from
+  // the other). Drawing each as it arrives inserted blocks above ones already on screen, so they jumped; until both have
+  // answered the column is one loading line, and the blocks below it are not drawn. The phone's aside (under the column)
+  // waits too (`ch-pending`, company-home.css).
+  if (home.state === "reading" || offers.state === "reading") return <div className="cw-workgrid ch-home ch-pending">
+    <CompanyAside current="overview" offers={offers} />
+    <div className="cw-main"><p className="ch-muted" role="status">Loading…</p></div>
+  </div>;
   return <div className="cw-workgrid ch-home">
     <CompanyAside current="overview" offers={offers} />
     <div className="cw-main">
@@ -489,12 +497,10 @@ export function CompanyHome({ home, offers, children }: { home: CompanyHomeState
           <Link className="cw-btn" href={DEPLOYMENT_OFFER_PATH} aria-describedby="publish-offer-why">{PUBLISH_OFFER_LABEL}</Link>
         </div>
       </section>}
-      {home.state === "reading" ? <p className="ch-muted" role="status">Loading…</p> : <>
-        <WaitingOnYou home={home} />
-        <NewJobs home={home} />
-        <JobsFold id="ch-responded" heading={RESPONSES_HEADING} empty={RESPONSES_EMPTY} jobs={responded} filter="responded" />
-        <JobsFold id="ch-met" heading={MEET_HEADING} empty={MEET_EMPTY} jobs={met} filter="introduced" />
-      </>}
+      <WaitingOnYou home={home} />
+      <NewJobs home={home} />
+      <JobsFold id="ch-responded" heading={RESPONSES_HEADING} empty={RESPONSES_EMPTY} jobs={responded} filter="responded" />
+      <JobsFold id="ch-met" heading={MEET_HEADING} empty={MEET_EMPTY} jobs={met} filter="introduced" />
       <YourOffers offers={offers} publishFirst={publishFirst} />
       {bookingNudgeShown(offers) && <section className="ch-nudge ch-booking-nudge" aria-labelledby="ch-booking-nudge">
         <p id="ch-booking-nudge">{BOOKING_NUDGE}</p>

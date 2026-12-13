@@ -1737,6 +1737,15 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     </div>
   </div> : null;
 
+  // The owner's link while the job's status is still being read, for a page that will be the job page: give the screen the
+  // job page's wide frame now, so it starts where the job page will (first visit on slow 4G: the screen moved 228 px left and
+  // grew when the status arrived). Narrow as before for what is narrow when it lands: a new-video link, the filming step,
+  // a withdrawn job, and a read that failed. The link being checked counts too, as the first paint happens then and an
+  // owner's link nearly always lands on its job page; a link that turns out not to work, or a colleague's filming link,
+  // then narrows (rare).
+  const awaitingJobPage = scope === "owner" && !currentStatusKnown && !statusReadFailing && !withdrawn && !isVideoUpdate
+    && describedStep !== "video" && (ownerJob || waitingForStatus || link.status === "checking");
+
   return (
     // This page renders in the "bare" shell, outside SiteLayout, so it wraps itself in the public layout
     // (`MinimalSiteLayout`, as a company's job page does): the minimal-site theme (without it the `--ms-*` tokens and
@@ -1762,11 +1771,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           shorter than the screen (the first question on a phone, a link that no longer works, a failed read), so the hold
           stays after the check, as on the invitation page (`AuthLayout`'s `held`): on a short screen the footer sits just
           below it. The saved job's wait and the checking screen are each their own element (`key`): the page that follows
-          takes their place rather than moving them. */}
+          takes their place rather than moving them. While the owner's first status read is out (`awaitingJobPage`), the
+          screen already has the job page's frame. */}
       <BareScreen key={statusPending ? "status-pending" : checkingPending ? "checking" : "job"}
         className={`${statusPending ? "site-job-status jp-screen "
-        : saved && view === "main" ? (answer ? "site-job-status jp-screen " : "site-job-status ")
-        : view === "main" && described && !describedStep ? "jp-screen " : ""}${statusPending || checkingPending ? "bare-site-loading" : "bare-site-held"}`}>
+        : saved && view === "main" ? (answer || awaitingJobPage ? "site-job-status jp-screen " : "site-job-status ")
+        : view === "main" && ((described && !describedStep) || awaitingJobPage) ? "jp-screen " : ""}${statusPending || checkingPending ? "bare-site-loading" : "bare-site-held"}`}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen

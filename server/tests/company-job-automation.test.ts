@@ -3163,6 +3163,36 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(await current({ ...open.jobAlert, jobId: "req-closed", jobIds: ["req-closed", "req-gone"] })).toBe(false);
   });
 
+  it("reads which jobs were sent to the company in one collection-group read, not one query per job", async () => {
+    const { emailOpenJobsToCompany } = await import("../utils/jobAutoSend");
+    withoutTerms({ termsAcceptance: undefined });
+    await sendJobToApprovedCompanies(ID);
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    const group = vi.spyOn(sharedFakeFirestore, "collectionGroup");
+    state.readLog = [];
+    try {
+      expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(true);
+      expect(group).toHaveBeenCalledTimes(1);
+      expect(group).toHaveBeenCalledWith("companySends");
+      expect(state.readLog.filter(name => name.includes("companySends")).every(name => name === "companySends")).toBe(true);
+      expect(state.readLog.filter(name => name.includes("inboundRequests/*/companySends"))).toEqual([]);
+    } finally { group.mockRestore(); state.readLog = undefined; }
+  });
+
+  it("still queues the open-jobs email through the per-job read while the collection-group index is not built", async () => {
+    const { emailOpenJobsToCompany } = await import("../utils/jobAutoSend");
+    withoutTerms({ termsAcceptance: undefined });
+    await sendJobToApprovedCompanies(ID);
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    const group = vi.spyOn(sharedFakeFirestore, "collectionGroup").mockImplementation(() => { throw Object.assign(
+      new Error("9 FAILED_PRECONDITION: The query requires a COLLECTION_GROUP_ASC index for collection companySends."), { code: 9 }); });
+    try {
+      expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(true);
+      expect(group).toHaveBeenCalled();
+      expect(outbox().filter(row => row.key === `robot_team_open_jobs:${sha(NORTH.email)}`)).toHaveLength(1);
+    } finally { group.mockRestore(); }
+  });
+
   it("sends no open-jobs email when no job was sent yet, or to a company that was on every send", async () => {
     const { emailOpenJobsToCompany } = await import("../utils/jobAutoSend");
     expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(false);
