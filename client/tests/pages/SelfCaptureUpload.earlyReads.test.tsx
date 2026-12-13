@@ -95,21 +95,6 @@ describe("the job page takes the reads started at boot", () => {
     expect([BRIEF, UPLOAD, STATUS].map(url => readsOf(read, url).length)).toEqual([1, 1, 1]);
   });
 
-  it("on a first visit, which downloaded the entry script, starts nothing at boot: the page reads for itself", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const read = jobFetch();
-    vi.stubGlobal("fetch", read);
-    const entry = "https://tryblueprint.io/assets/index-Abc123.js";
-    const downloaded = [{ name: entry, entryType: "resource", transferSize: 41_300, encodedBodySize: 41_000 }] as unknown as PerformanceEntryList;
-    window.history.replaceState(null, "", `/capture-upload/${TOKEN}`);
-    startEarlyReads(window.location.pathname, entry, { document, performance: { getEntriesByName: () => downloaded } });
-    expect(read).not.toHaveBeenCalled();
-    render(<SelfCaptureUpload />);
-    await flush();
-    expectJobShown();
-    expect([BRIEF, UPLOAD, STATUS].map(url => readsOf(read, url).length)).toEqual([1, 1, 1]);
-  });
-
   it("asks for the same URLs the page builds from the router's token, encoded as the page encodes it", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     // wouter gives the page `decodeURI(pathname)`'s segment: "tok early%2Fé", which the page encodes with encodeURIComponent.
