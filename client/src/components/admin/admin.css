@@ -81,6 +81,7 @@
 .staff-tag-good { background: var(--site-green-pale); color: var(--site-green); }
 .staff-tag-wait { background: var(--site-amber-pale); color: var(--site-ink); }
 .staff-tag-stop { background: var(--site-danger-pale); color: var(--site-danger); }
+.staff-pending-line { padding: 10px 12px; } /* the same box as the .staff-alert that replaces it, so the text does not move */
 .staff-alert { padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-danger-pale); color: var(--site-danger); }
 .staff-note { padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-panel); }
 

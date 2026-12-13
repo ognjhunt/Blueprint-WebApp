@@ -13,7 +13,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { BareBack, BareButton, BareLead, BareMenu, BareNotice, BareRows, BareScreen } from "@/components/bare/Bare";
 import { JobCompaniesConsole } from "@/components/admin/JobCompaniesConsole";
 import { AccountDeletionQueue } from "@/components/admin/AccountDeletionQueue";
-import { HeadlineThree } from "@/components/admin/MarketplaceNumbers";
+import { HeadlineThree, useMarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
 import { StaffShell } from "@/components/admin/StaffShell";
 import { PACKAGE_URL_REVOKE_DELAY_MS, saveResponse, useAdminFetch } from "@/components/admin/adminFetch";
 import { useAuth } from "@/contexts/AuthContext";
@@ -287,6 +287,9 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
     getNextPageParam: last => last.nextCursor,
   });
   const rows = useMemo(() => jobs.data?.pages.flatMap(page => page.jobs) ?? [], [jobs.data]);
+  // The same read HeadlineThree makes (one cache entry): the privacy block below is drawn once both blocks above it are known.
+  const headline = useMarketplaceNumbers(7, false);
+  const settled = !jobs.isLoading && !headline.isLoading;
 
   return <>
     <h1>Jobs</h1>
@@ -313,10 +316,10 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
         {jobs.isFetchingNextPage ? "Loading…" : "Show older jobs"}
       </button>
     </p> : null}
-    <BareRows title="Privacy requests">
+    {settled ? <BareRows title="Privacy requests">
       <BareMenu label="Privacy requests" items={[{ key: "deletion", label: "Account and data deletion requests",
         body: <StaffTool id="privacy-requests" label="Account and data deletion requests">{() => <AccountDeletionQueue />}</StaffTool> }]} />
-    </BareRows>
+    </BareRows> : null}
   </>;
 }
 

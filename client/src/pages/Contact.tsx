@@ -31,6 +31,9 @@ export default function Contact() {
     setAccessResolved(shown); setApplied(hasApplied); setCompany(isCompany); }, []);
   const library = accessResolved ?? Boolean(auth?.currentUser);
   // A company that has already applied sees the page's name; its status line says where it stands.
+  // Until the access read answers, a signed-in visitor gets the company's board (its two columns are fixed by the grid, so
+  // the jobs column already sits where it will): an approved company is who signs in here. Staff, once resolved, get the full width.
+  const companyBoard = company || (accessResolved === null && library);
   const intro = ROBOT_TEAM_INTRO[library || applied ? "library" : "apply"];
 
   if (!isSite) {
@@ -42,10 +45,13 @@ export default function Contact() {
             The library is Bench's workspace (2026-12-11, `company-workspace.css`): the title and Overview, the company's links
             on the left, the jobs on the right; the links and Overview take their own places, so TaskBrowse stays mounted. */}
         <div className={library ? "cw rt-board-page" : "bare-forms rt-apply-page"}>
-          <div className={library ? `cw-width cw-workspace rt-board${company ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
+          <div className={library ? `cw-width cw-workspace rt-board${companyBoard ? " rt-board-company" : ""}` : "rt-apply bench-page bench-width b-pad"}>
             {/* "‹ Find jobs" goes back to the application's own place on Find jobs, the one this page points to. */}
             {!library && <a className="b-back" href={COMPANY_APPLICATION_PATH}><LineIcon name="prev" />{FIND_JOBS}</a>}
             <h1 id="robot-team-title">{intro}</h1>
+            {/* While the access read is pending the row already has the button's height (an invisible stand-in with its classes,
+                so the same box at every width), so the jobs do not move down when Overview arrives; staff, once resolved, lose it. */}
+            {library && !company && accessResolved === null && <span className="cw-btn cw-btn-alt rt-board-overview" aria-hidden="true" style={{ visibility: "hidden" }}>Overview</span>}
             {library && company && <a className="cw-btn cw-btn-alt rt-board-overview" href="/app">Overview</a>}
             {library && company && <aside className="cw-aside rt-board-aside" aria-labelledby="ch-aside"><CompanyAsideNav current="find" plain /></aside>}
             <div className={library ? "cw-main rt-board-jobs" : "rt-apply-access"} id="robot-team-access">

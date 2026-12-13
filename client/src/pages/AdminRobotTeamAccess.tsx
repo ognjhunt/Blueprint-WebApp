@@ -410,11 +410,12 @@ export default function AdminRobotTeamAccess() {
         </ApplicationGroup> : null}
       </div>
 
-      <div className="staff-section">
+      {/* Drawn once the applications are known, so the list growing in does not push these down (they are not painted before). */}
+      {query.isLoading ? null : <div className="staff-section">
         <InviteTeam send={sendInvite} onInvited={() => queryClient.invalidateQueries({ queryKey: ["admin-robot-team-access"] })} />
         <TryCompanyRule send={sendRuleTrial} />
         <p><button type="button" className="staff-text-button" onClick={() => void query.refetch()}>Refresh the applications</button></p>
-      </div>
+      </div>}
     </StaffShell>
   );
 }

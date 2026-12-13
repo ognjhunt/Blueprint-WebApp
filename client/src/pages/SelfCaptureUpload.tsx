@@ -1675,6 +1675,15 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     </div>
   </div> : null;
 
+  // The owner's link while the job's status is still being read, for a page that will be the job page: give the screen the
+  // job page's wide frame now, so it starts where the job page will (first visit on slow 4G: the screen moved 228 px left and
+  // grew when the status arrived). Narrow as before for what is narrow when it lands: a new-video link, the filming step,
+  // a withdrawn job, and a read that failed. The link being checked counts too, as the first paint happens then and an
+  // owner's link nearly always lands on its job page; a link that turns out not to work, or a colleague's filming link,
+  // then narrows (rare).
+  const awaitingJobPage = scope === "owner" && !currentStatusKnown && !statusReadFailing && !withdrawn && !isVideoUpdate
+    && describedStep !== "video" && (ownerJob || waitingForStatus || link.status === "checking");
+
   return (
     // This page renders in the "bare" shell, outside SiteLayout, so it wraps itself in the public layout
     // (`MinimalSiteLayout`, as a company's job page does): the minimal-site theme (without it the `--ms-*` tokens and
@@ -1692,8 +1701,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
       {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
       <SiteProofCodeContext.Provider value={proofCode}>
-      <BareScreen className={saved && view === "main" ? (answer ? "site-job-status jp-screen" : "site-job-status")
-        : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
+      <BareScreen className={saved && view === "main" ? (answer || awaitingJobPage ? "site-job-status jp-screen" : "site-job-status")
+        : view === "main" && ((described && !describedStep) || awaitingJobPage) ? "jp-screen" : undefined}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
