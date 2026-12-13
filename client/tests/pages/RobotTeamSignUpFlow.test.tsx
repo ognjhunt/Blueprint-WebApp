@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, cleanup, within } from "@testi
 import BusinessSignUpFlow from "@/pages/RobotTeamSignUpFlow";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalAcceptance";
 const mocks = vi.hoisted(() => ({ invitation: vi.fn(), google: vi.fn(), custom: vi.fn(), verify: vi.fn(), workspace: vi.fn(), assign: vi.fn() }));
-vi.mock("@/lib/accountInvitation", () => ({ invitationRequest: mocks.invitation }));
+vi.mock("@/lib/accountInvitation", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/accountInvitation")>(), invitationRequest: mocks.invitation }));
 vi.mock("firebase/auth", () => ({ signInWithCustomToken: mocks.custom, sendEmailVerification: mocks.verify }));
 vi.mock("@/lib/firebase", () => ({ auth: {}, signInWithGoogle: mocks.google }));
 vi.mock("@/lib/workspace", () => ({ workspaceRequest: mocks.workspace, WorkspaceRequestError: class extends Error {} }));

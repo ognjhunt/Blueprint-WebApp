@@ -6,6 +6,7 @@ import type { ComponentType, LazyExoticComponent } from "react";
 import { MarketingRedirect } from "../pages/MarketingRedirect";
 import type { AccessRole } from "../lib/adminAccess";
 import { routePatternMatches, routePatternParams } from "./routeMatch";
+import { invitationFromSearch } from "../lib/accountInvitation";
 
 export type AppRoute = {
   path?: string;
@@ -255,6 +256,23 @@ export function matchAppRoute(pathname: string): AppRoute | undefined {
 export function warmsCsrfWhenIdle(pathname: string): boolean {
   const route = matchAppRoute(pathname);
   return route?.layout === "protected" || route?.warmsCsrf === true;
+}
+
+/**
+ * Whether the page at this address checks an emailed invitation as it loads: the router draws `BusinessSignUpFlow` here
+ * and the query's `invitation` is not empty (`invitationFromSearch`), so `RobotTeamSignUpFlow` posts it to
+ * `/api/account-invitations/inspect` when it mounts. main.tsx starts that post's CSRF token read at boot here.
+ *
+ * The path is taken as wouter takes it: decoded with `decodeURI` (as it is when that fails), any letter case, one
+ * trailing `/` at most and no empty segment (regexparam). `matchAppRoute` compares as the server does, letter case
+ * included and empty segments skipped, so it is given the path lowered (the table's patterns are lower case), and a
+ * path with `//`, which no route of wouter's matches, is not the sign-up page.
+ */
+export function checksInvitationOnLoad(pathname: string, search: string): boolean {
+  if (!invitationFromSearch(search)) return false;
+  let path = pathname;
+  try { path = decodeURI(pathname); } catch { /* As wouter: a path that cannot be decoded is matched as it is. */ }
+  return !path.includes("//") && matchAppRoute(path.toLowerCase())?.component === BusinessSignUpFlow;
 }
 
 /** Every path pattern the router renders, for the server's 404 decision. */

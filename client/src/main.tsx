@@ -13,10 +13,11 @@ import "./components/site/example-clips.css";
 import "./components/auth/auth.css";
 import { installClientLogger } from "./utils/clientLogger";
 import { AppRoot } from "./app/AppRoot";
-import { preloadMatchedRoute, warmsCsrfWhenIdle } from "./app/routes";
+import { checksInvitationOnLoad, preloadMatchedRoute, warmsCsrfWhenIdle } from "./app/routes";
 import { HYDRATE_ATTRIBUTE } from "./app/hydration";
 import { carryArrivalTagsOnLinks, rememberArrivalSource } from "./lib/arrivalSource";
 import { installCsrfWarmUp } from "./lib/csrfWarmUp";
+import { warmCsrfToken } from "./lib/csrf";
 import { startFirebaseEarly } from "./contexts/AuthContext";
 import { startEarlyReads } from "./lib/earlyReads";
 
@@ -38,6 +39,11 @@ carryArrivalTagsOnLinks();
 // on a phone at 150 ms round trip, Accept after a reload waited 154–163 ms for the token, then ~165 ms for itself and
 // ~175 ms for the status read.
 installCsrfWarmUp(warmsCsrfWhenIdle);
+// On an emailed invitation's address (`checksInvitationOnLoad`) the token is read now, while the page's code downloads:
+// on a throttled phone the code was in at ~1.47 s, then `/api/csrf` (~155 ms) and only after it the invitation check
+// (~165 ms), ready at ~1.85 s. The page reads that token here anyway, so no new cookie is set; its `getCsrfToken()`
+// joins this read or takes its token.
+if (checksInvitationOnLoad(window.location.pathname, window.location.search)) warmCsrfToken();
 
 // index.html loads the web fonts non-blocking (media="print" flipped by an
 // inline onload). The production CSP allows that one handler by hash, but a

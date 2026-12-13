@@ -4,7 +4,7 @@ import { Helmet } from "@/lib/helmet";
 import { SEO } from "@/components/SEO";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { workspaceRequest } from "@/lib/workspace";
-import { invitationRequest, type AccountInvitation } from "@/lib/accountInvitation";
+import { invitationFromSearch, invitationRequest, type AccountInvitation } from "@/lib/accountInvitation";
 import { friendlyAuthError } from "@/lib/siteClaim";
 import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { authReturnPath } from "@/lib/authReturnPath";
@@ -16,7 +16,7 @@ import { authReturnPath } from "@/lib/authReturnPath";
  * still works. A link that lapsed or was used has no dead end: "Email me a new link" sends one to the same address.
  */
 export default function RobotTeamSignUpFlow() {
-  const [token] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("invitation") || "");
+  const [token] = useState(() => typeof window === "undefined" ? "" : invitationFromSearch(window.location.search));
   const [invitation, setInvitation] = useState<AccountInvitation | null>(null);
   const [checking, setChecking] = useState(Boolean(token));
   const [name, setName] = useState("");
