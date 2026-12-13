@@ -3,7 +3,7 @@
  * ZIP code in a state, and any state typed beside it is that same state; a city only where a full address
  * puts it, after a street part, so a site's own name is never read as its city.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { typedUsAddress, zipState } from "@/lib/typedUsAddress";
 
 describe("a typed address read as one in the United States", () => {
@@ -170,4 +170,37 @@ describe("US towns that share a name with a place abroad", () => {
     "%j reads as a US place in %s", (typed, state) => {
       expect(typedUsAddress(typed)).toMatchObject({ source: "typed", state, country: "US" });
     });
+});
+
+// Perf, 2026-12-12: the list of other countries' names is built the first time an address reaches the country check (a
+// ZIP code with no state beside it), not when the module loads: asking for every region's name took about 73 ms of a
+// throttled phone's main thread on each page load. It is built once, with the same names and the same fallback.
+describe("the list of other countries' names", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("is not built when the module loads, and is built once by the first address that needs it", async () => {
+    vi.resetModules();
+    const of = vi.spyOn(Intl.DisplayNames.prototype, "of");
+    const fresh = await import("@/lib/typedUsAddress");
+    expect(of).not.toHaveBeenCalled();
+    // A state beside the ZIP code, or no ZIP code at the end, never reaches the country check.
+    expect(fresh.typedUsAddress("12 Testfield Road, Austin, TX 78701")).toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
+    expect(fresh.typedUsAddress("Paris 75001, France")).toBeNull();
+    expect(of).not.toHaveBeenCalled();
+    // A ZIP code with no state beside it does: every two-letter code but US is asked for, once.
+    expect(fresh.typedUsAddress("Paris, France 75001")).toBeNull();
+    expect(of).toHaveBeenCalledTimes(26 * 26 - 1);
+    expect(fresh.typedUsAddress("12 Main St, Austin 78701")).toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
+    expect(fresh.typedUsAddress("Berlin, Germany 10115")).toBeNull();
+    expect(of).toHaveBeenCalledTimes(26 * 26 - 1);
+  });
+
+  it("keeps the typed names where Intl.DisplayNames does not work, as before", async () => {
+    vi.resetModules();
+    vi.spyOn(Intl.DisplayNames.prototype, "of").mockImplementation(() => { throw new RangeError("no region names"); });
+    const fresh = await import("@/lib/typedUsAddress");
+    expect(fresh.typedUsAddress("London, UK 10101")).toBeNull();
+    expect(fresh.typedUsAddress("Rome, Italia 10101")).toBeNull();
+    expect(fresh.typedUsAddress("12 Main St, Austin 78701")).toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
+  });
 });
