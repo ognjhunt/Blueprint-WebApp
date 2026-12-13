@@ -3,9 +3,10 @@
  * box the described job's page uses to reword its sentence, saved with "Save", and never asks "Your name". The other
  * questions stay on the job page's quick questions.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
+import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 
 const TOKEN = "tok-change-job";
 vi.mock("wouter", () => ({ useRoute: () => [true, { token: "tok-change-job" }], useLocation: () => ["/capture-upload/test", vi.fn()] }));
@@ -36,6 +37,9 @@ function describedFetch() {
 
 beforeEach(() => { posts.length = 0; });
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+// The later sections' code first: these tests check what the page shows, not when its code downloads, which has its own test.
+beforeAll(() => loadJobPageLaterSections());
 
 describe("Change my job description on a job posted from its description", () => {
   it("is the one description box, saved with Save, asking no name and none of the older editor's questions", async () => {

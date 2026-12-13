@@ -5,10 +5,11 @@
  *
  * wouter is not mocked here: the token is the one the real router gives the page, from the real address.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useRoute } from "wouter";
 import SelfCaptureUpload, { STATUS_POLL_TIMEOUT_MS } from "@/pages/SelfCaptureUpload";
+import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { forgetEarlyReads, jobPageToken, startEarlyReads } from "@/lib/earlyReads";
 
 const TOKEN = "tok-early-page";
@@ -32,6 +33,9 @@ afterEach(() => {
   vi.useRealTimers();
   window.history.replaceState(null, "", "/");
 });
+
+// The later sections' code first: these tests check what the page shows, not when its code downloads, which has its own test.
+beforeAll(() => loadJobPageLaterSections());
 
 type Read = (input: RequestInfo | URL, init?: RequestInit) => Promise<unknown>;
 const json = (body: unknown, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => body });

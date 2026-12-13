@@ -11,9 +11,10 @@
  *
  * TEST DATA ONLY: the robot, its maker and its figures are made up; no source here is a real claim.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
+import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
 import { FIRST_LOOK_SOURCE, LIMITS_JOB_PAGE, SITE_ANSWER_NOTE, SITE_ANSWER_SCHEMA, UNKNOWN_JOB_KIND, type SiteAnswer } from "@/lib/siteAnswer";
 import { KIND_UNKNOWN_LINE } from "@/components/site/SiteAnswer";
@@ -27,6 +28,9 @@ const SHARED = { state: "visible", sharedAtIso: "2026-12-02T10:00:00.000Z" };
 const DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36";
 beforeEach(() => { Object.defineProperty(window.navigator, "userAgent", { value: DESKTOP_UA, configurable: true }); });
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+// The later sections' code first: these tests check what the page shows, not when its code downloads, which has its own test.
+beforeAll(() => loadJobPageLaterSections());
 
 /**
  * The server's answer for a described job whose site said the heaviest item weighs 5 to 15 kg, in the shape

@@ -8,9 +8,10 @@
  *   with no video or simulation picture is the line drawing of its kind, labelled as an illustration, never a site photo.
  * - Where the job stands is said in that header card, once; the posting flow's three-step line is not on the job page.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import SelfCaptureUpload, { STATUS_READ_FAILED } from "@/pages/SelfCaptureUpload";
+import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
 
@@ -30,6 +31,9 @@ const INTERNAL = /Viewed by|\b\d+ responses?\b|Sent to|7 approved|approved compa
 const DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36";
 beforeEach(() => { Object.defineProperty(window.navigator, "userAgent", { value: DESKTOP_UA, configurable: true }); });
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+// The later sections' code first: these tests check what the page shows, not when its code downloads, which has its own test.
+beforeAll(() => loadJobPageLaterSections());
 
 /** A described job (no video) as its owner link reads it. */
 function describedFetch(companyStatus: Record<string, unknown>, extra: Record<string, unknown> = {}) {

@@ -7,9 +7,10 @@
  * pin that split, because "a useless button on the laptop" and "no camera on
  * the phone" are the two ways it silently breaks.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload, { LAST_STATUS_HOLD_MS, SCENE_LINK_KEEP_MS, STATUS_POLL_TIMEOUT_MS, STATUS_READ_FAILED, STATUS_READ_RETRY, applicantsAsOf } from "@/pages/SelfCaptureUpload";
+import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legalAcceptance";
 
@@ -98,6 +99,9 @@ afterEach(() => {
   setUserAgent("");
   window.history.replaceState(null, "", "/");
 });
+
+// The later sections' code first: these tests check what the page shows, not when its code downloads, which has its own test.
+beforeAll(() => loadJobPageLaterSections());
 
 describe("video first owner return", () => {
   function ownerFetch(held: boolean, saved = false) {
