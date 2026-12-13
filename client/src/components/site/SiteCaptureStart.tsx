@@ -59,9 +59,14 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { newSiteCaptureRecovery, readSiteCaptureRecovery, hydrateSiteCaptureRecovery, writeSiteCaptureRecoveryDurably,
   replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, siteCaptureRecoveryFits, withSiteCaptureRecoveryLock, freezeSiteCaptureRecovery,
-  type SiteCaptureDraft, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
+  writeSiteCaptureDraft, mirrorSiteCaptureDraft, type SiteCaptureDraft, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 
 const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
+/**
+ * How long typing pauses before the draft's durable mirror is brought up to date (`writeSiteCaptureDraft`): about a pause
+ * between words, as long as the kind of job waits before it is read from them (`readKindLater`).
+ */
+export const DRAFT_MIRROR_PAUSE_MS = 400;
 
 /**
  * The two development 3D-authoring consent boxes (recorded statements 2026-09-24.v1) and the consent fields
@@ -318,19 +323,23 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [linkOffer, setLinkOffer] = useState<{ words: string; example: string | null } | null>(null);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  async function retain(next: SiteCaptureRecovery, releasePendingBody?: string) {
+  async function retain(next: SiteCaptureRecovery, releasePendingBody?: string, { autosave = false } = {}) {
     recovery.current = next;
     try {
       const result = await withSiteCaptureRecoveryLock(storageKey, async () => {
         if (!active.current) return {saved: false, latest: null};
         const waiting = Boolean(next.pending);
-        const saved = await writeSiteCaptureRecoveryDurably(storageKey, next, {releasePendingBody});
+        // A change typed or picked in the form (`retainDraft`) writes this browser's copy now and leaves its durable mirror
+        // to the pause after it (`writeSiteCaptureDraft`, `mirrorDraftAfterPause`). Every other save writes both first.
+        const saved = autosave ? await writeSiteCaptureDraft(storageKey, next)
+          : await writeSiteCaptureRecoveryDurably(storageKey, next, {releasePendingBody});
         // A draft saved with no submission waiting is stored under its own identity, and every writer holds this lock, so
         // reading it back could change nothing below: the saved copy is read again only when the save failed or a
         // submission is waiting.
         return { saved, latest: saved && !waiting ? null : readSiteCaptureRecovery(storageKey) };
       });
       if (!active.current) return;
+      if (autosave && result.saved && storageKey) mirrorDraftAfterPause(storageKey);
       // A rejected stale autosave adopts the whole winner, not just its identity.
       if (result.latest && (result.latest.pending || result.latest.requestId !== next.requestId)) {
         if (!operationInFlight.current) adoptRecovery(result.latest);
@@ -341,6 +350,34 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     } catch { if (active.current) setStorageAvailable(false); }
     return false;
   }
+  // The draft's durable mirror is brought up to date `DRAFT_MIRROR_PAUSE_MS` after the last change saved, and at once when
+  // the page is hidden or left. It holds the lock and writes the copy the store holds then, never one kept from a letter
+  // (`mirrorSiteCaptureDraft`), and is dropped once this form is gone, as a queued save is.
+  const mirrorPause = useRef<{ key: string; timer: number } | null>(null);
+  function mirrorDraftAfterPause(key: string) {
+    if (mirrorPause.current) window.clearTimeout(mirrorPause.current.timer);
+    mirrorPause.current = { key, timer: window.setTimeout(mirrorDraftNow, DRAFT_MIRROR_PAUSE_MS) };
+  }
+  function mirrorDraftNow() {
+    const pause = mirrorPause.current;
+    if (!pause) return;
+    window.clearTimeout(pause.timer);
+    mirrorPause.current = null;
+    // A mirror that fails says so now, as a save that failed says so; the next change then writes both stores at once.
+    void withSiteCaptureRecoveryLock(pause.key, async () => { if (active.current) await mirrorSiteCaptureDraft(pause.key); })
+      .catch(() => { if (active.current) setStorageAvailable(false); });
+  }
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") mirrorDraftNow(); };
+    window.addEventListener("pagehide", mirrorDraftNow);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", mirrorDraftNow);
+      document.removeEventListener("visibilitychange", hidden);
+      if (mirrorPause.current) window.clearTimeout(mirrorPause.current.timer);
+      mirrorPause.current = null;
+    };
+  }, []);
   // The saved copy this form has taken up (`takeUpSavedCopy`), and what was typed before then when that copy held a saved
   // job: "Start a new job" starts from it (`startNewJob`).
   const takenUp = useRef<string | null>(storageKey);
@@ -722,7 +759,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // says what to do and nothing is sent until it is within it. Only a copy past the store's own bound is not saved, and
     // that is not a browser that cannot save: the last copy that fits stays, and nothing blames the browser.
     if (!siteCaptureRecoveryFits(next)) return;
-    void retain(next);
+    void retain(next, undefined, { autosave: true });
   }
   retainDraftNow.current = retainDraft;
   useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts, robotKinds]);

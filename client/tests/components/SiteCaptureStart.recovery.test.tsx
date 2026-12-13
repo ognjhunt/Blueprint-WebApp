@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render as renderView, screen, cleanup, waitFor } from "@testing-library/react";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { STATEMENTS_CHANGED, SiteCaptureStart, pendingStatementsCurrent } from "@/components/site/SiteCaptureStart";
+import { DRAFT_MIRROR_PAUSE_MS, STATEMENTS_CHANGED, SiteCaptureStart, pendingStatementsCurrent } from "@/components/site/SiteCaptureStart";
 
 /**
  * The place, picked from the suggestions for what the address field holds (owner, 2026-12-01: the country comes only from
@@ -117,6 +117,19 @@ it("RETURN-002: recovers a lost intake response across remount without another i
   fireEvent.click(await screen.findByRole("button", {name: /Recover saved job/}));
   await screen.findByRole("alert"); expect(sent).toHaveLength(2);
   expect(sent[1].body).toEqual(original);
+});
+// The draft's durable mirror waits for the typing to pause (`DRAFT_MIRROR_PAUSE_MS`): a button pressed before that pause
+// saves its submission to both stores, and the pause that follows never puts the draft typed before it in its place.
+it("RETURN-002a: a submission pressed before the typing pauses stays in both stores after the pause", async () => {
+  await renderReady(<SiteCaptureStart />); await fill(); submit();
+  await screen.findByRole("alert"); expect(sent).toHaveLength(1);
+  const key = "bp-site-capture:v1:anonymous:default";
+  const saved = JSON.parse(localStorage.getItem(key)!);
+  expect(saved.pending).toMatchObject({ acknowledged: false });
+  expect(durability.rows.get(key)?.value.pending).toEqual(saved.pending);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, DRAFT_MIRROR_PAUSE_MS + 200)); });
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(saved);
+  expect(durability.rows.get(key)?.value).toMatchObject({ requestId: saved.requestId, savedAt: saved.savedAt, pending: saved.pending });
 });
 it("RETURN-002b: a saved submission recorded under other statements is not resent; the form asks for a fresh press", async () => {
   const view = await renderReady(<SiteCaptureStart />); await fill(); submit();

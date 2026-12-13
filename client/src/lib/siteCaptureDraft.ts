@@ -130,11 +130,12 @@ export function writeSiteCaptureRecovery(key: string | null, value: SiteCaptureR
 }
 /**
  * The write behind `writeSiteCaptureRecovery`. It reads the stored bytes once and fences against that same copy, then
- * returns those bytes and the copy written in their place, or null when it refuses or the write fails. Only reading the
- * stored bytes can throw.
+ * returns those bytes, the copy it checked them as, and the copy written in their place, or null when it refuses or the
+ * write fails. Only reading the stored bytes can throw.
  */
+type FencedSiteCaptureRecoveryWrite = { before: string | null; latest: SiteCaptureRecovery | null; written: string };
 function fencedSiteCaptureRecoveryWrite(key: string, value: SiteCaptureRecovery, options: { releasePendingBody?: string }):
-  { before: string | null; written: string } | null {
+  FencedSiteCaptureRecoveryWrite | null {
   const raw = window.localStorage.getItem(key);
   try {
     // The bytes are read once: the copy checked below is parsed from them, not read from the store again.
@@ -158,7 +159,7 @@ function fencedSiteCaptureRecoveryWrite(key: string, value: SiteCaptureRecovery,
     // A copy the store could not read back is never written: the last one that fits stays.
     if (serialized.length > SITE_CAPTURE_RECOVERY_MAX_CHARS) return null;
     window.localStorage.setItem(key, serialized);
-    return { before: raw, written: serialized };
+    return { before: raw, latest, written: serialized };
   } catch { return null; }
 }
 
@@ -238,12 +239,19 @@ export async function writeSiteCaptureRecoveryDurably(key: string | null, value:
   // is not read back.
   const write = fencedSiteCaptureRecoveryWrite(key, value, options);
   if (!write) return false;
-  const { before, written } = write;
+  const ahead = draftsAheadOfMirror.get(key);
+  await mirrorFencedSiteCaptureRecoveryWrite(key, write, options.replaceIdentity);
+  // Both stores hold this copy: no draft this page wrote is waiting for the mirror any more (`writeSiteCaptureDraft`).
+  settleDraftsAheadOfMirror(key, ahead);
+  return true;
+}
+/** The durable half of a fenced write: the mirror is given the copy written, or that write is rolled back and the error thrown. */
+async function mirrorFencedSiteCaptureRecoveryWrite(key: string, { before, written }: FencedSiteCaptureRecoveryWrite,
+  replaceIdentity?: boolean): Promise<void> {
   try {
     const canonical = parsedSiteCaptureRecovery(written);
     if (!canonical) throw new SiteCaptureRecoveryError("Saved recovery details could not be read.");
-    await writeDurableSiteCaptureRecovery(key, canonical, options.replaceIdentity);
-    return true;
+    await writeDurableSiteCaptureRecovery(key, canonical, replaceIdentity);
   }
   catch (error) {
     // Roll back only this exact attempted write; never erase a later authority.
@@ -252,6 +260,81 @@ export async function writeSiteCaptureRecoveryDurably(key: string | null, value:
     }
     throw error;
   }
+}
+/**
+ * The post form saves its draft on every letter, and the mirror's transaction was a large part of each save on a phone
+ * (profile, 2026-12-13: about 0.1 s, and its transactions' own cost, of 0.7 s saving 313 letters at a phone's speed). So
+ * a draft saved with no submission waiting (`writeSiteCaptureDraft`) writes this browser's copy with every letter, as
+ * before, and the mirror once typing pauses (`mirrorSiteCaptureDraft`). A reload takes this browser's copy over a mirror
+ * of the same identity whose draft lags it (`hydrateSiteCaptureRecovery`), but starts afresh when the mirror is past the
+ * store's age limit and the copy is not: so the mirror is written at once whenever waiting would leave it more than this
+ * far behind the copy.
+ */
+export const SITE_CAPTURE_MIRROR_LAG_MS = 60_000;
+/**
+ * Per scope, the drafts this page wrote since the mirror last held this browser's copy: the bytes before the first of
+ * them (the copy the mirror holds), that copy's `savedAt`, and the bytes last written. A copy anyone else wrote in between
+ * (another tab, a submission, a reset) ends them, and so does any write of both stores. Null once the mirror failed: the
+ * next draft writes both stores at once, as every letter did before, so a browser that cannot keep the mirror says so
+ * while the site types.
+ */
+type DraftsAheadOfMirror = { before: string; mirroredAt: number; written: string };
+const draftsAheadOfMirror = new Map<string, DraftsAheadOfMirror | null>();
+/**
+ * Once a write has reached both stores, nothing is ahead of the mirror: cleared only if no other write changed the entry
+ * while the mirror was busy. Every writer holds this scope's WebLock, so none can; a caller that did not would otherwise
+ * lose a newer draft's place.
+ */
+function settleDraftsAheadOfMirror(key: string, found: DraftsAheadOfMirror | null | undefined) {
+  if (draftsAheadOfMirror.get(key) === found) draftsAheadOfMirror.delete(key);
+}
+/**
+ * An ordinary draft autosave: the same fenced write of this browser's copy as `writeSiteCaptureRecoveryDurably`, refused
+ * (false) or failing (thrown) as it is, leaving the mirror to `mirrorSiteCaptureDraft` while it is less than
+ * `SITE_CAPTURE_MIRROR_LAG_MS` behind. A copy with a submission waiting never waits: it is written to both stores here.
+ * Call only while holding this scope's WebLock.
+ */
+export async function writeSiteCaptureDraft(key: string | null, value: SiteCaptureRecovery): Promise<boolean> {
+  if (!key || value.pending) return writeSiteCaptureRecoveryDurably(key, value);
+  const ahead = draftsAheadOfMirror.get(key);
+  const write = fencedSiteCaptureRecoveryWrite(key, value, {});
+  if (!write) return false;
+  // Over this page's own last draft, the mirror still holds the copy from before the first of them. Over a copy anyone
+  // else wrote, it holds that copy, or one that another tab's own drafts keep less than the same time behind it.
+  const run = ahead && write.before === ahead.written ? ahead
+    : ahead !== null && write.before !== null && write.latest
+      ? { before: write.before, mirroredAt: write.latest.savedAt } : null;
+  if (run && value.savedAt - run.mirroredAt < SITE_CAPTURE_MIRROR_LAG_MS) {
+    draftsAheadOfMirror.set(key, { before: run.before, mirroredAt: run.mirroredAt, written: write.written });
+    return true;
+  }
+  draftsAheadOfMirror.set(key, null);
+  // A failure puts back the copy the mirror holds, before this page's drafts, as the pause's own failure does.
+  await mirrorFencedSiteCaptureRecoveryWrite(key, run ? { ...write, before: run.before } : write);
+  settleDraftsAheadOfMirror(key, null);
+  return true;
+}
+/**
+ * The pause after drafts `writeSiteCaptureDraft` kept from the mirror: the mirror is given this browser's copy as it is
+ * now, read and checked here, never a copy kept from a letter, so a late call only repeats what the store holds (a
+ * submission written since, another tab's draft) and brings back nothing cleared; the mirror's own fence still refuses a
+ * tombstone or another identity. When it fails, this page's last draft, if it is still the copy, goes back to the copy
+ * the mirror holds, as a failed write is rolled back, and the error is thrown. Call only while holding this scope's
+ * WebLock.
+ */
+export async function mirrorSiteCaptureDraft(key: string | null): Promise<void> {
+  const ahead = key ? draftsAheadOfMirror.get(key) : undefined;
+  if (!key || !ahead) return;
+  draftsAheadOfMirror.set(key, null);
+  const raw = window.localStorage.getItem(key), latest = parsedSiteCaptureRecovery(raw);
+  try { if (latest) await writeDurableSiteCaptureRecovery(key, latest); }
+  catch (error) {
+    if (raw === ahead.written && window.localStorage.getItem(key) === ahead.written) {
+      window.localStorage.setItem(key, ahead.before);
+    }
+    throw error;
+  }
+  settleDraftsAheadOfMirror(key, null);
 }
 /**
  * Restore before mounting an editable form or generating a fresh identity. A saved copy that has expired, cannot be

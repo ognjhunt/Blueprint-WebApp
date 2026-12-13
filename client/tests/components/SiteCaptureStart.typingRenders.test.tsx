@@ -2,7 +2,7 @@
 import { Profiler } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { DRAFT_MIRROR_PAUSE_MS, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { JOB_DESCRIPTION_COUNT_FROM, JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount } from "@/lib/jobDescriptionLimit";
 import { JOB_DETAILS_TITLE, composeJobDescription } from "@/lib/jobDetails";
 import { jobKindFromWords } from "@/lib/jobDetailKinds";
@@ -17,10 +17,13 @@ import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
  */
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: null, loading: false }) }));
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => headers }));
-const durability = vi.hoisted(() => ({ rows: new Map<string, { value: any; retired: boolean }>() }));
+// Each mirror write's description, in order; `fail` makes the mirror refuse every write.
+const durability = vi.hoisted(() => ({ rows: new Map<string, { value: any; retired: boolean }>(), writes: [] as string[], fail: false }));
 vi.mock("@/lib/siteCaptureDurability", () => ({
   readDurableSiteCaptureRecovery: async (key: string) => durability.rows.get(key) ?? null,
-  writeDurableSiteCaptureRecovery: async (key: string, value: unknown) => {
+  writeDurableSiteCaptureRecovery: async (key: string, value: any) => {
+    if (durability.fail) throw new Error("Fixture durability transaction failed");
+    durability.writes.push(value.draft.task);
     durability.rows.set(key, { retired: false, value: JSON.parse(JSON.stringify(value)) });
   },
   retireDurableSiteCaptureRecovery: async (key: string) => { durability.rows.set(key, { value: null, retired: true }); },
@@ -28,7 +31,7 @@ vi.mock("@/lib/siteCaptureDurability", () => ({
 }));
 
 beforeEach(() => {
-  durability.rows.clear();
+  durability.rows.clear(); durability.writes.length = 0; durability.fail = false;
   window.localStorage.clear();
   window.sessionStorage.clear();
   vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: { request: async (_key: string, action: () => unknown) => action() } });
@@ -36,6 +39,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -155,13 +159,92 @@ it("reads the saved draft once for each letter it saves", async () => {
   const key = siteCaptureDraftKey(null, "default");
   const words = "Stack each carton onto the pallet";
   await type(words);
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+  // The kind read from the words after the last key, and the pause after that save, which brings the mirror up to date.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 450 + DRAFT_MIRROR_PAUSE_MS)); });
   await settle();
   const getItem = vi.spyOn(Storage.prototype, "getItem"), setItem = vi.spyOn(Storage.prototype, "setItem");
   const of = (calls: unknown[][]) => calls.filter(call => call[0] === key).length;
   for (const more of [".", ". ", ". O", ". On", ". One"]) await type(`${words}${more}`);
   await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(`${words}. One`));
-  // Each letter saved the draft once, and read the saved copy once, to check it before writing over it.
+  // Each letter saved the draft once, and read the saved copy once, to check it before writing over it; the pause after
+  // the last read it once more, to bring the durable mirror up to date with it.
   expect(of(setItem.mock.calls)).toBe(5);
-  expect(of(getItem.mock.calls)).toBe(5);
+  expect(of(getItem.mock.calls)).toBe(5 + 1);
+});
+
+/**
+ * The draft's durable mirror (IndexedDB) is written once the typing pauses, not with each letter: on a phone its
+ * transaction was a large part of each letter's save (profile, 2026-12-13). This browser's copy is still written with
+ * each letter, as before. Only timeouts are faked, so the form's pauses wait for the test and its turns (`settle`) run.
+ */
+async function pause(ms = DRAFT_MIRROR_PAUSE_MS) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await settle();
+}
+async function renderWithPausesHeld() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await renderCounted();
+  // What the form saved as it settled reaches the mirror after its own pause.
+  await pause();
+  durability.writes.length = 0;
+}
+const mirroredTask = () => durability.rows.get(siteCaptureDraftKey(null, "default"))?.value.draft.task;
+const storedDraft = () => JSON.parse(localStorage.getItem(siteCaptureDraftKey(null, "default"))!);
+
+it("saves each letter in this browser's copy, and the durable mirror once, after the typing pauses", async () => {
+  await renderWithPausesHeld();
+  const key = siteCaptureDraftKey(null, "default");
+  const words = "Hello there";
+  // Words read as no kind of job, so no re-read of the kind saves again after the last letter.
+  expect(jobKindFromWords(words)).toBeNull();
+  const setItem = vi.spyOn(Storage.prototype, "setItem");
+  for (let length = 1; length <= words.length; length++) {
+    await type(words.slice(0, length));
+    expect(storedDraft().draft.task).toBe(words.slice(0, length));
+    // A letter every 300 ms: never a pause.
+    await pause(DRAFT_MIRROR_PAUSE_MS - 100);
+  }
+  expect(setItem.mock.calls.filter(call => call[0] === key)).toHaveLength(words.length);
+  expect(durability.writes).toEqual([]);
+  await pause(100);
+  expect(durability.writes).toEqual([words]);
+  expect(durability.rows.get(key)!.value).toEqual(storedDraft());
+});
+
+it("brings the durable mirror up to date at once when the page is left or hidden", async () => {
+  await renderWithPausesHeld();
+  await type("Hello");
+  expect(mirroredTask()).toBe("");
+  await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+  await settle();
+  expect(mirroredTask()).toBe("Hello");
+  await type("Hello there");
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  try {
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    await settle();
+  } finally { delete (document as { visibilityState?: unknown }).visibilityState; }
+  expect(mirroredTask()).toBe("Hello there");
+  expect(durability.writes).toEqual(["Hello", "Hello there"]);
+});
+
+it("says this browser can't save its progress when the mirror fails after the pause, and writes both stores at the next letter", async () => {
+  await renderWithPausesHeld();
+  const cannotSave = () => screen.queryByText(/This browser can't save your progress/);
+  await type("Hello");
+  durability.fail = true;
+  await pause();
+  expect(cannotSave()).toBeInTheDocument();
+  // This browser's copy goes back to the one the mirror holds, as a save that failed is rolled back.
+  expect(storedDraft().draft.task).toBe("");
+  expect(storedDraft()).toEqual(durability.rows.get(siteCaptureDraftKey(null, "default"))!.value);
+  // The next letter writes both stores at once, as every letter did before, so it says so while it cannot.
+  await type("Hello!");
+  expect(cannotSave()).toBeInTheDocument();
+  expect(storedDraft().draft.task).toBe("");
+  durability.fail = false;
+  await type("Hello!!");
+  expect(mirroredTask()).toBe("Hello!!");
+  expect(storedDraft().draft.task).toBe("Hello!!");
+  expect(cannotSave()).toBeNull();
 });
