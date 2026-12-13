@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import checker from "vite-plugin-checker";
@@ -33,8 +33,36 @@ const STYLE_CHUNKS: Record<string, string> = {
   "/components/workspace/offer-form.css": "styles-offer-form",
 };
 
+// Every `import()` in the build goes through Vite's preload helper, which appends a link for each file the imported
+// chunk needs. On the site's job page it appended ~33 links in one loop while the entry module ran, one long task at
+// boot (the numbers are in `client/src/app/preloadInSlices.ts`). Its id is resolved here to that file, the same helper
+// appending the links in short slices. The file renders Vite's helper for this config only, so a build with another
+// base, a `renderBuiltUrl` or no module preload polyfill stops here.
+const VITE_PRELOAD_HELPER_ID = "\0vite/preload-helper.js";
+
+function preloadInSlices(): Plugin {
+  const helperFile = path.resolve(__dirname, "client", "src", "app", "preloadInSlices.ts");
+  return {
+    name: "blueprint:preload-in-slices",
+    apply: "build",
+    enforce: "pre",
+    configResolved(config) {
+      const { modulePreload } = config.build;
+      if (config.base !== "/" || config.experimental.renderBuiltUrl || !modulePreload || !modulePreload.polyfill) {
+        throw new Error(
+          'client/src/app/preloadInSlices.ts renders Vite\'s preload helper for base "/", no renderBuiltUrl and the module preload polyfill on: update it to match the new build config.',
+        );
+      }
+    },
+    resolveId(id) {
+      if (id === VITE_PRELOAD_HELPER_ID) return helperFile;
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    preloadInSlices(),
     react(),
     ...(process.env.BLUEPRINT_E2E === "1"
       ? []

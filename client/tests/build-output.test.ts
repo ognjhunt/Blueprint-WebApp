@@ -623,7 +623,32 @@ describe("build output", () => {
     expect(companies.includes(".cd-intro{") && companies.includes(".cd-status{"), "the companies page's inline rules").toBe(true);
   });
 
-  // Vite's preload helper adds a page's stylesheets in the order of its chunk's imports: each set and each page
+  // Every `import()` goes through the preload helper. `vite.config.ts` resolves Vite's helper to
+  // `client/src/app/preloadInSlices.ts`, which appends the links in slices, yielding between them: one chunk, the
+  // entry, holds that helper, and Vite's own, which appended all of a call's links in one loop, is in none.
+  it("preloads a page's files with the helper that appends them in slices, not Vite's", () => {
+    const assets = distPath("assets");
+    const scripts = fs.readdirSync(assets)
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => [file, fs.readFileSync(path.join(assets, file), "utf8")] as const);
+    const helpers = scripts.filter(([, code]) => code.includes('"vite:preloadError"'));
+    expect(helpers.map(([file]) => file.replace(/-[\w-]{8}\.js$/, ""))).toEqual(["index"]);
+    const [, entry] = helpers[0];
+    expect(entry).toContain("Unable to preload CSS for ");
+    expect(entry).toMatch(/\.scheduler\b/);
+    expect(entry).toContain(".yield()");
+    expect(entry).toContain("performance.now()");
+    for (const [file, code] of scripts) {
+      // Vite's helper: `document.getElementsByTagName("link")`, then `Promise.allSettled(deps.map((dep) => { dep =
+      // assetsURL(dep); if (dep in seen) return; ...`, minified.
+      expect(code, file).not.toContain('getElementsByTagName("link")');
+      expect(code, file).not.toMatch(/Promise\.allSettled\(\w+\.map\(\(?\w+\)?=>\{if\(\w+=\w+\(\w+\),\w+ in \w+\)return;/);
+    }
+    // The routes call it with each page's files, as they called Vite's.
+    expect(entry).toMatch(/import\("\.\/SelfCaptureUpload-[\w-]{8}\.js"\),__vite__mapDeps\(\[\d+(?:,\d+)+\]\)/);
+  });
+
+  // The preload helper adds a page's stylesheets in the order of its chunk's imports: each set and each page
   // stylesheet that follows the sets has a chunk of its own (`vite.config.ts`), so wherever a later set loads, the
   // sets before it load first and a page's own stylesheet comes last, whichever page is opened first.
   it("adds the stylesheet sets to every page in order", () => {
