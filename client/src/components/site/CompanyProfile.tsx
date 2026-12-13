@@ -18,6 +18,8 @@ import {
   THEIR_WORK_NONE, WHAT_THEY_DO_HEADING, firstFew, jobKindLabel, statesShort,
   type CompanyProfileView, type CompanyRecord, type OnBlueprintCounts,
 } from "@/lib/companyProfiles";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobListStyles";
 
 export const NOT_STATED = "Not stated";
 

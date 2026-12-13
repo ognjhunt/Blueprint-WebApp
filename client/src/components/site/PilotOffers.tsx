@@ -1,4 +1,4 @@
-import { DeploymentsAgreedLine } from "@/components/site/FinalTerms";
+import { DeploymentsAgreedLine } from "@/components/site/DeploymentsAgreedLine";
 import { StandsBehindLine } from "@/components/site/RecordBlocks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
@@ -6,7 +6,6 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, introduceSentence,
   isIntroductionStatementVersion } from "@/lib/siteIntroductions";
-import { ProofRefusal } from "@/components/site/ProofCode";
 import {
   ACCEPT_OFFER_LABEL, ANSWER_SPEED_LINES, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_NOT_MADE_LINE, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
@@ -18,7 +17,9 @@ import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { websiteHost } from "@/lib/companyMark";
-import { CompanyProfile } from "@/components/site/CompanyProfile";
+// Downloaded when the page first shows them (`jobPageLaterSections.ts`).
+import { CompanyProfile, ProofRefusal } from "@/components/site/jobPageLaterSections";
+import { afterLoaded, loadingOf } from "@/lib/laterSection";
 import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, type CompanyProfileView } from "@/lib/companyProfiles";
 import { onOpenCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_OFFERS_SECTION, offersUnderApplicants } from "@/lib/jobPageSections";
@@ -88,6 +89,8 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
       // This browser has not opened a link we emailed for the job (owner, 2026-11-30): said under this card's button,
       // nothing recorded, so the job is not read again and the button stays.
       if (result?.code === SITE_PROOF_REQUIRED_CODE) {
+        // Said with the code's form, which is downloaded on demand: once its code is in (at once after the page's idle fetch).
+        await loadingOf([ProofRefusal]);
         setErrors(current => ({ ...current, [offerRef]: SITE_PROOF_REQUIRED }));
         return;
       }
@@ -190,7 +193,8 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
   openRef.current = (offerRef: string) => {
     if (!pilot.offers.some(offer => offer.offerRef === offerRef)) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setOpen(offerRef);
+    // The company's page is downloaded on demand: it opens once its code is in (at once after the page's idle fetch).
+    afterLoaded([CompanyProfile], () => setOpen(offerRef));
     if (profiles[offerRef] && profiles[offerRef] !== "failed") return;
     fetch(`/api/site-task-brief/${encodeURIComponent(token)}/offer-profiles/${encodeURIComponent(offerRef)}`, { referrerPolicy: "no-referrer" })
       .then(response => response.ok ? response.json() : null)

@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { Handshake } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import {
   AGREE_FINAL_TERMS_LABEL, ASK_FOR_CHANGE_LABEL, DEPLOYMENT_MARK_LABELS, DEPLOYMENT_MARK_STATES, FINAL_TERMS_AGREED_LINE,
   FINAL_TERMS_CHANGE_ASKED_LINE, FINAL_TERMS_DECLINED_LINE, FINAL_TERMS_FAILED, FINAL_TERMS_HEADING, FINAL_TERMS_MARK_HEADING,
-  FINAL_TERMS_SENT_LINE, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_WITHDRAWN_LINE, NOT_GOING_AHEAD_LABEL, agreedFinalTerms, deploymentsAgreedCount,
+  FINAL_TERMS_SENT_LINE, FINAL_TERMS_TEXT_MAX, FINAL_TERMS_WITHDRAWN_LINE, NOT_GOING_AHEAD_LABEL, agreedFinalTerms,
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, finalTermsDate, finalTermsFacts, finalTermsSiteStatementFor, finalTermsStatementShown, latestFinalTerms, markWords, openFinalTerms, type DeploymentMark,
-  type DeploymentMarkState, type DeploymentsAgreed, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
+  type DeploymentMarkState, type FinalTerms, type FinalTermsVersionView, type SiteFinalTerms,
 } from "@/lib/finalTerms";
 import { NOT_GOING_AHEAD_REASONS, NOT_GOING_AHEAD_REASON_LABELS, RATHER_NOT_SAY_LABEL } from "@/lib/jobOutcomeStates";
 import {
   STOPPED_EARLY_QUESTION, STOPPED_EARLY_REASONS, STOPPED_ENDINGS, STOPPED_ENDING_QUESTION, type StoppedEarlyReason, type StoppedEnding,
 } from "@/lib/deploymentRecord";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobListStyles";
 
 /** The terms as labelled values; a company's figure carries "<Company>'s own figure. Paid directly to <Company>, not through Blueprint." */
 export function FinalTermsFacts({ terms, company, reader }: { terms: FinalTerms; company: string; reader: "site" | "company" }) {
@@ -29,14 +30,6 @@ export function FinalTermsFacts({ terms, company, reader }: { terms: FinalTerms;
       {reader === "company" ? "Your own document" : `${company}'s own document`}</a></p>}
     {terms.note && <p className="final-terms-note">“{terms.note}”</p>}
   </div>;
-}
-
-/** "<n> deployments agreed on Blueprint", with a link to the company's public page when it has one; nothing for none. */
-export function DeploymentsAgreedLine({ deployments }: { deployments: DeploymentsAgreed | undefined }) {
-  if (!deployments || deployments.count < 1) return null;
-  return <p className="bare-helper deployments-agreed-line"><Handshake size={14} aria-hidden="true" />{" "}
-    {deployments.companyPath ? <a className="ms-text-link" href={deployments.companyPath}>{deploymentsAgreedCount(deployments.count)}</a>
-      : deploymentsAgreedCount(deployments.count)}</p>;
 }
 
 /** Today as the date field starts: the browser's own day. */

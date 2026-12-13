@@ -160,7 +160,9 @@ describe("video first owner return", () => {
     const page = render(<SelfCaptureUpload />);
     try {
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-      expect(screen.getByRole("region", { name: "Where your job stands" })).toBeVisible();
+      // The job's unconfirmed brief shows its editor, downloaded on demand: the page draws once that code is in.
+      // (`findByRole` never returns under this test's fake `setTimeout`: Testing Library ends it with one.)
+      await vi.waitFor(() => expect(screen.getByRole("region", { name: "Where your job stands" })).toBeVisible());
       available = false;
       // A failed read after a good one keeps that status, said as of its time, for a bounded while.
       await act(async () => { await vi.advanceTimersByTimeAsync(6000); });

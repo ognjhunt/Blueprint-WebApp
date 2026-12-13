@@ -23,6 +23,8 @@ import {
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { useGrowingTextarea } from "@/components/bare/BareForm";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobPageStyles";
 
 type Basis = "description" | "observation" | "measurement" | "assumption";
 

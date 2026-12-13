@@ -7,8 +7,6 @@ import { isLikelyPhone } from "@/lib/device";
 import { JobFacts } from "@/components/site/JobFacts";
 import { SiteFacts } from "@/components/site/SiteFacts";
 import { PilotOffers } from "@/components/site/PilotOffers";
-import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
-import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, sanitizeSitePilotOffers, type OfferJobType, type SitePilotOffers } from "@/lib/pilotOffers";
 import { JobKindToday } from "@/components/site/JobKindToday";
@@ -17,13 +15,12 @@ import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/rob
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
 import { JobDatesEditor } from "@/components/site/JobDatesFields";
-import { VisitRulesSetting } from "@/components/site/SiteVisit";
 import { VISIT_RULES_SETTINGS_LABEL, sanitizeVisitRules, type SiteVisitRules } from "@/lib/siteVisit";
 import { JOB_DATES_SETTINGS_LABEL, hasJobDates, parseJobDates, type JobDates } from "@/lib/jobDates";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
-import { TaskTargetChoice, type TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
+import type { TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
 import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, type TaskDestinationChoiceView } from "@/components/site/TaskDestinationChoice";
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
@@ -62,7 +59,12 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureRecorder, type ChecklistItem } from "@/components/site/CaptureRecorder";
-import { TaskBriefReview, type DraftedBrief, type SiteAccount } from "@/components/site/TaskBriefReview";
+import type { DraftedBrief, SiteAccount } from "@/components/site/TaskBriefReview";
+// Sections a visit seldom shows, downloaded when the page first shows one, and at idle once the job has shown.
+import { JOB_PAGE_LATER_SECTIONS, LostLinkByPhone, SiteTextAlerts, TaskBriefReview, TaskTargetChoice, VisitRulesSetting,
+  loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
+import { afterLoaded, loadingOf } from "@/lib/laterSection";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { FilmLinkHandoff } from "@/components/site/FilmLinkHandoff";
 import { OwnerRecordingWithdrawal } from "@/components/site/OwnerRecordingWithdrawal";
 import { FILM_AROUND_THE_JOB, FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE, FOOTAGE_UPLOAD_NOTICE_BESIDE_FILMING } from "@/lib/footageNotice";
@@ -188,7 +190,7 @@ import { useRoute, useLocation } from "wouter";
 
 import { Helmet } from "@/lib/helmet";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
-import { SiteProofCodeContext } from "@/components/site/ProofCode";
+import { SiteProofCodeContext } from "@/components/site/proofCodeContext";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import "@/components/site/jobPageStyles";
 
@@ -272,14 +274,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     const step = new URLSearchParams(window.location.search).get("step");
     return step === "taps" || step === "video" ? step : null;
   });
-  const leaveDescribedStep = useCallback((next: "posted" | "video" | null) => {
+  // A press that changes the screen applies once the sections it may show have their code (at once after the idle fetch
+  // below, `afterLoaded`): it never suspends, which would show the route's loading screen in place of the page.
+  const leaveDescribedStep = useCallback((next: "posted" | "video" | null) => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     setDescribedStep(next);
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
     if (next === "video") url.searchParams.set("step", "video"); else url.searchParams.delete("step");
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo?.(0, 0);
-  }, []);
+  }), []);
   // Focus follows a described job's steps as it follows the screens below: the press that changed the step (a tap,
   // "See my job", "Add a video", "‹ Back to my job") is gone with its step, so the new step's heading takes focus.
   const shownStep = useRef(describedStep);
@@ -307,31 +311,31 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The screens this page opened, in order, so "‹ Back" returns to the one it came from (the job page or the menu).
   const viewStack = useRef<View[]>([]);
   useEffect(() => {
-    const onChange = () => {
+    const onChange = () => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
       const next = viewOf();
       // The browser's back button: forget the screen it left.
       if (viewStack.current.length && viewStack.current[viewStack.current.length - 1] === next) viewStack.current.pop();
       setView(next);
-    };
+    });
     window.addEventListener("hashchange", onChange);
     window.addEventListener("popstate", onChange);
     return () => { window.removeEventListener("hashchange", onChange); window.removeEventListener("popstate", onChange); };
   }, []);
-  const openView = useCallback((next: Exclude<View, "main">) => {
+  const openView = useCallback((next: Exclude<View, "main">) => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     viewStack.current.push(viewRef.current);
     window.location.hash = next;
     setView(next);
     window.scrollTo?.(0, 0);
-  }, []);
+  }), []);
   /** One screen back: a detail returns to the details menu, everything else to the job page. */
-  const closeView = useCallback(() => {
+  const closeView = useCallback(() => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     const opened = viewStack.current.pop();
     if (opened !== undefined) { window.history.back(); setView(opened); return; }
     // Reached directly (a reload or a shared link): one level up, without leaving the page.
     const parent: View = viewRef.current.startsWith("details/") ? "details" : "main";
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${parent === "main" ? "" : `#${parent}`}`);
     setView(parent);
-  }, []);
+  }), []);
   // Focus follows the screen: a deeper screen's heading on the way in; the link that opened it on the way back
   // (the "‹ Back" link and the browser's back button alike).
   const shownView = useRef(view);
@@ -434,6 +438,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       const statusResponse = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/status`);
       const data = await statusResponse.json().catch(() => null);
       if (!statusResponse.ok || !data?.ok) throw new Error("Your permission is saved. Reopen this link to see whether you can add a video.");
+      // The screen it opens may show a later section: it opens once that code is in, as a press does (`afterLoaded`).
+      await loadingOf(JOB_PAGE_LATER_SECTIONS);
       if (linkGeneration.current !== generation) return;
       // The filming step replaces "Agree and continue": it takes the keyboard (stress test H-22).
       filmStepFocus.arm();
@@ -578,6 +584,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         if (cancelled) return;
 
         if (!response.ok || !data?.ok) {
+          // "Lost your link?" by phone is downloaded on demand: the page says the link no longer works with it, once its
+          // code is in, as it always did.
+          if (data?.textAlertsAvailable === true) {
+            await loadingOf([LostLinkByPhone]);
+            if (cancelled) return;
+          }
           setLink({
             status: "invalid",
             message: data?.error || "This job link is not valid or has expired.",
@@ -784,7 +796,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               && data.proofCodeTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.proofCodeTo) ? data.proofCodeTo : null,
             proofCodeHeld: data.scope === "owner" && data.proofCodeEntry === true && data.proofCodeHeld === true,
           };
-          // A transition, as the brief and upload reads' good answers above; `readFailed` applies at once.
+          // A transition, as the brief and upload reads' good answers above; `readFailed` applies at once. A later section
+          // this status shows (`jobPageLaterSections.ts`) starts downloading as the transition renders it, and React keeps
+          // the screen it has until that code is in, then draws the new one whole: no fallback, no empty frame, no shift.
+          // On a reload the code comes from the browser's cache, in the same moment.
           startTransition(() => {
             if (!outlookLate) setOutlookReadAt(readAt);
             setOutlookKept(keptOutlook);
@@ -831,6 +846,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     }, Math.max(0, outlookReadAt + LAST_STATUS_HOLD_MS - Date.now()));
     return () => clearTimeout(timer);
   }, [outlookKept, outlookReadAt]);
+  // Once the job's content has shown (its first status read ended), the later sections' code is fetched at idle, so a
+  // later read or press that shows one draws it at once. Not on a filming-only link, which shows none of them.
+  useEffect(() => {
+    if (!statusReadEnded || scope !== "owner") return;
+    return scheduleIdleTask(() => void loadJobPageLaterSections());
+  }, [statusReadEnded, scope]);
   // The simulation link changes no status: failed reads leave it, until its view ticket is near its end.
   useEffect(() => {
     if (statusReadAt === null) return;
@@ -1006,7 +1027,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   ) : briefConfirmed ? (
     <p className="ms-field-hint" style={{ marginBottom: "8px" }}>
       {brief.confirmedAtSubmission ? "You confirmed this job when you sent it." : "Your job description is confirmed."}{" "}
-      <button type="button" className="ms-text-link" onClick={() => setEditingBrief(true)}>
+      <button type="button" className="ms-text-link" onClick={() => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => setEditingBrief(true))}>
         {EDIT_JOB_LABEL}
       </button>
     </p>
@@ -1039,7 +1060,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const keptCompanyStatus = scope === "owner" && !currentStatusKnown && statusReadFailing && !withdrawn && statusReadAt !== null
     && status?.companyStatus?.sharing && status.companyStatus.sharing.state !== "not_shared" ? status.companyStatus : null;
   /** Opens the job description editor under "More for this job" and brings it into view. */
-  const openBriefEditor = () => {
+  const openBriefEditor = () => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     setEditingBrief(true);
     openView("settings");
     window.setTimeout(() => {
@@ -1047,7 +1068,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       editor?.scrollIntoView?.({ block: "start" });
       editor?.querySelector("summary")?.focus();
     }, 0);
-  };
+  });
   const updateVideoSection = scope === "owner" && link.status === "valid" && !withdrawn
     ? <details aria-label={NEW_VIDEO_LABEL} style={answer ? undefined : { margin: "16px 0" }}>
       <summary>{NEW_VIDEO_LABEL}</summary>
@@ -1467,7 +1488,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             <p role="alert">We could not send that just now. Try again shortly.</p>
           )}
           {/* Optional text alerts' way back in: shown only while the feature is on. */}
-          <LostLinkByPhone available={link.textAlertsAvailable === true} />
+          {link.textAlertsAvailable === true && <LostLinkByPhone available />}
         </div>
       )}
 

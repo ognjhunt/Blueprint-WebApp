@@ -6,10 +6,8 @@ import { bookCallLabel, type SitePilotOffers } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
 import { ApplicantOffer } from "@/components/site/PilotOffers";
-import { DeploymentsAgreedLine, SiteFinalTermsCard } from "@/components/site/FinalTerms";
-import { SiteDeploymentRecord } from "@/components/site/DeploymentRecord";
+import { DeploymentsAgreedLine } from "@/components/site/DeploymentsAgreedLine";
 import { StandsBehindLine } from "@/components/site/RecordBlocks";
-import { SiteVisitCard } from "@/components/site/SiteVisit";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
@@ -22,7 +20,9 @@ import {
   INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionPath, isIntroductionStatementVersion,
   isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE,
 } from "@/lib/siteIntroductions";
-import { ProofRefusal } from "@/components/site/ProofCode";
+// Downloaded when the page first shows them (`jobPageLaterSections.ts`).
+import { ProofRefusal, SiteDeploymentRecord, SiteFinalTermsCard, SiteVisitCard } from "@/components/site/jobPageLaterSections";
+import { loadingOf } from "@/lib/laterSection";
 import type { SimulationProof as SimulationProofView } from "@/lib/simulationProof";
 import {
   BareBack, BareButton, BareDone, BareFine, BareGroup, BareLabel, BareLead, BareLinks, BareMenu, BareNotice, BareRows, BareSureness, BareTicks,
@@ -665,6 +665,8 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       // This browser has not opened a link we emailed for the job (owner, 2026-11-30): said beside this company's button,
       // nothing recorded, so the page is not read again and the button stays.
       if (result?.code === SITE_PROOF_REQUIRED_CODE) {
+        // Said with the code's form, which is downloaded on demand: once its code is in (at once after the page's idle fetch).
+        await loadingOf([ProofRefusal]);
         setErrors(current => ({ ...current, [alias]: { atIso, message: SITE_PROOF_REQUIRED } }));
         return;
       }

@@ -71,6 +71,15 @@ const IMPORTERS: Array<{ module: string; set: string; then?: string }> = [
   { module: "client/src/pages/PilotOfferSettings.tsx", set: WORKSPACE, then: "client/src/components/workspace/offer-form.css" },
   { module: "client/src/components/blueprint/app/AppShell.tsx", set: WORKSPACE, then: "client/src/components/workspace/workspace.css" },
   { module: "client/src/components/workspace/CompanyHome.tsx", set: WORKSPACE, then: "client/src/components/workspace/company-home.css" },
+  // The job page's later sections, each downloaded on its own when the page first shows it (`jobPageLaterSections.ts`).
+  { module: "client/src/components/site/TaskBriefReview.tsx", set: JOB_PAGE },
+  { module: "client/src/components/site/TextAlertsRow.tsx", set: JOB_PAGE },
+  { module: "client/src/components/site/LostLinkByPhone.tsx", set: JOB_PAGE },
+  { module: "client/src/components/site/ProofCode.tsx", set: JOB_PAGE },
+  { module: "client/src/components/site/SiteVisit.tsx", set: JOB_LISTS },
+  { module: "client/src/components/site/FinalTerms.tsx", set: JOB_LISTS },
+  { module: "client/src/components/site/DeploymentRecord.tsx", set: JOB_LISTS },
+  { module: "client/src/components/site/CompanyProfile.tsx", set: JOB_LISTS },
 ];
 
 function resolveImport(from: string, specifier: string): string | null {

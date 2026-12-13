@@ -12,6 +12,8 @@ import {
   visitLocalParts, visitPeopleInWords, visitProposedLine, visitRuleLines, visitWaitingForCompany, visitWaitingForSite, visitWhen,
   visitZonedToUtcIso, type SiteVisitRules, type SiteVisitView, type VisitBring, type VisitLength, type VisitRuleChoice, type VisitZone,
 } from "@/lib/siteVisit";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobListStyles";
 
 /** Sends one step of the visit; null when it went through, else what to tell the reader. */
 export type VisitPress = (action: string, body: Record<string, unknown>) => Promise<string | null>;
