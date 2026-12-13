@@ -117,13 +117,14 @@ describe("the one list of open jobs on Find jobs", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("holds the list's space, with no words, while it is read, and lets it go for the cards, for none open, and when it cannot be read", async () => {
+  it("holds the list's space, with only the heading's words, while it is read, and lets it go for the cards, for none open, and when it cannot be read", async () => {
     let answer: (response: Response) => void = () => undefined;
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { answer = resolve; })));
     const { container } = render(<PublicJobsList />);
     const held = container.querySelector("[data-pj-pending]")!;
     expect(held).not.toBeNull();
-    expect(held.textContent).toBe("");
+    // Only the heading's words (no counter, no count line), so the held height is the loaded one's.
+    expect(held.textContent).toBe("Open jobs");
     expect(held).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector("#open-jobs")).toBeNull();
     answer(new Response(JSON.stringify(list([job(1)]))));

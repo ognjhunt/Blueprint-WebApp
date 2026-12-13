@@ -13,6 +13,7 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { Helmet, HelmetProvider, type HelmetServerState } from "../client/src/lib/helmet";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Router } from "wouter";
+import { legalSectionTitles, setPrerenderedLegalSections } from "../client/src/components/site/LegalDocs";
 
 import { queryClient } from "../client/src/lib/queryClient";
 import { AuthProvider } from "../client/src/contexts/AuthContext";
@@ -228,7 +229,19 @@ async function renderHydratableRoute(routePath: string) {
   // asks for it has suspended; the second render has the page.
   render();
   await new Promise((resolve) => setImmediate(resolve));
-  const rendered = render();
+  let rendered = render();
+  // A legal page (the `b-docs-body` marker of LegalDocs) draws an index of its sections, which the page itself lists: read the
+  // titles off this markup and render once more with them, so the HTML carries the index and a phone does not see the text
+  // move down when it arrives. LegalDocs hydrates from the buttons in the document, so this markup is what it must equal.
+  const titles = legalSectionTitles(rendered.markup);
+  if (titles?.length) {
+    setPrerenderedLegalSections(titles);
+    try {
+      rendered = render();
+    } finally {
+      setPrerenderedLegalSections(null);
+    }
+  }
   if (rendered.markup.includes("<!--$!-->")) {
     throw new Error(`${routePath} still suspended when prerendered; its page would be drawn by the loading screen.`);
   }

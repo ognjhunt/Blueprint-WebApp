@@ -142,9 +142,10 @@
 .find-jobs .pj-filter .bare-select { width: auto; min-width: 220px; min-height: 51px; padding: 13px 15px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); background-color: var(--site-sheet); font-size: 16px; }
 .find-jobs .pj-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; }
-/* The space held while the list is read: the section's rules, its heading and one row, no words. */
+/* The space held while the list is read: the section's rules, its heading's words and one row's outline. */
 .find-jobs .open-jobs-pending { padding: 36px 0 40px; border-block: 1px solid var(--site-line); }
-.find-jobs .pj-pending-card { height: 146px; }
+/* One card as the loaded list draws it: the row's 20px top margin and its 120px (one job, desktop). */
+.find-jobs .pj-pending-card { margin-top: 20px; height: 120px; }
 
 /* How it works beside the application; what else a live job shows beside how a company answers (Bench's `.feature`). */
 .fj-feature { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: var(--b-gap); align-items: start; padding-block: clamp(56px, 6.7vw, 108px); }
@@ -236,7 +237,7 @@
   /* One column: the line and its controls, then the job's title, the clip, the job. */
   .fj-copy { grid-column: 1; grid-row: 3; }
   .fj-figtop small { max-width: none; }
-  .find-jobs .pj-pending-card { height: 226px; }
+  .find-jobs .pj-pending-card { margin-top: 8px; height: 218px; }
 }
 @media (max-width: 580px) {
   .find-jobs .fj-pitch h1 { font-size: 43px; }

@@ -61,3 +61,7 @@
   .cw .ws-site-jobs, .cw .cw-width > .ws-empty { margin-top: 28px; }
   .cw .ch-nudge { padding: 20px; }
 }
+
+/* While the home's reads are pending (`CompanyHome.tsx`) the aside sits under a one-line column on a phone; it is drawn once
+   the column is, so the column growing does not move it. */
+@media (max-width: 960px) { .cw .ch-pending > .cw-aside { display: none; } }
