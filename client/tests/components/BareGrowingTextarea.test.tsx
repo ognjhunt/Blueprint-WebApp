@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BareGrowingTextarea } from "@/components/bare/BareForm";
+import { BareGrowingTextarea, useGrowingTextarea } from "@/components/bare/BareForm";
+import { renderToString } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import postcss from "postcss";
+import { criticalCss } from "../../../scripts/criticalCss";
 
 // The browser's layout, which the test environment does not compute: a 24 px line, 12 px padding top and bottom, a
 // 1 px border (2 px when marked invalid), the content's height and the box's width. A measurement (the forced layout
@@ -238,5 +243,81 @@ describe("BareGrowingTextarea typing", () => {
     expect(box().style.height).toBe(px(3, 2));
     fireEvent.change(box(), { target: { value: "Stack cartons." } });
     expect(box().style.height).toBe(px(3));
+  });
+});
+
+// Where the browser can size a box to its text (`field-sizing: content`, Chromium 123+), the stylesheet does it
+// (bare-public.css) and the hook measures nothing: on a phone, measuring was ~20 ms of the post form's hydration.
+describe("BareGrowingTextarea where the browser sizes it", () => {
+  // The test environment lays nothing out and is told to say no (client/tests/setup.ts); here it says what a browser would.
+  const sizes = (yes: boolean) => vi.spyOn(CSS, "supports").mockImplementation(((property: string, value?: string) =>
+    yes && property === "field-sizing" && value === "content") as typeof CSS.supports);
+
+  it("reads no style, height or width on render, keystroke, a value set from outside, resize or font load, and writes no height", () => {
+    sizes(true);
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      const view = render(<Controlled initial="Stack cartons." />);
+      content = 4 * 24;
+      fireEvent.change(box(), { target: { value: "Stack cartons. Then the next pallet" } });
+      fireEvent.change(box(), { target: { value: "Stack the big cartons. Then the next pallet" } });
+      fireEvent.change(box(), { target: { value: "" } });
+      fireEvent.click(view.getByText("restore"));
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      act(() => { fonts.dispatchEvent(new Event("loadingdone")); });
+      view.rerender(<Controlled initial="Stack cartons." invalid />);
+      expect(box().value).toBe("A restored draft\n".repeat(5));
+      expect({ styles, measurements: measurements(), widths, heights: heights.mock.calls.length })
+        .toEqual({ styles: 0, measurements: 0, widths: 0, heights: 0 });
+      expect(box().style.height).toBe("");
+      expect(box().style.overflowY).toBe("");
+      // Its least and most lines, for the stylesheet.
+      expect(box().style.getPropertyValue("--bare-rows")).toBe("3");
+      expect(box().style.getPropertyValue("--bare-max-rows")).toBe("6");
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
+  it("is measured as before where the browser cannot size it", () => {
+    sizes(false);
+    render(<Controlled initial="Stack cartons." />);
+    expect(measurements()).toBe(1);
+    expect(styles).toBe(1);
+    expect(box().style.height).toBe(px(3));
+    content = 4 * 24;
+    fireEvent.change(box(), { target: { value: "Stack cartons.\nThen more." } });
+    expect(box().style.height).toBe(px(4));
+    const before = styles;
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(styles).toBe(before + 1);
+  });
+
+  it("measures a box the stylesheet does not size (no `bare-textarea-grows`), as the brief's summary is", () => {
+    sizes(true);
+    function Plain() {
+      const grows = useGrowingTextarea<HTMLTextAreaElement>(3, 6);
+      return <textarea rows={3} defaultValue="Stack cartons." ref={grows.ref} onChange={grows.onChange} />;
+    }
+    render(<Plain />);
+    expect(measurements()).toBe(1);
+    expect(box().style.height).toBe(px(3));
+  });
+
+  it("is reached by the stylesheet's rule in the prerendered page, before any script runs", () => {
+    const markup = renderToString(<BareGrowingTextarea id="start-task" rows={3} maxRows={18} placeholder="Describe the job." />);
+    expect(markup).toContain('style="--bare-rows:3;--bare-max-rows:18"');
+    const css = readFileSync(path.resolve(__dirname, "../../src/components/bare/bare-public.css"), "utf8");
+    const sized: string[] = [];
+    postcss.parse(criticalCss(css, markup)).walkAtRules("supports", group => {
+      if (group.params !== "(field-sizing: content)") return;
+      group.walkRules(rule => {
+        // Only while it has text: an empty box sized to its content would take the height of its example.
+        if (rule.selector.includes(":not(:placeholder-shown)")) rule.walkDecls(decl => { sized.push(`${decl.prop}: ${decl.value}`); });
+      });
+    });
+    expect(sized).toEqual(expect.arrayContaining(["field-sizing: content", "min-height: calc(var(--bare-rows) * 1lh + 28px)",
+      "max-height: calc(var(--bare-max-rows) * 1lh + 28px)", "overflow-y: auto"]));
   });
 });

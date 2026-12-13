@@ -108,6 +108,16 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   background-position: calc(100% - 22px) 23px, calc(100% - 16px) 23px; background-size: 6px 6px; background-repeat: no-repeat; }
 .bare-textarea { min-height: 96px; resize: vertical; }
 .bare-input[aria-invalid="true"], .bare-select[aria-invalid="true"], .bare-textarea[aria-invalid="true"] { border: 2px solid var(--site-danger); }
+/* BareGrowingTextarea, where the browser can size a box to its text (Chromium 123+): from its `rows` lines to `maxRows`
+   (`--bare-rows`, `--bare-max-rows`, on the box), then it scrolls inside. No script measures it (`useGrowingTextarea`), and a
+   prerendered page's box grows before the script runs. 28px: the 13px padding and 1px border, top and bottom (a 2px red
+   border takes its 2px from the text, not the height). Only while it has text: sized to its content, an empty box would
+   take the height of its example. Once dragged (the browser writes the height on the box), the person's height holds. */
+@supports (field-sizing: content) {
+  .bare-textarea.bare-textarea-grows:not(:placeholder-shown) { field-sizing: content; min-height: calc(var(--bare-rows) * 1lh + 28px);
+    max-height: calc(var(--bare-max-rows) * 1lh + 28px); overflow-y: auto; }
+  .bare-textarea.bare-textarea-grows[style*="height"] { max-height: none; }
+}
 
 /* BareFile: an outlined, dashed control with the real input inside it. */
 .bare-file { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; width: 100%; min-height: 64px;

@@ -192,7 +192,8 @@
   .dj-post-side .dj-post-privacy > .bench-ic { width: 20px; height: 20px; }
   .dj-post .bare-field > .bare-label { margin-bottom: 6px; }
   .dj-post .bare-field > .bare-helper { margin-top: 6px; }
-  .dj-post #start-task { min-height: 0; }
+  /* Its `rows` lines, not 0: this rule outranks the least height of a box the browser sizes (bare-public.css). */
+  .dj-post #start-task { min-height: calc(var(--bare-rows) * 1lh + 28px); }
   .dj-post .bare-field > .job-example-chips { margin-top: 8px; }
   .dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 16px; margin-top: 8px; }
   .dj-describe-links > .dj-describe-more { flex: 1 1 0; min-width: 0; }

@@ -5,8 +5,8 @@
  * Styles: ./bare-public.css (loaded once in main.tsx). Like Bare.tsx, these parts carry no words of their own;
  * every word is passed in by the screen.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, type ChangeEvent, type InputHTMLAttributes, type ReactNode,
-  type TextareaHTMLAttributes } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type ChangeEvent, type CSSProperties, type InputHTMLAttributes,
+  type ReactNode, type TextareaHTMLAttributes } from "react";
 
 /** The screen's one filled button as a form submit, with its busy label and the line directly under it. */
 export function BareSubmit({ children, busy = false, busyLabel, disabled, helper, quiet = false }: {
@@ -56,6 +56,13 @@ export function BareTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>)
   return <textarea {...props} className={props.className ? `bare-textarea ${props.className}` : "bare-textarea"} />;
 }
 
+/** Whether the browser sizes this box to its text itself: a `BareGrowingTextarea` (its class carries the rule), where
+ * `field-sizing: content` is supported. The test environment lays nothing out, so it says no (client/tests/setup.ts). */
+function sizedByBrowser(element: HTMLTextAreaElement) {
+  return element.classList.contains("bare-textarea-grows") && typeof CSS !== "undefined" && typeof CSS.supports === "function"
+    && CSS.supports("field-sizing", "content");
+}
+
 /**
  * A textarea that grows with its text (owner, 2026-11-30: a site describes its job "as descriptive as possible"): never
  * shorter than `rows` lines, never taller than `maxRows`, after which it scrolls inside, so the fields under it stay a
@@ -72,6 +79,11 @@ export function BareTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>)
  * - A render skips its measurement when the text, the box's width, its line height, padding, border, `rows`..`maxRows`
  *   and the height it was given are what the last one was taken for; the re-render of a keystroke that left the box as
  *   it was does not read the width again (a new width is caught by the next keystroke, resize or render).
+ *
+ * Where the browser can size a box to its text (`field-sizing: content`, Chromium 123+), a `BareGrowingTextarea` is sized
+ * by its stylesheet (`.bare-textarea-grows`, bare-public.css) and this measures nothing, on render, keystroke, resize or
+ * font load: on a phone, measuring it was ~20 ms of the post form's hydration, which a first typed letter waits for.
+ * Any other box, or any other browser, is measured as above.
  */
 export function useGrowingTextarea<T extends HTMLTextAreaElement>(rows: number, maxRows: number,
   onChange?: (event: ChangeEvent<T>) => void) {
@@ -82,7 +94,7 @@ export function useGrowingTextarea<T extends HTMLTextAreaElement>(rows: number, 
     typed: boolean } | null>(null);
   const fit = useCallback((when: "render" | "typed" | "forced" = "render") => {
     const element = box.current;
-    if (!element || typeof window === "undefined") return;
+    if (!element || typeof window === "undefined" || sizedByBrowser(element)) return;
     // A render, resize or font load reads the style (a border can change with the text's validity); a keystroke does not.
     if (when !== "typed" || metrics.current?.element !== element) {
       const style = window.getComputedStyle(element);
@@ -142,7 +154,9 @@ export function useGrowingTextarea<T extends HTMLTextAreaElement>(rows: number, 
   }, [rows, maxRows]);
   useLayoutEffect(() => fit());
   useEffect(() => {
-    // A resize can change the font size without the width; a font swap can change the wrapping without either.
+    // A resize can change the font size without the width; a font swap can change the wrapping without either. The
+    // browser follows both itself in a box it sizes.
+    if (box.current && sizedByBrowser(box.current)) return;
     const refit = () => fit("forced"), fonts = typeof document !== "undefined" ? document.fonts : undefined;
     window.addEventListener("resize", refit);
     fonts?.addEventListener?.("loadingdone", refit);
@@ -155,11 +169,13 @@ export function useGrowingTextarea<T extends HTMLTextAreaElement>(rows: number, 
 }
 
 /** `BareTextarea` that grows with its text (`useGrowingTextarea`), from `rows` lines (5) to `maxRows` (18). */
-export function BareGrowingTextarea({ rows = 5, maxRows = 18, onChange, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+export function BareGrowingTextarea({ rows = 5, maxRows = 18, onChange, style, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   rows?: number; maxRows?: number;
 }) {
   const grows = useGrowingTextarea<HTMLTextAreaElement>(rows, maxRows, onChange);
-  return <textarea {...props} ref={grows.ref} rows={rows} onChange={grows.onChange}
+  // Its least and most lines, for the browser to size it by where it can (bare-public.css), in the prerendered page too.
+  const lines = { ...style, "--bare-rows": rows, "--bare-max-rows": maxRows } as CSSProperties;
+  return <textarea {...props} ref={grows.ref} rows={rows} style={lines} onChange={grows.onChange}
     className={props.className ? `bare-textarea bare-textarea-grows ${props.className}` : "bare-textarea bare-textarea-grows"} />;
 }
 
