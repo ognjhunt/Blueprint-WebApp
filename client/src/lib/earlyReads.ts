@@ -7,6 +7,19 @@
  * entry (`main.tsx`) now starts the same three reads at boot when the address is the job page (`startEarlyReads`), and the
  * page takes each answer once (`takeEarlyRead`) instead of asking again.
  *
+ * It does so only when this load did not download the entry script: the app's code came from the browser's cache (the
+ * job page reloaded, a return visit). A load that downloaded it (a first visit: the emailed link opened in a fresh
+ * browser) starts none, and the page reads for itself when it mounts: there the answers arrive long before the code, so
+ * the page never waits for them, and the reads only compete with the code's downloads for connections and server time.
+ * Measured with them → without: a cached reload 208 → 276 ms on desktop, 695 → 935 ms (HTTP/2) and 754 → 921 ms
+ * (HTTP/1.1) on a phone; a first visit 153 → 129 ms (HTTP/1.1) and 154 → 123 ms (HTTP/2) on desktop, level on a phone.
+ *
+ * - Downloaded is read from the entry script's Resource Timing entry, under the URL `main.tsx` passes (`import.meta.url`,
+ *   the absolute URL the browser records the script under): more bytes came over the network than the script's body
+ *   (`transferSize > encodedBodySize`). A copy from the cache has `transferSize` 0, and a 304 only its headers, the body
+ *   coming from the cache: both start the reads. With no entry, or no Resource Timing, the reads start, as before.
+ * - If the entry script came from the cache but the job page's chunks did not (the browser had seen another page of the
+ *   site), the reads still start, as before.
  * - The URLs are the page's own (`jobPageReads`), built from the token as the router gives it to the page
  *   (`jobPageToken`, which mirrors wouter's matching), so an answer is only ever taken for the exact URL the page reads.
  * - Plain same-origin GETs with the page's defaults: no header added, the default credentials. The token goes only where
@@ -66,14 +79,39 @@ function readEarly(url: string) {
   setTimeout(() => drop(url, read), EARLY_READ_FRESH_MS);
 }
 
+/** Where the page's Resource Timing is read: `performance`, or a stand-in in tests. */
+type ResourceTimings = Pick<Performance, "getEntriesByName">;
+
 /**
- * Starts the job page's three reads when `pathname` is the job page; on any other page nothing is read. Called once, at
- * boot, by `main.tsx`. Never throws: the page still reads for itself if anything here fails.
+ * Whether this page load downloaded the script at `url` over the network: its Resource Timing entry counts more bytes
+ * than the script's body. False for a copy from the cache (`transferSize` 0) or a 304 (headers only), and false when
+ * there is no entry, no Resource Timing, or reading it fails.
  */
-export function startEarlyReads(pathname: string, page: { document: Pick<Document, "visibilityState"> } = { document }): void {
+function downloadedThisLoad(url: string, timings: ResourceTimings | undefined): boolean {
+  try {
+    const entry = timings?.getEntriesByName(url, "resource")[0] as PerformanceResourceTiming | undefined;
+    // A browser that does not give the sizes leaves them undefined: never greater, so not downloaded.
+    return !!entry && entry.transferSize > entry.encodedBodySize;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Starts the job page's three reads when `pathname` is the job page and this load did not download `entry` (the entry
+ * script's URL) over the network; on any other page, or after a download, nothing is read. Called once, at boot, by
+ * `main.tsx`. Never throws: the page still reads for itself if anything here fails.
+ */
+export function startEarlyReads(
+  pathname: string,
+  entry?: string,
+  page: { document: Pick<Document, "visibilityState">; performance?: ResourceTimings } = { document, performance: globalThis.performance },
+): void {
   try {
     const token = jobPageToken(pathname);
     if (!token) return;
+    // A first visit: the code comes over the network, long after the answers would, and the reads would slow it down.
+    if (entry && downloadedThisLoad(entry, page.performance)) return;
     const urls = jobPageReads(token);
     readEarly(urls.brief);
     readEarly(urls.upload);

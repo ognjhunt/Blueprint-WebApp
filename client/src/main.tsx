@@ -21,10 +21,12 @@ import { startFirebaseEarly } from "./contexts/AuthContext";
 import { startEarlyReads } from "./lib/earlyReads";
 
 installClientLogger();
-// The site's job page (`/capture-upload/:token`) asks for its job now, while its code downloads and runs, and takes each
+// The site's job page (`/capture-upload/:token`) asks for its job now, while its code loads and runs, and takes each
 // answer once when it mounts (`earlyReads.ts`): on a throttled phone those reads used to start only after the page's
-// chunk had run. Any other page reads nothing here.
-startEarlyReads(window.location.pathname);
+// chunk had run. Only when this script came from the browser's cache, as its Resource Timing entry under
+// `import.meta.url` shows: a first visit downloads the code, the answers are never what the page waits for, and the
+// reads would compete with those downloads, so the page reads for itself. Any other page reads nothing here.
+startEarlyReads(window.location.pathname, import.meta.url);
 // Where this visit came from, kept in this tab until a job or an application is sent (`arrivalSource.ts`); read before
 // any route redirects and drops the address's query.
 rememberArrivalSource();
