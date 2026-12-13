@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { createHash } from "node:crypto";
 import fs from "fs";
 import path, { dirname } from "path";
 import { fileURLToPath } from "url";
@@ -8,7 +9,8 @@ const __dirname = dirname(__filename);
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
-import { ROUTE_PATTERNS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
+import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
+import { injectRoutePreloads } from "../client/src/app/routePreloads";
 import { logger } from "./logger";
 import { setShellProvider } from "./utils/publicShell";
 
@@ -80,6 +82,37 @@ function loadRoutePatterns(distPath: string): string[] | null {
 }
 
 /**
+ * The tags naming the own files and the Firebase client of the signed-in pages
+ * served the shell, by route pattern, written by the build next to `public`
+ * (`scripts/prerender.tsx`). Missing or unreadable, the shell is served as it
+ * is, as it was before; so it is when the table names a file this build does
+ * not have (a table left beside another build): every such tag would cost the
+ * page a request that fails.
+ */
+function loadRoutePreloads(distPath: string): Record<string, string[]> | null {
+  const file = path.resolve(distPath, "..", ROUTE_PRELOADS_FILE);
+  let entries: [string, unknown][];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as { preloads?: unknown };
+    const preloads = parsed.preloads;
+    if (!preloads || typeof preloads !== "object" || Array.isArray(preloads)) return null;
+    entries = Object.entries(preloads as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+  if (!entries.every(([, tags]) => Array.isArray(tags) && tags.every((tag) => typeof tag === "string"))) return null;
+  const builtFile = (tag: string) => {
+    const href = tag.match(/\shref="\/(assets\/[^"]+)"/)?.[1];
+    return Boolean(href) && fs.existsSync(path.join(distPath, href!));
+  };
+  if (!entries.every(([, tags]) => (tags as string[]).every(builtFile))) {
+    logger.warn({ file }, "Signed-in page preloads name files this build does not have; the shell is served without them");
+    return null;
+  }
+  return Object.fromEntries(entries) as Record<string, string[]>;
+}
+
+/**
  * How long a browser (and Render's edge) may keep each built file.
  *
  * - `/assets/*` is named by its content hash, so a changed file gets a new
@@ -107,10 +140,19 @@ export function cacheControlForStaticPath(urlPath: string): string {
   return REVALIDATE_CACHE_CONTROL;
 }
 
+/** A URL path as express.static reads it, or as it came when its escapes are invalid (express.static refuses it). */
+function decodedPath(urlPath: string) {
+  try {
+    return decodeURIComponent(urlPath);
+  } catch {
+    return urlPath;
+  }
+}
+
 export function serveStatic(
   app: Express,
   distPathOverride?: string,
-  options: { routePatterns?: string[] | null } = {},
+  options: { routePatterns?: string[] | null; routePreloads?: Record<string, string[]> | null } = {},
 ) {
   const distPath =
     distPathOverride ?? path.resolve(__dirname, "..", "dist", "public");
@@ -148,6 +190,67 @@ export function serveStatic(
   // prerendered document, so they parse a ~3KB shell instead of the ~39KB homepage.
   const shellHtml = readCachedHtml(path.resolve(distPath, "app-shell.html")) ?? indexHtml;
 
+  // A hashed script or stylesheet goes to a client that takes brotli as the
+  // build's own brotli copy (`scripts/compress-assets.mjs`, quality 11), held
+  // in memory. Cloudflare asks for brotli and passes an origin's brotli on as
+  // it is, so a visitor gets these, some 15% smaller than the edge's own; and
+  // each file is read once, not stat'd, opened and read on every request.
+  // Anything else, and a client without brotli, gets express.static as before.
+  type BrotliCopy = { body: Buffer; etag: string; type: string };
+  const brotliCopies = new Map<string, BrotliCopy | null>();
+  const brotliCopy = (urlPath: string) => {
+    if (brotliCopies.has(urlPath)) return brotliCopies.get(urlPath) ?? null;
+    // Only the plain addresses the build writes: an escaped, `..` or `.` path
+    // is left to express.static, so nothing outside `distPath` is read here
+    // and one file has one entry.
+    if (/[%\\]/.test(urlPath) || path.posix.normalize(urlPath) !== urlPath) return null;
+    const file = path.resolve(distPath, `.${urlPath}`);
+    if (path.relative(distPath, file).startsWith("..")) return null;
+    // A made-up address is never remembered, so it cannot grow the map; a
+    // built file without a copy (brotli did not shrink it) is, so it is not
+    // looked for again.
+    if (!fs.existsSync(file)) return null;
+    let copy: BrotliCopy | null = null;
+    try {
+      const body = fs.readFileSync(`${file}.br`);
+      // The type as express.static (send) writes it, so both encodings carry the same one.
+      const type = express.static.mime.lookup(file);
+      const charset = express.static.mime.charsets.lookup(type, "");
+      copy = {
+        body,
+        etag: `"${createHash("sha256").update(body).digest("base64url").slice(0, 27)}"`,
+        type: charset ? `${type}; charset=${charset}` : type,
+      };
+    } catch {
+      // No copy: express.static sends the file.
+    }
+    brotliCopies.set(urlPath, copy);
+    return copy;
+  };
+
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    // The copies are not a second address for the files, however the address
+    // is spelled: read as express.static reads it, escapes and all.
+    if (/\.br$/i.test(decodedPath(req.path))) {
+      res.set("Cache-Control", "no-store").sendStatus(404);
+      return;
+    }
+    const copy = /^\/assets\/.+\.(?:js|css)$/.test(req.path) ? brotliCopy(req.path) : null;
+    if (!copy) return next();
+    // Both encodings share the address, so no cache may hand one to a client that asked for the other.
+    res.vary("Accept-Encoding");
+    if (!req.acceptsEncodings("br")) return next();
+    res.set({ "Cache-Control": cacheControlForStaticPath(req.path), ETag: copy.etag });
+    if (req.fresh) {
+      res.status(304).end();
+      return;
+    }
+    // The whole file, whatever `Range` asks: a range of the copy's bytes is no range of the file.
+    res.set({ "Content-Type": copy.type, "Content-Encoding": "br", "Content-Length": String(copy.body.length) });
+    res.status(200).end(req.method === "HEAD" ? undefined : copy.body);
+  });
+
   app.use(
     express.static(distPath, {
       redirect: false,
@@ -171,6 +274,26 @@ export function serveStatic(
   const knownRoute = (pathname: string) =>
     !routePatterns ||
     routePatterns.some((pattern) => routePatternMatches(pattern.toLowerCase(), pathname.toLowerCase()));
+
+  const routePreloads = options.routePreloads !== undefined ? options.routePreloads : loadRoutePreloads(distPath);
+  const preloadedShells = new Map<string, string>();
+  // The shell for a path, naming the page's own files and the Firebase client
+  // when the route the client renders there (the first match, as the router
+  // picks it) has them listed: only the signed-in pages, which draw nothing but
+  // a loading frame until the sign-in is in. Any other path gets the shell as
+  // it is.
+  const shellForPath = (pathname: string) => {
+    if (!routePreloads) return shellHtml;
+    const pattern = (routePatterns ?? Object.keys(routePreloads)).find((candidate) => routePatternMatches(candidate, pathname));
+    const tags = pattern ? routePreloads[pattern] : undefined;
+    if (!pattern || !tags?.length) return shellHtml;
+    let html = preloadedShells.get(pattern);
+    if (html === undefined) {
+      html = injectRoutePreloads(shellHtml, tags);
+      preloadedShells.set(pattern, html);
+    }
+    return html;
+  };
 
   // fall through to route-specific HTML first, then the SPA shell.
   app.use((req, res) => {
@@ -214,6 +337,6 @@ export function serveStatic(
       .status(known ? 200 : 404)
       .type("html")
       .set("Cache-Control", REVALIDATE_CACHE_CONTROL)
-      .send(stampCanvasSurface(shellHtml, req.path));
+      .send(stampCanvasSurface(known ? shellForPath(req.path) : shellHtml, req.path));
   });
 }

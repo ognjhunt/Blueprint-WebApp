@@ -3,13 +3,13 @@
  * step (scripts/prerender.tsx). A prerendered page is the server rendering of
  * exactly this tree, so the browser can hydrate it: React adopts the markup
  * already on screen instead of drawing it again. No stylesheet imports here;
- * main.tsx owns those, and Node cannot load them.
+ * main.tsx owns those, and Node cannot load them. No React Query either: the
+ * pages that read through it bring it and its provider (`queryRoute` in
+ * routes.tsx), so no other page downloads or runs it.
  */
 import { StrictMode, Suspense, type ComponentType, type ReactNode } from "react";
 import { Route, Router as WouterRouter, Switch } from "wouter";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { HelmetProvider, type HelmetServerState } from "@/lib/helmet";
-import { queryClient } from "@/lib/queryClient";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { LoadingScreen } from "@/components/site/LoadingScreen";
 import { CanvasSurfaceSync } from "@/components/site/CanvasSurfaceSync";
@@ -78,13 +78,11 @@ export type AppRootProps = {
 export function AppRoot({ ssrPath, helmetContext }: AppRootProps) {
   const tree: ReactNode = (
     <HelmetProvider context={helmetContext}>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <CanvasSurfaceSync />
-          <AppRoutes />
-          <CookieConsent />
-        </AuthProvider>
-      </QueryClientProvider>
+      <AuthProvider>
+        <CanvasSurfaceSync />
+        <AppRoutes />
+        <CookieConsent />
+      </AuthProvider>
     </HelmetProvider>
   );
   return <StrictMode>{ssrPath ? <WouterRouter ssrPath={ssrPath}>{tree}</WouterRouter> : tree}</StrictMode>;

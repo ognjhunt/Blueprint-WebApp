@@ -1,17 +1,10 @@
 import { useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
-
-/** Which place a candidate is (the server maps the Pipeline's fixed label to one of these); not shown as words. */
-export type PlaceKind = "named_place" | "words_place" | "surface_end" | "farthest_spot" | "site_choice" | "other";
-export type TaskDestinationChoiceView = {
-  questionDigest: string;
-  objectLabel: string;
-  guessedCandidateId: string;
-  /** In the order the Pipeline draws them on the picture, lettered A, B, C, D. */
-  candidates: Array<{ id: string; place: PlaceKind }>;
-  /** The private picture through a 15-minute ticket for this job only. Without one the question is not shown. */
-  pictureUrl: string | null;
-};
+// The status's question and its check (`isDestinationChoice`) are in `@/lib/taskDestinationChoice`: the job page reads
+// every status with the check, and downloads this section only when it first shows it (`jobPageLaterSections.ts`). Types
+// only from there, so the check stays in the job page's own chunk and nothing of this section comes with it.
+import type { TaskDestinationChoiceView } from "@/lib/taskDestinationChoice";
+export type { PlaceKind, TaskDestinationChoiceView } from "@/lib/taskDestinationChoice";
 
 /**
  * The page's own words, except the object's name as read from the video (`objectWord`). The places are named by the
@@ -32,17 +25,6 @@ export const DESTINATION_ANSWERED = "We have your answer about where the object 
  * and spaces; else "object".
  */
 export const objectWord = (label: string) => /^[A-Za-z0-9][A-Za-z0-9 ]{0,59}$/.test(label.trim()) ? label.trim().toLowerCase() : "object";
-
-export function isDestinationChoice(value: unknown): value is TaskDestinationChoiceView {
-  const item = value as Partial<TaskDestinationChoiceView> | null;
-  return Boolean(item) && typeof item!.questionDigest === "string" && /^sha256:[a-f0-9]{64}$/.test(item!.questionDigest)
-    && typeof item!.objectLabel === "string" && typeof item!.guessedCandidateId === "string"
-    && Array.isArray(item!.candidates) && item!.candidates.length >= 2 && item!.candidates.length <= 4
-    && item!.candidates.some(row => row?.id === item!.guessedCandidateId)
-    && item!.candidates.every(row => typeof row?.id === "string" && typeof row.place === "string")
-    // The question cannot be answered blind: only with its picture, from the ticketed route.
-    && typeof item!.pictureUrl === "string" && item!.pictureUrl.startsWith("/api/website-destination-pictures/");
-}
 
 /**
  * An optional confirmation of where the job moves the object: the job never waits on it, and no email asks for it.

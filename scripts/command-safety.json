@@ -10,7 +10,7 @@
     },
     "build": {
       "class": "local-heavy",
-      "effect": "Checks client env keys, builds the Vite client, prerenders pages, writes the sitemap and build info, and bundles the server into dist/."
+      "effect": "Checks client env keys, builds the Vite client, prerenders pages, writes brotli copies of the built scripts and stylesheets, writes the sitemap and build info, and bundles the server into dist/."
     },
     "start": {
       "class": "live",

@@ -5,7 +5,8 @@
  * held those docs against each other. No model is called (the pass is scripted); the fake Firestore stands in.
  *
  * What this pins: two claims for one job started together run one after the other; claims for two jobs still overlap; a
- * claim that throws does not hold up the next one for its job.
+ * claim that throws does not hold up the next one for its job. The queue is shared by every lane that holds against the
+ * job's cap (`jobLaneClaims.ts`); `job-lane-claims.test.ts` pins it across lanes.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";

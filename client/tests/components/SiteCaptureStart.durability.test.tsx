@@ -53,6 +53,12 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 // The form is on screen at once (walk finding F1); it has taken up its account's saved copy once it no longer holds a
 // screen's height for the check.
 async function ready() { await screen.findByRole('form', { name: 'Post a job' }); await vi.waitFor(() => expect(document.querySelector('.dj-start-pending')).toBeNull()); await act(async () => { }); }
+// Both stores hold the fresh draft at once. The form then saves it as it settles (the same draft, a later `savedAt`), and
+// that save reaches the mirror once the change pauses (`DRAFT_MIRROR_PAUSE_MS`), as a typed letter's does.
+async function bothStoresHold(key: string, fresh: any) {
+    expect({ ...state.rows.get(key).value, savedAt: fresh.savedAt }).toEqual(fresh);
+    await vi.waitFor(() => expect(state.rows.get(key).value).toEqual(JSON.parse(localStorage.getItem(key)!)));
+}
 it('queued autosave checks mounted account inside the lock before writing', async () => {
     const view = render(<SiteCaptureStart />);
     await ready();
@@ -109,7 +115,7 @@ it('an unreadable saved copy starts a fresh draft in both stores, with nothing t
     render(<SiteCaptureStart />);await ready();
     expect(document.querySelector('#start-task')).toBeEnabled();expect(document.querySelector('#start-task')).toHaveValue('');
     const fresh=JSON.parse(localStorage.getItem(key)!);
-    expect(fresh.pending).toBeNull();expect(state.rows.get(key).value).toEqual(fresh);
+    expect(fresh.pending).toBeNull();await bothStoresHold(key,fresh);
     expect(screen.queryByRole('button',{name:/clear/i})).toBeNull();
     expect(document.body).not.toHaveTextContent(/recovery details|browser's draft/i);
     expect(fetchMock.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);
@@ -122,7 +128,7 @@ it('a saved copy older than the limit starts a fresh draft instead of stopping t
     render(<SiteCaptureStart />);await ready();
     expect(document.querySelector('#start-task')).toBeEnabled();expect(document.querySelector('#start-task')).toHaveValue('');
     const fresh=JSON.parse(localStorage.getItem(key)!);
-    expect(fresh.requestId).not.toBe(old.requestId);expect(fresh.pending).toBeNull();expect(state.rows.get(key).value).toEqual(fresh);
+    expect(fresh.requestId).not.toBe(old.requestId);expect(fresh.pending).toBeNull();await bothStoresHold(key,fresh);
     expect(document.body).not.toHaveTextContent(/could not safely check|clear this browser/i);
 });
 it('a saved job offers Start a new job, shown only once both stores hold the fresh draft', async () => {
@@ -141,7 +147,7 @@ it('a saved job offers Start a new job, shown only once both stores hold the fre
     expect(document.querySelector('#start-task')).toBeEnabled();expect(document.querySelector('#start-task')).toHaveValue('');
     const fresh=JSON.parse(localStorage.getItem(key)!);
     expect(fresh.requestId).not.toBe(JSON.parse(before!).requestId);expect(fresh.pending).toBeNull();expect(fresh.draft.task).toBe('');
-    expect(state.rows.get(key).value).toEqual(fresh);
+    await bothStoresHold(key,fresh);
     // Only this device's copy changed: the saved job was sent once and is not touched.
     expect(fetchMock.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(1);
 });

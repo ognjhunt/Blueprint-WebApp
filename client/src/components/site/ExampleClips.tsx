@@ -20,7 +20,9 @@ import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type Exa
  * is given its sources. There is no `autoplay` attribute anywhere; the effect plays the clip unless paused (reduced motion).
  * The card keeps one `<video>` per clip, stacked; only the active one shows and plays. Once the active clip can play
  * through, and only while the card is in view, the next clip is given its sources and buffers, so the turn to it is instant.
- * The Find jobs clips (`ClipVideo`) stay lazy: no sources until near the screen.
+ * The Find jobs clip (`ClipVideo`) stays lazy: no sources until it is within 300 px of the screen, and no poster until within
+ * 1000 px. On a phone it is nearly three screens below the fold, and a poster in the page would download at once, sharing
+ * the link with the scripts the page needs to show its open jobs.
  */
 
 export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -44,13 +46,29 @@ function ClipSources({ slug }: { slug: string }) {
 
 const clipLabel = (clip: ExampleClip) => `${EXAMPLE_TAG}: ${clip.title}. A computer-made example, not a real site.`;
 
-/** One clip: lazy (no sources until near the screen, then once), playing only while at least a third of it is in view and the card is not paused. */
+/**
+ * Whether a Find jobs clip has been within 1000 px of the screen on this page. Once one has, each clip shown after it (a tab
+ * change or the examples moving on) has its poster from its first render, so its panel is never shown empty. Only an effect
+ * sets it, so it is false on the server and at hydration.
+ */
+let findJobsPostersNear = false;
+
+/** For tests only: forget that a Find jobs clip has been near, as on a freshly loaded page. */
+export function resetFindJobsPostersNearForTests() { findJobsPostersNear = false; }
+
+/**
+ * One clip: lazy (no poster until within 1000 px of the screen, or until an earlier clip on the page has been; no sources
+ * until within 300 px; each then kept), playing only while at least a third of it is in view and the card is not paused.
+ */
 export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const near = useSeen(box, { rootMargin: "300px" });
   const [everNear, setEverNear] = useState(false);
   useEffect(() => { if (near) setEverNear(true); }, [near]);
+  const posterNear = useSeen(box, { rootMargin: "1000px" });
+  const [hasPoster, setHasPoster] = useState(() => findJobsPostersNear);
+  useEffect(() => { if (posterNear) { findJobsPostersNear = true; setHasPoster(true); } }, [posterNear]);
   const inView = useSeen(box, { threshold: 0.3 });
   const play = everNear && inView && !paused;
   useEffect(() => {
@@ -62,7 +80,7 @@ export function ClipVideo({ clip, paused }: { clip: ExampleClip; paused: boolean
   return (
     <div className="clip-media" ref={box}>
       <video ref={video} className="clip-video" muted loop playsInline preload={everNear ? "metadata" : "none"}
-        poster={clipPoster(clip.slug)} aria-label={clipLabel(clip)}>
+        poster={hasPoster ? clipPoster(clip.slug) : undefined} aria-label={clipLabel(clip)}>
         {everNear && <ClipSources slug={clip.slug} />}
       </video>
     </div>

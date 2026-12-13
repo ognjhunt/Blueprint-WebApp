@@ -80,6 +80,12 @@
   .bare-site-foot nav { gap: 0 18px; }
   .bare-site-foot-row { gap: 14px; padding-block: 22px 32px; }
 }
+/* A page's loading state, public or signed in, holds the screen's height: the footer starts below it instead of showing
+   near the top and being pushed away when the page's content arrives. The class goes with the loading state.
+   `bare-site-held` is the same hold kept after loading, on a page whose loaded content can be shorter than the screen:
+   letting go there would bring the footer up into view, which is itself a shift (the invitation page, the site's job
+   page; the signed-in home, `Frame`'s `held`). */
+.bare-site-loading, .bare-site-held { min-height: 100vh; min-height: 100svh; }
 
 /* BareSteps: a numbered strip. */
 ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-step; }
@@ -107,6 +113,16 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   background-position: calc(100% - 22px) 23px, calc(100% - 16px) 23px; background-size: 6px 6px; background-repeat: no-repeat; }
 .bare-textarea { min-height: 96px; resize: vertical; }
 .bare-input[aria-invalid="true"], .bare-select[aria-invalid="true"], .bare-textarea[aria-invalid="true"] { border: 2px solid var(--site-danger); }
+/* BareGrowingTextarea, where the browser can size a box to its text (Chromium 123+): from its `rows` lines to `maxRows`
+   (`--bare-rows`, `--bare-max-rows`, on the box), then it scrolls inside. No script measures it (`useGrowingTextarea`), and a
+   prerendered page's box grows before the script runs. 28px: the 13px padding and 1px border, top and bottom (a 2px red
+   border takes its 2px from the text, not the height). Only while it has text: sized to its content, an empty box would
+   take the height of its example. Once dragged (the browser writes the height on the box), the person's height holds. */
+@supports (field-sizing: content) {
+  .bare-textarea.bare-textarea-grows:not(:placeholder-shown) { field-sizing: content; min-height: calc(var(--bare-rows) * 1lh + 28px);
+    max-height: calc(var(--bare-max-rows) * 1lh + 28px); overflow-y: auto; }
+  .bare-textarea.bare-textarea-grows[style*="height"] { max-height: none; }
+}
 
 /* BareFile: an outlined, dashed control with the real input inside it. */
 .bare-file { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; width: 100%; min-height: 64px;
@@ -523,4 +539,14 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   .hero-examples ul { display: flex; gap: 8px; width: max-content; padding-top: 8px; margin-top: 0; }
   .hero-examples li { flex: none; }
   .hero-starter { gap: 6px; padding: 7px 10px; white-space: nowrap; }
+}
+/* The site header's link to the page you are on: every page's header. It sat at the top of `marketplace-jobs.css`,
+   which only the pages with job lists load now; here it keeps the place it had among the site's styles. */
+.bare-site-head-link[aria-current="page"] {
+  color: var(--site-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-decoration-color: var(--site-amber);
+  text-underline-offset: 8px;
+  font-weight: 600;
 }

@@ -1,37 +1,47 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
+// The styles every page may use. The job lists', a job's and the company workspace's come with the pages that use them
+// (`jobListStyles.ts`, `jobPageStyles.ts`, `workspaceStyles.ts`). `partners.css` and `job-workspace.css` stay here,
+// before the bare forms' files: their rules and those files' break ties by this order. Pinned in
+// `client/tests/route-styles.test.ts`.
 import "./index.css";
 import "./components/site/minimal-site.css";
 import "./components/site/partners.css";
 import "./components/site/job-workspace.css";
 import "./components/bare/bare.css";
 import "./components/bare/bare-public.css";
-import "./components/site/marketplace-jobs.css";
 import "./components/site/example-clips.css";
-import "./components/site/company-profiles.css";
-import "./components/site/record-blocks.css";
-import "./components/site/text-alerts.css";
-import "./components/site/described-job.css";
-import "./components/site/public-job.css";
-import "./components/site/job-page.css";
-import "./components/site/summary-line.css";
-import "./components/site/robot-preference.css";
-import "./components/workspace/company-workspace.css";
 import "./components/auth/auth.css";
 import { installClientLogger } from "./utils/clientLogger";
 import { AppRoot } from "./app/AppRoot";
-import { matchAppRoute, preloadMatchedRoute } from "./app/routes";
+import { checksInvitationOnLoad, preloadMatchedRoute, warmsCsrfWhenIdle } from "./app/routes";
 import { HYDRATE_ATTRIBUTE } from "./app/hydration";
 import { carryArrivalTagsOnLinks, rememberArrivalSource } from "./lib/arrivalSource";
 import { installCsrfWarmUp } from "./lib/csrfWarmUp";
+import { warmCsrfToken } from "./lib/csrf";
+import { startFirebaseEarly } from "./contexts/AuthContext";
+import { startEarlyReads } from "./lib/earlyReads";
 
 installClientLogger();
+// The site's job page (`/capture-upload/:token`) asks for its job now, while its code downloads and runs, and takes each
+// answer once when it mounts (`earlyReads.ts`): on a throttled phone those reads used to start only after the page's
+// chunk had run. Any other page reads nothing here.
+startEarlyReads(window.location.pathname);
 // Where this visit came from, kept in this tab until a job or an application is sent (`arrivalSource.ts`); read before
 // any route redirects and drops the address's query.
 rememberArrivalSource();
 carryArrivalTagsOnLinks();
 // The first write of a page load needs no extra round trip for its CSRF token: read it on the first focus of a form
-// control, or when idle on a signed-in page. Not on a plain view of a public page: `/api/csrf` sets a cookie.
-installCsrfWarmUp((pathname) => matchAppRoute(pathname)?.layout === "protected");
+// control, or when idle on a signed-in page or the site's job page (`warmsCsrfWhenIdle`). Not on a plain view of any
+// other public page: `/api/csrf` sets a cookie. The job page is the site's own page for acting on its job, opened from
+// the emailed link, which already sets the site's own `bp_site_` cookie, and its presses are buttons, not form fields:
+// on a phone at 150 ms round trip, Accept after a reload waited 154–163 ms for the token, then ~165 ms for itself and
+// ~175 ms for the status read.
+installCsrfWarmUp(warmsCsrfWhenIdle);
+// On an emailed invitation's address (`checksInvitationOnLoad`) the token is read now, while the page's code downloads:
+// on a throttled phone the code was in at ~1.47 s, then `/api/csrf` (~155 ms) and only after it the invitation check
+// (~165 ms), ready at ~1.85 s. The page reads that token here anyway, so no new cookie is set; its `getCsrfToken()`
+// joins this read or takes its token.
+if (checksInvitationOnLoad(window.location.pathname, window.location.search)) warmCsrfToken();
 
 // index.html loads the web fonts non-blocking (media="print" flipped by an
 // inline onload). The production CSP allows that one handler by hash, but a
@@ -59,7 +69,13 @@ const rootElement = document.getElementById("root")!;
 // awaited first (or a timeout), so React neither shows a loading fallback
 // over the prerendered page nor draws anything unstyled. Routes with no
 // prerendered markup (app-shell.html) mount at once with the usual Suspense
-// fallback.
+// fallback, and their chunk starts downloading at the same moment instead of
+// when the page first renders. A signed-in page (layout "protected") renders
+// only after sign-in and the account's Firestore read, so without this its
+// chunk waited for both: on a throttled phone, `/app`'s Overview chunk was
+// requested at 2.5 s, after the Firestore read. Now it downloads while
+// sign-in resolves. `lazyRoute` memoizes the loader, so React.lazy reuses
+// this same download when the page renders.
 const ROUTE_PRELOAD_TIMEOUT_MS = 3000;
 const hasPrerenderedMarkup = rootElement.hasChildNodes();
 
@@ -99,6 +115,15 @@ function siteStylesheetsLoaded(): Promise<unknown> {
   );
 }
 
+// A page whose AuthProvider starts the sign-in at once (a page that needs an account, or one that reads the sign-in in
+// a browser holding a session) starts loading Firebase now, alongside its own chunk, not from the provider's effect
+// after React mounts. On a prerendered page that mount waits for the chunk and the stylesheet: measured on a throttled
+// phone, signed in, warm cache, `/contact/robot-team`'s chunks were in at 1.0 s but Firebase, already in the HTTP cache,
+// was imported only at 1.26 s, and the sign-in, the account's reads and the job list all followed it (ready at 2.15 s).
+// Not awaited, for prerendered and app-shell pages alike. A first-time or signed-out visitor on a marketing page still
+// never downloads it.
+startFirebaseEarly(window.location.pathname);
+
 const routePreload = hasPrerenderedMarkup ? preloadMatchedRoute(window.location.pathname) : null;
 if (routePreload) {
   const timeout = new Promise((resolve) => setTimeout(resolve, ROUTE_PRELOAD_TIMEOUT_MS));
@@ -106,5 +131,11 @@ if (routePreload) {
     .catch(() => {})
     .then(mountApp);
 } else {
+  if (!hasPrerenderedMarkup) {
+    // Not awaited: the page mounts now. If the download fails, React.lazy
+    // gets the same rejected promise when the page renders and reports it
+    // there; the catch only keeps it from being logged as unhandled.
+    preloadMatchedRoute(window.location.pathname)?.catch(() => {});
+  }
   mountApp();
 }

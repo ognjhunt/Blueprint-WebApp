@@ -16,6 +16,7 @@ import {
   Feedback,
   useAction,
 } from "@/components/workspace/WorkspaceUI";
+import "@/components/workspace/workspaceStyles";
 /**
  * Whether a deployment company has a published deployment offer, read with its own sign-in as its offer form reads it;
  * null until known. Its job-email choice says, without one, that it gets every new job (owner-approved, 2026-11-30).
@@ -44,7 +45,7 @@ function WorkspaceSettings() {
   const robot = query.data?.role === "robot_team";
   const offerPublished = useOfferPublished(robot);
   return (
-    <Frame query={query} active="settings" title="Account settings" layout="narrow" back={{ href: "/app", label: "Overview" }}>
+    <Frame query={query} active="settings" title="Account settings" layout="narrow" back={{ href: "/app", label: "Overview" }} holdWhileLoading>
       <Feedback error={action.error} notice={action.notice} />
       <h2 className="sr-only">Account</h2>
       <form

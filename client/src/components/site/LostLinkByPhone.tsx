@@ -7,6 +7,8 @@ import { useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { FIND_BY_PHONE_ANSWER, LOST_LINK_HELPER, LOST_LINK_PROMPT, TEXT_ALERTS_FAILED, TEXT_ALERTS_NOT_US, TEXT_ALERTS_PHONE_LABEL,
   TEXT_ME_MY_LINK, usMobileNumber } from "@/lib/textAlerts";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobPageStyles";
 
 /** `available`: whether optional texts are on, as the page's own answer for the link said. Off: nothing is rendered. */
 export function LostLinkByPhone({ compact = false, available }: { compact?: boolean; available: boolean }) {

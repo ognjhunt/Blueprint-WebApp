@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
+import { SuccessThresholds } from "@/components/site/SuccessThresholds";
+// The check the job page reads every status with, in its own module since c53 (the section is downloaded on demand).
+import { isSuccessThresholds, type SuccessThresholdsView } from "@/lib/successThresholds";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 const view: SuccessThresholdsView = {

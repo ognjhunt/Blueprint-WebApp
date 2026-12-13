@@ -128,8 +128,14 @@ const TYPED_COUNTRY_NAMES = ["UK", "U.K.", "Great Britain", "Deutschland", "The 
  * The English names of the countries other than the United States, in lower case, from the ISO region codes
  * (`Intl.DisplayNames`), less every name that is also a US state's ("Georgia"), and the names people type
  * (`TYPED_COUNTRY_NAMES`). A runtime without a working `Intl.DisplayNames` gives the typed names only.
+ *
+ * Built the first time a typed address needs it (a ZIP code with no state beside it) and kept from then on, not when
+ * the module loads: asking `Intl.DisplayNames` for every two-letter code took about 73 ms of a 4x-throttled phone's main
+ * thread on each page load that imports this module, and most addresses never need the list.
  */
-const OTHER_COUNTRY_NAMES: ReadonlySet<string> = (() => {
+let otherCountryNamesBuilt: ReadonlySet<string> | null = null;
+function otherCountryNames(): ReadonlySet<string> {
+  if (otherCountryNamesBuilt) return otherCountryNamesBuilt;
   const names = new Set<string>();
   try {
     const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
@@ -145,8 +151,9 @@ const OTHER_COUNTRY_NAMES: ReadonlySet<string> = (() => {
   }
   for (const state of Object.values(US_STATE_NAMES)) names.delete(state.toLowerCase());
   for (const name of TYPED_COUNTRY_NAMES) names.add(name.toLowerCase());
+  otherCountryNamesBuilt = names;
   return names;
-})();
+}
 
 /**
  * The typed text as a US address (`TypedUsPlace`, source "typed"), or null when it does not end the way one does.
@@ -174,7 +181,8 @@ export function typedUsAddress(typed: unknown, options?: { stateWithZip?: boolea
   if (!end.state) {
     const words = (ZIP_AT_END.exec(last)?.[1] ?? "").trim().split(" ").filter(Boolean);
     const runs = words.map((_, from) => words.slice(from).join(" "));
-    if ([...parts, ...runs].some((text) => OTHER_COUNTRY_NAMES.has(text.toLowerCase()))) return null;
+    const countries = otherCountryNames();
+    if ([...parts, ...runs].some((text) => countries.has(text.toLowerCase()))) return null;
   }
   const state = US_STATE_NAMES[code];
   if (!state) return null;

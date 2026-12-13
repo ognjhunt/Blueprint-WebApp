@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, type TaskDestinationChoiceView } from "@/components/site/TaskDestinationChoice";
+import { TaskDestinationAnswered, TaskDestinationChoice } from "@/components/site/TaskDestinationChoice";
+// The check the job page reads every status with, in its own module since c53 (the section is downloaded on demand).
+import { isDestinationChoice, type TaskDestinationChoiceView } from "@/lib/taskDestinationChoice";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 const view: TaskDestinationChoiceView = {

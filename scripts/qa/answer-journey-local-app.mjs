@@ -47,6 +47,12 @@ if (/^(?:output|dist)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(process.env.
 // Opt-in (perf measurement, 2026-12-12): brotli on the fly, as production's edge serves it (`edgeCompression` in
 // reliability-local-app.ts). Passed through only when exactly 1; unset, responses are served raw as before.
 if (process.env.QA_EDGE_COMPRESSION === '1') env.QA_EDGE_COMPRESSION = '1';
+// Opt-in (perf measurement, 2026-12-12): the origin a local TLS front serves the app at (`run-core-flow.mjs --h2`,
+// scripts/perf/h2-front.mjs), made its APP_URL so every link the server makes (`appOrigin()`: the job page it opens after
+// "Post my job", emailed links) is on the origin the browser is on. Passed through only when exactly
+// https://127.0.0.1:<port> on a port other than the app's; unset, APP_URL stays the app's own http://127.0.0.1:<port>.
+const publicOrigin = /^https:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(process.env.QA_PUBLIC_ORIGIN ?? '');
+if (publicOrigin && Number(publicOrigin[1]) <= 65535 && Number(publicOrigin[1]) !== port) env.APP_URL = publicOrigin[0];
 // Opt-in (perf diagnosis, 2026-12-12): a trace of HTTP requests, Firestore transactions and writes
 // (scripts/perf/server-trace.mjs) to a .server-trace.jsonl file under output/perf/. Unset, nothing is preloaded.
 if (/^output\/perf\/[A-Za-z0-9._\/-]+\.server-trace\.jsonl$/.test(process.env.QA_SERVER_TRACE ?? '') && !process.env.QA_SERVER_TRACE.includes('..')) {

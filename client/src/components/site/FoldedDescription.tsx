@@ -29,11 +29,23 @@ export function FoldedDescription({ text, as: Tag = "blockquote", className }: {
   useLayoutEffect(() => {
     const element = words.current;
     if (!element || open || typeof window === "undefined") return;
+    let measured: boolean | undefined;
     const measure = () => {
       // Not laid out (no height, or no height of its text): keep the estimate.
       if (!element.clientHeight || !element.scrollHeight) return;
-      setPassesFold(element.scrollHeight > element.clientHeight + 1);
+      const passes = element.scrollHeight > element.clientHeight + 1;
+      // Set only when the answer changes: the observer below calls back each time the box changes size.
+      if (passes !== measured) setPassesFold(measured = passes);
     };
+    // Read here, inside React's commit, the sizes made the browser style and lay out all of the new content at once: on the
+    // phone profile, 124 ms of forced layout in one 148 ms task when the job's content arrived. A ResizeObserver calls back
+    // after the browser's own layout, where the read costs nothing more, and again whenever the box changes size (a new
+    // width rewraps the text), so it also does the resize listener's work.
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);

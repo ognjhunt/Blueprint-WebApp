@@ -1,15 +1,11 @@
 import { useState } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
-
-export type SuccessThresholdsHoldReason = "wrong_goal" | "too_strict" | "too_loose" | "wrong_task" | "other";
+// The status's thresholds and their check (`isSuccessThresholds`) are in `@/lib/successThresholds`: the job page reads
+// every status with the check, and downloads this section only when it first shows it (`jobPageLaterSections.ts`). Types
+// only from there, so the check stays in the job page's own chunk and nothing of this section comes with it.
+import type { SuccessThresholdsHoldReason, SuccessThresholdsView } from "@/lib/successThresholds";
+export type { SuccessThresholdsHoldReason, SuccessThresholdsView } from "@/lib/successThresholds";
 type Row = { label: string; value: string };
-
-export type SuccessThresholdsView = {
-  proposalDigest: string;
-  rows: Row[];
-  otherValues: Row[];
-  decision: { kind: "confirmed" | "held"; reason: SuccessThresholdsHoldReason | null; decidedAt: string } | null;
-};
 
 const REASONS: Record<SuccessThresholdsHoldReason, string> = {
   wrong_goal: "The goal area is in the wrong place",
@@ -19,19 +15,6 @@ const REASONS: Record<SuccessThresholdsHoldReason, string> = {
   other: "Something else is wrong",
 };
 const REASON_IDS = Object.keys(REASONS) as SuccessThresholdsHoldReason[];
-
-const isRows = (value: unknown): value is Row[] => Array.isArray(value)
-  && value.every(row => typeof row?.label === "string" && typeof row.value === "string");
-
-export function isSuccessThresholds(value: unknown): value is SuccessThresholdsView {
-  const view = value as Partial<SuccessThresholdsView> | null;
-  if (!view || typeof view.proposalDigest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(view.proposalDigest)
-    || !isRows(view.rows) || !isRows(view.otherValues) || view.rows.length + view.otherValues.length === 0) return false;
-  const decision = view.decision;
-  return decision === null || (Boolean(decision) && typeof decision!.decidedAt === "string"
-    && (decision!.kind === "confirmed" ? decision!.reason === null
-      : decision!.kind === "held" && REASON_IDS.includes(decision!.reason as SuccessThresholdsHoldReason)));
-}
 
 const list = (rows: Row[]) => <dl style={{ margin: "8px 0" }}>
   {rows.map(row => <div key={`${row.label}:${row.value}`} style={{ margin: "6px 0" }}>

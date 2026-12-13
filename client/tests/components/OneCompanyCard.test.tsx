@@ -8,7 +8,7 @@
  * one price line, its one press "Accept this offer" (the offer's own route, `requestPilot`, which makes the meeting by
  * `requestIntroduction`), and a tag that says what it did. The offers that fit leave it out. "Said not a fit" stays.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JobCompanyResponses } from "@/components/site/SiteAnswer";
 import { PilotOffers } from "@/components/site/PilotOffers";
@@ -231,7 +231,7 @@ describe("the rule behind the card", () => {
 });
 
 describe("the deployment record in a company's card", () => {
-  it("names the company by its own name once the two sides met, even where the card shows only its alias", () => {
+  it("names the company by its own name once the two sides met, even where the card shows only its alias", async () => {
     const agreedTerms = { startDate: "2027-01-04", weeks: 4, robots: { count: 1, which: "Arm" }, work: "Fold towels", successRule: "Folded",
       siteProvides: [], sitePays: { kind: "nothing" }, afterPilot: "undecided" };
     const met = entry("Company C", "unused", { applicant: undefined, canIntroduce: false, introducedAtIso: "2026-12-02T09:30:00.000Z",
@@ -240,6 +240,8 @@ describe("the deployment record in a company's card", () => {
         agreedAtIso: "2026-12-04T09:00:00.000Z" }], statementVersion: "final-terms-site-2026-12-08.1" } as never,
       deploymentMarks: [{ by: "company", state: "robot_on_site", atIso: "2026-12-05T09:00:00.000Z" }] });
     page(activity(met), pilot());
+    // The record is downloaded when the page first shows it (`jobPageLaterSections.ts`).
+    await waitFor(() => expect(document.querySelector(".rb-deployment")).not.toBeNull());
     const record = document.querySelector(".rb-deployment")!.textContent!;
     expect(record).toContain("Robots on site, marked by Elm Robotics");
     expect(record).not.toContain("Company C");

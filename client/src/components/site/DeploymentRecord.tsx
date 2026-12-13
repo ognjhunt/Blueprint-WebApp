@@ -13,6 +13,8 @@ import {
   SUCCESS_RULE_ANSWERS, agreedEndMs, currentStopOf, problemKindLabel, recordedLine, reviewSiteStatement, stoppedReading, type AgainAnswer, type Problem, type ProblemKind,
   type ReviewView, type SuccessRuleAnswer,
 } from "@/lib/deploymentRecord";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobListStyles";
 
 /**
  * The deployment record (spec 2026-12-09, "The deployment record"), once a site and a company agreed final terms: it leads the

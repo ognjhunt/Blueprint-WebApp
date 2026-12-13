@@ -17,6 +17,15 @@ interface AuthContextType {
   userData: UserData | null;
   tokenClaims: IdTokenResult["claims"] | null;
   loading: boolean;
+  /**
+   * This browser held a saved Firebase session when the page loaded (`hasPersistedFirebaseAuthSession`, read before
+   * Firebase starts and empties it for a moment), or has saved one since: an account is likely, nothing says which. A
+   * page drawn while the sign-in loads may choose its signed-in layout from it, never show anything of the account. False
+   * on the server and while React adopts a prerendered page (drawn for a visitor with no session), so that render matches
+   * the page; the browser's own answer follows straight after. It stays true after a sign-out or a sign-in that answers
+   * no account; `loading` and `currentUser` say those.
+   */
+  sessionHeld: boolean;
   signIn: (email: string, password: string) => Promise<string>;
   signUp: (email: string, password: string, name?: string) => Promise<string>;
   signInWithGoogle: () => Promise<string | void>;
@@ -96,6 +105,28 @@ function isDrawnWhileAuthLoads(path: string) {
   return drawnWhileAuthLoadsPathPatterns.some((pattern) => pattern.test(path));
 }
 
+/**
+ * Whether the page at this address reads the account's workspace (`useWorkspace`) as soon as it is drawn: `/app`, and
+ * `/settings` but for its privacy page (`?privacy=1`).
+ */
+function readsWorkspaceOnArrival(pathname: string, search: string) {
+  return /^\/app\/?$/.test(pathname) ||
+    (/^\/settings\/?$/.test(pathname) && new URLSearchParams(search).get("privacy") !== "1");
+}
+
+/**
+ * Starts the workspace read for the signed-in user as soon as the sign-in answers, alongside the account's record.
+ * Measured on a throttled phone (2026-12-12), a deployment company's cold `/app`: the sign-in answered at 2.26 s, the
+ * record read ran 2.29-2.47 s, and only then was the page drawn and its workspace read (2.60-2.76 s) sent; ready 2.81 s.
+ * The page is still drawn only once the record is in (`ProtectedRoute`); its query picks up this read, made in the page's
+ * one query client (`prefetchWorkspace`). The workspace code, the client and React Query are loaded on demand, here only
+ * on those two pages, so other pages neither download nor run them; there the route's own preload at boot (`main.tsx`)
+ * has usually brought them already. Fire and forget: a failure is left to the page's own query.
+ */
+function startWorkspaceRead(user: FirebaseUser) {
+  void import("@/lib/workspace").then(({ prefetchWorkspace }) => prefetchWorkspace(user)).catch(() => {});
+}
+
 function isAuthSensitivePath(path: string) {
   return authSensitivePathPatterns.some((pattern) => pattern.test(path));
 }
@@ -128,10 +159,66 @@ function hasPersistedFirebaseAuthSession() {
     return false;
   }
 
+  // Reading `window.localStorage` itself throws where the browser blocks storage; it is read on every provider render.
+  try {
+    return (
+      storageHasFirebaseAuthSession(window.localStorage) ||
+      storageHasFirebaseAuthSession(window.sessionStorage)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** The saved session is read again on every provider render; nothing announces a change to it. */
+const noSessionChanges = () => () => {};
+/** A prerendered page is drawn for a visitor with no session. */
+const noSessionOnServer = () => false;
+/**
+ * Whether this browser held a saved session when the page loaded: read once, as this module first runs, before any
+ * Firebase code runs in the page. Firebase's start (`getAuth`: IndexedDB first, then local storage) moves a user it finds
+ * in local storage into IndexedDB and deletes the local key; the provider's `setPersistence(browserLocalPersistence)`
+ * moves it back only after reading and deleting it there. Read only live, a browser that held a session read "none"
+ * in between. On a throttled phone (measured 2026-12-12, `/contact/robot-team` after "Accept and see jobs") Firebase,
+ * started at boot (`startFirebaseEarly`), was in before React adopted the prerendered page: the page stayed the
+ * visitor's until the sign-in answered, then moved into the board's loading layout in the same elements (CLS 0.051).
+ */
+const sessionHeldAtLoad = hasPersistedFirebaseAuthSession();
+/** Held when the page loaded, or saved since (a sign-in on this page). `sessionHeld` and `startsSignInAtOnce` read it. */
+const readSessionHeld = () => sessionHeldAtLoad || hasPersistedFirebaseAuthSession();
+
+/**
+ * Whether the page at `path` starts the sign-in as soon as it loads: a page that needs an account, or a page that reads
+ * the sign-in in a browser that held a session in local or session storage when the page loaded, or has saved one since
+ * (`readSessionHeld`). Never on the server. False for a first-time or signed-out visitor on a marketing page, who never
+ * downloads the SDK. Read from storage alone, it turned false while Firebase's start had the session out of local storage
+ * and true again once `setPersistence` put it back: each time the provider dropped its auth listener, added another and
+ * read the account's record again, and a page that waits for the sign-in was drawn before the record came.
+ */
+function startsSignInAtOnce(path: string) {
   return (
-    storageHasFirebaseAuthSession(window.localStorage) ||
-    storageHasFirebaseAuthSession(window.sessionStorage)
+    typeof window !== "undefined" &&
+    (isAuthRequiredPath(path) || (isAuthSensitivePath(path) && readSessionHeld()))
   );
+}
+
+/**
+ * Starts loading the Firebase client at boot, alongside the page's own chunk, on a page whose AuthProvider will start
+ * the sign-in at once anyway (`startsSignInAtOnce`). Without it, Firebase started only from the provider's effect, after
+ * React mounted, and a prerendered page mounts only once its chunk and stylesheet are in. Measured on a throttled phone
+ * (4x CPU, 150 ms RTT, 1.6 Mbps), signed in, warm cache, `/contact/robot-team`: the page's chunks were in at 1.0 s, but
+ * the Firebase chunks, already in the HTTP cache, were imported only at 1.26 s, so the sign-in (1.52-1.68 s), the
+ * account's reads (1.70-1.91 s) and the job list (1.94-2.09 s) all waited on the page chunk.
+ *
+ * It goes through the same memoized loader, so the provider's later call gets this same download. A failure is left to
+ * the provider's own call to report, as before; here it is only kept from being logged as unhandled. Does nothing on the
+ * server, with the dev-only operator QA fake auth, or on any page the provider would not start at once.
+ */
+export function startFirebaseEarly(pathname: string): void {
+  if (resolveOperatorQaAuth(viteEnv).enabled || !startsSignInAtOnce(pathname)) {
+    return;
+  }
+  loadFirebaseClientModule().catch(() => {});
 }
 
 /**
@@ -238,11 +325,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // VITE_BLUEPRINT_OPERATOR_QA_FAKE_AUTH is a dev-only bypass for local operator QA.
   const operatorQaAuth = React.useMemo(() => resolveOperatorQaAuth(viteEnv), []);
   const [location, setLocation] = useLocation();
-  const initializeAuthImmediately =
-    !operatorQaAuth.enabled &&
-    typeof window !== "undefined" &&
-    (isAuthRequiredPath(location) ||
-      (isAuthSensitivePath(location) && hasPersistedFirebaseAuthSession()));
+  // `startFirebaseEarly` asks the same question at boot, so on these pages the download is usually under way already.
+  // Asked once per page. A sign-in on the page (the claim form) saves a session and would turn the answer true, but the
+  // listener the page started when it loaded Firebase for that form hears the sign-in already: running the effects below
+  // again only dropped it for another, which read the account's record again. The next page asks afresh. Memoized to
+  // save that work, not for correctness: asked again, the page would still get a listener.
+  const initializeAuthImmediately = React.useMemo(
+    () => !operatorQaAuth.enabled && startsSignInAtOnce(location),
+    [location, operatorQaAuth.enabled],
+  );
 
   // Set persistence to LOCAL
   React.useEffect(() => {
@@ -299,6 +390,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
   /** The auth listener has answered once (a user or none), or this browser was found to hold no session. */
   const authStateKnown = React.useRef(false);
+  /** The first signed-in user of this page load has been seen: the workspace read is started at most once. */
+  const workspaceReadDecided = React.useRef(false);
+  // Read through the external-store hook so that adopting a prerendered page (`hydrateRoot`) reads the server's answer,
+  // no session, and re-renders with this browser's own straight after; a page drawn afresh reads the browser's at once.
+  // The browser's answer is the one it had when the page loaded (`sessionHeldAtLoad`), whenever Firebase starts.
+  const sessionHeld = React.useSyncExternalStore(noSessionChanges, readSessionHeld, noSessionOnServer);
 
   const normalizeUserData = React.useCallback((data: UserData | null) => {
     if (!data) {
@@ -448,6 +545,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
 
               setCurrentUser(user);
+              if (user && !workspaceReadDecided.current) {
+                workspaceReadDecided.current = true;
+                if (readsWorkspaceOnArrival(window.location.pathname, window.location.search)) {
+                  startWorkspaceRead(user);
+                }
+              }
               if (user) {
                 try {
                   const [userData, tokenResult] = await Promise.all([
@@ -839,6 +942,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     userData,
     tokenClaims,
     loading,
+    sessionHeld,
     signIn,
     signUp,
     signInWithGoogle,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { JOB_EXAMPLES, jobExampleHref, GENERIC_DETAIL_HINTS } from "@/lib/jobExamples";
 import { JOB_DETAIL_FIELDS, cleanJobDetails, composeJobDescription, composedLength, endsSentence } from "@/lib/jobDetails";
 import { exampleFromLink, jobFromLink } from "@/lib/jobLink";
@@ -109,6 +109,26 @@ describe("the kind of job read from the words", () => {
     ["", null],
   ];
   it.each(cases)("%s -> %s", (words, kind) => expect(jobKindFromWords(words)).toBe(kind));
+
+  // The post form reads its empty draft as it is first drawn: blank text answers at once, before any rule's pattern is
+  // tried (a first test compiles a pattern, ~8 ms on a phone), and the answer is the one the rules would give.
+  const readCountingTries = (words: string) => {
+    const tried = vi.spyOn(RegExp.prototype, "test");
+    const kind = jobKindFromWords(words), tries = tried.mock.calls.length;
+    tried.mockRestore();
+    return { kind, tries };
+  };
+  it.each(["", "   ", "\n", " \t\n "])("reads blank text %j as no kind without trying a rule", words => {
+    expect(readCountingTries(words)).toEqual({ kind: null, tries: 0 });
+  });
+
+  it("still tries the rules on text with words, blank lines around it or not", () => {
+    expect(readCountingTries("\n  Mop the lobby floors every night  \n").kind).toBe("cleaning");
+    expect(readCountingTries(" \n\nCarry totes from the dock to the third floor").kind).toBe("transport");
+    const none = readCountingTries("  Move boxes \n");
+    expect(none.kind).toBeNull();
+    expect(none.tries).toBeGreaterThan(0);
+  });
 
   it("gives every example's starter its own kind", () => {
     for (const example of JOB_EXAMPLES) expect(jobKindFromWords(example.starter), example.key).toBe(EXAMPLE_KIND[example.key]);

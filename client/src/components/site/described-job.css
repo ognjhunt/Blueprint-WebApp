@@ -192,7 +192,8 @@
   .dj-post-side .dj-post-privacy > .bench-ic { width: 20px; height: 20px; }
   .dj-post .bare-field > .bare-label { margin-bottom: 6px; }
   .dj-post .bare-field > .bare-helper { margin-top: 6px; }
-  .dj-post #start-task { min-height: 0; }
+  /* Its `rows` lines, not 0: this rule outranks the least height of a box the browser sizes (bare-public.css). */
+  .dj-post #start-task { min-height: calc(var(--bare-rows) * 1lh + 28px); }
   .dj-post .bare-field > .job-example-chips { margin-top: 8px; }
   .dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 16px; margin-top: 8px; }
   .dj-describe-links > .dj-describe-more { flex: 1 1 0; min-width: 0; }
@@ -200,6 +201,18 @@
   .dj-describe-links > .dj-describe-more[open] { flex-basis: 100%; }
   .dj-describe-more > summary { min-height: 46px; padding-block: 6px; }
   .dj-start .location-actions > .location-use[data-idle] { top: -44px; font-size: 13px !important; }
+}
+/* On a phone the details panel is drawn after the form (`order: 1`, above) but comes before it in the page's markup. A
+   throttled phone paints the prerendered page while it is still reading that markup, so the panel was drawn under the
+   part of the form read so far (y=553 at 390 x 844) and then pushed off the screen by the rest: a shift of 0.098 on a
+   full load from the home page, in 4 passes of 5 (measured 2026-12-12). The prerendered page and the page's first draw
+   mark it (`dj-privacy-waits`, SiteCaptureStart.tsx) until the page's script has taken the form over, when the whole
+   form has been read: it holds its place under the form unseen, then shows there, below the first screen, and nothing
+   moves. It replaces a rule on the form itself, `.dj-post:has(.dj-submit .bare-consent)` (743a7f1), which Chrome checked
+   again on every change React made inside the form: typing a 313-character description on a throttled phone took
+   979 ms of style recalculation, up from 381 ms. A browser that runs no script draws the panel as before. */
+@media (max-width: 580px) and (scripting: enabled) {
+  .dj-post-side .dj-post-privacy.dj-privacy-waits { visibility: hidden; }
 }
 
 /* The quick taps (Bench `taps`, 2026-12-11): Bench's narrow column, one stack 21 px apart: the steps, a thin bar and its

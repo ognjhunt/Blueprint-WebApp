@@ -7,9 +7,10 @@
  *
  * TEST DATA ONLY: the job and its answer are made up.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
+import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
 
@@ -20,6 +21,9 @@ const SHARED = { state: "visible", sharedAtIso: "2026-12-02T10:00:00.000Z" };
 const DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36";
 beforeEach(() => { Object.defineProperty(window.navigator, "userAgent", { value: DESKTOP_UA, configurable: true }); });
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+// The later sections' code first: these tests check what the page shows, not when its code downloads, which has its own test.
+beforeAll(() => loadJobPageLaterSections());
 
 const UPDATE_HINT = "Film or upload a complete new video. This updates the same job and keeps your original video.";
 

@@ -13,6 +13,7 @@ import { jobTitleForDisplay, type TaskBrowseCard } from "@/types/taskBrowse";
 import { LineIcon, type LineIconName } from "@/components/site/BenchArt";
 import { OfferKindIcon } from "./BenchJobIcon";
 import { CompanyAsideNav, type CompanyAsideKey } from "./CompanyAsideNav";
+import "./workspaceStyles";
 import "./company-home.css";
 
 /**

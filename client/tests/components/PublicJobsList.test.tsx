@@ -1,8 +1,11 @@
+import { StrictMode } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PublicJobsList, liveJobDrawingKind } from "@/components/site/PublicJobsList";
 import { jobIllustrationKind } from "@/components/site/TaskThumbnail";
-import { jobListSnippet, openJobsCountLine, publicJobsListRead } from "@/lib/publicJobs";
+import { OPEN_JOBS_DATA_ID, jobListSnippet, openJobsCountLine, publicJobsListRead } from "@/lib/publicJobs";
 
 const SUMMARY = "I need the robot to move a capsule from one side of table and put it in a small container.\n\nWhat the robot handles: Less than 10 grams, glass containers.\n\nWhere it picks up and puts down: From the end of a table to a box.\n\nHow often, and for how long: 8 hour shifts.\n\nAnything unusual: Glass containers.";
 const slug = (n: number) => `j-${String(n).padStart(32, "0")}`;
@@ -165,5 +168,117 @@ describe("the one list of open jobs on Find jobs", () => {
     expect(container.textContent).toContain("Stack sealed cartons from [removed] onto the pallet.");
     expect(container.querySelector("img")).toBeNull();
     expect(container.innerHTML).not.toMatch(/@|tel:|mailto:/);
+  });
+});
+
+describe("the list a cold load of /jobs came with", () => {
+  /** The element the server writes after the page (`jobsListDataScript`): `/jobs.json`'s answer, with the robot and state it is for. */
+  const putInPage = (text: string, applied: { robot?: string; state?: string } = {}) => {
+    const element = document.createElement("script");
+    element.type = "application/json";
+    element.id = OPEN_JOBS_DATA_ID;
+    element.setAttribute("data-robot", applied.robot ?? "");
+    element.setAttribute("data-state", applied.state ?? "");
+    element.textContent = text;
+    document.body.appendChild(element);
+  };
+  const inPage = () => document.getElementById(OPEN_JOBS_DATA_ID);
+  afterEach(() => { cleanup(); inPage()?.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
+
+  it("shows it on the first read without asking /jobs.json, once: a later visit within the page asks as before", async () => {
+    putInPage(JSON.stringify(list([job(1)])));
+    const fetchMock = serve(list([job(2)]));
+    const first = render(<PublicJobsList />);
+    expect(await screen.findByRole("link", { name: "Job number 1" })).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(inPage()).toBeNull();
+    first.unmount();
+    render(<PublicJobsList />);
+    expect(await screen.findByRole("link", { name: "Job number 2" })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![0]).toBe("/jobs.json?limit=20&page=1");
+  });
+
+  it("uses a filtered page's own list when the address asks for that same robot, state and page", async () => {
+    window.history.replaceState(null, "", "/jobs?robot=arm&state=MD&page=2");
+    putInPage(JSON.stringify(list([job(21)], { total: 21, page: 2, pages: 2 })), { robot: "arm", state: "MD" });
+    const fetchMock = serve(list([job(2)]));
+    render(<PublicJobsList />);
+    expect(await screen.findByRole("link", { name: "Job number 21" })).toBeVisible();
+    expect(screen.getByText(/Page 2 of 2/)).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("asks /jobs.json as before when the page's list is for another query, unreadable or missing", async () => {
+    const cases: Array<{ name: string; address?: string; text?: string; applied?: { robot?: string; state?: string } }> = [
+      { name: "another robot", text: JSON.stringify(list([job(1)])), applied: { robot: "arm" } },
+      { name: "another state", address: "/jobs?state=MD", text: JSON.stringify(list([job(1)])), applied: { state: "TX" } },
+      { name: "a state written otherwise", address: "/jobs?state=md", text: JSON.stringify(list([job(1)])), applied: { state: "MD" } },
+      { name: "another page", address: "/jobs?page=3", text: JSON.stringify(list([job(1)], { page: 1, pages: 1 })) },
+      { name: "not JSON", text: "{\"total\": 1, \"jobs\": [" },
+      { name: "not a list", text: JSON.stringify({ error: "x" }) },
+      { name: "missing" },
+    ];
+    for (const item of cases) {
+      window.history.replaceState(null, "", item.address ?? "/jobs");
+      if (item.text !== undefined) putInPage(item.text, item.applied);
+      const fetchMock = serve(list([job(2)]));
+      const view = render(<PublicJobsList />);
+      expect(await screen.findByRole("link", { name: "Job number 2" }), item.name).toBeVisible();
+      expect(fetchMock, item.name).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("link", { name: "Job number 1" }), item.name).toBeNull();
+      // Read once whatever it held: nothing is left for a later visit to /jobs within the page.
+      expect(inPage(), item.name).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("asks /jobs.json for a later filter or page", async () => {
+    putInPage(JSON.stringify(list([job(1), job(2)], { total: 25, pages: 2,
+      filters: { robots: [{ value: "arm", label: "Fixed arm", count: 1 }, { value: "humanoid", label: "Humanoid", count: 1 }], states: [] } })));
+    const fetchMock = serve(list([job(3)], { total: 25, pages: 2 }));
+    render(<PublicJobsList />);
+    const robot = await screen.findByLabelText("Kind of robot");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(robot, { target: { value: "arm" } });
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/jobs.json?limit=20&page=1&robot=arm"));
+    expect(await screen.findByRole("link", { name: "Job number 3" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Older jobs" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/jobs.json?limit=20&page=2&robot=arm"));
+  });
+
+  it("asks nothing in React's development double run either", async () => {
+    putInPage(JSON.stringify(list([job(1)])));
+    const fetchMock = serve(list([job(2)]));
+    render(<StrictMode><PublicJobsList /></StrictMode>);
+    expect(await screen.findByRole("link", { name: "Job number 1" })).toBeVisible();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Job number 2" })).toBeNull();
+  });
+
+  it("hydrates the prerendered space without a warning, then shows the page's list", async () => {
+    // The prerendered /jobs holds the empty space (no list yet); the server adds the list's element after the page.
+    const markup = renderToString(<PublicJobsList />);
+    expect(markup).toContain("data-pj-pending");
+    putInPage(JSON.stringify(list([job(1)])));
+    const fetchMock = serve(list([job(2)]));
+    const container = document.createElement("div");
+    container.innerHTML = markup;
+    document.body.appendChild(container);
+    const errors = vi.spyOn(console, "error");
+    const recoverable = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => { root = hydrateRoot(container, <PublicJobsList />, { onRecoverableError: recoverable }); });
+      expect(await within(container).findByRole("link", { name: "Job number 1" })).toBeVisible();
+      expect(container.querySelector("[data-pj-pending]")).toBeNull();
+      expect(recoverable).not.toHaveBeenCalled();
+      expect(errors).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      act(() => root?.unmount());
+      container.remove();
+    }
   });
 });

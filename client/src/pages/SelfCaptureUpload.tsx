@@ -7,8 +7,6 @@ import { isLikelyPhone } from "@/lib/device";
 import { JobFacts } from "@/components/site/JobFacts";
 import { SiteFacts } from "@/components/site/SiteFacts";
 import { PilotOffers } from "@/components/site/PilotOffers";
-import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
-import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, sanitizeSitePilotOffers, type OfferJobType, type SitePilotOffers } from "@/lib/pilotOffers";
 import { JobKindToday } from "@/components/site/JobKindToday";
@@ -17,18 +15,18 @@ import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/rob
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
 import { JobDatesEditor } from "@/components/site/JobDatesFields";
-import { VisitRulesSetting } from "@/components/site/SiteVisit";
 import { VISIT_RULES_SETTINGS_LABEL, sanitizeVisitRules, type SiteVisitRules } from "@/lib/siteVisit";
 import { JOB_DATES_SETTINGS_LABEL, hasJobDates, parseJobDates, type JobDates } from "@/lib/jobDates";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
-import { TaskTargetChoice, type TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
-import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, type TaskDestinationChoiceView } from "@/components/site/TaskDestinationChoice";
+import type { TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
+import { isDestinationChoice, type TaskDestinationChoiceView } from "@/lib/taskDestinationChoice";
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
-import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
-import { CompaniesReadYourWords, DeploymentRecords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, agreedDeploymentsOf, anyCompanyAnswered, companyCardsListed, endedBySiteOf, whoSeesLine, type DetailScreen } from "@/components/site/SiteAnswer";
+import { isSuccessThresholds, type SuccessThresholdsView } from "@/lib/successThresholds";
+import { CompaniesReadYourWords, DeploymentRecords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, agreedDeploymentsOf, anyCompanyAnswered, companyCardsListed, endedBySiteOf, whoSeesLine } from "@/components/site/SiteAnswer";
+import type { DetailScreen } from "@/components/site/SiteAnswerDetails";
 import { SITE_OFFERS_SECTION, SITE_RESPONSES_SECTION, offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import { isCompaniesReadSiteWords, type CompaniesReadSiteWords } from "@/lib/companiesRead";
@@ -58,11 +56,16 @@ import { JobChapter, JobFold, JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE,
  * two-minute wait is how someone decides the page is broken and closes it.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureRecorder, type ChecklistItem } from "@/components/site/CaptureRecorder";
-import { TaskBriefReview, type DraftedBrief, type SiteAccount } from "@/components/site/TaskBriefReview";
+import type { DraftedBrief, SiteAccount } from "@/components/site/TaskBriefReview";
+// Sections a visit seldom shows, downloaded when the page first shows one, and at idle once the job has shown.
+import { JOB_PAGE_LATER_SECTIONS, LostLinkByPhone, SiteAnswerDetail, SiteAnswerDetails, SiteTextAlerts, SuccessThresholds, TaskBriefReview,
+  TaskDestinationAnswered, TaskDestinationChoice, TaskTargetChoice, VisitRulesSetting, loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
+import { afterLoaded, loadingOf } from "@/lib/laterSection";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { FilmLinkHandoff } from "@/components/site/FilmLinkHandoff";
 import { OwnerRecordingWithdrawal } from "@/components/site/OwnerRecordingWithdrawal";
 import { FILM_AROUND_THE_JOB, FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE, FOOTAGE_UPLOAD_NOTICE_BESIDE_FILMING } from "@/lib/footageNotice";
@@ -74,6 +77,7 @@ import { readSimulationContents, type SimulationContents } from "@/lib/simulatio
 import { isCaptureVideoTooLarge, receivedVideoResult, retrySelfCaptureProcessing, uploadSelfCaptureVideo, VIDEO_TOO_LARGE,
   type VideoUploadResult } from "@/lib/selfCaptureVideo";
 import { pollStatus, statusFingerprint } from "@/lib/statusPolling";
+import { jobPageReads, takeEarlyRead } from "@/lib/earlyReads";
 
 /** Mirrors the server's `projectTaskStatus`; the shared truth about where a task stands. */
 /** The button under recording statement v4 for a job started without a video. */
@@ -187,8 +191,9 @@ import { useRoute, useLocation } from "wouter";
 
 import { Helmet } from "@/lib/helmet";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
-import { SiteProofCodeContext } from "@/components/site/ProofCode";
+import { SiteProofCodeContext } from "@/components/site/proofCodeContext";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
+import "@/components/site/jobPageStyles";
 
 type LinkState =
   | { status: "checking" }
@@ -270,14 +275,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     const step = new URLSearchParams(window.location.search).get("step");
     return step === "taps" || step === "video" ? step : null;
   });
-  const leaveDescribedStep = useCallback((next: "posted" | "video" | null) => {
+  // A press that changes the screen applies once the sections it may show have their code (at once after the idle fetch
+  // below, `afterLoaded`): it never suspends, which would show the route's loading screen in place of the page.
+  const leaveDescribedStep = useCallback((next: "posted" | "video" | null) => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     setDescribedStep(next);
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
     if (next === "video") url.searchParams.set("step", "video"); else url.searchParams.delete("step");
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo?.(0, 0);
-  }, []);
+  }), []);
   // Focus follows a described job's steps as it follows the screens below: the press that changed the step (a tap,
   // "See my job", "Add a video", "‹ Back to my job") is gone with its step, so the new step's heading takes focus.
   const shownStep = useRef(describedStep);
@@ -305,31 +312,31 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The screens this page opened, in order, so "‹ Back" returns to the one it came from (the job page or the menu).
   const viewStack = useRef<View[]>([]);
   useEffect(() => {
-    const onChange = () => {
+    const onChange = () => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
       const next = viewOf();
       // The browser's back button: forget the screen it left.
       if (viewStack.current.length && viewStack.current[viewStack.current.length - 1] === next) viewStack.current.pop();
       setView(next);
-    };
+    });
     window.addEventListener("hashchange", onChange);
     window.addEventListener("popstate", onChange);
     return () => { window.removeEventListener("hashchange", onChange); window.removeEventListener("popstate", onChange); };
   }, []);
-  const openView = useCallback((next: Exclude<View, "main">) => {
+  const openView = useCallback((next: Exclude<View, "main">) => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     viewStack.current.push(viewRef.current);
     window.location.hash = next;
     setView(next);
     window.scrollTo?.(0, 0);
-  }, []);
+  }), []);
   /** One screen back: a detail returns to the details menu, everything else to the job page. */
-  const closeView = useCallback(() => {
+  const closeView = useCallback(() => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     const opened = viewStack.current.pop();
     if (opened !== undefined) { window.history.back(); setView(opened); return; }
     // Reached directly (a reload or a shared link): one level up, without leaving the page.
     const parent: View = viewRef.current.startsWith("details/") ? "details" : "main";
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${parent === "main" ? "" : `#${parent}`}`);
     setView(parent);
-  }, []);
+  }), []);
   // Focus follows the screen: a deeper screen's heading on the way in; the link that opened it on the way back
   // (the "‹ Back" link and the browser's back button alike).
   const shownView = useRef(view);
@@ -432,6 +439,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       const statusResponse = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/status`);
       const data = await statusResponse.json().catch(() => null);
       if (!statusResponse.ok || !data?.ok) throw new Error("Your permission is saved. Reopen this link to see whether you can add a video.");
+      // The screen it opens may show a later section: it opens once that code is in, as a press does (`afterLoaded`).
+      await loadingOf(JOB_PAGE_LATER_SECTIONS);
       if (linkGeneration.current !== generation) return;
       // The filming step replaces "Agree and continue": it takes the keyboard (stress test H-22).
       filmStepFocus.arm();
@@ -462,6 +471,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The last read failed on our side (5xx, the network, a timeout). Past the hold the page says so, with a retry, and
   // keeps the last applicants it read, dated (stress test, 2026-11-24). A refused read (4xx) is not this: it is unknown.
   const [statusReadFailing, setStatusReadFailing] = useState(false);
+  // Whether a status read has ended in this page load, answered or failed. Until one has, a saved job's page holds its
+  // place (`statusPending`) rather than drawing the plain layout that its first look would replace at once.
+  const [statusReadEnded, setStatusReadEnded] = useState(false);
   const lastStatusReadAt = useRef<number | null>(null);
   // When the server last gave an outlook in time. A late one keeps that outlook only within the same hold as a kept
   // status; past it the page shows its plain working screen, never a phase it can no longer vouch for.
@@ -521,10 +533,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
     let cancelled = false;
 
+    // The first read of each of the two below after boot takes the answer the entry asked for while this page's code
+    // loaded (`earlyReads.ts`); every later one fetches.
+    // These two reads' good answers, like the status read's below, are transitions: the page's first reads draw it
+    // whole, and React renders them together and in slices, so the page stays responsive. A failed or refused read
+    // applies at once.
     // A missing brief must not prevent the capture page from opening.
     (async () => {
       try {
-        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}`);
+        const url = jobPageReads(token).brief;
+        const response = await (takeEarlyRead(url) ?? fetch(url));
         const data = (await response.json().catch(() => null)) as {
           ready?: boolean;
           scope?: "owner" | "film";
@@ -533,25 +551,27 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           account?: SiteAccount | null;
         } | null;
         if (cancelled || !response.ok) return;
-        if (data?.scope === "film" || data?.scope === "owner") setScope(data.scope);
-        if (!data?.ready || !data.brief) return;
-        if (Array.isArray(data.brief.shotList)) setShotList(data.brief.shotList);
-        setBrief({
-          summary: data.brief.summary,
-          captureMode: data.brief.captureMode,
-          proposed: data.brief.proposed ?? [],
-          unresolved: data.brief.unresolved ?? [],
-          successCriteria: data.brief.successCriteria ?? null,
-          operatorAnswers: data.brief.operatorAnswers ?? null,
-          operatorUnknown: data.brief.operatorUnknown ?? null,
-          pilotIntent: data.brief.pilotIntent ?? null,
-          confirmedBy: data.brief.confirmedBy ?? null,
-          confirmedAtSubmission: data.brief.confirmedAtSubmission === true,
+        if (data?.ready && data.brief) loadedBriefConfirmed.current = Boolean(data.brief.confirmedAtIso);
+        startTransition(() => {
+          if (data?.scope === "film" || data?.scope === "owner") setScope(data.scope);
+          if (!data?.ready || !data.brief) return;
+          if (Array.isArray(data.brief.shotList)) setShotList(data.brief.shotList);
+          setBrief({
+            summary: data.brief.summary,
+            captureMode: data.brief.captureMode,
+            proposed: data.brief.proposed ?? [],
+            unresolved: data.brief.unresolved ?? [],
+            successCriteria: data.brief.successCriteria ?? null,
+            operatorAnswers: data.brief.operatorAnswers ?? null,
+            operatorUnknown: data.brief.operatorUnknown ?? null,
+            pilotIntent: data.brief.pilotIntent ?? null,
+            confirmedBy: data.brief.confirmedBy ?? null,
+            confirmedAtSubmission: data.brief.confirmedAtSubmission === true,
+          });
+          setBriefConfirmed(loadedBriefConfirmed.current);
+          setTaskStatementNeeded(data.taskStatementNeeded === true);
+          setSiteAccount(data.account ?? null);
         });
-        loadedBriefConfirmed.current = Boolean(data.brief.confirmedAtIso);
-        setBriefConfirmed(loadedBriefConfirmed.current);
-        setTaskStatementNeeded(data.taskStatementNeeded === true);
-        setSiteAccount(data.account ?? null);
       } catch {
         // No list. The camera still works.
       }
@@ -559,11 +579,18 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
     (async () => {
       try {
-        const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/status`);
+        const url = jobPageReads(token).upload;
+        const response = await (takeEarlyRead(url) ?? fetch(url));
         const data = await response.json().catch(() => null);
         if (cancelled) return;
 
         if (!response.ok || !data?.ok) {
+          // "Lost your link?" by phone is downloaded on demand: the page says the link no longer works with it, once its
+          // code is in, as it always did.
+          if (data?.textAlertsAvailable === true) {
+            await loadingOf([LostLinkByPhone]);
+            if (cancelled) return;
+          }
           setLink({
             status: "invalid",
             message: data?.error || "This job link is not valid or has expired.",
@@ -572,21 +599,23 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           return;
         }
 
-        setIsVideoUpdate(data.isVideoUpdate === true);
+        startTransition(() => setIsVideoUpdate(data.isVideoUpdate === true));
         const received = receivedVideoResult(data);
         if (received) {
-          setLink({
-            status: "valid",
-            accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
-            expiresAt: String(data.expiresAt || ""),
-          });
           loadedUpload.current = received;
-          setUpload(received);
+          startTransition(() => {
+            setLink({
+              status: "valid",
+              accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
+              expiresAt: String(data.expiresAt || ""),
+            });
+            setUpload(received);
+          });
           return;
         }
 
         if (data.state === "held") {
-          setLink({
+          startTransition(() => setLink({
             status: "held",
             detail: String(data.detail || "This job can't take a video yet."),
             blockers: Array.isArray(data.blockers) ? data.blockers.map(String) : [],
@@ -596,20 +625,25 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             holdReason: typeof data.holdReason === "string" ? data.holdReason : null,
             selfCaptureSwitch: data.selfCaptureSwitchAvailable === true,
             recordingConsentAvailable: data.recordingConsentAvailable === true,
-          });
+          }));
           return;
         }
 
-        setLink({
-          status: "valid",
-          accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
-          expiresAt: String(data.expiresAt || ""),
+        const unconfirmed: UploadState | null = data.uploadState === "status_unavailable"
+          ? { status: "failed", message: "We could not confirm your video's saved status. Keep the original file and check this page again before sending it." }
+          : null;
+        if (unconfirmed) loadedUpload.current = unconfirmed;
+        startTransition(() => {
+          setLink({
+            status: "valid",
+            accepts: Array.isArray(data.accepts) ? data.accepts : ["mov", "mp4"],
+            expiresAt: String(data.expiresAt || ""),
+          });
+          if (unconfirmed) {
+            setExistingVideoOnly(true);
+            setUpload(unconfirmed);
+          }
         });
-        if (data.uploadState === "status_unavailable") {
-          setExistingVideoOnly(true);
-          loadedUpload.current = { status: "failed", message: "We could not confirm your video's saved status. Keep the original file and check this page again before sending it." };
-          setUpload(loadedUpload.current);
-        }
       } catch {
         if (!cancelled) {
           setLink({ status: "invalid", message: "We could not check this link. Try again shortly." });
@@ -689,6 +723,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // simulation link cleared. A read that fails on our side (5xx, the network, a timeout) after a good one keeps
     // that status, said with its time, within the hold; otherwise the status is unknown, as it is before any read.
     const readFailed = (refused: boolean) => {
+      setStatusReadEnded(true);
       setStatusReadFailing(!refused);
       const at = lastStatusReadAt.current;
       if (!refused && at !== null && Date.now() - at < LAST_STATUS_HOLD_MS) { setStatusStale(true); return; }
@@ -706,7 +741,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       reading = controller;
       const abortTimer = setTimeout(() => controller.abort(), STATUS_POLL_TIMEOUT_MS);
       try {
-        const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/status`, { signal: controller.signal });
+        // The first read after boot takes the entry's early answer (`earlyReads.ts`), under this read's own timeout.
+        const url = jobPageReads(token).status;
+        const response = await (takeEarlyRead(url, controller.signal) ?? fetch(url, { signal: controller.signal }));
         const refused = typeof response.status === "number" && response.status >= 400 && response.status < 500;
         const data = refused ? null : await response.json();
         if (alive && refused) readFailed(true);
@@ -716,16 +753,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           const outlookLate = data.outlookLate === true;
           const outlookAt = lastOutlookReadAt.current;
           const keptOutlook = outlookLate && outlookAt !== null && readAt - outlookAt < LAST_STATUS_HOLD_MS;
-          if (!outlookLate) { lastOutlookReadAt.current = readAt; setOutlookReadAt(readAt); }
+          if (!outlookLate) lastOutlookReadAt.current = readAt;
           else if (!keptOutlook) lastOutlookReadAt.current = null;
-          setOutlookKept(keptOutlook);
-          setStatusReadAt(readAt);
-          setStatusStale(false);
-          setStatusReadFailing(false);
-          setCurrentStatusKnown(true);
-          setBlueprintActionPending(data.status.outcome?.actionOwner === "blueprint" || data.status.outcome?.actionOwner === "none");
-          setHeldWithoutStep(data.status.outcome?.actionOwner === "none");
-          setStatus({
+          const nextStatus: TaskStatus = {
             ...data.status,
             siteAdvisory: data.siteAdvisory ?? null,
             claimUrl: data.claimUrl ?? null,
@@ -766,6 +796,22 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             proofCodeTo: data.scope === "owner" && data.proofCodeEntry === true && typeof data.proofCodeTo === "string"
               && data.proofCodeTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.proofCodeTo) ? data.proofCodeTo : null,
             proofCodeHeld: data.scope === "owner" && data.proofCodeEntry === true && data.proofCodeHeld === true,
+          };
+          // A transition, as the brief and upload reads' good answers above; `readFailed` applies at once. A later section
+          // this status shows (`jobPageLaterSections.ts`) starts downloading as the transition renders it, and React keeps
+          // the screen it has until that code is in, then draws the new one whole: no fallback, no empty frame, no shift.
+          // On a reload the code comes from the browser's cache, in the same moment.
+          startTransition(() => {
+            if (!outlookLate) setOutlookReadAt(readAt);
+            setOutlookKept(keptOutlook);
+            setStatusReadAt(readAt);
+            setStatusReadEnded(true);
+            setStatusStale(false);
+            setStatusReadFailing(false);
+            setCurrentStatusKnown(true);
+            setBlueprintActionPending(data.status.outcome?.actionOwner === "blueprint" || data.status.outcome?.actionOwner === "none");
+            setHeldWithoutStep(data.status.outcome?.actionOwner === "none");
+            setStatus(nextStatus);
           });
           return outlookLate ? null : statusFingerprint(data);
         } else if (alive) readFailed(false);
@@ -801,6 +847,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     }, Math.max(0, outlookReadAt + LAST_STATUS_HOLD_MS - Date.now()));
     return () => clearTimeout(timer);
   }, [outlookKept, outlookReadAt]);
+  // Once the job's content has shown (its first status read ended), the later sections' code is fetched at idle, so a
+  // later read or press that shows one draws it at once. Not on a filming-only link, which shows none of them.
+  useEffect(() => {
+    if (!statusReadEnded || scope !== "owner") return;
+    return scheduleIdleTask(() => void loadJobPageLaterSections());
+  }, [statusReadEnded, scope]);
   // The simulation link changes no status: failed reads leave it, until its view ticket is near its end.
   useEffect(() => {
     if (statusReadAt === null) return;
@@ -976,7 +1028,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   ) : briefConfirmed ? (
     <p className="ms-field-hint" style={{ marginBottom: "8px" }}>
       {brief.confirmedAtSubmission ? "You confirmed this job when you sent it." : "Your job description is confirmed."}{" "}
-      <button type="button" className="ms-text-link" onClick={() => setEditingBrief(true)}>
+      <button type="button" className="ms-text-link" onClick={() => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => setEditingBrief(true))}>
         {EDIT_JOB_LABEL}
       </button>
     </p>
@@ -1009,7 +1061,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const keptCompanyStatus = scope === "owner" && !currentStatusKnown && statusReadFailing && !withdrawn && statusReadAt !== null
     && status?.companyStatus?.sharing && status.companyStatus.sharing.state !== "not_shared" ? status.companyStatus : null;
   /** Opens the job description editor under "More for this job" and brings it into view. */
-  const openBriefEditor = () => {
+  const openBriefEditor = () => afterLoaded(JOB_PAGE_LATER_SECTIONS, () => {
     setEditingBrief(true);
     openView("settings");
     window.setTimeout(() => {
@@ -1017,7 +1069,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       editor?.scrollIntoView?.({ block: "start" });
       editor?.querySelector("summary")?.focus();
     }, 0);
-  };
+  });
   const updateVideoSection = scope === "owner" && link.status === "valid" && !withdrawn
     ? <details aria-label={NEW_VIDEO_LABEL} style={answer ? undefined : { margin: "16px 0" }}>
       <summary>{NEW_VIDEO_LABEL}</summary>
@@ -1189,6 +1241,17 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // 2026-11-29). "Add a video" (`?step=video`) still opens the filming step at once.
   const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
     && link.holdReason === "recording_consent_required" && describedStep !== "video";
+  // A saved job whose first status read has not ended yet in this page load: as above, the heading and where the job stands,
+  // at the width of the first look's page, rather than the plain layout that page would replace at once. A read that fails
+  // or is refused ends it, and the page is then drawn as it always was; a withdrawn recording, which no status read
+  // decides, is never in this state.
+  const statusPending = ownerJob && view === "main" && !statusReadEnded && !recordingWithdrawn;
+  // Every load of this page starts with "Your job" and "Checking your link…", and a job held for its recording agreement
+  // then says "Checking where your job stands…" until its first status read ends. Until then that short screen is its own
+  // element (`key` below), so whatever the page turns out to be (the quick questions straight after posting, the job's own
+  // page, a link that no longer works, a failed read) arrives as a new element in its place rather than that screen
+  // growing and moving. A link held for another reason, or a failed read, ends it; the page is then drawn as before.
+  const checkingPending = view === "main" && !statusReadEnded && (link.status === "checking" || waitingForStatus);
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it, with "Email me a code", while
   // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
@@ -1426,7 +1489,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             <p role="alert">We could not send that just now. Try again shortly.</p>
           )}
           {/* Optional text alerts' way back in: shown only while the feature is on. */}
-          <LostLinkByPhone available={link.textAlertsAvailable === true} />
+          {link.textAlertsAvailable === true && <LostLinkByPhone available />}
         </div>
       )}
 
@@ -1701,13 +1764,25 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
       {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
       <SiteProofCodeContext.Provider value={proofCode}>
-      <BareScreen className={saved && view === "main" ? (answer || awaitingJobPage ? "site-job-status jp-screen" : "site-job-status")
-        : view === "main" && ((described && !describedStep) || awaitingJobPage) ? "jp-screen" : undefined}>
+      {/* Every screen of the page holds a screen's height, from the first (`bare-site-loading` while the page checks,
+          `bare-site-held` after), so the footer starts below the screen and stays there. Measured with the Layout
+          Instability API (2026-12-12): each load drew the short checking screen with the footer in view, and the page that
+          followed pushed it away (on a throttled phone 0.041 straight after posting and 0.089 on a reload after a company
+          applied; 0.030 on a laptop). A hold on the checking screen alone brought the footer back up under whatever was
+          shorter than the screen (the first question on a phone, a link that no longer works, a failed read), so the hold
+          stays after the check, as on the invitation page (`AuthLayout`'s `held`): on a short screen the footer sits just
+          below it. The saved job's wait and the checking screen are each their own element (`key`): the page that follows
+          takes their place rather than moving them. While the owner's first status read is out (`awaitingJobPage`), the
+          screen already has the job page's frame. */}
+      <BareScreen key={statusPending ? "status-pending" : checkingPending ? "checking" : "job"}
+        className={`${statusPending ? "site-job-status jp-screen "
+        : saved && view === "main" ? (answer || awaitingJobPage ? "site-job-status jp-screen " : "site-job-status ")
+        : view === "main" && ((described && !describedStep) || awaitingJobPage) ? "jp-screen " : ""}${statusPending || checkingPending ? "bare-site-loading" : "bare-site-held"}`}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
         : describedPage ? describedPage
-        : waitingForStatus ? <>
+        : waitingForStatus || statusPending ? <>
           <h1 tabIndex={-1}>Your job</h1>
           {statusUnknownNotice}
         </>

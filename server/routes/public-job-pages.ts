@@ -16,7 +16,7 @@ import { Router } from "express";
 import { logger } from "../logger";
 import { PUBLIC_JOB_SLUG, moreForApprovedCompanies, publicJobIndex, queryPublicJobs } from "../utils/publicJobPages";
 import { JOBS_JSON_QUERY_PARAMS, type JobsJsonQueryParam } from "../utils/jobsJsonQueryParams";
-import { gonePage, injectPublicPage, jobPage, jobPageJson, jobsJson, jobsListPage, notFoundJobPage, type PublicPage } from "../utils/publicJobPageHtml";
+import { gonePage, injectPublicPage, jobPage, jobPageJson, jobsJson, jobsListDataScript, jobsListPage, notFoundJobPage, type PublicPage } from "../utils/publicJobPageHtml";
 import { buildSitemapXml } from "../utils/public-artifacts";
 import { shellFor } from "../utils/publicShell";
 
@@ -90,11 +90,14 @@ export function publicJobPagesRouter(options: { limiter?: RequestHandler } = {})
       const more = await moreForApprovedCompanies().catch(() => 0);
       // No job open at all (none with a page, none shown only to approved companies): the app's own page, without the held space.
       if (!index.open.length && more <= 0) return await sendWithoutList(req, res, next);
-      const page = jobsListPage(index, { robot: one(req.query.robot), state: one(req.query.state), page: Number(one(req.query.page)) || 1 }, Date.now(), more);
+      const now = Date.now();
+      const page = jobsListPage(index, { robot: one(req.query.robot), state: one(req.query.state), page: Number(one(req.query.page)) || 1 }, now, more);
       const shell = await shellFor("/jobs", req.originalUrl);
       // Nothing to start from: the app's own page.
       if (!shell) return next();
-      res.status(200).set("Cache-Control", "no-cache").type("html").send(injectPublicPage(shell, page));
+      // With the list `/jobs.json` would answer for this address, so the browser shows it without asking for it again.
+      res.status(200).set("Cache-Control", "no-cache").type("html")
+        .send(injectPublicPage(shell, { ...page, bodyHtml: page.bodyHtml + jobsListDataScript(page.data, now, more) }));
     } catch (error) {
       logger.warn({ err: error }, "Could not read the public jobs for /jobs");
       // The index cannot be read, so nothing is known to list: the same page, without the held space.

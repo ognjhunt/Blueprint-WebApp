@@ -115,6 +115,15 @@ if (typeof HTMLElement !== "undefined") {
 
   vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
+  // happy-dom says yes to every `CSS.supports` question but lays nothing out, so a box it claimed to size to its text
+  // (`field-sizing`, `useGrowingTextarea`) would never grow here: it says no to that one. A test that wants the browser's
+  // sizing says so itself (`vi.spyOn(CSS, "supports")`). Its `CSS` is a new object on each read, so one is kept.
+  if (typeof CSS !== "undefined" && typeof CSS.supports === "function") {
+    const css = CSS, supports = css.supports.bind(css) as (...question: string[]) => boolean;
+    css.supports = ((...question: string[]) => !question[0]?.includes("field-sizing") && supports(...question)) as typeof CSS.supports;
+    Object.defineProperty(globalThis, "CSS", { configurable: true, writable: true, value: css });
+  }
+
   window.HTMLElement.prototype.getBoundingClientRect = function (
     this: HTMLElement,
   ) {

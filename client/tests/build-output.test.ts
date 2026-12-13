@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import zlib from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 
 function currentSitemapDate() {
@@ -150,6 +151,30 @@ describe("build output", () => {
       expect(source, file).not.toContain("For this development test");
       expect(source, file).not.toContain("managed-agent 3D authoring");
       expect(source, file).not.toMatch(/start-[a-z0-9-]+-authoring/);
+    }
+  });
+
+  // The server sends these to a client that takes brotli (`serveStatic`), and Cloudflare passes them on as they are.
+  it("writes a brotli copy beside every built script and stylesheet that brotli shrinks, which decompresses to the file", () => {
+    const assets = distPath("assets");
+    const files = fs.readdirSync(assets).filter((name) => /\.(?:js|css)$/.test(name));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const source = fs.readFileSync(path.join(assets, file));
+      const copy = path.join(assets, `${file}.br`);
+      if (fs.existsSync(copy)) {
+        expect(zlib.brotliDecompressSync(fs.readFileSync(copy)).equals(source), file).toBe(true);
+        continue;
+      }
+      // As `scripts/compress-assets.mjs` compresses it.
+      const smallest = zlib.brotliCompressSync(source, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+          [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+          [zlib.constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+        },
+      });
+      expect(smallest.length, `${file} has no brotli copy`).toBeGreaterThanOrEqual(source.length);
     }
   });
 
@@ -467,13 +492,112 @@ describe("build output", () => {
     expect(fs.existsSync(distPath("app-route-patterns.json"))).toBe(false);
   });
 
+  // The server names a signed-in page's own files and the Firebase client in the shell for its address (`serveStatic`).
+  // Only the company's signed-in pages, which draw nothing but a loading frame until the sign-in is in: not the site's
+  // job page, which paints before any sign-in and painted later with its chunk named up front, nor a public page.
+  it("writes the signed-in pages' files and the Firebase client outside the served directory, as the client loads them", () => {
+    const file = path.resolve(process.cwd(), "dist", "app-signed-in-preloads.json");
+    const { preloads } = JSON.parse(fs.readFileSync(file, "utf8")) as { preloads: Record<string, string[]> };
+    expect(fs.existsSync(distPath("app-signed-in-preloads.json"))).toBe(false);
+    expect(Object.keys(preloads)).toEqual(["/settings", "/settings/deployment-offer", "/app"]);
+    // The shell every other path gets names none of them.
+    const shell = fs.readFileSync(distPath("app-shell.html"), "utf8");
+    expect(shell).not.toMatch(/firebase|Overview|styles-/);
+
+    // What the client's own dynamic imports fetch (Vite's preload helper): each chunk's files, by chunk name.
+    const deps = new Map<string, string[]>();
+    for (const entry of fs.readdirSync(distPath("assets")).filter((name) => name.endsWith(".js"))) {
+      const code = fs.readFileSync(distPath("assets", entry), "utf8");
+      const table = code.match(/m\.f=\[([^\]]*)\]/);
+      if (!table) continue;
+      const files = [...table[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+      for (const match of code.matchAll(/import\("\.\/([^"]+?)-[\w-]{8}\.js"\)(?:\.then\([^)]*\))?,__vite__mapDeps\(\[([\d,]*)\]\)/g)) {
+        deps.set(match[1], match[2] ? match[2].split(",").map((index) => files[Number(index)]) : []);
+      }
+    }
+    const name = (href: string) => href.replace(/^assets\//, "").replace(/-[\w-]{8}\.(?:js|css)$/, "");
+    const pages: Array<[string, string, string[]]> = [
+      ["/settings", "Settings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell"]],
+      ["/settings/deployment-offer", "PilotOfferSettings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
+      ["/app", "Overview", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-company-home"]],
+    ];
+    for (const [pattern, page, stylesheets] of pages) {
+      const hrefs = preloads[pattern].map((tag) => {
+        const href = tag.match(/^<link rel="(?:modulepreload|stylesheet)" crossorigin href="\/(assets\/[^"]+)">$/)?.[1];
+        expect(href, `${pattern}: ${tag}`).toBeTruthy();
+        expect(fs.existsSync(distPath(href!)), `${pattern}: ${href}`).toBe(true);
+        expect(shell, `${pattern}: the shell names ${href} already`).not.toContain(`/${href}"`);
+        return href!;
+      });
+      const scripts = hrefs.filter((href) => href.endsWith(".js")).map(name);
+      const styles = hrefs.filter((href) => href.endsWith(".css")).map(name);
+      // Every script before every stylesheet in the table; `injectRoutePreloads` puts each kind in its place.
+      expect(hrefs.findIndex((href) => href.endsWith(".css")), pattern).toBe(scripts.length);
+      // The Firebase client first: the sign-in waits for it, and the page only after the sign-in.
+      expect(scripts.slice(0, 2), pattern).toEqual(["firebase", "vendor-firebase"]);
+      expect(scripts.indexOf("vendor-firebase-auth"), pattern).toBeLessThan(scripts.indexOf(page));
+      expect(scripts.indexOf("vendor-firebase-firestore"), pattern).toBeLessThan(scripts.indexOf(page));
+      // The page's stylesheets in the order its code adds them, as after a client navigation.
+      expect(styles, pattern).toEqual(stylesheets);
+      // Exactly the files the client's imports of the Firebase client and the page fetch, less those the shell names.
+      const client = [...new Set([...(deps.get("firebase") ?? []), ...(deps.get(page) ?? [])])].filter((href) => !shell.includes(`/${href}"`));
+      expect([...hrefs].sort(), pattern).toEqual([...client].sort());
+      expect(hrefs.filter((href) => href.endsWith(".css")), pattern).toEqual(client.filter((href) => href.endsWith(".css")));
+    }
+  });
+
+  // React Query is for the pages that read through it (`queryRoute` in `client/src/app/routes.tsx`): the company
+  // workspace, Settings and the staff consoles. In `vendor-react` it was on every page's first load. It has a chunk of
+  // its own (`vite.config.ts`), which no prerendered page, the boot shell or the entry loads, nor any page the app loads
+  // later (the site's job page, a job's later sections); `/app` and `/settings` name it with their own files.
+  it("keeps React Query off every page but the ones that read through it", () => {
+    const scripts = fs.readdirSync(distPath("assets")).filter((file) => file.endsWith(".js"));
+    const code = new Map(scripts.map((file) => [file, fs.readFileSync(distPath("assets", file), "utf8")]));
+    const name = (file: string) => file.replace(/-[\w-]{8}\.js$/, "");
+    // React Query's provider and the query core, by messages of theirs.
+    const holders = scripts.filter((file) => /No QueryClient set|Missing queryFn/.test(code.get(file)!));
+    expect(holders.map(name)).toEqual(["vendor-react-query"]);
+    const [chunk] = holders;
+    /** `file` and every chunk it imports statically. */
+    const loads = (file: string) => {
+      const seen = new Set<string>();
+      const stack = [file];
+      while (stack.length) {
+        const next = stack.pop()!;
+        if (seen.has(next) || !code.has(next)) continue;
+        seen.add(next);
+        for (const match of code.get(next)!.matchAll(/(?:from|import)"\.\/([^"]+\.js)"/g)) stack.push(match[1]);
+      }
+      return seen;
+    };
+
+    const pages = (fs.readdirSync(distPath(), { recursive: true }) as string[]).filter((file) => file.endsWith(".html"));
+    expect(pages).toEqual(expect.arrayContaining(["index.html", "app-shell.html", path.join("post", "index.html")]));
+    for (const page of pages) {
+      const named = [...fs.readFileSync(distPath(page), "utf8").matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((match) => match[1]);
+      expect(named.filter((file) => loads(file).has(chunk)), page).toEqual([]);
+    }
+    // What the app loads later: only the pages that read through queries, and the workspace hooks with the page's one
+    // client (`AuthProvider`'s early workspace read, `queryRoute`), bring React Query.
+    const later = new Set(scripts.flatMap((file) => [...code.get(file)!.matchAll(/import\("\.\/([^"]+\.js)"\)/g)].map((match) => match[1])));
+    expect([...later].map(name)).toEqual(expect.arrayContaining(["SelfCaptureUpload", "Home", "Overview", "AdminJobConsole"]));
+    const withQueries = [...later].filter((file) => loads(file).has(chunk)).map(name).sort();
+    expect(withQueries).toEqual(["AdminJobConsole", "AdminNumbers", "AdminRobotTeamAccess", "Overview", "Settings", "workspace"]);
+
+    const { preloads } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-signed-in-preloads.json"), "utf8")) as { preloads: Record<string, string[]> };
+    for (const [pattern, tags] of Object.entries(preloads)) {
+      expect(tags.some((tag) => tag.includes(`/assets/${chunk}"`)), pattern).toBe(pattern !== "/settings/deployment-offer");
+    }
+  });
+
   // A prerendered page paints from its own inline CSS, names its page's chunks up front and is hydrated, not redrawn:
   // its first paint is its largest, and nothing waits on the whole stylesheet or a second round of downloads.
   it("ships each prerendered page ready to paint at once and to hydrate", () => {
     const pages: Array<[string, string]> = [
       ["index.html", "Home"],
-      ["post/index.html", "Contact"],
-      ["contact/site-operator/index.html", "Contact"],
+      ["post/index.html", "PostJob"],
+      ["contact/site-operator/index.html", "PostJob"],
+      ["contact/robot-team/index.html", "Contact"],
       ["jobs/index.html", "Partners"],
       ["questions/index.html", "Beta"],
       ["beta/index.html", "Beta"],
@@ -504,9 +628,107 @@ describe("build output", () => {
     expect(home).not.toMatch(/<video\b[^>]*preload="auto"/);
     expect(home).not.toContain("<source");
     expect(home).not.toContain("/example-clips/");
+    // Find jobs' clip is nearly three screens down on a phone: no poster in the page (it is given one near the screen), so
+    // the poster does not share the link with the scripts that show the open jobs.
+    const jobs = fs.readFileSync(distPath("jobs/index.html"), "utf8");
+    expect(jobs.match(/<video\b/g)).toHaveLength(1);
+    expect(jobs).not.toMatch(/<video\b[^>]*poster/);
+    expect(jobs).not.toContain("/example-clip-posters/");
     // A path the client answers with a redirect keeps a snapshot the client replaces.
     expect(fs.readFileSync(distPath("signup/robot-team/index.html"), "utf8")).toContain('<div id="root">');
     // The Vite manifest is read by the prerender step and not published.
     expect(fs.existsSync(distPath(".vite"))).toBe(false);
+  });
+
+  // The job lists', a job's and the company workspace's styles come with the pages that use them, in sets
+  // (`client/src/components/site/jobListStyles.ts`, `client/tests/route-styles.test.ts`). A prerendered page links its
+  // sets after the site's stylesheet, as the client would add them, none blocking, and its inline rules come from all of
+  // them; a page that uses no set links only the site's.
+  it("links each prerendered page's own stylesheets after the site's, without blocking", () => {
+    const pages: Array<[string, string[]]> = [
+      ["index.html", []],
+      ["jobs/index.html", []],
+      ["questions/index.html", []],
+      ["sign-in/index.html", []],
+      ["signup/business/index.html", []],
+      ["privacy/index.html", []],
+      ["terms/index.html", []],
+      ["companies/index.html", ["styles-job-lists"]],
+      // Post a job draws the job page's form styles, not the company workspace's (Find jobs, a page of its own).
+      ["post/index.html", ["styles-job-lists", "styles-job"]],
+      ["contact/site-operator/index.html", ["styles-job-lists", "styles-job"]],
+      ["contact/robot-team/index.html", ["styles-job-lists", "styles-job", "styles-workspace"]],
+    ];
+    for (const [file, sets] of pages) {
+      const html = fs.readFileSync(distPath(file), "utf8");
+      const applied = [...html.matchAll(/<link rel="stylesheet" crossorigin href="\/assets\/([^"]+)-[\w-]{8}\.css" media="print" onload="this\.media='all'">/g)];
+      expect(applied.map((match) => match[1]), file).toEqual(["index", ...sets]);
+      for (const set of sets) expect(html, file).toMatch(new RegExp(`<noscript><link rel="stylesheet" crossorigin href="/assets/${set}-[\\w-]{8}\\.css"></noscript>`));
+    }
+    // The list of companies is drawn from its set's rules (company-profiles.css) before any stylesheet has loaded.
+    const companies = fs.readFileSync(distPath("companies/index.html"), "utf8").match(/<style data-critical-css>([^<]*)<\/style>/)?.[1] ?? "";
+    expect(companies.includes(".cd-intro{") && companies.includes(".cd-status{"), "the companies page's inline rules").toBe(true);
+  });
+
+  // Every `import()` goes through the preload helper. `vite.config.ts` resolves Vite's helper to
+  // `client/src/app/preloadInSlices.ts`, which appends the links in slices, yielding between them: one chunk, the
+  // entry, holds that helper, and Vite's own, which appended all of a call's links in one loop, is in none.
+  it("preloads a page's files with the helper that appends them in slices, not Vite's", () => {
+    const assets = distPath("assets");
+    const scripts = fs.readdirSync(assets)
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => [file, fs.readFileSync(path.join(assets, file), "utf8")] as const);
+    const helpers = scripts.filter(([, code]) => code.includes('"vite:preloadError"'));
+    expect(helpers.map(([file]) => file.replace(/-[\w-]{8}\.js$/, ""))).toEqual(["index"]);
+    const [, entry] = helpers[0];
+    expect(entry).toContain("Unable to preload CSS for ");
+    expect(entry).toMatch(/\.scheduler\b/);
+    expect(entry).toContain(".yield()");
+    expect(entry).toContain("performance.now()");
+    for (const [file, code] of scripts) {
+      // Vite's helper: `document.getElementsByTagName("link")`, then `Promise.allSettled(deps.map((dep) => { dep =
+      // assetsURL(dep); if (dep in seen) return; ...`, minified.
+      expect(code, file).not.toContain('getElementsByTagName("link")');
+      expect(code, file).not.toMatch(/Promise\.allSettled\(\w+\.map\(\(?\w+\)?=>\{if\(\w+=\w+\(\w+\),\w+ in \w+\)return;/);
+    }
+    // The routes call it with each page's files, as they called Vite's.
+    expect(entry).toMatch(/import\("\.\/SelfCaptureUpload-[\w-]{8}\.js"\),__vite__mapDeps\(\[\d+(?:,\d+)+\]\)/);
+  });
+
+  // The preload helper adds a page's stylesheets in the order of its chunk's imports: each set and each page
+  // stylesheet that follows the sets has a chunk of its own (`vite.config.ts`), so wherever a later set loads, the
+  // sets before it load first and a page's own stylesheet comes last, whichever page is opened first.
+  it("adds the stylesheet sets to every page in order", () => {
+    const assets = distPath("assets");
+    const order = ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell"];
+    const last = ["styles-company-home", "styles-offer-form"];
+    const name = (file: string) => file.replace(/^assets\//, "").replace(/-[\w-]{8}\.css$/, "");
+    const loads = new Map<string, string[]>();
+    for (const file of fs.readdirSync(assets).filter((entry) => entry.endsWith(".js"))) {
+      const code = fs.readFileSync(path.join(assets, file), "utf8");
+      const table = code.match(/m\.f=\[([^\]]*)\]/);
+      if (!table) continue;
+      const deps = [...table[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+      for (const match of code.matchAll(/import\("\.\/([^"]+?)-[\w-]{8}\.js"\)(?:\.then\([^)]*\))?,__vite__mapDeps\(\[([\d,]*)\]\)/g)) {
+        const sheets = match[2] ? match[2].split(",").map((index) => deps[Number(index)]).filter((dep) => dep.endsWith(".css")).map(name) : [];
+        loads.set(match[1], sheets.filter((sheet) => sheet.startsWith("styles-")));
+      }
+    }
+    expect(loads.get("Companies")).toEqual(["styles-job-lists"]);
+    expect(loads.get("SelfCaptureUpload")).toEqual(["styles-job-lists", "styles-job"]);
+    expect(loads.get("CompanyJob")).toEqual(["styles-job-lists", "styles-job", "styles-workspace"]);
+    expect(loads.get("Overview")).toEqual([...order, "styles-company-home"]);
+    expect(loads.get("PilotOfferSettings")).toEqual([...order, "styles-offer-form"]);
+    for (const page of ["Home", "Partners", "Beta", "Login", "BusinessSignUpFlow", "ForgotPassword", "Privacy", "Terms", "AdminJobConsole"]) {
+      expect(loads.get(page), page).toEqual([]);
+    }
+    for (const [page, sheets] of loads) {
+      const sets = sheets.filter((sheet) => !last.includes(sheet));
+      expect(sets, `${page} gets the sets in order, each with the ones before it`).toEqual(order.slice(0, sets.length));
+      for (const sheet of sheets.filter((entry) => last.includes(entry))) {
+        expect(sheets.indexOf(sheet), `${page}: ${sheet} after the sets`).toBe(sheets.length - 1);
+        expect(sets, `${page}: ${sheet} with the workspace's sets`).toEqual(order);
+      }
+    }
   });
 });

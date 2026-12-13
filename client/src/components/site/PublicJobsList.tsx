@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { taskFamilyOfCategoryTitle } from "@/types/taskBrowse";
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 import {
-  OPEN_JOBS_EMPTY, OPEN_JOBS_HEADING, jobListSnippet, jobsListHref, openJobsCountLine, publicJobHref, publicJobMeta, publicJobsListRead,
+  OPEN_JOBS_DATA_ID, OPEN_JOBS_EMPTY, OPEN_JOBS_HEADING, jobListSnippet, jobsListHref, openJobsCountLine, publicJobHref, publicJobMeta, publicJobsListRead,
   type PublicJobView, type PublicJobsListView,
 } from "@/lib/publicJobs";
 import { JobDrawing, jobIllustrationKind, type JobIllustrationKind } from "./TaskThumbnail";
@@ -14,6 +14,22 @@ export const PUBLIC_JOB_OPEN = "See job";
 function readQuery() {
   const params = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
   return { robot: params.get("robot") || "", state: params.get("state") || "", page: Math.max(1, Number(params.get("page")) || 1) };
+}
+
+/**
+ * The list a cold load of /jobs came with (`jobsListDataScript` on the server), taken once per page load: the element is
+ * removed whatever it holds, so a later query, or a later visit to /jobs within the page, reads `/jobs.json` as before.
+ * Null unless it is for this same robot, state and page.
+ */
+function takeListInPage(query: { robot: string; state: string; page: number }): PublicJobsListView | null {
+  const element = typeof document === "undefined" ? null : document.getElementById(OPEN_JOBS_DATA_ID);
+  if (!element) return null;
+  element.remove();
+  if (element.getAttribute("data-robot") !== query.robot || element.getAttribute("data-state") !== query.state) return null;
+  try {
+    const read = publicJobsListRead(JSON.parse(element.textContent ?? ""));
+    return read && read.page === query.page ? read : null;
+  } catch { return null; }
 }
 
 /**
@@ -61,8 +77,8 @@ export function PublicJobCard({ job }: { job: PublicJobView }) {
 
 /**
  * The one list of open jobs on /jobs (owner, 2026-12-10), newest first, from `/jobs.json` (the same public projection the
- * server writes into the page for crawlers): a count line, then a card for each job, filtered by the kind of robot and the
- * state when that helps, a page at a time. `onEmptyChange` says, once the unfiltered list is read, whether no job is open
+ * server writes into the page for crawlers; on a cold load of /jobs the first read is the copy the page came with): a count
+ * line, then a card for each job, filtered by the kind of robot and the state when that helps, a page at a time. `onEmptyChange` says, once the unfiltered list is read, whether no job is open
  * at all and none is shown only to approved companies. While the list is unread only its empty space is held (no words); nothing is
  * shown when it cannot be read.
  */
@@ -71,7 +87,13 @@ export function PublicJobsList({ onEmptyChange }: { onEmptyChange?: (empty: bool
   const [list, setList] = useState<PublicJobsListView | null>(null);
   // Set once a read has come back unusable, so the space held while the list loads is let go.
   const [unread, setUnread] = useState(false);
+  // The query whose list came with the page, so React's second run of this effect in development does not ask again.
+  const fromPage = useRef<typeof query | null>(null);
   useEffect(() => {
+    if (fromPage.current === query) return;
+    // Read here, never while hydrating: the prerendered page holds the empty space, and the first render must match it.
+    const inPage = takeListInPage(query);
+    if (inPage) { fromPage.current = query; setList(inPage); return; }
     let active = true;
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), page: String(query.page) });
     if (query.robot) params.set("robot", query.robot);

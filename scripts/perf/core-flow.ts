@@ -6,7 +6,18 @@
  * records navigation, interaction, CPU, stutter, memory and API figures. Writes one JSON file.
  *
  *   npx tsx scripts/perf/core-flow.ts --base http://127.0.0.1:4183 --profile desktop --out output/perf/results/x/desktop/iter-1.json
- *     [--coverage] [--cpuprofile S3.type-description] [--waterfall] [--shifts] [--headed]
+ *     [--coverage] [--cpuprofile S3.type-description] [--waterfall] [--shifts] [--shots <dir>] [--headed]
+ *     [--ignore-https-errors [--trust-spki <base64 SHA-256 of the certificate's public key>]]
+ *
+ * Over HTTP/2 (`run-core-flow.mjs --h2`): `--base https://127.0.0.1:4443` is the local TLS front (`h2-front.mjs`), and
+ * `--ignore-https-errors` makes every browser context accept its self-signed certificate. `--trust-spki` also names that
+ * certificate's key to Chromium (`--ignore-certificate-errors-spki-list`), so that it counts as valid rather than as an
+ * ignored error: Chromium does not keep responses with certificate errors in its HTTP cache, which the warm steps rely on
+ * (a warm step's `network.fromCache` shows whether it did). The harness's own Node-side requests to the front need
+ * NODE_TLS_REJECT_UNAUTHORIZED=0, which the runner sets for this mode only. The runner also starts the app with the front's
+ * origin as its public one (QA_PUBLIC_ORIGIN, the app's APP_URL), so the links it makes are on `--base`: S5 follows the job
+ * page link the post form opens only on its own origin, and the emailed links read from the outbox are on the front too.
+ * Without these flags nothing here changes.
  *
  * Normally run by `scripts/perf/run-core-flow.mjs`, which owns the app process, clears the emulators and restarts the app
  * before each pass, so every pass starts from the same empty database and a cold server.
@@ -43,6 +54,14 @@ const WATERFALL = flag("waterfall");
 const CPUPROFILE_STEP = arg("cpuprofile");
 const HEADED = flag("headed");
 const SHIFTS = flag("shifts");
+/** Opt-in, for checking how pages look (not for timing runs): a full-page screenshot of each navigation step at its end, after
+ * its figures are taken, as <dir>/<profile>-iter-<n>-<step>.png. */
+const SHOTS_DIR = arg("shots");
+/** Opt-in, for the local TLS front (`h2-front.mjs`): accept its self-signed certificate (see the comment at the top). */
+const IGNORE_HTTPS_ERRORS = flag("ignore-https-errors");
+const TRUST_SPKI = arg("trust-spki");
+if (TRUST_SPKI !== undefined && !/^[A-Za-z0-9+/]{43}=$/.test(TRUST_SPKI)) throw new Error("--trust-spki <base64 SHA-256 of the certificate's SubjectPublicKeyInfo>");
+const CONTEXT_TLS = IGNORE_HTTPS_ERRORS ? { ignoreHTTPSErrors: true } : {};
 /** Nothing leaves the machine: every name resolves to nothing except the loopback ones (no interception needed). */
 const BLOCK_OUTSIDE_HOSTS = ["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost", "--no-proxy-server"];
 /** The browser's environment without proxy settings: Chromium follows an https_proxy from its environment, and through a
@@ -209,7 +228,8 @@ const result: { meta: Record<string, unknown>; steps: StepResult[]; skipped: Arr
     cpuThrottle: PROFILES.cpu, network: PROFILES.network, viewport: PROFILES.context.viewport, keyDelayMs: KEY_DELAY_MS,
     diagnostics: { coverage: COVERAGE, waterfall: WATERFALL, cpuprofile: CPUPROFILE_STEP ?? null, shifts: SHIFTS },
     interception: "none (outside hosts blocked by host-resolver rules; Firebase Auth to its emulator directly; browser cache on)",
-    firebaseEmulatorBanner: "the Firebase SDK shows its fixed-position emulator banner in these runs" },
+    firebaseEmulatorBanner: "the Firebase SDK shows its fixed-position emulator banner in these runs",
+    ...(IGNORE_HTTPS_ERRORS || TRUST_SPKI ? { tls: { ignoreHTTPSErrors: IGNORE_HTTPS_ERRORS, trustedSpki: TRUST_SPKI ?? null } } : {}) },
   steps: [], skipped: [], observations: [], peakHeapBytes: 0,
 };
 
@@ -248,7 +268,7 @@ async function instrumentPage(actor: Omit<Actor, "page" | "cdp">, page: Page) {
 }
 
 async function newActor(name: "site" | "company", ip: string): Promise<Actor> {
-  const context = await browser.newContext({ ...PROFILES.context, baseURL: BASE, extraHTTPHeaders: { "X-Forwarded-For": ip } });
+  const context = await browser.newContext({ ...PROFILES.context, ...CONTEXT_TLS, baseURL: BASE, extraHTTPHeaders: { "X-Forwarded-For": ip } });
   const partial = { name, context, pushed: [] as Pushed[], api: [] as ApiCall[], failed: [] as string[], console: [] as string[],
     encodings: new Map<string, string>(), priorities: new Map<string, string>() };
   // No request interception (it would turn the browser's cache off): outside hosts do not resolve (`BLOCK_OUTSIDE_HOSTS`), and
@@ -515,6 +535,10 @@ async function step(options: StepOptions): Promise<StepResult> {
     for (const row of profileTop as Array<Record<string, unknown>>) console.log(`  ${String(row.selfMs).padStart(8)} ms  ${row.fn}  ${row.url}:${row.line}`);
   }
   if (options.note) record.note = options.note;
+  if (SHOTS_DIR && options.navigation) {
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `${PROFILE}-iter-${ITER}-${id.replace(/[^A-Za-z0-9.-]+/g, "_")}.png`), fullPage: true, animations: "disabled", caret: "hide" }).catch(() => {});
+  }
   result.steps.push(record);
   console.log(`${id.padEnd(30)} ${record.kind.padEnd(11)} ${transition.padEnd(8)} ${(options.navigation?.cache ?? "").padEnd(4)} ready ${String(record.readyMs).padStart(7)} ms  cpu ${String((record.cpu as any).taskMs).padStart(7)} ms  req ${(record.network as any).requests} cached ${(record.network as any).fromCache}`);
   return record;
@@ -859,7 +883,7 @@ async function siteAccepts(site: Actor) {
 
 /** Proof that an outside host fails fast in this browser without interception (a throwaway context; nothing is measured). */
 async function outsideHostCheck() {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ ...CONTEXT_TLS });
   const page = await context.newPage();
   const t = Date.now();
   const error = await page.goto("https://www.example.com/", { timeout: 10_000 }).then(() => null, (e: Error) => e.message.split("\n")[0]);
@@ -874,7 +898,8 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const health = await api("GET", "/api/reliability/health");
   result.meta.harness = { layer: health.layer, videoModelMode: health.videoModelMode };
-  browser = await chromium.launch({ headless: !HEADED, args: BLOCK_OUTSIDE_HOSTS, env: BROWSER_ENV });
+  browser = await chromium.launch({ headless: !HEADED, env: BROWSER_ENV,
+    args: TRUST_SPKI ? [...BLOCK_OUTSIDE_HOSTS, `--ignore-certificate-errors-spki-list=${TRUST_SPKI}`] : BLOCK_OUTSIDE_HOSTS });
   result.meta.browser = browser.version();
   result.meta.outsideHostCheck = await outsideHostCheck();
   const t0 = Date.now();

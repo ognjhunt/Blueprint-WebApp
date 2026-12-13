@@ -10,8 +10,9 @@
  * explanation closed, and each persona pointing at the other.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import Contact from "@/pages/Contact";
+import PostJob from "@/pages/PostJob";
 
 // Explicit unit store contract; native durability is covered by the separate browser lane.
 const durability = vi.hoisted(() => ({ rows: new Map<string, any>() }));
@@ -26,11 +27,17 @@ vi.mock("wouter", () => ({ useLocation: () => [mockLocation, vi.fn()] }));
 vi.mock("@/lib/csrf", () => ({
   withCsrfHeader: async (headers: Record<string, string>) => headers,
 }));
+// The account's sign-in as a marker header, so a signed-in list read needs no Firebase.
+vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (user: unknown, headers: Record<string, string> = {}) =>
+  user ? { ...headers, Authorization: "Bearer test-token" } : headers }));
 
 beforeEach(() => {
   durability.rows.clear(); localStorage.clear();
   vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: {request: async (_key: string, action: () => unknown) => action()} });
   mockLocation = "/contact/site-operator";
+  auth.currentUser = null;
+  auth.loading = false;
+  auth.sessionHeld = false;
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, items: [] }) }),
@@ -41,7 +48,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the site page", () => {
   it("is the start form alone, with no explanations around it", async () => {
-    render(<Contact />);
+    render(<PostJob />);
     const form = await screen.findByRole("form", { name: "Post a job" });
     expect(form).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Post a job" })).toBeInTheDocument();
@@ -50,14 +57,14 @@ describe("the site page", () => {
   });
 
   it("no longer carries the six-question screen", () => {
-    render(<Contact />);
+    render(<PostJob />);
     expect(screen.queryByRole("form", { name: /screening questions/i })).toBeNull();
     expect(screen.queryByText(/Want the full read first/i)).toBeNull();
     expect(document.querySelector("#gate-sceneStability")).toBeNull();
   });
 
   it("leads nowhere but the job: no partner or contact links beside the form", async () => {
-    render(<Contact />);
+    render(<PostJob />);
     expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: /become a partner/i })).toBeNull();
   });
@@ -141,9 +148,139 @@ describe("the robot page", () => {
     expect(screen.queryByRole("heading", { name: "Apply to see jobs" })).toBeNull();
     expect(screen.queryByText(/Nothing is charged today\./)).toBeNull();
   });
+
+  // Measured layout shift (2026-12-12): signed in, the jobs' "Loading…" sat in one full-width column with the footer close
+  // under it; the board then arrived beside the company's own links and pushed the footer away.
+  it("holds the screen and an approved company's columns while a signed-in account's jobs load, then lets go", async () => {
+    mockLocation = "/contact/robot-team";
+    auth.currentUser = { uid: "company-1", email: "ops@north.example.test" };
+    let respond: (response: unknown) => void = () => undefined;
+    const read = vi.fn(() => new Promise(resolve => { respond = resolve; }));
+    vi.stubGlobal("fetch", read);
+    render(<Contact />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    const page = document.querySelector(".rt-board-page")!;
+    const board = document.querySelector(".rt-board")!;
+    expect(page).toHaveClass("cw", "bare-site-loading");
+    expect(board).toHaveClass("rt-board-company");
+    // Only the space (main's hidden stand-in holds the Overview button's row): nothing of the company's own is drawn before its access is read.
+    expect(document.querySelector("a.rt-board-overview")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Your company" })).toBeNull();
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    await act(async () => { respond({ ok: true, json: async () => ({ items: [],
+      access: { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false } }) }); });
+    expect(await screen.findByRole("heading", { name: "No jobs yet." })).toBeInTheDocument();
+    await waitFor(() => expect(page).not.toHaveClass("bare-site-loading"));
+    expect(board).toHaveClass("rt-board-company");
+    expect(document.querySelector(".rt-board-overview")).toHaveAttribute("href", "/app");
+    expect(screen.getByRole("navigation", { name: "Your company" })).toBeInTheDocument();
+  });
+
+  // Measured layout shift (2026-12-12) on a full load after "Accept and see jobs": the page was drawn while the sign-in
+  // was checked (`AuthProvider`), as a visitor's (the way back above the title, one narrow column), then moved into the
+  // board's columns when the sign-in answered: 0.1457 on a laptop, 0.097 on a phone.
+  describe("while the sign-in is checked", () => {
+    const APPLICATION = "Deployment company application";
+    beforeEach(() => {
+      mockLocation = "/contact/robot-team";
+      auth.loading = true;
+    });
+
+    it("draws the board's loading layout from the first render in a browser that holds a session, and nothing of the account", () => {
+      auth.sessionHeld = true;
+      const read = vi.fn(() => new Promise(() => undefined));
+      vi.stubGlobal("fetch", read);
+      render(<Contact />);
+      expect(document.querySelector(".rt-board-page")).toHaveClass("cw", "bare-site-loading");
+      expect(document.querySelector(".rt-board")).toHaveClass("rt-board-company");
+      expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+      // Only the layout: not the visitor's application and way back, and none of the company's own links.
+      expect(screen.queryByRole("form", { name: APPLICATION })).toBeNull();
+      expect(document.querySelector(".b-back")).toBeNull();
+      expect(document.querySelector("a.rt-board-overview")).toBeNull();
+      expect(screen.queryByRole("navigation", { name: "Your company" })).toBeNull();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it("keeps a visitor's first render as it was in a browser with no session", () => {
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+      render(<Contact />);
+      expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
+      expect(screen.getByRole("heading", { level: 1, name: "Apply to see jobs" })).toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toBeNull();
+    });
+
+    // The prerendered page is a visitor's, and React adopts it as it is (`sessionHeld` is false there); the browser's
+    // own answer follows straight after.
+    it("draws the board as new elements when the prerendered visitor's page finds a saved session", () => {
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+      const view = render(<Contact />);
+      const visitorTitle = screen.getByRole("heading", { level: 1, name: "Apply to see jobs" });
+      auth.sessionHeld = true;
+      view.rerender(<Contact />);
+      expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
+      expect(visitorTitle).not.toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toHaveClass("bare-site-loading");
+    });
+
+    it("keeps the board's elements through the sign-in and the jobs for an approved company", async () => {
+      auth.sessionHeld = true;
+      let respond: (response: unknown) => void = () => undefined;
+      const read = vi.fn(() => new Promise(resolve => { respond = resolve; }));
+      vi.stubGlobal("fetch", read);
+      const view = render(<Contact />);
+      const title = screen.getByRole("heading", { level: 1, name: "Find jobs" });
+      const board = document.querySelector(".rt-board");
+      auth.currentUser = { uid: "company-1", email: "ops@north.example.test" };
+      view.rerender(<Contact />);
+      auth.loading = false;
+      view.rerender(<Contact />);
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await act(async () => { respond({ ok: true, json: async () => ({ items: [],
+        access: { status: "approved", signedIn: true, emailVerified: true, allowed: true, staff: false } }) }); });
+      expect(await screen.findByRole("heading", { name: "No jobs yet." })).toBeInTheDocument();
+      expect(await screen.findByRole("navigation", { name: "Your company" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBe(title);
+      expect(document.querySelector(".rt-board")).toBe(board);
+    });
+
+    // A saved session that answers no account (it lapsed): `sessionHeld` stays what the browser held when the page loaded
+    // (`AuthContext`), and the visitor's page comes as new elements, not the board's moved into it.
+    it("draws the visitor's page as new elements when a saved session answers no account", () => {
+      auth.sessionHeld = true;
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+      const view = render(<Contact />);
+      const boardTitle = screen.getByRole("heading", { level: 1, name: "Find jobs" });
+      auth.loading = false;
+      view.rerender(<Contact />);
+      expect(screen.getByRole("heading", { level: 1, name: "Apply to see jobs" })).not.toBe(boardTitle);
+      expect(boardTitle).not.toBeInTheDocument();
+      expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toBeNull();
+    });
+
+    // Not approved (a site's account, or a company still in review): the board's loading layout first, then the
+    // application once the account's access is read, in the same elements. That is one move, where before there were two.
+    it("gives a signed-in account that may not see jobs the application once its access is read", async () => {
+      auth.sessionHeld = true;
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ items: [],
+        access: { status: "none", signedIn: true, emailVerified: true, allowed: false, staff: false } }) }));
+      const view = render(<Contact />);
+      const title = screen.getByRole("heading", { level: 1, name: "Find jobs" });
+      auth.currentUser = { uid: "site-1", email: "ops@site.example.test" };
+      auth.loading = false;
+      view.rerender(<Contact />);
+      expect(await screen.findByRole("heading", { level: 1, name: "Apply to see jobs" })).toBe(title);
+      expect(screen.getByRole("form", { name: APPLICATION })).toBeInTheDocument();
+      expect(document.querySelector(".rt-board-page")).toBeNull();
+    });
+  });
 });
 
+const auth = vi.hoisted(() => ({ currentUser: null as null | { uid: string; email: string }, loading: false, sessionHeld: false }));
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ currentUser: null, loading: false }),
-  useOptionalAuth: () => ({ currentUser: null, loading: false }),
+  useAuth: () => auth,
+  useOptionalAuth: () => auth,
 }));

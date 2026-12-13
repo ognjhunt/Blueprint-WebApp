@@ -54,6 +54,7 @@ import { siteWordsDeterministic } from "./freeTextScreening";
 import { INTERNAL_TEST_ANSWER_SUBMITTER, hasInternalTestCompanyMarker, internalTestCompanyId } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { COMPANY_RESPONSES_COLLECTION, knownCompanyIdentity, siteReasonOf } from "./jobCompanies";
+import { oneJobLaneClaimAtATime } from "./jobLaneClaims";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { knownSiteIdentity } from "./siteIdentity";
 import { jobReadingOf } from "./siteRobotFit";
@@ -296,7 +297,9 @@ async function claimRun(jobId: string, companyId: string, digest: string, kind: 
   const store = db!;
   const { planJobLaneReservation } = await import("./jobLaneSpend");
   const jobRef = jobRefOf(jobId), runRef = runRefOf(jobId, companyId);
-  return store.runTransaction(async (tx): Promise<Claim> => {
+  // One claim against the job's cap at a time, of any lane (`jobLaneClaims.ts`): two at once hold the job's record and
+  // ledgers against each other, and one aborts and waits out the SDK's backoff.
+  return oneJobLaneClaimAtATime(jobId, () => store.runTransaction(async (tx): Promise<Claim> => {
     const [record, prior] = await Promise.all([tx.get(jobRef).then(snap => snap.data()), tx.get(runRef).then(snap => snap.data())]);
     if (!record || isInternalTestJob(record) || projectWebsiteCaptureRights(record).consent_revoked) return { state: "gone" };
     const run: Data = isRecord(prior) ? prior : {};
@@ -319,7 +322,7 @@ async function claimRun(jobId: string, companyId: string, digest: string, kind: 
       counted: Array.isArray(run.counted) ? run.counted.filter((key: unknown) => typeof key === "string") : [] });
     tx.set(jobRef, { [JOB_BRIEF_LESSON_JOB_FIELD]: { total: jobTotal + 1, lastAtIso: atIso } }, { mergeFields: [JOB_BRIEF_LESSON_JOB_FIELD] });
     return { state: "claimed", token, reservationId };
-  });
+  }));
 }
 
 type RunEnd = { lesson: JobBriefLesson | null; outcome: "kept" | "none" | "dropped" } | { failed: string };

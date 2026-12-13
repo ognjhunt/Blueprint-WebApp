@@ -23,7 +23,7 @@ import {
 } from "firebase/auth";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { auth, signInWithGoogle } from "@/lib/firebase";
-import { workspaceRequest } from "@/lib/workspace";
+import { workspaceRequest } from "@/lib/workspaceRequest";
 import type { WorkspaceAccountSetup } from "@/types/workspace";
 import { attachSiteClaim, claimVerificationUrl, friendlyAuthError, setUpSiteWorkspace } from "@/lib/siteClaim";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";

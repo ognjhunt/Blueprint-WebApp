@@ -5,7 +5,8 @@ import { PUBLIC_JOB_SLUG } from "../lib/publicJobSlug";
 import type { ComponentType, LazyExoticComponent } from "react";
 import { MarketingRedirect } from "../pages/MarketingRedirect";
 import type { AccessRole } from "../lib/adminAccess";
-import { routePatternMatches } from "./routeMatch";
+import { routePatternMatches, routePatternParams } from "./routeMatch";
+import { invitationFromSearch } from "../lib/accountInvitation";
 
 export type AppRoute = {
   path?: string;
@@ -13,8 +14,14 @@ export type AppRoute = {
   shell?: "site" | "bare";
   // Restrict a protected route to users holding at least one of these roles.
   requireRoles?: AccessRole[];
+  // A public page that exists to be pressed on: main.tsx reads its CSRF token when idle after load, as on a signed-in
+  // page (`warmsCsrfWhenIdle`). Every other public page reads none on a plain view: `/api/csrf` sets a cookie.
+  warmsCsrf?: true;
   // Some route components require `params` props from wouter dynamic segments.
   component: ComponentType<any>;
+  // For a component that is not itself a lazy page but picks one by the address: the chunk `preloadMatchedRoute`
+  // starts for these params, or null for none. A lazy page's own `preload` needs none.
+  preload?: (params: Record<string, string>) => Promise<unknown> | null;
 };
 
 // A lazy route component that also exposes its raw module loader, so
@@ -51,6 +58,12 @@ const JobRoute = () => {
   const { jobId = "" } = useParams();
   return PUBLIC_JOB_SLUG.test(jobId) ? <PublicJob /> : <CompanyJob />;
 };
+// The company's page starts downloading at boot, while the sign-in runs; it was asked for only when first drawn, after
+// the sign-in and the profile read. A `j-` address starts nothing, as before: the server answers it with a page in its
+// markup (a public reference, `PUBLIC_JOB_SLUG`, or a malformed one; `public-job-pages.ts`), and main.tsx would hold
+// that page's mount for the download.
+const preloadJobRoute = ({ jobId = "" }: Record<string, string>) =>
+  jobId.startsWith("j-") ? null : CompanyJob.preload();
 const YourJobs = lazyRoute(() => import("../pages/YourJobs"));
 const CompanyApplicationStatus = lazyRoute(() => import("../pages/CompanyApplicationStatus"));
 const Beta = lazyRoute(() => import("../pages/Beta"));
@@ -61,6 +74,8 @@ const BusinessSignUpFlow = lazyRoute(() => import("../pages/BusinessSignUpFlow")
 const OnboardingChecklist = lazyRoute(() => import("../pages/OnboardingChecklist"));
 // /robot-team/eval merged into /for-robot-teams (#intake); keep the URL as a redirect.
 const Contact = lazyRoute(() => import("../pages/Contact"));
+// Post a job is its own chunk, apart from the companies' board above: neither page downloads the other's code.
+const PostJob = lazyRoute(() => import("../pages/PostJob"));
 const Login = lazyRoute(() => import("../pages/Login"));
 const ForgotPassword = lazyRoute(() => import("../pages/ForgotPassword"));
 // The legal pages keep their files byte for byte (a digest pins each version); Bench's docs layout, with the index of
@@ -74,19 +89,28 @@ const Privacy = legalRoute(() => import("../pages/Privacy"));
 const Terms = legalRoute(() => import("../pages/Terms"));
 const PrivacyPrevious = legalRoute(() => import("../pages/PrivacyPrevious"));
 const TermsPrevious = legalRoute(() => import("../pages/TermsPrevious"));
-const Settings = lazyRoute(() => import("../pages/workspace/Settings"));
+// The pages that read through React Query: the company workspace (`useWorkspace`), Settings and the staff consoles. Each
+// comes with the page's one query client and is drawn inside its provider (`withQueryClient`); no other page downloads
+// or runs React Query. `/app` and `/settings` import the client with the workspace hooks, so their preloads name it
+// (`app-signed-in-preloads.json`) with React Query.
+const queryRoute = (loader: () => Promise<{ default: ComponentType<any> }>) =>
+  lazyRoute(async () => {
+    const [page, queries] = await Promise.all([loader(), import("../lib/queryClient")]);
+    return { default: queries.withQueryClient(page.default) };
+  });
+const Settings = queryRoute(() => import("../pages/workspace/Settings"));
 const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings"));
 // Spec 10: the deployment companies anyone may see, and each one's page.
 const Companies = lazyRoute(() => import("../pages/Companies"));
 const CompanyPublicPage = lazyRoute(() => import("../pages/CompanyPublicPage"));
-const AdminRobotTeamAccess = lazyRoute(() => import("../pages/AdminRobotTeamAccess"));
-const AdminJobConsole = lazyRoute(() => import("../pages/AdminJobConsole"));
-const AdminNumbers = lazyRoute(() => import("../pages/AdminNumbers"));
+const AdminRobotTeamAccess = queryRoute(() => import("../pages/AdminRobotTeamAccess"));
+const AdminJobConsole = queryRoute(() => import("../pages/AdminJobConsole"));
+const AdminNumbers = queryRoute(() => import("../pages/AdminNumbers"));
 
 // Redesign — public pages (distinct surfaces per SCREENS.md)
 
 // Redesign — buyer app (entitlement-backed protected surfaces)
-const AppOverview = lazyRoute(() => import("../pages/workspace/Overview"));
+const AppOverview = queryRoute(() => import("../pages/workspace/Overview"));
 
 const NotFound = lazyRoute(() => import("../pages/NotFound"));
 
@@ -145,7 +169,7 @@ export const appRoutes: AppRoute[] = [
   { path: "/jobs", layout: "public", component: Partners },
   // The posting form and the Questions page at the addresses a person reads (2026-12-06); the older addresses below
   // render the same pages, so every link already emailed keeps its query (`?job=`, `ref`, `utm_*`).
-  { path: "/post", layout: "public", component: Contact },
+  { path: "/post", layout: "public", component: PostJob },
   { path: "/questions", layout: "public", component: Beta },
   { path: "/beta", layout: "public", component: Beta },
   { path: "/companies", layout: "public", component: Companies },
@@ -153,8 +177,9 @@ export const appRoutes: AppRoute[] = [
   // The site's own capture link and claim.
   // The link in a dispatch email. Bare shell: the page draws Bench's public header
   // and footer itself (`MinimalSiteLayout`, its footer without "Companies"), so
-  // whoever opens it reaches the site's job with no account to navigate with.
-  { path: "/capture-upload/:token", layout: "public", shell: "bare", component: SelfCaptureUpload },
+  // whoever opens it reaches the site's job with no account to navigate with. The site acts on its job here, so the
+  // CSRF token is read when idle (`warmsCsrf`).
+  { path: "/capture-upload/:token", layout: "public", shell: "bare", warmsCsrf: true, component: SelfCaptureUpload },
   // A site's list of all its jobs, behind the link we email to its own address (owner, 2026-11-28).
   { path: "/your-jobs/:token", layout: "public", shell: "bare", component: YourJobs },
   // A deployment company's own application, behind the link emailed to its address (owner, 2026-12-02).
@@ -169,8 +194,8 @@ export const appRoutes: AppRoute[] = [
   { path: "/contact", layout: "public", component: ContactRedirect },
   { path: "/contact/robot-team", layout: "public", component: Contact },
   // The company's page for one job (package E, E3): signed-in, approved companies only; the server decides.
-  { path: "/jobs/:jobId", layout: "public", shell: "bare", component: JobRoute },
-  { path: "/contact/site-operator", layout: "public", component: Contact },
+  { path: "/jobs/:jobId", layout: "public", shell: "bare", component: JobRoute, preload: preloadJobRoute },
+  { path: "/contact/site-operator", layout: "public", component: PostJob },
 
   // Auth & account
   { path: "/portal", layout: "public", shell: "bare", component: LegacyLoginRedirect },
@@ -235,14 +260,43 @@ export function matchAppRoute(pathname: string): AppRoute | undefined {
   return staticMatch ?? appRoutes.find((route) => !route.path);
 }
 
+/**
+ * Whether main.tsx reads the CSRF token when idle on this page (`installCsrfWarmUp`): a signed-in page, or a route
+ * marked `warmsCsrf`.
+ */
+export function warmsCsrfWhenIdle(pathname: string): boolean {
+  const route = matchAppRoute(pathname);
+  return route?.layout === "protected" || route?.warmsCsrf === true;
+}
+
+/**
+ * Whether the page at this address checks an emailed invitation as it loads: the router draws `BusinessSignUpFlow` here
+ * and the query's `invitation` is not empty (`invitationFromSearch`), so `RobotTeamSignUpFlow` posts it to
+ * `/api/account-invitations/inspect` when it mounts. main.tsx starts that post's CSRF token read at boot here.
+ *
+ * The path is taken as wouter takes it: decoded with `decodeURI` (as it is when that fails), any letter case, one
+ * trailing `/` at most and no empty segment (regexparam). `matchAppRoute` compares as the server does, letter case
+ * included and empty segments skipped, so it is given the path lowered (the table's patterns are lower case), and a
+ * path with `//`, which no route of wouter's matches, is not the sign-up page.
+ */
+export function checksInvitationOnLoad(pathname: string, search: string): boolean {
+  if (!invitationFromSearch(search)) return false;
+  let path = pathname;
+  try { path = decodeURI(pathname); } catch { /* As wouter: a path that cannot be decoded is matched as it is. */ }
+  return !path.includes("//") && matchAppRoute(path.toLowerCase())?.component === BusinessSignUpFlow;
+}
+
 /** Every path pattern the router renders, for the server's 404 decision. */
 export function appRoutePatterns(): string[] {
   return appRoutes.flatMap((route) => (route.path === undefined ? [] : [route.path]));
 }
 
-// Preloads the JS chunk for the route matching `pathname`, if it's lazy. Used
-// on initial boot so the first client render doesn't suspend (see main.tsx).
+// Preloads the JS chunk for the route matching `pathname`: the route's own
+// `preload` for its params, else the component's if it's lazy. Used on initial
+// boot so the first client render doesn't suspend (see main.tsx).
 export function preloadMatchedRoute(pathname: string): Promise<unknown> | null {
-  const component = matchAppRoute(pathname)?.component;
-  return component && hasPreload(component) ? component.preload() : null;
+  const route = matchAppRoute(pathname);
+  if (!route) return null;
+  if (route.preload) return route.preload((route.path && routePatternParams(route.path, pathname)) || {});
+  return hasPreload(route.component) ? route.component.preload() : null;
 }

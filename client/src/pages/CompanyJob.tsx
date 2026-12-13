@@ -61,6 +61,7 @@ import { busyButton } from "@/lib/keepFocus";
 import { SEO } from "@/components/SEO";
 import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
+import "@/components/workspace/workspaceStyles";
 
 /** Beside "How you charge" and "Earliest start" while they hold the company's published offer's own answers (C-12). */
 export const FROM_YOUR_OFFER = "How you charge and Earliest start are filled in from your deployment offer. Change them for this job if you need to.";
@@ -345,9 +346,10 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   useLandOnSection(COMPANY_SECTIONS, state === "ready",
     () => document.querySelector<HTMLElement>(".company-pilot-request[data-awaits-confirm]"));
 
-  // The loading line has the ready page's frame (`company-job-loading`), and its own key: React would otherwise move this
-  // node into the narrow screens below (signed out, terms, missing) across the page.
-  if (state === "loading") return <div key="loading" className="bare-screen company-job company-job-loading"><p role="status">Loading…</p></div>;
+  // The loading line has the ready page's frame (`company-job-loading`, not the ready page's classes) and holds the screen's
+  // height (`bare-site-loading`), so neither the job nor the footer moves when the job arrives. Its own key: React would
+  // otherwise move this node into the narrow screens below (signed out, terms, missing) across the page.
+  if (state === "loading") return <div key="loading" className="bare-screen company-job company-job-loading bare-site-loading"><p role="status">Loading…</p></div>;
   if (state === "signed_out" && link && linkState === "unused") return <div className="bare-screen company-job">
     <h1>{LINK_SIGN_IN_HEADING}</h1><p>{LINK_SIGN_IN_LINE}</p>
     {linkRetry && <p role="status">{linkRetry}</p>}

@@ -1,7 +1,7 @@
 /*
  * The Bench look for a deployment company's signed-in pages (2026-12-11): its home, Find jobs signed in, a job's page,
- * the deployment offers form and account settings. Loaded with the app (`main.tsx`), not with a page: Find jobs is
- * prerendered and may not bring a stylesheet of its own (`build-output.test.ts`).
+ * the deployment offers form and account settings. Loaded with those pages (`workspaceStyles.ts`); the prerendered ones
+ * (Find jobs, the post form) inline what they use of it and link the rest (`scripts/prerender.tsx`).
  *
  * Everything sits under `.cw`. Plain elements (`.cw h1`, `.cw a`) carry Bench's defaults; the parts (`.cw .cw-btn`) win
  * over them and over the public layout's own `.minimal-site a`. Sizes are Bench's own, measured from the reference at
@@ -197,7 +197,7 @@
 
 /* Find jobs, signed in (`Contact.tsx` with `TaskBrowse`), as Bench's workspace: the title with Overview at its right, the
    company's links on the left, the jobs on the right; each job one of Bench's decision rows, its picture first and
-   "View job" at the right. Global, as the page is prerendered and its chunk may not load a stylesheet. */
+   "View job" at the right. */
 .cw .rt-board { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 56px; align-items: start; }
 .cw .rt-board > h1 { grid-column: 1 / -1; grid-row: 1; margin: 0; }
 .cw .rt-board-company { grid-template-columns: 275px minmax(0, 1fr); }
@@ -213,6 +213,9 @@
   .cw .rt-board-jobs { grid-column: 1; }
 }
 @media (max-width: 800px) { .cw .rt-board-aside, .cw .rt-board-jobs { margin-top: 28px; } }
+/* While the jobs load (`bare-site-loading`, `Contact.tsx`), the title's row is already as tall as the Overview button
+   (`.cw-btn`, 52 px) makes it once they are in, so the jobs below it do not move down when the button appears. */
+.cw.bare-site-loading .rt-board-company > h1 { min-height: 52px; }
 
 /* The search and the filters: Bench's field and its choice cards, on the page, not on a band. */
 .cw .opportunities-toolbar { padding: 0; border-radius: 0; background: none; font-size: 16px; }

@@ -1,4 +1,4 @@
-import { useRef, useState, useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { Fragment, useRef, useState, useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Helmet } from "@/lib/helmet";
 import { AppShell, SignOutButton, type AppView } from "@/components/blueprint/app/AppShell";
@@ -24,6 +24,8 @@ export function Frame({
   contentClassName,
   heading,
   layout = "workspace",
+  holdWhileLoading = false,
+  held = false,
 }: {
   query: WorkspaceQuery;
   active: AppView;
@@ -35,8 +37,22 @@ export function Frame({
   /** The page's own head in place of the title row, once the account has loaded (a company's home). */
   heading?: ReactNode;
   layout?: "workspace" | "narrow";
+  /**
+   * While the account loads, the loading line holds the screen's height (`bare-site-loading`), so the footer stays below it
+   * rather than being pushed away when the page arrives: for a page whose whole content comes with the account (Settings).
+   */
+  holdWhileLoading?: boolean;
+  /**
+   * The page holds the screen's height (`bare-site-held`) from its first render and keeps it once the account is in, so the
+   * footer starts below the screen and stays there: for a page whose loaded content can be taller or shorter than the
+   * screen (the home, `/app`). The account's arrival does not push the footer away, and a short loaded page (a site with
+   * no jobs, a company not approved yet, an error) does not bring it back up. What the account brings is drawn as new
+   * elements in the loading state's place (`key`), not the loading head rewritten in place.
+   */
+  held?: boolean;
 }) {
   const ready = !query.isLoading && !query.error;
+  const width = layout === "narrow" || query.needsSetup ? "cw-narrow cw-pad cw-stack" : "cw-width cw-workspace";
   return (
     <AppShell
       active={active}
@@ -49,14 +65,14 @@ export function Frame({
         <title>{title} · Blueprint</title>
         <meta name="robots" content="noindex" />
       </Helmet>
-      <div className={layout === "narrow" || query.needsSetup ? "cw-narrow cw-pad cw-stack" : "cw-width cw-workspace"}>
+      <div className={held ? `${width} bare-site-held` : width}>
         {query.needsSetup ? (
           <>
             <WorkspaceSetup />
             <SignOutButton />
           </>
         ) : (
-          <>
+          <Fragment key={held && query.isLoading ? "loading" : "page"}>
             {heading && ready ? heading : <>
               <p className="cw-note">{query.data?.profile.organization || "Your account"}</p>
               {back && (
@@ -72,7 +88,7 @@ export function Frame({
               )}
             </>}
             {query.isLoading ? (
-              <p className="ws-loading" role="status">
+              <p className={holdWhileLoading ? "ws-loading bare-site-loading" : "ws-loading"} role="status">
                 Loading…
               </p>
             ) : query.error ? (
@@ -97,7 +113,7 @@ export function Frame({
             ) : (
               children
             )}
-          </>
+          </Fragment>
         )}
       </div>
     </AppShell>

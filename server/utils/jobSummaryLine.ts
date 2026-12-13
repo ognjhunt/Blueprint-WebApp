@@ -39,6 +39,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { checkJobSummaryFields, jobSummaryCheck, type JobSummaryFields } from "../../client/src/lib/jobSummaryLine";
 import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
+import { oneJobLaneClaimAtATime } from "./jobLaneClaims";
 import { resetSummaryReviewForTests, reviewSummaryChips } from "./jobSummaryReview";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 
@@ -179,7 +180,9 @@ async function claimPass(jobId: string, key: string, maximumUsd: number, nowMs: 
   const { planJobLaneReservation } = await import("./jobLaneSpend");
   const jobRef = store.collection("inboundRequests").doc(jobId);
   const ref = jobRef.collection(SUMMARY_LINE_COLLECTION).doc(key), budgetRef = jobRef.collection(SUMMARY_LINE_COLLECTION).doc(BUDGET_DOC);
-  return store.runTransaction(async (tx): Promise<Claim> => {
+  // One claim against the job's cap at a time, of any lane (`jobLaneClaims.ts`): the first status read's claim here and
+  // the posting's free-text claim held the job's record and ledgers against each other, and the site's first tap waited.
+  return oneJobLaneClaimAtATime(jobId, () => store.runTransaction(async (tx): Promise<Claim> => {
     const [record, row, budget] = [(await tx.get(jobRef)).data(), (await tx.get(ref)).data(), (await tx.get(budgetRef)).data()];
     if (!record || projectWebsiteCaptureRights(record).consent_revoked) return { state: "gone" };
     const waits = passWaits(row, nowMs);
@@ -202,7 +205,7 @@ async function claimPass(jobId: string, key: string, maximumUsd: number, nowMs: 
       claimedAtIso: atIso, claimToken: token, reservationId, limit: null }, { merge: true });
     tx.set(budgetRef, { passes: count(budget?.passes) + 1, updatedAtIso: atIso }, { merge: true });
     return { state: "claimed", token, reservationId };
-  });
+  }));
 }
 
 /** The pass's end, written only while the row is still this claim's (a site's removal during the pass stands). */

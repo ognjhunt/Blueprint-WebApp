@@ -18,6 +18,8 @@ import {
   TEXT_ALERTS_TURN_OFF, TEXT_ALERTS_TURN_ON_AGAIN, TEXT_ALERTS_WRONG_CODE, TEXT_ME_A_CODE, sanitizeTextAlertsView, textAlertsCode,
   textAlertsOnLine, usMobileNumber, type TextAlertsView,
 } from "@/lib/textAlerts";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobPageStyles";
 
 type Send = (method: "POST" | "DELETE", path: "" | "/confirm", body?: unknown) => Promise<Response>;
 

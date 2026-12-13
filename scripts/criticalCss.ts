@@ -6,8 +6,11 @@
  * a phone shows nothing until then, though a page uses about 7% of it. The
  * prerender step therefore inlines, per page, only the rules whose selectors
  * match that page's markup, and loads the whole stylesheet without blocking
- * (`deferStylesheet`). main.tsx waits for the whole stylesheet before React
- * replaces the prerendered markup, so nothing the client draws is unstyled.
+ * (`deferStylesheets`). A page whose chunk brings stylesheets of its own
+ * (`client/src/components/site/jobListStyles.ts`) is matched against those
+ * too, and they load the same way after the site's. main.tsx waits for every
+ * stylesheet before React replaces the prerendered markup, so nothing the
+ * client draws is unstyled.
  *
  * Matching errs toward keeping a rule: a selector the DOM cannot evaluate is
  * kept, and so is one that would match once hovered or focused (its dynamic
@@ -103,22 +106,27 @@ export function criticalCss(css: string, html: string): string {
 }
 
 /**
- * Inlines `critical` before the stylesheet link for `href` and makes that
- * link non-blocking: it is preloaded, applied as `media="print"` and switched
- * to all media once loaded (the handler the production CSP's hash covers),
- * with a plain link for browsers without JavaScript.
+ * Inlines `critical` where the page's stylesheet link for `hrefs[0]` (the
+ * site's) was and loads every stylesheet in `hrefs`, in that order, without
+ * blocking: each is preloaded, applied as `media="print"` and switched to all
+ * media once loaded (the handler the production CSP's hash covers), with a
+ * plain link for browsers without JavaScript. The rest of `hrefs` are the
+ * page's own stylesheets, which come after the site's as the client adds them.
  */
-export function deferStylesheet(html: string, href: string, critical: string): string {
-  const link = new RegExp(`<link rel="stylesheet" crossorigin href="${href.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}">`);
-  const match = html.match(link);
-  if (!match) throw new Error(`No blocking stylesheet link for ${href} in the prerendered page.`);
+export function deferStylesheets(html: string, hrefs: string[], critical: string): string {
+  const [first] = hrefs;
+  const link = new RegExp(`<link rel="stylesheet" crossorigin href="${(first ?? "").replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}">`);
+  if (!first || !link.test(html)) throw new Error(`No blocking stylesheet link for ${first} in the prerendered page.`);
   const replacement = [
     `<style data-critical-css>${critical.replace(/<\/style/gi, "<\\/style")}</style>`,
-    // A print-media stylesheet is fetched at idle priority; the preload keeps
-    // it as early as a blocking one, since the client waits for it.
-    `<link rel="preload" as="style" crossorigin href="${href}">`,
-    `<link rel="stylesheet" crossorigin href="${href}" media="print" onload="this.media='all'">`,
-    `<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`,
+    ...hrefs.flatMap((href) => [
+      // A print-media stylesheet is fetched at idle priority; the preload keeps
+      // it as early as a blocking one, since the client waits for it.
+      `<link rel="preload" as="style" crossorigin href="${href}">`,
+      `<link rel="stylesheet" crossorigin href="${href}" media="print" onload="this.media='all'">`,
+      `<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`,
+    ]),
   ].join("\n    ");
-  return html.replace(link, replacement);
+  // A function, so a `$'` in the rules (`[href$='.pdf']`) is not read as a replacement pattern.
+  return html.replace(link, () => replacement);
 }

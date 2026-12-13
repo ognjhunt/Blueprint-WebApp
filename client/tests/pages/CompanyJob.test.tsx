@@ -506,6 +506,39 @@ describe("the company's page for one job", () => {
     expect(await screen.findByRole("heading", { name: "This job is not available" })).toBeInTheDocument();
   });
 
+  // Measured layout shift (2026-12-12): "Loading…" sat in the narrow column, then the job at the page's width pushed the
+  // footer out of view. While it loads the page now has the job page's width (`company-job-loading`, main's frame for it)
+  // and holds the screen's height.
+  it("holds the job page's width and the screen's height while the job loads, then draws the job in its place", async () => {
+    let respond: (response: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+    render(<CompanyJob />);
+    const loading = screen.getByRole("status");
+    expect(loading).toHaveTextContent("Loading…");
+    const held = loading.closest(".bare-screen")!;
+    expect([...held.classList]).toEqual(["bare-screen", "company-job", "company-job-loading", "bare-site-loading"]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(async () => { respond({ ok: true, status: 200, json: async () => ({ item: item() }) }); });
+    const job = await screen.findByRole("region", { name: "Job" });
+    expect([...job.classList]).toEqual(["bare-screen", "company-job", "company-job-ready", "cw-job"]);
+    // Its own element: the job takes the held place's place, and nothing holds the screen any more.
+    expect(job).not.toBe(held);
+    expect(document.querySelector(".bare-site-loading")).toBeNull();
+  });
+
+  it("puts a narrower notice in the held place's place when the job is refused", async () => {
+    let respond: (response: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+    render(<CompanyJob />);
+    const held = screen.getByRole("status").closest(".bare-screen")!;
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(async () => { respond({ ok: false, status: 404, json: async () => ({}) }); });
+    const notice = (await screen.findByRole("heading", { name: "This job is not available" })).closest(".bare-screen")!;
+    expect([...notice.classList]).toEqual(["bare-screen", "company-job"]);
+    expect(notice).not.toBe(held);
+    expect(document.querySelector(".bare-site-loading")).toBeNull();
+  });
+
   // Stress test, 2026-11-24: a declined company read only "It may no longer be shared, or your account may not be approved".
   it("tells a declined company it is not approved to see jobs, and where to write", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ access: { status: "declined", signedIn: true,

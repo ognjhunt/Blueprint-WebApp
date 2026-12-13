@@ -9,7 +9,7 @@
   "scripts": {
     "email:account-notice": "tsx scripts/email/account-notice.ts",
     "dev": "tsx watch --clear-screen=false --exclude vite.config.ts.* server/index.ts",
-    "build": "node scripts/verify-client-env.mjs && vite build && tsx --tsconfig tsconfig.prerender.json scripts/prerender.tsx && tsx scripts/generate-sitemap.ts && node scripts/generate-build-info.mjs && npx esbuild server/index.ts server/worker.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
+    "build": "node scripts/verify-client-env.mjs && vite build && tsx --tsconfig tsconfig.prerender.json --import ./scripts/ignoreStylesheets.mjs scripts/prerender.tsx && node scripts/compress-assets.mjs && tsx scripts/generate-sitemap.ts && node scripts/generate-build-info.mjs && npx esbuild server/index.ts server/worker.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
     "start": "NODE_ENV=production exec node dist/index.js",
     "start:worker": "NODE_ENV=production node dist/worker.js",
     "check": "tsc -p tsconfig.full.json --noEmit",

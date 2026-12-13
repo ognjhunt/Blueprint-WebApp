@@ -3,19 +3,19 @@ import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { appRoutePatterns, matchAppRoute, preloadMatchedRoute } from "../client/src/app/routes";
 import { AppRoot } from "../client/src/app/AppRoot";
 import { HYDRATE_ATTRIBUTE } from "../client/src/app/hydration";
-import { ROUTE_PATTERNS_FILE } from "../client/src/app/routeMatch";
-import { criticalCss, deferStylesheet } from "./criticalCss";
+import { ROUTE_PATTERNS_FILE, ROUTE_PRELOADS_FILE, routePatternMatches } from "../client/src/app/routeMatch";
+import { injectRoutePreloads } from "../client/src/app/routePreloads";
+import { criticalCss, deferStylesheets } from "./criticalCss";
+import { routeAssets, type Manifest } from "./routeAssets";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import type { ComponentType } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { Helmet, HelmetProvider, type HelmetServerState } from "../client/src/lib/helmet";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { Router } from "wouter";
 import { legalSectionTitles, setPrerenderedLegalSections } from "../client/src/components/site/LegalDocs";
 
-import { queryClient } from "../client/src/lib/queryClient";
 import { AuthProvider } from "../client/src/contexts/AuthContext";
 import { SiteLayout } from "../client/src/components/site/SiteLayout";
 import Beta from "../client/src/pages/Beta";
@@ -23,6 +23,7 @@ import Home from "../client/src/pages/Home";
 import Partners from "../client/src/pages/Partners";
 import Companies from "../client/src/pages/Companies";
 import Contact from "../client/src/pages/Contact";
+import PostJob from "../client/src/pages/PostJob";
 import Privacy from "../client/src/pages/Privacy";
 import Terms from "../client/src/pages/Terms";
 import Login from "../client/src/pages/Login";
@@ -100,8 +101,8 @@ const staticRoutes: StaticRoute[] = [
   { path: "/beta", component: Beta, module: "src/pages/Beta.tsx" },
   { path: "/companies", component: Companies, module: "src/pages/Companies.tsx" },
   { path: "/contact/robot-team", component: Contact, module: "src/pages/Contact.tsx" },
-  { path: "/post", component: Contact, module: "src/pages/Contact.tsx" },
-  { path: "/contact/site-operator", component: Contact, module: "src/pages/Contact.tsx" },
+  { path: "/post", component: PostJob, module: "src/pages/PostJob.tsx" },
+  { path: "/contact/site-operator", component: PostJob, module: "src/pages/PostJob.tsx" },
   { path: "/sign-in", component: Login, module: "src/pages/Login.tsx", shell: "bare" },
   { path: "/signup", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
   { path: "/signup/business", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
@@ -115,9 +116,6 @@ const staticRoutes: StaticRoute[] = [
 
 const rootPattern = /<div id="root"><\/div>/;
 
-type ManifestChunk = { file: string; imports?: string[]; css?: string[]; name?: string; isDynamicEntry?: boolean };
-type Manifest = Record<string, ManifestChunk>;
-
 // Vite writes the manifest inside the served directory; it is read here and
 // then removed so the build graph is not published.
 const MANIFEST_DIR = ".vite";
@@ -128,60 +126,71 @@ async function readManifest(distPath: string): Promise<Manifest> {
 }
 
 /**
- * The manifest key of a page's own chunk. Usually the module's path; but when
- * Rollup folds a small shared chunk into the page's chunk
- * (`experimentalMinChunkSize`), Vite keys it as a shared chunk
- * (`_Companies-<hash>.js`) without the path. It is then the one lazy-loaded
- * chunk named after the module.
- */
-function manifestKeyOf(manifest: Manifest, module: string): string | undefined {
-  if (manifest[module]) return module;
-  const name = path.basename(module).replace(/\.[^.]+$/, "");
-  const keys = Object.keys(manifest).filter((key) => key.startsWith("_") && manifest[key].isDynamicEntry && manifest[key].name === name);
-  return keys.length === 1 ? keys[0] : undefined;
-}
-
-/**
  * The page's own chunk and every chunk it imports statically, as tags for its
  * HTML. Without them the browser learns of them only once the entry script
  * has run and asked for the route: a second round of downloads before the
  * page can start (about half a second on a phone). Files the template
- * already names are left out.
+ * already names are left out. The page's stylesheets are linked with the
+ * site's (`deferStylesheets`).
  */
-function routePreloadTags(manifest: Manifest, module: string, template: string): string[] {
-  const rootKey = manifestKeyOf(manifest, module);
-  if (!rootKey) {
-    throw new Error(`The Vite manifest has no chunk for ${module}; update its route in scripts/prerender.tsx.`);
-  }
-  const scripts: string[] = [];
-  const styles: string[] = [];
-  const seen = new Set<string>();
-  const visit = (key: string) => {
-    if (seen.has(key)) return;
-    seen.add(key);
-    const chunk = manifest[key];
-    if (!chunk) return;
-    scripts.push(chunk.file);
-    for (const css of chunk.css ?? []) styles.push(css);
-    for (const imported of chunk.imports ?? []) visit(imported);
-  };
-  visit(rootKey);
-  const named = (file: string) => template.includes(`/${file}"`);
-  return [
-    ...[...new Set(styles)].filter((file) => !named(file)).map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`),
-    ...[...new Set(scripts)].filter((file) => !named(file)).map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`),
-  ];
+function routePreloadTags(scripts: string[], template: string): string[] {
+  return scripts
+    .filter((file) => !template.includes(`/${file}"`))
+    .map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`);
 }
 
-function injectRoutePreloads(template: string, tags: string[]): string {
-  if (!tags.length) return template;
-  // After the template's own preloads, so the entry's files are asked for first.
-  const lastPreload = [...template.matchAll(/<link rel="modulepreload"[^>]*>\n?/g)].pop();
-  if (!lastPreload || lastPreload.index === undefined) {
-    return template.replace("</head>", `${tags.join("\n")}\n</head>`);
+// The Firebase client, which `AuthContext` imports dynamically (`startFirebaseEarly`, then the provider's sign-in).
+const FIREBASE_CLIENT_MODULE = "src/lib/firebase.ts";
+
+/**
+ * The signed-in pages served the boot shell (`app-shell.html`), whose files the server names in that shell for their
+ * address (`ROUTE_PRELOADS_FILE`, `serveStatic`). Without them, the Firebase client and the page's chunks and
+ * stylesheets were asked for only once the entry script had downloaded and run: on a phone (1.6 Mbps, 150 ms, HTTP/2),
+ * a company's home `/app` cold asked for them at about 1.0 s, had them at about 2.0 s, and only then started the
+ * sign-in.
+ *
+ * Only pages that draw nothing but a loading frame until the sign-in is in: each is behind `ProtectedRoute`, and
+ * `AuthProvider` draws nothing while it reads the sign-in, so neither the page's code nor its styles are wanted before
+ * Firebase is. Not a page that draws before the sign-in: the site's job page (`/capture-upload/:token`, from an emailed
+ * link) paints its "checking" line first, and named up front its chunk took the link from React and painted that line
+ * later (measured 1216 -> 1920 ms on a phone, HTTP/1.1); nor a company's job page (`/jobs/:jobId`), which draws the
+ * signed-out gate, nor a public or prerendered page. Nor the staff pages or the retired forwards (`/onboarding`,
+ * `/dashboard`), which are signed-in but not a company's pages.
+ */
+const signedInShellRoutes: { pattern: string; module: string }[] = [
+  { pattern: "/settings", module: "src/pages/workspace/Settings.tsx" },
+  { pattern: "/settings/deployment-offer", module: "src/pages/PilotOfferSettings.tsx" },
+  { pattern: "/app", module: "src/pages/workspace/Overview.tsx" },
+];
+
+/**
+ * The tags for each listed page, in route-table order. Scripts: the Firebase client's chunks first, since the
+ * sign-in waits for them and the page only after it, then the page's own chunk and its static imports. Stylesheets:
+ * in the order the client adds them (`main.tsx` starts Firebase, then the page's chunk; `routeAssets`), so
+ * `injectRoutePreloads` links them after the site's as a client navigation would. Files the shell already names are
+ * left out. Throws on a pattern the router does not have, a page that is not signed-in, or one that is prerendered.
+ */
+function signedInShellTags(manifest: Manifest, shell: string): Record<string, string[]> {
+  const patterns = appRoutePatterns();
+  for (const { pattern } of signedInShellRoutes) {
+    if (!patterns.includes(pattern)) {
+      throw new Error(`${pattern} is not a route pattern of client/src/app/routes.tsx; update signedInShellRoutes in scripts/prerender.tsx.`);
+    }
+    if (matchAppRoute(pattern)?.path !== pattern || matchAppRoute(pattern)?.layout !== "protected") {
+      throw new Error(`${pattern} is not a signed-in page (layout "protected"): it may draw before the sign-in is in, and naming its files and Firebase up front would slow that. Take it out of signedInShellRoutes in scripts/prerender.tsx.`);
+    }
+    if (staticRoutes.some((route) => routePatternMatches(pattern, route.path))) {
+      throw new Error(`${pattern} is prerendered: its page names its own files. Take it out of signedInShellRoutes in scripts/prerender.tsx.`);
+    }
   }
-  const at = lastPreload.index + lastPreload[0].length;
-  return `${template.slice(0, at)}${tags.map((tag) => `    ${tag}\n`).join("")}${template.slice(at)}`;
+  const ordered = [...signedInShellRoutes].sort((a, b) => patterns.indexOf(a.pattern) - patterns.indexOf(b.pattern));
+  return Object.fromEntries(ordered.map(({ pattern, module }) => {
+    const assets = routeAssets(manifest, [FIREBASE_CLIENT_MODULE, module]);
+    const stylesheets = assets.styles
+      .filter((file) => !shell.includes(`/${file}"`))
+      .map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`);
+    return [pattern, [...routePreloadTags(assets.scripts, shell), ...stylesheets]];
+  }));
 }
 
 function routePathToFile(distPath: string, routePath: string) {
@@ -256,11 +265,9 @@ function renderStaticRoute(route: StaticRoute) {
   const markup = renderToStaticMarkup(
     <HelmetProvider context={helmetContext}>
       <Router ssrPath={route.path}>
-        <QueryClientProvider client={queryClient}>
-          <AuthProvider>
-            {content}
-          </AuthProvider>
-        </QueryClientProvider>
+        <AuthProvider>
+          {content}
+        </AuthProvider>
       </Router>
     </HelmetProvider>,
   );
@@ -371,18 +378,30 @@ async function main() {
   );
 
   const manifest = await readManifest(distPath);
-  // The site's one stylesheet, which every page links and none can paint before.
+  // Read by the server, which adds a listed signed-in page's tags to the shell above. Outside `public`, like the
+  // patterns.
+  await fs.promises.writeFile(
+    path.resolve(distPath, "..", ROUTE_PRELOADS_FILE),
+    JSON.stringify({ preloads: signedInShellTags(manifest, shellHtml) }, null, 2),
+    "utf8",
+  );
+  // The site's stylesheet, which every page links and none can paint before.
   const entryStylesheet = template.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/)?.[1];
   if (!entryStylesheet) throw new Error("Could not find the built stylesheet link in the HTML template.");
-  const entryCss = await fs.promises.readFile(path.join(distPath, entryStylesheet.slice(1)), "utf8");
+  const readCss = (href: string) => fs.promises.readFile(path.join(distPath, href.slice(1)), "utf8");
+  const entryCss = await readCss(entryStylesheet);
 
   for (const route of staticRoutes.filter((route) => !minimalMarketingRedirects[route.path])) {
     const hydrate = hydratable(route);
     const { markup, helmet } = hydrate ? await renderHydratableRoute(route.path) : renderStaticRoute(route);
     // Only a hydrated page's client renders `module`; a redirect path's would not use its chunks.
-    const routeTemplate = hydrate && route.module
-      ? injectRoutePreloads(template, routePreloadTags(manifest, route.module, template))
-      : template;
+    const assets = hydrate && route.module ? routeAssets(manifest, [route.module]) : { scripts: [], styles: [] };
+    const routeTemplate = injectRoutePreloads(template, routePreloadTags(assets.scripts, template));
+    // The page's own stylesheets (`jobListStyles.ts`), after the site's, as the client adds them: the page is drawn
+    // from both, so both go into its inline rules, and the client waits for both before it hydrates (`main.tsx`).
+    const pageStylesheets = assets.styles.map((file) => `/${file}`).filter((href) => href !== entryStylesheet);
+    const stylesheets = [entryStylesheet, ...pageStylesheets];
+    const css = [entryCss, ...(await Promise.all(pageStylesheets.map(readCss)))].join("\n");
     const withMarkup = injectHelmet(
       routeTemplate.replace(
         rootPattern,
@@ -393,7 +412,7 @@ async function main() {
     // A hydrated page keeps the images it was drawn with, so they keep the
     // loading the page asks for; a replaced snapshot's images wait.
     const page = stampCanvasSurface(hydrate ? withMarkup : deferImageLoading(withMarkup), route.path);
-    const html = deferStylesheet(page, entryStylesheet, criticalCss(entryCss, page));
+    const html = deferStylesheets(page, stylesheets, criticalCss(css, page));
     const outputFile = routePathToFile(distPath, route.path);
 
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });

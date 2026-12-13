@@ -12,19 +12,17 @@
  * - `ProofRefusal`: what a refused press says: the code field and "Email me a code" on a page that can take one, else the
  *   old sentence.
  */
-import { createContext, useContext, useId, useRef, useState, type FormEvent } from "react";
+import { useContext, useId, useRef, useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { busyButton } from "@/lib/keepFocus";
 import { CODE_SEND_FAILED, EMAIL_ME_A_CODE, PROOF_CODE_BUTTON, PROOF_CODE_DONE, PROOF_CODE_FAILED, PROOF_CODE_FIELD,
   PROOF_CODE_PROMPT, PROOF_CODE_WRONG, codeAsked, proofCodeAsk, type ProofCodeAction } from "@/lib/jobLinkEmail";
 import { SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
+import { SiteProofCodeContext } from "./proofCodeContext";
+// Its styles come with it: the job page downloads it on its own when it first shows it (`jobPageLaterSections.ts`).
+import "./jobPageStyles";
 
-export type SiteProofCode = { token: string; offered: boolean; onProven: () => void;
-  /** Where the code goes, in full: only on the page the job was posted from (the site typed it there). */
-  to?: string | null;
-  /** The job's first email was held back by the daily limits: no code went yet. */
-  held?: boolean };
-export const SiteProofCodeContext = createContext<SiteProofCode | null>(null);
+export { SiteProofCodeContext, type SiteProofCode } from "./proofCodeContext";
 
 /** One field for the code; `onProven` once it was right. */
 export function ProofCodeForm({ token, onProven, label = PROOF_CODE_PROMPT, done = PROOF_CODE_DONE }: { token: string;

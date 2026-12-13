@@ -43,7 +43,6 @@
 .cp-kinds, .bare-screen ul.cp-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; margin: 0;
   padding: 0; list-style: none; }
 .cp-kinds li { display: grid; align-content: start; gap: 6px; font-size: 15px; font-weight: 600; }
-.job-drawing { display: block; width: 100%; height: auto; border-radius: var(--site-radius); }
 .cp-models, .bare-screen .cp-models { margin: 0; font-size: 15px; }
 .cp-models span { margin-right: 8px; color: var(--ms-muted); font-size: 15px; font-weight: 600; }
 

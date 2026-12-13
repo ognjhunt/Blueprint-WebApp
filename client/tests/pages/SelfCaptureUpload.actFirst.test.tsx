@@ -3,9 +3,10 @@
  * and the job's other sections: an application to accept or a company's question (Applicants, `#responses`), then the
  * deployment offers it can ask for (`#offers`). With nothing waiting, the order stays as it was.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
+import { loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { JobCompanyResponses } from "@/components/site/SiteAnswer";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
@@ -67,6 +68,9 @@ const DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
 
 beforeEach(() => { Object.defineProperty(window.navigator, "userAgent", { value: DESKTOP_UA, configurable: true }); });
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+// The later sections' code first: these tests check what the page shows, not when its code downloads, which has its own test.
+beforeAll(() => loadJobPageLaterSections());
 
 describe("what waits on the site, and nothing else", () => {
   it("counts an application it can accept and a question with no reply, not one answered, accepted or not a fit", () => {
