@@ -84,8 +84,10 @@ describe("the prerendered robot page", () => {
     expect(prerendered.links?.isConnected).toBe(false);
     expect(container.querySelector(".ms-brand")).toBe(prerendered.brand);
     expect(container.querySelector("footer")).toBe(prerendered.footer);
-    // Nothing of the account, and nothing read before the sign-in answers.
-    expect(container.querySelector(".rt-board-overview")).toBeNull();
+    // Nothing of the account, and nothing read before the sign-in answers. The row holds an invisible, unannounced
+    // stand-in of Overview's size (main's, so the jobs do not move down when it arrives), not the link.
+    expect(container.querySelector("a.rt-board-overview")).toBeNull();
+    expect(container.querySelector("span.rt-board-overview")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector('[aria-labelledby="ch-aside"]')).toBeNull();
     expect(container.querySelector("form[aria-label='Deployment company application']")).toBeNull();
     expect(read).not.toHaveBeenCalled();
