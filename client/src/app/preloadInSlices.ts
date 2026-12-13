@@ -7,10 +7,18 @@
  * It asks for the same files as Vite's helper (`vite/dist/node/chunks/dep-*.js`, `preload`), with the same links, in
  * the same order: call order, then the order of each call's files. What differs is when the links go in. Vite's helper
  * appends all of a call's links in one loop; this one appends them from one queue shared by every call, in slices of
- * `PRELOAD_SLICE_BUDGET_MS`, yielding to the browser between slices. The first slice runs inside the call, so a page
- * opened cold asks for its first files at once. A call imports its module only once every link it needs is in the
- * document, including links an earlier call queued and has not appended yet, and once its own stylesheets have loaded
- * or failed, as with Vite's.
+ * `PRELOAD_SLICE_BUDGET_MS`, yielding to the browser between slices. A call imports its module only once every link it
+ * needs is in the document, including links an earlier call queued and has not appended yet, and once its own
+ * stylesheets have loaded or failed, as with Vite's.
+ *
+ * Where the first slice runs depends on where the page's files come from (`pageFilesFromCache`). On a page opened cold
+ * it runs inside the call: an append only starts a request, and a phone's downloads are bound by bandwidth, so the
+ * route's files are asked for as early as possible. On a page whose files come from the browser's cache, an append
+ * fetches its file from the memory cache and compiles the module in the same task, so the first slice waits for a
+ * yield. main.tsx preloads the job page's route (`/capture-upload/:token`) while the entry module runs: on a phone
+ * profile (4× CPU), traced reload from the cache, the entry module's task was 100 ms, 25 of them the first slice's
+ * appends, 14.4 of those compiling SelfCaptureUpload alone (one append can far exceed the budget). Untraced, that task
+ * was ~77–80 ms, the longest left on those reloads.
  */
 
 /**
@@ -58,6 +66,30 @@ let lastQueued = 0;
 let lastAppended = 0;
 /** A slice is running, or the next one is waiting for the browser. */
 let draining = false;
+/** `pageFilesFromCache`'s answer, once it has one. */
+let filesFromCache: boolean | undefined;
+
+/**
+ * Whether this page's files come from the browser's cache: decided at the first call that starts appending, and kept for
+ * the page's life. Read from the Resource Timing of the module this helper is built into, the entry chunk
+ * (`build-output.test.ts`), whose table of every page's files changes with any of their names: an entry with no bytes
+ * transferred and a body came from a cache. Anything else (no entry, no Performance API, a cross-origin entry reporting
+ * zeros) counts as a page opened cold, and the first slice runs inside the call.
+ */
+function pageFilesFromCache(): boolean {
+  if (filesFromCache === undefined) {
+    filesFromCache = false;
+    try {
+      if (typeof performance.getEntriesByName === "function") {
+        const entries = performance.getEntriesByName(new URL(import.meta.url).href, "resource") as PerformanceResourceTiming[];
+        filesFromCache = entries.some((entry) => entry.transferSize === 0 && entry.decodedBodySize > 0);
+      }
+    } catch {
+      // As a page opened cold.
+    }
+  }
+  return filesFromCache;
+}
 
 function appendLink(entry: QueuedLink): void {
   const link = document.createElement("link");
@@ -166,7 +198,11 @@ export function __vitePreload<T>(baseModule: () => Promise<T>, deps?: readonly s
     }
     if (queue.length > 0 && !draining) {
       draining = true;
-      runSlice();
+      if (pageFilesFromCache()) {
+        yieldToBrowser().then(runSlice, runSlice);
+      } else {
+        runSlice();
+      }
     }
     // Settled from now on, so a stylesheet that fails while the call waits for its other links is not reported as an
     // unhandled rejection.

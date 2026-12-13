@@ -56,8 +56,28 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  Reflect.deleteProperty(performance, "getEntriesByName");
   document.head.innerHTML = "";
 });
+
+/**
+ * The helper's own module, which the build puts in the entry chunk: the file it reads Resource Timing for. Through a
+ * variable: Vite rewrites `new URL("…", import.meta.url)` into an asset's address on the test page.
+ */
+const thisFile = import.meta.url;
+const helperUrl = new URL("../../src/app/preloadInSlices.ts", thisFile).href;
+
+/**
+ * Gives `performance` the Resource Timing a browser would report for the helper's module (jsdom has none, as a page
+ * without the API): `null` for no entry.
+ */
+function stubHelperTiming(timing: { transferSize: number; encodedBodySize: number; decodedBodySize: number } | null) {
+  const getEntriesByName = vi.fn((name: string, type?: string) =>
+    timing && name === helperUrl && (type === undefined || type === "resource") ? [{ name, entryType: "resource", ...timing }] : [],
+  );
+  Object.defineProperty(performance, "getEntriesByName", { configurable: true, value: getEntriesByName });
+  return getEntriesByName;
+}
 
 describe("the build's preload helper", () => {
   it("adds the links Vite's helper adds", async () => {
@@ -275,5 +295,75 @@ describe("the build's preload helper", () => {
     expect(order).toEqual(["empty", "none"]);
     expect(hrefs()).toEqual([]);
     expect(schedulerYield).not.toHaveBeenCalled();
+  });
+});
+
+// From the cache, each append compiles its module in the call's task (main.tsx calls it while the entry module runs),
+// so the first slice waits for a yield; opened cold, an append only starts a request, so it runs inside the call.
+describe("the build's preload helper, by where the page's files come from", () => {
+  it("from the cache, appends no link inside the call: the links go in after a yield, in the same order, before the import", async () => {
+    const getEntriesByName = stubHelperTiming({ transferSize: 0, encodedBodySize: 5_000, decodedBodySize: 12_000 });
+    const { __vitePreload, PRELOAD_SLICE_BUDGET_MS } = await freshHelper();
+    appendCost = PRELOAD_SLICE_BUDGET_MS; // one link per slice
+    const linksSeenBy: Record<string, Array<string | null>> = {};
+    const page = (name: string) =>
+      vi.fn(() => {
+        linksSeenBy[name] = hrefs();
+        return Promise.resolve(name);
+      });
+    const first = page("first");
+    const second = page("second");
+    const firstLoading = __vitePreload(first, ["assets/A-a1.js", "assets/styles-job-a2.css", "assets/shared-a3.js"]);
+    const secondLoading = __vitePreload(second, ["assets/B-b1.js", "assets/shared-a3.js"]);
+    expect(getEntriesByName).toHaveBeenCalledWith(helperUrl, "resource");
+    expect(hrefs()).toEqual([]);
+    expect(schedulerYield).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(hrefs()).toEqual([]);
+    await resumeAfterYield();
+    expect(hrefs()).toEqual(["/assets/A-a1.js"]);
+    await resumeEveryYield();
+    const all = ["/assets/A-a1.js", "/assets/styles-job-a2.css", "/assets/shared-a3.js", "/assets/B-b1.js"];
+    expect(hrefs()).toEqual(all);
+    expect(schedulerYield).toHaveBeenCalledTimes(4);
+    // The second's files are all in; the first still waits for its stylesheet.
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+    linkTo("/assets/styles-job-a2.css").dispatchEvent(new Event("load"));
+    await expect(Promise.all([firstLoading, secondLoading])).resolves.toEqual(["first", "second"]);
+    expect(linksSeenBy).toEqual({ first: all, second: all });
+  });
+
+  it.each([
+    ["fetched over the network", { transferSize: 5_300, encodedBodySize: 5_000, decodedBodySize: 12_000 }],
+    ["with no timing for it", null],
+    ["timed with no sizes, as a file from another origin is", { transferSize: 0, encodedBodySize: 0, decodedBodySize: 0 }],
+  ])("with the helper's module %s, runs the first slice inside the call", async (_, timing) => {
+    stubHelperTiming(timing);
+    const { __vitePreload, PRELOAD_SLICE_BUDGET_MS } = await freshHelper();
+    appendCost = PRELOAD_SLICE_BUDGET_MS / 2; // two links per slice
+    const deps = ["assets/p1-x.js", "assets/p2-x.js", "assets/p3-x.js", "assets/p4-x.js"];
+    const loading = __vitePreload(() => Promise.resolve("page"), deps);
+    expect(hrefs()).toEqual(["/assets/p1-x.js", "/assets/p2-x.js"]);
+    expect(schedulerYield).toHaveBeenCalledTimes(1);
+    await resumeEveryYield();
+    expect(hrefs()).toEqual(deps.map((dep) => `/${dep}`));
+    await expect(loading).resolves.toBe("page");
+  });
+
+  it("decides once per page, at the first call that appends", async () => {
+    const getEntriesByName = stubHelperTiming({ transferSize: 0, encodedBodySize: 5_000, decodedBodySize: 12_000 });
+    const { __vitePreload } = await freshHelper();
+    expect(getEntriesByName).not.toHaveBeenCalled();
+    const first = __vitePreload(() => Promise.resolve("first"), ["assets/A-x.js"]);
+    expect(hrefs()).toEqual([]);
+    await resumeEveryYield();
+    await expect(first).resolves.toBe("first");
+    const second = __vitePreload(() => Promise.resolve("second"), ["assets/B-x.js"]);
+    expect(hrefs()).toEqual(["/assets/A-x.js"]);
+    await resumeEveryYield();
+    await expect(second).resolves.toBe("second");
+    expect(hrefs()).toEqual(["/assets/A-x.js", "/assets/B-x.js"]);
+    expect(getEntriesByName).toHaveBeenCalledTimes(1);
   });
 });
