@@ -7,7 +7,7 @@
  * email that matches the submission, so the rules live in one place.
  */
 import type { User } from "firebase/auth";
-import { WorkspaceRequestError, workspaceRequest } from "@/lib/workspace";
+import { WorkspaceRequestError, workspaceRequest } from "@/lib/workspaceRequest";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { TERMS_VERSION, PRIVACY_VERSION } from "@/lib/legalAcceptance";
 

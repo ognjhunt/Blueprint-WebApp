@@ -13,11 +13,9 @@ import { fileURLToPath } from "url";
 import type { ComponentType } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { Helmet, HelmetProvider, type HelmetServerState } from "../client/src/lib/helmet";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { Router } from "wouter";
 import { legalSectionTitles, setPrerenderedLegalSections } from "../client/src/components/site/LegalDocs";
 
-import { queryClient } from "../client/src/lib/queryClient";
 import { AuthProvider } from "../client/src/contexts/AuthContext";
 import { SiteLayout } from "../client/src/components/site/SiteLayout";
 import Beta from "../client/src/pages/Beta";
@@ -266,11 +264,9 @@ function renderStaticRoute(route: StaticRoute) {
   const markup = renderToStaticMarkup(
     <HelmetProvider context={helmetContext}>
       <Router ssrPath={route.path}>
-        <QueryClientProvider client={queryClient}>
-          <AuthProvider>
-            {content}
-          </AuthProvider>
-        </QueryClientProvider>
+        <AuthProvider>
+          {content}
+        </AuthProvider>
       </Router>
     </HelmetProvider>,
   );

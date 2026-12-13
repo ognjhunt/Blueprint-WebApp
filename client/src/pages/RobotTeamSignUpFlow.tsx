@@ -3,7 +3,7 @@ import { signInWithCustomToken, sendEmailVerification, type User } from "firebas
 import { Helmet } from "@/lib/helmet";
 import { SEO } from "@/components/SEO";
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { workspaceRequest } from "@/lib/workspace";
+import { workspaceRequest } from "@/lib/workspaceRequest";
 import { invitationFromSearch, invitationRequest, type AccountInvitation } from "@/lib/accountInvitation";
 import { friendlyAuthError } from "@/lib/siteClaim";
 import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";

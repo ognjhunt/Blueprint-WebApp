@@ -25,7 +25,7 @@ vi.mock("firebase/auth", () => ({
     return () => { mocks.authChanged = null; };
   },
 }));
-vi.mock("@/lib/workspace", () => ({
+vi.mock("@/lib/workspaceRequest", () => ({
   WorkspaceRequestError: class WorkspaceRequestError extends Error {
     constructor(message: string, public status: number, public code?: string) {
       super(message);
@@ -38,7 +38,7 @@ vi.mock("@/components/auth/AuthLayout", () => ({
 }));
 
 import { ClaimSite } from "@/pages/ClaimSite";
-import { WorkspaceRequestError } from "@/lib/workspace";
+import { WorkspaceRequestError } from "@/lib/workspaceRequest";
 import { TERMS_VERSION, PRIVACY_VERSION } from "@/lib/legalAcceptance";
 
 const summary = {

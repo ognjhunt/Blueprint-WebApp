@@ -23,7 +23,7 @@ vi.mock("@/lib/csrfWarmUp", () => ({ installCsrfWarmUp: () => {} }));
 vi.mock("@/components/auth/AuthLayout", () => ({ AuthLayout: ({ children }: { children?: ReactNode }) => <main>{children}</main> }));
 vi.mock("firebase/auth", () => ({ signInWithCustomToken: vi.fn(), sendEmailVerification: vi.fn() }));
 vi.mock("@/lib/firebase", () => ({ auth: {}, signInWithGoogle: vi.fn() }));
-vi.mock("@/lib/workspace", () => ({ workspaceRequest: vi.fn() }));
+vi.mock("@/lib/workspaceRequest", () => ({ workspaceRequest: vi.fn() }));
 
 const INVITATION = { email: "team@example.com", name: "Team", organization: "Robot Co", workspaceType: "robot_team",
   returnTo: "/contact/robot-team" };

@@ -87,19 +87,28 @@ const Privacy = legalRoute(() => import("../pages/Privacy"));
 const Terms = legalRoute(() => import("../pages/Terms"));
 const PrivacyPrevious = legalRoute(() => import("../pages/PrivacyPrevious"));
 const TermsPrevious = legalRoute(() => import("../pages/TermsPrevious"));
-const Settings = lazyRoute(() => import("../pages/workspace/Settings"));
+// The pages that read through React Query: the company workspace (`useWorkspace`), Settings and the staff consoles. Each
+// comes with the page's one query client and is drawn inside its provider (`withQueryClient`); no other page downloads
+// or runs React Query. `/app` and `/settings` import the client with the workspace hooks, so their preloads name it
+// (`app-signed-in-preloads.json`) with React Query.
+const queryRoute = (loader: () => Promise<{ default: ComponentType<any> }>) =>
+  lazyRoute(async () => {
+    const [page, queries] = await Promise.all([loader(), import("../lib/queryClient")]);
+    return { default: queries.withQueryClient(page.default) };
+  });
+const Settings = queryRoute(() => import("../pages/workspace/Settings"));
 const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings"));
 // Spec 10: the deployment companies anyone may see, and each one's page.
 const Companies = lazyRoute(() => import("../pages/Companies"));
 const CompanyPublicPage = lazyRoute(() => import("../pages/CompanyPublicPage"));
-const AdminRobotTeamAccess = lazyRoute(() => import("../pages/AdminRobotTeamAccess"));
-const AdminJobConsole = lazyRoute(() => import("../pages/AdminJobConsole"));
-const AdminNumbers = lazyRoute(() => import("../pages/AdminNumbers"));
+const AdminRobotTeamAccess = queryRoute(() => import("../pages/AdminRobotTeamAccess"));
+const AdminJobConsole = queryRoute(() => import("../pages/AdminJobConsole"));
+const AdminNumbers = queryRoute(() => import("../pages/AdminNumbers"));
 
 // Redesign — public pages (distinct surfaces per SCREENS.md)
 
 // Redesign — buyer app (entitlement-backed protected surfaces)
-const AppOverview = lazyRoute(() => import("../pages/workspace/Overview"));
+const AppOverview = queryRoute(() => import("../pages/workspace/Overview"));
 
 const NotFound = lazyRoute(() => import("../pages/NotFound"));
 

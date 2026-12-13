@@ -37,7 +37,7 @@ vi.mock("@/lib/accountAuth", () => ({
   signInPasswordAccount: authMocks.signInWithEmailAndPassword,
   sendAccountVerification: authMocks.sendEmailVerification,
 }));
-vi.mock("@/lib/workspace", () => ({
+vi.mock("@/lib/workspaceRequest", () => ({
   WorkspaceRequestError: class extends Error {},
   workspaceRequest: authMocks.workspaceRequest,
 }));

@@ -546,6 +546,50 @@ describe("build output", () => {
     }
   });
 
+  // React Query is for the pages that read through it (`queryRoute` in `client/src/app/routes.tsx`): the company
+  // workspace, Settings and the staff consoles. In `vendor-react` it was on every page's first load. It has a chunk of
+  // its own (`vite.config.ts`), which no prerendered page, the boot shell or the entry loads, nor any page the app loads
+  // later (the site's job page, a job's later sections); `/app` and `/settings` name it with their own files.
+  it("keeps React Query off every page but the ones that read through it", () => {
+    const scripts = fs.readdirSync(distPath("assets")).filter((file) => file.endsWith(".js"));
+    const code = new Map(scripts.map((file) => [file, fs.readFileSync(distPath("assets", file), "utf8")]));
+    const name = (file: string) => file.replace(/-[\w-]{8}\.js$/, "");
+    // React Query's provider and the query core, by messages of theirs.
+    const holders = scripts.filter((file) => /No QueryClient set|Missing queryFn/.test(code.get(file)!));
+    expect(holders.map(name)).toEqual(["vendor-react-query"]);
+    const [chunk] = holders;
+    /** `file` and every chunk it imports statically. */
+    const loads = (file: string) => {
+      const seen = new Set<string>();
+      const stack = [file];
+      while (stack.length) {
+        const next = stack.pop()!;
+        if (seen.has(next) || !code.has(next)) continue;
+        seen.add(next);
+        for (const match of code.get(next)!.matchAll(/(?:from|import)"\.\/([^"]+\.js)"/g)) stack.push(match[1]);
+      }
+      return seen;
+    };
+
+    const pages = (fs.readdirSync(distPath(), { recursive: true }) as string[]).filter((file) => file.endsWith(".html"));
+    expect(pages).toEqual(expect.arrayContaining(["index.html", "app-shell.html", path.join("post", "index.html")]));
+    for (const page of pages) {
+      const named = [...fs.readFileSync(distPath(page), "utf8").matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((match) => match[1]);
+      expect(named.filter((file) => loads(file).has(chunk)), page).toEqual([]);
+    }
+    // What the app loads later: only the pages that read through queries, and the workspace hooks with the page's one
+    // client (`AuthProvider`'s early workspace read, `queryRoute`), bring React Query.
+    const later = new Set(scripts.flatMap((file) => [...code.get(file)!.matchAll(/import\("\.\/([^"]+\.js)"\)/g)].map((match) => match[1])));
+    expect([...later].map(name)).toEqual(expect.arrayContaining(["SelfCaptureUpload", "Home", "Overview", "AdminJobConsole"]));
+    const withQueries = [...later].filter((file) => loads(file).has(chunk)).map(name).sort();
+    expect(withQueries).toEqual(["AdminJobConsole", "AdminNumbers", "AdminRobotTeamAccess", "Overview", "Settings", "workspace"]);
+
+    const { preloads } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-signed-in-preloads.json"), "utf8")) as { preloads: Record<string, string[]> };
+    for (const [pattern, tags] of Object.entries(preloads)) {
+      expect(tags.some((tag) => tag.includes(`/assets/${chunk}"`)), pattern).toBe(pattern !== "/settings/deployment-offer");
+    }
+  });
+
   // A prerendered page paints from its own inline CSS, names its page's chunks up front and is hydrated, not redrawn:
   // its first paint is its largest, and nothing waits on the whole stylesheet or a second round of downloads.
   it("ships each prerendered page ready to paint at once and to hydrate", () => {

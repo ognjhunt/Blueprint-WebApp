@@ -118,11 +118,20 @@ export default defineConfig({
             packageName === "react" ||
             packageName === "react-dom" ||
             packageName === "scheduler" ||
-            packageName === "wouter" ||
-            packageName.startsWith("@tanstack/")
+            packageName === "wouter"
           ) {
             return "vendor-react";
           }
+          // React Query, which only the signed-in workspace, Settings and the staff consoles use (`queryRoute` in
+          // `client/src/app/routes.tsx`). In `vendor-react` it was on every page's first load: on a phone's cold visit
+          // to the site's job page, about 10 kB compressed of it never ran.
+          //
+          // Rollup merges a small chunk into a bigger one without seeing what the small one imports from a chunk named
+          // here: the workspace hooks alone, merged into a chunk the job page loads, brought this one with them. The
+          // app's one client (`client/src/lib/queryClient.ts`), which creates the client as it loads, is left to Rollup
+          // so that it sees that, and the workspace hooks import it: a chunk holding them cannot be merged into one a
+          // page loads without the client. `client/tests/build-output.test.ts` checks that no other page loads this.
+          if (packageName.startsWith("@tanstack/")) return "vendor-react-query";
           // lucide-react is left to Rollup too: as one chunk it put every icon
           // any screen uses (admin consoles included) on every page's first load.
           // Tiny helpers the app shell uses on every page. Left unassigned,

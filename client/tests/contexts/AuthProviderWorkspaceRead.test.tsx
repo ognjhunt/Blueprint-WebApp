@@ -1,10 +1,11 @@
 /**
  * A deployment company's cold `/app` on a throttled phone (2026-12-12) waited on three reads in a row: the sign-in, the
  * account's record, then its workspace. The workspace read now starts once the sign-in answers a user, alongside the
- * record; the page is still drawn only once the record is in, and its own query picks up that read.
+ * record; the page is still drawn only once the record is in, and its own query picks up that read. The read goes into
+ * the page's one query client (`@/lib/queryClient`), which the provider loads itself; the page is drawn with it.
  */
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const firebaseMock = vi.hoisted(() => ({
@@ -27,9 +28,9 @@ vi.mock("@/lib/siteCaptureDraft", () => ({ clearSiteCaptureRecoveryForAccount: v
 import { AuthProvider } from "@/contexts/AuthContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { useWorkspace } from "@/lib/workspace";
+import { queryClient as client } from "@/lib/queryClient";
 
 const fetchMock = vi.fn();
-let client: QueryClient;
 
 function signedIn(uid: string) {
   return {
@@ -82,7 +83,6 @@ async function answer(user: unknown) {
 }
 
 beforeEach(() => {
-  client = new QueryClient();
   firebaseMock.listener = null;
   firebaseMock.onAuthStateChanged.mockReset().mockImplementation((_auth: unknown, next: (user: unknown) => void) => {
     firebaseMock.listener = next;

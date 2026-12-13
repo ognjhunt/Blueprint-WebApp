@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ invitation: vi.fn(), google: vi.fn(), custom: 
 vi.mock("@/lib/accountInvitation", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/accountInvitation")>(), invitationRequest: mocks.invitation }));
 vi.mock("firebase/auth", () => ({ signInWithCustomToken: mocks.custom, sendEmailVerification: mocks.verify }));
 vi.mock("@/lib/firebase", () => ({ auth: {}, signInWithGoogle: mocks.google }));
-vi.mock("@/lib/workspace", () => ({ workspaceRequest: mocks.workspace, WorkspaceRequestError: class extends Error {} }));
+vi.mock("@/lib/workspaceRequest", () => ({ workspaceRequest: mocks.workspace, WorkspaceRequestError: class extends Error {} }));
 const user = { uid: "new-user", email: "team@example.com", displayName: "Team", emailVerified: false };
 const invitation = { email: user.email, name: "Team", organization: "Robot Co", workspaceType: "robot_team", returnTo: "/contact/robot-team" };
 async function openInvitation() { window.history.replaceState({}, "", "/signup/business?invitation=signed-invitation"); render(<BusinessSignUpFlow />); await screen.findByRole("heading", { name: "Create your account" }); }

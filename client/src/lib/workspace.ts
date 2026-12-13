@@ -1,85 +1,16 @@
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
-import { withFirebaseAuthHeaders } from "./firebaseAuthHeaders";
-import { withCsrfHeader } from "./csrf";
+import { queryClient } from "./queryClient";
+import { WorkspaceRequestError, workspaceNeedsSetup, workspaceRequest } from "./workspaceRequest";
 import type { User as FirebaseUser } from "firebase/auth";
 import type {
   WorkspaceAccountSetup,
   WorkspaceSnapshot,
 } from "@/types/workspace";
-export class WorkspaceRequestError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number,
-    public readonly code?: string,
-  ) {
-    super(message);
-    this.name = "WorkspaceRequestError";
-  }
-}
-export function workspaceNeedsSetup(error: unknown) {
-  return (
-    error instanceof WorkspaceRequestError &&
-    error.code === "workspace_setup_required"
-  );
-}
-export async function workspaceRequest<T>(
-  currentUser: FirebaseUser | null,
-  path: string,
-  method = "GET",
-  body?: unknown,
-  options: { timeoutMs?: number } = {},
-): Promise<T> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Include CSRF and Firebase token acquisition in the deadline. If either
-  // settles late, never start the workspace request after the caller retries.
-  const perform = async () => {
-    const headers = await withFirebaseAuthHeaders(
-      currentUser,
-      method === "GET"
-        ? {}
-        : await withCsrfHeader({ "Content-Type": "application/json" }),
-    );
-    controller.signal.throwIfAborted();
-    const response = await fetch(`/api/workspace${path}`, {
-      method,
-      credentials: "include",
-      headers,
-      signal: controller.signal,
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    const value = await response.json().catch(() => ({}));
-    if (!response.ok)
-      throw new WorkspaceRequestError(
-        value.error ||
-          value.message ||
-          "We could not load your account. Please try again.",
-        response.status,
-        value.code ||
-          (response.status === 403 &&
-          value.error === "A site or robot-team account is required."
-            ? "workspace_setup_required"
-            : undefined),
-      );
-    return value as T;
-  };
-  try {
-    if (options.timeoutMs === undefined) return await perform();
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        const error = new WorkspaceRequestError(
-          "The request took too long. Please try again.", 408, "request_timeout",
-        );
-        reject(error);
-        controller.abort(error);
-      }, options.timeoutMs);
-    });
-    return await Promise.race([perform(), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+
+// For the signed-in pages, which import everything from here. A public page imports `./workspaceRequest` itself, which
+// loads no React Query.
+export { WorkspaceRequestError, workspaceNeedsSetup, workspaceRequest };
 
 /** `useWorkspace`'s query key, for one account. */
 const workspaceQueryKey = (uid: string | undefined) => ["workspace", uid];
@@ -91,12 +22,12 @@ const retryWorkspace = (count: number, error: Error) =>
 
 /**
  * Starts `useWorkspace`'s own query for this signed-in user, with the user's own token, before the page that reads it is
- * drawn (AuthProvider, on `/app` and `/settings`). The page's query, mounted once the account's record is in, picks up
- * this answer, or this request while it runs. Never rejects: a failure is left in the query, which the page reports and
- * asks again, as before.
+ * drawn (AuthProvider, on `/app` and `/settings`), in the page's one query client, which the page is drawn with
+ * (`queryRoute`). The page's query, mounted once the account's record is in, picks up this answer, or this request while
+ * it runs. Never rejects: a failure is left in the query, which the page reports and asks again, as before.
  */
-export function prefetchWorkspace(client: QueryClient, user: FirebaseUser) {
-  return client.prefetchQuery({
+export function prefetchWorkspace(user: FirebaseUser) {
+  return queryClient.prefetchQuery({
     queryKey: workspaceQueryKey(user.uid),
     queryFn: () => workspaceRequest<WorkspaceSnapshot>(user, "/"),
     staleTime: WORKSPACE_STALE_MS,
