@@ -164,6 +164,21 @@ export const ALSO_INVOLVES_PREFIX = "Your job also involves ";
 export const ALSO_INVOLVES_SUFFIX = "; this checks only the picking up and putting down.";
 /** The end of a passed check's sentence when it has little to spare (server/utils/siteAnswer.ts `TIGHT_FIT` says " " + this). */
 export const TIGHT_FIT_SENTENCE = "This is a tight fit.";
+/**
+ * A passed check with little to spare: the server ends its sentence with this (`TIGHT_FIT_SENTENCE`), or the card says so.
+ * The job page's first look and its detail screens (`SiteAnswerDetails.tsx`, downloaded on its own) read it from here.
+ */
+export const isTight = (check: { text?: string; tight?: boolean }) =>
+  check.tight === true || (typeof check.text === "string" && check.text.endsWith(` ${TIGHT_FIT_SENTENCE}`));
+/**
+ * A date in words on the site's job page. A bare `YYYY-MM-DD` is read as that calendar day, whatever the viewer's time
+ * zone. The first look's detail screens (`SiteAnswerDetails.tsx`, downloaded on their own) read it from here too.
+ */
+export function dateInWords(value: string): string {
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+}
 /** The stored coverage review says the video does not cover the scene. */
 export const UNKNOWN_SCENE_NOT_COVERED = "Your video does not show the whole work area.";
 /** Why a finished reading gave nothing to size; the answer email keys on it, and the page offers a new video. */

@@ -37,6 +37,8 @@ const CLAIM_FILES = [
   "client/src/lib/jobExamples.ts",
   "client/src/components/site/PublicParts.tsx",
   "client/src/components/site/SiteAnswer.tsx",
+  // Its detail screens, in their own module since c53 (2026-12-13): the job page downloads them when it first shows one.
+  "client/src/components/site/SiteAnswerDetails.tsx",
   "client/src/components/site/TaskBrowse.tsx",
   "client/src/components/bare/Bare.tsx",
   "client/src/lib/jobCardAnswerConsent.ts",

@@ -21,11 +21,12 @@ import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
 import type { TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
-import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, type TaskDestinationChoiceView } from "@/components/site/TaskDestinationChoice";
+import { isDestinationChoice, type TaskDestinationChoiceView } from "@/lib/taskDestinationChoice";
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
-import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
-import { CompaniesReadYourWords, DeploymentRecords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, agreedDeploymentsOf, anyCompanyAnswered, companyCardsListed, endedBySiteOf, whoSeesLine, type DetailScreen } from "@/components/site/SiteAnswer";
+import { isSuccessThresholds, type SuccessThresholdsView } from "@/lib/successThresholds";
+import { CompaniesReadYourWords, DeploymentRecords, DescribedFirstLook, JobCompanyResponses, JobTracker, SiteAnswer, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, agreedDeploymentsOf, anyCompanyAnswered, companyCardsListed, endedBySiteOf, whoSeesLine } from "@/components/site/SiteAnswer";
+import type { DetailScreen } from "@/components/site/SiteAnswerDetails";
 import { SITE_OFFERS_SECTION, SITE_RESPONSES_SECTION, offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import { isCompaniesReadSiteWords, type CompaniesReadSiteWords } from "@/lib/companiesRead";
@@ -61,8 +62,8 @@ import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureRecorder, type ChecklistItem } from "@/components/site/CaptureRecorder";
 import type { DraftedBrief, SiteAccount } from "@/components/site/TaskBriefReview";
 // Sections a visit seldom shows, downloaded when the page first shows one, and at idle once the job has shown.
-import { JOB_PAGE_LATER_SECTIONS, LostLinkByPhone, SiteTextAlerts, TaskBriefReview, TaskTargetChoice, VisitRulesSetting,
-  loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
+import { JOB_PAGE_LATER_SECTIONS, LostLinkByPhone, SiteAnswerDetail, SiteAnswerDetails, SiteTextAlerts, SuccessThresholds, TaskBriefReview,
+  TaskDestinationAnswered, TaskDestinationChoice, TaskTargetChoice, VisitRulesSetting, loadJobPageLaterSections } from "@/components/site/jobPageLaterSections";
 import { afterLoaded, loadingOf } from "@/lib/laterSection";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { FilmLinkHandoff } from "@/components/site/FilmLinkHandoff";

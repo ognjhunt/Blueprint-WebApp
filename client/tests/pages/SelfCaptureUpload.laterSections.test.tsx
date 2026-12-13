@@ -18,7 +18,9 @@ vi.mock("wouter", () => ({ useRoute: () => [true, { token: "tok-later-sections" 
 /** The modules each later section is in, and the modules only they import: each records when it is first imported. */
 const imported = vi.hoisted(() => new Set<string>());
 const LATER_MODULES = ["TaskBriefReview", "TaskClarification", "TaskTargetChoice", "TextAlertsRow", "LostLinkByPhone", "SiteVisit",
-  "FinalTerms", "DeploymentRecord", "FinalTermsCompany", "ProofCode", "CompanyProfile"];
+  "FinalTerms", "DeploymentRecord", "FinalTermsCompany", "ProofCode", "CompanyProfile",
+  // c53: what the first visit to a freshly posted job does not draw (`jobPageLaterSections.ts`).
+  "SuccessThresholds", "TaskDestinationChoice", "SiteAnswerDetails"];
 vi.mock("@/components/site/TaskBriefReview", async (original) => { imported.add("TaskBriefReview"); return original(); });
 vi.mock("@/components/site/TaskClarification", async (original) => { imported.add("TaskClarification"); return original(); });
 vi.mock("@/components/site/TaskTargetChoice", async (original) => { imported.add("TaskTargetChoice"); return original(); });
@@ -30,6 +32,9 @@ vi.mock("@/components/site/DeploymentRecord", async (original) => { imported.add
 vi.mock("@/components/site/FinalTermsCompany", async (original) => { imported.add("FinalTermsCompany"); return original(); });
 vi.mock("@/components/site/ProofCode", async (original) => { imported.add("ProofCode"); return original(); });
 vi.mock("@/components/site/CompanyProfile", async (original) => { imported.add("CompanyProfile"); return original(); });
+vi.mock("@/components/site/SuccessThresholds", async (original) => { imported.add("SuccessThresholds"); return original(); });
+vi.mock("@/components/site/TaskDestinationChoice", async (original) => { imported.add("TaskDestinationChoice"); return original(); });
+vi.mock("@/components/site/SiteAnswerDetails", async (original) => { imported.add("SiteAnswerDetails"); return original(); });
 
 /** The page's idle work, held here so each test decides when it runs. */
 const idle = vi.hoisted(() => ({ tasks: [] as Array<() => void> }));
