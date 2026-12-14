@@ -94,7 +94,8 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
       <LegalUpdateBanner />
       <header className="bare-site-head">
         <div className="bare-site-row">
-          <BrandLogo />
+          {/* The home page's header plays the logo's animation once a visit (`BrandLogo`). */}
+          <BrandLogo motion={path === "/"} />
           <div className="bare-site-links" key={accountPending ? "pending" : "known"}>
             {!accountPending && <>
               <nav className="bare-site-nav" aria-label="Main navigation">

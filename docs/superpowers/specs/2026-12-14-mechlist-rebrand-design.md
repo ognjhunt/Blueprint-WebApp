@@ -180,6 +180,28 @@ images and the share card. Those images got new dated names through
 `set-brand.mjs --redate`, which re-dates and redraws without a change of name
 or symbol.
 
+The animation plays in the home page's header only, once a visit (the tab's
+session storage), about a second after the page settles and only while the
+tab is shown; never under reduced motion or in a browser that does not draw
+SVG animation. It is an overlay loaded in its own chunk, so the first paint
+and the layout are the still logo's; while it plays the still mark and dot
+are hidden and the letters stay. Its first and last frames are the still
+logo. The owner's file (`scripts/brand/motion.json`, its 141 frames over 5.6
+s) is fitted to the header by `scripts/brand/motion.mjs`, which
+`drawing.mjs` runs to write `client/src/components/site/brandMotion.ts`:
+the file is placed by its wordmark, the bee's rest pose is corrected to the
+still mark's, fading out over its first and last 30 units of travel, and
+the flight is lowered to fit the header. The owner's flight rises about 60
+units above the letters; the header has 60 to 84 units above and below the
+mark's box, depending on the width (60 between 581 and 800 px). Lowering
+toward the dot's resting line brought the carried dot down onto the "h", so
+the flight is lowered toward the line just clear of the letters' tops
+(heights kept at 0.12 of the file's above it), and the bee is scaled down
+where it would still reach past the header's top (to about 0.58 at the
+least), with 1.5 units to spare. The carried dot passes the letters with at
+least 2.7 units clear. The animation is drawn for Fullshift and Twin: for any
+other name or symbol `brandMotion.ts` holds none and `set-brand.mjs` says so.
+
 **Legal and consent text beside the new name.** A page under the Mechlist name
 still shows a consent line that says Blueprint, and the footer names Blueprint
 Robotics, Inc. That is accurate, and it is the owner's to change.

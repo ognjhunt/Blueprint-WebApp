@@ -26,6 +26,15 @@
 .ms-brand { --brand-h: 36px; display: inline-flex; align-items: center; gap: calc(var(--brand-h) * var(--brand-gap, 0.15)); color: var(--site-ink); }
 .ms-wordmark { display: block; height: calc(var(--brand-h) * 77 / 120); width: auto; flex-shrink: 0; }
 .ms-brand-mark { display: block; flex-shrink: 0; width: var(--brand-h); height: var(--brand-h); overflow: visible; }
+/* The home page's header animation (`BrandMotion`): an overlay on the mark's box, overflowing it, and one on the name's
+   box for the dot, over the logo; while it plays the still mark and the still dot of the i are hidden. Both boxes are
+   centred in the link, as the still ones are, and the name's starts the gap after the mark's. */
+.ms-brand { position: relative; }
+.ms-brand-motion { position: absolute; left: 0; top: calc(50% - var(--brand-h) / 2); width: var(--brand-h); height: var(--brand-h);
+  overflow: visible; pointer-events: none; }
+.ms-brand-motion-dot { position: absolute; left: calc(var(--brand-h) + var(--brand-h) * var(--brand-gap, 0.15));
+  top: calc(50% - var(--brand-h) * 77 / 240); height: calc(var(--brand-h) * 77 / 120); width: auto; overflow: visible; pointer-events: none; }
+.ms-brand-playing .ms-brand-mark, .ms-brand-playing .ms-wordmark-dot { visibility: hidden; }
 .ms-back { transition: color 160ms ease; }
 .ms-back:hover { color: var(--site-ink); }
 .ms-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding: 12px 24px; background: var(--ms-action); color: var(--site-paper); border: 1.5px solid var(--ms-action); border-radius: var(--site-radius); font-size: 16px; font-weight: 600; line-height: 1.3; transition: background 180ms ease; }

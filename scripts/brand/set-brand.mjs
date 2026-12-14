@@ -17,9 +17,10 @@
  *      files stay, for pages and emails already sent;
  *   3. renames the product in copy, static files, guides and tests (`rename.mjs --from <old> --to <new> --write`, then
  *      `--check`), keeping what keep.json and keep-rules.mjs hold back;
- *   4. redraws the logo (`drawing.mjs` writes client/src/components/site/brandDrawing.ts) and every image file
+ *   4. redraws the logo (`drawing.mjs` writes client/src/components/site/brandDrawing.ts, and brandMotion.ts, the home
+ *      header's animation, which is drawn for one name and symbol and is off for any other) and every image file
  *      (`render-assets.mjs`);
- *   5. lists what it did not touch and who has to.
+ *   5. lists what it did not touch and who has to, and says so when the change switched the header's animation off.
  * Local only: it reads and writes files in this checkout and renders in the Playwright Chromium already installed.
  * Review the diff, run the checks, and commit.
  */
@@ -27,6 +28,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { SYMBOLS, currentBrand, markProblem, nameProblem, root } from "./drawing.mjs";
+import { motionProblem } from "./motion.mjs";
 import { loadKeepRules } from "./keep-rules.mjs";
 
 const BRAND_FILE = "client/src/data/brand.ts";
@@ -207,6 +209,10 @@ const forName = [
     + "be in scripts/brand/keep.json before a rename; if a pinned test fails after this, put that text back and add it there.",
 ];
 const left = [review, ...(nameChanges ? forName : [forMark])];
+// The header's animation is drawn for one name and symbol (scripts/brand/motion.json): say when this change turned it off.
+const motionOff = !motionProblem(before) && motionProblem({ name, mark });
+if (motionOff) left.push(`The home page's header animation is off now (client/src/components/site/brandMotion.ts holds none): ${motionOff}. `
+  + "The still logo is unchanged by this; an animation for the new name or symbol is a new drawing (motion.json), not a setting.");
 if (nameChanges && keptSummary.length) left.push(`The rename kept the old name where the keep rules say (rename.mjs --kept lists each place): ${keptSummary.join("; ")}.`);
 left.push(...otherCase);
 
