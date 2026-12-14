@@ -309,7 +309,10 @@ export const answerUpdatedAfterAccept = (date: string) => `They updated their an
 function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[]; estimateNotes: Readonly<Record<string, string>> }) {
   const applied = entries.filter(comparable);
   if (applied.length < 2) return null;
-  const columns = ["Charges", "Estimate", "Similar jobs done", "Earliest start"] as const;
+  // "How they'd handle it" and "Needs to confirm" (design 2026-12-14, "A proposed approach"): the company's words as its
+  // card shows them, clamped here with the whole on the card, and its "what a visit must confirm". No column for anything
+  // companies are not asked.
+  const columns = ["How they'd handle it", "Charges", "Estimate", "Similar jobs done", "Earliest start", "Needs to confirm"] as const;
   // The box scrolls sideways where the table is wider than the card (a tablet): a named region the keyboard can reach,
   // so it can be scrolled without a mouse (axe: scrollable-region-focusable).
   return <div className="site-compare" role="region" aria-label="Compare applicants" tabIndex={0}>
@@ -319,11 +322,15 @@ function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[
       <tbody role="rowgroup">{applied.map(entry => {
         const details = entry.details ?? {};
         const note = estimateNotes[entry.alias];
+        const words = typeof entry.reason === "string" && entry.reason.trim() ? entry.reason.trim() : null;
         const cells: Record<(typeof columns)[number], ReactNode> = {
+          "How they'd handle it": words ? <span className="site-compare-approach">{words}</span>
+            : entry.wordsPending === true ? COMPANY_WORDS_BEING_PREPARED : entry.wordsLimit === true ? COMPANY_WORDS_LIMIT : NOT_GIVEN,
           Charges: details.chargeModel ? CHARGE_MODEL_LABELS[details.chargeModel] : NOT_GIVEN,
           Estimate: <>{estimateOf(entry) ?? NOT_GIVEN}{note && <span className="site-estimate-changed">{note}</span>}</>,
           "Similar jobs done": details.similarJobs ? SIMILAR_JOBS_LABELS[details.similarJobs] : NOT_GIVEN,
           "Earliest start": details.startWindow ? COMPANY_START_LABELS[details.startWindow] : NOT_GIVEN,
+          "Needs to confirm": details.visitMustConfirm?.trim() || NOT_GIVEN,
         };
         return <tr key={entry.alias} role="row">
           <th scope="row" role="rowheader"><span className="site-compare-name"><CompanyMark name={shownName(entry)} size={24} />{shownName(entry)}</span>{accepted(entry) && <span className="site-compare-accepted">Accepted</span>}</th>

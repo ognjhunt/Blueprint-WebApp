@@ -1,4 +1,5 @@
 import { NO_RESPONSES_YET } from "@/lib/companyResponses";
+import { COMPANY_WORDS_BEING_PREPARED } from "@/lib/companiesRead";
 import { INTRODUCTION_CANCELLED, SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -929,7 +930,7 @@ describe("the deployment companies section, with sends, answers and introduction
   it("compares applicants side by side, with each estimate labelled as before a site visit and not a quote", () => {
     const applied = { ...activity, entries: [
       { kind: "answered" as const, alias: "Company A", atIso: "2026-11-13T09:00:00.000Z", state: "interested" as const, canIntroduce: true,
-        applicant: { name: "Northwind Robotics", website: "https://northwind.example" },
+        applicant: { name: "Northwind Robotics", website: "https://northwind.example" }, reason: "Two picking arms; we would check the shelf heights.",
         details: { chargeModel: "subscription" as const, estimate: { lowUsd: 12000, highUsd: 18000 }, similarJobs: "6_20" as const,
           startWindow: "within_month" as const, visitMustConfirm: "Conveyor height." } },
       { kind: "answered" as const, alias: "Company B", atIso: "2026-11-14T09:00:00.000Z", state: "interested" as const, canIntroduce: true },
@@ -937,9 +938,9 @@ describe("the deployment companies section, with sends, answers and introduction
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: applied }} />);
     const table = within(companies()).getByRole("table", { name: "Compare applicants" });
     expect(within(table).getAllByRole("row").map(row => row.textContent)).toEqual([
-      "ApplicantChargesEstimateSimilar jobs doneEarliest start",
-      "Northwind RoboticsMonthly subscription$12,000 to $18,000 a month6 to 20Within a month",
-      "Company BNot givenNot givenNot givenNot given"]);
+      "ApplicantHow they'd handle itChargesEstimateSimilar jobs doneEarliest startNeeds to confirm",
+      "Northwind RoboticsTwo picking arms; we would check the shelf heights.Monthly subscription$12,000 to $18,000 a month6 to 20Within a monthConveyor height.",
+      "Company BNot givenNot givenNot givenNot givenNot givenNot given"]);
     // The Terms: a company's estimate is its own, not a quote, and Blueprint does not check or guarantee it.
     expect(within(companies()).getByText("Estimates are each company's own, before a site visit. They are not quotes, and Blueprint "
       + "does not check or guarantee them. You can accept as many as you like and choose after meeting them.")).toBeVisible();
@@ -963,9 +964,9 @@ describe("the deployment companies section, with sends, answers and introduction
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { ...activity, entries } }} />);
     const table = within(companies()).getByRole("table", { name: "Compare applicants" });
     expect(within(table).getAllByRole("row").map(row => row.textContent)).toEqual([
-      "ApplicantChargesEstimateSimilar jobs doneEarliest start",
-      "Chosen RoboticsAcceptedNot givenNot givenNot givenNot given",
-      "Open RoboticsPer hour of work$45.50 to $60.00 an hourNot givenNot given"]);
+      "ApplicantHow they'd handle itChargesEstimateSimilar jobs doneEarliest startNeeds to confirm",
+      "Chosen RoboticsAcceptedNot givenNot givenNot givenNot givenNot givenNot given",
+      "Open RoboticsNot givenPer hour of work$45.50 to $60.00 an hourNot givenNot givenNot given"]);
     // The company that can no longer be accepted stays in the list, with its answer, and no Accept; the one the site can
     // accept comes first (S2-6).
     expect(lines()[0]).toMatch(/^Open RoboticsApplied/);
@@ -973,7 +974,29 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(within(companies()).getAllByRole("button", { name: "Accept" })).toHaveLength(1);
     // Each cell carries its column's name, which the phone layout shows beside the value.
     expect([...table.querySelectorAll("tbody tr:last-child td")].map(cell => cell.getAttribute("data-label")))
-      .toEqual(["Charges", "Estimate", "Similar jobs done", "Earliest start"]);
+      .toEqual(["How they'd handle it", "Charges", "Estimate", "Similar jobs done", "Earliest start", "Needs to confirm"]);
+  });
+
+  // Design 2026-12-14, "A proposed approach": the table shows how each would handle the job, shortened, with the full
+  // words on the company's card, and what a visit must confirm; words still being checked are said to be.
+  it("compares how each applicant would handle the job, shortened, and what a visit must confirm, with the full words on the card", () => {
+    const long = "We would bring two picking arms on a cart and run them on the day shift first. ".repeat(6).trim();
+    const entries = [
+      { kind: "answered" as const, alias: "Company A", atIso: "2026-11-13T09:00:00.000Z", state: "interested" as const, canIntroduce: true,
+        applicant: { name: "Northwind Robotics", website: null }, reason: long, details: { visitMustConfirm: "Floor load at the dock." } },
+      { kind: "answered" as const, alias: "Company B", atIso: "2026-11-14T09:00:00.000Z", state: "interested" as const, canIntroduce: true,
+        applicant: { name: "Southbay Robotics", website: null }, wordsPending: true },
+    ];
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { ...activity, entries } }} />);
+    const table = within(companies()).getByRole("table", { name: "Compare applicants" });
+    const cell = (row: number, label: string) => table.querySelector(`tbody tr:nth-child(${row}) td[data-label="${label}"]`)!;
+    expect(cell(1, "How they'd handle it")).toHaveTextContent(long);
+    expect(cell(1, "How they'd handle it").querySelector(".site-compare-approach")).not.toBeNull();
+    expect(cell(1, "Needs to confirm")).toHaveTextContent(/^Floor load at the dock\.$/);
+    expect(cell(2, "How they'd handle it")).toHaveTextContent(COMPANY_WORDS_BEING_PREPARED);
+    expect(cell(2, "Needs to confirm")).toHaveTextContent(/^Not given$/);
+    // The card keeps the whole answer in their words.
+    expect(lines().find(line => line.startsWith("Northwind Robotics"))).toContain(`In their words: “${long}”`);
   });
 
   // Stress test round 2, 2026-11-24: a company whose approval was withdrawn after it applied read "Applied", with no
