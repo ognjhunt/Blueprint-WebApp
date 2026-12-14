@@ -9,6 +9,124 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-14: the "first yes" recommendations (owner)
+
+The owner had an outside review compare two pieces of research on how
+AI-robot deployment companies win a site's first yes, then read our live pages
+and code and list what to change. The owner: "I LIKE ALL OF THESE
+RECS/SUGGESTIONS FROM CHATGPT. - lets add them from first principles - no
+extra stuff - just what it recs/suggests to do". A record of this piece of
+work, not a new set of rules. The design, with each choice the review left
+open, is `docs/superpowers/specs/2026-12-14-first-yes-recommendations-design.md`.
+
+What was built, in the review's order of priority:
+
+- **An offer's unstated terms never read as free.** A new deployment offer
+  starts with nothing assumed. Unstated terms read "To be discussed" (first
+  stage), "To be confirmed" (earliest start), "Unspecified" (where it works)
+  and "Determined after reviewing the job" (what the site pays). "Free" shows
+  only when the company picks "Nothing" itself. Final terms never take an
+  unstated amount, and their form no longer starts on "Nothing".
+- **"Agree to meet".** The site's button on an offer a company sent, in place
+  of "Accept this offer", with "You haven't committed to a deployment." beside
+  it. Emails and status lines say the site agreed to meet. "Accept" on an
+  application stays.
+- **A shorter posting form.** Describe the job, Site address, Your email,
+  Post my job. One closed section, "Add more about the job", holds the four
+  optional boxes and the dates. "Filled in from your link" shows only for a
+  shared link, not for words brought from our own home page.
+- **A company's job preferences, apart from a published offer.** On Find jobs
+  an approved company is asked "What jobs should we send you?" (jobs you take,
+  where you deploy, minimum workload, item limits, when you can start), can
+  skip, and can browse at once. New-job emails gain "Only jobs that match my
+  job preferences", and the company home lists new jobs from preferences when
+  there is no offer. "Publish a deployment offer" is its own optional action.
+- **Hours a week.** "About how many hours a week is someone doing this job?"
+  after posting; the shifts question stays.
+- **What counts as done, asked after posting in the job's own words**
+  (packing, folding, palletizing, food portioning, sorting, machine tending,
+  or "What counts as success?"), with a one-sentence draft from the site's
+  own description for the site to keep or change.
+- **A proposed approach is required to apply.** "How would you handle this
+  job?" on the company's form. Where two or more companies applied, the
+  compare table also shows how each would handle the job and what a visit
+  needs to confirm.
+- **A full made-up packing job leads the examples on Find jobs.**
+- **Where else the same job is done, and how many.** After posting.
+- **What the site is open to next** (a conversation, a demonstration, a
+  visit, trying a robot, just exploring). After posting; several can be
+  chosen.
+- **No robot choice on the posting form.** A new job takes any robot; the
+  choice stays on the job page under Job settings.
+- **"Request access" for joining; "Apply" only for a job.** "Get access to
+  jobs", "Request access", "We verify your company", and a line after the
+  form saying what happens next.
+- **The home page line**: "Describe one repetitive job. See which companies
+  are interested and what they can offer."
+
+What stayed as it was:
+
+- The Terms, the Privacy Policy and every recorded statement.
+- The new answers from a site are read only by approved companies; none goes
+  on a public job page. A company's job preferences are read only by that
+  company and Blueprint.
+- No new model call. The new answers are not inputs to the job brief.
+- The review's list of things not to ask for (wages, labour spend, floor
+  plans, network details, insurance, a required video, an exact budget, the
+  number or model of robots), and no review timeline yet.
+
+Every new sentence of wording on a page or in an email is the agent's draft,
+reported to the owner.
+
+- **The agent's calls, not the owner's:**
+  - Offers saved before today keep reading as they did. An old offer that
+    reads "Free" cannot be told apart from one where the company chose
+    Nothing, and a site may already have agreed to meet on it.
+  - "Agree to meet" among the review's three names ("Ask to meet" is already
+    a different button).
+  - The description search engines read keeps its old sentence, which names
+    "companies that deploy AI robots".
+  - The dates sit inside "Add more about the job".
+  - Hours a week is asked beside the shifts question, not in place of it
+    (the review: "replace or supplement").
+  - The folding question says "each piece", not "the towels".
+  - "What counts as done" is the last quick question, because saving it
+    rewrites the brief once.
+  - Sending a published offer with one press stays one press, with no text.
+  - The compare table has no "human assistance" column: companies are not
+    asked for it.
+  - The lead example is titled for cartons, to match the drawing we have.
+  - Job preferences rule a job out only on a stated mismatch; an answer the
+    site has not given never does. Saving them from the card switches new-job
+    emails to follow them.
+  - The draft of what counts as done is asked for only when the job has no
+    answer yet, and is kept only when it is one short line with no money,
+    names or robot makes in it. Only the site sees it until the site saves it.
+  - The second screen of quick questions is headed "Two more questions".
+  - A company list filtered by a state does not list a company whose offers
+    never named a state.
+  - A company that had turned new-job emails off keeps them off when it saves
+    job preferences.
+  - Settings now loads the offer form's stylesheet, for the job kinds in the
+    job-preferences section. The public Find jobs page loads the card only for
+    a signed-in company, so a visitor's page downloads what it did before.
+  - Left as they were, because every press uses them: the six-digit code line
+    ("To accept, enter…") and "You have already accepted this company."
+- Code: `client/src/components/site/SiteCaptureStart.tsx`,
+  `client/src/lib/jobFacts.ts`, `client/src/lib/openTo.ts`,
+  `client/src/lib/successQuestion.ts`,
+  `client/src/components/site/DescribedJob.tsx`,
+  `client/src/components/site/SuccessRule.tsx`,
+  `client/src/components/site/OpenTo.tsx`, `client/src/lib/pilotOffers.ts`,
+  `client/src/pages/PilotOfferSettings.tsx`,
+  `client/src/lib/jobPreferences.ts`,
+  `client/src/components/workspace/JobPreferences.tsx`,
+  `server/utils/jobPreferences.ts`, `server/utils/jobAutoSend.ts`,
+  `client/src/lib/companyResponses.ts`, `client/src/pages/CompanyJob.tsx`,
+  `client/src/components/site/SiteAnswer.tsx`, `client/src/lib/publicCopy.ts`,
+  `client/src/components/site/SampleJob.tsx`,
+  `server/agents/tasks/job-brief.ts`.
+
 ## 2026-12-11: the "Bench" look, page by page (owner)
 
 The owner had an outside design model draw new looks for the site from a long

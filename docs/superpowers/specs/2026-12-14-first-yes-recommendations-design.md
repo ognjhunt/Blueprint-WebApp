@@ -98,7 +98,8 @@ engines read keeps the sentence it has today **(agent's call)**: it names
 ### 3 and 11. The posting form
 
 The first screen is: **Describe the job**, **Site address**, **Your email**,
-**Post my job**. The form already says a video can come after posting.
+**Post my job**. A video stays optional and is added after posting, as it
+is today.
 
 - Once the box has words, one closed section, **Add more about the job**,
   holds what used to spread across the page: the "Questions for: …" line with
