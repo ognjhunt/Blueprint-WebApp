@@ -31,7 +31,7 @@ import { currentTermsAcceptance, passedPrivacyScreen, sharedJobListing, sharedRe
 // The fixture's site holds a name of its own and a person's, so its page shows the sentence of 2026-11-12, true for it
 // (`introductionStatementVersionFor`); a job from the start form shows the current one.
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
-import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_2026_11_25_1, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
+import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_2026_11_25_1, COMPANY_RESPONSE_STATEMENT_VERSION, APPROACH_REQUIRED } from "../../client/src/lib/companyResponses";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
 import { JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, SITE_IDENTITY_RULE, VISIT_MUST_CONFIRM } from "../../client/src/lib/companyJobPage";
 import { pdfLinks, pdfPageCount, pdfText } from "./helpers/pdfText";
@@ -1447,11 +1447,28 @@ describe("the company's page for one job (E3)", () => {
     expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
   });
 
-  it("accepts a quick fit response and requires details for other responses", async () => {
-    expect((await answer(NORTH, { inputs: "" })).status).toBe(200);
+  // Design 2026-12-14, "A proposed approach": Apply through the form says in a few words how the company would handle the
+  // job, refused as a missing "Need more details" note is; "Not a fit" still needs no words.
+  it("accepts Not a fit with no words, and requires a few words for Apply and Need more details", async () => {
+    for (const inputs of ["", "   ", "ok "]) {
+      const refused = await answer(NORTH, { inputs });
+      expect(refused.status).toBe(400);
+      expect(refused.body).toEqual({ error: APPROACH_REQUIRED, field: "inputs" });
+    }
     expect((await answer(SOUTH, { state: "declined", inputs: "" })).status).toBe(200);
-    expect((await answer(NORTH, { state: "needs_something", inputs: " " })).status).toBe(400);
+    const needs = await answer(NORTH, { state: "needs_something", inputs: " " });
+    expect(needs.status).toBe(400);
+    expect(needs.body).toMatchObject({ field: "inputs" });
     expect((await answer(NORTH, { state: "tested_can_do", inputs: "" })).status).toBe(400);
+    expect((await answer(NORTH, { inputs: " Arm picker " })).status).toBe(200);
+    expect((await page()).body.item.myAnswer).toMatchObject({ state: "interested", inputs: "Arm picker" });
+  });
+
+  // An application stored before the rule, with no words, stays an application: nothing is asked of it again.
+  it("keeps an application stored with no words, and reads it as before", async () => {
+    expect((await answer(NORTH)).status).toBe(200);
+    const key = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    state.docs.set(key, { ...(state.docs.get(key) as object), inputs: "" });
     expect((await page()).body.item.myAnswer).toMatchObject({ state: "interested", inputs: "" });
   });
 

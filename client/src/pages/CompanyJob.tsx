@@ -18,7 +18,7 @@ import { CHARGE_MODELS, CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATE_LIMITS, ES
 import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, JOB_CARD_TAG_LABELS, NO_SITE_ANSWER_YET,
   WHAT_YOU_SENT_LABEL, introductionSubjectLine, jobCardTagOf, noSiteAnswerYet, offerActivityOf, siteSawApplicationLine } from "@/lib/companyJobActivity";
 import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, FIT_RESPONSE_STATES,
-  COMPANY_ESTIMATE_STATEMENT_VERSIONS, companyQuestionOverdue, companyQuestionWaiting, companyResponseNeedsNote, type CompanyReplyDetails, type CompanyResponseState,
+  COMPANY_ESTIMATE_STATEMENT_VERSIONS, companyQuestionOverdue, companyQuestionWaiting, companyFormAnswerNeedsWords, COMPANY_WORDS_MIN, APPROACH_LABEL, APPROACH_HINT, type CompanyReplyDetails, type CompanyResponseState,
   type CompanyStartWindow } from "@/lib/companyResponses";
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { CompanyTermsPrompt } from "@/components/site/CompanyTermsPrompt";
@@ -857,8 +857,10 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const [estimateHigh, setEstimateHigh] = useState(prior?.details?.estimate ? String(prior.details.estimate.highUsd) : "");
   // The answer on record: the page's, then the one just saved, so "You answered" never names an answer it replaced.
   const [mine, setMine] = useState(page.myAnswer);
-  const noteRequired = answer !== null && companyResponseNeedsNote(answer);
-  const noteLabel = noteRequired ? "What details would help you decide?" : "Note to the site";
+  // Apply asks how the company would handle the job, required (design 2026-12-14, "A proposed approach").
+  const approachAsked = answer === "interested";
+  const noteRequired = answer !== null && companyFormAnswerNeedsWords(answer);
+  const noteLabel = approachAsked ? APPROACH_LABEL : noteRequired ? "What details would help you decide?" : "Note to the site";
   const formLabel = "Your response";
   // The field a refusal points at, with a count so the same field is focused again on the next refusal.
   const [invalid, setInvalid] = useState<{ field: AnswerField; n: number } | null>(null);
@@ -997,9 +999,10 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
           checked={answer === state} onChange={() => choose(state)} /> {COMPANY_RESPONSE_LABELS[state]}</label>)}</div>
       </fieldset>
       <label>{noteLabel}
-        <textarea ref={fieldRefs.inputs} name="inputs" required={noteRequired} minLength={noteRequired ? 4 : undefined} maxLength={2000} value={inputs}
+        <textarea ref={fieldRefs.inputs} name="inputs" required={noteRequired} minLength={noteRequired ? COMPANY_WORDS_MIN : undefined} maxLength={2000} value={inputs}
           onChange={event => { setInputs(event.target.value); writeNoteDraft(jobId, event.target.value); edited("inputs"); }}
-          {...invalidProps("inputs", "company-answer-words-hint")} /></label>
+          {...invalidProps("inputs", approachAsked ? "company-approach-hint company-answer-words-hint" : "company-answer-words-hint")} /></label>
+      {approachAsked && <p className="ms-field-hint" id="company-approach-hint">{APPROACH_HINT}</p>}
       <p className="ms-field-hint" id="company-answer-words-hint">{WORDS_REACH_SITE}</p>
       {answer && INTRODUCIBLE_RESPONSE_STATES.includes(answer) && <fieldset className="company-application" aria-describedby="company-application-hint">
         <legend>Your application at a glance</legend>
@@ -1064,7 +1067,7 @@ function WhatYouSent({ answer }: { answer: CompanyJobPage["myAnswer"] }) {
   const details = answer.details ?? {};
   const estimate = details.chargeModel && details.estimate ? estimateInWords(details.chargeModel, details.estimate) : null;
   const rows: Array<[string, string]> = [["Your answer", COMPANY_RESPONSE_LABELS[answer.state]]];
-  if (answer.inputs.trim()) rows.push(["Note to the site", answer.inputs.trim()]);
+  if (answer.inputs.trim()) rows.push([answer.state === "interested" ? "How you would handle this job" : "Note to the site", answer.inputs.trim()]);
   if (details.chargeModel) rows.push(["How you charge", CHARGE_MODEL_LABELS[details.chargeModel]]);
   if (estimate) rows.push([ESTIMATE_LABEL, estimate]);
   if (details.similarJobs) rows.push(["Similar jobs you have done", SIMILAR_JOBS_LABELS[details.similarJobs]]);

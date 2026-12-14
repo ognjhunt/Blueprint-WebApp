@@ -339,7 +339,7 @@ test.describe("desktop", () => {
     // The company answers Interested on the job's page.
     const form = companyPage.getByRole("form", { name: "Your response" });
     await form.getByLabel("Apply").check();
-    await form.getByRole("textbox", { name: "Note to the site" }).fill("We move cartons like these today.");
+    await form.getByRole("textbox", { name: "How would you handle this job?" }).fill("We move cartons like these today.");
     await form.getByText("Add details", { exact: true }).click();
     await form.getByLabel("Question for the site").fill("How many cartons arrive per minute?");
     await form.getByLabel("Earliest start").selectOption("within_month");

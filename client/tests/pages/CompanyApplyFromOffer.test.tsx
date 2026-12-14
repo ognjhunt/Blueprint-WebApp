@@ -55,9 +55,11 @@ describe("a company's Apply form and its published offer", () => {
     // Still the company's own: changed for this job, and sent as changed.
     fireEvent.change(start, { target: { value: "within_month" } });
     expect(selected(start)).toBe("Within a month");
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     fireEvent.click(within(form).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ state: "interested", details: { chargeModel: "subscription", startWindow: "within_month" } });
+    expect(sent[0]).toMatchObject({ state: "interested", inputs: "Two picking arms on the line.",
+      details: { chargeModel: "subscription", startWindow: "within_month" } });
   });
 
   it("starts from nothing when the offer is paused or there is none", async () => {
