@@ -146,7 +146,7 @@
 .cw .cw-quote { margin: 20px 0 28px; font-size: clamp(21px, 1.88vw, 30px); font-weight: 400; line-height: 1.38; letter-spacing: -0.03em; }
 .cw .cw-legal { display: block; font-size: 14px; line-height: 1.62; color: var(--site-muted); }
 .cw .cw-legal a { display: inline; min-height: 0; }
-.cw .cw-privacy { display: flex; align-items: start; gap: 12px; padding: 18px; border-left: 3px solid var(--site-action); background: var(--site-panel);
+.cw .cw-privacy { display: flex; align-items: start; gap: 12px; padding: 18px; border-left: 3px solid var(--site-accent); background: var(--site-panel);
   font-size: 15px; line-height: 1.5; color: var(--site-ink); }
 .cw .cw-privacy .bench-ic { margin-top: 2px; color: var(--site-link); }
 .cw .cw-panel .cw-privacy { padding: 0; border: 0; }
@@ -352,7 +352,7 @@
 .cw.company-job-grid #your-response .cw-choices label { min-height: 48px; padding: 10px 14px; border: 1px solid var(--site-control); border-radius: var(--site-radius);
   background: var(--site-sheet); font-size: 16px; font-weight: 400; }
 .cw.company-job-grid #your-response .cw-choices label:has(:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; border-color: var(--site-control);
-  background: var(--site-panel); }
+  background: var(--site-action-pale); }
 .cw.company-job-grid #your-response .cw-choices input { width: 20px; height: 20px; min-height: 0; accent-color: var(--site-action); }
 .cw.company-job-grid #your-response :is(.ms-form, .company-application, .company-estimate, .company-reply-optional) > label { display: grid; gap: 8px;
   font-weight: 700; }

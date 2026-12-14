@@ -19,7 +19,7 @@
 .cw .of-page-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; }
 .cw .of-note { max-width: 68ch; }
 /* The nudge to add a booking link, on a published offer with none: Bench's tinted line with a rule on its left. */
-.cw .of-nudge { padding: 18px; border-left: 3px solid var(--site-action); background: var(--site-panel); font-size: 15px; line-height: 1.5; }
+.cw .of-nudge { padding: 18px; border-left: 3px solid var(--site-accent); background: var(--site-panel); font-size: 15px; line-height: 1.5; }
 .cw .of-nudge a { white-space: nowrap; }
 
 /* The company's offers, a card each with its job's icon. */
