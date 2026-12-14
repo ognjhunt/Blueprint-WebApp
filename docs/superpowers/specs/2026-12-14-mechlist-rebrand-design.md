@@ -197,8 +197,10 @@ mark's box, depending on the width (60 between 581 and 800 px). Lowering
 toward the dot's resting line brought the carried dot down onto the "h", so
 the flight is lowered toward the line just clear of the letters' tops
 (heights kept at 0.12 of the file's above it), and the bee is scaled down
-where it would still reach past the header's top (to about 0.58 at the
-least), with 1.5 units to spare. The carried dot passes the letters with at
+where its top would come closer than 2 px to the header row's top at any
+width (to about 0.53 at the least; the 581 to 800 px band decides it). If the
+overlay's chunk fails to load, the still logo stays and the tab may try
+again on a later home page. The carried dot passes the letters with at
 least 2.7 units clear. The animation is drawn for Fullshift and Twin: for any
 other name or symbol `brandMotion.ts` holds none and `set-brand.mjs` says so.
 

@@ -41,7 +41,14 @@ function useBrandMotion(motion: boolean) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const start = async () => {
       if (document.visibilityState !== "visible") return;
-      const { BrandMotion } = await import("./BrandMotion");
+      // A chunk that does not load (a network drop, a tab open across a deploy) leaves the still logo, quietly, and the
+      // tab unmarked, so a later home page may try again.
+      let BrandMotion: Overlay | null;
+      try {
+        ({ BrandMotion } = await import("./BrandMotion"));
+      } catch {
+        return;
+      }
       if (cancelled || !BrandMotion || document.visibilityState !== "visible" || !motionAllowed()) return;
       try { window.sessionStorage.setItem(BRAND_MOTION_PLAYED_KEY, "1"); } catch { return; }
       document.removeEventListener("visibilitychange", shown);

@@ -14,8 +14,8 @@
  *     y' = line - (line - y) * LIFT. Lowering about the dot's home line instead (which is below the letters' tops)
  *     brought the dot down onto the h as it came in to the i; about the clear line, the dot is above the letters exactly
  *     when it is in the owner's file;
- *   - the bee is drawn no larger than keeps its top TOP_MARGIN inside the header's top edge at its height, at the
- *     tightest breakpoint, so it shrinks as it climbs and grows as it comes down.
+ *   - the bee is drawn no larger than keeps its top TOP_CLEARANCE_PX pixels inside the header row's top edge at every
+ *     breakpoint (a pixel is 120 / --brand-h units there), so it shrinks as it climbs and grows as it comes down.
  * Frame 0 and the last frame are the still logo exactly (the file's rests have wings a hundredth of a degree off).
  *
  * Only for the name and the symbol the animation was drawn for (`drawnFor` in motion.json): the flight ends on that
@@ -31,10 +31,10 @@ export const MOTION_FILE = "client/src/components/site/brandMotion.ts";
 export const HEADER_CSS = "client/src/components/bare/bare-public.css";
 export const MOTION_SOURCE = JSON.parse(fs.readFileSync(path.join(here, "motion.json"), "utf8"));
 
-/** How much of the file's height above the dot's home line the header keeps. */
+/** How much of the file's height above the clear line the header keeps. */
 export const LIFT = 0.12;
-/** How far inside the header's top edge the bee's top stays, in units. */
-export const TOP_MARGIN = 1.5;
+/** How far inside the header row's top edge the bee's top stays, in pixels, at every breakpoint. */
+export const TOP_CLEARANCE_PX = 2;
 /** Over how many units of travel from rest the correction to the still mark fades out. */
 export const SETTLE = 30;
 
@@ -214,11 +214,14 @@ export function planMotion({ name, mark }) {
 
   const rooms = headerRooms();
   const room = Math.min(...rooms.map((entry) => entry.room));
+  // The height the bee's top may reach above the box: the least, over the breakpoints, of the room less the clearance.
+  const headroom = Math.min(...rooms.map((entry) => entry.room - (TOP_CLEARANCE_PX * MARK_BOX) / entry.brandHeight));
   const positions = [];
   for (let frame = 0; frame < frames; frame += 1) {
     const [x, y] = frame === 0 || frame === last ? still : place(beeT[frame]);
     const reach = pivot[1] - flyerExtent(motion, frame).top;
-    const cap = Math.floor(((y + room - TOP_MARGIN) / reach) * 10000) / 10000;
+    // From the y the file holds (rounded), so the rounding cannot lift the bee past the clearance.
+    const cap = Math.floor(((round(y) + headroom) / reach) * 10000) / 10000;
     const s = frame === 0 || frame === last ? lockupScale : Math.min(beeS[frame], cap);
     motion.flyer.translate.push(`${round(x)} ${round(y)}`);
     motion.flyer.scale.push(String(round(s, 4)));
@@ -229,7 +232,7 @@ export function planMotion({ name, mark }) {
   motion.dot.translate = motion.dot.translate.join(";");
   motion.flyer.translate = motion.flyer.translate.join(";");
   motion.flyer.scale = motion.flyer.scale.join(";");
-  return { motion, home, still, offset, correction, rooms, room, wordmark, positions, clearLine };
+  return { motion, home, still, offset, correction, rooms, room, headroom, wordmark, positions, clearLine };
 }
 
 /** When the eyes blink: the head drawn with its eyes cut through a mask instead of as the still path, between frames. */
@@ -344,13 +347,14 @@ ${MOTION_TYPE}
 export const MOTION: Motion | null = null;
 `;
   }
-  const { motion, room, rooms } = planMotion({ name, mark });
+  const { motion, headroom, rooms } = planMotion({ name, mark });
   return `${head}
  * "Twin puts the dot on the i" (the owner's file, 2026-12-14), played once a visit on the home page's header
  * (\`BrandMotion\`). In the logo's units: the mark's 120 box at 0,0. The flight is the owner's, lowered above the line
- * where the carried dot clears the letters (to ${LIFT} of its height above it), and the bee drawn no larger than keeps it
- * ${TOP_MARGIN} units inside the header's top edge at the tightest breakpoint (${round(room, 2)} units above the box; by width,
- * ${rooms.map((r) => `${r.maxWidth === Infinity ? "widest" : `to ${r.maxWidth} px`} ${round(r.room, 2)}`).join(", ")}; bare-public.css).
+ * where the carried dot clears the letters (to ${LIFT} of its height above it), and the bee drawn no larger than keeps its
+ * top ${TOP_CLEARANCE_PX} px inside the header row's top edge at every breakpoint (room above the box in units, by width:
+ * ${rooms.map((r) => `${r.maxWidth === Infinity ? "widest" : `to ${r.maxWidth} px`} ${round(r.room, 2)}`).join(", ")}; bare-public.css;
+ * so its top is never more than ${round(headroom, 2)} units above the box).
  * The first and the last frame are the still logo.
  */
 

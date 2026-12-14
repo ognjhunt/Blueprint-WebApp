@@ -62,12 +62,13 @@ describe("the flight in the header", () => {
     expect(Math.min(...rooms.map((r: { room: number }) => r.room))).toBe(60);
   });
 
-  it("keeps the bee, wings, antennae and gripper included, inside the header row in every frame at every width", () => {
-    for (const { maxWidth, room } of headerRooms()) {
+  it("keeps the bee, wings, antennae and gripper included, inside the header row in every frame at every width, its top at least 2 px below the row's top", () => {
+    for (const { maxWidth, room, brandHeight } of headerRooms()) {
+      const twoPixels = 2 * MARK_BOX / brandHeight;
       for (let frame = 0; frame < frames; frame += 1) {
         const { flyer } = frameBoxes(motion, frame);
         const where = `frame ${frame}, header to ${maxWidth} px`;
-        expect(flyer.top, where).toBeGreaterThanOrEqual(-room);
+        expect(flyer.top, where).toBeGreaterThanOrEqual(-room + twoPixels - 1e-9);
         expect(flyer.bottom, where).toBeLessThanOrEqual(MARK_BOX + room);
         expect(flyer.left, where).toBeGreaterThanOrEqual(0);
         expect(flyer.right, where).toBeLessThanOrEqual(LOCKUP_WIDTH);

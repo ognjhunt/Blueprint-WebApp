@@ -104,6 +104,29 @@ describe("the header's animation", () => {
     expect(overlay(container)).toBeNull();
   });
 
+  it("stays the still logo, quietly, when the overlay's module fails to load, and leaves the tab free to try again", async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => { unhandled.push(reason); };
+    process.on("unhandledRejection", record);
+    // A network drop, or a tab left open across a deploy: the chunk is not there.
+    vi.doMock("@/components/site/BrandMotion", () => { throw new Error("Failed to fetch dynamically imported module"); });
+    try {
+      const { container } = render(<BrandLogo motion />);
+      await settle();
+      // One real turn of the event loop, in which an unhandled rejection would be reported.
+      vi.useRealTimers();
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+      vi.useFakeTimers();
+      expect(overlay(container)).toBeNull();
+      expect(container.querySelector("a.ms-brand")).not.toHaveClass("ms-brand-playing");
+      expect(window.sessionStorage.getItem(BRAND_MOTION_PLAYED_KEY)).toBeNull();
+      expect(unhandled).toEqual([]);
+    } finally {
+      vi.doUnmock("@/components/site/BrandMotion");
+      process.off("unhandledRejection", record);
+    }
+  });
+
   it("waits while the tab is hidden, and plays once it is shown", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     const { container } = render(<BrandLogo motion />);
