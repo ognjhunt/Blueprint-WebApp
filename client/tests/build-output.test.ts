@@ -301,8 +301,8 @@ describe("build output", () => {
     expect(robots).toContain("Disallow: /world-models/*/workspace");
     expect(llms).toContain("## Public pages");
     expect(llms).toContain("- [Post a job (sites)](https://tryblueprint.io/post)");
-    expect(llms).toContain("- [Find jobs (deployment companies): apply to see jobs](https://tryblueprint.io/jobs)");
-    expect(llms).toContain("Deployment companies apply at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs.");
+    expect(llms).toContain("- [Find jobs (deployment companies): get access to jobs](https://tryblueprint.io/jobs)");
+    expect(llms).toContain("Deployment companies request access at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs.");
     // Internal style notes and the retired run name are not published (launch copy, 2026-11-20).
     for (const text of [llms, llmsFull]) expect(text).not.toMatch(/Evidence boundary|Task Evaluation Run|Pipeline|abstention/);
     // The agent API and its section went on 2026-11-12: nothing in the published text points an agent at it.

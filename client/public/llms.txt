@@ -19,7 +19,7 @@ Blueprint sends each job automatically to the deployment companies it has approv
 - [Privacy](https://tryblueprint.io/privacy)
 - [Terms](https://tryblueprint.io/terms)
 
-Deployment companies apply at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs. Contact: hello@tryblueprint.io.
+Deployment companies request access at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs. Contact: hello@tryblueprint.io.
 
 ## For AI agents
 
