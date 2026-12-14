@@ -25,7 +25,7 @@ export function toSection(url: string, section: JobPageSection): string {
 
 /**
  * One entry under Applicants waits on the site: an application it can accept (`canIntroduce`, not yet asked; a company
- * that sent its offer applied too, and its card carries the offer with "Accept this offer", `offerOfApplicant`), or a
+ * that sent its offer applied too, and its card carries the offer with "Agree to meet", `offerOfApplicant`), or a
  * company's question with no reply sent. Inside Applicants these come first, above the stepper, the comparison table and
  * the companies already met (owner, 2026-11-30; friction audit S2-6).
  */
@@ -43,7 +43,7 @@ export function responsesToActOn(activity: SiteCompanyActivity | null | undefine
 
 /**
  * One card per company (walk 2026-12-02, F3: a company that pressed "Send my offer" was listed twice, "Applied" with
- * Accept under Applicants and again among the offers with "Accept this offer", two presses for one meeting, with two
+ * Accept under Applicants and again among the offers with "Agree to meet", two presses for one meeting, with two
  * different price lines). The offer a company's Applicants card carries, which the offers that fit then leave out: the
  * card shows the company's name and the page shows that company's offer (`offerRef`, linked by the server only for a row
  * that already shows the name, `linkApplicantsToOffers`), the job is listed, and either
@@ -74,7 +74,7 @@ export function offersUnderApplicants(activity: SiteCompanyActivity | null | und
 
 /**
  * An offer that fits has a press for the site: "Ask to meet" on an offer it has not asked for (unless its company said
- * Not a fit, S2-5), or "Accept this offer" on one a company sent (or on one whose introduction may be made again). The
+ * Not a fit, S2-5), or "Agree to meet" on one a company sent (or on one whose introduction may be made again). The
  * same buttons `PilotOffers` shows; none while the job waits for its listing, and none for an offer its company's card
  * under Applicants carries (`activity`; that press waits under Applicants).
  */

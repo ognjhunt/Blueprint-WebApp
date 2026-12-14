@@ -133,9 +133,11 @@ export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob, offerRobo
     else if (site < RATE_ORDER.indexOf(offer.limits.minRate)) rule("rate");
   }
 
-  // Place: the job's US state against where the company works. No state on record: shown, flagged.
-  if (job.usState === null) unknown.push("region");
-  else if (offer.limits.states !== "all_us" && !offer.limits.states.includes(job.usState)) rule("region");
+  // Place: the job's US state against where the company works. No state on record, or an offer that does not say where it
+  // works (first-yes design, 2026-12-14): shown, flagged, never ruled out.
+  const states = offer.limits.states;
+  if (job.usState === null || states === "not_stated") unknown.push("region");
+  else if (states !== "all_us" && !states.includes(job.usState)) rule("region");
 
   // The kind of robot (owner, 2026-12-01: "lets go with your recs"): a job whose site picked one or more kinds does not fit
   // an offer that lists only other kinds. An offer that lists no robot, at the offer or at its company, is `unknown` on

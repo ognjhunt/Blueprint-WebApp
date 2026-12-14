@@ -34,6 +34,15 @@ describe("whether a job fits a pilot offer on paper", () => {
     expect(fit(job)).toMatchObject({ fits: false, why });
   });
 
+  // First-yes design, 2026-12-14: an offer that does not say where it works never rules a job out; the region is unknown.
+  it("leaves the region open, never ruled out, for an offer that does not say where it works", () => {
+    const unstated: PilotOfferBody = { ...OFFER, limits: { ...OFFER.limits, states: "not_stated" } };
+    for (const usState of ["CA", "TX", null]) expect(fit({ usState }, unstated), String(usState)).toEqual({ fits: true, unknown: ["region"], why: null });
+    expect(pilotUnknownLine("region", unstated)).toBe("Where it works: Unspecified.");
+    // Every US state still never rules a job out.
+    expect(fit({ usState: "CA" }, { ...OFFER, limits: { ...OFFER.limits, states: "all_us" } })).toEqual({ fits: true, unknown: [], why: null });
+  });
+
   it.each([
     ["weight", { weight: "unsure", size: "under_30cm", hours: "two_shifts" }],
     ["weight", { size: "under_30cm", hours: "two_shifts" }],

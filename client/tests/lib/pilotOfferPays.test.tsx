@@ -10,7 +10,7 @@ import { PilotTerms } from "@/components/site/PilotTerms";
 import { PilotSheet } from "@/components/site/PilotSheet";
 import {
   COMPANY_OWN_FIGURE, FLEET_MAX, PAYS_BY_ROBOT, fleetLines, fleetRatesInWords, isPilotSitePays, pilotTermFacts, sanitizeFleet,
-  sanitizePilotOfferBody, sanitizePilotSheet, sitePaysInWords, sitePaysMoreLines, type FleetRobot, type PilotOfferTerms, type PilotSitePays,
+  sanitizePilotOfferBody, sanitizePilotSheet, sitePaysInWords, pilotUnknownLine, sitePaysMoreLines, type FleetRobot, type PilotOfferTerms, type PilotSitePays,
 } from "@/lib/pilotOffers";
 import { priceFindings } from "../../../scripts/qa/price-statements";
 
@@ -123,8 +123,9 @@ describe("the words of what the site pays", () => {
     expect(pays({ ...TERMS, sitePays: { kind: "once", low: 5_000, high: 8_000 } })).toEqual({ key: "pays", label: "Cost to you",
       value: "$5,000 to $8,000 in total", note: COMPANY_OWN_FIGURE });
     expect(pays(TERMS)).toEqual({ key: "pays", label: "Cost to you", value: "Free" });
+    // A figure that cannot be read is never shown as one, and never as Free (first-yes design, 2026-12-14).
     expect(pays({ ...TERMS, sitePays: { kind: "per_item", low: 0.12, high: 0.05, setUp: 10_000 } })).toEqual({ key: "pays",
-      label: "Cost to you", value: "Not stated" });
+      label: "Cost to you", value: "Determined after reviewing the job" });
   });
 
   it("states no price of Blueprint's: the words are the company's figure, and the labels name no fee or price", () => {
@@ -178,5 +179,42 @@ describe("the terms as each page draws them", () => {
     expect(within(group).getByText("One-time set-up: $10,000")).toBeInTheDocument();
     expect(group).toHaveTextContent("$120 a day · $700 a week · $2,500 a month");
     expect(group).toHaveTextContent(COMPANY_OWN_FIGURE);
+  });
+});
+
+describe("an offer's unstated terms (first-yes design, 2026-12-14)", () => {
+  const UNSTATED: PilotOfferTerms = { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" };
+  const unstated = { kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states: "not_stated" }, terms: UNSTATED };
+
+  it("reads each unstated term in its own words, to a site and to the company, and never as Free", () => {
+    for (const reader of ["site", "company", "both"] as const) {
+      const facts = Object.fromEntries(pilotTermFacts(UNSTATED, reader).map(fact => [fact.key, fact.value]));
+      expect(facts, reader).toEqual({ weeks: "To be discussed", pays: "Determined after reviewing the job", start: "To be confirmed",
+        after: "Not decided yet" });
+      expect(pilotTermFacts(UNSTATED, reader).find(fact => fact.key === "pays"), reader).not.toHaveProperty("note");
+    }
+    expect(pilotUnknownLine("region", sanitizePilotOfferBody(unstated)!)).toBe("Where it works: Unspecified.");
+    // Only the company's own Nothing is Free.
+    expect(pays({ ...UNSTATED, sitePays: { kind: "nothing" } }).value).toBe("Free");
+    expect(pays({ ...UNSTATED, sitePays: { kind: "nothing" } }, "company").value).toBe("Nothing");
+  });
+
+  it("stores not stated as its own values, leaving out weeks and the earliest start, in one key order", () => {
+    const read = sanitizePilotOfferBody(unstated)!;
+    expect(JSON.stringify(read)).toBe('{"kinds":["palletizing"],"limits":{"maxKg":null,"maxSide":null,"minHours":null,"states":"not_stated"},'
+      + '"terms":{"sitePays":{"kind":"after_review"},"siteProvides":[],"afterPilot":"undecided"}}');
+    // Each stated on its own keeps its old place.
+    expect(Object.keys(sanitizePilotOfferBody({ ...unstated, terms: { ...UNSTATED, earliestStart: "within_month" } })!.terms))
+      .toEqual(["sitePays", "siteProvides", "earliestStart", "afterPilot"]);
+    expect(Object.keys(sanitizePilotOfferBody({ ...unstated, terms: { afterPilot: "undecided", earliestStart: "within_month", siteProvides: [],
+      sitePays: { kind: "after_review" }, weeks: 4 } })!.terms)).toEqual(["weeks", "sitePays", "siteProvides", "earliestStart", "afterPilot"]);
+    // Not stated takes nothing beside it, and weeks out of range or an unknown start are still refused.
+    for (const bad of [{ kind: "after_review", setUp: 100 }, { kind: "after_review", low: 1, high: 2 }])
+      expect(isPilotSitePays(bad), JSON.stringify(bad)).toBe(false);
+    expect(sanitizePilotOfferBody({ ...unstated, terms: { ...UNSTATED, weeks: 0 } })).toBeNull();
+    expect(sanitizePilotOfferBody({ ...unstated, terms: { ...UNSTATED, weeks: null } })).toBeNull();
+    expect(sanitizePilotOfferBody({ ...unstated, terms: { ...UNSTATED, earliestStart: "someday" } })).toBeNull();
+    expect(sanitizePilotOfferBody({ ...unstated, limits: { ...unstated.limits, states: "somewhere" } })).toBeNull();
+    expect(sanitizePilotOfferBody({ ...unstated, limits: { ...unstated.limits, states: [] } })).toBeNull();
   });
 });

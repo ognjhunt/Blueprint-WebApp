@@ -8,8 +8,8 @@
  * - The site's job page: inside Applicants, what waits on the site (an application to Accept, a question to Reply to, a
  *   company that sent its offer, which applied) came after a six-step stepper, a comparison table and the companies
  *   already met (Reply at 1661 px, Accept at 2060 px). It comes first now. The company that sent its offer is one card
- *   there, with its offer's terms and the one button "Accept this offer", and is not listed again among the offers
- *   (walk 2026-12-02, F3: it showed twice, with Accept and with "Accept this offer").
+ *   there, with its offer's terms and the one button "Agree to meet", and is not listed again among the offers
+ *   (walk 2026-12-02, F3: it showed twice, with Accept and with "Agree to meet").
  *
  * Each test writes what it measured (top and bottom of each press, in CSS pixels at 390 x 844, scrolled to the top) to
  * `fold.json` beside its screenshots. Synthetic data only; client addresses 10.64.x.y.
@@ -114,26 +114,28 @@ test("inside Applicants, an application to Accept, a question to Reply to and a 
   const section = applicants(page);
   const item = (name: string) => section.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   await expect(item(fir.name).getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 30_000 });
-  // One card for the company that sent its offer: under Applicants, with "Accept this offer" and no Accept (F3), tagged
+  // One card for the company that sent its offer: under Applicants, with "Agree to meet" and no Accept (F3), tagged
   // for what it did (S2), and not among the offers that fit.
-  await expect(item(birch.name).getByRole("button", { name: "Accept this offer", exact: true })).toBeVisible();
+  await expect(item(birch.name).getByRole("button", { name: "Agree to meet", exact: true })).toBeVisible();
+  // Beside it, apart from the sentence about exchanging details (first-yes design, 2026-12-14).
+  await expect(item(birch.name).getByText("You haven't committed to a deployment.", { exact: true })).toBeVisible();
   await expect(item(birch.name).getByRole("button", { name: "Accept", exact: true })).toHaveCount(0);
   await expect(item(birch.name).getByText("Sent its offer", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: birch.name, exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Accept this offer", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Agree to meet", exact: true })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Deployment offers that fit your job" })
     .getByText("The offer that fits your job is shown under Applicants.")).toBeVisible();
   await expect(item(elm.name)).toContainText(elm.email);
   await page.waitForTimeout(500);
   const measured = {
     firAccept: await boxOf(page, item(fir.name).getByRole("button", { name: "Accept", exact: true })),
-    sentOfferAccept: await boxOf(page, item(birch.name).getByRole("button", { name: "Accept this offer", exact: true })),
+    sentOfferAccept: await boxOf(page, item(birch.name).getByRole("button", { name: "Agree to meet", exact: true })),
     reply: await boxOf(page, item(ash.name).getByText("Reply", { exact: true })),
     // The steps sit in the page's "Job progress" column (Bench, 2026-12-11), after the sections on a phone.
     stepper: await boxOf(page, page.getByRole("list", { name: "Where your job stands" })),
     compare: await boxOf(page, section.getByRole("region", { name: "Compare applicants" })),
     companyMet: await boxOf(page, item(elm.name)),
-    acceptThisOffer: await boxOf(page, page.getByRole("button", { name: "Accept this offer", exact: true })),
+    acceptThisOffer: await boxOf(page, page.getByRole("button", { name: "Agree to meet", exact: true })),
     pageHeight: await page.evaluate(() => document.documentElement.scrollHeight),
   };
   await page.screenshot({ path: test.info().outputPath("job-page-waiting-390.png") });

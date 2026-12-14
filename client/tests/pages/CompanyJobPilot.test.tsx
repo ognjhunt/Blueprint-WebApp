@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
@@ -192,8 +192,9 @@ describe("the company's pilot offer form", () => {
     expect(url).toBe("/api/site-worlds/pilot-offer");
     expect(init.method).toBe("PUT");
     expect(JSON.parse(String(init.body))).toEqual({ published: true, kinds: ["palletizing"],
-      limits: { maxKg: 25, maxSide: null, minHours: null, states: "all_us" },
-      terms: { weeks: 4, sitePays: { kind: "once", low: 5000, high: 8000 }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" },
+      // Nothing assumed (first-yes design, 2026-12-14): where, the weeks and the earliest start left unstated.
+      limits: { maxKg: 25, maxSide: null, minHours: null, states: "not_stated" },
+      terms: { sitePays: { kind: "once", low: 5000, high: 8000 }, siteProvides: [], afterPilot: "undecided" },
       statementVersion: PILOT_OFFER_STATEMENT_VERSION, autoIntroduce: false, bookingUrl: null });
     expect(screen.getByRole("button", { name: "Pause the offer" })).toBeVisible();
   });
@@ -217,7 +218,8 @@ describe("the company's pilot offer form", () => {
     const ways = within(screen.getByRole("group", { name: "What the site pays for the first stage" })).getAllByRole("radio");
     expect(ways.map(way => way.closest("label")!.textContent!.trim())).toEqual(["Use my robots' rates above", "Nothing", "A one-time amount",
       "An amount each month", "An amount per item (a pick, a meal, a folded piece)"]);
-    expect(screen.getByRole("radio", { name: "Use my robots' rates above" })).toBeChecked();
+    // Not chosen yet (first-yes design, 2026-12-14): no way is checked.
+    for (const way of ways) expect(way).not.toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: "An amount per item (a pick, a meal, a folded piece)" }));
     fireEvent.change(screen.getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "0.05" } });
     fireEvent.change(screen.getByRole("textbox", { name: "To, in US dollars" }), { target: { value: "0.12" } });
@@ -231,11 +233,32 @@ describe("the company's pilot offer form", () => {
     expect(screen.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" })).toHaveValue("10000");
   });
 
-  it("sends nothing for the robots' rates with no robot and no rate, and Nothing as nothing", async () => {
+  // First-yes design, 2026-12-14: unstated is "Determined after reviewing the job", never Free; Nothing only when picked.
+  it("sends not stated with no way picked and no rate, and Nothing only when Nothing is picked, with robots listed or not", async () => {
     await startOffer();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(sentPays()).toEqual({ kind: "after_review" });
+    for (const way of within(screen.getByRole("group", { name: "What the site pays for the first stage" })).getAllByRole("radio"))
+      expect(way).not.toBeChecked();
+    cleanup(); fetchMock.mockReset();
+    await startOffer();
+    fireEvent.click(screen.getByRole("radio", { name: "Use my robots' rates above" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(sentPays()).toEqual({ kind: "after_review" });
+    cleanup(); fetchMock.mockReset();
+    // Under the first statement no robots are listed: no way checked, and Nothing only as picked.
+    await startOffer(PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT);
+    const ways = within(screen.getByRole("group", { name: "What the site pays for the first stage" })).getAllByRole("radio");
+    expect(ways.map(way => way.closest("label")!.textContent!.trim())[0]).toBe("Nothing");
+    for (const way of ways) expect(way).not.toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Nothing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     expect(sentPays()).toEqual({ kind: "nothing" });
+    // Read back: the company's own Nothing stays picked.
+    expect(screen.getByRole("radio", { name: "Nothing" })).toBeChecked();
   });
 
   it("sends nothing and says what to fix for a set-up the rule does not take", async () => {

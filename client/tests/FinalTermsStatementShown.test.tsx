@@ -69,3 +69,33 @@ describe("the company's form", () => {
       .toEqual({ shown: FINAL_TERMS_COMPANY_STATEMENT, statementVersion: FINAL_TERMS_COMPANY_STATEMENT_VERSION });
   });
 });
+
+// First-yes design, 2026-12-14: final terms never record "Determined after reviewing the job", and their form no longer
+// starts on Nothing: with no earlier value, nothing is chosen, and the company chooses before it can send.
+describe("what the site pays, in final terms", () => {
+  it("starts with no choice, sends nothing until one is made, then sends the company's own Nothing", async () => {
+    const { FINAL_TERMS_PAYS_CHOOSE } = await import("@/components/site/FinalTermsCompany");
+    render(<FinalTermsCompanySection user={{ uid: "u1" } as never} jobId="j1" title="Fold towels" successRule="Folded" onChanged={vi.fn()}
+      data={{ versions: [], ownFleet: [], marks: [] } as never} />);
+    const figure = screen.getByRole("combobox", { name: "Your figure" });
+    expect(figure).toHaveValue("");
+    expect(screen.getByRole("option", { name: FINAL_TERMS_PAYS_CHOOSE })).toBeDisabled();
+    fireEvent.change(document.querySelector("input[type=date]")!, { target: { value: "2027-01-04" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Length" }), { target: { value: "weeks" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Weeks" }), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Which robots"), { target: { value: "Arm" } });
+    fireEvent.submit(document.querySelector("form.final-terms-form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Check the terms/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(figure, { target: { value: "nothing" } });
+    fireEvent.submit(document.querySelector("form.final-terms-form")!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent().terms.sitePays).toEqual({ kind: "nothing" });
+  });
+
+  it("never takes Determined after reviewing the job as what the site pays", async () => {
+    const { sanitizeFinalTerms } = await import("@/lib/finalTerms");
+    expect(sanitizeFinalTerms(TERMS)).not.toBeNull();
+    expect(sanitizeFinalTerms({ ...TERMS, sitePays: { kind: "after_review" } })).toBeNull();
+  });
+});

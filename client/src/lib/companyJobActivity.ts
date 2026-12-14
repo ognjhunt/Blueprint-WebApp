@@ -82,7 +82,7 @@ export function offerActivityOf(request: CompanyPilotRequest | null | undefined)
  * so the company can find the email (owner-approved, C-2, 2026-11-30).
  */
 export const INTRODUCTION_COMPANY_SUBJECTS: Readonly<Record<IntroductionPath, string>> = {
-  accepted: "A site accepted your application", sent: "A site accepted your deployment offer",
+  accepted: "A site accepted your application", sent: "A site agreed to meet about your deployment offer",
   asked: "You agreed to meet a site that asked for your offer", auto: "You agreed to meet a site that asked for your offer",
 };
 /** The job page once the company is introduced (C-2): "Introduced on <date>." and then, in the introduction email's words: */

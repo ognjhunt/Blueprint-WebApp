@@ -20,7 +20,8 @@
  * introduction, and no site is ever named.
  */
 import { containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld } from "./contactRedaction";
-import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
+import { OFFER_STATES_NOT_STATED, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, STATES_NOT_STATED, US_STATE_CODES, US_STATE_NAMES, type OfferJobType,
+  type PilotOfferStates } from "./pilotOffers";
 import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
 import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
 
@@ -207,7 +208,7 @@ export interface CompanyProfileView {
   markUrl?: string;
   listed: boolean;
   kinds?: OfferJobType[];
-  states?: string[] | "all_us";
+  states?: PilotOfferStates;
   robots?: OfferRobots;
   pastWork?: PastWorkEntry[];
   /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
@@ -229,7 +230,7 @@ export interface CompanyCard {
   markUrl?: string;
   kinds: OfferJobType[];
   robots: RobotKind[];
-  states: string[] | "all_us";
+  states: PilotOfferStates;
   /** Introductions on Blueprint that stand; absent when there are none. */
   introductions?: number;
   /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
@@ -245,7 +246,7 @@ export const COMPANIES_PAGE_SIZE = 24;
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isMarkUrl = (value: unknown): value is string => typeof value === "string" && /^\/api\/[\w/%.-]+\?v=[a-f0-9]{64}$/.test(value);
-const statesOf = (value: unknown): string[] | "all_us" | null => value === "all_us" ? "all_us"
+const statesOf = (value: unknown): PilotOfferStates | null => value === "all_us" || value === OFFER_STATES_NOT_STATED ? value
   : Array.isArray(value) && value.length && value.every(code => US_STATE_CODES.includes(String(code))) ? value as string[] : null;
 const kindsOf = (value: unknown): OfferJobType[] =>
   Array.isArray(value) ? value.filter((kind): kind is OfferJobType => isOneOf(PILOT_OFFER_JOB_TYPES, kind)) : [];
@@ -354,8 +355,10 @@ export const jobKindLabel = (kind: OfferJobType) => PILOT_OFFER_JOB_TYPE_LABELS[
 const listInWords = (items: readonly string[]) =>
   items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
 /** Where a company works, short: "Every US state", "Texas", "Ohio, Michigan and Indiana", "Ohio, Michigan +3". */
-export function statesShort(states: string[] | "all_us", shown = 3): string {
+export function statesShort(states: PilotOfferStates, shown = 3): string {
   if (states === "all_us") return "Every US state";
+  // No offer of the company says where it works (first-yes design, 2026-12-14).
+  if (states === OFFER_STATES_NOT_STATED) return STATES_NOT_STATED;
   const names = states.map(code => US_STATE_NAMES[code] ?? code);
   return names.length <= shown ? listInWords(names) : `${names.slice(0, shown - 1).join(", ")} +${names.length - (shown - 1)}`;
 }

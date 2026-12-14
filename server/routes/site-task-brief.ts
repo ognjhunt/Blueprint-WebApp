@@ -1404,7 +1404,7 @@ router.post("/:token/link-email", csrfProtection, async (req: Request, res: Resp
  * "Got the email on another device? Enter the 6-digit code" (stress test S-2, owner-approved 2026-11-30). Any owner link of
  * the job. A correct code proves the poster exactly as opening the emailed link does (`posterEmailCode.ts`: the proof is
  * recorded in the same transaction that takes the code off the job), and this browser gets the same per-job and per-address
- * marks the status read sets for an emailed link, so it may press Accept, "Request this deployment" and "Accept this offer".
+ * marks the status read sets for an emailed link, so it may press Accept, "Request this deployment" and "Agree to meet".
  * Five wrong tries per job per hour, then "Too many tries".
  */
 const posterCodeSchema = z.object({ code: z.string().max(20) }).strict();
@@ -1926,7 +1926,7 @@ function postingPageOf(payload: { scope?: string; via?: "email" }, request: Awai
 }
 
 /**
- * Whether the job page takes the 6-digit code at Accept, "Ask to meet" and "Accept this offer", with "Email me a code"
+ * Whether the job page takes the 6-digit code at Accept, "Ask to meet" and "Agree to meet", with "Email me a code"
  * beside it (stress test S-2, owner-approved 2026-11-30; owner, 2026-12-02: any browser without the job's proof, proven
  * poster or not): an owner link of a site's job with an address that needs the browser's mark (not proven by its signed-in
  * account, not a test, not withdrawn), from a browser that does not hold it. Not on an emailed link that proves as it

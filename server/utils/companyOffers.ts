@@ -10,11 +10,11 @@
  * public page, its icon) stay at the top, once.
  *
  * Each offer is matched on its own (`pilotOfferFit.ts`). For one job a site sees one offer of a company: of the published
- * offers that fit, the one whose kinds include the job's kind, else the first (`offerChosenForJob`). Requests, Accept this
- * offer, "introduce at once", revisions and billable events then work for that offer exactly as for a single offer.
+ * offers that fit, the one whose kinds include the job's kind, else the first (`offerChosenForJob`). Requests, "Agree to
+ * meet", "introduce at once", revisions and billable events then work for that offer exactly as for a single offer.
  */
 import { pilotJobTypeOf, pilotOfferFit, type PilotFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
-import { pilotOfferStatementLists, sanitizePilotOfferBody, type PilotOfferBody } from "../../client/src/lib/pilotOffers";
+import { OFFER_STATES_NOT_STATED, pilotOfferStatementLists, sanitizePilotOfferBody, type PilotOfferBody, type PilotOfferStates } from "../../client/src/lib/pilotOffers";
 import { offerRobotKinds, robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
 
 type Data = Record<string, any>;
@@ -92,11 +92,14 @@ export async function publishedOfferRecords(store: FirebaseFirestore.Firestore, 
 }
 
 /** The kinds and places a company's published offers take together, for its public page (never its terms). */
-export function publishedReach(stored: Data | undefined): { kinds: PilotOfferBody["kinds"]; states: string[] | "all_us" } | null {
+export function publishedReach(stored: Data | undefined): { kinds: PilotOfferBody["kinds"]; states: PilotOfferStates } | null {
   const offers = publishedOffersOf(stored);
   if (!offers.length) return null;
   const kinds = [...new Set(offers.flatMap(offer => offer.body.kinds))];
-  const states = offers.some(offer => offer.body.limits.states === "all_us") ? "all_us"
+  // An offer that does not say where it works (first-yes design, 2026-12-14) leaves the company's places unspecified,
+  // unless another of its offers takes every US state.
+  const states: PilotOfferStates = offers.some(offer => offer.body.limits.states === "all_us") ? "all_us"
+    : offers.some(offer => offer.body.limits.states === OFFER_STATES_NOT_STATED) ? OFFER_STATES_NOT_STATED
     : [...new Set(offers.flatMap(offer => offer.body.limits.states as string[]))].sort();
   return { kinds, states };
 }

@@ -207,7 +207,12 @@ export const PILOT_MAX_KG_MAX = 100_000;
  */
 export const PILOT_PAY_KINDS = ["once", "monthly", "per_item"] as const;
 export type PilotPayKind = (typeof PILOT_PAY_KINDS)[number];
-export type PilotSitePays = { kind: "nothing" }
+/**
+ * `after_review` (first-yes design, 2026-12-14): the company has not said what the site pays; it reads "Determined after
+ * reviewing the job", never Free. Only `nothing`, the company's own pick, reads Free. An offer saved before keeps its
+ * `nothing` and reads as it did.
+ */
+export type PilotSitePays = { kind: "nothing" } | { kind: "after_review" }
   | { kind: PilotPayKind; low: number; high: number; setUp?: number }
   | { kind: "by_robot"; setUp?: number };
 
@@ -239,20 +244,26 @@ export interface FleetRobot {
   minDays?: number;
   runs?: FleetRun[];
 }
+/** An offer's states when the company has not said where it works (first-yes design, 2026-12-14). */
+export const OFFER_STATES_NOT_STATED = "not_stated";
+export type PilotOfferStates = string[] | "all_us" | typeof OFFER_STATES_NOT_STATED;
 export interface PilotOfferLimits {
   /** The heaviest item the company handles, in kg; null: no limit stated. */
   maxKg: number | null;
   maxSide: PilotSizeLimit | null;
   minHours: PilotHoursLimit | null;
-  states: string[] | "all_us";
+  /** Where the company works: a list, every US state, or not stated (`OFFER_STATES_NOT_STATED`, first-yes design). */
+  states: PilotOfferStates;
   /** The smallest job by how often it is done (owner-approved, 2026-11-30); absent: no limit. */
   minRate?: PilotRateLimit;
 }
 export interface PilotOfferTerms {
-  weeks: number;
+  /** The first stage in weeks; absent: not stated (a new offer may leave it; every offer before has it). */
+  weeks?: number;
   sitePays: PilotSitePays;
   siteProvides: SiteProvides[];
-  earliestStart: CompanyStartWindow;
+  /** Absent: not stated (a new offer may leave it; every offer before has it). */
+  earliestStart?: CompanyStartWindow;
   afterPilot: ChargeModel;
   /** "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): the company's own term; absent: not said. */
   paysOnceAtRate?: true;
@@ -325,6 +336,7 @@ export function isPilotSitePays(value: unknown): value is PilotSitePays {
   if (!value || typeof value !== "object") return false;
   const raw = value as Record<string, unknown>;
   if (raw.kind === "nothing") return true;
+  if (raw.kind === "after_review") return Object.keys(raw).length === 1;
   if (raw.setUp !== undefined && !isEstimateAmount(raw.setUp, SET_UP_AS)) return false;
   if (raw.kind === "by_robot") return true;
   if (!isOneOf(PILOT_PAY_KINDS, raw.kind)) return false;
@@ -390,27 +402,32 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
     && limits.maxKg >= PILOT_MAX_KG_MIN && limits.maxKg <= PILOT_MAX_KG_MAX ? limits.maxKg : undefined;
   const maxSide = limits.maxSide === null ? null : isOneOf(PILOT_SIZE_LIMITS, limits.maxSide) ? limits.maxSide : undefined;
   const minHours = limits.minHours === null ? null : isOneOf(PILOT_HOURS_LIMITS, limits.minHours) ? limits.minHours : undefined;
-  const states = limits.states === "all_us" ? "all_us" : uniqueOf(US_STATE_CODES, limits.states);
+  const states = limits.states === "all_us" || limits.states === OFFER_STATES_NOT_STATED ? limits.states as "all_us" | "not_stated"
+    : uniqueOf(US_STATE_CODES, limits.states);
   const siteProvides = uniqueOf(SITE_PROVIDES, terms.siteProvides);
   // The two optional fields of 2026-11-30, kept only when set, so an offer saved before reads (and hashes) as it did.
   const minRate = limits.minRate === undefined || limits.minRate === null ? null : isOneOf(PILOT_RATE_LIMITS, limits.minRate) ? limits.minRate : undefined;
   const paysOnceAtRate = terms.paysOnceAtRate === true ? true : terms.paysOnceAtRate === undefined || terms.paysOnceAtRate === false ? false : undefined;
   if (minRate === undefined || paysOnceAtRate === undefined) return null;
-  if (maxKg === undefined || maxSide === undefined || minHours === undefined || !states || (states !== "all_us" && !states.length)
-    || !Number.isInteger(terms.weeks) || terms.weeks < PILOT_WEEKS_MIN || terms.weeks > PILOT_WEEKS_MAX
-    || !isPilotSitePays(terms.sitePays) || !siteProvides || !isOneOf(COMPANY_START_WINDOWS, terms.earliestStart)
+  // Weeks and the earliest start may be absent on an offer saved from 2026-12-14 (not stated); every offer before has both.
+  const weeksStated = terms.weeks !== undefined, startStated = terms.earliestStart !== undefined;
+  if (maxKg === undefined || maxSide === undefined || minHours === undefined || !states || (Array.isArray(states) && !states.length)
+    || (weeksStated && (!Number.isInteger(terms.weeks) || terms.weeks < PILOT_WEEKS_MIN || terms.weeks > PILOT_WEEKS_MAX))
+    || !isPilotSitePays(terms.sitePays) || !siteProvides || (startStated && !isOneOf(COMPANY_START_WINDOWS, terms.earliestStart))
     || !isOneOf(CHARGE_MODELS, terms.afterPilot)) return null;
   // The new keys only when set, after the old ones, so an offer saved before keeps its exact shape and revision.
   const pays = terms.sitePays as Record<string, any>;
   const setUp = pays.kind !== "nothing" && pays.setUp !== undefined ? { setUp: pays.setUp as number } : {};
-  const sitePays: PilotSitePays = pays.kind === "nothing" ? { kind: "nothing" } : pays.kind === "by_robot" ? { kind: "by_robot", ...setUp }
-    : { kind: pays.kind, low: pays.low, high: pays.high, ...setUp };
+  const sitePays: PilotSitePays = pays.kind === "nothing" || pays.kind === "after_review" ? { kind: pays.kind }
+    : pays.kind === "by_robot" ? { kind: "by_robot", ...setUp } : { kind: pays.kind, low: pays.low, high: pays.high, ...setUp };
   // The robots: priced only under `by_robot`, which needs at least one robot with a rate.
   const priced = sitePays.kind === "by_robot";
   const fleet = terms.fleet === undefined ? undefined : sanitizeFleet(terms.fleet, priced);
   if (fleet === null || (priced && !fleet)) return null;
   return { kinds, limits: { maxKg, maxSide, minHours, states, ...(minRate ? { minRate } : {}) },
-    terms: { weeks: terms.weeks, sitePays, siteProvides, earliestStart: terms.earliestStart, afterPilot: terms.afterPilot,
+    // Each in its place, left out when not stated, so an offer saved before keeps its exact shape and revision.
+    terms: { ...(weeksStated ? { weeks: terms.weeks as number } : {}), sitePays, siteProvides,
+      ...(startStated ? { earliestStart: terms.earliestStart as CompanyStartWindow } : {}), afterPilot: terms.afterPilot,
       ...(paysOnceAtRate ? { paysOnceAtRate: true as const } : {}), ...(fleet ? { fleet } : {}) } };
 }
 
@@ -448,16 +465,16 @@ export interface PilotTermFact { key: PilotTermKey; label: string; value: string
 export const PILOT_PAY_UNITS: Readonly<Record<PilotPayKind, string>> = { once: "in total", monthly: "a month", per_item: "per item" };
 /** The pays tile's value when each robot has its own rates. */
 export const PAYS_BY_ROBOT = "Rates per robot";
-/** "$0.05 to $0.12 per item", "$5,000 in total"; null for nothing, the robots' rates or a malformed figure. */
+/** "$0.05 to $0.12 per item", "$5,000 in total"; null for nothing, not stated, the robots' rates or a malformed figure. */
 export function sitePaysInWords(pays: PilotSitePays): string | null {
-  if (pays.kind === "nothing" || pays.kind === "by_robot" || !isPilotSitePays(pays)) return null;
+  if (pays.kind === "nothing" || pays.kind === "after_review" || pays.kind === "by_robot" || !isPilotSitePays(pays)) return null;
   return `${usdRangeInWords({ lowUsd: pays.low, highUsd: pays.high })} ${PILOT_PAY_UNITS[pays.kind]}`;
 }
 /** "One-time set-up: $10,000". */
 export const setUpLine = (amount: number) => `One-time set-up: ${usdInWords(amount)}`;
 /** The lines that go with a well-formed figure: its set-up amount. */
 export function sitePaysMoreLines(pays: PilotSitePays): string[] {
-  if (pays.kind === "nothing" || !isPilotSitePays(pays)) return [];
+  if (pays.kind === "nothing" || pays.kind === "after_review" || !isPilotSitePays(pays)) return [];
   return pays.setUp !== undefined ? [setUpLine(pays.setUp)] : [];
 }
 
@@ -480,21 +497,33 @@ export function fleetLines(terms: PilotOfferTerms): FleetLine[] {
   }));
 }
 
+/**
+ * How a term the company has not stated reads (first-yes design, 2026-12-14), to a site and to the company's own preview:
+ * never as an answer, and what the site pays never as Free.
+ */
+export const WEEKS_NOT_STATED = "To be discussed";
+export const START_NOT_STATED = "To be confirmed";
+export const STATES_NOT_STATED = "Unspecified";
+export const PAYS_NOT_STATED = "Determined after reviewing the job";
+/** "Free" (or "Nothing") only when the company itself chose Nothing. */
+export const paysIsFree = (pays: PilotSitePays) => pays.kind === "nothing";
+
 /** The offer's terms as labelled values, in this order, worded for who reads them. */
 export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader = "site"): PilotTermFact[] {
   const pays = terms.sitePays;
   const byRobot = pays.kind === "by_robot" && (terms.fleet ?? []).some(robot => robot.rates);
   const figure = byRobot ? PAYS_BY_ROBOT : sitePaysInWords(pays);
   const more = sitePaysMoreLines(pays);
+  const weeks = terms.weeks;
   return [
-    { key: "weeks", label: "First stage", value: `${terms.weeks} ${terms.weeks === 1 ? "week" : "weeks"}` },
-    // A figure that is not well formed is never shown as one: "Not stated", with nothing under it.
+    { key: "weeks", label: "First stage", value: typeof weeks === "number" ? `${weeks} ${weeks === 1 ? "week" : "weeks"}` : WEEKS_NOT_STATED },
+    // Not stated, and a figure that is not well formed, are never shown as one, and never as Free.
     { key: "pays", label: reader === "site" ? "Cost to you" : "Site pays",
-      value: pays.kind === "nothing" ? (reader === "site" ? "Free" : "Nothing") : figure ?? "Not stated",
+      value: paysIsFree(pays) ? (reader === "site" ? "Free" : "Nothing") : figure ?? PAYS_NOT_STATED,
       ...(figure && more.length ? { more } : {}),
       // The robots' rates carry the note under the robots themselves (`PilotTerms`), once.
       ...(figure && !byRobot && reader !== "company" ? { note: COMPANY_OWN_FIGURE } : {}) },
-    { key: "start", label: "Earliest start", value: COMPANY_START_LABELS[terms.earliestStart] },
+    { key: "start", label: "Earliest start", value: terms.earliestStart && COMPANY_START_LABELS[terms.earliestStart] || START_NOT_STATED },
     { key: "after", label: "After that", value: CHARGE_MODEL_LABELS[terms.afterPilot] },
   ];
 }
@@ -539,7 +568,9 @@ export function pilotUnknownLine(fact: PilotFitFact, offer: PilotOfferBody, weig
       : `Size not given. Takes items ${PILOT_SIZE_LIMIT_LABELS[offer.limits.maxSide]}.`;
     case "hours": return offer.limits.minHours === null ? null
       : `Hours not given. Takes jobs that run ${PILOT_HOURS_LIMIT_LABELS[offer.limits.minHours]}.`;
-    case "region": return `State not on record. Works in ${statesInWords(offer.limits.states)}.`;
+    // An offer that does not say where it works: the region is unknown, whatever the job's state.
+    case "region": return offer.limits.states === OFFER_STATES_NOT_STATED ? `Where it works: ${STATES_NOT_STATED}.`
+      : `State not on record. Works in ${statesInWords(offer.limits.states)}.`;
     case "rate": return !offer.limits.minRate ? null : `Rate not given. Takes jobs done ${PILOT_RATE_LIMIT_LABELS[offer.limits.minRate]}.`;
     case "robot": return PILOT_ROBOTS_NOT_LISTED;
   }
@@ -671,8 +702,15 @@ export const pilotRequestedLine = (atIso: string) => `Asked to meet on ${pilotDa
 export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() || "The company"} did not answer. You can ask another company.`;
 /** An offer the company sent to the site's job. */
 export const pilotOfferedLine = (atIso: string) => `Offered to you ${pilotDate(atIso)}.`;
-export const ACCEPT_OFFER_LABEL = "Accept this offer";
-export const PILOT_ACCEPTED_PENDING = "Accepted. We are emailing you both each other's contact details.";
+/**
+ * The site's press on an offer the company sent (first-yes design, 2026-12-14: "Accept this offer" until then): the same
+ * press, under the same recorded sentence, which says what it shares. Beside it, apart from that sentence and never part
+ * of it, `NOT_COMMITTED_LINE`.
+ */
+export const ACCEPT_OFFER_LABEL = "Agree to meet";
+export const ACCEPT_OFFER_BUSY = "Agreeing…";
+export const NOT_COMMITTED_LINE = "You haven't committed to a deployment.";
+export const PILOT_ACCEPTED_PENDING = "Agreed to meet. We are emailing you both each other's contact details.";
 export const PILOT_ACCEPT_REFUSED_LINE = "This could not go ahead. See Applicants.";
 export const pilotDeclinedLine = (reason?: string) => reason?.trim()
   ? `The company said not a fit: ${reason.trim().replace(/[.!?]+$/, "")}.` : "The company said not a fit.";
@@ -922,7 +960,7 @@ export const OFFER_FIT_FILTER_LABEL = OFFER_TAG_LABELS.fits;
 /** The company's job page: the site's request, as the company reads it. Nothing of the site. */
 export interface CompanyPilotRequest {
   state: PilotRequestState;
-  /** When the site asked, or accepted the offer this company sent. */
+  /** When the site asked, or agreed to meet on the offer this company sent. */
   requestedAtIso?: string;
   /** When this company sent its offer to the job, only when it sent it first. */
   offeredAtIso?: string;

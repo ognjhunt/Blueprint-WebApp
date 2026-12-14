@@ -21,7 +21,7 @@ import {
   acceptedBookingUrl, pilotOfferStatementLists, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit,
   type SiteProvides, PAYS_AS, PILOT_PAY_KINDS, SET_UP_AS, type PilotPayKind, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_AS, FLEET_RATE_KEYS,
   FLEET_RUNS, FLEET_RUN_LABELS, FLEET_TEXT_MAX, sanitizeFleet, type FleetRateKey, type FleetRobot, type FleetRun, type PilotOfferTerms,
-  type PilotSitePays,
+  type PilotSitePays, OFFER_STATES_NOT_STATED, STATES_NOT_STATED, type PilotOfferStates,
 } from "@/lib/pilotOffers";
 import { robotSuggestionNamed, robotSuggestionsFor, type RobotSuggestion } from "@/lib/robotSuggestions";
 import { OfferCardFace } from "@/components/site/PilotOffers";
@@ -70,9 +70,13 @@ export const ROBOT_KIND_REQUIRED = "Choose the kind of each robot you named.";
 export const ROBOT_NAME_INVALID = `Name each robot and its maker in up to ${FLEET_TEXT_MAX} characters, without < or >.`;
 export const CHARGE_OTHER_WAY = "Charge another way";
 export const CHARGE_OTHER_WAY_HINT = "Instead of your robots' rates: nothing, one amount in total, an amount each month or per item";
-/** The ways the site pays, as the fold names them: the robots' rates first, then the four ways from before. */
-export type PayChoice = "robots" | "nothing" | PilotPayKind;
-export const PILOT_PAY_CHOICE_LABELS: Readonly<Record<PayChoice, string>> = {
+/**
+ * The ways the site pays, as the fold names them: the robots' rates first, then the four ways from before. `""`: not chosen
+ * (first-yes design, 2026-12-14), where a new offer starts: no choice is checked, rates typed on a robot's card are the
+ * price as with "robots", and with none the offer reads "Determined after reviewing the job". Nothing is Free only when picked.
+ */
+export type PayChoice = "" | "robots" | "nothing" | PilotPayKind;
+export const PILOT_PAY_CHOICE_LABELS: Readonly<Record<Exclude<PayChoice, "">, string>> = {
   robots: "Use my robots' rates above", nothing: "Nothing", once: "A one-time amount", monthly: "An amount each month",
   per_item: "An amount per item (a pick, a meal, a folded piece)",
 };
@@ -80,8 +84,9 @@ export const PILOT_PAY_CHOICE_LABELS: Readonly<Record<PayChoice, string>> = {
 export const OFFER_PREVIEW_TITLE = "How a site whose job fits sees this offer";
 export const OFFER_PREVIEW_HINT = "Your company page shows only your robots' names and kinds.";
 export const OFFER_PREVIEW_ROBOTS_LATER = "Sites see your robots with this offer once you save a change to it.";
+/** The earliest start's first choice: not stated, which a site reads "To be confirmed" (first-yes design, 2026-12-14). */
+export const NOT_CHOSEN = "Not chosen";
 export const PILOT_FORM_KINDS_REQUIRED = "Choose at least one kind of job you take.";
-export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every US state.";
 /** Spec 10: the blocks under the offer's own fields, and the company's own page. */
 export const JOB_KINDS_LEGEND = "Jobs you take";
 export const JOB_KINDS_HINT = "Choose at least one.";
@@ -139,11 +144,14 @@ type Draft = {
   kinds: OfferJobType[]; maxKg: string; maxSide: PilotSizeLimit | ""; minHours: PilotHoursLimit | ""; minRate: PilotRateLimit | "";
   paysOnceAtRate: boolean;
   allStates: boolean; states: string[]; weeks: string; pays: PayChoice; low: string; high: string; setUp: string;
-  siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
+  siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow | ""; afterPilot: ChargeModel; autoIntroduce: boolean;
   bookingUrl: string; robots: RobotCard[]; companyRobots: RobotKind[]; pastWork: PastWorkDraft[];
 };
-const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false, allStates: true, states: [], weeks: "4", pays: "robots",
-  low: "", high: "", setUp: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
+const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false,
+  // Nothing assumed (first-yes design, 2026-12-14): where, the weeks, the earliest start and what the site pays start not
+  // stated, and read so to a site until the company says them.
+  allStates: false, states: [], weeks: "", pays: "",
+  low: "", high: "", setUp: "", siteProvides: [], earliestStart: "", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
   robots: [], companyRobots: [], pastWork: [] };
 
 const cardOfRobot = (robot: FleetRobot): RobotCard => {
@@ -176,13 +184,15 @@ function draftOf(offer: PilotOfferView | null): Draft {
   return { kinds: offer.kinds, maxKg: offer.limits.maxKg === null ? "" : String(offer.limits.maxKg), maxSide: offer.limits.maxSide ?? "",
     minHours: offer.limits.minHours ?? "", minRate: offer.limits.minRate ?? "", paysOnceAtRate: offer.terms.paysOnceAtRate === true,
     allStates: offer.limits.states === "all_us",
-    states: offer.limits.states === "all_us" ? [] : offer.limits.states, weeks: String(offer.terms.weeks),
-    // Nothing reads as the robots' rates with none given, which saves as nothing.
-    pays: pays.kind === "nothing" || pays.kind === "by_robot" ? "robots" : pays.kind,
-    low: pays.kind === "nothing" || pays.kind === "by_robot" ? "" : String(pays.low),
-    high: pays.kind === "nothing" || pays.kind === "by_robot" ? "" : String(pays.high),
-    setUp: pays.kind !== "nothing" && pays.setUp !== undefined ? String(pays.setUp) : "",
-    siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart, afterPilot: offer.terms.afterPilot,
+    // Not stated: neither every US state nor a state ticked.
+    states: Array.isArray(offer.limits.states) ? offer.limits.states : [],
+    weeks: offer.terms.weeks === undefined ? "" : String(offer.terms.weeks),
+    // What was stored: Nothing as the company's own pick, not stated as no pick, the robots' rates, or an amount.
+    pays: pays.kind === "after_review" ? "" : pays.kind === "by_robot" ? "robots" : pays.kind,
+    low: "low" in pays ? String(pays.low) : "",
+    high: "high" in pays ? String(pays.high) : "",
+    setUp: "setUp" in pays && pays.setUp !== undefined ? String(pays.setUp) : "",
+    siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart ?? "", afterPilot: offer.terms.afterPilot,
     autoIntroduce: offer.autoIntroduce === true, bookingUrl: offer.bookingUrl ?? "",
     // The offer's robots as cards; an offer saved before had its robots by kind (owner, 2026-12-01) and the company's
     // model names on offer 1. The company's own robots as saved before offers had their own are sent back unchanged with
@@ -195,14 +205,19 @@ function draftOf(offer: PilotOfferView | null): Draft {
 }
 const newPastWork = (kinds: OfferJobType[]): PastWorkDraft => ({ kind: kinds[0] ?? "pick_and_place", robot: "arm",
   year: String(new Date().getFullYear()), line: "", url: "" });
+/** Where the company works as saved: every US state, the states ticked, or with neither, not stated (first-yes design). */
+const offerStatesOf = (draft: Draft): PilotOfferStates => draft.allStates ? "all_us" : draft.states.length ? draft.states : OFFER_STATES_NOT_STATED;
 const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(entry => entry !== item) : [...list, item];
 const words = (value: string) => value.normalize("NFKC").replace(/\s+/g, " ").trim();
 /** The cards that say anything: a name or a kind. */
 const cardsSaid = (cards: RobotCard[]) => cards.filter(card => words(card.name) || card.kind);
 const ratesTyped = (card: RobotCard) => FLEET_RATE_KEYS.some(key => card.rates[key].trim());
-/** How the site pays as saved: the robots' rates with none typed is nothing. */
-const paysSaved = (draft: Draft): "nothing" | "by_robot" | PilotPayKind => draft.pays === "robots"
-  ? (cardsSaid(draft.robots).some(ratesTyped) ? "by_robot" : "nothing") : draft.pays;
+/**
+ * How the site pays as saved: the robots' rates (chosen, or not chosen with rates typed) when a robot has one, else not
+ * stated, "Determined after reviewing the job" (first-yes design, 2026-12-14); never Free unless Nothing is picked.
+ */
+const paysSaved = (draft: Draft): "nothing" | "after_review" | "by_robot" | PilotPayKind => draft.pays === "robots" || draft.pays === ""
+  ? (cardsSaid(draft.robots).some(ratesTyped) ? "by_robot" : "after_review") : draft.pays;
 /** The robots as the revision reads them, to see a changed offer: each card's words, kind, rates (when they are the price) and the rest. */
 const robotsKey = (draft: Draft) => cardsSaid(draft.robots).map(card => [words(card.name), words(card.maker), card.kind,
   paysSaved(draft) === "by_robot" ? FLEET_RATE_KEYS.map(key => card.rates[key].trim()) : [], paysSaved(draft) === "by_robot" ? card.minDays.trim() : "",
@@ -210,16 +225,16 @@ const robotsKey = (draft: Draft) => cardsSaid(draft.robots).map(card => [words(c
 /** What of a draft makes the offer's revision (`pilotOfferRevision`: its kinds, limits and terms), to see a changed offer. */
 const termsKey = (draft: Draft) => {
   const pays = paysSaved(draft);
-  const ranged = pays !== "nothing" && pays !== "by_robot";
+  const ranged = pays !== "nothing" && pays !== "after_review" && pays !== "by_robot";
   return JSON.stringify([[...draft.kinds].sort(), draft.maxKg.trim(), draft.maxSide, draft.minHours, draft.minRate,
     draft.paysOnceAtRate, draft.allStates, draft.allStates ? [] : [...draft.states].sort(), draft.weeks.trim(), pays,
-    ranged ? draft.low.trim() : "", ranged ? draft.high.trim() : "", pays === "nothing" ? "" : draft.setUp.trim(), [...draft.siteProvides].sort(),
+    ranged ? draft.low.trim() : "", ranged ? draft.high.trim() : "", pays === "nothing" || pays === "after_review" ? "" : draft.setUp.trim(), [...draft.siteProvides].sort(),
     draft.earliestStart, draft.afterPilot, robotsKey(draft)]);
 };
 
 /**
  * What the site pays and the offer's robots as the save sends them, or the sentence that says what to fix. `lenient`, for
- * the preview: a figure not well formed is left out, never refused.
+ * the preview: a figure not well formed is left out, never refused, and reads "Determined after reviewing the job", never Free.
  */
 export function pricingOf(draft: Draft, lenient = false): { sitePays: PilotSitePays; fleet: FleetRobot[] | undefined } | { error: string } {
   const pays = paysSaved(draft);
@@ -249,17 +264,17 @@ export function pricingOf(draft: Draft, lenient = false): { sitePays: PilotSiteP
   if (sane === null && !lenient) return { error: ROBOT_NAME_INVALID };
   const fleet = sane ?? undefined;
   let setUp: number | undefined;
-  if (pays !== "nothing" && draft.setUp.trim()) {
+  if (pays !== "nothing" && pays !== "after_review" && draft.setUp.trim()) {
     const typed = typedEstimate(SET_UP_AS, draft.setUp, draft.setUp);
     if (typed && typed !== "invalid") setUp = typed.lowUsd;
     else if (!lenient) return { error: PILOT_FORM_SET_UP_INVALID };
   }
   const extra = setUp !== undefined ? { setUp } : {};
-  if (pays === "nothing") return { sitePays: { kind: "nothing" }, fleet };
+  if (pays === "nothing" || pays === "after_review") return { sitePays: { kind: pays }, fleet };
   if (pays === "by_robot") return fleet?.some(robot => robot.rates) ? { sitePays: { kind: "by_robot", ...extra }, fleet }
-    : lenient ? { sitePays: { kind: "nothing" }, fleet: fleet?.map(({ rates: _r, minDays: _m, ...robot }) => robot) } : { error: ROBOT_RATE_INVALID };
+    : lenient ? { sitePays: { kind: "after_review" }, fleet: fleet?.map(({ rates: _r, minDays: _m, ...robot }) => robot) } : { error: ROBOT_RATE_INVALID };
   const range = typedEstimate(PAYS_AS[pays], draft.low, draft.high);
-  if (range === null || range === "invalid") return lenient ? { sitePays: { kind: "nothing" }, fleet } : { error: PILOT_FORM_PAYS_INVALID };
+  if (range === null || range === "invalid") return lenient ? { sitePays: { kind: "after_review" }, fleet } : { error: PILOT_FORM_PAYS_INVALID };
   return { sitePays: { kind: pays, low: range.lowUsd, high: range.highUsd, ...extra }, fleet };
 }
 
@@ -343,7 +358,6 @@ export default function PilotOfferSettings() {
   async function save(published: boolean) {
     if (!currentUser || !statement || saving) return;
     if (!draft.kinds.length) { setMessage(PILOT_FORM_KINDS_REQUIRED); return; }
-    if (!draft.allStates && !draft.states.length) { openMore(); setMessage(PILOT_FORM_STATES_REQUIRED); return; }
     // What the site pays and the robots: the robots' rates, or another way under "Charge another way".
     const pricing = pricingOf(draft);
     if ("error" in pricing) {
@@ -376,10 +390,11 @@ export default function PilotOfferSettings() {
         headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({ "Content-Type": "application/json" })),
         body: JSON.stringify({ published, kinds: draft.kinds,
           limits: { maxKg: draft.maxKg.trim() ? Number(draft.maxKg) : null, maxSide: draft.maxSide || null,
-            minHours: draft.minHours || null, states: draft.allStates ? "all_us" : draft.states,
+            minHours: draft.minHours || null, states: offerStatesOf(draft),
             ...(draft.minRate ? { minRate: draft.minRate } : {}) },
-          terms: { weeks: Number(draft.weeks), sitePays, siteProvides: draft.siteProvides, earliestStart: draft.earliestStart,
-            afterPilot: draft.afterPilot, ...(draft.paysOnceAtRate ? { paysOnceAtRate: true } : {}),
+          // Weeks and the earliest start only when stated (first-yes design, 2026-12-14).
+          terms: { ...(draft.weeks.trim() ? { weeks: Number(draft.weeks) } : {}), sitePays, siteProvides: draft.siteProvides,
+            ...(draft.earliestStart ? { earliestStart: draft.earliestStart } : {}), afterPilot: draft.afterPilot, ...(draft.paysOnceAtRate ? { paysOnceAtRate: true } : {}),
             // The robots go into the terms when the offer has them already or this save changes the offer; an offer saved
             // before, saved again unchanged, keeps its exact terms and revision.
             ...(fleet && fleetSent ? { fleet } : {}) },
@@ -424,8 +439,12 @@ export default function PilotOfferSettings() {
   // The robots go into the terms with a new offer, an offer that has them, or a save that changes the offer.
   const fleetSent = !offer || offer.terms.fleet !== undefined || termsKey(draft) !== termsKey(draftOf(offer));
   const preview = pricingOf(draft, true);
-  const previewTerms: PilotOfferTerms | null = "error" in preview ? null : { weeks: Number(draft.weeks) || 1, sitePays: preview.sitePays,
-    siteProvides: draft.siteProvides, earliestStart: draft.earliestStart, afterPilot: draft.afterPilot,
+  // A term not stated, or weeks not yet a whole number in range, reads as not stated, as a site reads it.
+  const previewWeeks = Number(draft.weeks.trim() || NaN);
+  const previewTerms: PilotOfferTerms | null = "error" in preview ? null : {
+    ...(Number.isInteger(previewWeeks) && previewWeeks >= PILOT_WEEKS_MIN && previewWeeks <= PILOT_WEEKS_MAX ? { weeks: previewWeeks } : {}),
+    sitePays: preview.sitePays, siteProvides: draft.siteProvides, ...(draft.earliestStart ? { earliestStart: draft.earliestStart } : {}),
+    afterPilot: draft.afterPilot,
     ...(draft.paysOnceAtRate ? { paysOnceAtRate: true as const } : {}), ...(preview.fleet && fleetSent ? { fleet: preview.fleet } : {}) };
 
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
@@ -506,21 +525,21 @@ export default function PilotOfferSettings() {
           {listsRobots && <fieldset className="of-robots" id="offer-robots" aria-describedby="offer-robots-hint"><legend>{ROBOTS_LEGEND}</legend>
             <p className="of-hint" id="offer-robots-hint">{ROBOTS_HINT}</p>
             {draft.robots.length > 0 && <ol className="of-robot-cards">
-              {draft.robots.map((card, at) => <RobotCardFields key={at} card={card} at={at} ratesShown={draft.pays === "robots"}
+              {draft.robots.map((card, at) => <RobotCardFields key={at} card={card} at={at} ratesShown={draft.pays === "robots" || draft.pays === ""}
                 onChange={change => setRobot(at, change)} onRemove={() => set({ robots: draft.robots.filter((_, index) => index !== at) })} />)}
             </ol>}
             {draft.robots.length < FLEET_MAX && <button type="button" className="ws-add of-add-robot"
               onClick={() => set({ robots: [...draft.robots, newRobotCard()] })}><LineIcon name="plus" />{ADD_ROBOT_LABEL}</button>}
           </fieldset>}
-          <details className="of-charge" id="charge-another-way" ref={charge} open={draft.pays !== "robots" || undefined}>
+          <details className="of-charge" id="charge-another-way" ref={charge} open={(draft.pays !== "robots" && draft.pays !== "") || undefined}>
             <summary><span className="of-more-title">{CHARGE_OTHER_WAY}</span><span className="of-more-hint">{CHARGE_OTHER_WAY_HINT}</span></summary>
             <div className="of-charge-fields">
               <fieldset className="of-choices"><legend className="of-visually-hidden">What the site pays for the first stage</legend>
                 {(listsRobots ? ["robots", "nothing", ...PILOT_PAY_KINDS] as const : ["nothing", ...PILOT_PAY_KINDS] as const).map(kind =>
-                  <label key={kind} className="of-choice"><input type="radio" name="pays" checked={draft.pays === kind || (!listsRobots && kind === "nothing" && draft.pays === "robots")}
+                  <label key={kind} className="of-choice"><input type="radio" name="pays" checked={draft.pays === kind}
                     onChange={() => set({ pays: kind })} /><span>{PILOT_PAY_CHOICE_LABELS[kind]}</span></label>)}
               </fieldset>
-              {draft.pays !== "nothing" && <div className="of-amounts" role="group" aria-label="Amount in US dollars">
+              {draft.pays !== "nothing" && draft.pays !== "" && <div className="of-amounts" role="group" aria-label="Amount in US dollars">
                 {draft.pays !== "robots" && <>
                   <label>From, in US dollars<span className="of-money"><span aria-hidden="true">$</span><input inputMode="decimal" value={draft.low}
                     onChange={event => set({ low: event.target.value })} /></span></label>
@@ -568,13 +587,14 @@ export default function PilotOfferSettings() {
         </div>
         <div className="of-group">
         <h2 className="of-group-title">{MORE_GROUP_TERMS}</h2>
-        <label>First stage, in weeks<input type="number" min={PILOT_WEEKS_MIN} max={PILOT_WEEKS_MAX} step={1} required value={draft.weeks}
+        <label>First stage, in weeks<input type="number" min={PILOT_WEEKS_MIN} max={PILOT_WEEKS_MAX} step={1} value={draft.weeks}
           onChange={event => set({ weeks: event.target.value })} /></label>
         <fieldset className="ws-option-columns"><legend>What the site provides</legend>
           {SITE_PROVIDES.map(item => <label key={item}><input type="checkbox" checked={draft.siteProvides.includes(item)}
             onChange={() => set({ siteProvides: toggled(draft.siteProvides, item) })} /> {SITE_PROVIDES_LABELS[item]}</label>)}
         </fieldset>
-        <label>Earliest start<select value={draft.earliestStart} onChange={event => set({ earliestStart: event.target.value as CompanyStartWindow })}>
+        <label>Earliest start<select value={draft.earliestStart} onChange={event => set({ earliestStart: event.target.value as CompanyStartWindow | "" })}>
+          <option value="">{NOT_CHOSEN}</option>
           {COMPANY_START_WINDOWS.map(window => <option key={window} value={window}>{COMPANY_START_LABELS[window]}</option>)}
         </select></label>
         <label>How you charge after the first stage<select value={draft.afterPilot} onChange={event => set({ afterPilot: event.target.value as ChargeModel })}>
@@ -629,7 +649,8 @@ export default function PilotOfferSettings() {
           <div className="bare-screen of-preview-frame">
             <div className="pilot-offer jp-offer of-preview-card">
               <OfferCardFace name={company.name} website={company.website} markSrc={markSrc} terms={previewTerms}
-                introducesAtOnce={autoIntroduceIsOffered() && draft.autoIntroduce} />
+                introducesAtOnce={autoIntroduceIsOffered() && draft.autoIntroduce}
+                unknown={offerStatesOf(draft) === OFFER_STATES_NOT_STATED ? [`Where it works: ${STATES_NOT_STATED}.`] : []} />
             </div>
           </div>
           {!fleetSent && cardsSaid(draft.robots).length > 0 && <p className="ws-note">{OFFER_PREVIEW_ROBOTS_LATER}</p>}

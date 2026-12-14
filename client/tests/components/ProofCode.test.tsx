@@ -10,7 +10,7 @@ vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, st
 
 /**
  * The 6-digit code from the job's link email (stress test S-2, owner-approved 2026-11-30; owner, 2026-12-02): asked for
- * where proof is needed, beside a press refused for lack of it (Accept, "Ask to meet", "Accept this offer"), with "Email me
+ * where proof is needed, beside a press refused for lack of it (Accept, "Ask to meet", "Agree to meet"), with "Email me
  * a code" beside it, on any page without the job's proof. Never at the end of the taps or in the job's status.
  */
 describe("the 6-digit code", () => {

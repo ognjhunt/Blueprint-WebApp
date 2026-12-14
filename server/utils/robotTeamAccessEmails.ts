@@ -361,7 +361,7 @@ function introductionCompanyLead(path: IntroductionPath, answerLabel: string): {
   if (path === "auto") return { subject,
     line: "A site asked for your deployment offer on Blueprint, and you had already agreed to meet when a site asks. Here are its details:" };
   if (path === "sent") return { subject,
-    line: "You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:" };
+    line: "You sent your deployment offer to a job on Blueprint, and the site agreed to meet. Here are its details:" };
   // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
   return { subject, line: answerLabel === COMPANY_RESPONSE_LABELS.interested
     ? "You applied to a job on Blueprint, and the site accepted your application. Here are its details:"
