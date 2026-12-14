@@ -258,7 +258,8 @@ test("a depalletizing job is asked about its incoming pallets, and a weight type
   await facts.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(facts.locator(".site-job-fact-question")).toHaveText("How many hours a day does this job run?");
   await facts.getByRole("button", { name: "Skip", exact: true }).click();
-  for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?", "Rough budget to get started"]) {
+  for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?",
+    "About how many hours a week is someone doing this job?", "Rough budget to get started", "Where else is this same job done?"]) {
     await expect(facts.locator(".site-job-fact-question")).toHaveText(question);
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
   }

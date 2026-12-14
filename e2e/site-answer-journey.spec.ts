@@ -223,8 +223,10 @@ test.describe("desktop", () => {
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(facts.getByText("How many hours a day does this job run?")).toBeVisible();
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
-    // The five business questions come next on the job page, one at a time (owner, 2026-12-07); skip them here.
-    for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?", "Rough budget to get started"]) {
+    // The business questions come next on the job page, one at a time (owner, 2026-12-07), with hours a week among them
+    // and where else the job is done after them (first-yes design, 2026-12-14); skip them here.
+    for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?",
+    "About how many hours a week is someone doing this job?", "Rough budget to get started", "Where else is this same job done?"]) {
       await expect(facts.getByText(question)).toBeVisible();
       await facts.getByRole("button", { name: "Skip", exact: true }).click();
     }
