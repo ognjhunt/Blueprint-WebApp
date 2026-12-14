@@ -11,7 +11,7 @@ const auth = vi.hoisted(() => ({ currentUser: { uid: "u1", email: "team@example.
 const requests = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth }));
 vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (_user: unknown, headers: Record<string, string> = {}) => headers }));
-vi.mock("@/lib/workspace", () => ({ workspaceRequest: requests.send }));
+vi.mock("@/lib/workspaceRequest", () => ({ workspaceRequest: requests.send }));
 
 const { TaskBrowse } = await import("@/components/site/TaskBrowse");
 const { JobPreferencesSettings, inputOf, draftOf } = await import("@/components/workspace/JobPreferences");

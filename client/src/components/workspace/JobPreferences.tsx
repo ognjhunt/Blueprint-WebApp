@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { User as FirebaseUser } from "firebase/auth";
-import { workspaceRequest } from "@/lib/workspace";
+import { workspaceRequest } from "@/lib/workspaceRequest";
 import { OfferKindIcon } from "./BenchJobIcon";
 import { COMPANY_START_LABELS, COMPANY_START_WINDOWS, type CompanyStartWindow } from "@/lib/companyResponses";
 import { KG_PER_LB } from "@/lib/jobFacts";
@@ -12,6 +12,9 @@ import {
 } from "@/lib/jobPreferences";
 import { PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES,
   type OfferJobType } from "@/lib/pilotOffers";
+// Loaded on its own on Find jobs (`TaskBrowse`): the workspace set first, then the frame's and the offer form's, as
+// they come after it on every page (`workspaceStyles.ts`).
+import "./workspaceStyles";
 import "./workspace.css";
 import "./offer-form.css";
 

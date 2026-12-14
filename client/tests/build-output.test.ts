@@ -517,7 +517,8 @@ describe("build output", () => {
     }
     const name = (href: string) => href.replace(/^assets\//, "").replace(/-[\w-]{8}\.(?:js|css)$/, "");
     const pages: Array<[string, string, string[]]> = [
-      ["/settings", "Settings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell"]],
+      // Settings' job preferences (`JobPreferencesSettings`) are drawn with the offer form's tiles, so it gets that sheet too.
+      ["/settings", "Settings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
       ["/settings/deployment-offer", "PilotOfferSettings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
       ["/app", "Overview", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-company-home"]],
     ];
