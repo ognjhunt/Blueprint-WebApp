@@ -13,9 +13,8 @@
 .bare-site-head { border-bottom: 1px solid var(--site-line); }
 .bare-site-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 88px;
   width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }
-.bare-site-head .ms-brand { min-height: 44px; color: var(--site-ink); gap: 10px; white-space: nowrap; text-decoration: none; }
-.bare-site-head .ms-brand-mark { width: 37px; height: auto; }
-.bare-site-head .ms-wordmark { width: 168px; height: auto; }
+/* The logo's size is the mark's box (--brand-h, `minimal-site.css`): the name and the gap follow it. */
+.bare-site-head .ms-brand { --brand-h: 42px; min-height: 44px; color: var(--site-ink); white-space: nowrap; text-decoration: none; }
 /* The link group takes the room after the brand and ends at the right, so its left edge does not move when sign-in
    resolves and swaps the signed-out links for the signed-in ones. The brand keeps its size. */
 .bare-site-links { display: flex; align-items: center; justify-content: flex-end; flex: 1 1 auto; min-width: 0; gap: 34px; }
@@ -36,14 +35,12 @@
 .bare-site-menu:hover { background: var(--site-panel); color: var(--site-link); }
 @media (max-width: 960px) {
   .bare-site-links { gap: 22px; }
-  .bare-site-head .ms-wordmark { width: 148px; }
+  .bare-site-head .ms-brand { --brand-h: 40px; }
 }
 @media (max-width: 800px) {
   .bare-site-row { min-height: 72px; }
   .bare-site-links { gap: 18px; }
-  .bare-site-head .ms-wordmark { width: 128px; }
-  .bare-site-head .ms-brand-mark { width: 28px; }
-  .bare-site-head .ms-brand { gap: 7px; }
+  .bare-site-head .ms-brand { --brand-h: 36px; }
 }
 @media (max-width: 580px) {
   .bare-site-row { gap: 8px; }
@@ -52,13 +49,11 @@
   .bare-site-head-link { font-size: 14px; }
   .bare-site-head-post, .minimal-site a.bare-site-head-post { padding: 10px 13px; font-size: 14px; }
   .bare-site-menu { display: inline-flex; }
-  .bare-site-head .ms-wordmark { width: 107px; }
-  .bare-site-head .ms-brand-mark { width: 23px; }
-  .bare-site-head .ms-brand { gap: 6px; }
+  .bare-site-head .ms-brand { --brand-h: 30px; }
 }
 @media (max-width: 372px) {
   .bare-site-links { gap: 3px; }
-  .bare-site-head .ms-wordmark { width: 90px; }
+  .bare-site-head .ms-brand { --brand-h: 26px; }
   .bare-site-head-post, .minimal-site a.bare-site-head-post { padding-inline: 10px; }
 }
 /* The footer (Bench): a rule above it, bold small links on the left, the company line on the right. It has no space of
@@ -347,13 +342,13 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .pp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .pp-note { font-size: 14px; line-height: 1.5; color: var(--site-muted); }
 
-/* The headline's closing full stop in the accent (Mechlist concept screen): a mark, not text to read. */
-.pp-stop { color: var(--site-accent); }
 /* The hero (Bench's `.hero`): the headline and the job box on the left, the example job card on the right, the card as
    tall as the left column (its top level with the headline, its bottom with the "free" line). */
 .home-hero-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: var(--site-gap); align-items: stretch;
   padding-block: clamp(48px, 4.7vw, 76px) clamp(48px, 5vw, 84px); }
 .home-hero-left { display: flex; flex-direction: column; justify-content: space-between; gap: 29px; min-width: 0; }
+/* The headline's closing full stop in the accent (Mechlist concept screen): a mark, not text to read. */
+.pp-stop { color: var(--site-accent); }
 .pp .home-hero h1 { max-width: 22ch; font-size: clamp(68px, 6.6vw, 99px); font-weight: 760; line-height: 0.97; letter-spacing: -0.073em; }
 .home-hero .pp-hero-sub { max-width: 46ch; margin-top: 21px; color: var(--site-ink); font-size: clamp(18px, 1.4vw, 21px); line-height: 1.44; letter-spacing: -0.018em; }
 

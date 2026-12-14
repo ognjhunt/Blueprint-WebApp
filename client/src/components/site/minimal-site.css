@@ -19,9 +19,11 @@
 .minimal-site .ms-button, .minimal-site .ms-skip { color: var(--site-paper); }
 .minimal-site a, .minimal-site button { -webkit-tap-highlight-color: transparent; }
 .ms-container { width: min(100% - 116px, 1420px); margin-inline: auto; }
-.ms-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--site-ink); }
-.ms-wordmark { display: block; height: 19px; width: auto; aspect-ratio: 425.4 / 50.09; flex-shrink: 0; }
-.ms-brand-mark { display: block; flex-shrink: 0; width: 34px; height: 34px; }
+/* The logo, sized from one height: the mark's box (--brand-h). The name is 77/120 of it and starts 0.15 of it after the
+   box, as the logo is drawn (`brandDrawing.ts`). The mark reaches a hair past its box at the sides: overflow visible. */
+.ms-brand { --brand-h: 36px; display: inline-flex; align-items: center; gap: calc(var(--brand-h) * 0.15); color: var(--site-ink); }
+.ms-wordmark { display: block; height: calc(var(--brand-h) * 77 / 120); width: auto; aspect-ratio: 408.4 / 77; flex-shrink: 0; }
+.ms-brand-mark { display: block; flex-shrink: 0; width: var(--brand-h); height: var(--brand-h); overflow: visible; }
 .ms-back { transition: color 160ms ease; }
 .ms-back:hover { color: var(--site-ink); }
 .ms-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding: 12px 24px; background: var(--ms-action); color: var(--site-paper); border: 1.5px solid var(--ms-action); border-radius: var(--site-radius); font-size: 16px; font-weight: 600; line-height: 1.3; transition: background 180ms ease; }
@@ -125,9 +127,7 @@
 }
 @media (max-width: 700px) {
   .ms-container { width: calc(100% - 40px); }
-  .ms-brand { gap: 13px; }
-  .ms-brand-mark { width: 28px; height: 28px; }
-  .ms-wordmark { height: 16px; }
+  .ms-brand { --brand-h: 30px; }
   .ms-mobile-nav { position: absolute; top: 72px; left: -20px; right: -20px; padding: 22px 20px 26px; background: var(--ms-paper); border-bottom: 1.5px solid var(--ms-rule); display: flex; flex-direction: column; gap: 8px; }
   .ms-mobile-nav > a { min-height: 44px; display: flex; align-items: center; }
   .ms-desktop-break { display: none; }
