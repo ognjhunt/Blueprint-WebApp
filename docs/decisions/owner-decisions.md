@@ -9,6 +9,35 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-14: Twin, the bee with a robot's head, becomes the mark (owner)
+
+The owner, an hour after the Worker bee went live, with a picture of three
+variants of it (Scout, Twin, Picker): "wait, i like this middle one a lot
+(twin) - make this the new logo - basically showing it has something to do
+with robotics". Twin is the bee with a robot's head: two slot eyes and two
+antennae. A record of this piece of work, not a new set of rules.
+
+What was done:
+
+- `twin` joined `scripts/brand/symbols.json`, and the mark is `twin`
+  (`node scripts/brand/set-brand.mjs --mark twin`). The Worker bee and every
+  earlier symbol are still there, unchanged; any of them is that one command
+  away. Scout and Picker were not added: the owner asked for Twin.
+- The drawing is the owner's own. They first sent only the picture; then two
+  files of the logo with Twin in it, and Twin was taken from those as drawn.
+- Twin sits in the logo and the app icon the way the Worker bee does (the same
+  size in its box, the same gap to the name, white on the orange square). In
+  the owner's files the bee stands at that size beside the name.
+- The drawing for the browser tab (24 px and under) was made here. The owner's
+  picture shows a small version, but only as a picture. Ours is Twin with
+  wider eyes and thicker antennae, so the robot's head survives at that size.
+  At 16 px the eyes still do not show; from 32 px they do.
+
+Decided the same evening and built next, not in this change: the owner's files
+are an animation in which the bee carries the dot onto the "i". The owner
+chose the header logo on the home page for it, once a visit, "with orange
+dot": the dot on the "i" becomes orange in the still logo too.
+
 ## 2026-12-14: the Worker bee becomes the mark (owner)
 
 The owner, with a second symbol sheet drawn for the name Fullshift (nine

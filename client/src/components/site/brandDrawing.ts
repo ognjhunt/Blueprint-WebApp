@@ -8,11 +8,10 @@
  * The header's inline logo (`BrandLogo`) draws from it, and `scripts/brand/render-assets.mjs` writes every logo file,
  * icon and email image from it.
  *
- * Symbol: Worker bee (`worker-bee`), drawn in a 120 by 120 box. A small worker in motion. The stripes make a
- * recognizable mascot even without a face. It may reach a unit past the box: draw it with overflow visible, or in the
- * box widened by one unit each side. It has a simpler drawing for 24 px and under, which the browser tab's icons use.
- * In the lockup it is drawn at 0.96 of its box, about the box's centre. The app icon draws it in white with its box at
- * 0.684 of the orange square.
+ * Symbol: Twin (`twin`), drawn in a 120 by 120 box. The worker bee with a robot's head: two slot eyes and two antennae.
+ * It may reach a unit past the box: draw it with overflow visible, or in the box widened by one unit each side. It has
+ * a simpler drawing for 24 px and under, which the browser tab's icons use. In the lockup it is drawn at 0.96 of its
+ * box, about the box's centre. The app icon draws it in white with its box at 0.684 of the orange square.
  *
  * Wordmark: 9 drawn letters, 77 units tall with the baseline at 76. In the lockup the wordmark starts 12 units after
  * the mark's box (0.1 of it) and its letters run from 22 to 99 inside it, so a wordmark drawn on its own is 77/120 of
@@ -37,11 +36,21 @@ export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly t
 export const MARK_BOX = 120;
 /** The symbol, in its 120 by 120 box. */
 export const MARK_SHAPES: readonly MarkShape[] = [
-  { tag: "g", transform: "translate(2.300 4.300) scale(0.945)", children: [{ tag: "path", d: "M73 51C69 23 50 7 36 10C26 12 25 22 29 30L68 52Z M63 55C44 43 28 29 13 33C0 37 1 51 12 58C25 66 40 58 63 55Z M32 72Q17 82 11 108L24 105Q33 110 48 109Z M42 67Q48 64 55 63L71 100Q65 105 58 107Z M65 61Q77 59 90 61Q90 81 79 92Z M92 39L101 22H108L99 39Z M104 40L114 27L120 30L110 43Z" }, { tag: "circle", cx: 100, cy: 60, r: 16.5 }] },
+  { tag: "path", transform: "translate(1 -1.2) scale(.926 .973)", d: "M76 51.8C73.5 27.6 58 9.9 45 10.3C33.8 10.6 28.7 21.6 36.3 31.5Q48 39.9 71.3 53.6Z" },
+  { tag: "path", d: "M65.1 55.8C46 43.3 31.6 32 19.3 33.6C10.3 34.6 2.9 42.9 4.3 50.5C6 60.8 19.4 66.3 32.1 63.7C43.4 61.6 53.8 57.7 65.1 55.8Z M33.4 73.1Q17 84.3 11.5 107.3L23.7 104.4Q35.6 111.4 50.3 109.4Z M41.1 68.9Q47.2 65.5 54.2 64.2L71.3 98.9Q66.5 103.3 59 105.7Z M62.8 62.1Q70.1 60.6 81 60.6L88 74C86 81 83 87.7 78.1 93.4Z" },
+  { tag: "path", d: "M88.5 48L83 32L87.5 30L93.5 47Z M101 47L105 27L109.6 28L106 47Z" },
+  { tag: "circle", cx: 84, cy: 30, r: 5.6 },
+  { tag: "circle", cx: 108, cy: 26, r: 5.6 },
+  { tag: "path", transform: "rotate(-11 96 61)", d: "M84.5 44h22q10.5 0 10.5 10.5v13q0 10.5 -10.5 10.5h-22q-10.5 0 -10.5 -10.5v-13q0 -10.5 10.5 -10.5Z M87.65 52q3.65 0 3.65 3.65v9.5q0 3.65 -3.65 3.65q-3.65 0 -3.65 -3.65v-9.5q0 -3.65 3.65 -3.65Z M101.75 52q3.65 0 3.65 3.65v9.5q0 3.65 -3.65 3.65q-3.65 0 -3.65 -3.65v-9.5q0 -3.65 3.65 -3.65Z" },
 ];
 /** The symbol as the browser tab's icons draw it, at 24 px and under: a simpler drawing in the same box. */
 export const MARK_SMALL_SHAPES: readonly MarkShape[] = [
-  { tag: "g", transform: "translate(2.300 4.300) scale(0.945)", children: [{ tag: "path", d: "M75 49C69 13 36 1 30 15Q26 21 29 26L70 50Z M62 56C39 39 20 29 10 36C-2 44 10 68 32 64Z M30 76Q20 83 10 110L23 107Q35 112 47 109Z M39 70L54 66L70 101L57 107Z M63 63L91 59Q92 79 79 94Z" }, { tag: "circle", cx: 100, cy: 60, r: 17 }] },
+  { tag: "path", transform: "translate(1 -1.2) scale(.926 .973)", d: "M76 51.8C73.5 27.6 58 9.9 45 10.3C33.8 10.6 28.7 21.6 36.3 31.5Q48 39.9 71.3 53.6Z" },
+  { tag: "path", d: "M65.1 55.8C46 43.3 31.6 32 19.3 33.6C10.3 34.6 2.9 42.9 4.3 50.5C6 60.8 19.4 66.3 32.1 63.7C43.4 61.6 53.8 57.7 65.1 55.8Z M33.4 73.1Q17 84.3 11.5 107.3L23.7 104.4Q35.6 111.4 50.3 109.4Z M41.1 68.9Q47.2 65.5 54.2 64.2L71.3 98.9Q66.5 103.3 59 105.7Z M62.8 62.1Q70.1 60.6 81 60.6L88 74C86 81 83 87.7 78.1 93.4Z" },
+  { tag: "path", d: "M88.2 48.6L82 32.4L87.9 29.6L94.4 47.2Z M100.2 47L104.2 26.6L110.4 27.9L106.8 47Z" },
+  { tag: "circle", cx: 84, cy: 30, r: 6.4 },
+  { tag: "circle", cx: 108, cy: 26, r: 6.4 },
+  { tag: "path", transform: "rotate(-11 96 61)", d: "M84.5 44h22q10.5 0 10.5 10.5v13q0 10.5 -10.5 10.5h-22q-10.5 0 -10.5 -10.5v-13q0 -10.5 10.5 -10.5Z M88.3 52q4.3 0 4.3 4.3v8.2q0 4.3 -4.3 4.3q-4.3 0 -4.3 -4.3v-8.2q0 -4.3 4.3 -4.3Z M102.4 52q4.3 0 4.3 4.3v8.2q0 4.3 -4.3 4.3q-4.3 0 -4.3 -4.3v-8.2q0 -4.3 4.3 -4.3Z" },
 ];
 
 /** The wordmark's letters, on a baseline at 76 in a box 77 high. */

@@ -84,7 +84,7 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-14d.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-14e.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");
@@ -93,7 +93,7 @@ describe("build output", () => {
       const version = createHash("sha256").update(fs.readFileSync(distPath(file))).digest("hex").slice(0, 8);
       expect(home, file).toContain(`href="/${file}?v=${version}"`);
     }
-    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-14d.png"');
+    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-14e.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });

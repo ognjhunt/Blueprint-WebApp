@@ -83,8 +83,8 @@ describe("the sheet's lockup rule", () => {
 describe("a symbol's own lockup, small drawing and app icon", () => {
   const constant = (source: string, name: string) => source.match(new RegExp(`^export const ${name}(?:: [^=]+)? = (.+);$`, "m"))?.[1];
 
-  it("carries the Fullshift sheet's values for its three symbols through to the drawing", () => {
-    const expected = { "first-pick": 0.95, "day-night": 0.9, "worker-bee": 0.96 } as Record<string, number>;
+  it("carries the Fullshift symbols' values (the sheet's three and Twin) through to the drawing", () => {
+    const expected = { "first-pick": 0.95, "day-night": 0.9, "worker-bee": 0.96, twin: 0.96 } as Record<string, number>;
     for (const [mark, scale] of Object.entries(expected)) {
       const source = drawingSource({ name: "Fullshift", mark });
       expect(constant(source, "LOCKUP_MARK_SCALE"), mark).toBe(String(scale));
@@ -121,6 +121,17 @@ describe("a symbol's own lockup, small drawing and app icon", () => {
     expect(symbolProblem({ name: "X", note: "Y", markup: "<circle cx=\"60\" cy=\"60\" r=\"9\"/>", lockupScale: 1.5 })).toMatch(/lockupScale/);
     expect(symbolProblem({ name: "X", note: "Y", markup: "<circle cx=\"60\" cy=\"60\" r=\"9\"/>", shape: 1 })).toMatch(/shape/);
     for (const [mark, symbol] of Object.entries(SYMBOLS)) expect(symbolProblem(symbol), mark).toBeUndefined();
+  });
+
+  it("reads Twin as the owner draws it: top wing, lower wing and body, antenna stems, two balls, then the turned head", () => {
+    for (const drawing of ["markup", "small"] as const) {
+      const shapes = parseSymbol(SYMBOLS.twin[drawing]);
+      expect(shapes.map((shape: { tag: string }) => shape.tag), drawing).toEqual(["path", "path", "path", "circle", "circle", "path"]);
+      expect(shapes[0], drawing).toEqual({ tag: "path", transform: "translate(1 -1.2) scale(.926 .973)", d: expect.stringMatching(/^M76 51\.8C/) });
+      expect(shapes.slice(1, 5).every((shape: { transform?: string }) => shape.transform === undefined), drawing).toBe(true);
+      // The head's path with the two eyes cut out of it; the group of one folds into it.
+      expect(shapes[5], drawing).toEqual({ tag: "path", transform: "rotate(-11 96 61)", d: expect.stringMatching(/^M84\.5 44h22.* M.* M.*Z$/) });
+    }
   });
 
   it("reads Day & night's rays, each a group turned about the sun's centre, inside the mark's own placing", () => {
