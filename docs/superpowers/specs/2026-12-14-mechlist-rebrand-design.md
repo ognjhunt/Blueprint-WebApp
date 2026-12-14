@@ -38,7 +38,7 @@ to open on the day it is sent.
    an antenna on its top edge) in Mechlist's orange beside the Mechlist
    wordmark. The browser-tab icon is the Stub alone; the app icon is the Stub
    in ink on an orange tile. (Later the same day the mark became the Worker
-   bee from the owner's Fullshift symbol sheet; see **Logo** below.)
+   bee from the owner's Fullshift symbol sheet, then Twin; see **Logo** below.)
 3. The site, the emails and the link-preview image use Mechlist's colours the
    way the sheet's two concept screens use them.
 4. The site's address is written once, the app works on mechlist.ai as well as
@@ -161,6 +161,15 @@ the first sheet's rule: its own drawing at every size, scale 1, a gap of 18,
 and ink at 0.74 on the app icon. The second sheet also spaces "ul", "ls" and
 "sh" a little tighter or looser than the default gap; `glyphs.json` has those
 three pairs, which do not touch "Mechlist".
+
+Then the owner chose Twin, the worker bee with a robot's head (two slot eyes
+and two antennae), "basically showing it has something to do with robotics",
+and it is the mark now: `BRAND.mark` is `twin`. Its drawing is the owner's own,
+from their file of 2026-12-14; its small drawing was made here from it, with
+wider eyes and thicker antennae so both survive at tab size. It takes the
+Worker bee's values: scale 0.96 and a gap of 12 in the lockup, white at 0.684
+on the app icon. The Worker bee, First pick, Day & night and the Stubs stay in
+`symbols.json` as options.
 
 **Legal and consent text beside the new name.** A page under the Mechlist name
 still shows a consent line that says Blueprint, and the footer names Blueprint
