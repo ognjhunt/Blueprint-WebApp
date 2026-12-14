@@ -12,7 +12,7 @@
  * request (`companyMediaAllowed`).
  */
 import { siteSeenAtOf } from "./siteSawApplication";
-import { BRAND } from "../../client/src/data/brand";
+import { OUR_NAMES_PATTERN } from "../../client/src/data/brand";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
@@ -228,7 +228,7 @@ const SITE_QUESTION: Readonly<Record<(typeof PACKET_FACT_QUESTIONS)[number], Job
  * by another capitalised word ("Mechlist Bakery") is read as written. The names it had before count too: a line written
  * under an old name may still be read.
  */
-const OUR_NAME = new RegExp(`\\b(?:${[BRAND.name, ...BRAND.previousNames].join("|")})\\b(?![^\\S\\n]*\\p{Lu})`, "gu");
+const OUR_NAME = new RegExp(`\\b(?:${OUR_NAMES_PATTERN})\\b(?![^\\S\\n]*\\p{Lu})`, "gu");
 const asScreened = (text: string) => text.replace(OUR_NAME, "the company");
 /** Untouched by the site's identity: the text as written could be shown, once the model pass keeps it too. A name the
  * record does not hold is the model pass's to judge (owner, 2026-11-27), not the name-shape pass's. */

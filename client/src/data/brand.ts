@@ -40,5 +40,11 @@ export const BRAND = {
   colors: { ink: "#181A19", paper: "#F8F6EE", accent: "#FF572E", mid: "#FDC6AA", deep: "#B5310B" },
 } as const;
 
+/**
+ * The product's names, current and earlier, as a regular-expression alternation ("Mechlist|Blueprint", each escaped), for
+ * code that must recognise our own name in what people write. Code reads this, never a literal name.
+ */
+export const OUR_NAMES_PATTERN = [BRAND.name, ...BRAND.previousNames].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+
 /** `BRAND.origin` without the scheme, for a line that shows the address to a person. */
 export const BRAND_HOST = new URL(BRAND.origin).host;

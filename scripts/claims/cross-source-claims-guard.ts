@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { BRAND } from "../../client/src/data/brand";
+import { OUR_NAMES_PATTERN } from "../../client/src/data/brand";
 import { pathToFileURL } from "node:url";
 
 export type ClaimType =
@@ -308,8 +308,10 @@ const STALE_FRAME_PATTERNS = [
   /\bcapture-first\b/i,
   /\bsite-world-first\b/i,
   /\bruns the candidate robot policies\b/i,
-  new RegExp(`\\b(?:${[BRAND.name, ...BRAND.previousNames].join("|")}) takes no cut\\b`, "i"),
+  new RegExp(`\\b(?:${OUR_NAMES_PATTERN}) takes no cut\\b`, "i"),
 ];
+/** "This platform is / <our name> is / product doctrine is ... qualification-first", under any name the product has had. */
+const QUALIFICATION_FIRST_CLAIM = new RegExp(`\\b(?:this platform is|(?:${OUR_NAMES_PATTERN}) is|product doctrine is)\\b[\\s\\S]{0,80}\\bqualification[- ]first\\b`, "i");
 const STALE_FRAME_NEGATION = /\b(not|never|no longer|replaced|replaces|retired|superseded|history|historical|instead of|before 2026-11-12)\b/i;
 
 function hasStaleFramePhrase(line: string) {
@@ -325,7 +327,7 @@ function hasStaleRootDoctrineClaim(line: string) {
     return true;
   }
 
-  if (/\b(this platform is|blueprint is|product doctrine is)\b[\s\S]{0,80}\bqualification[- ]first\b/i.test(line)) {
+  if (QUALIFICATION_FIRST_CLAIM.test(line)) {
     return !hasGuardrailContext(line);
   }
 

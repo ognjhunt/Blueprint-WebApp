@@ -20,6 +20,8 @@
  * "415•555•0199", "415 📞 555 📞 0199"), and in any script's digits ("٤١٥٥٥٥٠١٩٩"). Every digit is read as its ASCII form
  * first; the text the other side reads shows it so.
  */
+import { BRAND } from "../data/brand";
+
 export const REMOVED = "[removed]";
 
 /** The site's job page may say this when its sentence held a contact detail (site-side copy). */
@@ -996,13 +998,16 @@ const CAPITALISED_WORD = /(?<![\p{L}\p{N}'’&-])\p{Lu}(?:\p{L}|['’&-](?=\p{L}
 const TITLED_NAME = /(?<![\p{L}\p{N}])(?:Mr|Mrs|Ms|Mx|Dr|Miss)\.?\s+\p{Lu}(?:\p{L}|['’-](?=\p{L}))*/gu;
 const POSSESSIVE = /['’]s$/i;
 
+/** The words of the product's names, current and earlier (`BRAND`): a site writing our name names no one of its own. */
+const OUR_NAME_WORDS = new Set([BRAND.name, ...BRAND.previousNames].flatMap(name => name.toLowerCase().split(/\s+/)));
+
 /** A capitalised word that names nothing: an ordinary place or workplace word, a month, weekday, direction or country,
- * a single letter, or a short acronym in capitals ("SKU", "SKUs", "AGV", "CNC"). */
+ * a single letter, a short acronym in capitals ("SKU", "SKUs", "AGV", "CNC"), or our own name. */
 function ordinaryCapitalised(word: string): boolean {
   const bare = word.replace(POSSESSIVE, "");
   const lower = bare.toLowerCase();
   return bare.length === 1 || /^\p{Lu}{2,3}s?$/u.test(bare) || GENERIC_NAME_WORDS.has(lower) || COUNTRY_WORDS.has(lower)
-    || lower === "blueprint";
+    || OUR_NAME_WORDS.has(lower);
 }
 
 /**
