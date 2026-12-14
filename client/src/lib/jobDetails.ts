@@ -17,7 +17,8 @@ export type JobDetails = Partial<Record<JobDetailKey, string>>;
 export const jobDetailFields = (kind?: OfferJobType | null): ReadonlyArray<{ key: JobDetailKey; label: string }> =>
   JOB_DETAIL_KEYS.map((key, index) => ({ key, label: jobDetailLabels(kind)[index] }));
 export const JOB_DETAIL_FIELDS = jobDetailFields(null);
-export const JOB_DETAILS_TITLE = "Tell companies more";
+/** The closed section that holds them on the posting form, with the dates (first-yes design, 3 and 11). */
+export const JOB_DETAILS_TITLE = "Add more about the job";
 export const JOB_DETAILS_LINE = "Optional. Each answer helps a company decide.";
 /** The most one detail may hold (a draft is kept within it). */
 export const JOB_DETAIL_MAX_LENGTH = 1000;
