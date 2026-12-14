@@ -13,9 +13,10 @@
  * makes no network request. The new host must already be in `BRAND.hosts`, so the site answers on it before links
  * point there.
  *
- * What moves: in every file git tracks, the old origin written out (`https://<old>`, `https://www.<old>`) and the old
- * host shown with a path (`<old>/jobs/...`), except where a rule in `KEEP` below says otherwise. In brand.ts only the
- * `origin:` line moves. Every rule has its reason beside it; change the list, not the code, when a rule changes.
+ * What moves: in every file git tracks, the old origin written out (`https://<old>`, `https://www.<old>`, or inside a
+ * test's regular expression as `https:\/\/<old>`) and the old host shown with a path (`<old>/jobs/...`), except where
+ * a rule in `KEEP` below says otherwise. In brand.ts only the `origin:` line moves. Every rule has its reason beside
+ * it; change the list, not the code, when a rule changes.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -49,7 +50,7 @@ export const KEEP = [
     why: "This command, its test, and the sign-in test name both sides of the move on purpose." },
   { line: /"\$id"\s*:/,
     why: "A schema `$id` is an identifier, wherever it is written." },
-  { line: (text, move) => text.includes(move.toHost),
+  { line: (text, move) => text.includes(move.toHost) || text.includes(move.toHost.replace(/\./g, "\\.")),
     why: "A line that already names the new host lists every host (BRAND.hosts, CORS defaults, a test of both)." },
   { text: "an email address (`hello@<old>`)",
     why: "Mailboxes move separately, after the new domain is verified at the mail provider." },
@@ -62,14 +63,21 @@ export const KEEP = [
 const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const bareHost = (origin) => new URL(origin).hostname.replace(/^www\./, "");
 
-/** The two patterns that move, built from the old host. Email addresses and other subdomains never match. */
+/** A host as a regular-expression literal writes it: `tryblueprint\.io`. */
+const asRegexLiteral = (host) => host.replace(/\./g, "\\.");
+
+/** The patterns that move, built from the old host. Email addresses and other subdomains never match. */
 function patterns(fromHost) {
   const host = escape(fromHost);
+  const slash = escape("\\/");
   return {
     // `https://<old>` or `https://www.<old>`, not followed by more host (`https://<old>.evil.example`).
     origin: new RegExp(`https://(www\\.)?${host}(?![\\w-]|\\.[A-Za-z0-9])`, "g"),
     // `<old>/path` or `www.<old>/path` shown to a person: not after `@`, `/`, `.` or a word character.
     shown: new RegExp(`(?<![@/.\\w-])(www\\.)?${host}(?=/)`, "g"),
+    // The origin inside a test's regular expression: `https:\/\/tryblueprint\.io` (the dots' `\` may be missing).
+    escaped: new RegExp(`https:${slash}${slash}(www\\\\?\\.)?${fromHost.split(".").map(escape).join("\\\\?\\.")}`
+      + `(?![\\w-]|\\\\?\\.[A-Za-z0-9])`, "g"),
   };
 }
 
@@ -112,14 +120,15 @@ function lineKept(text, move) {
 
 /** One file's text after the move, and how many places changed. */
 export function moveText(file, text, move) {
-  const { origin, shown } = patterns(move.fromHost);
+  const { origin, shown, escaped } = patterns(move.fromHost);
   let count = 0;
   const lines = text.split("\n").map((line) => {
     if (lineKept(line, move)) return line;
     if (file === BRAND_FILE && !/^\s*origin:\s*"/.test(line)) return line;
     return line
       .replace(origin, (_m, www) => { count += 1; return `https://${www ? "www." : ""}${move.toHost}`; })
-      .replace(shown, (_m, www) => { count += 1; return `${www ? "www." : ""}${move.toHost}`; });
+      .replace(shown, (_m, www) => { count += 1; return `${www ? "www." : ""}${move.toHost}`; })
+      .replace(escaped, (_m, www) => { count += 1; return `https:\\/\\/${www ? "www\\." : ""}${asRegexLiteral(move.toHost)}`; });
   });
   return { text: lines.join("\n"), count };
 }
@@ -151,7 +160,7 @@ export function planMove({ root, to, from, files = trackedFiles(root) }) {
   for (const file of files) {
     let text;
     try { text = readFileSync(path.join(root, file), "utf8"); } catch { continue; }
-    if (text.includes("\0") || !text.includes(move.fromHost)) continue;
+    if (text.includes("\0") || !(text.includes(move.fromHost) || text.includes(asRegexLiteral(move.fromHost)))) continue;
     const why = fileKept(file, roleOf(file));
     if (why) { kept.push({ file, why }); continue; }
     const next = moveText(file, text, move);

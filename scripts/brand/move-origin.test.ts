@@ -32,7 +32,9 @@ const FIXTURE: Record<string, string> = {
     'expect(link).toBe("https://tryblueprint.io/jobs/abc");',
     'expect(bad).not.toBe("https://tryblueprint.io.evil.example/");',
     'expect(cors).toEqual(["https://tryblueprint.io", "https://mechlist.ai"]);',
+    "expect(url).toMatch(/^https:\\/\\/tryblueprint\\.io\\/signup/);",
   ].join("\n"),
+  "server/tests/only-escaped.test.ts": "expect(url).toMatch(/https:\\/\\/www\\.tryblueprint\\.io\\/x/);\n",
   "client/src/pages/Terms.tsx": "They apply to https://tryblueprint.io and tryblueprint.io/terms.\n",
   "client/src/pages/PrivacyPrior.tsx": "On https://tryblueprint.io.\n",
   "contracts/pipeline/x.schema.json": '{ "$id": "https://tryblueprint.io/contracts/x.schema.json" }\n',
@@ -101,7 +103,9 @@ describe("move-origin: the switch to a new address", () => {
       'expect(link).toBe("https://mechlist.ai/jobs/abc");',
       'expect(bad).not.toBe("https://tryblueprint.io.evil.example/");',
       'expect(cors).toEqual(["https://tryblueprint.io", "https://mechlist.ai"]);',
+      "expect(url).toMatch(/^https:\\/\\/mechlist\\.ai\\/signup/);",
     ].join("\n"));
+    expect(read("server/tests/only-escaped.test.ts")).toBe("expect(url).toMatch(/https:\\/\\/www\\.mechlist\\.ai\\/x/);\n");
     expect(read("docs/runbooks/steps.md")).toBe("Open https://mechlist.ai/health.\n");
     for (const kept of ["client/src/pages/Terms.tsx", "client/src/pages/PrivacyPrior.tsx", "contracts/pipeline/x.schema.json",
       "server/utils/schema.ts", "docs/decisions/owner-decisions.md", "docs/notes/record.md", "cors.json"])
