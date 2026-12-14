@@ -605,7 +605,7 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
  *
  * One card per company (walk 2026-12-02, F3): a company whose offer the page shows and that sent it, was asked for it, or
  * applied while it fits (`offerOfApplicant`) has its offer drawn in its own card (`ApplicantOffer`): the offer's terms in
- * place of the application's price line, and the offer's one press, "Accept this offer", in place of Accept. Its tag says
+ * place of the application's price line, and the offer's one press, "Agree to meet", in place of Accept. Its tag says
  * what it did: "Sent its offer", "Confirmed your request" or "Applied" (`siteResponseTag`, S2). The comparison table is of
  * the other applications.
  */
@@ -757,7 +757,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       {entry.applicant && <StandsBehindLine standsBehind={entry.standsBehind} />}
       {entry.applicant?.website && !entry.company && <p className="site-company-website">
         <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
-      {/* The company's offer in its own card: its terms and its one press, "Accept this offer" (F3); else the card's Accept. */}
+      {/* The company's offer in its own card: its terms and its one press, "Agree to meet" (F3); else the card's Accept. */}
       {offer ? <ApplicantOffer token={token} pilot={pilot!} offer={offer} onChanged={onIntroduced} answered={answeredOn} fallback={accept}
         met={Boolean(entry.company || entry.introductionPending || entry.introductionCancelled)} notApprovedNow={entry.notApprovedNow === true}>
         {updatedAfter}{lines}

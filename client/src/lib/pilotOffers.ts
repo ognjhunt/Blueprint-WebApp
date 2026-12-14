@@ -702,8 +702,15 @@ export const pilotRequestedLine = (atIso: string) => `Asked to meet on ${pilotDa
 export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() || "The company"} did not answer. You can ask another company.`;
 /** An offer the company sent to the site's job. */
 export const pilotOfferedLine = (atIso: string) => `Offered to you ${pilotDate(atIso)}.`;
-export const ACCEPT_OFFER_LABEL = "Accept this offer";
-export const PILOT_ACCEPTED_PENDING = "Accepted. We are emailing you both each other's contact details.";
+/**
+ * The site's press on an offer the company sent (first-yes design, 2026-12-14: "Accept this offer" until then): the same
+ * press, under the same recorded sentence, which says what it shares. Beside it, apart from that sentence and never part
+ * of it, `NOT_COMMITTED_LINE`.
+ */
+export const ACCEPT_OFFER_LABEL = "Agree to meet";
+export const ACCEPT_OFFER_BUSY = "Agreeing…";
+export const NOT_COMMITTED_LINE = "You haven't committed to a deployment.";
+export const PILOT_ACCEPTED_PENDING = "Agreed to meet. We are emailing you both each other's contact details.";
 export const PILOT_ACCEPT_REFUSED_LINE = "This could not go ahead. See Applicants.";
 export const pilotDeclinedLine = (reason?: string) => reason?.trim()
   ? `The company said not a fit: ${reason.trim().replace(/[.!?]+$/, "")}.` : "The company said not a fit.";
@@ -953,7 +960,7 @@ export const OFFER_FIT_FILTER_LABEL = OFFER_TAG_LABELS.fits;
 /** The company's job page: the site's request, as the company reads it. Nothing of the site. */
 export interface CompanyPilotRequest {
   state: PilotRequestState;
-  /** When the site asked, or accepted the offer this company sent. */
+  /** When the site asked, or agreed to meet on the offer this company sent. */
   requestedAtIso?: string;
   /** When this company sent its offer to the job, only when it sent it first. */
   offeredAtIso?: string;

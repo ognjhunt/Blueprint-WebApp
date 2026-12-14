@@ -848,7 +848,7 @@ describe("Ask to meet on a company that already applied", () => {
 // Owner, 2026-11-30 (friction audit S2-5): a company whose answer on the job is Not a fit keeps its card among the offers
 // that fit, but the card has no "Ask to meet": it says "Said not a fit", with the company's reason only once
 // the site may read it, and the server refuses a press from a page read before, emailing no one. A changed answer brings
-// the button back; Accept this offer on an offer the company sent is unchanged (pinned in "the site's Accept on a sent
+// the button back; Agree to meet on an offer the company sent is unchanged (pinned in "the site's Accept on a sent
 // offer").
 describe("an offer from a company that said Not a fit (S2-5)", () => {
   const REASON = "We do not work in Texas this year.";
@@ -977,7 +977,7 @@ describe("a press from a page read before the company changed its offer", () => 
     expect(docsUnder("billableEvents/")).toHaveLength(1);
   });
 
-  it("refuses Accept this offer when the company sent other terms than the page showed, and accepts the sent offer as shown", async () => {
+  it("refuses Agree to meet when the company sent other terms than the page showed, and accepts the sent offer as shown", async () => {
     await putOffer(NORTH);
     const [seen] = (await sitePilot())!.offers;
     await putOffer(NORTH, CHANGED);
@@ -1186,14 +1186,14 @@ describe("the company's Send my offer", () => {
     expect(JSON.stringify(page.pilotRequest)).not.toMatch(/Austin|QUOKKA|owner@/);
   });
 
-  it("tells the site to press \"Accept this offer\", the card's own press, when its email names the company (stress test 2026-12-03, M-02)", async () => {
-    // A proven poster: the email names the company, and the site's card for it carries the offer with "Accept this offer".
+  it("tells the site to press \"Agree to meet\", the card's own press, when its email names the company (stress test 2026-12-03, M-02)", async () => {
+    // A proven poster: the email names the company, and the site's card for it carries the offer with "Agree to meet".
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "site-owner-uid", poster_account_verified: true });
     await putOffer(NORTH);
     expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
     const [email] = siteAnsweredEmails();
     expect(email.subject).toMatch(/applied to your job$/);
-    expect(email.body).toContain("To meet them, press \"Accept this offer\" on your job page.");
+    expect(email.body).toContain("To meet them, press \"Agree to meet\" on your job page.");
     expect(email.body).not.toContain("press Accept on your job page");
     // The card the email points at names the company and carries that press, not a plain Accept.
     const page = (await siteStatus()).body;
@@ -1991,14 +1991,14 @@ describe("the introduction's words, by how it was made", () => {
     expect((await introducedEntry()).introductionPath).toBe("asked");
   });
 
-  it("the company sent its offer and the site accepted it: sent, and accepted", async () => {
+  it("the company sent its offer and the site agreed to meet: sent", async () => {
     await putOffer(NORTH);
     expect((await sendOffer(NORTH)).status).toBe(200);
     expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
     const { company, site } = rows();
-    expect(company.subject).toBe("A site accepted your deployment offer");
-    expect(company.body).toContain("You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:");
-    expect(site.body.split("\n")[0]).toBe("North Robotics sent you their deployment offer, and you accepted it.");
+    expect(company.subject).toBe("A site agreed to meet about your deployment offer");
+    expect(company.body).toContain("You sent your deployment offer to a job on Blueprint, and the site agreed to meet. Here are its details:");
+    expect(site.body.split("\n")[0]).toBe("North Robotics sent you their deployment offer, and you agreed to meet.");
     await expectOneIntroduction();
     expect((await introducedEntry()).introductionPath).toBe("sent");
   });

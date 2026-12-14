@@ -194,7 +194,7 @@ export async function offerFor(site: Site, company: QaCompany): Promise<SiteOffe
 }
 
 /**
- * "Ask to meet" / "Accept this offer", as the card presses it: with the sentence's version and the revision of
+ * "Ask to meet" / "Agree to meet", as the card presses it: with the sentence's version and the revision of
  * the offer's terms the page shows (finding E-6). Without `revision`, the page as it reads now; a stale page passes the
  * revision it read.
  */

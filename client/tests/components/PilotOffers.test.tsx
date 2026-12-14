@@ -160,11 +160,11 @@ describe("the site's pilot offers", () => {
   });
 
   // Owner, 2026-11-30 (finding I-2): a browser that never opened a link we emailed for the job is refused before anything
-  // is recorded, for "Ask to meet" and "Accept this offer" alike. The card says so under its button, keeps
+  // is recorded, for "Ask to meet" and "Agree to meet" alike. The card says so under its button, keeps
   // the button, marks nothing as requested and does not read the job again.
   it.each([
     [undefined, "Ask to meet"],
-    [{ state: "offered" as const, offeredAtIso: "2026-11-28T09:00:00.000Z", origin: "company" as const }, "Accept this offer"],
+    [{ state: "offered" as const, offeredAtIso: "2026-11-28T09:00:00.000Z", origin: "company" as const }, "Agree to meet"],
   ])("says to open the emailed link when the browser has not opened it: %o", async (request, label) => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, code: "site_proof_required",
       error: "Open the link we emailed to you to meet this company." }), { status: 403 }));
@@ -241,27 +241,38 @@ describe("the site's pilot offers", () => {
     expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
   });
 
-  it("keeps Accept this offer on an offer the company sent", () => {
+  it("says nothing of a deployment beside Ask to meet, the site's request", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    expect(screen.getByRole("button", { name: "Ask to meet" })).toBeVisible();
+    expect(screen.queryByText("You haven't committed to a deployment.")).toBeNull();
+  });
+
+  it("keeps Agree to meet on an offer the company sent", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ notAFit: {}, request: { state: "offered", origin: "company",
       offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
     expect(screen.getByRole("status")).toHaveTextContent("Offered to you Nov 28, 2026.");
-    expect(screen.getByRole("button", { name: "Accept this offer" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Agree to meet" })).toBeVisible();
   });
 
-  it("shows an offer the company sent as offered, with Accept this offer under the introduction sentence", async () => {
+  it("shows an offer the company sent as offered, with Agree to meet under the introduction sentence", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: true, requestedAtIso: "2026-11-28T11:00:00.000Z" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "offered", origin: "company", offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
     expect(screen.getByRole("status")).toHaveTextContent("Offered to you Nov 28, 2026.");
-    const button = screen.getByRole("button", { name: "Accept this offer" });
+    const button = screen.getByRole("button", { name: "Agree to meet" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
+    // Beside it, a line of its own (first-yes design, 2026-12-14): never part of the recorded sentence the press describes.
+    const line = screen.getByText("You haven't committed to a deployment.", { exact: true });
+    expect(line).toBeVisible();
+    expect(line.closest(".pilot-offer-action")).toBe(button.closest(".pilot-offer-action"));
+    expect(document.getElementById(button.getAttribute("aria-describedby")!)).not.toContainElement(line);
     for (const icon of document.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(button);
-    expect(await screen.findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
+    expect(await screen.findByText("Agreed to meet. We are emailing you both each other's contact details.")).toBeVisible();
     expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ offerRef: REF,
       statementVersion: "introduction-request-2026-11-24" });
-    expect(screen.queryByRole("button", { name: "Accept this offer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Agree to meet" })).toBeNull();
   });
 
   // Spec 7 (2026-11-28): a confirmed request whose introduction was cancelled reads refused; for a reason it may be made
@@ -275,14 +286,14 @@ describe("the site's pilot offers", () => {
     const button = screen.getByRole("button", { name: "Ask to meet" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     fireEvent.click(button);
-    expect(await screen.findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
+    expect(await screen.findByText("Agreed to meet. We are emailing you both each other's contact details.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
     unmount();
-    // A sent offer: Accept this offer again.
+    // A sent offer: Agree to meet again.
     const view = render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, origin: "company",
       offeredAtIso: "2026-11-26T10:00:00.000Z", retry: true } })])} />);
     expect(screen.getByRole("status")).toHaveTextContent("This could not go ahead. See Applicants.");
-    expect(screen.getByRole("button", { name: "Accept this offer" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Agree to meet" })).toBeVisible();
     view.unmount();
     // Not made again: the line, and no button.
     render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, refusal: "company_not_approved" } })])} />);
@@ -295,7 +306,7 @@ describe("the site's pilot offers", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: false, refusal: "company_not_approved",
       error: "This company can no longer be accepted." }), { status: 200 })));
     render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "offered", origin: "company", offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
-    fireEvent.click(screen.getByRole("button", { name: "Accept this offer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agree to meet" }));
     expect(await screen.findByText("This company can no longer be accepted.")).toBeVisible();
   });
 

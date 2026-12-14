@@ -151,13 +151,13 @@ export type AnsweredCompany = { state: CompanyResponseState; introductionOffered
   name?: string | null; letter?: string | null;
   /**
    * The answer came with the company's deployment offer ("Send my offer"): the site's card for it, which names it, carries
-   * the offer and its one press, "Accept this offer", in place of Accept (`offerOfApplicant`, F3). Read only with `name`.
+   * the offer and its one press, "Agree to meet", in place of Accept (`offerOfApplicant`, F3). Read only with `name`.
    */
   offer?: boolean };
 
 /** Its card carries the company's offer: only an offer sent with the answer, on a card that names the company. */
 const offerOnCard = (answer: Pick<AnsweredCompany, "offer" | "name">) => answer.offer === true && Boolean(nameLine(answer.name));
-/** The press for a group of applications: Accept, "Accept this offer", or either when the group holds both. */
+/** The press for a group of applications: Accept, "Agree to meet", or either when the group holds both. */
 function pressFor(group: readonly AnsweredCompany[]): string {
   return pressForOffers(group.filter(offerOnCard).length, group.length);
 }
@@ -438,7 +438,7 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
     // What happened, once: the site asked first, the company sent first, or the site accepted an application.
     path === "asked" ? `You asked ${name} for their deployment offer, and they confirmed.`
       : path === "auto" ? `You asked ${name} for their deployment offer, and they had already agreed to meet when a site asks.`
-      : path === "sent" ? `${name} sent you their deployment offer, and you accepted it.`
+      : path === "sent" ? `${name} sent you their deployment offer, and you agreed to meet.`
       : label === SITE_RESPONSE_LABELS.interested ? `${name} applied to your job, and you accepted them.`
       : label ? `${name} answered "${label}" about your job, and you accepted them.` : `You accepted ${name}.`,
     "",

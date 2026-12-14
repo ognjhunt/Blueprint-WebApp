@@ -8,7 +8,7 @@ import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF
   isIntroductionStatementVersion } from "@/lib/siteIntroductions";
 import { ProofRefusal } from "@/components/site/ProofCode";
 import {
-  ACCEPT_OFFER_LABEL, ANSWER_SPEED_LINES, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_NOT_MADE_LINE, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
+  ACCEPT_OFFER_BUSY, ACCEPT_OFFER_LABEL, ANSWER_SPEED_LINES, NOT_COMMITTED_LINE, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_NOT_MADE_LINE, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
   companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotNoAnswerLine, pilotOfferedLine, pilotOffersUnderApplicants,
   pilotRequestedLine, pilotSaidNotAFitLine, pilotUnknownLine,
@@ -131,13 +131,15 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
   }
   /**
    * The card's one button with the introduction sentence under it, word for word: the card and the company's page share
-   * it. `accept`: the press makes the meeting at once, as in a card under Applicants (`ApplicantOffer`).
+   * it. `accept`: the press makes the meeting at once, as in a card under Applicants (`ApplicantOffer`). Beside "Agree to
+   * meet", a line of its own after that sentence (first-yes design, 2026-12-14), never part of it.
    */
   function actionOf(offer: SitePilotOffer, accept = false) {
     const accepts = accept || cardOf(offer).accepts;
     return <div className="pilot-offer-action"><BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
       helper={introduceSentence(offer.company.name, statementVersion)}>
-      {busy === offer.offerRef ? (accepts ? "Accepting…" : "Asking…") : accepts ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton></div>;
+      {busy === offer.offerRef ? (accepts ? ACCEPT_OFFER_BUSY : "Asking…") : accepts ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton>
+      {accepts && <p className="bare-helper pilot-offer-not-committed">{NOT_COMMITTED_LINE}</p>}</div>;
   }
   /** The refusal of a press, beside its button: next to the 6-digit code field where the page can take one (S-2). */
   function errorOf(offer: SitePilotOffer): ReactNode {
@@ -157,7 +159,7 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
  * above values (`PilotTerms`, `layout="grid"`); what the site provides and the facts the match could not check in small
  * print; and a footer with one button and its sentence beside it. The sentence beside the button is the
  * introduction sentence true for this job, word for word (`introduceSentence`): if the company confirms, that is what is
- * given. The press records its version. An offer the company sent first reads "Offered to you" with "Accept this offer":
+ * given. The press records its version. An offer the company sent first reads "Offered to you" with "Agree to meet":
  * the same press, under the same sentence, and the introduction is made at once.
  *
  * A video is optional (owner, 2026-11-29): nothing here asks for one before asking a company (stress test J-24). A job not
@@ -301,7 +303,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
  * company's question, its Not a fit, the meeting made, on its way or cancelled); the offer's terms as the offers that fit
  * show them, the one source of what the site pays (the application's own "Charges" and estimate are not shown beside
  * them), with the facts the fit could not check and the line that the terms are the company's own; the card's own lines
- * (`children`); the deployment sheet once they met; and the card's one press, "Accept this offer", the offer's own press
+ * (`children`); the deployment sheet once they met; and the card's one press, "Agree to meet", the offer's own press
  * (`requestPilot`): the company sent its offer or applied, so the second press makes the meeting at once, by
  * `requestIntroduction` with its one billable event, under the same sentence and the same proof rule. With no press of the
  * offer's, the card's own Accept (`fallback`); never both.

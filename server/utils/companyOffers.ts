@@ -10,8 +10,8 @@
  * public page, its icon) stay at the top, once.
  *
  * Each offer is matched on its own (`pilotOfferFit.ts`). For one job a site sees one offer of a company: of the published
- * offers that fit, the one whose kinds include the job's kind, else the first (`offerChosenForJob`). Requests, Accept this
- * offer, "introduce at once", revisions and billable events then work for that offer exactly as for a single offer.
+ * offers that fit, the one whose kinds include the job's kind, else the first (`offerChosenForJob`). Requests, "Agree to
+ * meet", "introduce at once", revisions and billable events then work for that offer exactly as for a single offer.
  */
 import { pilotJobTypeOf, pilotOfferFit, type PilotFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { OFFER_STATES_NOT_STATED, pilotOfferStatementLists, sanitizePilotOfferBody, type PilotOfferBody, type PilotOfferStates } from "../../client/src/lib/pilotOffers";

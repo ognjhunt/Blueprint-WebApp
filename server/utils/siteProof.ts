@@ -7,8 +7,8 @@
  * link to the posting browser before any email is read. A stranger who typed a real site's address kept that link; once
  * the real site opened any emailed link to the job, the stranger's Accept gave a company the real site's address and
  * place. Now the status read of an owner link minted `via: "email"` (a signed claim, so it cannot be forged) sets a cookie
- * for the job and its current contact email (`siteProofCookieFor`), and Accept, "Request this deployment" and "Accept this
- * offer" refuse a browser without it (`siteProofHolds`), before anything is recorded.
+ * for the job and its current contact email (`siteProofCookieFor`), and Accept, "Request this deployment" and "Agree to
+ * meet" refuse a browser without it (`siteProofHolds`), before anything is recorded.
  *
  * Typing the 6-digit code from that email on the job page sets the same marks (stress test S-2, owner-approved
  * 2026-11-30; `posterEmailCode.ts`), so the tab a job was posted from can press once the site has the email anywhere.
