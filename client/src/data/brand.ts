@@ -1,8 +1,11 @@
 /**
- * The name people see, and where the site lives.
+ * The name people see, the logo's symbol, and where the site lives.
  *
- * The name changed from Blueprint to Mechlist on 2026-12-14 (owner) and may change again. To change it: change `name`
- * here, then run `node scripts/brand/rename.mjs` for the sentences, static files and tests that spell the name out.
+ * The product was called Blueprint until 2026-12-14 (owner), and its name may change again. To change the name or the
+ * symbol, run one command: `node scripts/brand/set-brand.mjs --name <NewName>` and/or `--mark <symbol id>` (the ids
+ * are in scripts/brand/symbols.json, e.g. `stub`, `hard-hat`). It updates this file, renames the product in the copy,
+ * redraws the logo and every image, and ends by listing what it leaves for a person (legal pages, text messages, the
+ * sender name on the host, the address). Do not change `name`, `mark` or the dated image paths here by hand.
  *
  * The company behind it is separate: `COMPANY` in `./company` is the legal entity, its postal address and its mailboxes,
  * and it does not change with the brand. Terms, privacy pages and every statement a person agreed to keep the words they
@@ -13,6 +16,11 @@ export const BRAND = {
   /** Names the product had before. A page that is frozen under an old name still passes it in its title. */
   previousNames: ["Blueprint"],
   /**
+   * The logo's symbol: an id in scripts/brand/symbols.json, the twelve symbols of the owner's identity sheet. The Stub
+   * (owner, 2026-12-14); the owner also likes `hard-hat`. `scripts/brand/drawing.mjs` draws it into `brandDrawing.ts`.
+   */
+  mark: "stub",
+  /**
    * The one address the site calls its own: canonical URLs, the sitemap, links in emails. The site is moving to
    * `https://mechlist.ai`; this stays on the old address until the owner says the new one serves the site, because a
    * link in an email has to open. `docs/runbooks/move-to-mechlist-ai.md` has the steps.
@@ -20,7 +28,7 @@ export const BRAND = {
   origin: "https://tryblueprint.io",
   /** Every host the site answers on, old and new. */
   hosts: ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai"],
-  /** The link-preview image, under a dated name so a preview service fetches the new one. */
+  /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
   shareImagePath: "/brand/og-card-2026-12-14.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
   emailMarkPath: "/brand/email-mark-2026-12-14.png",

@@ -20,9 +20,10 @@
 .minimal-site a, .minimal-site button { -webkit-tap-highlight-color: transparent; }
 .ms-container { width: min(100% - 116px, 1420px); margin-inline: auto; }
 /* The logo, sized from one height: the mark's box (--brand-h). The name is 77/120 of it and starts 0.15 of it after the
-   box, as the logo is drawn (`brandDrawing.ts`). The mark reaches a hair past its box at the sides: overflow visible. */
+   box, as the logo is drawn (`brandDrawing.ts`); its width follows from its own proportions, which `BrandLogo` sets with
+   the name. The mark reaches a hair past its box at the sides: overflow visible. */
 .ms-brand { --brand-h: 36px; display: inline-flex; align-items: center; gap: calc(var(--brand-h) * 0.15); color: var(--site-ink); }
-.ms-wordmark { display: block; height: calc(var(--brand-h) * 77 / 120); width: auto; aspect-ratio: 408.4 / 77; flex-shrink: 0; }
+.ms-wordmark { display: block; height: calc(var(--brand-h) * 77 / 120); width: auto; flex-shrink: 0; }
 .ms-brand-mark { display: block; flex-shrink: 0; width: var(--brand-h); height: var(--brand-h); overflow: visible; }
 .ms-back { transition: color 160ms ease; }
 .ms-back:hover { color: var(--site-ink); }

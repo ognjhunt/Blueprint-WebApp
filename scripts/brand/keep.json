@@ -9,6 +9,10 @@
       "why": "the brand module records the previous names"
     },
     {
+      "glob": "client/src/components/site/brandDrawing.ts",
+      "why": "the logo's geometry, written by scripts/brand/drawing.mjs from the brand module: redrawn, not rewritten as text"
+    },
+    {
       "glob": "client/src/data/company.ts",
       "why": "the legal entity, which does not change with the brand"
     },

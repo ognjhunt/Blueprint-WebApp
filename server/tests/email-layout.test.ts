@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../client/src/data/brand";
+import { EMAIL_WORDMARK_WIDTH } from "../../client/src/components/site/brandDrawing";
 import { CUSTOMER_JOB_EMAIL_IDENTITY, EMAIL_SIGN_OFF, brandedEmail, emailGreeting, finePrint, textToEmailHtml, withTextFooter } from "../utils/emailLayout";
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/public");
@@ -86,7 +87,7 @@ describe("the branded email layout", () => {
     const withoutImages = message.html.replace(/<img\b[^>]*>/g, "");
     // The name is a PNG (Gmail shows no SVG) drawn at 2x; blocked images fall back to its alt text, the product's name. The
     // text part names the company behind it.
-    expect(message.html).toMatch(new RegExp(`class="email-wordmark"[^>]*><img src="${escapeRegExp(BRAND.origin + BRAND.emailWordmarkPath)}" alt="${BRAND.name}" width="127" height="36"`));
+    expect(message.html).toMatch(new RegExp(`class="email-wordmark"[^>]*><img src="${escapeRegExp(BRAND.origin + BRAND.emailWordmarkPath)}" alt="${BRAND.name}" width="${EMAIL_WORDMARK_WIDTH}" height="36"`));
     expect(message.text).toContain("Blueprint Robotics, Inc.");
     expect(withoutImages).toContain("Your walkthrough arrived safely.");
     expect(withoutImages).toContain("6801 Burnet Rd, Austin, TX 78757");

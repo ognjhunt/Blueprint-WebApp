@@ -22,6 +22,7 @@
  */
 import { BRAND } from "../../client/src/data/brand";
 import { COMPANY, COMPANY_POSTAL_LINE } from "../../client/src/data/company";
+import { EMAIL_LOGO_HEIGHT, EMAIL_WORDMARK_WIDTH } from "../../client/src/components/site/brandDrawing";
 
 /** Reply-capable identity for customer job notices and correspondence. */
 export const CUSTOMER_JOB_EMAIL_IDENTITY = Object.freeze({
@@ -81,8 +82,8 @@ const RULE = "#dedbd2";
 const FONT = "'Schibsted Grotesk','Helvetica Neue',Helvetica,Arial,sans-serif";
 // The logo as two PNGs (Gmail shows no SVG), both painted on the card's white so in a dark mail client they read as one
 // white label; written by `scripts/brand/render-assets.mjs` at 2x. The mark's image is its 36 px box; the name's image
-// carries the gap to the mark and the name, 127 by 36. Mail clients that block images show the name's alt text, set in
-// the old text style, and the complete message.
+// carries the gap to the mark and the name, as wide as the name needs (EMAIL_WORDMARK_WIDTH, from the logo's geometry)
+// by 36. Mail clients that block images show the name's alt text, set in the old text style, and the complete message.
 const LOGO_URL = `${BRAND.origin}${BRAND.emailMarkPath}`;
 const WORDMARK_URL = `${BRAND.origin}${BRAND.emailWordmarkPath}`;
 
@@ -228,7 +229,7 @@ export function renderBrandedEmailHtml(params: {
                     <td class="email-brand" style="padding:32px 32px 0;">
                       <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
                         <td width="36" valign="middle"><img src="${LOGO_URL}" alt="" width="36" height="36" style="display:block;width:36px;height:36px;border:0;border-radius:3px 0 0 3px;" /></td>
-                        <td class="email-wordmark" valign="middle" style="font-family:${FONT};font-size:24px;line-height:36px;font-weight:700;letter-spacing:-1px;color:${INK};"><img src="${WORDMARK_URL}" alt="${escapeHtml(BRAND.name)}" width="127" height="36" style="display:block;width:127px;height:36px;border:0;border-radius:0 3px 3px 0;" /></td>
+                        <td class="email-wordmark" valign="middle" style="font-family:${FONT};font-size:24px;line-height:36px;font-weight:700;letter-spacing:-1px;color:${INK};"><img src="${WORDMARK_URL}" alt="${escapeHtml(BRAND.name)}" width="${EMAIL_WORDMARK_WIDTH}" height="${EMAIL_LOGO_HEIGHT}" style="display:block;width:${EMAIL_WORDMARK_WIDTH}px;height:${EMAIL_LOGO_HEIGHT}px;border:0;border-radius:0 3px 3px 0;" /></td>
                       </tr></table>
                     </td>
                   </tr>
