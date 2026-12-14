@@ -74,10 +74,11 @@ const textOf = (file) => {
 const notes = [];
 if (git("status", "--porcelain").trim()) notes.push("The checkout had changes before this ran: they are mixed into the diff below.");
 
-// A name that is already a word in the repository: a later rename from it would change those words too.
+// A name that is already a word in what the rename reads: a later rename from it would change those words too.
+const { fileKept } = loadKeepRules(root);
 if (nameChanges) {
-  const word = new RegExp(`(?<![\\p{L}\\p{N}_])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "gu");
-  const files = tracked.filter((file) => word.test(textOf(file) ?? ""));
+  const word = new RegExp(`(?<![\\p{L}\\p{N}_])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "u");
+  const files = tracked.filter((file) => !fileKept(file) && word.test(textOf(file) ?? ""));
   if (files.length) {
     notes.push(`"${name}" was already a word in ${files.length} file(s) (${files.slice(0, 5).join(", ")}${files.length > 5 ? ", ..." : ""}). `
       + `A later rename from "${name}" would change those too: check them before the next one.`);
@@ -115,7 +116,6 @@ console.log(`${BRAND_FILE}: ${[nameChanges && `name "${before.name}" -> "${name}
   + `images ${moves.map(({ to }) => to).join(", ")}.`);
 
 // Every other place that spells an image path out (with or without its leading slash), except what the keep rules hold.
-const { fileKept } = loadKeepRules(root);
 const pathFiles = new Set();
 const heldPaths = [];
 for (const file of tracked) {
@@ -155,21 +155,26 @@ if (nameChanges) {
 process.stdout.write(run("drawing.mjs"));
 process.stdout.write(run("render-assets.mjs"));
 
-// Other spellings of the old name (lower case, capitals) that the case-sensitive rename leaves: identifiers or the address.
+// Other spellings of the old name (lower case, capitals) that the case-sensitive rename leaves: an address or a file
+// name (next to a dot, a slash, a hyphen or an @), or a word in code or copy that a person should look at.
 let otherCase = [];
 if (nameChanges) {
   const anyCase = new RegExp(`(?<![\\p{L}\\p{N}])${before.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "giu");
-  const counts = new Map();
+  const buckets = { address: new Map(), word: new Map() };
   for (const file of tracked) {
     if (fileKept(file)) continue;
-    for (const match of (textOf(file) ?? "").matchAll(anyCase)) {
+    const text = textOf(file) ?? "";
+    for (const match of text.matchAll(anyCase)) {
       if (match[0] === before.name) continue;
-      const key = match[0];
-      if (!counts.has(key)) counts.set(key, new Set());
-      counts.get(key).add(file);
+      const around = (text[match.index - 1] ?? "") + (text[match.index + match[0].length] ?? "");
+      const bucket = /[./@-]/.test(around) ? buckets.address : buckets.word;
+      if (!bucket.has(match[0])) bucket.set(match[0], new Set());
+      bucket.get(match[0]).add(file);
     }
   }
-  otherCase = [...counts].map(([spelling, files]) => `"${spelling}" in ${files.size} file(s), e.g. ${[...files].slice(0, 3).join(", ")}`);
+  const list = (bucket) => [...bucket].map(([spelling, files]) => `"${spelling}" in ${files.size} file(s): ${[...files].slice(0, 4).join(", ")}${files.size > 4 ? ", ..." : ""}`).join("; ");
+  if (buckets.word.size) otherCase.push(`Other spellings of "${before.name}" the case-sensitive rename leaves, to look at: ${list(buckets.word)}.`);
+  if (buckets.address.size) otherCase.push(`"${before.name}" in addresses and file names, which move with the address, not the name: ${list(buckets.address)}.`);
 }
 
 // 5. What is left for a person.
@@ -194,7 +199,7 @@ const left = [
     + "be in scripts/brand/keep.json before a rename; if a pinned test fails after this, put that text back and add it there.",
 ];
 if (nameChanges && keptSummary.length) left.push(`The rename kept the old name where the keep rules say (rename.mjs --kept lists each place): ${keptSummary.join("; ")}.`);
-if (otherCase.length) left.push(`Other spellings of "${before.name}" the rename does not touch (identifiers, the address, or code to check): ${otherCase.join("; ")}.`);
+left.push(...otherCase);
 
 console.log("\nDone. Not touched, for a person to do:");
 for (const line of [...notes, ...left]) console.log(`  - ${line}`);
