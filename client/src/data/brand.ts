@@ -10,6 +10,8 @@
  */
 export const BRAND = {
   name: "Mechlist",
+  /** Names the product had before. A page that is frozen under an old name still passes it in its title. */
+  previousNames: ["Blueprint"],
   /**
    * The one address the site calls its own: canonical URLs, the sitemap, links in emails. The site is moving to
    * `https://mechlist.ai`; this stays on the old address until the owner says the new one serves the site, because a
