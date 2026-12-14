@@ -26,7 +26,7 @@ describe("an approved account that is not a deployment company (C-7)", () => {
     render(<RobotTeamEarlyAccess access={notDeployment} email="partner@example.test" />);
     expect(screen.getByText(DEPLOYMENT_COMPANIES_ONLY_LINE)).toBeInTheDocument();
     expect(DEPLOYMENT_COMPANIES_ONLY_LINE).toBe("Jobs are shown to approved deployment companies.");
-    expect(screen.queryByRole("link", { name: "Apply" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Request access|Get access/ })).toBeNull();
     expect(screen.queryByText("Approved deployment companies can see jobs and respond.")).toBeNull();
   });
 

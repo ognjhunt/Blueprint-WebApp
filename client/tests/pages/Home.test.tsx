@@ -347,7 +347,7 @@ describe("Site-led homepage", () => {
       expect(screen.getByRole("tabpanel", { name: "For sites" })).toHaveTextContent("Add a video any time.");
       expect(screen.getByRole("list", { name: "How it works for sites" })).toBeVisible();
     });
-    it("switches to the company's three steps, unchanged, with the Apply link and no video line", () => {
+    it("switches to the company's three steps, unchanged, with the Request access link and no video line", () => {
       render(<Home />);
       fireEvent.click(tab("For deployment companies"));
       expect(tab("For deployment companies")).toHaveAttribute("aria-selected", "true");
@@ -359,7 +359,7 @@ describe("Site-led homepage", () => {
         expect(items[i]).toHaveTextContent(step.fact!);
         expect(items[i]).toHaveTextContent(step.line);
       });
-      expect(within(panel).getByRole("link", { name: "Apply" })).toHaveAttribute("href", "/jobs#partner-application");
+      expect(within(panel).getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/jobs#partner-application");
       expect(panel).not.toHaveTextContent("Add a video any time.");
       expect(screen.queryByRole("list", { name: "How it works for sites" })).toBeNull();
       fireEvent.click(tab("For sites"));

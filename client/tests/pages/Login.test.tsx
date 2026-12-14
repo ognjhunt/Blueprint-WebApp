@@ -119,7 +119,7 @@ describe("Minimal sign in", () => {
     window.history.replaceState({}, "", "/sign-in?next=%2Fjobs%2Fjob-1");
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
-    expect(screen.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs#partner-application");
+    expect(screen.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs#partner-application");
     expect(within(screen.getByRole("main")).queryByRole("link", { name: "Post a job" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Lost your job link/)).not.toBeInTheDocument();
   });
@@ -350,7 +350,7 @@ describe("Minimal sign in", () => {
     const replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
     window.history.replaceState({}, "", "/sign-in?next=%2Fcontact%2Frobot-team");
     const signedOut = render(<Login />);
-    expect(screen.getByRole("link", { name: "Apply to see jobs" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get access to jobs" })).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
     signedOut.unmount();
     account.currentUser = { uid: "u1" };

@@ -1,6 +1,6 @@
 /**
  * The twelve computer-made example clips (muted loops, 730x450) and where they go (owner, 2026-12-10: the clips in the
- * hero card, six here and six on /jobs): the home page's hero card shows `HOME_CLIPS`, the six kinds of its "Start from an
+ * hero card, six here and seven on /jobs, the packing clip on both): the home page's hero card shows `HOME_CLIPS`, the six kinds of its "Start from an
  * example" tiles, in that order; Find jobs shows `JOBS_CLIPS` in a section of its own. The files are `client/public/example-clips/`
  * (web copies of the masters in `example-scenes/clips/photoreal/`, encoded by `scripts/media/encode-example-clips.sh`) with a poster each in `example-clip-posters/`.
  * Every job, site and answer is made up; the page says so. The home card's example answers carry the tags a site sees on
@@ -55,5 +55,5 @@ export const EXAMPLE_CLIPS: readonly ExampleClip[] = [
 
 const bySlug = (slugs: readonly string[]) => slugs.map(slug => EXAMPLE_CLIPS.find(c => c.slug === slug)!);
 export const HOME_CLIPS: readonly ExampleClip[] = bySlug(["pack-orders", "fold-towels", "palletize", "portion-food", "move-totes", "sort-parcels"]);
-export const JOBS_CLIPS: readonly ExampleClip[] = bySlug(["pharmacy", "grocery-restock", "hospital-carts", "cafe-cups", "datacentre-cables", "greenhouse-tomatoes"]);
+export const JOBS_CLIPS: readonly ExampleClip[] = bySlug(["pack-orders", "pharmacy", "grocery-restock", "hospital-carts", "cafe-cups", "datacentre-cables", "greenhouse-tomatoes"]);
 

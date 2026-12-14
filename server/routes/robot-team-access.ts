@@ -125,7 +125,7 @@ router.post("/apply", applyLimiter, async (req: Request, res: Response) => {
   if (!admitted.allowed) {
     res.set("Retry-After", String(admitted.retryAfterSeconds));
     return res.status(429).json({ code: "application_rate_limited", retryAfterSeconds: admitted.retryAfterSeconds,
-      error: `Too many applications from this network today. Try again in ${waitInWords(admitted.retryAfterSeconds)}.` });
+      error: `Too many requests from this network today. Try again in ${waitInWords(admitted.retryAfterSeconds)}.` });
   }
   const { returnToJob, arrivalSource, ...fields } = parsed.data;
   const application = { ...fields, ...(returnToJob ? { returnToJob } : {}), ...(arrivalSource ? { arrivalSource } : {}) };
@@ -153,7 +153,7 @@ router.post("/apply", applyLimiter, async (req: Request, res: Response) => {
     return;
   } catch (error) {
     logger.error({ error }, "Could not record a robot-team application");
-    return res.status(503).json({ error: "The application could not be saved. Try again shortly.", code: "application_unavailable" });
+    return res.status(503).json({ error: "The request could not be saved. Try again shortly.", code: "application_unavailable" });
   }
 });
 

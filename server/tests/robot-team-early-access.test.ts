@@ -268,8 +268,8 @@ describe("applying", () => {
     const receipts = outboxRows();
     expect(receipts.map(row => row.kind)).toEqual(["robot_team_application_status", "robot_team_application_status"]);
     for (const row of receipts) {
-      expect(row).toMatchObject({ to: "ada@arm.example", subject: "Your application to see jobs on Blueprint" });
-      expect(row.body).toContain("Your application to see jobs on Blueprint is saved.");
+      expect(row).toMatchObject({ to: "ada@arm.example", subject: "Your request for access to jobs on Blueprint" });
+      expect(row.body).toContain("Your request for access to jobs on Blueprint is saved.");
       const token = /\/partners\/application\/(\S+)/.exec(row.body)?.[1] ?? "";
       expect(verifyApplicationStatusToken(token)).toEqual({ recordId: early.accessRecordId("ada@arm.example") });
     }
@@ -297,7 +297,7 @@ describe("applying", () => {
       headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify(form) });
     expect(response.status).toBe(429);
     expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect((await response.json()).error).toMatch(/^Too many applications from this network today\. Try again in (?:a minute|\d+ minutes|\d+ hours)\.$/);
+    expect((await response.json()).error).toMatch(/^Too many requests from this network today\. Try again in (?:a minute|\d+ minutes|\d+ hours)\.$/);
     expect([...state.docs.keys()].some(key => key.startsWith("robotTeamAccess/"))).toBe(false);
   });
 
@@ -473,8 +473,8 @@ describe("the review queue", () => {
     expect(rows()).toHaveLength(1);
     const [key, row] = rows()[0] as [string, { kind: string; to: string; subject: string; body: string }];
     expect(key).toMatch(/^captureOutbox\/robot_team_access_declined:/);
-    expect(row).toMatchObject({ kind: "robot_team_access_declined", to: "ada@arm.example", subject: "Your application to Blueprint" });
-    expect(row.body).toBe("Hi Ada,\n\nThank you for applying to see jobs on Blueprint. We are not able to approve your company at this time.\n\n"
+    expect(row).toMatchObject({ kind: "robot_team_access_declined", to: "ada@arm.example", subject: "Your request for access to Blueprint" });
+    expect(row.body).toBe("Hi Ada,\n\nThank you for asking for access to jobs on Blueprint. We are not able to approve your company at this time.\n\n"
       + row.body.split("\n\n").slice(2).join("\n\n"));
     expect(row.body).not.toMatch(/INTERNAL-REASON/);
     expect((await decide("ops", id, "declined")).status).toBe(200);

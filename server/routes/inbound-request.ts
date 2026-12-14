@@ -1052,7 +1052,7 @@ export function requestConfirmationText(params: { firstName: string; buyerType: 
   const greeting = params.firstName ? `Hi ${params.firstName},` : "Hi,";
   const body = params.buyerType === "site_operator"
     ? "Thanks for telling us about your site and its job. We have your request."
-    : "Thanks for getting in touch. Deployment companies apply to see the jobs sites send:\nhttps://tryblueprint.io/jobs";
+    : "Thanks for getting in touch. Deployment companies request access to the jobs sites send:\nhttps://tryblueprint.io/jobs";
   return [
     greeting,
     body,

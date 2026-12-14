@@ -119,9 +119,9 @@ export default function RobotTeamSignUpFlow() {
       {checking ? <h1 key="checking">Checking your invitation</h1> : <Fragment key="checked">
       <h1>{invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"}</h1>
       {!invitation ? <>
-        {!token && <p className="auth-description">Deployment companies apply first.</p>}
+        {!token && <p className="auth-description">Deployment companies request access first.</p>}
         {!token && <div className="auth-form">
-          <a className="auth-primary" href="/jobs#partner-application">Apply to see jobs</a>
+          <a className="auth-primary" href="/jobs#partner-application">Get access to jobs</a>
           <a className="auth-google" href="/post">Post a job</a>
         </div>}
         {token && <div className="auth-form">{newLinkButton}</div>}

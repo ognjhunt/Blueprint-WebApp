@@ -236,7 +236,7 @@ test.describe("desktop", () => {
     await localOnly(applicationContext, missing);
     const applicationPage = await applicationContext.newPage();
     await applicationPage.goto(`/partners?next=${encodeURIComponent(`/jobs/${requestId}`)}#partner-application`);
-    const application = applicationPage.getByRole("form", { name: "Deployment company application" });
+    const application = applicationPage.getByRole("form", { name: "Deployment company access request" });
     await application.getByLabel("Your name").fill(company.contact);
     await application.getByLabel("Work email").fill(company.email);
     await application.locator('input[name="company"]').fill(company.name);
@@ -244,11 +244,11 @@ test.describe("desktop", () => {
     // No box for job emails: an approved company gets them unless it turns them off (owner, 2026-11-20).
     const applied = applicationPage.waitForResponse(response => response.url().endsWith("/api/robot-team-access/apply")
       && response.request().method() === "POST");
-    await application.getByRole("button", { name: "Apply", exact: true }).click();
+    await application.getByRole("button", { name: "Request access", exact: true }).click();
     const applicationResponse = await applied;
     expect(applicationResponse.status(), await applicationResponse.text()).toBe(202);
     expect(applicationResponse.request().postDataJSON().returnToJob).toBe(`/jobs/${requestId}`);
-    await expect(applicationPage.getByRole("heading", { name: "Your application is saved." })).toBeVisible();
+    await expect(applicationPage.getByRole("heading", { name: "Your request is saved." })).toBeVisible();
     await applicationContext.close();
     const applyHeaders = await csrf(request);
     const companyId = (await import("node:crypto")).createHash("sha256").update(company.email).digest("hex");

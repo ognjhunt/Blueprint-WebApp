@@ -18,17 +18,17 @@ describe("the page for deployment companies", () => {
     expect(lead.querySelector(".fj-lead-more")!.textContent!.trim()).toBe("Know from the job packet whether a site visit is worth it; the visit confirms.");
     expect(document.body.textContent).not.toMatch(/Once approved, you can also publish/);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
-    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+    expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/\btest (?:it|on|in)\b|to test\b|can test\b/i);
   });
 
   // Owner, 2026-12-10: six computer-made clips with made-up details replaced the five real sample jobs. Bench's look
   // (2026-12-11): the tabs across the top, then the player: "Example job" and "Computer-made, not a real site" over the
   // clip with its controls, and the job beside it; what a live job adds follows the section. `id="sample-job"` stays for
-  // links already sent.
-  const TABS = ["Pharmacy pickups", "Night restock", "Supply carts", "Café drinks", "Patch cords", "Tomato harvest"];
+  // links already sent. The first-yes design (2026-12-14, 8): a seventh example leads, with a full packet.
+  const TABS = ["Order packing", "Pharmacy pickups", "Night restock", "Supply carts", "Café drinks", "Patch cords", "Tomato harvest"];
 
-  it("shows six example jobs as tabs, the first selected, said to be made up and computer-made, not a real site", () => {
+  it("shows seven example jobs as tabs, the first selected, said to be made up and computer-made, not a real site", () => {
     render(<Partners />);
     const sample = screen.getByRole("region", { name: "Example jobs" });
     expect(sample).toHaveAttribute("id", "sample-job");
@@ -40,8 +40,8 @@ describe("the page for deployment companies", () => {
     expect(tabs.map(tab => tab.textContent)).toEqual(TABS);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(within(sample).getAllByRole("tabpanel")).toHaveLength(1);
-    expect(within(sample).getByText("1 of 6")).toBeVisible();
-    expect(within(sample).getByRole("heading", { name: "Pick a medicine box for a pickup order" })).toBeVisible();
+    expect(within(sample).getByText("1 of 7")).toBeVisible();
+    expect(within(sample).getByRole("heading", { name: "Pack orders into cartons" })).toBeVisible();
     expect(screen.getByRole("link", { name: "See example jobs" })).toHaveAttribute("href", "#sample-job");
     expect(screen.queryByRole("link", { name: "See sample jobs" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Sample jobs|real deployments|YouTube|Ultra Robotics|Chef Robotics|The story|Source:/);
@@ -138,6 +138,47 @@ describe("the page for deployment companies", () => {
     expect(wide()).toHaveLength(4);
   });
 
+  // The first-yes design (2026-12-14, 8): the example that leads is a full packet in the labels an approved company reads,
+  // what counts as done, what a visit needs to confirm, and the three answers, shown but pressing nothing.
+  it("leads with a made-up packing job: a full packet, what counts as done, what a visit confirms, and the three answers, inert", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    expect(within(sample).getByText(SAMPLE_JOB.lead).compareDocumentPosition(within(sample).getAllByRole("tab")[0]!)
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const panel = within(sample).getByRole("tabpanel");
+    expect(within(panel).getByRole("heading", { name: "Pack orders into cartons" })).toBeVisible();
+    const job = within(panel).getByRole("region", { name: "The job" });
+    expect(job).toHaveTextContent(/fulfilment centre in Texas/i);
+    expect(job).toHaveTextContent(/personal care/i);
+    expect(within(job).getByRole("heading", { name: "The site's answers" })).toBeVisible();
+    const packet = job.querySelector("dl")!;
+    const rows = [...packet.querySelectorAll("div")].map(row => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]);
+    expect(rows).toEqual([
+      ["Times an hour", "180 orders"],
+      ["Hours a week", "40–80"],
+      ["People on the job", "2"],
+      ["Weight", "Up to 3 lb"],
+      ["Items per order", "1–4"],
+      ["When", "Within three months"],
+      ["Approval", "Yes, approved"],
+      ["Video", "On file"],
+      ["Where else", "Other locations we operate"],
+      ["How many others", "4"],
+    ]);
+    expect(within(job).getByRole("heading", { name: "What counts as done" })).toBeVisible();
+    expect(job).toHaveTextContent("Every order has the right items, is sealed, and has the right shipping label on it.");
+    expect(within(job).getByRole("heading", { name: "What a visit needs to confirm" })).toBeVisible();
+    expect(job).toHaveTextContent("Whether the conveyor, label printer and packing station that are there now can be used as they are.");
+    const answers = within(job).getByRole("list", { name: "The answers you can give" });
+    expect([...answers.querySelectorAll("li")].map(item => item.textContent)).toEqual(["Apply", "Need more details", "Not a fit"]);
+    // Shown, not pressed: no link, button, field or form anywhere in the example.
+    expect(within(panel).queryByRole("link")).toBeNull();
+    expect(panel.querySelector("button, input, form, a")).toBeNull();
+    expect(panel).not.toHaveTextContent(/pilot|\$\s?\d|Tested it|\bAI robot/i);
+    // The other six keep their shape: none of them has a packet or answers.
+    for (const entry of SAMPLE_JOBS.slice(1)) expect(entry).not.toHaveProperty("packet");
+  });
+
   it("clicking a tab or Next shows that example and hides the others; Previous goes back", () => {
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
@@ -145,28 +186,28 @@ describe("the page for deployment companies", () => {
     expect(within(sample).getByRole("tab", { name: "Night restock" })).toHaveAttribute("aria-selected", "true");
     expect(within(sample).getByRole("heading", { name: "Restock the dairy shelves overnight" })).toBeVisible();
     expect(within(sample).queryByRole("heading", { name: "Pick a medicine box for a pickup order" })).toBeNull();
-    expect(within(sample).getByText("2 of 6")).toBeVisible();
+    expect(within(sample).getByText("3 of 7")).toBeVisible();
     fireEvent.click(within(sample).getByRole("button", { name: "Next example" }));
-    expect(within(sample).getByText("3 of 6")).toBeVisible();
+    expect(within(sample).getByText("4 of 7")).toBeVisible();
     expect(within(sample).getByRole("heading", { name: "Move a supply cart into its bay" })).toBeVisible();
     for (let i = 0; i < 3; i += 1) fireEvent.click(within(sample).getByRole("button", { name: "Next example" }));
-    expect(within(sample).getByText("6 of 6")).toBeVisible();
+    expect(within(sample).getByText("7 of 7")).toBeVisible();
     expect(within(sample).getByRole("button", { name: "Next example" })).toBeDisabled();
     fireEvent.click(within(sample).getByRole("button", { name: "Previous example" }));
-    expect(within(sample).getByText("5 of 6")).toBeVisible();
+    expect(within(sample).getByText("6 of 7")).toBeVisible();
     expect(within(sample).getByRole("heading", { name: "Move a fibre patch cord to another port" })).toBeVisible();
   });
 
   it("moves between tabs with the arrow, Home and End keys", () => {
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
-    const first = within(sample).getByRole("tab", { name: "Pharmacy pickups" });
+    const first = within(sample).getByRole("tab", { name: "Order packing" });
     fireEvent.keyDown(first, { key: "ArrowRight" });
-    expect(within(sample).getByRole("tab", { name: "Night restock" })).toHaveFocus();
-    fireEvent.keyDown(within(sample).getByRole("tab", { name: "Night restock" }), { key: "End" });
+    expect(within(sample).getByRole("tab", { name: "Pharmacy pickups" })).toHaveFocus();
+    fireEvent.keyDown(within(sample).getByRole("tab", { name: "Pharmacy pickups" }), { key: "End" });
     expect(within(sample).getByRole("tab", { name: "Tomato harvest" })).toHaveFocus();
     fireEvent.keyDown(within(sample).getByRole("tab", { name: "Tomato harvest" }), { key: "ArrowRight" });
-    expect(within(sample).getByRole("tab", { name: "Pharmacy pickups" })).toHaveFocus();
+    expect(within(sample).getByRole("tab", { name: "Order packing" })).toHaveFocus();
   });
 
   // Bench (2026-12-11): what a live job adds and how a company answers, once, after the example jobs (not beside each one).
@@ -179,7 +220,7 @@ describe("the page for deployment companies", () => {
     expect(within(more).getByText(SAMPLE_JOB.liveAlso)).toBeVisible();
     expect(within(more).getByRole("heading", { name: "How you answer" })).toBeVisible();
     expect(within(more).getByText("Choose Apply, Not a fit or Need more details. The site sees your company's name and website. Its name, street address and contact details stay private until you both agree to meet.")).toBeVisible();
-    expect(within(more).getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
+    expect(within(more).getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "#partner-application");
     expect(more).not.toHaveTextContent(/pilot|\$\s?\d/i);
   });
 
@@ -197,44 +238,44 @@ describe("the page for deployment companies", () => {
       }
     };
     const wait = (time: number) => act(() => { vi.advanceTimersByTime(time); });
-    const counter = (sample: HTMLElement) => within(sample).getByText(/^\d of 6$/).textContent;
+    const counter = (sample: HTMLElement) => within(sample).getByText(/^\d of 7$/).textContent;
     const announced = (sample: HTMLElement) => sample.querySelector('[aria-live="polite"]')!.textContent;
 
-    it("moves to the next example after the clip's seconds and wraps from the sixth to the first", () => run(sample => {
-      expect(counter(sample)).toBe("1 of 6");
+    it("moves to the next example after the clip's seconds and wraps from the seventh to the first", () => run(sample => {
+      expect(counter(sample)).toBe("1 of 7");
       wait(ms(JOBS_CLIPS[0]!) - 1);
-      expect(counter(sample)).toBe("1 of 6");
+      expect(counter(sample)).toBe("1 of 7");
       wait(1);
-      expect(counter(sample)).toBe("2 of 6");
-      expect(within(sample).getByRole("tab", { name: "Night restock" })).toHaveAttribute("aria-selected", "true");
-      expect(within(sample).getByRole("heading", { name: "Restock the dairy shelves overnight" })).toBeVisible();
-      for (const clip of JOBS_CLIPS.slice(1, 5)) wait(ms(clip));
-      expect(counter(sample)).toBe("6 of 6");
+      expect(counter(sample)).toBe("2 of 7");
+      expect(within(sample).getByRole("tab", { name: "Pharmacy pickups" })).toHaveAttribute("aria-selected", "true");
+      expect(within(sample).getByRole("heading", { name: "Pick a medicine box for a pickup order" })).toBeVisible();
+      for (const clip of JOBS_CLIPS.slice(1, 6)) wait(ms(clip));
+      expect(counter(sample)).toBe("7 of 7");
       // The greenhouse clip is 10.5 seconds, the others 11.
       wait(10499);
-      expect(counter(sample)).toBe("6 of 6");
+      expect(counter(sample)).toBe("7 of 7");
       wait(1);
-      expect(counter(sample)).toBe("1 of 6");
-      expect(within(sample).getByRole("tab", { name: "Pharmacy pickups" })).toHaveAttribute("aria-selected", "true");
+      expect(counter(sample)).toBe("1 of 7");
+      expect(within(sample).getByRole("tab", { name: "Order packing" })).toHaveAttribute("aria-selected", "true");
       expect(sample.querySelectorAll("video")).toHaveLength(1);
     }));
 
     it("makes no sound for a screen reader when it moves on by itself, and announces the visitor's own moves", () => run(sample => {
       expect(announced(sample)).toBe("");
       wait(ms(JOBS_CLIPS[0]!));
-      expect(counter(sample)).toBe("2 of 6");
+      expect(counter(sample)).toBe("2 of 7");
       expect(announced(sample)).toBe("");
-      expect(within(sample).getByText("2 of 6")).toHaveAttribute("aria-live", "off");
+      expect(within(sample).getByText("2 of 7")).toHaveAttribute("aria-live", "off");
       fireEvent.click(within(sample).getByRole("button", { name: "Next example" }));
-      expect(announced(sample)).toBe("Showing example 3 of 6");
+      expect(announced(sample)).toBe("Showing example 3 of 7");
     }));
 
     it.each([
-      ["a tab click", (sample: HTMLElement) => fireEvent.click(within(sample).getByRole("tab", { name: "Supply carts" })), "3 of 6"],
-      ["Next", (sample: HTMLElement) => fireEvent.click(within(sample).getByRole("button", { name: "Next example" })), "2 of 6"],
-      ["Previous", (sample: HTMLElement) => { fireEvent.click(within(sample).getByRole("button", { name: "Next example" })); fireEvent.click(within(sample).getByRole("button", { name: "Previous example" })); }, "1 of 6"],
-      ["an arrow key", (sample: HTMLElement) => fireEvent.keyDown(within(sample).getByRole("tab", { name: "Pharmacy pickups" }), { key: "ArrowRight" }), "2 of 6"],
-      ["End", (sample: HTMLElement) => fireEvent.keyDown(within(sample).getByRole("tab", { name: "Pharmacy pickups" }), { key: "End" }), "6 of 6"],
+      ["a tab click", (sample: HTMLElement) => fireEvent.click(within(sample).getByRole("tab", { name: "Supply carts" })), "4 of 7"],
+      ["Next", (sample: HTMLElement) => fireEvent.click(within(sample).getByRole("button", { name: "Next example" })), "2 of 7"],
+      ["Previous", (sample: HTMLElement) => { fireEvent.click(within(sample).getByRole("button", { name: "Next example" })); fireEvent.click(within(sample).getByRole("button", { name: "Previous example" })); }, "1 of 7"],
+      ["an arrow key", (sample: HTMLElement) => fireEvent.keyDown(within(sample).getByRole("tab", { name: "Order packing" }), { key: "ArrowRight" }), "2 of 7"],
+      ["End", (sample: HTMLElement) => fireEvent.keyDown(within(sample).getByRole("tab", { name: "Order packing" }), { key: "End" }), "7 of 7"],
     ])("stops for good after %s", (_name, choose, shown) => run(sample => {
       choose(sample);
       expect(counter(sample)).toBe(shown);
@@ -244,24 +285,24 @@ describe("the page for deployment companies", () => {
     }));
 
     it("is not stopped by a key that is not a tab key", () => run(sample => {
-      fireEvent.keyDown(within(sample).getByRole("tab", { name: "Pharmacy pickups" }), { key: "a" });
+      fireEvent.keyDown(within(sample).getByRole("tab", { name: "Order packing" }), { key: "a" });
       wait(ms(JOBS_CLIPS[0]!));
-      expect(counter(sample)).toBe("2 of 6");
+      expect(counter(sample)).toBe("2 of 7");
     }));
 
     it("does not move on while the clip is paused, and moves on again after Play", () => run(sample => {
       fireEvent.click(within(sample).getByRole("button", { name: "Pause examples" }));
       act(() => (document.activeElement as HTMLElement | null)?.blur());
       wait(60000);
-      expect(counter(sample)).toBe("1 of 6");
+      expect(counter(sample)).toBe("1 of 7");
       fireEvent.click(within(sample).getByRole("button", { name: "Play examples" }));
       act(() => (document.activeElement as HTMLElement | null)?.blur());
       wait(ms(JOBS_CLIPS[0]!));
-      expect(counter(sample)).toBe("2 of 6");
+      expect(counter(sample)).toBe("2 of 7");
       // The pause carries over to the next example's clip.
       fireEvent.click(within(sample).getByRole("button", { name: "Pause examples" }));
       wait(60000);
-      expect(counter(sample)).toBe("2 of 6");
+      expect(counter(sample)).toBe("2 of 7");
     }));
 
     it("keeps moving on with the pointer over the section", () => run(sample => {
@@ -269,19 +310,19 @@ describe("the page for deployment companies", () => {
       fireEvent.mouseOver(sample);
       fireEvent.pointerMove(sample);
       wait(ms(JOBS_CLIPS[0]!));
-      expect(counter(sample)).toBe("2 of 6");
+      expect(counter(sample)).toBe("2 of 7");
       wait(ms(JOBS_CLIPS[1]!));
-      expect(counter(sample)).toBe("3 of 6");
+      expect(counter(sample)).toBe("3 of 7");
     }));
 
     it("holds while focus is inside the section, and resumes when it leaves", () => run(sample => {
-      const link = within(sample).getByRole("tab", { name: "Pharmacy pickups" });
+      const link = within(sample).getByRole("tab", { name: "Order packing" });
       act(() => link.focus());
       wait(60000);
-      expect(counter(sample)).toBe("1 of 6");
+      expect(counter(sample)).toBe("1 of 7");
       act(() => link.blur());
       wait(ms(JOBS_CLIPS[0]!));
-      expect(counter(sample)).toBe("2 of 6");
+      expect(counter(sample)).toBe("2 of 7");
     }));
 
     it("does not move on while the browser tab is hidden or the section is off screen", () => {
@@ -293,14 +334,14 @@ describe("the page for deployment companies", () => {
         run(sample => {
           act(() => { state = "hidden"; document.dispatchEvent(new Event("visibilitychange")); });
           wait(60000);
-          expect(counter(sample)).toBe("1 of 6");
+          expect(counter(sample)).toBe("1 of 7");
           act(() => { state = "visible"; document.dispatchEvent(new Event("visibilitychange")); });
           act(() => notify([{ isIntersecting: false }]));
           wait(60000);
-          expect(counter(sample)).toBe("1 of 6");
+          expect(counter(sample)).toBe("1 of 7");
           act(() => notify([{ isIntersecting: true }]));
           wait(ms(JOBS_CLIPS[0]!));
-          expect(counter(sample)).toBe("2 of 6");
+          expect(counter(sample)).toBe("2 of 7");
         });
       } finally {
         visibility.mockRestore();
@@ -312,12 +353,12 @@ describe("the page for deployment companies", () => {
       try {
         run(sample => {
           wait(10 * 60 * 1000);
-          expect(counter(sample)).toBe("1 of 6");
+          expect(counter(sample)).toBe("1 of 7");
           // Play shows the clip, but the examples still stay where they are.
           fireEvent.click(within(sample).getByRole("button", { name: "Play examples" }));
           act(() => (document.activeElement as HTMLElement | null)?.blur());
           wait(10 * 60 * 1000);
-          expect(counter(sample)).toBe("1 of 6");
+          expect(counter(sample)).toBe("1 of 7");
         });
       } finally {
         matchMedia.mockRestore();
@@ -326,7 +367,7 @@ describe("the page for deployment companies", () => {
 
     it("keeps every example's text in the page so the section never changes height, with only the selected one shown and its clip loaded", () => run(sample => {
       const panels = sample.querySelectorAll('[role="tabpanel"]');
-      expect(panels).toHaveLength(6);
+      expect(panels).toHaveLength(7);
       expect(sample.querySelectorAll("[role=tabpanel]:not([hidden])")).toHaveLength(1);
       expect(sample.querySelectorAll("video")).toHaveLength(1);
       expect(within(sample).getAllByRole("tabpanel")).toHaveLength(1);
@@ -352,19 +393,19 @@ describe("the page for deployment companies", () => {
     window.history.replaceState(null, "", "/jobs#sample-job");
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
-    const application = screen.getByRole("form", { name: "Deployment company application" });
+    const application = screen.getByRole("form", { name: "Deployment company access request" });
     expect(sample.compareDocumentPosition(application) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(document.getElementById("how-it-works")!.contains(application)).toBe(true);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(sample);
   });
 
-  // Owner, 2026-11-30 (friction audit C-4): the page leads with what a company does next, "Apply to see jobs" (to the
+  // Owner, 2026-11-30 (friction audit C-4): the page leads with what a company does next, "Get access to jobs" (to the
   // form) and "Already approved? Sign in", before the live jobs and the example jobs.
-  it("leads with Apply to see jobs and Already approved? Sign in, before the live jobs and the example jobs", () => {
+  it("leads with Get access to jobs and Already approved? Sign in, before the live jobs and the example jobs", () => {
     render(<Partners />);
     const intro = screen.getByRole("heading", { level: 1 }).parentElement!;
-    const apply = within(intro).getByRole("link", { name: "Apply to see jobs" });
+    const apply = within(intro).getByRole("link", { name: "Get access to jobs" });
     expect(apply).toHaveAttribute("href", "#partner-application");
     // The page's filled button (2026-12-06 redesign: one button style for the public pages).
     expect(apply).toHaveClass("pp-button");
@@ -373,7 +414,7 @@ describe("the page for deployment companies", () => {
     const sample = document.getElementById("sample-job")!;
     for (const press of [apply, signIn]) expect(press.compareDocumentPosition(sample) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(apply.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(document.getElementById("partner-application")).toContainElement(screen.getByRole("form", { name: "Deployment company application" }));
+    expect(document.getElementById("partner-application")).toContainElement(screen.getByRole("form", { name: "Deployment company access request" }));
   });
 
   // Owner, 2026-12-10: one list. No Live jobs box in the hero, no Open now counts; the list is directly under the hero.
@@ -381,7 +422,7 @@ describe("the page for deployment companies", () => {
   const oneJob = { slug: `j-${"1".repeat(32)}`, title: "Move a capsule into a container", kind: "Move materials", kindKey: "pick_and_place", robot: "Any kind of robot",
     robotKinds: [], state: "Maryland", stateCode: "MD", summary: "Move a capsule.", facts: [], postedOn: "2026-12-09", postedAgo: "Posted 1 day ago" };
 
-  it("shows one list of open jobs directly under a one-column hero: no Live jobs box, no Open now counts, one Apply to see jobs in the hero", async () => {
+  it("shows one list of open jobs directly under a one-column hero: no Live jobs box, no Open now counts, one Get access to jobs in the hero", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).startsWith("/jobs.json")
       ? new Response(JSON.stringify(jobsBody([oneJob], 2)), { status: 200 }) : new Response("{}", { status: 404 })));
     render(<Partners />);
@@ -389,7 +430,7 @@ describe("the page for deployment companies", () => {
     expect(screen.getByText("1 open job, plus 2 more shown only to approved companies")).toBeVisible();
     const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
     expect(hero.querySelector(".pp-hero-grid")).toBeNull();
-    expect(within(hero).getAllByRole("link", { name: "Apply to see jobs" })).toHaveLength(1);
+    expect(within(hero).getAllByRole("link", { name: "Get access to jobs" })).toHaveLength(1);
     expect(jobs.compareDocumentPosition(document.getElementById("how-it-works")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hero.compareDocumentPosition(document.getElementById("open-jobs")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.getElementById("open-jobs")!.previousElementSibling).toBe(hero);

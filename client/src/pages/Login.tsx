@@ -279,7 +279,7 @@ export default function Login() {
         </form>
       </details>
       {isCompanyJob
-        ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Apply to see jobs</a></p>
+        ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Get access to jobs</a></p>
         : <>
           <p className="auth-account-link">New to Blueprint? <a href="/post?source=sign-in">Post a job</a></p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}

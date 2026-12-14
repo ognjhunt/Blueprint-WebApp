@@ -40,7 +40,7 @@ const pages = [
       `${QUESTIONS_SEO_DESCRIPTION} Free for everyone. Nothing is charged today.`,
   },
   { path: "/post", title: "Post a job", description: START_SEO_DESCRIPTION },
-  { path: "/contact/robot-team", title: "Apply to see jobs", description: ROBOT_TEAM_SEO_DESCRIPTION },
+  { path: "/contact/robot-team", title: "Get access to jobs", description: ROBOT_TEAM_SEO_DESCRIPTION },
   { path: "/jobs", title: PARTNERS_PAGE_NAME, description: PARTNERS_SEO_DESCRIPTION },
   {
     path: "/privacy",

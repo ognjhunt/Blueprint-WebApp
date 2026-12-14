@@ -36,7 +36,7 @@ describe("the deployment company approval email", () => {
 });
 
 // Stress test lane G, 2026-11-29 (G-3): the open-jobs email's "Find jobs" went to Find jobs itself, which a signed-out
-// reader sees as "Apply to see jobs" (outreach gap 1, 2026-11-27, fixed for the approval email only): it goes through
+// reader sees as "Get access to jobs" (outreach gap 1, 2026-11-27, fixed for the approval email only): it goes through
 // sign-in, as the approval email's does.
 describe("the open-jobs email", () => {
   it("leads an approved company through sign-in to Find jobs, as the approval email does", () => {

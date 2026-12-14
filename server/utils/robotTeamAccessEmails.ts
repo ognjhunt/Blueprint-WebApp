@@ -32,9 +32,9 @@ export type AccessEmailKind = "robot_team_access_approved" | "robot_team_access_
  * apply again (owner, 2026-12-02), with its private link: its application page shows the decision, the note when the
  * owner wrote one for the company, and the form to apply again (`/partners/application/:token`).
  */
-export const ACCESS_DECLINED_EMAIL_SUBJECT = "Your application to Blueprint";
-export const ACCESS_DECLINED_EMAIL_LINE = "Thank you for applying to see jobs on Blueprint. We are not able to approve your company at this time.";
-export const ACCESS_DECLINED_APPLY_AGAIN_LINE = "You can apply again at any time. Your application, and the form to apply again:";
+export const ACCESS_DECLINED_EMAIL_SUBJECT = "Your request for access to Blueprint";
+export const ACCESS_DECLINED_EMAIL_LINE = "Thank you for asking for access to jobs on Blueprint. We are not able to approve your company at this time.";
+export const ACCESS_DECLINED_APPLY_AGAIN_LINE = "You can request access again at any time. Your request, and the form to send it again:";
 
 export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
   const base = appOrigin();
@@ -43,7 +43,7 @@ export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
     body: [emailGreeting(firstName(record.name)), "", ACCESS_DECLINED_EMAIL_LINE, "", ACCESS_DECLINED_APPLY_AGAIN_LINE,
       applicationStatusUrl(accessRecordId(record.email)), "",
       // The link's lifetime (`APPLICATION_STATUS_LINK_TTL_SECONDS`); the public form takes an application any time.
-      `The link works for 30 days. After that, apply again at ${base}/jobs.`, "", EMAIL_SIGN_OFF].join("\n"),
+      `The link works for 30 days. After that, request access again at ${base}/jobs.`, "", EMAIL_SIGN_OFF].join("\n"),
   };
 }
 
@@ -75,7 +75,7 @@ export function accessApprovedEmail(record: RobotTeamAccessRecord) {
       VISIT_WORTH_IT_LINE,
       "",
       "Find jobs:",
-      // Through sign-in (outreach gap 1, 2026-11-27): read signed out, Find jobs itself leads with "Apply to see jobs".
+      // Through sign-in (outreach gap 1, 2026-11-27): read signed out, Find jobs itself leads with "Get access to jobs".
       `${base}/sign-in?next=%2Fcontact%2Frobot-team`,
       "",
       EMAIL_SIGN_OFF,
@@ -340,7 +340,7 @@ export const OPEN_JOBS_EMAIL_BODY = "Sites posted jobs before you could see them
 export function openJobsEmail(params: { to: string; findJobsUrl?: string }) {
   return {
     subject: OPEN_JOBS_EMAIL_SUBJECT,
-    // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Apply to see jobs".
+    // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Get access to jobs".
     body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:",
       params.findJobsUrl ?? `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
       NEW_JOB_ALERTS_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
