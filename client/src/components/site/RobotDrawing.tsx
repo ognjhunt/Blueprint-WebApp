@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { ROBOT_KIND_LABELS, type RobotKind } from "@/lib/robotKinds";
 
-/* The job illustrations' greens (`TaskThumbnail`): a pale ground, a dark green line, two light fills. */
-const GROUND = "#F2F4F1";
-const LINE = "#1C4532";
-const FILL = "#E1EBE4";
-const FILL_DARK = "#C9D8CD";
+/* The job illustrations' colours (`TaskThumbnail`): a light ground, an ink line, cream bodies and orange solids. */
+const GROUND = "#F8F6EE";
+const LINE = "#181A19";
+const FILL = "#FFFFFF";
+const FILL_DARK = "#FF572E";
 
 /** One small clean line drawing per kind of robot, on a 64 by 48 grid. */
 const DRAWINGS: Readonly<Record<RobotKind, ReactNode>> = {

@@ -347,6 +347,8 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .pp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .pp-note { font-size: 14px; line-height: 1.5; color: var(--site-muted); }
 
+/* The headline's closing full stop in the accent (Mechlist concept screen): a mark, not text to read. */
+.pp-stop { color: var(--site-accent); }
 /* The hero (Bench's `.hero`): the headline and the job box on the left, the example job card on the right, the card as
    tall as the left column (its top level with the headline, its bottom with the "free" line). */
 .home-hero-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: var(--site-gap); align-items: stretch;
@@ -463,7 +465,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .home-end .pp-button, .minimal-site .home-end a.pp-button { border-color: var(--site-action); background: #fff; color: var(--site-link); }
 .home-end .pp-button-quiet, .minimal-site .home-end a.pp-button-quiet { border-color: #ffffff9c; background: transparent; color: #fff; }
 .home-end .pp-button:hover, .minimal-site .home-end a.pp-button:hover { border-color: var(--site-action); background: var(--site-panel); color: var(--site-link); }
-.home-end .bench-plate { --plate-sheet: var(--site-action); --plate-shade: #416559; --plate-accent: #416559; width: 30%; max-width: 320px; margin-inline: auto 6vw; color: #fff; }
+.home-end .bench-plate { --plate-sheet: var(--site-action); --plate-shade: #3a3d3b; --plate-accent: var(--site-accent); width: 30%; max-width: 320px; margin-inline: auto 6vw; color: #fff; }
 
 @media (max-width: 1179px) {
   .home-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

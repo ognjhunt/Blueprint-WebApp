@@ -4,16 +4,17 @@ import { JOB_DRAWING_LABELS, jobDrawingFor, type JobDrawingKind } from "@/lib/jo
 export { jobIllustrationKind, type JobIllustrationKind } from "@/lib/jobDrawings";
 
 /*
- * Bench's greens (2026-12-11): the tone ground (`--site-panel`), the green line (`--site-action`), the shade fill
- * (`--site-shade`) and one step between tone and shade. One clean line drawing per kind of job
+ * Coloured as the Mechlist concept screen's illustration (2026-12-14): a peach ground (`--site-action-pale`), an ink line
+ * (`--site-ink`), cream bodies (`--site-panel`) and the orange (`--site-accent`) for the one bold shape. One clean line
+ * drawing per kind of job
  * (`JOB_DRAWING_KINDS`; owner, 2026-12-01: "add more drawings for common kinds"), each with one bold shape that still
  * reads as a 48px list icon. No photo, no person, no face: a drawing of the kind of job, never of the site.
  */
-const GROUND = "#F0F4EF";
-const LINE = "#123E30";
-const FILL = "#DFE9DD";
-const FILL_DARK = "#CEDDCC";
-const FLOOR = "#738476";
+const GROUND = "#FDC6AA";
+const LINE = "#181A19";
+const FILL = "#F8F6EE";
+const FILL_DARK = "#FF572E";
+const FLOOR = "#5B5E5A";
 
 const DRAWINGS: Readonly<Record<JobDrawingKind, ReactNode>> = {
   // An arm lifts a box from one table to another.

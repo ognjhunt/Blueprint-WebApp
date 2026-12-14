@@ -321,7 +321,10 @@
 /* Bench's drawn icons (`BenchArt.tsx`): a line icon at 20 px, a task drawing at 32 px, the assembly plate full width. */
 .bench-ic { width: 20px; height: 20px; flex: none; vertical-align: middle; }
 .bench-task { width: 32px; height: 32px; flex: none; vertical-align: middle; color: var(--site-action); }
-.bench-plate { display: block; width: 100%; height: auto; color: var(--site-action); }
+/* The plate as the concept screen colours its drawing: ink lines, cream faces, sand sides and orange on the cartons' tape,
+   on the peach ground its holder paints. */
+.bench-plate { --plate-sheet: var(--site-panel); --plate-shade: var(--site-shade); --plate-accent: var(--site-accent);
+  display: block; width: 100%; height: auto; color: var(--site-ink); }
 
 .brand-focus-frame::before,
 .brand-focus-frame::after {

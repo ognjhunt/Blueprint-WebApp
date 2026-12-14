@@ -699,8 +699,8 @@ export function LocationAutocomplete(props: {
               margin: "4px 0 0",
               padding: 0,
               listStyle: "none",
-              background: "var(--ms-surface, #fff)",
-              border: "1px solid var(--ms-border, #d1d5db)",
+              background: "var(--ms-surface, var(--site-sheet))",
+              border: "1px solid var(--ms-border, var(--site-control))",
               borderRadius: "8px",
               boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
               maxHeight: "240px",
@@ -720,13 +720,13 @@ export function LocationAutocomplete(props: {
                 style={{
                   padding: "10px 12px",
                   cursor: "pointer",
-                  background: index === active ? "var(--ms-hover, #f3f4f6)" : "transparent",
+                  background: index === active ? "var(--ms-hover, var(--site-panel))" : "transparent",
                 }}
               >
                 {suggestion.mainText ? (
                   <>
                     <span style={{ display: "block", fontWeight: 500 }}>{suggestion.mainText}</span>
-                    <span style={{ display: "block", fontSize: "0.85em", color: "var(--ms-muted, #667085)", marginTop: "3px" }}>
+                    <span style={{ display: "block", fontSize: "0.85em", color: "var(--ms-muted, var(--site-muted))", marginTop: "3px" }}>
                       {suggestion.secondaryText}
                     </span>
                   </>
@@ -735,7 +735,7 @@ export function LocationAutocomplete(props: {
             ))}
           </ul>
           {suggestions.some((suggestion) => suggestion.placeId || suggestion.googlePrediction) && (
-            <div style={{ padding: "8px 12px", background: "var(--ms-surface, #fff)", textAlign: "right", borderRadius: "0 0 8px 8px" }}>
+            <div style={{ padding: "8px 12px", background: "var(--ms-surface, var(--site-sheet))", textAlign: "right", borderRadius: "0 0 8px 8px" }}>
               <img src="https://maps.gstatic.com/mapfiles/api-3/images/powered-by-google-on-white3.png" alt="Powered by Google" width={120} height={14} />
             </div>
           )}
@@ -751,7 +751,7 @@ export function LocationAutocomplete(props: {
           style={{ background: "none", border: 0, padding: "4px 0", cursor: locationStatus === "loading" || locationStatus === "resolving" ? "wait" : "pointer", font: "inherit" }}>
           {locationStatus === "nearby" ? "Clear location preference" : locationStatus === "loading" ? "Finding your location…" : locationStatus === "resolving" ? "Finding your address…" : <><LineIcon name="location" />Use my location</>}
         </button>
-        <span id={`${props.id}-location-hint`} role="status" aria-label="Location preference" style={{ color: "var(--ms-muted, #667085)" }}>
+        <span id={`${props.id}-location-hint`} role="status" aria-label="Location preference" style={{ color: "var(--ms-muted, var(--site-muted))" }}>
           {locationStatus === "nearby" ? locationFeedback === "filled" ? "Filled in your address. Check it before continuing." :
             locationFeedback === "not-found" ? "Couldn’t fill your address. Type it; nearby matches come first." : "Nearby matches first. You can still choose any address." :
             locationStatus === "loading" || locationStatus === "resolving" ? "You can keep typing while we look it up." :
@@ -760,7 +760,7 @@ export function LocationAutocomplete(props: {
             ""}
         </span>
         {addressSource === "google_places" && <img src="https://maps.gstatic.com/mapfiles/api-3/images/powered-by-google-on-white3.png" alt="Powered by Google" width={120} height={14} />}
-        {addressSource === "photon" && <a href="https://www.openstreetmap.org/copyright" style={{ color: "var(--ms-muted, #667085)", fontSize: "0.85em" }}>© OpenStreetMap</a>}
+        {addressSource === "photon" && <a href="https://www.openstreetmap.org/copyright" style={{ color: "var(--ms-muted, var(--site-muted))", fontSize: "0.85em" }}>© OpenStreetMap</a>}
       </div>
     </div>
   );
