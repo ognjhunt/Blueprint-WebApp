@@ -66,7 +66,7 @@ test("a company gives estimates with cents, a refused detail names its field, an
   await autoSend(request);
 
   // Under a dollar, per item: sent and saved.
-  const cents = await respond(companyPage, requestId, { state: "Apply", note: "", charge: "Per task or item", low: "0.35", high: "0.50" });
+  const cents = await respond(companyPage, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Per task or item", low: "0.35", high: "0.50" });
   expect(cents.response?.status()).toBe(200);
   expect(cents.response?.request().postDataJSON().details.estimate).toEqual({ lowUsd: 0.35, highUsd: 0.5 });
   // The site looks.
@@ -75,18 +75,18 @@ test("a company gives estimates with cents, a refused detail names its field, an
   await expect(item).toContainText("$0.35 to $0.50 per task or item", { timeout: 30_000 });
 
   // A comma that does not group thousands is never guessed at: the form says how to write it and sends nothing.
-  const comma = await respond(companyPage, requestId, { state: "Apply", note: "", charge: "Per hour of work", low: "0,35", high: "" });
+  const comma = await respond(companyPage, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Per hour of work", low: "0,35", high: "" });
   expect(comma.response).toBeNull();
   await expect(comma.status).toContainText("Enter the estimate in US dollars, such as 1,200 or 0.35");
   // Written with a dollar sign and cents: sent as dollars.
-  const hourly = await respond(companyPage, requestId, { state: "Apply", note: "", charge: "Per hour of work", low: "$45.00", high: "$60.50" });
+  const hourly = await respond(companyPage, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Per hour of work", low: "$45.00", high: "$60.50" });
   expect(hourly.response?.status()).toBe(200);
 
   // A refused detail is named, not blamed on the note.
   const token = await signIn(request, company.email, company.password);
   const refusal = async (details: Record<string, unknown>) => {
     const refused = await request.post(`${ORIGIN}/api/site-worlds/tasks/${requestId}/interest`, { headers: { ...await csrf(request),
-      Authorization: `Bearer ${token}` }, data: { state: "interested", inputs: "ok", statementVersion: STATEMENT, details } });
+      Authorization: `Bearer ${token}` }, data: { state: "interested", inputs: "Two picking arms on a cart.", statementVersion: STATEMENT, details } });
     expect(refused.status()).toBe(400);
     return (await refused.json()).error as string;
   };
@@ -154,10 +154,10 @@ test("the site's applicants: the reply names the company, the comparison leaves 
   for (const company of [a, b, c, d]) { await applyAndApprove(request, company); browsers.push(await companyBrowser(browser, company, missing, requestId)); }
   await autoSend(request);
   const [pa, pb, pc, pd] = browsers.map(item => item.page);
-  expect((await respond(pa, requestId, { state: "Apply", note: "", charge: "Per hour of work", low: "$1,200", high: "1,800" })).response?.status()).toBe(200);
-  expect((await respond(pb, requestId, { state: "Apply", note: "", charge: "Monthly subscription", low: "4000", high: "6000" })).response?.status()).toBe(200);
+  expect((await respond(pa, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Per hour of work", low: "$1,200", high: "1,800" })).response?.status()).toBe(200);
+  expect((await respond(pb, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Monthly subscription", low: "4000", high: "6000" })).response?.status()).toBe(200);
   expect((await respond(pc, requestId, { state: "Need more details", note: "How many cartons arrive per minute at peak?" })).response?.status()).toBe(200);
-  expect((await respond(pd, requestId, { state: "Apply", note: "", charge: "Monthly subscription", low: "5000", high: "7000" })).response?.status()).toBe(200);
+  expect((await respond(pd, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Monthly subscription", low: "5000", high: "7000" })).response?.status()).toBe(200);
   const entry = (name: string) => applicants(page).getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const compare = page.getByRole("table", { name: "Compare applicants" });
 
@@ -196,7 +196,7 @@ test("the site's applicants: the reply names the company, the comparison leaves 
   await deliverOutbox(request);
   const tokenD = await signIn(request, d.email, d.password);
   const raised = await request.post(`${ORIGIN}/api/site-worlds/tasks/${requestId}/interest`, { headers: { ...await csrf(request),
-    Authorization: `Bearer ${tokenD}` }, data: { state: "interested", inputs: "", statementVersion: STATEMENT,
+    Authorization: `Bearer ${tokenD}` }, data: { state: "interested", inputs: "Two picking arms on a cart; we would check the shelf heights.", statementVersion: STATEMENT,
     details: { chargeModel: "subscription", estimate: { lowUsd: 9000, highUsd: 12000 } } } });
   expect(raised.status()).toBe(200);
   await page.reload();
@@ -217,7 +217,7 @@ test("at 375 px the comparison is cards with no sideways scroll, and a failing s
     await applyAndApprove(request, company);
     const { context, page: companyPage } = await companyBrowser(browser, company, missing, requestId);
     if (index === 0) await autoSend(request);
-    expect((await respond(companyPage, requestId, { state: "Apply", note: "", charge: "Per hour of work", low: "45", high: "60" })).response?.status()).toBe(200);
+    expect((await respond(companyPage, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Per hour of work", low: "45", high: "60" })).response?.status()).toBe(200);
     await context.close();
   }
   await page.goto(jobUrl);

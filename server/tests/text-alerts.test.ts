@@ -135,7 +135,8 @@ const docsUnder = (prefix: string) => [...state.docs.entries()].filter(([key]) =
 const jobDoc = () => state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
 const textRows = () => docsUnder("textOutbox/");
 const lastCode = () => /code: (\d{6})/.exec(seams.sms.at(-1)?.body ?? "")?.[1] ?? "";
-const answer = (state: string, inputs = "", record = NORTH) => call("POST", `/api/site-worlds/tasks/${ID}/interest`,
+// An Apply through the form says how the company would handle the job (design 2026-12-14, "A proposed approach").
+const answer = (state: string, inputs = state === "interested" ? "Two picking arms on a cart; we would check the shelf heights." : "", record = NORTH) => call("POST", `/api/site-worlds/tasks/${ID}/interest`,
   { state, inputs, statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, ...(state === "interested"
     ? { details: { startWindow: "within_month", chargeModel: "per_task" } } : {}) }, signIn(record));
 

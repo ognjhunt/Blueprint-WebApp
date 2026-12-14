@@ -402,7 +402,7 @@ describe("the site's request", () => {
     ["the job withdrawn", () => ({ capture_withdrawal: { requestedAtIso: "2026-11-28T01:00:00.000Z", state: "requested" } })],
   ])("refuses a press on a job with %s in words about the job, with its reason, and Accept the same way", async (_name, withdrawal) => {
     await putOffer(NORTH);
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(SOUTH))).status).toBe(200);
     const [offer] = (await sitePilot())!.offers;
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), ...withdrawal() });
@@ -1165,8 +1165,9 @@ describe("the company's Send my offer", () => {
     const first = await sendOffer(NORTH);
     expect(first.status, first.raw).toBe(200);
     expect(first.body).toMatchObject({ ok: true, offeredAtIso: expect.any(String) });
+    // One press, no words (design 2026-12-14, "A proposed approach"): the offer is the proposal; only the form's Apply asks how.
     expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
-      recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION,
+      recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, inputs: "",
       details: { startWindow: "within_month", chargeModel: "per_task" } });
     expect(state.docs.get(requestKey(NORTH))).toMatchObject({ schemaVersion: 1, origin: "company", state: "offered",
       offeredAtIso: first.body.offeredAtIso, offerSnapshot: { terms: OFFER.terms } });
@@ -1210,7 +1211,7 @@ describe("the company's Send my offer", () => {
     expect(email.body).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\./);
     // A plain Apply with no offer sent: Accept, whoever is named.
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "site-owner-uid", poster_account_verified: true });
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(SOUTH))).status).toBe(200);
     const plain = siteAnsweredEmails().find(row => row !== email)!;
     expect(`${plain.subject}\n${plain.body}`).toContain("To meet them, press Accept on your job page.");
@@ -1337,7 +1338,7 @@ describe("a request the site met under Applicants instead (stress test 2026-11-2
     await putOffer(NORTH);
     const [offer] = (await sitePilot())!.offers;
     expect((await requestPilot(offer.offerRef)).status).toBe(200);
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms on a cart; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
     const entry = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
     const accept = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: entry.alias,
@@ -1590,7 +1591,7 @@ describe("a request recorded before the emailed-link rule", () => {
 describe("what an introduction made from an offer records (owner decision 5, 2026-11-29)", () => {
   const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
   const ESTIMATE = { chargeModel: "subscription", estimate: { lowUsd: 4000, highUsd: 6000 } };
-  const apply = (record: { email: string }) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+  const apply = (record: { email: string }) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms on a cart; we would check the shelf heights.",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, details: ESTIMATE }, signIn(record));
   const introOf = (record: { email: string }) => state.docs.get(`inboundRequests/${ID}/introductions/${sha(record.email)}`) as Record<string, any>;
 
@@ -1963,7 +1964,7 @@ describe("the introduction's words, by how it was made", () => {
   }
 
   it("the site accepted the company's application: applied, and accepted", async () => {
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms on a cart; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
     const answered = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
     expect((await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: answered.alias,

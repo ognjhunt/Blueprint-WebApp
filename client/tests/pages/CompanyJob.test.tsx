@@ -131,7 +131,7 @@ describe("the company's page for one job", () => {
     const first = render(<CompanyJob />);
     let form = await screen.findByRole("form", { name: "Your response" });
     fireEvent.click(within(form).getByLabelText("Apply"));
-    fireEvent.change(within(form).getByRole("textbox", { name: "Note to the site" }), { target: { value: "We stack cartons daily." } });
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "We stack cartons daily." } });
     first.unmount();
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
     render(<CompanyJob />);
@@ -173,6 +173,7 @@ describe("the company's page for one job", () => {
     render(<CompanyJob />);
     const form = await screen.findByRole("form", { name: "Your response" });
     fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     const glance = within(form).getByRole("group", { name: "Your application at a glance" });
     fireEvent.change(within(glance).getByLabelText("How you charge"), { target: { value: "subscription" } });
     expect(within(glance).getByText("Estimate, in US dollars a month")).toBeVisible();
@@ -196,6 +197,7 @@ describe("the company's page for one job", () => {
     render(<CompanyJob />);
     const form = await screen.findByRole("form", { name: "Your response" });
     fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     const glance = within(form).getByRole("group", { name: "Your application at a glance" });
     fireEvent.change(within(glance).getByLabelText("How you charge"), { target: { value: "per_hour" } });
     const from = within(glance).getByLabelText("From"), to = within(glance).getByLabelText("To");
@@ -235,6 +237,7 @@ describe("the company's page for one job", () => {
     render(<CompanyJob />);
     const form = await screen.findByRole("form", { name: "Your response" });
     fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     const glance = within(form).getByRole("group", { name: "Your application at a glance" });
     fireEvent.change(within(glance).getByLabelText("How you charge"), { target: { value: "per_hour" } });
     fireEvent.change(within(glance).getByLabelText("From"), { target: { value: "40" } });
@@ -282,6 +285,7 @@ describe("the company's page for one job", () => {
     const form = screen.getByRole("form", { name: "Your response" });
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, nextAction: "Saved." }) });
     fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     fireEvent.submit(form);
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
     expect(await responseLine()).toHaveTextContent(/^Applied on /);
@@ -363,6 +367,7 @@ describe("the company's page for one job", () => {
     // Applying is the change that makes it one the site can accept.
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, nextAction: "Saved." }) });
     fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     fireEvent.submit(form);
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
     // The third request: the two page loads, then the answer.
@@ -647,6 +652,51 @@ describe("the company's page for one job", () => {
     expect(within(form).queryByLabelText("What you have checked")).toBeNull();
   });
 
+  // Design 2026-12-14, "A proposed approach": Apply asks how the company would handle the job, required, a few words
+  // enough; Need more details and Not a fit keep their own label and rules.
+  it("asks how the company would handle the job when Apply is chosen, required, and keeps the other answers' boxes", async () => {
+    window.sessionStorage.clear();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    fireEvent.click(within(form).getByLabelText("Apply"));
+    const approach = within(form).getByRole("textbox", { name: "How would you handle this job?" });
+    expect(approach).toBeRequired();
+    expect(approach).toHaveAttribute("minLength", "4");
+    expect(approach).toHaveAttribute("maxLength", "2000");
+    expect(approach).toHaveAccessibleDescription(/^A few words are enough\. Say what you would use and what you would need to check\. The site reads these words/);
+    // An empty answer does not pass the browser's check: Send sends nothing.
+    expect((approach as HTMLTextAreaElement).checkValidity()).toBe(false);
+    const calls = fetchMock.mock.calls.length;
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchMock.mock.calls.slice(calls).map(([url]) => String(url))).not.toContain("/api/site-worlds/tasks/job-1/interest");
+    fireEvent.change(approach, { target: { value: "Arm picker" } });
+    expect((approach as HTMLTextAreaElement).checkValidity()).toBe(true);
+    // The server's refusal is shown as a Need more details refusal is: the box marked, focused, the message beside it.
+    fireEvent.change(approach, { target: { value: "  ok " } });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: "Say in a few words how you would handle this job.",
+      field: "inputs" }) });
+    fireEvent.submit(form);
+    await waitFor(() => expect(approach).toHaveAttribute("aria-invalid", "true"));
+    expect(document.activeElement).toBe(approach);
+    expect(approach).toHaveAccessibleDescription(/Say in a few words how you would handle this job\.$/);
+    // The other answers keep today's label and rules; the words typed stay in the box.
+    fireEvent.click(within(form).getByLabelText("Need more details"));
+    expect(within(form).getByRole("textbox", { name: "What details would help you decide?" })).toBeRequired();
+    expect(within(form).queryByText(/Say what you would use/)).toBeNull();
+    fireEvent.click(within(form).getByLabelText("Not a fit"));
+    const note = within(form).getByRole("textbox", { name: "Note to the site" });
+    expect(note).not.toBeRequired();
+    expect(note).toHaveValue("  ok ");
+    // Everything else on an application stays optional.
+    fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
+    const glance = within(form).getByRole("group", { name: "Your application at a glance" });
+    for (const field of within(glance).getAllByRole("combobox")) expect(field).not.toBeRequired();
+    expect(within(glance).getByLabelText("What a visit must confirm")).not.toBeRequired();
+  });
+
   // Stress test 2026-11-29 (H-22): Send was disabled while it saved, so the keyboard fell to the page's body.
   it("keeps focus on Send while it saves", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
@@ -655,6 +705,7 @@ describe("the company's page for one job", () => {
     let answer!: (value: unknown) => void;
     fetchMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
     fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     const send = within(form).getByRole("button", { name: "Send" });
     send.focus();
     fireEvent.submit(form);
@@ -676,6 +727,7 @@ describe("the company's page for one job", () => {
     const form = await screen.findByRole("form", { name: "Your response" });
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, nextAction: "Saved. If the site asks to meet you, we email you both each other's name and contact details." }) });
     fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How would you handle this job?" }), { target: { value: "Two picking arms on the line." } });
     fireEvent.submit(form);
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("If the site asks to meet you"));
     fireEvent.click(within(form).getByLabelText("Not a fit"));
@@ -839,7 +891,7 @@ describe("a job the company was introduced on", () => {
     const sent = within(within(respond).getByRole("region", { name: "What you sent" }));
     const value = (term: string) => sent.getByText(term).nextElementSibling;
     expect(value("Your answer")).toHaveTextContent("Apply");
-    expect(value("Note to the site")).toHaveTextContent("One mobile arm on a cart.");
+    expect(value("How you would handle this job")).toHaveTextContent("One mobile arm on a cart.");
     expect(value("How you charge")).toHaveTextContent("Per hour of work");
     expect(value("Estimate before a site visit. Not a quote.")).toHaveTextContent(estimateInWords("per_hour", { lowUsd: 45, highUsd: 60 })!);
     expect(value("Similar jobs you have done")).toHaveTextContent("1 to 5");

@@ -853,7 +853,7 @@ async function companyFlow(requestId: string) {
   await step({ id: "C6.apply-to-job", actor: company, ready: { css: 'form[aria-label="Your response"] [role=status]', re: "^Saved\\." },
     prepare: async () => {
       await response.getByLabel("Apply").check();
-      await typeInto(response.getByRole("textbox", { name: "Note to the site" }), COMPANY.note);
+      await typeInto(response.getByRole("textbox", { name: "How would you handle this job?" }), COMPANY.note);
     }, act: () => response.getByRole("button", { name: "Send" }).click() });
   result.steps.at(-1)!.note = { confirmation: await response.getByRole("status").innerText().catch(() => null) };
 

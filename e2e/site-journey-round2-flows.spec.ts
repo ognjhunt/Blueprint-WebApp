@@ -154,7 +154,7 @@ test("after an introduction: each side's answer is recorded whatever the other s
   const browsers = [];
   for (const company of [a, b]) { await applyAndApprove(request, company); browsers.push(await companyBrowser(browser, company, missing, requestId)); }
   await autoSend(request);
-  for (const item of browsers) await respond(item.page, requestId, { state: "Apply", note: "", charge: "Monthly subscription", low: "4000", high: "6000" });
+  for (const item of browsers) await respond(item.page, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Monthly subscription", low: "4000", high: "6000" });
   const introduce = async (alias: string) => {
     const pressed = await page.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/introductions`,
       { headers: await csrf(page.request), data: { alias, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION } });
@@ -263,11 +263,11 @@ test("a company's own name, website and estimate carry no phone number to the si
   const { context, page: companyPage } = await companyBrowser(browser, company, missing, requestId);
   await autoSend(request);
   // An hourly estimate whose digits are a phone number: refused on the page, the field marked.
-  const refused = await respond(companyPage, requestId, { state: "Apply", note: "", charge: "Per hour of work", low: "41555501.99", high: "41555501.99" });
+  const refused = await respond(companyPage, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Per hour of work", low: "41555501.99", high: "41555501.99" });
   expect(refused.response).toBeNull();
   await expect(refused.status).toContainText("Enter the estimate in US dollars");
   await expect(refused.form.getByLabel("From", { exact: true })).toHaveAttribute("aria-invalid", "true");
-  await respond(companyPage, requestId, { state: "Apply", note: "", charge: "Per hour of work", low: "45", high: "60" });
+  await respond(companyPage, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Per hour of work", low: "45", high: "60" });
   await page.goto(jobUrl);
   const item = applicants(page).getByRole("listitem").filter({ hasText: zed });
   await expect(item).toBeVisible({ timeout: 30_000 });

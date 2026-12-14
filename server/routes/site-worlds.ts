@@ -21,7 +21,7 @@ import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { csrfProtection } from "../middleware/csrf";
 import { accessRecordId, getAccessRecordForEmail } from "../utils/robotTeamEarlyAccess";
 import { ESTIMATE_RULE, VISIT_NOTE_LIMIT } from "../../client/src/lib/companyResponses";
-import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATES, FIT_RESPONSE_STATES, INTRODUCIBLE_RESPONSE_STATES, companyResponseNeedsNote, type CompanyResponseState } from "../../client/src/lib/companyResponses";
+import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATES, FIT_RESPONSE_STATES, INTRODUCIBLE_RESPONSE_STATES, companyResponseNeedsNote, companyFormAnswerNeedsWords, COMPANY_WORDS_MIN, APPROACH_REQUIRED, type CompanyResponseState } from "../../client/src/lib/companyResponses";
 import { companyAnswerDetailsSchema, recordCompanyAnswer } from "../utils/companyAnswer";
 import { hasInternalTestCompanyMarker, isInternalTestCompanyRow, loadIsInternalTestCompany } from "../utils/internalTestCompany";
 import { recordCompanyJobView } from "../utils/companyJobViews";
@@ -109,8 +109,10 @@ router.post("/tasks/:taskId/interest", csrfProtection, verifyFirebaseToken, asyn
     const field = interestRefusalField(input.error.issues);
     return res.status(400).json({ error: interestRefusal(input.error.issues), ...(field ? { field } : {}) });
   }
-  if (companyResponseNeedsNote(input.data.state) && input.data.inputs.length < 4) {
-    return res.status(400).json({ error: "Add a few words about what you need or what you tested.", field: "inputs" });
+  // The form's own answer only: a published offer sent with one press (`applyFromOffer`) records an Apply with no words.
+  if (companyFormAnswerNeedsWords(input.data.state) && input.data.inputs.length < COMPANY_WORDS_MIN) {
+    return res.status(400).json({ error: companyResponseNeedsNote(input.data.state) ? "Add a few words about what you need or what you tested."
+      : APPROACH_REQUIRED, field: "inputs" });
   }
   if (!user?.email || user.email_verified !== true) return res.status(403).json({ error: "Use your approved company's verified account." });
   if (!db) return res.status(503).json({ error: "Your response could not be saved just now. Try again." });
