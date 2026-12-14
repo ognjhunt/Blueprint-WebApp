@@ -9,7 +9,8 @@
  *   node scripts/brand/render-assets.mjs
  *
  * Local only: it reads those two modules, the site's font and one drawing from client/, renders in the Playwright
- * Chromium that is already installed, and writes only under client/public/. Running it again writes the same bytes.
+ * Chromium that is already installed, and writes only under client/public/ and the icon links of client/index.html.
+ * Running it again writes the same bytes.
  *
  * Writes:
  *   client/public/brand/mark.svg              the symbol in the accent
@@ -24,9 +25,15 @@
  *   client/public/brand/og-card-*.png, og-default  older card name there, which pages already sent still point at
  * Its drawing is the assembly plate from `client/src/components/site/BenchArt.tsx`.
  *
+ * The icons keep their names, but client/index.html links each as `/<file>?v=<first 8 hex of its sha256>`, which this
+ * script writes: Safari keeps site icons by address and ignores their cache lifetime, so a changed picture needs a new
+ * address (2026-12-14: returning visitors kept the old icon). The version follows the content, so the address changes
+ * exactly when the picture does. scripts/brand/icon-addresses.test.ts checks it.
+ *
  * The emails' images under older names (`email-mark.png`, `email-wordmark-<older date>.png` ...) are left as they are:
  * emails already sent point at them, and they show the name those emails were sent under.
  */
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -175,4 +182,15 @@ try {
 } finally {
   await browser.close();
 }
-console.log("Wrote the logo files, icons, email images and share card under client/public.");
+
+// The icon links in client/index.html, each with its file's content version.
+const indexFile = path.join(root, "client/index.html");
+let index = readFileSync(indexFile, "utf8");
+for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]) {
+  const version = createHash("sha256").update(readFileSync(out(file))).digest("hex").slice(0, 8);
+  const link = new RegExp(`(<link\\b[^>]*\\bhref=")/${file.replace(/\./g, "\\.")}(?:\\?v=[0-9a-f]*)?(")`, "g");
+  if (!link.test(index)) throw new Error(`client/index.html has no link to /${file}: add it, then run this again.`);
+  index = index.replace(link, `$1/${file}?v=${version}$2`);
+}
+writeFileSync(indexFile, index);
+console.log("Wrote the logo files, icons, email images and share card under client/public, and the icons' versions in client/index.html.");
