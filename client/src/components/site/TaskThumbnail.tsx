@@ -4,7 +4,7 @@ import { JOB_DRAWING_LABELS, jobDrawingFor, type JobDrawingKind } from "@/lib/jo
 export { jobIllustrationKind, type JobIllustrationKind } from "@/lib/jobDrawings";
 
 /*
- * Bench's greens (2026-12-11): the tone ground (`--site-panel`), the green line (`--site-green`), the shade fill
+ * Bench's greens (2026-12-11): the tone ground (`--site-panel`), the green line (`--site-action`), the shade fill
  * (`--site-shade`) and one step between tone and shade. One clean line drawing per kind of job
  * (`JOB_DRAWING_KINDS`; owner, 2026-12-01: "add more drawings for common kinds"), each with one bold shape that still
  * reads as a 48px list icon. No photo, no person, no face: a drawing of the kind of job, never of the site.

@@ -16,9 +16,9 @@
 .pj .pj-panel > * { margin-block: 0; }
 .pj .pj-panel h2 { font-size: var(--b-sub); letter-spacing: -0.035em; line-height: 1.2; }
 .pj a.pj-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 13px 24px;
-  border: 1px solid var(--site-green); border-radius: var(--site-radius); background: var(--site-green); color: var(--site-sheet); font-size: 16px;
+  border: 1px solid var(--site-action); border-radius: var(--site-radius); background: var(--site-action); color: var(--site-sheet); font-size: 16px;
   font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; text-align: center; text-decoration: none; }
-.pj a.pj-primary:hover { border-color: var(--site-green-hover); background: var(--site-green-hover); }
+.pj a.pj-primary:hover { border-color: var(--site-action-hover); background: var(--site-action-hover); }
 .pj .pj-panel a.pj-primary { display: flex; }
 .pj .pj-signin { max-width: none; }
 .pj .pj-note svg { display: inline; width: 16px; height: 16px; margin: 0 4px 0 0; vertical-align: -2px; }

@@ -1642,7 +1642,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                 {...busyButton(upload.status === "uploading")}
                 onClick={() => { if (upload.status !== "uploading") inputRef.current?.click(); }}
                 style={cameraLeads ? undefined : {
-                  background: "var(--ms-green)",
+                  background: "var(--ms-action)",
                   color: "var(--ms-paper)",
                   border: "none",
                   padding: "14px 24px",
@@ -1671,7 +1671,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                       style={{
                         width: `${upload.percent}%`,
                         height: "100%",
-                        background: "var(--ms-green)",
+                        background: "var(--ms-action)",
                         transition: "width 200ms ease",
                       }}
                     />

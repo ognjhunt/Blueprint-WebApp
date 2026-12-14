@@ -56,13 +56,13 @@
     --card-foreground: 148 26% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 148 26% 11%;
-    --primary: 161 55% 16%; /* --site-green #123e30 */
+    --primary: 161 55% 16%; /* --site-action #123e30 */
     --primary-foreground: 0 0% 100%;
     --secondary: 108 19% 95%; /* --site-panel #f0f4ef */
     --secondary-foreground: 148 26% 11%;
     --muted: 108 19% 95%;
     --muted-foreground: 146 13% 33%; /* --site-muted #495e52 */
-    --accent: 45 90% 88%; /* --site-amber-pale #fcefc7 */
+    --accent: 45 90% 88%; /* --site-accent-pale #fcefc7 */
     --accent-foreground: 148 26% 11%;
     --destructive: 10 79% 34%; /* --site-danger #992812 */
     --destructive-foreground: 0 0% 100%;
@@ -208,12 +208,14 @@
     --site-shade: #ceddcc;
     --site-ink: #15241c;
     --site-muted: #495e52;
-    --site-green: #123e30;
-    --site-green-hover: #08271e;
-    --site-green-mid: #2e6a4e;
-    --site-green-pale: #e1ebe4;
-    --site-amber: #eeaa22;
-    --site-amber-pale: #fcefc7;
+    --site-action: #123e30;
+    --site-action-hover: #08271e;
+    --site-link: #123e30;
+    --site-link-hover: #08271e;
+    --site-action-mid: #2e6a4e;
+    --site-action-pale: #e1ebe4;
+    --site-accent: #eeaa22;
+    --site-accent-pale: #fcefc7;
     --site-line: #ccd5cb;
     --site-control: #738476;
     --site-danger: #992812;
@@ -315,8 +317,8 @@
 
 /* Bench's drawn icons (`BenchArt.tsx`): a line icon at 20 px, a task drawing at 32 px, the assembly plate full width. */
 .bench-ic { width: 20px; height: 20px; flex: none; vertical-align: middle; }
-.bench-task { width: 32px; height: 32px; flex: none; vertical-align: middle; color: var(--site-green); }
-.bench-plate { display: block; width: 100%; height: auto; color: var(--site-green); }
+.bench-task { width: 32px; height: 32px; flex: none; vertical-align: middle; color: var(--site-action); }
+.bench-plate { display: block; width: 100%; height: auto; color: var(--site-action); }
 
 .brand-focus-frame::before,
 .brand-focus-frame::after {

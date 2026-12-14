@@ -7,8 +7,8 @@ export const deploymentRobotImages = photographs as Record<string, ProductImage>
 
 /** The site's palette (`--site-*` in index.css), for the schematic's parts. */
 const C = { paper: "var(--site-paper)", panel: "var(--site-panel)", panelStrong: "var(--site-panel-strong)", line: "var(--site-line)",
-  control: "var(--site-control)", ink: "var(--site-ink)", green: "var(--site-green)", greenMid: "var(--site-green-mid)",
-  greenPale: "var(--site-green-pale)", amber: "var(--site-amber)" };
+  control: "var(--site-control)", ink: "var(--site-ink)", green: "var(--site-action)", greenMid: "var(--site-action-mid)",
+  greenPale: "var(--site-action-pale)", amber: "var(--site-accent)" };
 
 const configurations: Record<string, { shell: string; joint: string; family: "industrial" | "cobot" | "tabletop" | "torso" }> = {
   universal_robots_ur5e: { shell: C.greenPale, joint: C.greenMid, family: "cobot" },

@@ -7,7 +7,7 @@
 export function BrandLogo() {
   return <a className="ms-brand" href="/" aria-label="Blueprint home">
     <svg className="ms-brand-mark" viewBox="8 8.5 84 84" aria-hidden="true" focusable="false">
-      <rect x="8" y="15" width="84" height="13" fill="var(--site-amber)" />
+      <rect x="8" y="15" width="84" height="13" fill="var(--site-accent)" />
       <defs><clipPath id="bp-brand-mark-clip"><rect x="0" y="28" width="100" height="58" /></clipPath></defs>
       <path clipPath="url(#bp-brand-mark-clip)" d="M50.00 14.00L50.00 107.66M57.21 16.00L8.97 96.29M42.79 16.00L91.03 96.29" fill="none" stroke="currentColor" strokeWidth="12" />
     </svg>
