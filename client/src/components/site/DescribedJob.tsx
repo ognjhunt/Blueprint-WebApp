@@ -350,7 +350,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     <p className="dj-taps-why" id={`dj-biz-why-${rowKey}`}>{JOB_FACT_WHY[rowKey]}</p>
     <div className="dj-chips">
       {JOB_FACT_CHOICES[rowKey].map(choice => <button key={choice.code} type="button"
-        className={`dj-chip${choice.code === "unsure" ? " dj-chip-quiet" : ""}${answers[rowKey] === choice.code ? " dj-chip-solid" : ""}`}
+        className={`dj-chip${choice.code === "unsure" ? " dj-chip-quiet" : ""}`}
         aria-pressed={answers[rowKey] === choice.code} aria-busy={saving === `${rowKey}|${choice.code}` || undefined}
         onClick={() => void choose(choice.code, rowKey)}>{choice.label}</button>)}
     </div>
@@ -387,7 +387,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
           <button type="submit" className="dj-chip dj-chip-solid" disabled={saving !== null}>Save</button>
         </form>
         <div className="dj-chips">
-          <button type="button" className={`dj-chip dj-chip-quiet${answers.elsewhereCount === "unsure" ? " dj-chip-solid" : ""}`}
+          <button type="button" className="dj-chip dj-chip-quiet"
             aria-pressed={answers.elsewhereCount === "unsure"} onClick={() => void choose("unsure", "elsewhereCount")}>{NOT_SURE_LABEL}</button>
         </div>
       </div>}

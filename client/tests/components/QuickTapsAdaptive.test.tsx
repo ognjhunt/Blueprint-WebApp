@@ -132,6 +132,8 @@ describe("the quick taps after posting", () => {
     // Each tap saves at once, one key per tap, and the row stays where it is, its choice marked.
     fireEvent.click(within(rowGroup(rows[0])).getByRole("button", { name: "This year" }));
     await waitFor(() => expect(within(rowGroup(rows[0])).getByRole("button", { name: "This year" })).toHaveAttribute("aria-pressed", "true"));
+    // A chosen choice reads as a filled radio card, not as the green press of "Save" or "Next".
+    expect(within(rowGroup(rows[0])).getByRole("button", { name: "This year" })).not.toHaveClass("dj-chip-solid");
     expect(screen.getAllByRole("group")).toHaveLength(6);
     expect(onDone).not.toHaveBeenCalled();
     next();
@@ -281,6 +283,9 @@ describe("the second screen after the business questions", () => {
     expect(screen.queryByText("About how many?")).toBeNull();
     fireEvent.click(within(where).getByRole("button", { name: "Other locations we operate" }));
     expect(await screen.findByText("About how many?")).toBeVisible();
+    // The chosen answer is pressed and drawn as a filled radio card, not as the green "Save".
+    expect(within(where).getByRole("button", { name: "Other locations we operate" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(where).getByRole("button", { name: "Other locations we operate" })).not.toHaveClass("dj-chip-solid");
     fireEvent.change(screen.getByRole("spinbutton", { name: "Number" }), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(posts).toHaveLength(2));
