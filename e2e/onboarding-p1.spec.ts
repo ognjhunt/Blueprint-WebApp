@@ -159,24 +159,24 @@ test("an approved company's empty library says there are no jobs yet; an outage 
   await expect(page.getByRole("form", { name: "Task preferences" })).toHaveCount(0);
   await screenshot(page, "empty-approved");
   await page.route("**/api/site-worlds/tasks", route => route.fulfill({ status: 503, json: { error: "offline" } }));
-  await page.reload(); await expect(page.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+  await page.reload(); await expect(page.getByRole("form", { name: "Deployment company access request" })).toBeVisible();
   await expect(page.getByText("No jobs yet.")).toHaveCount(0);
 });
 
 test("a robot team outside early access applies, on the one application form, instead of browsing", async ({ page }) => {
   const mutations = await fixtures(page, { gated: true }); await page.goto("/contact/robot-team");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: "Apply to see jobs", exact: true })).toBeVisible();
-  // Bench's Apply to see jobs (2026-12-11): the application is on this page; "‹ Find jobs" leads to its place on Find jobs.
+  await expect(page.getByRole("heading", { level: 1, name: "Get access to jobs", exact: true })).toBeVisible();
+  // Bench's Get access to jobs (2026-12-11): the application is on this page; "‹ Find jobs" leads to its place on Find jobs.
   await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
-  const form = page.getByRole("form", { name: "Deployment company application" });
+  const form = page.getByRole("form", { name: "Deployment company access request" });
   await expect(form).toBeVisible();
   await form.getByLabel("Your name").fill("Ada Lovelace");
   await form.getByLabel("Work email").fill("ada@arm.example");
   await form.getByLabel("Company", { exact: true }).fill("Arm Co");
   await form.getByLabel("Company website").fill("https://arm.example");
-  await form.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByRole("heading", { name: "Your application is saved." })).toBeVisible();
+  await form.getByRole("button", { name: "Request access" }).click();
+  await expect(page.getByRole("heading", { name: "Your request is saved." })).toBeVisible();
   // Owner, 2026-12-02: one line, the same for every address; the inbox gets the link to follow it.
   await expect(page.getByText("We've emailed you a link to follow it.", { exact: false })).toBeVisible();
   // Four fields, and nothing agreed on the form (owner, 2026-11-23).
@@ -251,7 +251,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   await expect(form.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   await expect(form.locator("#start-task")).toHaveValue("");
   await expect(form.locator("#start-task")).toBeAttached();
-  if (!await form.locator("#start-task").isVisible()) await form.getByText("Add details", { exact: true }).click(); await form.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
+  await form.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
   await form.locator("#start-location").fill("Chicago, Illinois");
   await form.locator("#start-email").fill("owner@example.test");
   await expect(form.locator("#start-rights")).toHaveCount(0);

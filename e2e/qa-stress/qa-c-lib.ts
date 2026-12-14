@@ -58,11 +58,6 @@ export async function postDescribed(browser: Browser, missing: string[], input: 
     await pickSitePlace(page, place);
   }
   await page.locator("#start-email").fill(email);
-  if (input.success) {
-    // "Add details": what counts as success, in the site's own words.
-    await page.locator("details.dj-more > summary").click();
-    await page.locator("#start-success").fill(input.success);
-  }
   const answered = page.waitForResponse(response => response.request().method() === "POST"
     && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
@@ -85,6 +80,13 @@ export async function postDescribed(browser: Browser, missing: string[], input: 
   if (await skip.isVisible().catch(() => false)) await skip.click();
   await page.getByRole("button", { name: "See my job", exact: true }).click({ timeout: 30_000 });
   const { token, requestId } = jobOf(jobUrl);
+  if (input.success) {
+    // What counts as success, in the site's own words: asked after posting (first-yes design, 3, 6 and 11), saved here
+    // through the route the job page uses.
+    const confirmed = await page.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/confirm`,
+      { headers: await csrf(page.request), data: { confirmedBy: "site", successCriteria: { successDefinition: input.success } } });
+    expect(confirmed.status(), `success rule for job ${input.n}`).toBeLessThan(300);
+  }
   return { n: input.n, email, task: input.task, place, requestId, token, jobUrl, context, page, ip, video: false };
 }
 

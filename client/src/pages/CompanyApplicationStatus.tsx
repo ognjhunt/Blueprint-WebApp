@@ -34,7 +34,7 @@ export default function CompanyApplicationStatus() {
     return () => { active = false; };
   }, [token, retry]);
   return <MinimalSiteLayout>
-    <Helmet><title>Your application | Blueprint</title><meta name="robots" content="noindex,nofollow" /></Helmet>
+    <Helmet><title>Your access request | Blueprint</title><meta name="robots" content="noindex,nofollow" /></Helmet>
     {/* Bench's page box and type (2026-12-11): the title, where the application stands in the lead's size, then its lines. */}
     <div className="bench-page bench-width b-pad application-status" role="region" aria-label={APPLICATION_STATUS_TITLE}>
       <h1>{APPLICATION_STATUS_TITLE}</h1>

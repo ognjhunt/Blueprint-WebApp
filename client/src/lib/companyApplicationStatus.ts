@@ -14,7 +14,7 @@ export type ApplicationStatusView =
   | { state: "declined"; company: string; decidedAtIso: string | null; note: string | null;
     application: { name: string; email: string; company: string; website: string } };
 
-export const APPLICATION_STATUS_TITLE = "Your application";
+export const APPLICATION_STATUS_TITLE = "Your access request";
 export const APPLICATION_CHECKING = "We're checking automatically.";
 export const APPLICATION_CHECKING_NEXT = "Open this link again to see where it stands.";
 export const APPLICATION_WAITING_NEXT = "We'll email you if your company is approved.";
@@ -23,10 +23,10 @@ export const APPLICATION_SET_UP = "Set up your account";
 export const APPLICATION_SIGN_IN_LEAD = "Already set up?";
 export const APPLICATION_SIGN_IN_HREF = "/sign-in?next=%2Fcontact%2Frobot-team";
 export const APPLICATION_NOTE_LEAD = "A note from Blueprint:";
-export const APPLY_AGAIN = "Apply again";
+export const APPLY_AGAIN = "Request access again";
 export const APPLICATION_LINK_ENDED = "This link has expired or does not work.";
 export const APPLICATION_LINK_ENDED_NEXT = "To get a new one, enter your email at the top of the sign-in page.";
-export const APPLICATION_UNAVAILABLE = "Your application could not be loaded. Try again shortly.";
+export const APPLICATION_UNAVAILABLE = "Your request could not be loaded. Try again shortly.";
 
 /** A day as the page says it ("December 2, 2026"); an unreadable time says so. */
 export function applicationDay(iso: string | null | undefined): string {

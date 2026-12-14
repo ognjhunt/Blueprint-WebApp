@@ -295,7 +295,10 @@ export const answerUpdatedAfterAccept = (date: string) => `They updated their an
 function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[]; estimateNotes: Readonly<Record<string, string>> }) {
   const applied = entries.filter(comparable);
   if (applied.length < 2) return null;
-  const columns = ["Charges", "Estimate", "Similar jobs done", "Earliest start"] as const;
+  // "How they'd handle it" and "Needs to confirm" (design 2026-12-14, "A proposed approach"): the company's words as its
+  // card shows them, clamped here with the whole on the card, and its "what a visit must confirm". No column for anything
+  // companies are not asked.
+  const columns = ["How they'd handle it", "Charges", "Estimate", "Similar jobs done", "Earliest start", "Needs to confirm"] as const;
   // The box scrolls sideways where the table is wider than the card (a tablet): a named region the keyboard can reach,
   // so it can be scrolled without a mouse (axe: scrollable-region-focusable).
   return <div className="site-compare" role="region" aria-label="Compare applicants" tabIndex={0}>
@@ -305,11 +308,15 @@ function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[
       <tbody role="rowgroup">{applied.map(entry => {
         const details = entry.details ?? {};
         const note = estimateNotes[entry.alias];
+        const words = typeof entry.reason === "string" && entry.reason.trim() ? entry.reason.trim() : null;
         const cells: Record<(typeof columns)[number], ReactNode> = {
+          "How they'd handle it": words ? <span className="site-compare-approach">{words}</span>
+            : entry.wordsPending === true ? COMPANY_WORDS_BEING_PREPARED : entry.wordsLimit === true ? COMPANY_WORDS_LIMIT : NOT_GIVEN,
           Charges: details.chargeModel ? CHARGE_MODEL_LABELS[details.chargeModel] : NOT_GIVEN,
           Estimate: <>{estimateOf(entry) ?? NOT_GIVEN}{note && <span className="site-estimate-changed">{note}</span>}</>,
           "Similar jobs done": details.similarJobs ? SIMILAR_JOBS_LABELS[details.similarJobs] : NOT_GIVEN,
           "Earliest start": details.startWindow ? COMPANY_START_LABELS[details.startWindow] : NOT_GIVEN,
+          "Needs to confirm": details.visitMustConfirm?.trim() || NOT_GIVEN,
         };
         return <tr key={entry.alias} role="row">
           <th scope="row" role="rowheader"><span className="site-compare-name"><CompanyMark name={shownName(entry)} size={24} />{shownName(entry)}</span>{accepted(entry) && <span className="site-compare-accepted">Accepted</span>}</th>
@@ -591,7 +598,7 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
  *
  * One card per company (walk 2026-12-02, F3): a company whose offer the page shows and that sent it, was asked for it, or
  * applied while it fits (`offerOfApplicant`) has its offer drawn in its own card (`ApplicantOffer`): the offer's terms in
- * place of the application's price line, and the offer's one press, "Accept this offer", in place of Accept. Its tag says
+ * place of the application's price line, and the offer's one press, "Agree to meet", in place of Accept. Its tag says
  * what it did: "Sent its offer", "Confirmed your request" or "Applied" (`siteResponseTag`, S2). The comparison table is of
  * the other applications.
  */
@@ -745,7 +752,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       {entry.applicant && <StandsBehindLine standsBehind={entry.standsBehind} />}
       {entry.applicant?.website && !entry.company && <p className="site-company-website">
         <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
-      {/* The company's offer in its own card: its terms and its one press, "Accept this offer" (F3); else the card's Accept. */}
+      {/* The company's offer in its own card: its terms and its one press, "Agree to meet" (F3); else the card's Accept. */}
       {offer ? <ApplicantOffer token={token} pilot={pilot!} offer={offer} onChanged={onIntroduced} answered={answeredOn} fallback={accept}
         met={Boolean(entry.company || entry.introductionPending || entry.introductionCancelled)} notApprovedNow={entry.notApprovedNow === true}>
         {updatedAfter}{lines}

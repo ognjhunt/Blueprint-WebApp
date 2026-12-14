@@ -28,8 +28,6 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/StartProgress";
-import { RobotPreferenceTiles } from "@/components/site/RobotPreferenceTiles";
-import { robotKindsOf, type RobotKind } from "@/lib/robotKinds";
 import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
 import { JobDatesFields } from "@/components/site/JobDatesFields";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
@@ -286,21 +284,28 @@ export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: bo
 }
 
 /** The fields a person types or picks in, read from the form as it stands: whether any holds something. */
-function typedInForm(form: HTMLFormElement | null, robotKinds: readonly RobotKind[], details?: JobDetails | null): boolean {
+function typedInForm(form: HTMLFormElement | null, details?: JobDetails | null): boolean {
   if (!form) return false;
   const data = new FormData(form);
-  return robotKinds.length > 0 || hasJobDetails(details)
-    || ["startTask", "startLocation", "startEmail", "startSuccess", "startDate", "endDate"].some(name => String(data.get(name) ?? "").trim() !== "");
+  return hasJobDetails(details)
+    || ["startTask", "startLocation", "startEmail", "startDate", "endDate"].some(name => String(data.get(name) ?? "").trim() !== "");
 }
 
 /** The draft's description as the limit counts it: its words with its filled details joined to them. */
 const draftLength = (draft: SiteCaptureDraft) => composedLength(draft.task.trim().length, endsSentence(draft.task), cleanJobDetails(draft.details), isJobKind(draft.kind) ? draft.kind : null);
 
-/** Whether a saved draft holds anything to put back in the form. */
+/**
+ * Whether a saved draft holds anything to put back in the form. A success answer or robot kinds an older draft holds are
+ * not put back (first-yes design, 3 and 11: both left the form); the next save drops them (`draftFromForm`).
+ */
 function draftHasContent(draft: SiteCaptureDraft): boolean {
-  return [draft.task, draft.location, draft.email, draft.successDefinition ?? "", draft.startDate ?? "", draft.endDate ?? ""].some(value => value.trim() !== "")
-    || robotKindsOf(draft.robotKinds).length > 0 || hasJobDetails(draft.details) || Boolean(restoredRegion(draft));
+  return [draft.task, draft.location, draft.email, draft.startDate ?? "", draft.endDate ?? ""].some(value => value.trim() !== "")
+    || hasJobDetails(draft.details) || Boolean(restoredRegion(draft));
 }
+
+/** Whether a draft has something in "Add more about the job": an answer, a date or a kind picked by hand. It opens then. */
+const draftHasMore = (draft: SiteCaptureDraft) => hasJobDetails(draft.details) || draft.kindByHand === true
+  || Boolean(draft.startDate?.trim()) || Boolean(draft.endDate?.trim());
 
 /**
  * `storageKey` is the account's saved copy, once it is checked; null before then. The form starts the same either way
@@ -317,10 +322,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [resetVersion, setResetVersion] = useState(0);
   // This tab's own sentence, when it took up another tab's job in its place (B-10): said not sent.
   const [unsentHere, setUnsentHere] = useState(false);
-  // The description box holds the words of the link the person opened (`fillFromLink`): said under the box.
+  // The description box holds the words of a shared `?job=` link the person opened (`fillFromLink`): said under the box.
+  // Words our own home page's box handed over are the person's own, and nothing is said (first-yes design, 3 and 11).
   const [fromLink, setFromLink] = useState(false);
   // A link's example (or words) over a draft the person typed: offered above the box, never put in without a press.
-  const [linkOffer, setLinkOffer] = useState<{ words: string; example: string | null } | null>(null);
+  const [linkOffer, setLinkOffer] = useState<{ words: string; example: string | null; shared: boolean } | null>(null);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   async function retain(next: SiteCaptureRecovery, releasePendingBody?: string, { autosave = false } = {}) {
@@ -405,7 +411,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
    */
   function takeUpSavedCopy() {
     const saved = readSiteCaptureRecovery(storageKey);
-    if (!typedInForm(formRef.current, robotKindsNow.current, detailsNow.current)) {
+    if (!typedInForm(formRef.current, detailsNow.current)) {
       if (!saved) { if (!fillFromLink(recovery.current)) void retain(recovery.current); return; }
       const restore = Boolean(saved.pending) || draftHasContent(saved.draft);
       const focused = typeof document === "undefined" ? null : document.activeElement;
@@ -439,14 +445,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
    */
   function fillFromLink(base: SiteCaptureRecovery): boolean {
     // Words from a link, else words the home page's job box handed over in the history state (never in the URL).
-    const words = jobFromLink(window.location.search) ?? jobFromHandoff();
+    const shared = jobFromLink(window.location.search);
+    const words = shared ?? jobFromHandoff();
     if (!words || base.pending) return false;
     const linked = exampleFromLink(window.location.search);
     if (base.draft.task.trim() === words) return false;
-    if (!draftReplaceableByLink(base.draft)) { setLinkOffer({ words, example: linked }); return false; }
-    return putLinkWords(base, words, linked);
+    if (!draftReplaceableByLink(base.draft)) { setLinkOffer({ words, example: linked, shared: shared !== null }); return false; }
+    return putLinkWords(base, words, linked, shared !== null);
   }
-  function putLinkWords(base: SiteCaptureRecovery, words: string, linked: string | null): boolean {
+  function putLinkWords(base: SiteCaptureRecovery, words: string, linked: string | null, shared: boolean): boolean {
     const kind = linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words);
     const { example: _example, kind: _kind, kindByHand: _byHand, ...kept } = base.draft;
     const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...kept, task: words, ...(linked ? { example: linked } : {}), ...(kind ? { kind } : {}) } };
@@ -455,7 +462,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // The link may name an example whose hints go under the box (owner, 2026-12-07); the words stay in the box alone.
     exampleNow.current = linked; setExample(linked);
     setKind(kind ?? null);
-    setFromLink(true);
+    setFromLink(shared);
     setLinkOffer(null);
     // The redraw replaces every field: the one the person is in keeps the focus, or what they type next goes nowhere
     // (CI, 2026-12-09: an address typed as the saved copy's check finished never reached the redrawn field).
@@ -468,7 +475,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   /** The offer's press: the link's words, example and kind replace the description; place, email and the rest stay as typed. */
   function takeLinkWords() {
     if (!linkOffer || recovery.current.pending) return;
-    putLinkWords({ ...recovery.current, draft: draftFromForm() }, linkOffer.words, linkOffer.example);
+    putLinkWords({ ...recovery.current, draft: draftFromForm() }, linkOffer.words, linkOffer.example, linkOffer.shared);
   }
   useEffect(() => {
     if (!refocus.current) return;
@@ -588,11 +595,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [regionPlace, setRegionPlace] = useState<string | null>(restoredPlace(initial.draft));
   // That place's structured city, state and country, sent as `siteLocationMetadata`. Typed text never sets it.
   const [placeParts, setPlaceParts] = useState<SiteLocationParts | null>(restoredPlaceParts(initial.draft));
-  // The kinds of robot the site wants, under "Add details" (owner, 2026-12-01; `robotPreference.ts`): none is "Any kind of
-  // robot". The ref holds the choice as pressed, so the form's own change handler saves it with the draft in that press.
-  const [robotKinds, setRobotKindsShown] = useState<RobotKind[]>(() => robotKindsOf(initial.draft.robotKinds));
-  const robotKindsNow = useRef<RobotKind[]>(robotKinds);
-  const setRobotKinds = (kinds: RobotKind[]) => { robotKindsNow.current = kinds; setRobotKindsShown(kinds); };
   // The address field, asked on the button's press what it holds (`LocationFieldHandle.settle`), and whether it is asking.
   const locationField = useRef<LocationFieldHandle>(null);
   const [checkingPlace, setCheckingPlace] = useState(false);
@@ -600,8 +602,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [emailError, setEmailError] = useState<string | null>(null);
   // A description, the place and an email (owner, 2026-11-30; S-7): the place is asked for under its field.
   const [placeError, setPlaceError] = useState<string | null>(null);
-  // The job's optional dates under "Add details" (owner, 2026-12-08): an end before the start is said under the end date.
+  // The job's optional dates under "Add more about the job" (owner, 2026-12-08): an end before the start is said under the
+  // end date.
   const [datesError, setDatesError] = useState<string | null>(null);
+  // "Add more about the job" (first-yes design, 3 and 11): closed, open by itself when a restored draft has something in it
+  // (`draftHasMore`) or a date needs fixing, so an error is never inside a closed section.
+  const [moreOpen, setMoreOpen] = useState(() => draftHasMore(initial.draft));
   // What the job needs, said under its field when the button is pressed without it.
   // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
   const [taskError, setTaskError] = useState<string | null>(() => {
@@ -620,7 +626,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     setTaskEmpty(length === 0); showTaskCount();
   }
   // The four optional details under the box and the example whose hints they show (owner, 2026-12-07). The refs hold them
-  // as just changed, so the draft saved in the same change reads them (like `robotKindsNow`).
+  // as just changed, so the draft saved in the same change reads them.
   const [details, setDetailsShown] = useState<JobDetails>(() => cleanJobDetails(initial.draft.details) ?? {});
   const detailsNow = useRef<JobDetails>(details);
   const [example, setExample] = useState<string | null>(() => jobExampleByKey(initial.draft.example)?.key ?? null);
@@ -717,7 +723,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     requestId.current = other.requestId; retryToken.current = other.retryToken;
     setMethod(other.draft.method === "upload" ? "upload" : "phone"); setRegion(restoredRegion(other.draft));
     setRegionManuallySet(other.draft.regionManuallySet); setRegionPlace(restoredPlace(other.draft));
-    setPlaceParts(restoredPlaceParts(other.draft)); setRobotKinds(robotKindsOf(other.draft.robotKinds));
+    setPlaceParts(restoredPlaceParts(other.draft));
     setPending(other.pending);
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
@@ -727,6 +733,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   }
   function setDraftDetails(draft: SiteCaptureDraft) {
     setDetails(cleanJobDetails(draft.details) ?? {});
+    setMoreOpen(draftHasMore(draft));
     const key = jobExampleByKey(draft.example)?.key ?? null;
     exampleNow.current = key; setExample(key);
     setKind(isJobKind(draft.kind) ? draft.kind : jobKindFromWords(draft.task), draft.kindByHand === true);
@@ -737,12 +744,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const field = (name: string) => String(data.get(name) ?? "");
     return {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
-      ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
       ...(field("startDate") ? { startDate: field("startDate") } : {}), ...(field("endDate") ? { endDate: field("endDate") } : {}),
       ...(cleanJobDetails(detailsNow.current) ? { details: cleanJobDetails(detailsNow.current)! } : {}),
       ...(exampleNow.current ? { example: exampleNow.current } : {}),
       ...(kindNow.current ? { kind: kindNow.current } : {}), ...(kindByHandNow.current ? { kindByHand: true } : {}),
-      ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
       ...(recovery.current.draft.company !== undefined ? { company: recovery.current.draft.company } : {}),
       method, region: place ? (place.countryCode ? (place.countryCode === "US" ? "us" : "non_us") : "") : region,
       regionManuallySet: place ? false : regionManuallySet,
@@ -762,7 +767,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     void retain(next, undefined, { autosave: true });
   }
   retainDraftNow.current = retainDraft;
-  useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts, robotKinds]);
+  useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts]);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (!storageKey || event.key !== storageKey || operationInFlight.current) return;
@@ -800,7 +805,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       setUnsentHere(false);
       setMethod("phone"); setRegion(restoredRegion(fresh.draft)); setRegionManuallySet(fresh.draft.regionManuallySet);
       setRegionPlace(restoredPlace(fresh.draft)); setPlaceParts(restoredPlaceParts(fresh.draft)); setPlaceError(null);
-      setRobotKinds(robotKindsOf(fresh.draft.robotKinds));
       setFootage(null); setFootageError(null); setCaptureReceived(false);
       setResetVersion(value => value + 1);
     } catch {
@@ -885,10 +889,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       setTaskError(taskMissing ? TASK_MISSING : taskTooLong ? jobDescriptionTooLong(typedTask.length) : null);
       setPlaceError(placeMissing ? SITE_PLACE_REQUIRED : placeToChoose ? PLACE_CHOOSE_FROM_LIST : placeNotFound ? PLACE_NOT_FOUND : null);
       setDatesError(datesBad ? JOB_DATES_INVALID : null);
+      if (datesBad) setMoreOpen(true);
       if (state.status === "failed") setState({ status: "idle" });
       window.setTimeout(() => {
         if (datesBad && !(emailRefusal || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound)) {
-          document.querySelector<HTMLDetailsElement>(".dj-more")?.setAttribute("open", "");
           document.querySelector<HTMLElement>("#start-dates-end")?.focus();
         } else if (taskMissing || taskTooLong) document.querySelector<HTMLElement>("#start-task")?.focus();
         else if (placeMissing || placeNotFound) document.querySelector<HTMLElement>("#start-location")?.focus();
@@ -967,13 +971,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // version, the same as the description authority below (`taskConfirmationVersionFor`). No description, no
           // confirmation: the brief is drafted and the site confirms it later.
           ...(read("startTask") && confirmedUnder ? { taskConfirmation: { granted: true, statementVersion: confirmedUnder } } : {}),
-          ...(read("startSuccess") ? { successCriteria: { successDefinition: read("startSuccess") } } : {}),
           // The job's optional dates (owner, 2026-12-08): YYYY-MM-DD each, the end not before the start, checked above.
           ...(String(data.get("startDate") ?? "") || String(data.get("endDate") ?? "") ? { jobDates: {
             ...(String(data.get("startDate") ?? "") ? { start: String(data.get("startDate")) } : {}),
             ...(String(data.get("endDate") ?? "") ? { end: String(data.get("endDate")) } : {}) } } : {}),
-          // The kinds of robot the site wants, when it picked any (owner, 2026-12-01); none is any kind, and nothing is sent.
-          ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
+          // No kind of robot and no success rule (first-yes design, 3 and 11): a new job takes any robot; both are set after
+          // posting, on the job page.
           // Sharing is the service (2026-11-12): no share box. The job is shared with approved deployment companies
           // because description authority v7, the line under the button, says so; the server writes the listing record.
           siteTaskGates: {},
@@ -1400,40 +1403,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
             {/* While the box is empty (2026-12-06 redesign): six example jobs, each filling the box to edit; no extra step. */}
             {taskEmpty && <JobExampleChips textareaId="start-task" onPick={key => { exampleNow.current = key; setExample(key); setKind(EXAMPLE_KIND[key] ?? null); }} />}
-            {/* Once the box has text (typed, from an example, a link or a restored draft): the four optional details, each a
-                labelled field of its own, so no label is ever text in the site's own box (owner, 2026-12-07). Their hints are
-                placeholders only. They are joined to the description when it is sent (`composeJobDescription`). */}
-            {!taskEmpty && <fieldset className="dj-details" aria-describedby="start-details-line">
-              <legend>{JOB_DETAILS_TITLE}</legend>
-              <p className="bare-helper" id="start-details-line">{JOB_DETAILS_LINE}</p>
-              <p className="dj-details-kind" id="start-details-kind">
-                {choosingKind ? <>
-                  <label htmlFor="start-details-kind-select">Questions for</label>
-                  <select id="start-details-kind-select" className="bare-select" value={kind ?? "other"} autoFocus
-                    onChange={event => { setKind(event.target.value as OfferJobType, true); setChoosingKind(false); retainDraft(); }}
-                    onBlur={() => setChoosingKind(false)}>
-                    {PILOT_OFFER_JOB_TYPES.map(item => <option key={item} value={item}>{jobKindLabel(item)}</option>)}
-                  </select></>
-                  : <><span>Questions for: <strong>{jobKindLabel(kind ?? "other")}</strong></span>
-                    <button type="button" onClick={() => setChoosingKind(true)}>Change</button></>}
-              </p>
-              {fields.map((field, index) => <div className="bare-field dj-detail" key={field.key}>
-                <label className="bare-label" htmlFor={`start-detail-${field.key}`}>{field.label}</label>
-                <BareGrowingTextarea id={`start-detail-${field.key}`} rows={1} maxRows={5} maxLength={JOB_DETAIL_MAX_LENGTH}
-                  value={details[field.key] ?? ""} placeholder={hints[index]}
-                  onChange={event => {
-                    const next = { ...detailsNow.current, [field.key]: event.currentTarget.value };
-                    setDetails(next);
-                    const total = composedLength(taskLengthNow.current, taskClosedNow.current, next, kindNow.current);
-                    if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
-                    else if (taskError) setTaskError(null);
-                  }} />
-              </div>)}
-            </fieldset>}
-            {/* One quiet line under the box (owner, 2026-11-30; S2-8): "What helps ›" opens the helper line, the four helps
-                and the worked example in place, never required; beside it "Add details ›", the optional success rule, which
-                adds to this description, and the kind of robot (owner, 2026-12-01). A closed disclosure still sends its fields,
-                so a restored answer is never lost. */}
+            {/* "What helps ›" opens the helper line, the four helps and the worked example in place, never required (owner,
+                2026-11-30; S2-8). Beside it, once the box has text (typed, from an example, a link or a restored draft), "Add
+                more about the job ›" (first-yes design, 3 and 11): the kind line, the four optional details, each a labelled
+                field of its own so no label is ever text in the site's own box (owner, 2026-12-07; their hints are
+                placeholders only, and they are joined to the description when it is sent, `composeJobDescription`), and the
+                job's dates. It stays in the form while the box is empty, hidden, so dates typed are never lost, and a closed
+                disclosure still sends its fields. */}
             <div className="dj-describe-links">
               <details className="dj-describe-more dj-describe-helps-more">
                 <summary><span id="start-task-helps-title">{DESCRIBE_HELPS_TITLE}</span></summary>
@@ -1448,20 +1424,40 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                   </figure>
                 </div>
               </details>
-              <details className="dj-describe-more dj-more">
-                <summary>Add details</summary>
+              <details className="dj-describe-more dj-more" hidden={taskEmpty && !datesError} open={moreOpen}
+                onToggle={event => setMoreOpen(event.currentTarget.open)}>
+                <summary><span id="start-details-title">{JOB_DETAILS_TITLE}</span></summary>
                 <div className="dj-reveal">
-                <BareField label="What counts as success?" htmlFor="start-success">
-                  <BareInput id="start-success" name="startSuccess" type="text" maxLength={1000}
-                    defaultValue={recovery.current.draft.successDefinition ?? ""}
-                    placeholder="For example, the carton reaches the end of the table upright" />
-                </BareField>
+                <fieldset className="dj-details" aria-labelledby="start-details-title" aria-describedby="start-details-line">
+                  <p className="bare-helper" id="start-details-line">{JOB_DETAILS_LINE}</p>
+                  <p className="dj-details-kind" id="start-details-kind">
+                    {choosingKind ? <>
+                      <label htmlFor="start-details-kind-select">Questions for</label>
+                      <select id="start-details-kind-select" className="bare-select" value={kind ?? "other"} autoFocus
+                        onChange={event => { setKind(event.target.value as OfferJobType, true); setChoosingKind(false); retainDraft(); }}
+                        onBlur={() => setChoosingKind(false)}>
+                        {PILOT_OFFER_JOB_TYPES.map(item => <option key={item} value={item}>{jobKindLabel(item)}</option>)}
+                      </select></>
+                      : <><span>Questions for: <strong>{jobKindLabel(kind ?? "other")}</strong></span>
+                        <button type="button" onClick={() => setChoosingKind(true)}>Change</button></>}
+                  </p>
+                  {fields.map((field, index) => <div className="bare-field dj-detail" key={field.key}>
+                    <label className="bare-label" htmlFor={`start-detail-${field.key}`}>{field.label}</label>
+                    <BareGrowingTextarea id={`start-detail-${field.key}`} rows={1} maxRows={5} maxLength={JOB_DETAIL_MAX_LENGTH}
+                      value={details[field.key] ?? ""} placeholder={hints[index]}
+                      onChange={event => {
+                        const next = { ...detailsNow.current, [field.key]: event.currentTarget.value };
+                        setDetails(next);
+                        const total = composedLength(taskLengthNow.current, taskClosedNow.current, next, kindNow.current);
+                        if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
+                        else if (taskError) setTaskError(null);
+                      }} />
+                  </div>)}
+                </fieldset>
                 {/* The job's start and end date, optional (owner, 2026-12-08): companies read them with the job. */}
                 <JobDatesFields idPrefix="start-dates" startName="startDate" endName="endDate"
                   defaultStart={recovery.current.draft.startDate} defaultEnd={recovery.current.draft.endDate}
                   error={datesError} onInput={() => { if (datesError) setDatesError(null); }} disabled={!interactive} />
-                {/* The kind of robot, optional (owner, 2026-12-01): "Any kind of robot" unless the site picks one or more. */}
-                <RobotPreferenceTiles id="start-robots" value={robotKinds} onChange={setRobotKinds} disabled={!interactive} />
                 </div>
               </details>
             </div>

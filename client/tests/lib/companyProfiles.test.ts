@@ -78,6 +78,11 @@ describe("what the pages show", () => {
     expect(sanitizeCompanyList({ companies: [{ slug: "a".repeat(64), name: "N", kinds: [], robots: [], states: "all_us" }] })?.companies).toEqual([]);
     expect(statesShort(["OH", "MI", "IN", "PA"])).toBe("Ohio, Michigan +2");
     expect(statesShort("all_us")).toBe("Every US state");
+    // An offer that does not say where it works (first-yes design, 2026-12-14): "Unspecified", never every US state.
+    expect(statesShort("not_stated")).toBe("Unspecified");
+    expect(sanitizeCompanyProfile({ name: "N", listed: true, states: "not_stated" })?.states).toBe("not_stated");
+    expect(sanitizeCompanyList({ companies: [{ slug: `c-${"a".repeat(20)}`, name: "N", kinds: [], robots: [], states: "not_stated" }] })
+      ?.companies[0].states).toBe("not_stated");
   });
 
   // Never a zero that was not counted (spec 2026-12-09): a missing or malformed "On Blueprint" is left out, not read as zeros.

@@ -32,9 +32,9 @@ export type AccessEmailKind = "robot_team_access_approved" | "robot_team_access_
  * apply again (owner, 2026-12-02), with its private link: its application page shows the decision, the note when the
  * owner wrote one for the company, and the form to apply again (`/partners/application/:token`).
  */
-export const ACCESS_DECLINED_EMAIL_SUBJECT = "Your application to Blueprint";
-export const ACCESS_DECLINED_EMAIL_LINE = "Thank you for applying to see jobs on Blueprint. We are not able to approve your company at this time.";
-export const ACCESS_DECLINED_APPLY_AGAIN_LINE = "You can apply again at any time. Your application, and the form to apply again:";
+export const ACCESS_DECLINED_EMAIL_SUBJECT = "Your request for access to Blueprint";
+export const ACCESS_DECLINED_EMAIL_LINE = "Thank you for asking for access to jobs on Blueprint. We are not able to approve your company at this time.";
+export const ACCESS_DECLINED_APPLY_AGAIN_LINE = "You can request access again at any time. Your request, and the form to send it again:";
 
 export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
   const base = appOrigin();
@@ -43,7 +43,7 @@ export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
     body: [emailGreeting(firstName(record.name)), "", ACCESS_DECLINED_EMAIL_LINE, "", ACCESS_DECLINED_APPLY_AGAIN_LINE,
       applicationStatusUrl(accessRecordId(record.email)), "",
       // The link's lifetime (`APPLICATION_STATUS_LINK_TTL_SECONDS`); the public form takes an application any time.
-      `The link works for 30 days. After that, apply again at ${base}/jobs.`, "", EMAIL_SIGN_OFF].join("\n"),
+      `The link works for 30 days. After that, request access again at ${base}/jobs.`, "", EMAIL_SIGN_OFF].join("\n"),
   };
 }
 
@@ -75,7 +75,7 @@ export function accessApprovedEmail(record: RobotTeamAccessRecord) {
       VISIT_WORTH_IT_LINE,
       "",
       "Find jobs:",
-      // Through sign-in (outreach gap 1, 2026-11-27): read signed out, Find jobs itself leads with "Apply to see jobs".
+      // Through sign-in (outreach gap 1, 2026-11-27): read signed out, Find jobs itself leads with "Get access to jobs".
       `${base}/sign-in?next=%2Fcontact%2Frobot-team`,
       "",
       EMAIL_SIGN_OFF,
@@ -217,9 +217,14 @@ const NEW_JOB_ALERTS_LINE = "You get an email like this for each new job. Turn t
 export const NEW_JOB_FITS_LINE = "You get an email like this for each new job that fits your deployment offer. Change this in Settings or unsubscribe below.";
 export const NEW_JOB_FITS_NO_OFFER_LINE = "With no published deployment offer, you get one for each new job. "
   + "Publish your offer, change this in Settings, or unsubscribe below.";
-export type NewJobEmailScope = "every" | "fits" | "fits_no_offer";
+/** Only jobs that match its job preferences (2026-12-14; `jobPreferences.ts`), or that choice with none saved, so every job. */
+export const NEW_JOB_PREFERENCES_LINE = "You get an email like this for each new job that matches your job preferences. "
+  + "Change them in Settings or unsubscribe below.";
+export const NEW_JOB_NO_PREFERENCES_LINE = "With no job preferences saved, you get one for each new job. "
+  + "Add them in Settings, change this there, or unsubscribe below.";
+export type NewJobEmailScope = "every" | "fits" | "fits_no_offer" | "matches_preferences" | "no_preferences";
 const NEW_JOB_SCOPE_LINES: Readonly<Record<NewJobEmailScope, string>> = { every: NEW_JOB_ALERTS_LINE, fits: NEW_JOB_FITS_LINE,
-  fits_no_offer: NEW_JOB_FITS_NO_OFFER_LINE };
+  fits_no_offer: NEW_JOB_FITS_NO_OFFER_LINE, matches_preferences: NEW_JOB_PREFERENCES_LINE, no_preferences: NEW_JOB_NO_PREFERENCES_LINE };
 /** The category titles that say nothing about the job: never a subject line on their own. */
 const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
 
@@ -269,9 +274,11 @@ function newJobFacts(params: { kind?: string | null; country?: string | null; ti
 export const JOB_DIGEST_SUBJECT = "New jobs on Blueprint";
 export const JOB_DIGEST_LINE = "You get one email a day listing the day's new jobs. Change this in Settings or unsubscribe below.";
 export const JOB_DIGEST_FITS_LINE = "You get one email a day listing the day's new jobs that fit your deployment offer. Change this in Settings or unsubscribe below.";
+export const JOB_DIGEST_PREFERENCES_LINE = "You get one email a day listing the day's new jobs that match your job preferences. "
+  + "Change this in Settings or unsubscribe below.";
 export function jobDigestEmail(params: { to: string; day: string; jobs: ReadonlyArray<{ jobUrl: string; kind?: string | null;
   country?: string | null; title?: string | null; facts?: readonly string[]; sentence?: string | null; summary?: JobSummaryFields | null;
-  posterEmailVerified?: boolean | null }>; more: number; findJobsUrl: string; fits?: boolean }) {
+  posterEmailVerified?: boolean | null }>; more: number; findJobsUrl: string; fits?: boolean; matchesPreferences?: boolean }) {
   const count = params.jobs.length + params.more;
   const day = new Date(`${params.day}T12:00:00.000Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   const lead = `Sites posted ${count} new ${count === 1 ? "job" : "jobs"} on Blueprint on ${day}. Open one to see its job packet and respond.`;
@@ -280,7 +287,8 @@ export function jobDigestEmail(params: { to: string; day: string; jobs: Readonly
     subject: `${JOB_DIGEST_SUBJECT}: ${count} on ${day}`,
     body: appendCommercialEmailFooter({ text: [lead, "", blocks.join("\n\n"),
       ...(params.more > 0 ? ["", `And ${params.more} more on Find jobs:`, params.findJobsUrl] : []),
-      "", params.fits ? JOB_DIGEST_FITS_LINE : JOB_DIGEST_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
+      "", params.fits ? JOB_DIGEST_FITS_LINE : params.matchesPreferences ? JOB_DIGEST_PREFERENCES_LINE : JOB_DIGEST_LINE].join("\n"),
+      email: params.to, scope: "optional_updates" }),
   };
 }
 
@@ -332,7 +340,7 @@ export const OPEN_JOBS_EMAIL_BODY = "Sites posted jobs before you could see them
 export function openJobsEmail(params: { to: string; findJobsUrl?: string }) {
   return {
     subject: OPEN_JOBS_EMAIL_SUBJECT,
-    // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Apply to see jobs".
+    // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Get access to jobs".
     body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:",
       params.findJobsUrl ?? `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
       NEW_JOB_ALERTS_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
@@ -353,7 +361,7 @@ function introductionCompanyLead(path: IntroductionPath, answerLabel: string): {
   if (path === "auto") return { subject,
     line: "A site asked for your deployment offer on Blueprint, and you had already agreed to meet when a site asks. Here are its details:" };
   if (path === "sent") return { subject,
-    line: "You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:" };
+    line: "You sent your deployment offer to a job on Blueprint, and the site agreed to meet. Here are its details:" };
   // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
   return { subject, line: answerLabel === COMPANY_RESPONSE_LABELS.interested
     ? "You applied to a job on Blueprint, and the site accepted your application. Here are its details:"

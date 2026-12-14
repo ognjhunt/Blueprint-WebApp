@@ -185,7 +185,7 @@ describe("build output", () => {
     expect(html).not.toContain('aria-label="Early access"');
     expect(html).not.toContain('role="status">Loading…');
     const partners = fs.readFileSync(distPath("jobs/index.html"), "utf8");
-    expect(partners).toContain('aria-label="Deployment company application"');
+    expect(partners).toContain('aria-label="Deployment company access request"');
     // Static markup is replaced on mount; accepting input beforehand loses it.
     expect(partners).toMatch(/<fieldset disabled=""/);
     for (const name of ["name", "email", "company", "website"]) expect(partners).toContain(`name="${name}"`);
@@ -301,8 +301,8 @@ describe("build output", () => {
     expect(robots).toContain("Disallow: /world-models/*/workspace");
     expect(llms).toContain("## Public pages");
     expect(llms).toContain("- [Post a job (sites)](https://tryblueprint.io/post)");
-    expect(llms).toContain("- [Find jobs (deployment companies): apply to see jobs](https://tryblueprint.io/jobs)");
-    expect(llms).toContain("Deployment companies apply at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs.");
+    expect(llms).toContain("- [Find jobs (deployment companies): get access to jobs](https://tryblueprint.io/jobs)");
+    expect(llms).toContain("Deployment companies request access at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs.");
     // Internal style notes and the retired run name are not published (launch copy, 2026-11-20).
     for (const text of [llms, llmsFull]) expect(text).not.toMatch(/Evidence boundary|Task Evaluation Run|Pipeline|abstention/);
     // The agent API and its section went on 2026-11-12: nothing in the published text points an agent at it.
@@ -351,7 +351,7 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Post a job for robots.");
-    expect(homeHtml).toContain("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
+    expect(homeHtml).toContain("Describe one repetitive job. See which companies are interested and what they can offer.");
     expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
@@ -400,7 +400,7 @@ describe("build output", () => {
     expect(siteHtml).not.toContain('id="start-description-authority"');
     expect(siteHtml).not.toContain('id="gate-sceneStability"');
     expect(siteHtml).not.toContain('id="gate-serviceArea"');
-    expect(robotHtml).toContain("Apply to see jobs");
+    expect(robotHtml).toContain("Get access to jobs");
     expect(robotHtml).toContain("Approved deployment companies can see jobs and respond.");
     // The application is public; tasks and executable plans still wait for
     // server access approval.
@@ -443,7 +443,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
+    expect(browserJavaScript).toContain("Describe one repetitive job. See which companies are interested and what they can offer.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });
@@ -517,7 +517,8 @@ describe("build output", () => {
     }
     const name = (href: string) => href.replace(/^assets\//, "").replace(/-[\w-]{8}\.(?:js|css)$/, "");
     const pages: Array<[string, string, string[]]> = [
-      ["/settings", "Settings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell"]],
+      // Settings' job preferences (`JobPreferencesSettings`) are drawn with the offer form's tiles, so it gets that sheet too.
+      ["/settings", "Settings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
       ["/settings/deployment-offer", "PilotOfferSettings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
       ["/app", "Overview", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-company-home"]],
     ];

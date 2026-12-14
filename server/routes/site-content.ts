@@ -15,7 +15,7 @@ const definitions = [
   {
     term: "Site sign-up",
     definition:
-      "Sign-up is open for sites: anyone at a site in the United States can post a job with an email, a description of the job and where it is; approved companies see it once the site opens the link we email. A video is optional. Deployment companies apply, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
+      "Sign-up is open for sites: anyone at a site in the United States can post a job with an email, a description of the job and where it is; approved companies see it once the site opens the link we email. A video is optional. Deployment companies request access, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
   },
   {
     term: "Job packet",
@@ -40,7 +40,7 @@ const pages = [
       `${QUESTIONS_SEO_DESCRIPTION} Free for everyone. Nothing is charged today.`,
   },
   { path: "/post", title: "Post a job", description: START_SEO_DESCRIPTION },
-  { path: "/contact/robot-team", title: "Apply to see jobs", description: ROBOT_TEAM_SEO_DESCRIPTION },
+  { path: "/contact/robot-team", title: "Get access to jobs", description: ROBOT_TEAM_SEO_DESCRIPTION },
   { path: "/jobs", title: PARTNERS_PAGE_NAME, description: PARTNERS_SEO_DESCRIPTION },
   {
     path: "/privacy",

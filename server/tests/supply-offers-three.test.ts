@@ -202,3 +202,18 @@ describe("up to three offers, one per kind of job", () => {
     expect(JSON.stringify(page)).not.toMatch(/weeks|sitePays|terms/);
   });
 });
+
+// First-yes design, 2026-12-14: an offer that does not say where it works leaves the company's places unspecified on its
+// public page, unless another of its published offers takes every US state.
+describe("where a company works, from offers that may not say it", () => {
+  it("reads unspecified, every US state over it, and a list only when every offer gives one", async () => {
+    const { publishedReach } = await import("../utils/companyOffers");
+    const body = (states: unknown) => ({ published: true, kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states },
+      terms: { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" } });
+    const record = (...states: unknown[]) => ({ ...body(states[0]), moreOffers: states.slice(1).map(body) });
+    expect(publishedReach(record("not_stated"))?.states).toBe("not_stated");
+    expect(publishedReach(record(["TX"], "not_stated"))?.states).toBe("not_stated");
+    expect(publishedReach(record("not_stated", "all_us"))?.states).toBe("all_us");
+    expect(publishedReach(record(["TX"], ["OK", "TX"]))?.states).toEqual(["OK", "TX"]);
+  });
+});

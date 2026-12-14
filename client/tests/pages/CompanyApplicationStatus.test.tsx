@@ -27,7 +27,7 @@ describe("your application", () => {
     answer(200, { state: "checking", company: "Arm Co", appliedAtIso: "2026-12-01T12:00:00.000Z" });
     render(<CompanyApplicationStatus />);
     expect(await screen.findByText("We're checking automatically.")).toBeVisible();
-    expect(screen.getByRole("heading", { level: 1, name: "Your application" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Your access request" })).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith("/api/company-application/status/status.token", { referrerPolicy: "no-referrer" });
   });
 
@@ -56,12 +56,12 @@ describe("your application", () => {
     expect(screen.getByText("Your website does not show robots yet.")).toBeVisible();
     expect(screen.getByLabelText("Company website")).toHaveValue("https://arm.example");
     // The form turns usable in an effect after the fetched status renders; a press before that is ignored, as for a person.
-    const again = screen.getByRole("button", { name: "Apply again" });
+    const again = screen.getByRole("button", { name: "Request access again" });
     await waitFor(() => expect(again).toBeEnabled());
     fireEvent.click(again);
     await waitFor(() => expect(application.save).toHaveBeenCalledWith({ partnerRole: "deployment", name: "Ada Lovelace",
       email: "ada@arm.example", company: "Arm Co", website: "https://arm.example" }));
-    expect(await screen.findByRole("heading", { name: "Your application is saved." })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your request is saved." })).toBeVisible();
   });
 
   it("says plainly when the link has ended, and where to get a new one", async () => {

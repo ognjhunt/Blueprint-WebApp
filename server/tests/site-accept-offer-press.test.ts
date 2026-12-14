@@ -1,6 +1,6 @@
 /**
  * The press a site's emails name beside an application (stress test 2026-12-03, M-02): a company that sent its deployment
- * offer is shown in its own card with the offer's one press, "Accept this offer" (`offerOfApplicant`, F3), on a page that
+ * offer is shown in its own card with the offer's one press, "Agree to meet" (`offerOfApplicant`, F3), on a page that
  * names it; every other application with Accept. The answer email, the 15-minute digest and the 3-day reminder said
  * "press Accept" for both.
  */
@@ -14,7 +14,7 @@ const applied = (name: string | null, offer: boolean) => ({ state: "interested" 
   ...(name ? { name } : {}), ...(offer ? { offer: true } : {}) });
 
 describe("the answer email and its digest", () => {
-  it("name \"Accept this offer\" for a named company that sent its offer, Accept otherwise", () => {
+  it("name \"Agree to meet\" for a named company that sent its offer, Accept otherwise", () => {
     expect(companyAnswersDigestCopy(URL, [applied("North Robotics", true)]).body).toContain(ACCEPT_OFFER_PRESS);
     expect(companyAnswersDigestCopy(URL, [applied("North Robotics", false)]).body).toContain(ACCEPT_PRESS);
     // Not named (an unproven poster): the card shows Accept, whatever the company sent.

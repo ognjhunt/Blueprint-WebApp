@@ -5,7 +5,7 @@ import { pickSitePlace } from "./helpers/sitePlace";
 
 /** The job, described: pressing the button under the one line confirms it (owner, 2026-12-01). */
 async function describeTask(page: import("@playwright/test").Page) {
-  if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
+  await page.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
 }
 
 test.beforeEach(async ({ page }) => {
@@ -105,8 +105,11 @@ test("phone: the first screen holds the description box, the place, the email an
   // The site's street address (owner, 2026-12-01).
   await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
   await expect(page.locator("#start-location")).toHaveAttribute("placeholder", "Street address");
-  // "What helps" and "Add details" are Bench's accordion rows (2026-12-11): no text underline (one that broke under a
-  // descender was the owner's complaint, 2026-12-01), a rule above and below the row, and "+" at its right.
+  // "What helps" and "Add more about the job" are Bench's accordion rows (2026-12-11): no text underline (one that broke
+  // under a descender was the owner's complaint, 2026-12-01), a rule above and below the row, and "+" at its right.
+  // "Add more about the job" is there once the box has words (first-yes design, 3 and 11).
+  await describeTask(page);
+  await expect(page.locator(".dj-describe-more > summary")).toHaveCount(2);
   for (const summary of await page.locator(".dj-describe-more > summary").all()) {
     expect(await summary.evaluate(element => { const style = getComputedStyle(element);
       const rule = getComputedStyle(element.parentElement!);
@@ -115,17 +118,21 @@ test("phone: the first screen holds the description box, the place, the email an
       .toEqual({ line: "none", display: "flex", marker: '"+"', rule: "1px" });
   }
   await expect(page.locator("#start-email")).toBeVisible();
-  // The job is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details.
+  // The job is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details. No success
+  // question and no robot tiles on the form (first-yes design, 3 and 11).
   await expect(page.locator("#start-task")).toBeVisible();
-  await expect(page.locator("#start-success")).toBeHidden();
+  await expect(page.locator("#start-success")).toHaveCount(0);
+  await expect(page.locator("#start-robots")).toHaveCount(0);
+  await expect(page.locator("#start-detail-unusual")).toBeHidden();
   // The optional details open in place, a drop-down on the same screen and address (owner, 2026-11-12).
-  await page.getByText("Add details", { exact: true }).click();
-  await expect(page.locator("#start-success")).toBeVisible();
+  await page.getByText("Add more about the job", { exact: true }).click();
+  await expect(page.locator("#start-detail-unusual")).toBeVisible();
+  await expect(page.locator("#start-dates-start")).toBeVisible();
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
   await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
-  await page.getByText("Add details", { exact: true }).click();
-  await expect(page.locator("#start-success")).toBeHidden();
+  await page.getByText("Add more about the job", { exact: true }).click();
+  await expect(page.locator("#start-detail-unusual")).toBeHidden();
   await expect(page.locator("#start-task")).toBeVisible();
   await expect(page.locator("#gate-sceneStability")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -207,11 +214,11 @@ test("posting shows the v10 sharing line, the rest one tap away, no share box, a
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 
-// Bench's Apply to see jobs (2026-12-11): the company application beside the intro, and "‹ Find jobs" back to its place on
+// Bench's Get access to jobs (2026-12-11): the company application beside the intro, and "‹ Find jobs" back to its place on
 // Find jobs.
 test("robot teams get the application before approval, and the way back to it on Find jobs, without seeing private jobs", async ({ page }) => {
   await page.goto("/contact/robot-team");
-  await expect(page.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Deployment company access request" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Find jobs" })).toHaveCount(0);

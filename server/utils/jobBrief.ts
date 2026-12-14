@@ -53,7 +53,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import {
-  JOB_BRIEF_MIN_ROWS, JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, jobBriefShowable, sanitizeJobBriefRows, sanitizeJobBriefTitle,
+  JOB_BRIEF_MIN_ROWS, JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, jobBriefShowable, sanitizeJobBriefDoneDraft, sanitizeJobBriefRows, sanitizeJobBriefTitle,
   readerKindOfBriefKind, sanitizeDescriptionKind, sanitizeSentenceReading, sanitizeStoredJobBrief, siteJobBriefPayload, type JobBriefEstimateField, type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
 } from "../../client/src/lib/jobBrief";
 // The catalog the brief is written from is the one before the three every job is asked (`DECISION_JOB_FACT_KEYS`): no
@@ -241,6 +241,15 @@ export function jobDrawingOfRecord(record: Record<string, any> | null | undefine
 }
 
 /**
+ * The draft of what counts as done the job's current brief wrote from the description (`StoredJobBrief.doneDraft`), or
+ * null. For the site's own page only: never a company's or a public page's.
+ */
+export function successRuleDraftOfRecord(record: Record<string, any> | null | undefined,
+  brief: { summary?: unknown; successCriteria?: any } | null | undefined): string | null {
+  try { return jobBriefOfRecord(record, brief).current?.doneDraft ?? null; } catch { return null; }
+}
+
+/**
  * Whether the job's brief may still land (the quick taps after posting read the questions quickly meanwhile, for what it
  * reads from the description, `QuickTaps`; they never wait for it): no current brief, a model it may be written by, and a
  * run under way or one that may start now. False when none can come now (no description, switched off, a limit, a failed
@@ -335,7 +344,9 @@ function taskInputOf(record: Record<string, any>, sources: JobBriefSources, know
 export type JobBriefWriter = (input: JobBriefInput, requestId: string) =>
   Promise<unknown[] | { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown;
     /** The facts the description states, with the words that state them (`job_facts_read`). */
-    factsRead?: unknown; costUsd?: number } | null>;
+    factsRead?: unknown;
+    /** A one-sentence draft of what counts as done (`job_done_draft`), or nothing. */
+    doneDraft?: unknown; costUsd?: number } | null>;
 
 let writerOverride: JobBriefWriter | null = null;
 /** Unit tests and the local journey harness only: a scripted writer in place of the model. Null puts the model back. */
@@ -349,7 +360,7 @@ async function writerAvailable(): Promise<boolean> {
   return getStructuredProviderOrder("job_brief").length > 0;
 }
 
-type RunResult = { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown; factsRead?: unknown;
+type RunResult = { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown; factsRead?: unknown; doneDraft?: unknown;
   costUsd: number | null; basis: "reported_usage" | "no_provider_request" | "scripted" };
 
 async function runWriter(input: JobBriefInput, requestId: string): Promise<RunResult> {
@@ -357,17 +368,17 @@ async function runWriter(input: JobBriefInput, requestId: string): Promise<RunRe
     const answer = await writerOverride(input, requestId);
     if (Array.isArray(answer) || !answer || typeof answer !== "object") return { rows: Array.isArray(answer) ? answer : null, costUsd: 0, basis: "scripted" };
     return { rows: answer.rows, kind: answer.kind, object: answer.object, title: answer.title, drawing: answer.drawing,
-      factsRead: answer.factsRead, costUsd: typeof answer.costUsd === "number" ? answer.costUsd : 0, basis: "scripted" };
+      factsRead: answer.factsRead, doneDraft: answer.doneDraft, costUsd: typeof answer.costUsd === "number" ? answer.costUsd : 0, basis: "scripted" };
   }
   const [{ runAgentTask }, { runCostUsd }] = await Promise.all([import("../agents/runtime"), import("./jobLaneSpend")]);
   const result = await runAgentTask<JobBriefInput, { job_brief?: unknown; job_kind?: unknown; job_object?: unknown; job_title?: unknown;
-    job_drawing?: unknown; job_facts_read?: unknown }>({
+    job_drawing?: unknown; job_facts_read?: unknown; job_done_draft?: unknown }>({
     kind: "job_brief", input, metadata: { request_id: requestId },
   }, { dispatchQueuedOnFinish: false, privacyRequestBinding: { request_id: requestId } });
   const costUsd = runCostUsd(result as { artifacts?: Record<string, unknown> });
   const output = result.status === "completed" ? result.output : null;
   return { rows: output?.job_brief ?? null, kind: output?.job_kind, object: output?.job_object, title: output?.job_title,
-    drawing: output?.job_drawing, factsRead: output?.job_facts_read, costUsd, basis: costUsd === 0 ? "no_provider_request" : "reported_usage" };
+    drawing: output?.job_drawing, factsRead: output?.job_facts_read, doneDraft: output?.job_done_draft, costUsd, basis: costUsd === 0 ? "no_provider_request" : "reported_usage" };
 }
 
 /**
@@ -587,9 +598,11 @@ async function writeOnce(requestId: string): Promise<StoredJobBrief | null> {
   // the job's own words, its category and its video reading's kind (plain code; the brief's own reading is the same call).
   const { drawing, disagreement } = checkJobDrawing(result.drawing, { sentence: input.sentence,
     taskFamily: anonymizedOpportunityDraft(sources.sentence).taskFamily, readerKind: sources.reading.kind });
+  // A draft of what counts as done (design 2026-12-14), only for a job with no success rule yet: shown to the site alone.
+  const doneDraft = sources.successRule.trim() ? null : sanitizeJobBriefDoneDraft(result.doneDraft);
   const written: StoredJobBrief = { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows, generatedAtIso: new Date().toISOString(), inputDigest: digest,
     ...(sentenceReading ? { sentenceReading } : {}), ...(descriptionKind ? { descriptionKind } : {}), ...(title ? { title } : {}),
-    ...(drawing ? { drawing } : {}) };
+    ...(drawing ? { drawing } : {}), ...(doneDraft ? { doneDraft } : {}) };
   return await endRun(requestId, claim.token, { brief: written, drawingDisagreement: disagreement, read }) ? written : null;
 }
 

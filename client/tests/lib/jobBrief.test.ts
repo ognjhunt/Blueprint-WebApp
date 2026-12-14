@@ -158,12 +158,15 @@ describe("a brief's values, written by code from the evidence", () => {
       ["Approval", null, "not_stated", "site"],
       ["Who you're talking to", null, "not_stated", "site"],
       ["People on the job", null, "not_stated", "site"],
+      ["Hours a week", null, "not_stated", "site"],
       ["Site's rough budget", null, "not_stated", "site"],
+      // Where else the job is done (design 2026-12-14) after them.
+      ["Where else", null, "not_stated", "site"],
     ]);
     const decided = jobBriefFitSummary(brief(LAMP_ROWS), inputs({ facts: { funding: "approved", peopleOnJob: "unsure", updatedAtIso: "" } }))!;
-    expect(decided.slice(-5).map(row => [row.label, row.value, row.state])).toEqual([["When", null, "not_stated"],
+    expect(decided.slice(-7).map(row => [row.label, row.value, row.state])).toEqual([["When", null, "not_stated"],
       ["Approval", "Yes, approved", "stated"], ["Who you're talking to", null, "not_stated"], ["People on the job", null, "unsure"],
-      ["Site's rough budget", null, "not_stated"]]);
+      ["Hours a week", null, "not_stated"], ["Site's rough budget", null, "not_stated"], ["Where else", null, "not_stated"]]);
     // Every row has its own key.
     expect(new Set(rows.map(row => row.key)).size).toBe(rows.length);
     expect(rows.map(row => row.key)).toContain("brief:lamp_size_weight");
@@ -182,10 +185,11 @@ describe("a brief's values, written by code from the evidence", () => {
 
   it("closes its rows with the five business answers, each as the site gave it or named as not stated", () => {
     const rows = jobBriefFitSummary(brief(LAMP_ROWS), inputs({ facts: { timing: "this_year", funding: "not_yet", deciderRole: "gathering",
-      peopleOnJob: "over_10", budget: "10k_50k", updatedAtIso: "" } }))!;
-    expect(rows.slice(-5).map(row => [row.label, row.value, row.state])).toEqual([["When", "This year", "stated"],
+      peopleOnJob: "over_10", hoursPerWeek: "10_to_20", budget: "10k_50k", elsewhere: "other_stations", elsewhereCount: "2", updatedAtIso: "" } }))!;
+    expect(rows.slice(-8).map(row => [row.label, row.value, row.state])).toEqual([["When", "This year", "stated"],
       ["Approval", "Not yet", "stated"], ["Who you're talking to", "I'm gathering options", "stated"], ["People on the job", "More than 10", "stated"],
-      ["Site's rough budget", "$10,000 to $50,000", "stated"]]);
+      ["Hours a week", "10–20", "stated"], ["Site's rough budget", "$10,000 to $50,000", "stated"], ["Where else", "Other workstations here", "stated"],
+      ["How many others", "2", "stated"]]);
   });
 
   it("shows the site's answers: a catalog answer in the catalog's words, the choice it tapped, and Not sure", () => {
@@ -195,7 +199,7 @@ describe("a brief's values, written by code from the evidence", () => {
     expect(rows.find(row => row.label === "Hours a day")).toMatchObject({ value: "Two shifts", state: "stated" });
     // Another catalog question the site answered is kept after the brief's rows; "Not sure" there is not. The business
     // questions close the rows, each stated or named as not stated.
-    expect(rows.slice(-5).map(row => row.key)).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
+    expect(rows.slice(-7).map(row => row.key)).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget", "elsewhere"]);
     expect(rows.find(row => row.key === "timing")).toMatchObject({ label: "When", value: "As soon as possible", state: "stated" });
     expect(rows.find(row => row.key === "funding")).toMatchObject({ value: null, state: "not_stated" });
     expect(rows.some(row => row.key === "weight")).toBe(false);
@@ -211,7 +215,7 @@ describe("a brief's values, written by code from the evidence", () => {
   it("writes no value without evidence: no estimate, a quote the sentence lost, an answer that is no choice", () => {
     const noEstimates = jobBriefFitSummary(brief(LAMP_ROWS), inputs({ estimates: null }));
     // Two estimate rows dropped leave three rows: still a brief, with no figure in it.
-    expect(noEstimates!.map(row => row.label)).toEqual(["From table to shelf", "How often it is moved", "Hours a day", "When", "Approval", "Who you're talking to", "People on the job", "Site's rough budget"]);
+    expect(noEstimates!.map(row => row.label)).toEqual(["From table to shelf", "How often it is moved", "Hours a day", "When", "Approval", "Who you're talking to", "People on the job", "Hours a week", "Site's rough budget", "Where else"]);
     const changed = jobBriefFitSummary(brief(LAMP_ROWS), inputs({ sentence: "Move the lamp to the desk." }))!;
     expect(changed.some(row => row.source === "site_sentence")).toBe(false);
     const outOfRange = jobBriefFitSummary(brief(LAMP_ROWS), inputs({ facts: { custom: { how_often_moved: 3 }, updatedAtIso: "" } }))!;
@@ -223,7 +227,7 @@ describe("a brief's values, written by code from the evidence", () => {
     const hidden = new Set(["From table to shelf", "A few times a day"]);
     const facts = { custom: { how_often_moved: 1 }, updatedAtIso: "" };
     const rows = jobBriefFitSummary(brief(LAMP_ROWS), inputs({ facts, shown: text => !hidden.has(text) }))!;
-    expect(rows.map(row => row.label)).toEqual(["Lamp size and weight", "Heights of table and shelf", "Hours a day", "When", "Approval", "Who you're talking to", "People on the job", "Site's rough budget"]);
+    expect(rows.map(row => row.label)).toEqual(["Lamp size and weight", "Heights of table and shelf", "Hours a day", "When", "Approval", "Who you're talking to", "People on the job", "Hours a week", "Site's rough budget", "Where else"]);
     expect(jobBriefWords(brief(LAMP_ROWS))).toEqual(["Lamp size and weight", "From table to shelf",
       "from the round bedside table to the glass shelf", "Heights of table and shelf", "How often it is moved", "Once a day",
       "A few times a day", "Once a week or less", "Hours a day"]);

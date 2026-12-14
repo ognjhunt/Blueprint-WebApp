@@ -6,6 +6,9 @@ import type { TaskBrowseCard } from "@/types/taskBrowse";
 const auth = vi.hoisted(() => ({ currentUser: { uid: "u1", email: "team@example.test" } as null | { uid: string; email: string } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth }));
 vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (_user: unknown, headers: Record<string, string> = {}) => headers }));
+// The job-preferences card is downloaded for a signed-in account and brings the workspace's stylesheets, which would draw
+// the filter chips' real checkboxes as the page does (covering the chip, transparent); it is tested on its own.
+vi.mock("@/components/workspace/JobPreferences", () => ({ JobPreferencesAsk: () => null }));
 
 const { TaskBrowse } = await import("@/components/site/TaskBrowse");
 

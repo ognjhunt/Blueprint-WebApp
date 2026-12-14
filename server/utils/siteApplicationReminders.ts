@@ -47,13 +47,13 @@ type Data = Record<string, any>;
  * names, given only when the job's poster is proven and every one of them may be named; else none is.
  */
 export function applicationReminderCopy(url: string, count: number, names: readonly string[] = [],
-  /** How many of the named companies' cards carry the offer they sent, whose press is "Accept this offer" (M-02). */
+  /** How many of the named companies' cards carry the offer they sent, whose press is "Agree to meet" (M-02). */
   offersSent = 0): { subject: string; body: string } {
   const many = count > 1;
   const named = names.length === count ? names.map(name => name.replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 120))
     .filter(Boolean) : [];
   const all = named.length === count && count > 0;
-  // A card that names its company and carries its sent offer is pressed with "Accept this offer"; any other with Accept.
+  // A card that names its company and carries its sent offer is pressed with "Agree to meet"; any other with Accept.
   const press = pressForOffers(all ? offersSent : 0, count);
   if (all && !many) return { subject: `${named[0]} is waiting to hear from you`,
     body: `${named[0]} applied to your job and is waiting to hear from you. ${press}`
@@ -83,7 +83,7 @@ async function waitingNames(tx: Tx, jobId: string, record: Data, companyIds: rea
     const shown = applicantShownToSite(answer, company);
     if (!shown) return { names: [], letter, offersSent: 0 };
     names.push(shown.name);
-    // The offer it sent stands and waits on the site (`pilotRequestStateOf`): its card's press is "Accept this offer".
+    // The offer it sent stands and waits on the site (`pilotRequestStateOf`): its card's press is "Agree to meet".
     const request = (await tx.get(jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId))).data();
     if (request?.origin === "company" && pilotRequestStateOf(request, answer) === "offered") offersSent += 1;
   }
@@ -135,7 +135,7 @@ async function siteLastActedIso(tx: Tx, jobId: string): Promise<string | null> {
   const times: string[] = [];
   for (const doc of introductions.docs) {
     const intro = doc.data() ?? {};
-    // Made by the site's own press: Accept under Applicants, or Accept this offer. Asked-for offers count by the request.
+    // Made by the site's own press: Accept under Applicants, or Agree to meet. Asked-for offers count by the request.
     if ((intro.path === undefined || intro.path === "sent") && typeof intro.requestedAtIso === "string") times.push(intro.requestedAtIso);
   }
   for (const doc of requests.docs) if (typeof doc.data()?.requestedAtIso === "string") times.push(doc.data()!.requestedAtIso);

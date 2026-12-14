@@ -5,8 +5,8 @@
  * A job is posted as it is saved; nothing asks the site to open its email first. The site's own page (the link the start
  * form handed to the posting browser) shows the job's address in full while its poster is unproven: the site typed it in
  * this browser, and "Wrong address? Change it" corrects it (only while the poster is unproven, only from that page;
- * `server/utils/siteLinkEmail.ts`). Proof is asked for where it is needed: at Accept, "Ask to meet" and "Accept this
- * offer", a browser without the job's proof is asked for the 6-digit code (`proofCodeAsk`), with "Email me a code" beside
+ * `server/utils/siteLinkEmail.ts`). Proof is asked for where it is needed: at Accept, "Ask to meet" and "Agree to
+ * meet", a browser without the job's proof is asked for the 6-digit code (`proofCodeAsk`), with "Email me a code" beside
  * it, which emails a fresh code and the job's link to the job's own address. Each answer is the same whether an email went
  * or the limits held it back, so a press tells nobody anything about an address.
  */
@@ -59,7 +59,7 @@ export const PROOF_CODE_DONE = "Code accepted.";
 export const PROOF_CODE_WRONG = "That code is not right. Check the newest email from us, or open its link.";
 export const PROOF_CODE_TOO_MANY = "Too many tries. Use the link in the email, or try again in an hour.";
 export const PROOF_CODE_FAILED = "We could not check that code just now. Try again.";
-/** Which press asks for the code: Accept (under Applicants, or "Accept this offer"), or "Ask to meet". */
+/** Which press asks for the code: Accept (under Applicants, or "Agree to meet"), or "Ask to meet". */
 export type ProofCodeAction = "accept" | "meet";
 /**
  * Beside a press refused for lack of proof, next to the code field (owner, 2026-12-02): what the code is for and where it

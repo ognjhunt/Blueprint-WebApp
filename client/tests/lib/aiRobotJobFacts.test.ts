@@ -54,8 +54,9 @@ describe("the five about the site", () => {
       }
     }
     for (const key of SITE_JOB_FACT_KEYS) expect(KIND_JOB_FACT_KEYS).not.toContain(key);
-    // The three decision questions and the site's rough budget (2026-12-08) are not in the kinds' catalog.
-    expect(KIND_JOB_FACT_KEYS.length + SITE_JOB_FACT_KEYS.length + 4).toBe(JOB_FACT_KEYS.length);
+    // The three decision questions, the site's rough budget (2026-12-08), hours a week, where else and how many others
+    // (design 2026-12-14) are not in the kinds' catalog.
+    expect(KIND_JOB_FACT_KEYS.length + SITE_JOB_FACT_KEYS.length + 7).toBe(JOB_FACT_KEYS.length);
   });
 
   it("are read by a company with the job's other answers, each only once given", () => {

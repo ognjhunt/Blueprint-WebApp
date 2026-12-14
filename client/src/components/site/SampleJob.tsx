@@ -2,24 +2,27 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ClipVideo, reducedMotion, useAutoAdvance } from "./ExampleClips";
 import { LineIcon } from "./BenchArt";
 import { EXAMPLE_TAG, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
+import { COMPANY_RESPONSE_LABELS as ANSWER } from "@/lib/companyResponses";
 import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, clipSeconds } from "@/lib/exampleClips";
 
 /**
  * The example jobs on the Find jobs page (owner, 2026-12-10: six computer-made clips replaced the five real sample jobs,
  * with made-up details), in the Bench look (2026-12-11): the tabs, then the clip on the left under its "Example job" line
- * ("Computer-made, not a real site") with the previous and next buttons, "1 of 6" and the pause button, and the job on the
+ * ("Computer-made, not a real site") with the previous and next buttons, "1 of 7" and the pause button, and the job on the
  * right: its title and setting, the site's words, what counts as done and its facts. Each is made up (`SAMPLE_JOBS`),
  * worded as a site would post it, led by its clip (`ClipVideo`: muted, looping, the poster under "reduce motion", loaded
  * only for the selected tab). No source, link or credit: none has one. A live job's simulation is named, never imitated.
- * No first look: a company's page does not show one (owner, 2026-11-25).
+ * No first look: a company's page does not show one (owner, 2026-11-25). The first example (first-yes design, 2026-12-14, 8)
+ * also shows the site's answers, what a visit needs to confirm and the three answers a company can give, as a plain list
+ * that presses nothing: it is an example.
  *
  * Owner, 2026-12-10 ("can we loop through these as well?"): the tabs start on the first example and move to the next after
- * the clip's own length (`clipSeconds`, then the first after the sixth), the way the home card does (`useAutoAdvance`). It
+ * the clip's own length (`clipSeconds`, then the first after the last), the way the home card does (`useAutoAdvance`). It
  * moves only while the section is on screen and the browser tab is visible; holds while keyboard focus is inside it (not
  * for the pointer: it would rest over a section this tall almost all the time); stops for good once the visitor picks a
  * tab, Previous, Next or uses a tab key; and does not move while paused (the one button for the moving content, "Pause
  * examples") or under "reduce motion". An automatic move is silent to a screen reader; the visitor's own moves are
- * announced. The six panels sit in one grid cell, so the section keeps the tallest one's height and nothing below it
+ * announced. The panels sit in one grid cell, so the section keeps the tallest one's height and nothing below it
  * moves; only the selected one mounts its clip. The controls sit outside the panels, so a press never loses focus.
  */
 export function SampleJob({ note }: { note?: ReactNode } = {}) {
@@ -83,7 +86,7 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
         <span className="sample-job-announce" aria-live="polite">{announced}</span>
       </div>
 
-      {/* All six panels share one grid cell, so the section keeps the tallest one's height as it moves on. A panel that is
+      {/* All the panels share one grid cell, so the section keeps the tallest one's height as it moves on. A panel that is
           not selected holds a clip-sized blank instead of the clip, so it is as tall as it would be with one. */}
       <div className="fj-panels">
         {SAMPLE_JOBS.map((entry, i) => {
@@ -99,9 +102,23 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
               <section className="fj-example-copy" aria-label="The job">
                 <h4>In the site's words</h4>
                 <p>{entry.sentence}</p>
+                {entry.packet && <>
+                  <h4>The site's answers</h4>
+                  <dl className="b-facts">{entry.packet.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
+                </>}
                 <h4>What counts as done</h4>
                 <p>{entry.done}</p>
+                {entry.visitConfirms && <>
+                  <h4>What a visit needs to confirm</h4>
+                  <p>{entry.visitConfirms}</p>
+                </>}
                 <ul className="fj-facts" aria-label="About the job">{entry.facts.map(line => <li key={line}>{line}</li>)}</ul>
+                {entry.packet && <>
+                  <h4>How you answer</h4>
+                  <ul className="fj-facts" aria-label="The answers you can give">
+                    {[ANSWER.interested, ANSWER.needs_something, ANSWER.declined].map(label => <li key={label}>{label}</li>)}
+                  </ul>
+                </>}
               </section>
             </div>
             <div className="fj-clip">

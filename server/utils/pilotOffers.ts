@@ -45,7 +45,7 @@ import {
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
-  pilotRequestEmailSubject, sanitizePilotOfferBody, sanitizeFleet, PILOT_PAY_KINDS, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_KEYS, FLEET_RUNS, FLEET_TEXT_MAX, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  pilotRequestEmailSubject, sanitizePilotOfferBody, OFFER_STATES_NOT_STATED, sanitizeFleet, PILOT_PAY_KINDS, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_KEYS, FLEET_RUNS, FLEET_TEXT_MAX, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
@@ -131,18 +131,22 @@ export const pilotOfferInputSchema = z.object({
     minHours: z.enum(PILOT_HOURS_LIMITS).nullable(),
     // The smallest job by rate (owner-approved, 2026-11-30): optional, absent or null for none.
     minRate: z.enum(PILOT_RATE_LIMITS).nullable().optional(),
-    states: z.union([z.literal("all_us"), z.array(z.string().refine(code => US_STATE_CODES.includes(code))).min(1)
+    // "not_stated": the company has not said where it works (first-yes design, 2026-12-14).
+    states: z.union([z.literal("all_us"), z.literal(OFFER_STATES_NOT_STATED), z.array(z.string().refine(code => US_STATE_CODES.includes(code))).min(1)
       .max(US_STATE_CODES.length).refine(unique)]),
   }).strict(),
   terms: z.object({
-    weeks: z.number().int().min(PILOT_WEEKS_MIN).max(PILOT_WEEKS_MAX),
+    // Weeks and the earliest start may be left out: not stated (first-yes design, 2026-12-14).
+    weeks: z.number().int().min(PILOT_WEEKS_MIN).max(PILOT_WEEKS_MAX).optional(),
     sitePays: z.union([z.object({ kind: z.literal("nothing") }).strict(),
+      // Not stated: "Determined after reviewing the job", never Free (first-yes design, 2026-12-14).
+      z.object({ kind: z.literal("after_review") }).strict(),
       // Per item, the robots' own rates (`by_robot`) and a one-time set-up amount (an option for the owner, 2026-12-06;
       // `isPilotSitePays` bounds each).
       z.object({ kind: z.enum(PILOT_PAY_KINDS), low: z.number(), high: z.number(), setUp: z.number().optional() }).strict(),
       z.object({ kind: z.literal("by_robot"), setUp: z.number().optional() }).strict()]).refine(isPilotSitePays),
     siteProvides: z.array(z.enum(SITE_PROVIDES)).max(SITE_PROVIDES.length).refine(unique),
-    earliestStart: z.enum(COMPANY_START_WINDOWS),
+    earliestStart: z.enum(COMPANY_START_WINDOWS).optional(),
     afterPilot: z.enum(CHARGE_MODELS),
     // "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): optional.
     paysOnceAtRate: z.boolean().optional(),
@@ -1223,7 +1227,9 @@ async function applyFromOffer(input: { taskId: string; companyId: string; compan
   const prior = (await store.collection(JOBS).doc(input.taskId).collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data();
   const applied = prior && INTRODUCIBLE_RESPONSE_STATES.includes(prior.state) && prior.recordedBy === "company";
   const kept = applied && prior.details && typeof prior.details === "object" ? prior.details as Data : {};
-  const details = { ...kept, startWindow: kept.startWindow ?? snapshot.terms.earliestStart,
+  // An offer that does not state its earliest start carries none (first-yes design, 2026-12-14).
+  const startWindow = kept.startWindow ?? snapshot.terms.earliestStart;
+  const details = { ...kept, ...(startWindow !== undefined ? { startWindow } : {}),
     chargeModel: kept.chargeModel ?? snapshot.terms.afterPilot };
   const { recordCompanyAnswer } = await import("./companyAnswer");
   const answered = await recordCompanyAnswer({ taskId: input.taskId, companyId: input.companyId, company: input.company,

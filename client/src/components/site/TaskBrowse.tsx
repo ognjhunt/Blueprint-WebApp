@@ -3,7 +3,8 @@ import { LineIcon } from "./BenchArt";
 import { Box, Building2, Check, CircleCheck, CircleHelp, CircleX, Clock, Handshake, Search, Send, Sparkles, Video, VideoOff, X,
   type LucideIcon } from "lucide-react";
 import { taskFactEntries } from "./TaskFacts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
+import type { User as FirebaseUser } from "firebase/auth";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH, type LibraryAccess } from "@/lib/robotTeamAccess";
@@ -38,6 +39,22 @@ function browseParam(key: string) {
   return typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get(key) ?? "";
 }
 
+/**
+ * The job-preferences card (`JobPreferences.tsx`), with its styles: shown only to a signed-in company, so a visitor's Find
+ * jobs downloads none of it. Asked for as soon as the browser holds a session or an account is signed in, before the jobs,
+ * so it is normally there when they are.
+ */
+type JobPreferencesAskCard = ComponentType<{ user: FirebaseUser }>;
+let jobPreferencesAskLoad: Promise<JobPreferencesAskCard> | null = null;
+function loadJobPreferencesAsk(): Promise<JobPreferencesAskCard> {
+  if (!jobPreferencesAskLoad) {
+    jobPreferencesAskLoad = import("@/components/workspace/JobPreferences").then(module => module.JobPreferencesAsk);
+    // A failed download is tried again next time; the list never waits for it.
+    jobPreferencesAskLoad.catch(() => { jobPreferencesAskLoad = null; });
+  }
+  return jobPreferencesAskLoad;
+}
+
 /** Report whether the library is visible so the page can show the right heading. */
 export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied?: boolean, company?: boolean) => void }) {
   const [items, setItems] = useState<TaskBrowseCard[]>([]);
@@ -55,6 +72,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     return isStandingFilter(value) ? value : ""; });
   // Only a company with a published offer is offered the filter (`offerPublished`).
   const [offerPublished, setOfferPublished] = useState(false);
+  // "What jobs should we send you?" (the "first yes" design, 2026-12-14): the server asks an approved company that has
+  // neither saved its job preferences nor skipped; the card sits above the list and never holds it back.
+  const [askPreferences, setAskPreferences] = useState(false);
   const [access, setAccess] = useState<LibraryAccess | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const auth = useOptionalAuth();
@@ -65,6 +85,14 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   // A browser that holds a saved session, while its sign-in is checked: the page draws the board's loading layout
   // (`Contact`), so the list shows its loading line there, not the application a visitor gets.
   const restoringSession = authLoading && !currentUser && auth?.sessionHeld === true;
+  const [JobPreferencesAsk, setJobPreferencesAsk] = useState<JobPreferencesAskCard | null>(null);
+  const signedIn = Boolean(currentUser) || restoringSession;
+  useEffect(() => {
+    if (!signedIn) return;
+    let active = true;
+    loadJobPreferencesAsk().then(card => { if (active) setJobPreferencesAsk(() => card); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [signedIn]);
   useEffect(() => {
     if (authLoading) return;
     const controller = new AbortController();
@@ -88,6 +116,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
       if (!Array.isArray(data.items)) throw new Error("invalid library");
       setAccess(data.access ?? null);
       setOfferPublished(data.offerPublished === true);
+      setAskPreferences(data.jobPreferencesAsk === true);
       setItems(data.items); setState("ready");
     }).catch(() => { if (!controller.signal.aborted) setState("error"); })
       .finally(() => window.clearTimeout(timeout));
@@ -158,6 +187,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   // Staff see exactly what an approved company sees, with no hint of their own on this page.
   const tick = <Check size={14} strokeWidth={3} className="opportunities-tick" aria-hidden="true" />;
   return <section aria-label={BROWSE_JOBS_LABEL} className="opportunities">
+    {askPreferences && currentUser && JobPreferencesAsk && <JobPreferencesAsk user={currentUser} />}
     {items.length === 0 ? <div className="opportunities-empty">
       <Box size={24} aria-hidden="true" />
       <h2>No jobs yet.</h2>

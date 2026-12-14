@@ -4,8 +4,10 @@
  *
  * - The "Validated" line on the company's job page and on its Find jobs card, at 1280 and at 390 px (one line that wraps,
  *   no sideways scroll on a phone).
- * - Settings' new-job email choice: "Only jobs that fit my deployment offer" says, with no published offer, that every job
- *   still comes; "Daily digest instead of one email per job"; both kept after a reload.
+ * - Find jobs asks "What jobs should we send you?" above the list (the "first yes" design, 2026-12-14), which is there and
+ *   usable meanwhile, at 1280 and at 390 px; Skip closes it for good.
+ * - Settings' new-job email choice, of three: "Only jobs that fit my deployment offer" says, with no published offer, that
+ *   every job still comes; "Daily digest instead of one email per job"; both kept after a reload.
  * - The company's home before and after its offer: "Publish your offer" with its reason under it (C2-4: it ran 450 px wide
  *   on a 390 px phone), then the count of new jobs that fit, which opens Find jobs filtered to them; once the site asks for
  *   the offer, "Waiting on you" counts it and lists it with Confirm, which opens the job at its response (C2-5), and the
@@ -62,6 +64,9 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(jobLine).toContainText(/\d+ questions? answered/);
   await shot(page, "supply-validated-job-1280");
   await page.goto("/contact/robot-team");
+  // Job preferences: asked above the list, which shows and works while the card is open.
+  const ask = page.getByRole("region", { name: "What jobs should we send you?" });
+  await expect(ask).toBeVisible({ timeout: 30_000 });
   const card = page.locator(`#job-${site.requestId}`);
   const cardLine = card.getByRole("list", { name: "Validated" });
   await expect(cardLine).toBeVisible({ timeout: 30_000 });
@@ -75,11 +80,21 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const box = await cardLine.boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
   await card.screenshot({ path: path.join(SHOTS, "supply-validated-card-390.png") });
+  await ask.screenshot({ path: path.join(SHOTS, "supply-job-preferences-ask-390.png") });
+  // Skip closes the card for good: it is not asked again on the next visit.
+  const skipped = page.waitForResponse(response => response.url().endsWith("/api/workspace/job-preferences/skip"));
+  await ask.getByRole("button", { name: "Skip" }).click();
+  expect((await skipped).status()).toBe(200);
+  await expect(ask).toHaveCount(0);
+  await page.reload();
+  await expect(cardLine).toBeVisible({ timeout: 30_000 });
+  await expect(ask).toHaveCount(0);
 
   // 2. Settings: only jobs that fit, with no published offer yet, and the daily digest; kept after a reload.
   await page.goto("/settings");
   const emails = page.locator("form").filter({ has: page.getByRole("heading", { name: "Emails" }) });
   await expect(emails).toBeVisible({ timeout: 30_000 });
+  await expect(emails.getByRole("radio")).toHaveCount(3);
   await emails.getByRole("radio", { name: "Only jobs that fit my deployment offer" }).check();
   await expect(emails.getByRole("note")).toContainText("With no published offer, you get every new job.");
   await emails.getByRole("checkbox", { name: "Daily digest instead of one email per job" }).check();
@@ -160,10 +175,11 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await page.setViewportSize({ width: 1440, height: 1400 });
   await robotStep.scrollIntoViewIfNeeded();
   await robotStep.screenshot({ path: path.join(SHOTS, "offer-robots-section-1440.png") });
-  // The other ways, opened: the robots' rates stay chosen until another way is picked.
+  // The other ways, opened: none picked yet (first-yes design, 2026-12-14), so the rates typed on the cards are the price.
   const charge = form.locator("details#charge-another-way");
   await charge.locator("summary").click();
-  await expect(charge.getByRole("radio", { name: "Use my robots' rates above" })).toBeChecked();
+  await expect(charge.getByRole("radio", { name: "Use my robots' rates above" })).not.toBeChecked();
+  await expect(charge.getByRole("radio", { checked: true })).toHaveCount(0);
   await charge.screenshot({ path: path.join(SHOTS, "offer-robots-charge-another-way-1440.png") });
   await page.setViewportSize({ width: 390, height: 2600 });
   await charge.scrollIntoViewIfNeeded();

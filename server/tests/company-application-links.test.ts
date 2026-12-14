@@ -124,7 +124,7 @@ describe("the owner's one press from email", () => {
     expect(outbox()).toHaveLength(1);
   });
 
-  it("declines on the button with the note for the company, and the decline email says it can apply again", async () => {
+  it("declines on the button with the note for the company, and the decline email says it can request access again", async () => {
     const { decline } = await apply();
     const page = await (await fetch(`${base}${path(decline)}`)).text();
     expect(page).toContain("Decline this deployment company?");
@@ -137,7 +137,7 @@ describe("the owner's one press from email", () => {
     const [row] = outbox();
     expect(row.kind).toBe("robot_team_access_declined");
     expect(row.body).toContain("We are not able to approve your company at this time.");
-    expect(row.body).toContain("You can apply again at any time.");
+    expect(row.body).toContain("You can request access again at any time.");
     expect(row.body).not.toContain("does not mention robots");
     const token = /\/partners\/application\/(\S+)/.exec(row.body)?.[1] ?? "";
     const status = await (await fetch(`${base}/api/company-application/status/${token}`)).json();
@@ -199,7 +199,7 @@ describe("the receipt", () => {
     const { applicationStatusEmail } = await import("../utils/applicationReceipt");
     const email = applicationStatusEmail({ name: "Ada Lovelace" }, "https://tryblueprint.io/partners/application/t.s", "applied");
     expect(APPLICATION_STATUS_EMAIL_KIND).toBe("robot_team_application_status");
-    expect(email.subject).toBe("Your application to see jobs on Blueprint");
+    expect(email.subject).toBe("Your request for access to jobs on Blueprint");
     expect(email.body).toContain("Hi Ada,");
     expect(email.body).toContain("See where it stands:\nhttps://tryblueprint.io/partners/application/t.s");
     expect(email.body).not.toMatch(/approved|declined|pilot|\$\d/i);

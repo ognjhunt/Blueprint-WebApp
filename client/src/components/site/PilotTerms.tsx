@@ -1,6 +1,6 @@
 import { CalendarClock, CircleDollarSign, Gauge, LayoutGrid, Package, Plug, Repeat, Timer, Truck, User, Warehouse, Wifi, type LucideIcon }
   from "lucide-react";
-import { COMPANY_OWN_FIGURE, SITE_PROVIDES_LABELS, fleetLines, paysOnceAtRateLine, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms,
+import { COMPANY_OWN_FIGURE, SITE_PROVIDES_LABELS, fleetLines, paysIsFree, paysOnceAtRateLine, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms,
   type PilotTermKey, type PilotTermsReader, type SiteProvides } from "@/lib/pilotOffers";
 import { RobotIcon } from "@/components/site/RobotDrawing";
 
@@ -32,7 +32,8 @@ function Figure({ value }: { value: string }) {
 export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: { terms: PilotOfferTerms; reader?: PilotTermsReader;
   label: string; layout?: "stack" | "grid" }) {
   const provides = pilotProvidesLabel(reader);
-  const free = terms.sitePays.kind === "nothing";
+  // Only the company's own "Nothing" is Free; not stated reads "Determined after reviewing the job" (first-yes design).
+  const free = paysIsFree(terms.sitePays);
   // The grid sets every value alike, "Free" included; elsewhere "Free" is still its small green tag.
   const freeTag = layout !== "grid";
   return <div className={`pilot-terms pilot-terms-${layout}`} role="group" aria-label={label}>

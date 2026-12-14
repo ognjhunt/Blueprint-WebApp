@@ -1,11 +1,11 @@
 /**
  * One card per company on the site's job page (walk 2026-12-02, F3 and S2). A company that pressed "Send my offer" was
- * listed twice: under Applicants as "Applied" with Accept, and among the offers that fit with "Accept this offer". Both
+ * listed twice: under Applicants as "Applied" with Accept, and among the offers that fit with "Agree to meet". Both
  * presses made the same meeting, and the two cards disagreed on price ("Charges: Not decided yet" against "Cost to you:
  * Free"). A company that only sent its offer, or confirmed the site's request, was tagged "Applied".
  *
  * Now a company with a card under Applicants shows its offer there (`offerOfApplicant`), once: the offer's terms as the
- * one price line, its one press "Accept this offer" (the offer's own route, `requestPilot`, which makes the meeting by
+ * one price line, its one press "Agree to meet" (the offer's own route, `requestPilot`, which makes the meeting by
  * `requestIntroduction`), and a tag that says what it did. The offers that fit leave it out. "Said not a fit" stays.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -85,7 +85,7 @@ describe("one card per company on the site's job page", () => {
     expect(within(offersSection()).queryByRole("heading", { name: "Cobalt Robotics" })).toBeNull();
     expect(within(offersSection()).getByRole("heading", { name: "Delta Robotics" })).toBeVisible();
     expect(within(offersSection()).getAllByRole("button", { name: "Ask to meet" })).toHaveLength(1);
-    // Across the page: one "Accept this offer" (Cobalt), one "Accept" (Walkway, which applied), one "Ask to meet" (Delta).
+    // Across the page: one "Agree to meet" (Cobalt), one "Accept" (Walkway, which applied), one "Ask to meet" (Delta).
     expect(screen.getAllByRole("button", { name: ACCEPT_OFFER_LABEL })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Accept" })).toHaveLength(1);
     expect(within(cardOf("Walkway Robotics")[0]).getByRole("button", { name: "Accept" })).toBeVisible();
@@ -100,7 +100,7 @@ describe("one card per company on the site's job page", () => {
     page(activity(cobalt, walkway), pilot(sentOffer), onChanged);
     const [card] = cardOf("Cobalt Robotics");
     fireEvent.click(within(card).getByRole("button", { name: ACCEPT_OFFER_LABEL }));
-    expect(await within(card).findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
+    expect(await within(card).findByText("Agreed to meet. We are emailing you both each other's contact details.")).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`/api/site-task-brief/${TOKEN}/pilot-requests`);
@@ -153,7 +153,7 @@ describe("one card per company on the site's job page", () => {
     expect(within(offersSection()).getByText(pilotOffersUnderApplicants(1))).toBeVisible();
   });
 
-  it("gives a company that applied and whose offer fits one card, with Accept this offer on the offer's terms", () => {
+  it("gives a company that applied and whose offer fits one card, with Agree to meet on the offer's terms", () => {
     const applied = entry("Company A", "Cobalt Robotics", { offerRef: COBALT, details: { chargeModel: "subscription",
       estimate: { lowUsd: 4000, highUsd: 6000 } } });
     page(activity(applied), pilot(offer(COBALT, "Cobalt Robotics")));

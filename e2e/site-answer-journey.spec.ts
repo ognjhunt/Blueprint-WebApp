@@ -223,8 +223,10 @@ test.describe("desktop", () => {
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(facts.getByText("How many hours a day does this job run?")).toBeVisible();
     await facts.getByRole("button", { name: "Skip", exact: true }).click();
-    // The five business questions come next on the job page, one at a time (owner, 2026-12-07); skip them here.
-    for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?", "Rough budget to get started"]) {
+    // The business questions come next on the job page, one at a time (owner, 2026-12-07), with hours a week among them
+    // and where else the job is done after them (first-yes design, 2026-12-14); skip them here.
+    for (const question of ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?",
+    "About how many hours a week is someone doing this job?", "Rough budget to get started", "Where else is this same job done?"]) {
       await expect(facts.getByText(question)).toBeVisible();
       await facts.getByRole("button", { name: "Skip", exact: true }).click();
     }
@@ -236,7 +238,7 @@ test.describe("desktop", () => {
     await localOnly(applicationContext, missing);
     const applicationPage = await applicationContext.newPage();
     await applicationPage.goto(`/partners?next=${encodeURIComponent(`/jobs/${requestId}`)}#partner-application`);
-    const application = applicationPage.getByRole("form", { name: "Deployment company application" });
+    const application = applicationPage.getByRole("form", { name: "Deployment company access request" });
     await application.getByLabel("Your name").fill(company.contact);
     await application.getByLabel("Work email").fill(company.email);
     await application.locator('input[name="company"]').fill(company.name);
@@ -244,11 +246,11 @@ test.describe("desktop", () => {
     // No box for job emails: an approved company gets them unless it turns them off (owner, 2026-11-20).
     const applied = applicationPage.waitForResponse(response => response.url().endsWith("/api/robot-team-access/apply")
       && response.request().method() === "POST");
-    await application.getByRole("button", { name: "Apply", exact: true }).click();
+    await application.getByRole("button", { name: "Request access", exact: true }).click();
     const applicationResponse = await applied;
     expect(applicationResponse.status(), await applicationResponse.text()).toBe(202);
     expect(applicationResponse.request().postDataJSON().returnToJob).toBe(`/jobs/${requestId}`);
-    await expect(applicationPage.getByRole("heading", { name: "Your application is saved." })).toBeVisible();
+    await expect(applicationPage.getByRole("heading", { name: "Your request is saved." })).toBeVisible();
     await applicationContext.close();
     const applyHeaders = await csrf(request);
     const companyId = (await import("node:crypto")).createHash("sha256").update(company.email).digest("hex");
@@ -339,7 +341,7 @@ test.describe("desktop", () => {
     // The company answers Interested on the job's page.
     const form = companyPage.getByRole("form", { name: "Your response" });
     await form.getByLabel("Apply").check();
-    await form.getByRole("textbox", { name: "Note to the site" }).fill("We move cartons like these today.");
+    await form.getByRole("textbox", { name: "How would you handle this job?" }).fill("We move cartons like these today.");
     await form.getByText("Add details", { exact: true }).click();
     await form.getByLabel("Question for the site").fill("How many cartons arrive per minute?");
     await form.getByLabel("Earliest start").selectOption("within_month");

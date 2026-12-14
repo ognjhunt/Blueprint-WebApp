@@ -66,7 +66,7 @@ describe("the prerendered robot page", () => {
   it("is a visitor's, as before", async () => {
     container.innerHTML = renderToString(page());
     expect(container.querySelector(".rt-apply-page")).not.toBeNull();
-    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Apply to see jobs");
+    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Get access to jobs");
     expect(container.querySelector(".bare-site-links")).toHaveTextContent("Sign in");
   });
 
@@ -89,7 +89,7 @@ describe("the prerendered robot page", () => {
     expect(container.querySelector("a.rt-board-overview")).toBeNull();
     expect(container.querySelector("span.rt-board-overview")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector('[aria-labelledby="ch-aside"]')).toBeNull();
-    expect(container.querySelector("form[aria-label='Deployment company application']")).toBeNull();
+    expect(container.querySelector("form[aria-label='Deployment company access request']")).toBeNull();
     expect(read).not.toHaveBeenCalled();
     expect(firebase.onAuthStateChanged).toHaveBeenCalledTimes(1);
     unmount();
@@ -231,7 +231,7 @@ describe("the robot page while Firebase starts, which empties local storage's sa
     const answers = firebaseAnswers();
     container.innerHTML = renderToString(page());
     const visitorTitle = container.querySelector("h1#robot-team-title");
-    expect(visitorTitle).toHaveTextContent("Apply to see jobs");
+    expect(visitorTitle).toHaveTextContent("Get access to jobs");
     firebaseStarts();
     const { mismatch, unmount } = await hydrate(page);
     expect(mismatch).not.toHaveBeenCalled();
@@ -275,9 +275,9 @@ describe("the robot page while Firebase starts, which empties local storage's sa
     await waitFor(() => expect(firebase.onAuthStateChanged).toHaveBeenCalled());
     await act(async () => { await answers.signIn(null); });
     expect(container.querySelector(".rt-apply-page")).not.toBeNull();
-    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Apply to see jobs");
+    expect(container.querySelector("h1#robot-team-title")).toHaveTextContent("Get access to jobs");
     expect(boardTitle?.isConnected).toBe(false);
-    expect(container.querySelector("form[aria-label='Deployment company application']")).not.toBeNull();
+    expect(container.querySelector("form[aria-label='Deployment company access request']")).not.toBeNull();
     expect(mismatch).not.toHaveBeenCalled();
     unmount();
   });

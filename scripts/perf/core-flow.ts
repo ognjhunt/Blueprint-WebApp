@@ -756,16 +756,16 @@ async function companyFlow(requestId: string) {
   await step({ id: "C1.jobs-public", actor: company, navigation: { cache: "cold" }, ready: { css: "#open-jobs-heading" }, act: () => page.goto("/jobs", { waitUntil: "commit" }) });
   result.steps.at(-1)!.note = { publicJobCards: await page.locator(".pj-card").count() };
 
-  const form = page.getByRole("form", { name: "Deployment company application" });
-  await step({ id: "C2.type-application", actor: company, ready: { css: 'form[aria-label="Deployment company application"]' }, readyAfterAct: true,
+  const form = page.getByRole("form", { name: "Deployment company access request" });
+  await step({ id: "C2.type-application", actor: company, ready: { css: 'form[aria-label="Deployment company access request"]' }, readyAfterAct: true,
     act: async () => {
       await typeInto(form.getByLabel("Your name"), COMPANY.contact);
       await typeInto(form.getByLabel("Work email"), COMPANY.email);
       await typeInto(form.getByLabel("Company", { exact: true }), COMPANY.name);
       await typeInto(form.getByLabel("Company website"), COMPANY.website);
     } });
-  await step({ id: "C2.apply-submit", actor: company, ready: { css: "h1, h2, h3", text: "Your application is saved." }, timeout: 60_000,
-    act: () => form.getByRole("button", { name: /^Apply/ }).click() });
+  await step({ id: "C2.apply-submit", actor: company, ready: { css: "h1, h2, h3", text: "Your request is saved." }, timeout: 60_000,
+    act: () => form.getByRole("button", { name: /^Request access/ }).click() });
 
   // C3: approved through the staff route the specs use (`decide`), and the invitation read from the outbox.
   const invitation = await harness("C3.harness-approve-and-read-invitation", async () => {
@@ -853,7 +853,7 @@ async function companyFlow(requestId: string) {
   await step({ id: "C6.apply-to-job", actor: company, ready: { css: 'form[aria-label="Your response"] [role=status]', re: "^Saved\\." },
     prepare: async () => {
       await response.getByLabel("Apply").check();
-      await typeInto(response.getByRole("textbox", { name: "Note to the site" }), COMPANY.note);
+      await typeInto(response.getByRole("textbox", { name: "How would you handle this job?" }), COMPANY.note);
     }, act: () => response.getByRole("button", { name: "Send" }).click() });
   result.steps.at(-1)!.note = { confirmation: await response.getByRole("status").innerText().catch(() => null) };
 

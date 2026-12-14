@@ -31,10 +31,10 @@ export const APPLICATION_EMAILS_PER_ADDRESS_DAILY = 3;
 /** These emails in all in a UTC day: a share of the email plan's 100 (docs/runbooks/resend-email.md). */
 export const APPLICATION_EMAILS_DAILY_CAP = 30;
 export const APPLICATION_STATUS_EMAIL_KIND = "robot_team_application_status" as const;
-export const APPLICATION_STATUS_EMAIL_SUBJECT = "Your application to see jobs on Blueprint";
-export const APPLICATION_SAVED_EMAIL_LINE = "Your application to see jobs on Blueprint is saved.";
-export const APPLICATION_ASKED_EMAIL_LINE = "Here is the link to your application to see jobs on Blueprint.";
-export const APPLICATION_LINK_EMAIL_LINE = "The link works for 30 days and opens your application without a password, so please don't "
+export const APPLICATION_STATUS_EMAIL_SUBJECT = "Your request for access to jobs on Blueprint";
+export const APPLICATION_SAVED_EMAIL_LINE = "Your request for access to jobs on Blueprint is saved.";
+export const APPLICATION_ASKED_EMAIL_LINE = "Here is the link to your request for access to jobs on Blueprint.";
+export const APPLICATION_LINK_EMAIL_LINE = "The link works for 30 days and opens your request without a password, so please don't "
   + "forward it. If you did not ask for it, you can ignore this email.";
 
 /** The status email: one line, the private link, and what the link is. Nothing of the decision itself. */

@@ -26,6 +26,7 @@ test("at 375 px: the estimate fields name their unit and mark a refused end, and
   const form = companyPage.getByRole("form", { name: "Your response" });
   await expect(form).toBeVisible({ timeout: 30_000 });
   await form.getByLabel("Apply", { exact: true }).check();
+  await form.getByRole("textbox", { name: "How would you handle this job?" }).fill("We deploy carton pickers at three plants.");
   await form.getByLabel("How you charge").selectOption({ label: "Per hour of work" });
   const from = form.getByLabel("From", { exact: true }), to = form.getByLabel("To", { exact: true });
   const visit = form.getByLabel("What a visit must confirm");

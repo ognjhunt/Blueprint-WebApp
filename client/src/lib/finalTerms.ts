@@ -198,7 +198,8 @@ export function sanitizeFinalTerms(value: unknown): FinalTerms | null {
   if (!which || !work || !successRule || note === null) return null;
   if (!Array.isArray(raw.siteProvides) || new Set(raw.siteProvides).size !== raw.siteProvides.length
     || !raw.siteProvides.every((item: unknown) => (SITE_PROVIDES as readonly string[]).includes(String(item)))) return null;
-  if (!isPilotSitePays(raw.sitePays) || !(CHARGE_MODELS as readonly string[]).includes(raw.afterPilot)) return null;
+  // An offer's "Determined after reviewing the job" is never what final terms record: the company says what the site pays.
+  if (!isPilotSitePays(raw.sitePays) || raw.sitePays.kind === "after_review" || !(CHARGE_MODELS as readonly string[]).includes(raw.afterPilot)) return null;
   const pays = raw.sitePays as Record<string, any>;
   const setUp = pays.kind !== "nothing" && pays.setUp !== undefined ? { setUp: pays.setUp as number } : {};
   const sitePays: PilotSitePays = pays.kind === "nothing" ? { kind: "nothing" } : pays.kind === "by_robot" ? { kind: "by_robot", ...setUp }

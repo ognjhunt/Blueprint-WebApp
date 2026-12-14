@@ -402,7 +402,7 @@ describe("the site's request", () => {
     ["the job withdrawn", () => ({ capture_withdrawal: { requestedAtIso: "2026-11-28T01:00:00.000Z", state: "requested" } })],
   ])("refuses a press on a job with %s in words about the job, with its reason, and Accept the same way", async (_name, withdrawal) => {
     await putOffer(NORTH);
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(SOUTH))).status).toBe(200);
     const [offer] = (await sitePilot())!.offers;
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), ...withdrawal() });
@@ -848,7 +848,7 @@ describe("Ask to meet on a company that already applied", () => {
 // Owner, 2026-11-30 (friction audit S2-5): a company whose answer on the job is Not a fit keeps its card among the offers
 // that fit, but the card has no "Ask to meet": it says "Said not a fit", with the company's reason only once
 // the site may read it, and the server refuses a press from a page read before, emailing no one. A changed answer brings
-// the button back; Accept this offer on an offer the company sent is unchanged (pinned in "the site's Accept on a sent
+// the button back; Agree to meet on an offer the company sent is unchanged (pinned in "the site's Accept on a sent
 // offer").
 describe("an offer from a company that said Not a fit (S2-5)", () => {
   const REASON = "We do not work in Texas this year.";
@@ -977,7 +977,7 @@ describe("a press from a page read before the company changed its offer", () => 
     expect(docsUnder("billableEvents/")).toHaveLength(1);
   });
 
-  it("refuses Accept this offer when the company sent other terms than the page showed, and accepts the sent offer as shown", async () => {
+  it("refuses Agree to meet when the company sent other terms than the page showed, and accepts the sent offer as shown", async () => {
     await putOffer(NORTH);
     const [seen] = (await sitePilot())!.offers;
     await putOffer(NORTH, CHANGED);
@@ -1165,8 +1165,9 @@ describe("the company's Send my offer", () => {
     const first = await sendOffer(NORTH);
     expect(first.status, first.raw).toBe(200);
     expect(first.body).toMatchObject({ ok: true, offeredAtIso: expect.any(String) });
+    // One press, no words (design 2026-12-14, "A proposed approach"): the offer is the proposal; only the form's Apply asks how.
     expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
-      recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION,
+      recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, inputs: "",
       details: { startWindow: "within_month", chargeModel: "per_task" } });
     expect(state.docs.get(requestKey(NORTH))).toMatchObject({ schemaVersion: 1, origin: "company", state: "offered",
       offeredAtIso: first.body.offeredAtIso, offerSnapshot: { terms: OFFER.terms } });
@@ -1186,14 +1187,14 @@ describe("the company's Send my offer", () => {
     expect(JSON.stringify(page.pilotRequest)).not.toMatch(/Austin|QUOKKA|owner@/);
   });
 
-  it("tells the site to press \"Accept this offer\", the card's own press, when its email names the company (stress test 2026-12-03, M-02)", async () => {
-    // A proven poster: the email names the company, and the site's card for it carries the offer with "Accept this offer".
+  it("tells the site to press \"Agree to meet\", the card's own press, when its email names the company (stress test 2026-12-03, M-02)", async () => {
+    // A proven poster: the email names the company, and the site's card for it carries the offer with "Agree to meet".
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "site-owner-uid", poster_account_verified: true });
     await putOffer(NORTH);
     expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
     const [email] = siteAnsweredEmails();
     expect(email.subject).toMatch(/applied to your job$/);
-    expect(email.body).toContain("To meet them, press \"Accept this offer\" on your job page.");
+    expect(email.body).toContain("To meet them, press \"Agree to meet\" on your job page.");
     expect(email.body).not.toContain("press Accept on your job page");
     // The card the email points at names the company and carries that press, not a plain Accept.
     const page = (await siteStatus()).body;
@@ -1210,7 +1211,7 @@ describe("the company's Send my offer", () => {
     expect(email.body).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\./);
     // A plain Apply with no offer sent: Accept, whoever is named.
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "site-owner-uid", poster_account_verified: true });
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(SOUTH))).status).toBe(200);
     const plain = siteAnsweredEmails().find(row => row !== email)!;
     expect(`${plain.subject}\n${plain.body}`).toContain("To meet them, press Accept on your job page.");
@@ -1337,7 +1338,7 @@ describe("a request the site met under Applicants instead (stress test 2026-11-2
     await putOffer(NORTH);
     const [offer] = (await sitePilot())!.offers;
     expect((await requestPilot(offer.offerRef)).status).toBe(200);
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms on a cart; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
     const entry = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
     const accept = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: entry.alias,
@@ -1590,7 +1591,7 @@ describe("a request recorded before the emailed-link rule", () => {
 describe("what an introduction made from an offer records (owner decision 5, 2026-11-29)", () => {
   const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
   const ESTIMATE = { chargeModel: "subscription", estimate: { lowUsd: 4000, highUsd: 6000 } };
-  const apply = (record: { email: string }) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+  const apply = (record: { email: string }) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms on a cart; we would check the shelf heights.",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, details: ESTIMATE }, signIn(record));
   const introOf = (record: { email: string }) => state.docs.get(`inboundRequests/${ID}/introductions/${sha(record.email)}`) as Record<string, any>;
 
@@ -1963,7 +1964,7 @@ describe("the introduction's words, by how it was made", () => {
   }
 
   it("the site accepted the company's application: applied, and accepted", async () => {
-    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "Two picking arms on a cart; we would check the shelf heights.",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
     const answered = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
     expect((await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: answered.alias,
@@ -1991,14 +1992,14 @@ describe("the introduction's words, by how it was made", () => {
     expect((await introducedEntry()).introductionPath).toBe("asked");
   });
 
-  it("the company sent its offer and the site accepted it: sent, and accepted", async () => {
+  it("the company sent its offer and the site agreed to meet: sent", async () => {
     await putOffer(NORTH);
     expect((await sendOffer(NORTH)).status).toBe(200);
     expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
     const { company, site } = rows();
-    expect(company.subject).toBe("A site accepted your deployment offer");
-    expect(company.body).toContain("You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:");
-    expect(site.body.split("\n")[0]).toBe("North Robotics sent you their deployment offer, and you accepted it.");
+    expect(company.subject).toBe("A site agreed to meet about your deployment offer");
+    expect(company.body).toContain("You sent your deployment offer to a job on Blueprint, and the site agreed to meet. Here are its details:");
+    expect(site.body.split("\n")[0]).toBe("North Robotics sent you their deployment offer, and you agreed to meet.");
     await expectOneIntroduction();
     expect((await introducedEntry()).introductionPath).toBe("sent");
   });
@@ -2041,6 +2042,8 @@ describe("what the site pays and the offer's robots (an option for the owner, 20
     monthly: "4776b9d3044ed509a32d7efa4e8feb28ee1e55dba7a0397497fb63f9b017abfd",
     nothing: "86548e467483eadf01b5c47952c4ab4276b51b147e5a7f62f8fc037f7bcf6918",
   };
+  // An offer with every term it may leave unstated left so (first-yes design, 2026-12-14), computed once and pinned.
+  const UNSTATED_REVISION = "e8c9bf8080987213926ef00fd88158231b4b0de470f5c1fc344b89dbdc961941";
   afterEach(() => setAutoIntroduceOfferedForTests(true));
 
   it("saves the robots with their own rates, a per-item range in cents, and a set-up, and reads them back in one key order", async () => {
@@ -2114,6 +2117,36 @@ describe("what the site pays and the offer's robots (an option for the owner, 20
     expect(JSON.stringify(request.offerSnapshot.terms.sitePays)).toBe('{"kind":"once","low":5000,"high":8000}');
     expect((await companyPage(NORTH)).pilotRequest.terms.sitePays).toEqual(OFFER.terms.sitePays);
     expect((await sitePilot())!.offers[0].revision).toBe(BEFORE.once);
+  });
+
+  // First-yes design, 2026-12-14: a new offer may leave where, the weeks, the earliest start and what the site pays unstated.
+  // Its stored shape and revision are its own and stable; the site reads each term as not stated, never Free.
+  it("saves an offer with its terms unstated, in one stored shape under a stable revision, and reads it as not stated", async () => {
+    const UNSTATED = { ...OFFER, limits: { ...OFFER.limits, states: "not_stated" },
+      terms: { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" } };
+    const saved = await putOffer(NORTH, UNSTATED);
+    expect(saved.status, saved.raw).toBe(200);
+    expect(saved.body.offer.revision).toBe(UNSTATED_REVISION);
+    expect(JSON.stringify({ limits: state.docs.get(offerKey(NORTH))!.limits, terms: state.docs.get(offerKey(NORTH))!.terms }))
+      .toBe('{"limits":{"maxKg":25,"maxSide":null,"minHours":null,"states":"not_stated"},'
+        + '"terms":{"sitePays":{"kind":"after_review"},"siteProvides":[],"afterPilot":"undecided"}}');
+    // Saved again, the same revision; the site's card shows it under it, with the place left open, never ruled out.
+    expect((await putOffer(NORTH, UNSTATED)).body.offer.revision).toBe(UNSTATED_REVISION);
+    const [card] = (await sitePilot())!.offers;
+    expect(card.revision).toBe(UNSTATED_REVISION);
+    expect(card.unknown).toContain("region");
+    expect(card.offer.terms).toEqual(UNSTATED.terms);
+    // The site asks and the company confirms: its Apply carries no earliest start it never stated.
+    expect((await requestPilot(card.offerRef)).status).toBe(200);
+    const confirmed = await confirm(NORTH);
+    expect(confirmed.status, confirmed.raw).toBe(200);
+    const details = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)!.details;
+    expect(details).toEqual({ chargeModel: "undecided" });
+    // Not stated is its own value: nothing beside it, and weeks out of range still refused.
+    for (const bad of [withPays({ kind: "after_review", setUp: 100 }), { ...UNSTATED, terms: { ...UNSTATED.terms, weeks: 0 } },
+      { ...UNSTATED, limits: { ...UNSTATED.limits, states: "somewhere" } }]) {
+      expect((await putOffer(NORTH, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
   });
 
   it("treats a change of any robot's rate, minimum, name or way of working, and of the set-up, as a change of terms", async () => {

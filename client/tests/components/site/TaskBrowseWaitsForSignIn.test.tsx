@@ -62,7 +62,7 @@ describe("Find jobs while the sign-in is checked", () => {
     const view = render(<TaskBrowse />);
     const loading = screen.getByRole("status");
     expect(loading).toHaveTextContent("Loading…");
-    expect(screen.queryByRole("form", { name: "Deployment company application" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Deployment company access request" })).toBeNull();
     // The sign-in answers; the account is still being read: the same line.
     auth.currentUser = { uid: "company-1", email: "ops@north.example.test" };
     view.rerender(<TaskBrowse />);
@@ -73,7 +73,7 @@ describe("Find jobs while the sign-in is checked", () => {
 
   it("gives a browser with no saved session the application while the sign-in is checked, as before", () => {
     render(<TaskBrowse />);
-    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeInTheDocument();
     expect(screen.queryByText("Loading…")).toBeNull();
   });
 });

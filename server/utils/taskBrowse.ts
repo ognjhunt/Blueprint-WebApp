@@ -12,6 +12,7 @@ import { companyBriefTitle, companyFitSummary, companyJobHeadline, companyPlaceO
 import { readJobFacts } from "./jobFacts";
 import { cardKeyFacts, jobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
+import { openToOf } from "../../client/src/lib/openTo";
 import { jobDatesOf } from "./jobDates";
 import { companyJobTitle } from "./companyJobTitle";
 import { KINDS_OF_JOB_TYPE, type JobFactKey } from "../../client/src/lib/jobFacts";
@@ -134,7 +135,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
     // The At a glance rows as the job's page reads them (`loadDescribedCompanyJobPage`), for the card's key facts.
     const fitInput = { jobBrief: jobBrief.current, estimates: null, sentence: jobBrief.sentence, facts: readJobFacts(record),
       taskFamily: card.taskFamily, reading: null, estimated: new Set<JobFactKey>(), robotKinds: robotPreferenceOf(record),
-      dates: jobDatesOf(record) };
+      dates: jobDatesOf(record), openTo: openToOf(record) };
     let fit: FitSummaryRow[];
     if (!describedJobModelScreening()) {
       sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
@@ -178,7 +179,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   const reading = jobReadingOf(record);
   const fitInput = { jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts: readJobFacts(record),
     taskFamily: card.taskFamily, reading: reading ? { ...reading, object: null, others: [] } : null, estimated: new Set<JobFactKey>(),
-    robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record) };
+    robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record), openTo: openToOf(record) };
   const read = (results: typeof screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
     briefTitle: companyBriefTitle(jobBrief.current, known, results),
     categoryTitle: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results),
@@ -205,7 +206,9 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
  */
 export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean;
   /** A signed-in company: each card says whether its published offer (read once by the caller) fits, and what passed. */
-  offerMarks?: { companyId: string; offers: readonly import("./companyOffers").OfferForFit[] };
+  offerMarks?: { companyId: string; offers: readonly import("./companyOffers").OfferForFit[];
+    /** The company's own job preferences (2026-12-14): a job that matches them with nothing passed is `new` on its home too. */
+    preferences?: import("../../client/src/lib/jobPreferences").JobPreferences | null };
   /** A signed-in company: each card of a site with other listed jobs carries that site's reference for this company and
    * the count (`siteGroupsForList`), from the list's own records. */
   siteGroups?: { companyId: string } } = {}): Promise<TaskBrowseCard[]> {
@@ -226,7 +229,10 @@ export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boole
     const [card, headline, offerMarks] = await Promise.all([libraryCard(listed, record, session, brief),
       options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null,
       marks ? import("./pilotOffers").then(({ companyListMarks }) => companyListMarks(doc.id, marks.companyId,
-        record as unknown as Record<string, any>, listed.taskFamily, marks.offers)).catch(() => ({})) : {}]);
+        record as unknown as Record<string, any>, listed.taskFamily, marks.offers))
+        .then(async found => marks.preferences ? { ...found, ...await import("./jobPreferences").then(({ preferenceStanding }) =>
+          preferenceStanding(record as unknown as Record<string, any>, listed.taskFamily, found, marks.preferences!)) } : found)
+        .catch(() => ({})) : {}]);
     return { ...card, ...offerMarks, ...(headline ? { answerHeadline: headline } : {}) };
   }));
   // Only listed cards are grouped, so a job a company could not open is never counted (`sitePoster.ts`).

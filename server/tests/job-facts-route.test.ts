@@ -193,6 +193,44 @@ describe("the four about the space", () => {
   });
 });
 
+// Hours a week and where else (design 2026-12-14): taps like the others; how many others only beside an answer that asks it.
+describe("hours a week and where else", () => {
+  it("saves hours a week and where else as closed choices, and a whole number for how many others", async () => {
+    expect((await tap({ key: "hoursPerWeek", code: "20_to_40" })).status).toBe(200);
+    expect((await tap({ key: "hoursPerWeek", code: "30" })).status).toBe(400);
+    expect((await tap({ key: "elsewhere", code: "other_locations" })).status).toBe(200);
+    expect((await tap({ key: "elsewhereCount", code: "2.5" })).status).toBe(400);
+    const counted = await tap({ key: "elsewhereCount", code: "6" });
+    expect(counted.status).toBe(200);
+    expect(counted.body.jobFacts).toMatchObject({ hoursPerWeek: "20_to_40", elsewhere: "other_locations", elsewhereCount: "6" });
+  });
+
+  it("takes how many others off when where else changes to an answer that needs no count", async () => {
+    await tap({ key: "elsewhere", code: "both" });
+    await tap({ key: "elsewhereCount", code: "4" });
+    await tap({ key: "elsewhere", code: "other_stations" });
+    expect(job().job_facts.elsewhereCount).toBe("4");
+    const changed = await tap({ key: "elsewhere", code: "only_here" });
+    expect(changed.body.jobFacts.elsewhereCount).toBeUndefined();
+    expect("elsewhereCount" in job().job_facts).toBe(false);
+  });
+
+  it("refuses how many others while where else asks for no count, and writes nothing", async () => {
+    const refused = await tap({ key: "elsewhereCount", code: "3" });
+    expect(refused).toMatchObject({ status: 400, body: { code: "job_facts_unknown_question" } });
+    expect(job().job_facts).toBeUndefined();
+    await tap({ key: "elsewhere", code: "unsure" });
+    expect((await tap({ key: "elsewhereCount", code: "3" })).status).toBe(400);
+    expect(job().job_facts.elsewhereCount).toBeUndefined();
+  });
+
+  it("stay out of the public job page", async () => {
+    const { publicFactsOf } = await import("../utils/publicJobPages");
+    expect(publicFactsOf({ job_facts: { hoursPerWeek: "over_80", elsewhere: "both", elsewhereCount: "9", updatedAtIso: "2026-12-14T10:00:00.000Z" } }))
+      .toEqual([]);
+  });
+});
+
 describe("parseJobFactTap and readJobFacts", () => {
   it("accept only the closed lists", () => {
     expect(parseJobFactTap({ key: "hours", code: "around_the_clock" })).toEqual({ ok: true, tap: { key: "hours", code: "around_the_clock" } });
@@ -376,6 +414,56 @@ describe("POST /api/job-facts/:token/robot-kinds", () => {
       request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: "2026-11-12T09:00:00.000Z" } } });
     expect((await save({ robotKinds: ["arm"] })).status).toBe(409);
     expect(job().robot_kinds_wanted).toBeUndefined();
+  });
+});
+
+// What the site would be open to (design 2026-12-14; `client/src/lib/openTo.ts`): several answers, its own field and save.
+describe("POST /api/job-facts/:token/open-to", () => {
+  async function save(body: unknown, token = owner(), csrf = true) {
+    const response = await fetch(`${baseUrl}/api/job-facts/${token}/open-to`, { method: "POST", body: JSON.stringify(body),
+      headers: { "content-type": "application/json", ...(csrf ? { cookie: "csrf_token=jf", "x-csrf-token": "jf" } : {}) } });
+    return { status: response.status, body: await response.json() };
+  }
+
+  it("stores the answers in the form's order, each once, and an empty list takes the answer off; nothing else changes", async () => {
+    expect(await save({ openTo: ["site_visit", "conversation"] })).toEqual({ status: 200, body: { ok: true, openTo: ["conversation", "site_visit"] } });
+    expect(job().open_to).toEqual(["conversation", "site_visit"]);
+    expect(job().site).toEqual({ name: "Keep Me Site" });
+    expect(job().job_facts).toBeUndefined();
+    expect(await save({ openTo: [] })).toEqual({ status: 200, body: { ok: true, openTo: [] } });
+    expect("open_to" in job()).toBe(false);
+  });
+
+  it.each([
+    ["an answer not in the list", { openTo: ["a phone call"] }],
+    ["an answer twice", { openTo: ["trial", "trial"] }],
+    ["just exploring beside another", { openTo: ["exploring", "trial"] }],
+    ["a word, not a list", { openTo: "trial" }],
+    ["no list", {}],
+    ["an extra field", { openTo: ["trial"], note: "next month" }],
+    ["an array body", [["trial"]]],
+  ])("refuses %s and writes nothing", async (_case, body) => {
+    await save({ openTo: ["demonstration"] });
+    const refused = await save(body);
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ ok: false, code: "open_to_invalid" });
+    expect(job().open_to).toEqual(["demonstration"]);
+  });
+
+  it("takes only the owner link and a CSRF token, and refuses a withdrawn job", async () => {
+    expect((await save({ openTo: ["trial"] }, film())).status).toBe(403);
+    expect((await save({ openTo: ["trial"] }, owner(), false)).status).toBe(403);
+    expect((await save({ openTo: ["trial"] }, owner("req-missing"))).status).toBe(404);
+    expect(job().open_to).toBeUndefined();
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...job(),
+      request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: "2026-11-12T09:00:00.000Z" } } });
+    expect((await save({ openTo: ["trial"] })).status).toBe(409);
+    expect(job().open_to).toBeUndefined();
+  });
+
+  it("stays out of the public job page", async () => {
+    const { publicFactsOf } = await import("../utils/publicJobPages");
+    expect(publicFactsOf({ open_to: ["trial"], job_facts: { updatedAtIso: "2026-12-14T10:00:00.000Z" } })).toEqual([]);
   });
 });
 

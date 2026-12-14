@@ -21,7 +21,7 @@ import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { csrfProtection } from "../middleware/csrf";
 import { accessRecordId, getAccessRecordForEmail } from "../utils/robotTeamEarlyAccess";
 import { ESTIMATE_RULE, VISIT_NOTE_LIMIT } from "../../client/src/lib/companyResponses";
-import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATES, FIT_RESPONSE_STATES, INTRODUCIBLE_RESPONSE_STATES, companyResponseNeedsNote, type CompanyResponseState } from "../../client/src/lib/companyResponses";
+import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATES, FIT_RESPONSE_STATES, INTRODUCIBLE_RESPONSE_STATES, companyResponseNeedsNote, companyFormAnswerNeedsWords, COMPANY_WORDS_MIN, APPROACH_REQUIRED, type CompanyResponseState } from "../../client/src/lib/companyResponses";
 import { companyAnswerDetailsSchema, recordCompanyAnswer } from "../utils/companyAnswer";
 import { hasInternalTestCompanyMarker, isInternalTestCompanyRow, loadIsInternalTestCompany } from "../utils/internalTestCompany";
 import { recordCompanyJobView } from "../utils/companyJobViews";
@@ -109,8 +109,10 @@ router.post("/tasks/:taskId/interest", csrfProtection, verifyFirebaseToken, asyn
     const field = interestRefusalField(input.error.issues);
     return res.status(400).json({ error: interestRefusal(input.error.issues), ...(field ? { field } : {}) });
   }
-  if (companyResponseNeedsNote(input.data.state) && input.data.inputs.length < 4) {
-    return res.status(400).json({ error: "Add a few words about what you need or what you tested.", field: "inputs" });
+  // The form's own answer only: a published offer sent with one press (`applyFromOffer`) records an Apply with no words.
+  if (companyFormAnswerNeedsWords(input.data.state) && input.data.inputs.length < COMPANY_WORDS_MIN) {
+    return res.status(400).json({ error: companyResponseNeedsNote(input.data.state) ? "Add a few words about what you need or what you tested."
+      : APPROACH_REQUIRED, field: "inputs" });
   }
   if (!user?.email || user.email_verified !== true) return res.status(403).json({ error: "Use your approved company's verified account." });
   if (!db) return res.status(503).json({ error: "Your response could not be saved just now. Try again." });
@@ -628,13 +630,20 @@ router.get("/tasks", async (req, res) => {
     // Up to three offers, each matched on its own (owner, 2026-11-30): a card fits when any of them fits.
     const offers = viewer?.companyId && db ? await companyListOffers(viewer.companyId).catch(() => []) : [];
     const marked = Boolean(viewer?.companyId && db);
-    const items = await listTaskBrowseCards(marked ? { offerMarks: { companyId: viewer!.companyId!, offers },
+    // The company's own job preferences, from its own account record (the "first yes" design, 2026-12-14): its home's new
+    // jobs read them (`standing`), and Find jobs asks for them once. Never sent with the list, never read for anyone else.
+    const { jobPreferencesAskOpen, statedJobPreferencesOf } = await import("../utils/jobPreferences");
+    const account = marked && viewer!.uid ? await db!.collection("users").doc(viewer!.uid).get().then(snap => snap.data()).catch(() => undefined) : undefined;
+    const preferences = statedJobPreferencesOf(account);
+    const company = marked && !access.staff && access.notDeploymentCompany !== true;
+    const items = await listTaskBrowseCards(marked ? { offerMarks: { companyId: viewer!.companyId!, offers, preferences },
       siteGroups: { companyId: viewer!.companyId! } } : {});
     // The company's home counts from these very cards (owner-approved, C2-5, 2026-11-30): what waits on it, the jobs that
     // fit and are not answered, the introductions; each count is what Find jobs filtered by `standing` shows.
     const { companyHomeCounts } = await import("../../client/src/lib/companyHome");
     return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
-      ...(offers.length ? { offerPublished: true } : {}), ...(marked ? { home: companyHomeCounts(items) } : {}) });
+      ...(offers.length ? { offerPublished: true } : {}), ...(marked ? { home: companyHomeCounts(items) } : {}),
+      ...(company && preferences ? { jobPreferencesSaved: true } : {}), ...(company && jobPreferencesAskOpen(account) ? { jobPreferencesAsk: true } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }
 });
 

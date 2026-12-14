@@ -26,7 +26,7 @@ test("concurrent Accepts, a stale Accept, and Not a fit after Accept: one event,
   for (const company of [m, n, o]) { await applyAndApprove(request, company); browsers.push(await companyBrowser(browser, company, missing, requestId)); }
   await autoSend(request);
   for (const [index, item] of browsers.entries())
-    await respond(item.page, requestId, { state: "Apply", note: "", charge: "Monthly subscription", low: String(4000 + index * 1000), high: String(6000 + index * 1000) });
+    await respond(item.page, requestId, { state: "Apply", note: "Two picking arms on a cart; we would check the shelf heights.", charge: "Monthly subscription", low: String(4000 + index * 1000), high: String(6000 + index * 1000) });
   const tokens = await Promise.all([m, n, o].map(company => signIn(request, company.email, company.password)));
   const answer = async (index: number, state: string, inputs: string) => request.post(`${ORIGIN}/api/site-worlds/tasks/${requestId}/interest`, {
     headers: { ...await csrf(request), Authorization: `Bearer ${tokens[index]}` }, data: { state, inputs, statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } });

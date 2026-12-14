@@ -65,7 +65,7 @@ export const INTRODUCTION_STATEMENT_CHANGED = "The wording on this page has chan
 export const INTRODUCTION_FAILED = "We could not accept this company just now. Try again shortly.";
 /**
  * A press from a browser that has not opened a link we emailed to the job's address (owner, 2026-11-30; finding I-2):
- * Accept, "Request this deployment" and "Accept this offer" are refused before anything is recorded, and this sentence
+ * Accept, "Request this deployment" and "Agree to meet" are refused before anything is recorded, and this sentence
  * is shown beside that company's button. Opening any emailed link to the job in the same browser lets the page press
  * again. A job proven by its signed-in account, and an internal test job, need no such proof (`server/utils/siteProof.ts`).
  */
@@ -88,7 +88,7 @@ export const isIntroductionPath = (value: unknown): value is IntroductionPath =>
 /** The Applicants line for an introduction made, by how it was made. */
 export const introducedOn = (company: string, date: string, path: IntroductionPath = "accepted") =>
   path === "asked" ? `You asked ${company} for their deployment offer, and they confirmed on ${date}.`
-  : path === "sent" ? `${company} sent you their deployment offer, and you accepted it on ${date}.`
+  : path === "sent" ? `${company} sent you their deployment offer, and you agreed to meet on ${date}.`
   : path === "auto" ? `You asked ${company} for their deployment offer on ${date}, and they had already agreed to meet when a site asks.`
   : `You accepted ${company} on ${date}.`;
 

@@ -69,16 +69,20 @@ describe("the fit summary", () => {
       ["Approval", null, "not_stated", false],
       ["Who you're talking to", null, "not_stated", false],
       ["People on the job", null, "not_stated", false],
+      // Hours a week and where else (design 2026-12-14) the same way.
+      ["Hours a week", null, "not_stated", false],
       ["Site's rough budget", null, "not_stated", false],
+      ["Where else", null, "not_stated", false],
     ]);
   });
 
   it("asks the same questions the site's page asked, and adds any other answer the site gave", () => {
     const rows = fitSummary({ route: "floors", weight: "under_5kg", updatedAtIso: "" }, "Other", { kind: "transport", object: null, others: [] });
-    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob", "budget", "weight"]);
+    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget", "elsewhere", "weight"]);
     const answered = fitSummary({ route: "floors", timing: "asap", funding: "unsure", updatedAtIso: "" }, "Other", { kind: "transport", object: null, others: [] });
-    expect(answered.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
-    expect(answered.map(row => row.state).slice(4)).toEqual(["stated", "unsure", "not_stated", "not_stated", "not_stated"]);
+    expect(answered.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "funding", "deciderRole", "peopleOnJob",
+      "hoursPerWeek", "budget", "elsewhere"]);
+    expect(answered.map(row => row.state).slice(4)).toEqual(["stated", "unsure", "not_stated", "not_stated", "not_stated", "not_stated", "not_stated"]);
   });
 
   // Owner, 2026-12-02: a heaviest item read from the description (typed weight) answers the kind's "Weight", and a rate
@@ -128,22 +132,24 @@ describe("At a glance as the page and the job summary show it", () => {
     expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Weight: Under 5 kg (11 lb)", "Approval: Yes, approved",
       "Who you're talking to: Not sure"]);
     expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day", "When", "People on the job",
-      "Site's rough budget"]);
+      "Hours a week", "Site's rough budget", "Where else"]);
     // A-10 (owner-approved): a job the reading cannot place ("Other") was asked how the work varies, not a weight; a weight
     // the site gave anyway is still shown, after the job's own rows.
     const other = fitRowsShown(fitSummary(facts, "Other", null));
     expect(other.shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Approval: Yes, approved",
       "Who you're talking to: Not sure", "Weight: Under 5 kg (11 lb)"]);
     expect(other.skipped.map(row => row.label)).toEqual(["How much it varies", "Work area can change", "Times an hour", "Hours a day", "When",
-      "People on the job", "Site's rough budget"]);
+      "People on the job", "Hours a week", "Site's rough budget", "Where else"]);
   });
 
-  it("shows every business answer, as the site gave or read it, and none as not stated once all five are answered", () => {
-    const facts = { timing: "3_months", funding: "planned", deciderRole: "recommend", peopleOnJob: "2_3", budget: "10k_50k", updatedAtIso: "",
+  it("shows every business answer, as the site gave or read it, and none as not stated once all are answered", () => {
+    const facts = { timing: "3_months", funding: "planned", deciderRole: "recommend", peopleOnJob: "2_3", hoursPerWeek: "over_80",
+      budget: "10k_50k", elsewhere: "both", elsewhereCount: "5", updatedAtIso: "",
       fromDescription: { timing: "within three months", peopleOnJob: "two people" } };
     const { shown, skipped } = fitRowsShown(fitSummary(facts, "", null));
     expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["When: Within three months", "Approval: Planned, not approved yet",
-      "Who you're talking to: I recommend", "People on the job: 2 to 3", "Site's rough budget: $10,000 to $50,000"]);
+      "Who you're talking to: I recommend", "People on the job: 2 to 3", "Hours a week: More than 80", "Site's rough budget: $10,000 to $50,000",
+      "Where else: Both", "How many others: 5"]);
     expect(skipped.map(row => row.label)).toEqual(["Weight", "Size, longest side", "Times an hour", "Hours a day"]);
   });
 

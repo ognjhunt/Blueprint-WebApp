@@ -38,7 +38,7 @@ for (const width of [1440, 390]) {
     await pickSitePlace(page, "Austin, TX");
     await page.locator("#start-email").fill("qa@example.invalid");
     // The optional sentence confirms the brief at submission (owner direction 2026-11-11).
-    if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Pack cartons");
+    await page.locator("#start-task").fill("Pack cartons");
     await expect(page.locator("#start-company")).toHaveCount(0);
     await expect(page.locator("#start-password")).toHaveCount(0);
     await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();

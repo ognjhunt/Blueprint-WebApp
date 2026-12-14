@@ -24,7 +24,7 @@
  * shifts") and the early order the site was asked in since 2026-11-28. The business questions are never in the fit rule.
  *
  * On the job page (`jobPageQuestions`), optional and one at a time, for every job whether or not a company has applied:
- * the fit questions first, then the four business questions, then the brief's questions (its own with their follow-ups,
+ * the fit questions first, then the business questions and where else the job is done, then the brief's questions (its own with their follow-ups,
  * and its catalog ones), or without a brief the rest of the job kind's own questions. No question twice (when is also in
  * many kinds' own lists).
  *
@@ -32,7 +32,7 @@
  * brief's own for its questions (`why`, checked in `jobBrief.ts`), or none.
  */
 import {
-  BUSINESS_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY, isBusinessJobFactKey, jobFactKeysFor, jobFactQuestion, sanitizeJobFacts,
+  BUSINESS_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY, elsewhereCountAsked, isBusinessJobFactKey, jobFactKeysFor, jobFactQuestion, sanitizeJobFacts,
   type JobFactKey, type JobReading,
 } from "./jobFacts";
 import { JOB_BRIEF_QUESTIONS_MAX, type JobBriefQuestion, type SiteJobBrief } from "./jobBrief";
@@ -145,6 +145,9 @@ export function jobPageQuestions(input: QuestionsInput): TapQuestion[] {
   const covered = (key: JobFactKey) => has(key) || (fitFactOf(key) !== null
     && out.some(question => question.kind === "catalog" && fitFactOf(question.key) === fitFactOf(key)));
   for (const key of businessKeysAsked(input.startDate)) if (!has(key)) out.push(catalog(key));
+  // Where else the same job is done, and how many others once that answer asks it (design 2026-12-14).
+  out.push(catalog("elsewhere"));
+  if (elsewhereCountAsked(input.answers.elsewhere)) out.push(catalog("elsewhereCount"));
   const asked = input.brief?.questions.slice(0, JOB_BRIEF_QUESTIONS_MAX) ?? [];
   if (!asked.length) {
     for (const key of jobFactKeysFor(input.taskFamily, input.reading ?? input.brief?.reading ?? null))

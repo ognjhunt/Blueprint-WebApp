@@ -3,6 +3,7 @@ import { appOrigin } from "../utils/appOrigin";
 import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
+import { openToOf } from "../../client/src/lib/openTo";
 import { jobDatesOf } from "../utils/jobDates";
 import { visitRulesOf } from "../utils/siteVisit";
 import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
@@ -10,7 +11,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../clie
 import { DESCRIBED_JOB_AUTHORITY_VERSIONS, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
-import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
+import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf, successRuleDraftOfRecord } from "../utils/jobBrief";
 import { siteJobBriefPayload } from "../../client/src/lib/jobBrief";
 import { loadFirstLookWords } from "../utils/firstLookTable";
 import { INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, INTRODUCTION_STATEMENT_CHANGED, isIntroductionStatementVersion,
@@ -1404,7 +1405,7 @@ router.post("/:token/link-email", csrfProtection, async (req: Request, res: Resp
  * "Got the email on another device? Enter the 6-digit code" (stress test S-2, owner-approved 2026-11-30). Any owner link of
  * the job. A correct code proves the poster exactly as opening the emailed link does (`posterEmailCode.ts`: the proof is
  * recorded in the same transaction that takes the code off the job), and this browser gets the same per-job and per-address
- * marks the status read sets for an emailed link, so it may press Accept, "Request this deployment" and "Accept this offer".
+ * marks the status read sets for an emailed link, so it may press Accept, "Request this deployment" and "Agree to meet".
  * Five wrong tries per job per hour, then "Too many tries".
  */
 const posterCodeSchema = z.object({ code: z.string().max(20) }).strict();
@@ -1926,7 +1927,7 @@ function postingPageOf(payload: { scope?: string; via?: "email" }, request: Awai
 }
 
 /**
- * Whether the job page takes the 6-digit code at Accept, "Ask to meet" and "Accept this offer", with "Email me a code"
+ * Whether the job page takes the 6-digit code at Accept, "Ask to meet" and "Agree to meet", with "Email me a code"
  * beside it (stress test S-2, owner-approved 2026-11-30; owner, 2026-12-02: any browser without the job's proof, proven
  * poster or not): an owner link of a site's job with an address that needs the browser's mark (not proven by its signed-in
  * account, not a test, not withdrawn), from a browser that does not hold it. Not on an emailed link that proves as it
@@ -2213,6 +2214,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const siteBriefPending = ownerRecord && !siteBrief ? await jobBriefPending(ownerRecord, brief).catch(() => false) : false;
     // The drawing the brief chose for the job's picture, as companies' cards show it (`jobDrawings.ts`), for the owner only.
     const jobDrawing = ownerRecord ? jobDrawingOfRecord(ownerRecord, brief) : null;
+    // The brief's draft of what counts as done (design 2026-12-14), for the owner's box only; never a company's.
+    const successRuleDraft = ownerRecord ? successRuleDraftOfRecord(ownerRecord, brief) : null;
     return res.status(200).json({
       ok: true,
       scope: payload.scope,
@@ -2267,6 +2270,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       jobFacts: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? readJobFacts(request.answerSource) : null,
       // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for its Job settings; none is any kind.
       robotKinds: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? robotPreferenceOf(request.answerSource) : null,
+      // What the site would be open to (design 2026-12-14; `openTo.ts`), for its job page; none is an empty list.
+      openTo: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? openToOf(request.answerSource) : null,
       // The job's dates (owner, 2026-12-08; `jobDates.ts`), for its Job settings; none when it has none.
       jobDates: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobDatesOf(request.answerSource) : null,
       // The rules for visitors (owner, 2026-12-08; `siteVisit.ts`), for the owner's Job settings only.
@@ -2277,6 +2282,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       // The job brief's questions, for the owner only, in place of the catalog's while the brief is used.
       jobBrief: siteBrief ? siteJobBriefPayload(siteBrief) : null,
       jobBriefPending: siteBriefPending,
+      successRuleDraft,
       ...(jobDrawing ? { jobDrawing } : {}),
       // The first look as the Pipeline's published table words it (conditional rows said plainly), for the owner only.
       firstLookTable,

@@ -209,6 +209,21 @@ export function companyResponseNeedsNote(state: CompanyResponseState): boolean {
   return state === "needs_something" || TESTED_RESPONSE_STATES.includes(state);
 }
 
+/**
+ * Design 2026-12-14, "A proposed approach": on the company's own form an Apply says in a few words how it would handle the
+ * job, as a "Need more details" says what it needs. Only the form: a published offer sent with one press, and Blueprint's
+ * own automatic answers, carry no words (the offer is the proposal), and an application stored before keeps its place.
+ */
+export function companyFormAnswerNeedsWords(state: CompanyResponseState): boolean {
+  return companyResponseNeedsNote(state) || state === "interested";
+}
+/** The shortest words the form takes where it asks for some, after trimming. */
+export const COMPANY_WORDS_MIN = 4;
+/** The form's label over the words when Apply is chosen, and the refusal of an Apply without them. */
+export const APPROACH_LABEL = "How would you handle this job?";
+export const APPROACH_HINT = "A few words are enough. Say what you would use and what you would need to check.";
+export const APPROACH_REQUIRED = "Say in a few words how you would handle this job.";
+
 /** Under the company's response form in the job library, until 2026-11-12. Kept as the record of the older wording. */
 export const RESPONSE_PRIVACY_LINE = "The site is told your response, not your company's name or your words.";
 

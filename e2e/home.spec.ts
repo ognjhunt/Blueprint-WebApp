@@ -9,7 +9,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
-  await expect(main).toContainText("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
+  await expect(main).toContainText("Describe one repetitive job. See which companies are interested and what they can offer.");
   // The hero (2026-12-10): the "Describe the job" box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
   await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   const starts = main.getByRole("link", { name: "Post a job", exact: true });
@@ -32,8 +32,8 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await main.getByRole("tab", { name: "For deployment companies" }).click();
   const companySteps = main.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem");
   await expect(companySteps).toHaveCount(3);
-  await expect(companySteps).toContainText(["Apply", "Get approved", "Answer jobs"]);
-  await expect(main.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
+  await expect(companySteps).toContainText(["Request access", "We verify your company", "Answer jobs"]);
+  await expect(main.getByRole("link", { name: "Request access", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   await expect(main.getByText("Add a video any time.")).toBeHidden();
   await main.getByRole("tab", { name: "For sites" }).click();
   await expect(steps).toHaveCount(3);

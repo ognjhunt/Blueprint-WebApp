@@ -8,7 +8,7 @@ export { PUBLIC_JOB_SLUG };
  * words the pages use. A page shows the screened summary, the kind of robot, the state and a few fact values, never anything
  * that names or reaches the site.
  */
-export const APPLY_TO_SEE_LABEL = "Apply to see the full job";
+export const APPLY_TO_SEE_LABEL = "Get access to see the full job";
 export const JOB_GONE_HEADING = "This job is no longer open";
 export const JOB_GONE_LINE = "The site that posted it has filled it, closed it or taken it down.";
 export const OPEN_JOBS_LINK_LABEL = "See open jobs";

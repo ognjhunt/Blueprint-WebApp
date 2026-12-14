@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { UpdatePreferencesForm } from "@/components/workspace/UpdatePreferencesForm";
+import { JobPreferencesSettings } from "@/components/workspace/JobPreferences";
+import { jobPreferencesStated } from "@/lib/jobPreferences";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { PILOT_OFFER_FORM_LEAD, PILOT_OFFER_SETTINGS_LINK } from "@/lib/pilotOffers";
 import AccountDeletion from "@/components/AccountDeletion";
@@ -97,7 +99,11 @@ function WorkspaceSettings() {
         </button>
       </form>
       <UpdatePreferencesForm preferences={query.data?.profile.updatePreferences} pending={action.pending} jobEmails={robot}
-        offerPublished={offerPublished} save={input => { void action.perform("/update-preferences", input, undefined, "PATCH"); }} />
+        offerPublished={offerPublished} preferencesSaved={query.data ? jobPreferencesStated(query.data.profile.jobPreferences) : null}
+        save={input => { void action.perform("/update-preferences", input, undefined, "PATCH"); }} />
+      {/* A deployment company's job preferences (the "first yes" design, 2026-12-14), beside its new-job email choices. */}
+      {robot && <JobPreferencesSettings saved={query.data?.profile.jobPreferences} pending={action.pending}
+        save={preferences => { void action.perform("/job-preferences", { preferences, from: "settings" }, undefined, "PUT"); }} />}
       {robot && <section className="ws-section ws-settings-part">
         <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
         <p className="ws-muted">{PILOT_OFFER_FORM_LEAD}</p>

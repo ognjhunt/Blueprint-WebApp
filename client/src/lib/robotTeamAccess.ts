@@ -84,7 +84,7 @@ export async function applyForEarlyAccess(application: EarlyAccessApplication): 
     status?: LibraryAccess["status"]; notificationStatus?: AccessNotificationStatus; error?: string;
   };
   if (!response.ok) {
-    throw new EarlyAccessApplicationError(body.error || "The application could not be sent. Try again.");
+    throw new EarlyAccessApplicationError(body.error || "The request could not be sent. Try again.");
   }
   return { status: body.status ?? "applied", notificationStatus: body.notificationStatus ?? "needs_attention" };
 }

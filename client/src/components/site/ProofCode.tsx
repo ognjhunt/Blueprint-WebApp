@@ -1,6 +1,6 @@
 /**
  * The 6-digit code from the job's link email (stress test S-2, owner-approved 2026-11-30; owner, 2026-12-02): asked for
- * where it is needed, beside a press refused for lack of proof (Accept, "Ask to meet", "Accept this offer"), with "Email me
+ * where it is needed, beside a press refused for lack of proof (Accept, "Ask to meet", "Agree to meet"), with "Email me
  * a code" beside it. A correct code proves the poster exactly as opening the emailed link does and marks this browser for
  * the job's presses (`server/utils/posterEmailCode.ts`), so the tab a job was posted from, or any other device, can press
  * once the site has the email.

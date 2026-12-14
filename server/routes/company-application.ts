@@ -184,7 +184,7 @@ router.get("/status/:token", async (req, res) => {
     return res.json(view);
   } catch (error) {
     logger.warn({ error }, "Could not read an application's status");
-    return res.status(503).json({ error: "Your application could not be loaded. Try again shortly.", code: "application_unavailable" });
+    return res.status(503).json({ error: "Your request could not be loaded. Try again shortly.", code: "application_unavailable" });
   }
 });
 
