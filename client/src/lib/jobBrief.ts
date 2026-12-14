@@ -36,7 +36,7 @@ import type { FitSummaryRow } from "./companyJobPage";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
 import { isDescriptionOfferJobType, type DescriptionOfferJobType } from "./pilotOffers";
 import {
-  BUSINESS_JOB_FACT_KEYS, CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, READER_JOB_KINDS,
+  CUSTOM_JOB_FACT_CHOICES_MAX, companyBusinessJobFactKeys, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, READER_JOB_KINDS,
   isBusinessJobFactKey, isJobFactKey, isSiteJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, type JobFactKey,
   type JobFacts, type ReaderJobKind,
 } from "./jobFacts";
@@ -576,7 +576,8 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
   // The four business questions (`BUSINESS_JOB_FACT_KEYS`, owner 2026-12-07) last, as the catalog's rows have them: each
   // answered one stated, "Not sure" as such, and a skipped one named as not stated. Values are the site's own answers in the
   // catalog's words, never the brief's.
-  const business = BUSINESS_JOB_FACT_KEYS.filter(key => !asked.has(key)).map((key): FitSummaryRow => {
+  // Then where else the job is done, and how many others when that answer asks it (design 2026-12-14).
+  const business = companyBusinessJobFactKeys(answers).filter(key => !asked.has(key)).map((key): FitSummaryRow => {
     const code = answers?.[key];
     const label = code && code !== "unsure" ? jobFactLabel(key, code) : null;
     return { key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: code === "unsure" ? "unsure" : label ? "stated" : "not_stated",

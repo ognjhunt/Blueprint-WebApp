@@ -16,8 +16,8 @@ vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, st
  * reads while the taps are open leaves them. After those, up to two of the brief's own questions follow when it is
  * ready: at mount, or appended when it lands while the step is open, and never after the step is over.
  */
-/** The four business questions answered ("Not sure"), so a test about the fact taps or the brief's own walks past them. */
-const BIZ = { timing: "unsure", funding: "unsure", deciderRole: "unsure", peopleOnJob: "unsure", budget: "unsure" } as const;
+/** The business questions answered ("Not sure"), so a test about the fact taps or the brief's own walks past them. */
+const BIZ = { timing: "unsure", funding: "unsure", deciderRole: "unsure", peopleOnJob: "unsure", hoursPerWeek: "unsure", budget: "unsure" } as const;
 const BRIEF: SiteJobBrief = { version: "0123456789abcdef", reading: { kind: "palletizing", object: "cartons", others: [] }, questions: [
   { kind: "catalog", key: "maxLoadedWeightKg" },
   { kind: "custom", id: "facing_one_way", question: "Do the cartons have to face one way on the pallet?", choices: ["Yes, labels out", "No, any way"],
@@ -115,18 +115,21 @@ describe("the quick taps after posting", () => {
     expect(screen.getByText("4 of 4")).toBeVisible();
     // One labelled group per row, in order, each with its why line and its own choices, "Not sure" included.
     const rows = ["When would you want this?", "Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?",
-      "Rough budget to get started"];
+      "About how many hours a week is someone doing this job?", "Rough budget to get started"];
     expect(screen.getAllByRole("group").map(group => group.getAttribute("aria-labelledby")).map(id => document.getElementById(id!)?.textContent)).toEqual(rows);
     expect(within(rowGroup(rows[3])).getAllByRole("button").map(button => button.textContent)).toEqual(["1", "2 to 3", "4 to 10", "More than 10", "Not sure"]);
     // The rough budget's four fixed bands and "Not sure yet": the site's own figure, choices only.
-    expect(within(rowGroup(rows[4])).getAllByRole("button").map(button => button.textContent)).toEqual(["Under $10,000", "$10,000 to $50,000",
+    // Hours a week (design 2026-12-14): six fixed bands, "Not sure" included.
+    expect(within(rowGroup(rows[4])).getAllByRole("button").map(button => button.textContent)).toEqual(["Under 10", "10–20", "20–40", "40–80",
+      "More than 80", "Not sure"]);
+    expect(within(rowGroup(rows[5])).getAllByRole("button").map(button => button.textContent)).toEqual(["Under $10,000", "$10,000 to $50,000",
       "$50,000 to $250,000", "Over $250,000", "Not sure yet"]);
     expect(screen.getByText(JOB_FACT_WHY.peopleOnJob)).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Next" })).toHaveLength(1);
     // Each tap saves at once, one key per tap, and the row stays where it is, its choice marked.
     fireEvent.click(within(rowGroup(rows[0])).getByRole("button", { name: "This year" }));
     await waitFor(() => expect(within(rowGroup(rows[0])).getByRole("button", { name: "This year" })).toHaveAttribute("aria-pressed", "true"));
-    expect(screen.getAllByRole("group")).toHaveLength(5);
+    expect(screen.getAllByRole("group")).toHaveLength(6);
     expect(onDone).not.toHaveBeenCalled();
     next();
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -135,7 +138,8 @@ describe("the quick taps after posting", () => {
   });
 
   it("leaves off the rows already answered or read, counts the screen as one step, and Next with two answered leaves the other two for the job page", async () => {
-    const answered = { weight: "unsure", perHour: "unsure", hours: "unsure", size: "unsure", funding: "approved", peopleOnJob: "2_3", budget: "unsure",
+    const answered = { weight: "unsure", perHour: "unsure", hours: "unsure", size: "unsure", funding: "approved", peopleOnJob: "2_3", hoursPerWeek: "unsure",
+      budget: "unsure",
       updatedAtIso: "2026-12-07T10:00:00.000Z" };
     const reads = server({ pending: false, read: null, initial: answered });
     const onDone = vi.fn();
@@ -154,7 +158,7 @@ describe("the quick taps after posting", () => {
     const four = { ...BIZ, timing: "asap", deciderRole: "decide" } as Record<string, string>;
     delete four.funding; delete four.peopleOnJob;
     const taps = render(<QuickTaps token="tok" taskFamily="Cleaning" facts={{ perHour: "unsure", hours: "unsure", updatedAtIso: "" }} onDone={onDone} />);
-    expect(screen.getAllByRole("group")).toHaveLength(5);
+    expect(screen.getAllByRole("group")).toHaveLength(6);
     taps.unmount();
     render(<JobFacts token="tok-two-left" taskFamily="Cleaning" facts={{ perHour: "unsure", hours: "unsure", ...four, updatedAtIso: "2026-12-07T10:00:00.000Z" } as never} />);
     expect(screen.getByText("Is this job approved to go ahead?")).toBeVisible();
@@ -345,13 +349,14 @@ describe("the job page's quick questions with the job's brief", () => {
     expect(screen.getByTestId("we-read")).toHaveTextContent("Heaviest loaded item: 40 lb");
     // The fit questions are answered: when and the three come before the brief's own, whether or not a company applied.
     expect(screen.getByText("When would you want this?")).toBeVisible();
-    expect(screen.getByText("4 of 9")).toBeVisible();
+    expect(screen.getByText("4 of 11")).toBeVisible();
     for (const next of ["Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?",
-      "Rough budget to get started", "Do the cartons have to face one way on the pallet?"]) {
+      "About how many hours a week is someone doing this job?", "Rough budget to get started", "Where else is this same job done?",
+      "Do the cartons have to face one way on the pallet?"]) {
       fireEvent.click(screen.getByRole("button", { name: "Skip" }));
       expect(await screen.findByText(next)).toBeVisible();
     }
-    expect(screen.getByText("9 of 9")).toBeVisible();
+    expect(screen.getByText("11 of 11")).toBeVisible();
   });
 });
 

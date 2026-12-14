@@ -193,6 +193,44 @@ describe("the four about the space", () => {
   });
 });
 
+// Hours a week and where else (design 2026-12-14): taps like the others; how many others only beside an answer that asks it.
+describe("hours a week and where else", () => {
+  it("saves hours a week and where else as closed choices, and a whole number for how many others", async () => {
+    expect((await tap({ key: "hoursPerWeek", code: "20_to_40" })).status).toBe(200);
+    expect((await tap({ key: "hoursPerWeek", code: "30" })).status).toBe(400);
+    expect((await tap({ key: "elsewhere", code: "other_locations" })).status).toBe(200);
+    expect((await tap({ key: "elsewhereCount", code: "2.5" })).status).toBe(400);
+    const counted = await tap({ key: "elsewhereCount", code: "6" });
+    expect(counted.status).toBe(200);
+    expect(counted.body.jobFacts).toMatchObject({ hoursPerWeek: "20_to_40", elsewhere: "other_locations", elsewhereCount: "6" });
+  });
+
+  it("takes how many others off when where else changes to an answer that needs no count", async () => {
+    await tap({ key: "elsewhere", code: "both" });
+    await tap({ key: "elsewhereCount", code: "4" });
+    await tap({ key: "elsewhere", code: "other_stations" });
+    expect(job().job_facts.elsewhereCount).toBe("4");
+    const changed = await tap({ key: "elsewhere", code: "only_here" });
+    expect(changed.body.jobFacts.elsewhereCount).toBeUndefined();
+    expect("elsewhereCount" in job().job_facts).toBe(false);
+  });
+
+  it("refuses how many others while where else asks for no count, and writes nothing", async () => {
+    const refused = await tap({ key: "elsewhereCount", code: "3" });
+    expect(refused).toMatchObject({ status: 400, body: { code: "job_facts_unknown_question" } });
+    expect(job().job_facts).toBeUndefined();
+    await tap({ key: "elsewhere", code: "unsure" });
+    expect((await tap({ key: "elsewhereCount", code: "3" })).status).toBe(400);
+    expect(job().job_facts.elsewhereCount).toBeUndefined();
+  });
+
+  it("stay out of the public job page", async () => {
+    const { publicFactsOf } = await import("../utils/publicJobPages");
+    expect(publicFactsOf({ job_facts: { hoursPerWeek: "over_80", elsewhere: "both", elsewhereCount: "9", updatedAtIso: "2026-12-14T10:00:00.000Z" } }))
+      .toEqual([]);
+  });
+});
+
 describe("parseJobFactTap and readJobFacts", () => {
   it("accept only the closed lists", () => {
     expect(parseJobFactTap({ key: "hours", code: "around_the_clock" })).toEqual({ ok: true, tap: { key: "hours", code: "around_the_clock" } });
@@ -379,7 +417,6 @@ describe("POST /api/job-facts/:token/robot-kinds", () => {
   });
 });
 
-// The job's dates, from Job settings (owner, 2026-12-08; `client/src/lib/jobDates.ts`).
 describe("POST /api/job-facts/:token/dates", () => {
   async function save(body: unknown, token = owner(), csrf = true) {
     const response = await fetch(`${baseUrl}/api/job-facts/${token}/dates`, { method: "POST", body: JSON.stringify(body),

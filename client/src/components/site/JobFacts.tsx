@@ -190,7 +190,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, st
       {why && <p id={`${groupId}-why`} className="ms-field-hint site-job-fact-why">{why}</p>}
       {hint && <p id={`${groupId}-hint`} className="ms-field-hint site-job-fact-hint">{hint}</p>}
       {numeric && catalogKey && <form className="ms-form ms-job-number" onSubmit={event => submitNumber(event, catalogKey)}>
-        <label>{catalogKey === "maxLoadedWeightKg" ? "Weight" : numeric.unit}
+        <label>{catalogKey === "maxLoadedWeightKg" ? "Weight" : numeric.boxLabel ?? numeric.unit}
           <input name="value" type="number" required min={numeric.min} step={numeric.whole ? 1 : "any"}
             max={catalogKey === "maxLoadedWeightKg" ? Math.floor(numeric.max / KG_PER_LB) : numeric.max}
             inputMode={numeric.whole ? "numeric" : "decimal"} defaultValue={typedJobFactNumber(catalogKey, answers[catalogKey])?.value} />
