@@ -162,7 +162,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
    * What counts as done (design 2026-12-14): the question for the job and the success rule on file, from the page's read of
    * the brief. None while that read is not in: the job page asks it.
    */
-  successRule?: { question: string; criteria: SuccessCriteriaOnFile; onSaved?: (successDefinition: string) => void } | null }) {
+  successRule?: { question: string; criteria: SuccessCriteriaOnFile; draft?: string | null; onSaved?: (successDefinition: string) => void } | null }) {
   const [brief, setBrief] = useState<SiteJobBrief | null>(givenBrief);
   const [polling, setPolling] = useState(briefPending);
   // The stored answers, newest first: a read older than the last answer saved never replaces it.
@@ -358,7 +358,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   if (asked.kind === "success") return <section className="dj-taps jp-taps dj-taps-business" aria-labelledby="dj-success-question">
     <StartProgress step={1} />
     {progress}
-    <SuccessRuleForm id="dj-success" token={token} question={successRule!.question} criteria={successRule!.criteria} headingLevel={1}
+    <SuccessRuleForm id="dj-success" token={token} question={successRule!.question} criteria={successRule!.criteria} draft={successRule!.draft} headingLevel={1}
       onSaved={successDefinition => { successRule!.onSaved?.(successDefinition); setSuccessDone(true); }} />
   </section>;
   if (asked.kind === "more") {

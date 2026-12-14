@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getStructuredAutomationProvider, getTaskModelByProvider } from "../provider-config";
 import type { StructuredTaskDefinition } from "../types";
 import { buildCacheFriendlyPrompt } from "./prompt-cache";
-import { JOB_BRIEF_CHOICES_MAX, JOB_BRIEF_CHOICES_MIN, JOB_BRIEF_KINDS, JOB_BRIEF_CHOICE_MAX, JOB_BRIEF_FOLLOW_UPS_MAX, JOB_BRIEF_LABEL_MAX, JOB_BRIEF_MAX_ROWS,
+import { JOB_BRIEF_CHOICES_MAX, JOB_BRIEF_DONE_DRAFT_MAX, JOB_BRIEF_CHOICES_MIN, JOB_BRIEF_KINDS, JOB_BRIEF_CHOICE_MAX, JOB_BRIEF_FOLLOW_UPS_MAX, JOB_BRIEF_LABEL_MAX, JOB_BRIEF_MAX_ROWS,
   JOB_BRIEF_MIN_ROWS, JOB_BRIEF_OBJECT_MAX, JOB_BRIEF_QUESTIONS_MAX, JOB_BRIEF_QUESTION_MAX, JOB_BRIEF_QUOTE_MAX, JOB_BRIEF_TITLE_MAX,
   JOB_BRIEF_WHY_MAX, type JobBriefEstimateField } from "../../../client/src/lib/jobBrief";
 import { DESCRIPTION_QUOTE_MAX, type JobFactKey, type ReaderJobKind } from "../../../client/src/lib/jobFacts";
@@ -48,7 +48,7 @@ import type { JobBriefLessonForBrief } from "../../../client/src/lib/jobBriefLes
  */
 export const jobBriefOutputSchema = z.object({ job_brief: z.unknown().optional(), job_kind: z.unknown().optional(),
   job_object: z.unknown().optional(), job_title: z.unknown().optional(), job_drawing: z.unknown().optional(),
-  job_facts_read: z.unknown().optional() });
+  job_facts_read: z.unknown().optional(), job_done_draft: z.unknown().optional() });
 export type JobBriefOutput = z.infer<typeof jobBriefOutputSchema>;
 
 export type JobBriefInput = {
@@ -106,6 +106,8 @@ Each row:
 
 When reading.kind is null or "other", also return job_kind, one of ${JOB_BRIEF_KINDS.map(kind => `"${kind}"`).join(", ")}, read from the description. Use the more exact kind when the job is one: "laundry_folding" for folding laundry, towels, linens or garments; "sorting" for sorting items by type or destination; "packing_kitting" for packing items into boxes, bags or cases, or putting a set of parts into a kit; "food_portioning" for portioning, scooping or plating food. With no reading (reading.kind and reading.object both null), also return job_object: the job's main object as a short noun phrase copied from the description in lower case (at most ${JOB_BRIEF_OBJECT_MAX} characters, for example "cartons" or "tables"), or null when it names none. Always return job_title: a concise title for the job as companies read it, at most ${JOB_BRIEF_TITLE_MAX} characters, sentence case, plain words naming the action and the object from the description and the reading ("Move sealed cartons from conveyor to cart"), no figure, no full stop.
 
+When successRule is null, also return job_done_draft: one sentence, at most ${JOB_BRIEF_DONE_DRAFT_MAX} characters, saying what counts as done for this job, using only what the description itself says, in the site's own words where you can. Add no figure, rate or standard the description does not state. Return null when the description does not say what counts as done.
+
 Always return job_drawing: the one line drawing that shows this job on its card, chosen from this closed list by what the robot would do (the job's main action and its object, not the room it is in):
 ${JOB_DRAWING_KINDS.map(kind => `- "${kind}": ${JOB_DRAWING_MEANINGS[kind]}`).join("\n")}
 Use "other" when none fits. Copy the kind exactly as written in quotes.
@@ -134,6 +136,7 @@ export const JOB_BRIEF_RETURN_SHAPE = {
   job_title: "string",
   job_drawing: "one of the drawing kinds listed",
   job_facts_read: [{ fact: DESCRIPTION_FACTS.join(" | "), quote: "words copied exactly from sentence" }],
+  job_done_draft: "one sentence from the description, only when successRule is null, or null",
 };
 
 export const jobBriefTask: StructuredTaskDefinition<JobBriefInput, JobBriefOutput> = {

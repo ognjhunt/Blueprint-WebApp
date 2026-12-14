@@ -33,5 +33,7 @@ export const SUCCESS_RULE_SAVE = "Save";
 export const SUCCESS_RULE_SAVED = "Saved.";
 export const SUCCESS_RULE_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
 export const SUCCESS_RULE_EMPTY = "Type an answer, or skip it for now.";
+/** Under a box that holds the brief's draft (design 2026-12-14, "The draft"): it is the job's answer only once saved. */
+export const SUCCESS_RULE_DRAFTED = "We drafted this from your description. Change anything that is not right, then save.";
 /** The longest answer the route takes (`successDefinition`). */
 export const SUCCESS_RULE_MAX = 1000;

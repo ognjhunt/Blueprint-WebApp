@@ -24,7 +24,7 @@ import { JobDatesEditor } from "@/components/site/JobDatesFields";
 import { VisitRulesSetting } from "@/components/site/SiteVisit";
 import { VISIT_RULES_SETTINGS_LABEL, sanitizeVisitRules, type SiteVisitRules } from "@/lib/siteVisit";
 import { JOB_DATES_SETTINGS_LABEL, hasJobDates, parseJobDates, type JobDates } from "@/lib/jobDates";
-import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
+import { sanitizeJobBriefDoneDraft, sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
 import { TaskTargetChoice, type TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
@@ -104,6 +104,8 @@ type TaskStatus = {
   robotKinds?: RobotKind[] | null;
   /** What the site would be open to (design 2026-12-14; `openTo.ts`), for the owner only; empty is no answer. */
   openTo?: OpenToCode[] | null;
+  /** The job brief's draft of what counts as done (design 2026-12-14), for the owner's box only; none is null. */
+  successRuleDraft?: string | null;
   /** The job's optional start and end date (owner, 2026-12-08; `jobDates.ts`), for the owner only; none is null. */
   jobDates?: JobDates | null;
   /** The rules for visitors (owner, 2026-12-08; `siteVisit.ts`), for the owner only; none is null. */
@@ -741,6 +743,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             jobFacts: data.scope === "owner" ? data.jobFacts ?? null : null,
             robotKinds: data.scope === "owner" ? parseRobotPreference(data.robotKinds) : null,
             openTo: data.scope === "owner" ? parseOpenTo(data.openTo) : null,
+            successRuleDraft: data.scope === "owner" ? sanitizeJobBriefDoneDraft(data.successRuleDraft) : null,
             jobDates: data.scope === "owner" ? storedJobDates(data.jobDates) : null,
             visitRules: data.scope === "owner" ? sanitizeVisitRules(data.visitRules) : null,
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
@@ -1213,10 +1216,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     successRate: current.successCriteria?.successRate ?? null, cycleTimeSeconds: current.successCriteria?.cycleTimeSeconds ?? null,
     unknown: false } } : current);
   const successRule = described && brief ? { question: successQuestionFor(companyStatus?.jobKind, brief.summary), criteria: brief.successCriteria,
-    onSaved: successSaved } : null;
+    draft: status?.successRuleDraft ?? null, onSaved: successSaved } : null;
   const successBlock = successRule ? <section className="dj-success-block" aria-labelledby="job-success-heading">
     <h2 id="job-success-heading" className="jp-section-title">{SUCCESS_RULE_HEADING}</h2>
-    <SuccessRuleForm id="job-success" token={token} question={successRule.question} criteria={successRule.criteria}
+    <SuccessRuleForm id="job-success" token={token} question={successRule.question} criteria={successRule.criteria} draft={successRule.draft}
       onSaved={successDefinition => { successSaved(successDefinition); refresh(); }} />
   </section> : null;
   const describedOffers = described && companyStatus?.pilotOffers

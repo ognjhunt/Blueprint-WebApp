@@ -376,6 +376,26 @@ describe("what counts as done, last after posting", () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  // "The draft": typed in the box from the site's own description, with a line saying so; saved as an answer typed.
+  it("shows the brief's draft typed in the box with a line saying so, and Save records it as the site's answer", async () => {
+    const posts = confirmRoute();
+    const onDone = vi.fn();
+    render(<QuickTaps token="tok" taskFamily={undefined} facts={answered} openTo={OPEN} onDone={onDone}
+      successRule={{ ...ASK, draft: "Five full layers, wrapped." }} />);
+    const box = screen.getByRole("textbox", { name: "What should a finished pallet look like?" });
+    expect(box).toHaveValue("Five full layers, wrapped.");
+    expect(screen.getByText("We drafted this from your description. Change anything that is not right, then save.")).toBeVisible();
+    expect(box).toHaveAccessibleDescription("We drafted this from your description. Change anything that is not right, then save.");
+    // Nothing is saved until the site presses Save; a change takes the line away.
+    expect(posts).toHaveLength(0);
+    fireEvent.change(box, { target: { value: "Five full layers, wrapped twice." } });
+    expect(screen.queryByText(/We drafted this/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(posts.at(-1)?.body).toEqual({ confirmedBy: "site", successCriteria: { successDefinition: "Five full layers, wrapped twice.",
+      successRate: 95, cycleTimeSeconds: null, unknown: false } });
+  });
+
   it("joins the end of the step when the page's read of the brief lands while the step is open", async () => {
     confirmRoute();
     const onDone = vi.fn();

@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareGrowingTextarea } from "@/components/bare/BareForm";
-import { SUCCESS_RULE_EMPTY, SUCCESS_RULE_MAX, SUCCESS_RULE_NOT_SAVED, SUCCESS_RULE_SAVE, SUCCESS_RULE_SAVED } from "@/lib/successQuestion";
+import { SUCCESS_RULE_DRAFTED, SUCCESS_RULE_EMPTY, SUCCESS_RULE_MAX, SUCCESS_RULE_NOT_SAVED, SUCCESS_RULE_SAVE, SUCCESS_RULE_SAVED } from "@/lib/successQuestion";
 
 /** The job's success rule on file, as the page's brief read has it. */
 export type SuccessCriteriaOnFile = { successDefinition: string | null; successRate: number | null; cycleTimeSeconds: number | null;
@@ -20,20 +20,28 @@ export type SuccessCriteriaOnFile = { successDefinition: string | null; successR
 export const successRuleOf = (criteria: SuccessCriteriaOnFile): string =>
   criteria && !criteria.unknown ? criteria.successDefinition?.trim() ?? "" : "";
 
-export function SuccessRuleForm({ id, token, question, criteria, headingLevel, onSaved, children }: {
+export function SuccessRuleForm({ id, token, question, criteria, draft = null, headingLevel, onSaved, children }: {
   id: string; token: string; question: string; criteria: SuccessCriteriaOnFile;
+  /**
+   * The brief's draft from the site's description (design 2026-12-14), typed in the box when no answer is on file, with a
+   * line saying so. Saving records it as an answer typed; until then no company reads it.
+   */
+  draft?: string | null;
   /** In the quick questions the question is the screen's heading; on the job page it labels the box. */
   headingLevel?: 1;
   onSaved?: (successDefinition: string) => void;
   /** Under the Save button: "Skip for now" in the quick questions. */
   children?: ReactNode }) {
   const onFile = successRuleOf(criteria);
-  const [text, setText] = useState(onFile);
+  const offered = onFile || draft?.trim() || "";
+  const [text, setText] = useState(offered);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement | null>(null);
   // A newer read of the job shows its answer while nothing here is being typed or saved.
-  useEffect(() => { if (state === "idle" && text === "") setText(onFile); }, [onFile]);
+  useEffect(() => { if (state === "idle" && text === "") setText(offered); }, [offered]);
+  // The line stays while the box holds the draft as it was offered.
+  const drafted = !onFile && Boolean(draft?.trim()) && text === draft?.trim() && state !== "saved";
   useEffect(() => { if (headingLevel === 1) heading.current?.focus(); }, []);
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -62,7 +70,9 @@ export function SuccessRuleForm({ id, token, question, criteria, headingLevel, o
       ? <div className="dj-taps-head"><h1 id={`${id}-question`} tabIndex={-1} ref={heading}>{question}</h1></div>
       : <p id={`${id}-question`} className="dj-taps-business-question">{question}</p>}
     <BareGrowingTextarea id={`${id}-box`} aria-labelledby={`${id}-question`} value={text} maxLength={SUCCESS_RULE_MAX} rows={3}
+      aria-describedby={drafted ? `${id}-drafted` : undefined}
       onChange={event => { setText(event.target.value); if (state !== "saving") setState("idle"); }} />
+    {drafted && <p className="dj-taps-why" id={`${id}-drafted`}>{SUCCESS_RULE_DRAFTED}</p>}
     <button type="submit" className="dj-chip dj-chip-solid dj-taps-next" disabled={state === "saving"}>
       {state === "saving" ? "Saving…" : SUCCESS_RULE_SAVE}</button>
     {state === "saved" && <p className="dj-taps-why" role="status">{SUCCESS_RULE_SAVED}</p>}
