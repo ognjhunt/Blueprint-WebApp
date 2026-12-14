@@ -1,10 +1,12 @@
+import { BRAND } from "../data/brand";
+
 const PRIVATE_LINK_PATH = /(\/(?:capture-upload|claim|your-jobs|api\/your-jobs|api\/self-capture\/uploads|api\/site-task-brief|api\/site-claim|api\/task-listings\/owner|api\/job-facts|api\/job-outcomes|api\/job-workflow\/owner)\/)[^/?#\s"'<>]+/gi;
 
 /** Strip URL credentials, every query/fragment, and bearer-link path tokens from telemetry only. */
 export function redactInvitationUrl(value: string): string {
   if (!/^(?:https?:\/\/|\/)/i.test(value)) return value;
   try {
-    const url = new URL(value, "https://tryblueprint.io");
+    const url = new URL(value, BRAND.origin);
     const pathname = url.pathname.replace(PRIVATE_LINK_PATH, "$1[redacted]");
     // Construct the safe string rather than serializing the URL so no encoded
     // fragment/query can accidentally survive and bracket markers stay legible.

@@ -1,7 +1,8 @@
 import type { JsonLdValue } from "@/components/SEO";
 import { captureGroundedPublicCopy } from "./captureGroundedLanguage";
+import { BRAND } from "../data/brand";
 
-const BASE_URL = "https://tryblueprint.io";
+const BASE_URL = BRAND.origin;
 const ORGANIZATION_ID = `${BASE_URL}/#organization`;
 const WEBSITE_ID = `${BASE_URL}/#website`;
 

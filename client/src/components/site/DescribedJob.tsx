@@ -56,6 +56,7 @@ import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_E
 import { BareGrowingTextarea } from "@/components/bare/BareForm";
 import { StartProgress } from "@/components/site/StartProgress";
 import { PrivacyPanel, WHO_YOU_MEET_LINE } from "@/components/site/JobPage";
+import { BRAND_HOST } from "@/data/brand";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -596,7 +597,7 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {listedLine && !address && <p className="dj-status-line">{STATUS_EMAIL_LINE}</p>}
     {address}
     {view.publicPage && <p className="dj-status-line" data-testid="public-page-link"><strong>{YOUR_PUBLIC_PAGE_HEADING}</strong>{" "}
-      <a href={view.publicPage}>{`tryblueprint.io${view.publicPage}`}</a></p>}
+      <a href={view.publicPage}>{`${BRAND_HOST}${view.publicPage}`}</a></p>}
     {view.publicPage && <p className="bare-helper">{YOUR_PUBLIC_PAGE_LINE}</p>}
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">

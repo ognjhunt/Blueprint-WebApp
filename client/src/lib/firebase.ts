@@ -1,5 +1,6 @@
 import { initializeApp, type FirebaseOptions } from "firebase/app";
 import { markFirebaseClientLoaded } from "./firebaseLoadSignal";
+import { firebaseAuthDomainFor } from "./firebaseAuthDomain";
 import {
   getAuth,
   signInWithEmailAndPassword,
@@ -52,12 +53,13 @@ function requireFirebaseEnv(key: string): string {
 
 const firebaseConfig: FirebaseOptions = {
   apiKey: requireFirebaseEnv("VITE_FIREBASE_API_KEY"),
-  // The app proxies /__/auth/ on its own domain. A same-origin helper is
-  // required for redirect sign-in in browsers that block third-party storage.
-  authDomain: typeof window !== "undefined" &&
-    ["tryblueprint.io", "www.tryblueprint.io"].includes(window.location.hostname)
-      ? window.location.hostname
-      : requireFirebaseEnv("VITE_FIREBASE_AUTH_DOMAIN"),
+  // The app proxies /__/auth/ on its own domain. On the hosts of `BRAND.origin` the page's own host is the auth
+  // domain (a same-origin helper, which redirect sign-in needs); on the site's other hosts it is the configured
+  // Firebase domain, with popup sign-in. `firebaseAuthDomain.ts` says why.
+  authDomain: firebaseAuthDomainFor(
+    typeof window !== "undefined" ? window.location.hostname : undefined,
+    () => requireFirebaseEnv("VITE_FIREBASE_AUTH_DOMAIN"),
+  ),
   projectId: requireFirebaseEnv("VITE_FIREBASE_PROJECT_ID"),
   storageBucket: requireFirebaseEnv("VITE_FIREBASE_STORAGE_BUCKET"),
   messagingSenderId: requireFirebaseEnv("VITE_FIREBASE_MESSAGING_SENDER_ID"),

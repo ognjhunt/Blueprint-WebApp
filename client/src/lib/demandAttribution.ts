@@ -2,6 +2,7 @@ import {
   normalizeDemandCity,
   type DemandCityKey,
 } from "./cityDemandMessaging";
+import { BRAND } from "../data/brand";
 
 type NullableString = string | null | undefined;
 
@@ -195,7 +196,7 @@ export function getDemandAttributionFromContext(
   let parsedAttribution = emptyDemandAttribution();
   if (context.sourcePageUrl) {
     try {
-      const url = new URL(context.sourcePageUrl, "https://tryblueprint.io");
+      const url = new URL(context.sourcePageUrl, BRAND.origin);
       parsedAttribution = getDemandAttributionFromSearchParams(url.searchParams);
     } catch {
       parsedAttribution = emptyDemandAttribution();

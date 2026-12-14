@@ -12,6 +12,7 @@
  * switch on, the record also waits in this tab's sessionStorage between arriving and posting, with the referring host.
  * Server and browser both clean it (`cleanArrivalSource`, `allowedArrivalSource`).
  */
+import { BRAND } from "../data/brand";
 
 export interface ArrivalSource {
   ref?: string;
@@ -27,8 +28,8 @@ export const ARRIVAL_TAG_MAX_LENGTH = 64;
 export const ARRIVAL_HOST_MAX_LENGTH = 253;
 export const ARRIVAL_SOURCE_STORAGE_KEY = "blueprint.arrivalSource";
 
-/** Blueprint's own hosts: arriving from one of them is not arriving from another website. */
-const OWN_HOSTS = new Set(["tryblueprint.io", "www.tryblueprint.io", "localhost", "127.0.0.1"]);
+/** The site's own hosts (every one in `BRAND.hosts`, old address and new): arriving from one of them is not arriving from another website. */
+export const OWN_HOSTS: ReadonlySet<string> = new Set([...BRAND.hosts, "localhost", "127.0.0.1"]);
 
 /**
  * One tag value: lower case, letters, digits, `.`, `-` and `_` only (any other run of characters becomes one `_`),
