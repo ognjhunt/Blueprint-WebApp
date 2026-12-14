@@ -166,7 +166,7 @@ export async function queueOwnerNewApplicationEmail(options: {
   const approved = options.check?.outcome === "approved";
   const again = options.waiting?.appliedAgain ? [appliedAgainLine(options.waiting.declinedBeforeAtIso)] : [];
   const subject = approved ? "Mechlist: a deployment company was approved automatically"
-    : "Blueprint: a deployment company applied and needs you";
+    : "Mechlist: a deployment company applied and needs you";
   const lines = approved
     ? [`A deployment company was approved automatically: ${companyCheckApprovedWhy(options.check?.domainTie)}.`, "", "See it:"]
     : [options.check ? "A deployment company applied and needs you." : "A deployment company applied.", ...again, ...(why ? ["", why] : []),

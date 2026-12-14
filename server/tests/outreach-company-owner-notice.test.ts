@@ -82,7 +82,7 @@ describe("with no Slack webhook set", () => {
     const rows = ownerRows();
     expect(rows.map(row => row.key)).toEqual([`captureOutbox/ops_access_application:new_application:${id}`]);
     expect(rows[0]).toMatchObject({ kind: "ops_access_application", status: "pending",
-      subject: "Blueprint: a deployment company applied and needs you" });
+      subject: "Mechlist: a deployment company applied and needs you" });
     expectLinkOnly(rows[0], id);
     // One press from the email (owner, 2026-12-02): Approve and Decline, each a link that decides nothing by itself.
     const approve = /Approve with one press:\n(\S+)/.exec(rows[0].body)?.[1] ?? "";
@@ -146,7 +146,7 @@ describe("with no Slack webhook set", () => {
     try {
       await apply(APPLICANT);
       await notifyOwnerOfApplication({ email: APPLICANT });
-      expect(ownerRows()[0]).toMatchObject({ to: "owner-inbox@blueprint.test", subject: "Blueprint: a deployment company applied and needs you" });
+      expect(ownerRows()[0]).toMatchObject({ to: "owner-inbox@blueprint.test", subject: "Mechlist: a deployment company applied and needs you" });
     } finally { delete process.env.CONTACT_TO; }
   });
 
