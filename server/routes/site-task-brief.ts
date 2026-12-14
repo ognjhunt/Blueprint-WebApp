@@ -3,6 +3,7 @@ import { appOrigin } from "../utils/appOrigin";
 import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
+import { openToOf } from "../../client/src/lib/openTo";
 import { jobDatesOf } from "../utils/jobDates";
 import { visitRulesOf } from "../utils/siteVisit";
 import { SITE_VISIT_FAILED, SITE_VISIT_INVALID, SITE_VISIT_REFUSALS } from "../../client/src/lib/siteVisit";
@@ -2267,6 +2268,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       jobFacts: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? readJobFacts(request.answerSource) : null,
       // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for its Job settings; none is any kind.
       robotKinds: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? robotPreferenceOf(request.answerSource) : null,
+      // What the site would be open to (design 2026-12-14; `openTo.ts`), for its job page; none is an empty list.
+      openTo: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? openToOf(request.answerSource) : null,
       // The job's dates (owner, 2026-12-08; `jobDates.ts`), for its Job settings; none when it has none.
       jobDates: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobDatesOf(request.answerSource) : null,
       // The rules for visitors (owner, 2026-12-08; `siteVisit.ts`), for the owner's Job settings only.

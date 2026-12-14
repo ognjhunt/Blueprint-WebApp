@@ -375,4 +375,10 @@
 .dj-taps-business .dj-taps-business-question { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .dj-taps-business .dj-taps-business-row .dj-taps-why { margin: 4px 0 0; }
 .dj-taps-business .dj-taps-business-row .dj-chips { margin-top: 13px; }
+/* What the site would be open to (design 2026-12-14): checkboxes in the chips' style, several at once. */
+.dj-open-to { min-width: 0; margin: 0; padding: 0; border: 0; }
+.dj-open-to .dj-chips { margin-top: 13px; }
+.dj-open-to .dj-chip::before { display: none; }
+.dj-open-to .dj-chip input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-green); }
+.dj-open-to .dj-chip:has(input:checked) { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); }
 .dj-taps-business .dj-taps-next { align-self: flex-start; width: auto; min-height: 52px; padding: 13px 24px; font-size: 16px; }

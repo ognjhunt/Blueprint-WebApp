@@ -206,6 +206,21 @@ describe("companies read the preference with the site's other answers, only when
     expect(cards["req-any"].some((fact: Record<string, unknown>) => fact.kind === "robots" || /Robot/.test(String(fact.label)))).toBe(false);
   });
 
+  // Design 2026-12-14: what the site would be open to reads the same way, a row with its business answers, before the robots.
+  it("what the site would be open to: one At a glance row and the card's business fact, and the owner's status reads it", async () => {
+    const job = state.docs.get("inboundRequests/req-wheels") as Record<string, unknown>;
+    state.docs.set("inboundRequests/req-wheels", { ...job, open_to: ["conversation", "site_visit"] });
+    const rows = (await page(QUIET, "req-wheels")).item.fitSummary as Array<Record<string, any>>;
+    expect(rows.find(row => row.key === "openTo")).toEqual({ key: "openTo", label: "Open to", value: "A conversation, A visit to our site",
+      state: "stated", source: "site" });
+    expect(rows.findIndex(row => row.key === "openTo")).toBeLessThan(rows.findIndex(row => row.key === "robots"));
+    expect(((await page(QUIET, "req-any")).item.fitSummary as Array<Record<string, any>>).some(row => row.key === "openTo")).toBe(false);
+    const cards = Object.fromEntries((await list(QUIET)).items.map(item => [item.id, item.keyFacts ?? []]));
+    expect(cards["req-wheels"]).toContainEqual({ label: "Open to", value: "A conversation, A visit to our site", kind: "business", key: "openTo" });
+    const token = createCaptureUploadToken({ requestId: "req-wheels", captureId: "walkthrough-req-wheels", sceneId: "site-req-wheels", scope: "owner" });
+    expect((await (await realFetch(`${base}/api/site-task-brief/${token}/status`)).json()).openTo).toEqual(["conversation", "site_visit"]);
+  });
+
   it("the site sees the same row under \"What companies read\", and its Job settings read its choice", async () => {
     const status = async (id: string) => {
       const token = createCaptureUploadToken({ requestId: id, captureId: `walkthrough-${id}`, sceneId: `site-${id}`, scope: "owner" });

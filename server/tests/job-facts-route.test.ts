@@ -417,6 +417,57 @@ describe("POST /api/job-facts/:token/robot-kinds", () => {
   });
 });
 
+// What the site would be open to (design 2026-12-14; `client/src/lib/openTo.ts`): several answers, its own field and save.
+describe("POST /api/job-facts/:token/open-to", () => {
+  async function save(body: unknown, token = owner(), csrf = true) {
+    const response = await fetch(`${baseUrl}/api/job-facts/${token}/open-to`, { method: "POST", body: JSON.stringify(body),
+      headers: { "content-type": "application/json", ...(csrf ? { cookie: "csrf_token=jf", "x-csrf-token": "jf" } : {}) } });
+    return { status: response.status, body: await response.json() };
+  }
+
+  it("stores the answers in the form's order, each once, and an empty list takes the answer off; nothing else changes", async () => {
+    expect(await save({ openTo: ["site_visit", "conversation"] })).toEqual({ status: 200, body: { ok: true, openTo: ["conversation", "site_visit"] } });
+    expect(job().open_to).toEqual(["conversation", "site_visit"]);
+    expect(job().site).toEqual({ name: "Keep Me Site" });
+    expect(job().job_facts).toBeUndefined();
+    expect(await save({ openTo: [] })).toEqual({ status: 200, body: { ok: true, openTo: [] } });
+    expect("open_to" in job()).toBe(false);
+  });
+
+  it.each([
+    ["an answer not in the list", { openTo: ["a phone call"] }],
+    ["an answer twice", { openTo: ["trial", "trial"] }],
+    ["just exploring beside another", { openTo: ["exploring", "trial"] }],
+    ["a word, not a list", { openTo: "trial" }],
+    ["no list", {}],
+    ["an extra field", { openTo: ["trial"], note: "next month" }],
+    ["an array body", [["trial"]]],
+  ])("refuses %s and writes nothing", async (_case, body) => {
+    await save({ openTo: ["demonstration"] });
+    const refused = await save(body);
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ ok: false, code: "open_to_invalid" });
+    expect(job().open_to).toEqual(["demonstration"]);
+  });
+
+  it("takes only the owner link and a CSRF token, and refuses a withdrawn job", async () => {
+    expect((await save({ openTo: ["trial"] }, film())).status).toBe(403);
+    expect((await save({ openTo: ["trial"] }, owner(), false)).status).toBe(403);
+    expect((await save({ openTo: ["trial"] }, owner("req-missing"))).status).toBe(404);
+    expect(job().open_to).toBeUndefined();
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...job(),
+      request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: "2026-11-12T09:00:00.000Z" } } });
+    expect((await save({ openTo: ["trial"] })).status).toBe(409);
+    expect(job().open_to).toBeUndefined();
+  });
+
+  it("stays out of the public job page", async () => {
+    const { publicFactsOf } = await import("../utils/publicJobPages");
+    expect(publicFactsOf({ open_to: ["trial"], job_facts: { updatedAtIso: "2026-12-14T10:00:00.000Z" } })).toEqual([]);
+  });
+});
+
+// The job's dates, from Job settings (owner, 2026-12-08; `client/src/lib/jobDates.ts`).
 describe("POST /api/job-facts/:token/dates", () => {
   async function save(body: unknown, token = owner(), csrf = true) {
     const response = await fetch(`${baseUrl}/api/job-facts/${token}/dates`, { method: "POST", body: JSON.stringify(body),

@@ -12,6 +12,7 @@ import { companyBriefTitle, companyFitSummary, companyJobHeadline, companyPlaceO
 import { readJobFacts } from "./jobFacts";
 import { cardKeyFacts, jobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
+import { openToOf } from "../../client/src/lib/openTo";
 import { jobDatesOf } from "./jobDates";
 import { companyJobTitle } from "./companyJobTitle";
 import { KINDS_OF_JOB_TYPE, type JobFactKey } from "../../client/src/lib/jobFacts";
@@ -134,7 +135,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
     // The At a glance rows as the job's page reads them (`loadDescribedCompanyJobPage`), for the card's key facts.
     const fitInput = { jobBrief: jobBrief.current, estimates: null, sentence: jobBrief.sentence, facts: readJobFacts(record),
       taskFamily: card.taskFamily, reading: null, estimated: new Set<JobFactKey>(), robotKinds: robotPreferenceOf(record),
-      dates: jobDatesOf(record) };
+      dates: jobDatesOf(record), openTo: openToOf(record) };
     let fit: FitSummaryRow[];
     if (!describedJobModelScreening()) {
       sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
@@ -178,7 +179,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   const reading = jobReadingOf(record);
   const fitInput = { jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts: readJobFacts(record),
     taskFamily: card.taskFamily, reading: reading ? { ...reading, object: null, others: [] } : null, estimated: new Set<JobFactKey>(),
-    robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record) };
+    robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record), openTo: openToOf(record) };
   const read = (results: typeof screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
     briefTitle: companyBriefTitle(jobBrief.current, known, results),
     categoryTitle: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results),

@@ -10,6 +10,7 @@
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
 import { ROBOT_PREFERENCE_FIELD } from "../../client/src/lib/robotPreference";
+import { OPEN_TO_FIELD, type OpenToCode } from "../../client/src/lib/openTo";
 import { retryOnContention } from "./contentionRetry";
 import { JOB_END_DATE_FIELD, JOB_START_DATE_FIELD, type JobDates } from "../../client/src/lib/jobDates";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
@@ -152,6 +153,26 @@ export async function saveRobotPreference(requestId: string, kinds: readonly Rob
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
     tx.update(ref, { [ROBOT_PREFERENCE_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
+    return stored;
+  }));
+}
+
+/**
+ * Write what the site would be open to (design 2026-12-14; `client/src/lib/openTo.ts`), already checked as a closed list,
+ * each once, "Just exploring for now" alone, in one transaction that re-reads the job: a job whose site withdrew is refused
+ * and nothing is written. An empty list takes the answer off. Every other field on the job is untouched. Returns what is stored.
+ */
+export async function saveOpenTo(requestId: string, openTo: readonly OpenToCode[]): Promise<OpenToCode[]> {
+  if (!db) throw new JobFactsRefused("store_unavailable");
+  const store = db;
+  const ref = store.collection("inboundRequests").doc(requestId);
+  const stored = [...openTo];
+  return retryOnContention(() => store.runTransaction(async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) throw new JobFactsRefused("job_missing");
+    const record = (snapshot.data() ?? {}) as Record<string, unknown>;
+    if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
+    tx.update(ref, { [OPEN_TO_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
     return stored;
   }));
 }

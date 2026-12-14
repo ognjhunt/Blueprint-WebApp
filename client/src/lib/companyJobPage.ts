@@ -10,6 +10,7 @@
  */
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
 import { robotsWantedFact } from "./robotPreference";
+import { openToFact } from "./openTo";
 import { jobDatesInWords, type JobDates } from "./jobDates";
 import type { JobSummaryFields } from "./jobSummaryLine";
 import { BUSINESS_JOB_FACT_KEYS, ELSEWHERE_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, PERMISSION_JOB_FACT_KEYS, isBusinessJobFactKey, isSiteJobFactKey,
@@ -115,7 +116,7 @@ export interface FitSummaryRow {
    * The catalog question, the object, a row of the job's brief by its id (`brief:<id>`, `client/src/lib/jobBrief.ts`), or
    * the kinds of robot the site wants (`robots`, `robotsWantedRow`), or the site's own dates (`dates`, `jobDatesRow`).
    */
-  key: JobFactKey | "object" | "robots" | "dates" | `brief:${string}`;
+  key: JobFactKey | "object" | "robots" | "dates" | "openTo" | `brief:${string}`;
   label: string;
   /** The site's answer in words; for the object row, the video reading's name. Null when not stated. */
   value: string | null;
@@ -160,6 +161,15 @@ export function robotsWantedRow(kinds: unknown): FitSummaryRow | null {
 }
 
 /**
+ * What the site would be open to, as an At a glance row with its business answers (design 2026-12-14; `openTo.ts`): "Open
+ * to: A conversation, A visit to our site", the site's own answer. Null when the site gave none: no row.
+ */
+export function openToRow(value: unknown): FitSummaryRow | null {
+  const fact = openToFact(value);
+  return fact ? { key: "openTo", label: fact.label, value: fact.value, state: "stated", source: "site" } : null;
+}
+
+/**
  * The job's dates as an At a glance row (owner, 2026-12-08; `jobDates.ts`): "Dates: 5 Jan 2027 to 2 Feb 2027", or "Start: 5 Jan
  * 2027" when there is no end. The site's own words like the rows above it. Null when the site gave none: no row.
  */
@@ -189,7 +199,7 @@ const CARD_FACT_SLOTS: ReadonlyArray<{ keys: readonly JobFactKey[]; label: RegEx
  * Not among a card's three: the object (the title names it), the four business answers (a card says each answered one after
  * the three, `cardKeyFacts`) and the robots wanted, which a card says after them whenever the site chose.
  */
-const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", ...BUSINESS_JOB_FACT_KEYS, ...ELSEWHERE_JOB_FACT_KEYS, "robots", "dates",
+const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", ...BUSINESS_JOB_FACT_KEYS, ...ELSEWHERE_JOB_FACT_KEYS, "openTo", "robots", "dates",
   // The site's recording and training answers are read only beside the line that they are not a permission (the job's
   // page), and who is near and what a mistake costs with them; the kind of place may be one of a card's facts.
   "recording", "training", "peopleNear", "mistakeCost"]);
@@ -220,8 +230,8 @@ export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
     value: row.source === "site_sentence" ? `“${row.value}”` : row.value! }));
   // The kinds of robot the site wants (owner, 2026-12-01: "Robot wanted: Humanoid on wheels"), after the three, whenever the
   // site chose: an offer fits the job only with one of them, so the card always says it. Its page's own row, never longer.
-  // Then where else the job is done, and how many others (design 2026-12-14), as business answers.
-  const business = [...BUSINESS_JOB_FACT_KEYS, ...ELSEWHERE_JOB_FACT_KEYS].flatMap(key => rows.filter(row => row.key === key && row.state === "stated" && row.value
+  // Then where else the job is done, how many others, and what the site is open to (design 2026-12-14), as business answers.
+  const business = [...BUSINESS_JOB_FACT_KEYS, ...ELSEWHERE_JOB_FACT_KEYS, "openTo"].flatMap(key => rows.filter(row => row.key === key && row.state === "stated" && row.value
     && row.value.length <= CARD_KEY_FACT_VALUE_MAX).slice(0, 1));
   for (const row of business) facts.push({ label: row.label, value: row.value!, kind: "business", key: row.key });
   const dates = rows.find(row => row.key === "dates" && row.state === "stated" && row.value && row.value.length <= CARD_KEY_FACT_VALUE_MAX);

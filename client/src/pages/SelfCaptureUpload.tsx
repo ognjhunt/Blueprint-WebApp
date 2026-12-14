@@ -16,6 +16,8 @@ import { SITE_FACTS_HEADING, SITE_FACTS_LEAD, sanitizeJobReading, type JobReadin
 import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
+import { OpenToChoices } from "@/components/site/OpenTo";
+import { OPEN_TO_LABEL, openToFact, parseOpenTo, type OpenToCode } from "@/lib/openTo";
 import { JobDatesEditor } from "@/components/site/JobDatesFields";
 import { VisitRulesSetting } from "@/components/site/SiteVisit";
 import { VISIT_RULES_SETTINGS_LABEL, sanitizeVisitRules, type SiteVisitRules } from "@/lib/siteVisit";
@@ -98,6 +100,8 @@ type TaskStatus = {
   jobFacts?: unknown;
   /** The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for the owner only; empty is any kind. */
   robotKinds?: RobotKind[] | null;
+  /** What the site would be open to (design 2026-12-14; `openTo.ts`), for the owner only; empty is no answer. */
+  openTo?: OpenToCode[] | null;
   /** The job's optional start and end date (owner, 2026-12-08; `jobDates.ts`), for the owner only; none is null. */
   jobDates?: JobDates | null;
   /** The rules for visitors (owner, 2026-12-08; `siteVisit.ts`), for the owner only; none is null. */
@@ -734,6 +738,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             outlook: keptOutlook ? currentStatus.current?.outlook ?? null : outlookLate ? null : data.outlook ?? null,
             jobFacts: data.scope === "owner" ? data.jobFacts ?? null : null,
             robotKinds: data.scope === "owner" ? parseRobotPreference(data.robotKinds) : null,
+            openTo: data.scope === "owner" ? parseOpenTo(data.openTo) : null,
             jobDates: data.scope === "owner" ? storedJobDates(data.jobDates) : null,
             visitRules: data.scope === "owner" ? sanitizeVisitRules(data.visitRules) : null,
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
@@ -1116,7 +1121,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const siteFactsFold = <JobFold label={SITE_FACTS_HEADING} line={SITE_FACTS_LEAD} className="jp-fold-site-facts">
     <SiteFacts token={token} facts={status?.jobFacts} />
   </JobFold>;
-  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn ? siteFactsFold : null;
+  // What the site would be open to (design 2026-12-14; `openTo.ts`): its own closed row beside the five, to answer or change.
+  const openToFold = status?.openTo ? <JobFold label={OPEN_TO_LABEL} line={openToFact(status.openTo)?.value} className="jp-fold-open-to">
+    <OpenToChoices id="job-open-to" token={token} initial={status.openTo} onSaved={() => setStatusRefresh(value => value + 1)} />
+  </JobFold> : null;
+  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn ? <>{siteFactsFold}{openToFold}</> : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   // One card per company (walk 2026-12-02, F3): the offers and Applicants are given the same offers and the same
   // activity, so a company's offer is drawn once, in its own card under Applicants when it has one (`offerOfApplicant`).
@@ -1245,7 +1254,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts} brief={status?.jobBrief ?? null}
       briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null} startDate={Boolean(status?.jobDates?.start)}
-      onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
+      openTo={status?.openTo ?? null} onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
       onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
     : <div className="dj-page jp-page" data-testid="described-job">
@@ -1282,7 +1291,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
           startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
         {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
-        {described.posted && !described.agreementAvailable && siteFactsFold}
+        {described.posted && !described.agreementAvailable && <>{siteFactsFold}{openToFold}</>}
       </JobChapter>}
       {/* First look: open until responses exist. The first look on paper, as a job with a video
           has it (walk F4, 2026-12-02), and what is publicly known today about AI robots doing this kind of job (owner,
