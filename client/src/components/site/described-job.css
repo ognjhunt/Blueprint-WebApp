@@ -94,6 +94,8 @@
 .dj-reveal > .bare-field + *, .dj-reveal > * + * { margin-top: 16px; }
 /* The four optional details under the box, once it has text (owner, 2026-12-07): labelled fields of their own. */
 .dj-details { margin: 21px 0 0; padding: 0; border: 0; min-width: 0; }
+/* Inside "Add more about the job" (first-yes design, 3 and 11): the section's own padding is the space above. */
+.dj-reveal > .dj-details { margin-top: 0; }
 .dj-details > legend { display: block; width: 100%; margin: 0; padding: 0; font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--site-ink); }
 .dj-details > .bare-helper { margin: 6px 0 0; }
 /* The kind the four questions are for, one quiet line with "Change" (owner, 2026-12-07). */

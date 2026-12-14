@@ -45,7 +45,7 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
   try {
     await page.goto("http://127.0.0.1:4181/contact/site-operator");
     // The optional sentence confirms the brief at submission (owner direction 2026-11-11).
-    if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Move sealed cartons from the conveyor onto a pallet.");
+    await page.locator("#start-task").fill("Move sealed cartons from the conveyor onto a pallet.");
     await page.locator("#start-location").fill(parameters.location);
     await page.locator("#start-email").fill(`reliability-${index + 1}@example.invalid`);
     // A job is posted from its description (owner, 2026-11-29): the start form has no video field and no method choice.

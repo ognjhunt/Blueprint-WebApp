@@ -105,7 +105,7 @@ for (const width of [390, 1440]) {
     });
 
     await page.goto("/contact/site-operator");
-    if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Cartons reach the pallet without damage");
+    await page.locator("#start-task").fill("Cartons reach the pallet without damage");
     // Typed text is never read for a country (the privacy gate): the address is picked (owner, 2026-12-01).
     await pickSitePlace(page, "Austin, TX");
     // Posted (owner, 2026-11-29): the form opens the job page itself, on its quick taps when the job is a described one.

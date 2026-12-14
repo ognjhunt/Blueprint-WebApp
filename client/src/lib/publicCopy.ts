@@ -18,10 +18,11 @@ import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 export const HOME_TITLE = "Post a job for robots.";
 /**
- * The sub-line (2026-12-06 redesign): who the page is for and what happens, in one sentence. "AI robots" is the owner's
- * focus of 2026-12-06 (`docs/reference/ai-robot-deployment-companies.md`); Blueprint tests no robot, it lists the job.
+ * The sub-line (2026-12-06 redesign): who the page is for and what happens, in one sentence. Since 2026-12-14 (first-yes
+ * design, 13) it says what the site gets back: which companies are interested and what they can offer. Blueprint tests no
+ * robot, it lists the job.
  */
-export const HOME_SUB_LINE = "Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.";
+export const HOME_SUB_LINE = "Describe one repetitive job. See which companies are interested and what they can offer.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -189,7 +190,10 @@ export const HOW_VIDEO_ASIDE = "Add a video any time.";
 export const JOBS_THAT_FIT = "Any job someone does over and over, like moving boxes, loading a cart or sorting items.";
 
 export const HOME_SEO_TITLE = `Blueprint | ${HOME_TITLE}`;
-export const HOME_SEO_DESCRIPTION = `${HOME_SUB_LINE} See responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
+// The description search engines read keeps the sentence the line under the headline had until 2026-12-14 (first-yes
+// design, 13): it names "companies that deploy AI robots", which the new line does not. `client/index.html` says the same.
+export const HOME_SEO_DESCRIPTION = "Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer. "
+  + `See responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
 
 /**
  * The home page's moving example card: what a site sees on its job page once companies answer. Everything on it is

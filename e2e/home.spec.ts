@@ -9,7 +9,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
-  await expect(main).toContainText("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer.");
+  await expect(main).toContainText("Describe one repetitive job. See which companies are interested and what they can offer.");
   // The hero (2026-12-10): the "Describe the job" box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
   await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   const starts = main.getByRole("link", { name: "Post a job", exact: true });

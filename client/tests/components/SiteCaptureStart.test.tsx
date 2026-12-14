@@ -148,9 +148,12 @@ function describeTask(task: string, root: ParentNode = document) {
   fireEvent.change(root.querySelector("#start-task")!, { target: { value: task } });
 }
 
-/** The optional details open in place, one quiet link away (owner, 2026-11-12: a drop-down, not a screen of their own). */
+/**
+ * "Add more about the job" opens in place, one quiet link away (owner, 2026-11-12: a drop-down, not a screen of their own).
+ * It is there once the box has words (first-yes design, 3 and 11).
+ */
 function openDetails() {
-  const summary = screen.getByText("Add details", { selector: "summary" });
+  const summary = screen.getByText(JOB_DETAILS_TITLE, { selector: "summary > span" }).closest("summary")!;
   if (!summary.closest("details")!.open) fireEvent.click(summary);
 }
 
@@ -196,8 +199,10 @@ it("prerenders the form ready to type in, with its button held until handlers at
   for (const button of Array.from(form.querySelectorAll("button")).filter(button => button !== submit)) {
     expect(button.getAttribute("type")).toBe("button");
   }
-  // A tile ticked before the page's script runs would be undone: the tiles wait for it.
-  expect(document.querySelector("#start-robots")?.hasAttribute("disabled")).toBe(true);
+  // No robot tiles on the form (first-yes design, 3 and 11). A date typed before the page's script runs would be undone:
+  // the date fields wait for it.
+  expect(document.querySelector("#start-robots")).toBeNull();
+  expect(document.querySelector("#start-dates-start")?.hasAttribute("disabled")).toBe(true);
   // A screen tall while the saved copy is checked, so a restored draft does not push the footer about.
   expect(document.querySelector(".bare-screen")?.classList.contains("dj-start-pending")).toBe(true);
 });
@@ -354,25 +359,27 @@ it.each([DEVELOPMENT_AUTHORING_LINKS.managedAgentAuthoringConsent])(
   },
 );
 
-// Owner, 2026-11-12: "Add details" and "What you're agreeing to" open in place, like a drop-down, never a new screen.
+// Owner, 2026-11-12: the optional details and "What you're agreeing to" open in place, like a drop-down, never a new
+// screen. The optional details are "Add more about the job" since 2026-12-14 (first-yes design, 3 and 11).
 it("opens the optional details and the statements in place, on the same screen and address", async () => {
   consentSwitch.short = true;
   const previousUrl = window.location.href;
   window.history.replaceState(null, "", "/contact/site-operator");
   try {
     await renderReady(<SiteCaptureStart />);
-    const details = screen.getByText("Add details", { selector: "summary" }).closest("details")!;
+    describeTask("Move boxes");
+    const details = screen.getByText(JOB_DETAILS_TITLE, { selector: "summary > span" }).closest("details")!;
     const agreeing = screen.getByText("What you're agreeing to", { selector: "summary" }).closest("details")!;
     expect(details).not.toHaveAttribute("open");
     expect(agreeing).not.toHaveAttribute("open");
     // The job is asked on the screen itself, never inside the optional details (owner, 2026-11-20).
     expect(screen.getByLabelText("Describe the job")).toBeVisible();
     expect(screen.getByLabelText("Describe the job").closest("details")).toBeNull();
-    expect(screen.getByLabelText(/What counts as success/)).not.toBeVisible();
+    expect(screen.getByLabelText("Anything unusual")).not.toBeVisible();
 
-    fireEvent.click(screen.getByText("Add details", { selector: "summary" }));
+    fireEvent.click(details.querySelector("summary")!);
     expect(details).toHaveAttribute("open");
-    expect(screen.getByLabelText(/What counts as success/)).toBeVisible();
+    expect(screen.getByLabelText("Anything unusual")).toBeVisible();
     // The retired frequency and pilot questions are gone (ledger AL13, AL14).
     expect(screen.queryByLabelText(/How often does it happen/)).toBeNull();
     expect(screen.queryByLabelText(/Where are you in the process/)).toBeNull();
@@ -1108,12 +1115,9 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   expect(document.querySelector("#start-task-help")).toBeNull();
   expect(screen.queryByText(/Typing it confirms/)).toBeNull();
   expect(document.querySelector("#start-task-confirmation")).toBeNull();
-  openDetails();
-  expect(document.querySelector("#start-success")).not.toBeRequired();
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   await pickPlace("us");
   fireEvent.change(task, { target: { value: "Pack cartons into the shipping box" } });
-  fireEvent.change(document.querySelector("#start-success")!, { target: { value: "Every carton is sealed and upright" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
   const sent = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
@@ -1121,22 +1125,25 @@ it("asks for the sentence on the first screen, required, and sends it as the con
     taskStatement: "Pack cartons into the shipping box", taskDescription: "Pack cartons into the shipping box",
     taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" },
     descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" },
-    successCriteria: { successDefinition: "Every carton is sealed and upright" },
     captureMode: "self_capture", hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
   });
   expect(sent).not.toHaveProperty("publicTaskListing");
+  // "What counts as success?" is asked after posting (first-yes design, 3, 6 and 11), never on this form.
+  expect(sent).not.toHaveProperty("successCriteria");
   expect(screen.getByRole("link", { name: "Open my job" })).toHaveAttribute("href", "/capture-upload/tok.signed?step=taps");
   expect(upload.send).not.toHaveBeenCalled();
 });
 
-// Owner, 2026-12-08: the job carries actual dates, optional, under "Add details" beside the success field.
-it("asks an optional start date and end date under Add details, and sends them as ISO dates", async () => {
+// Owner, 2026-12-08: the job carries actual dates, optional. Since 2026-12-14 (first-yes design, 3 and 11) they sit in
+// "Add more about the job", after the four optional boxes.
+it("asks an optional start date and end date under Add more about the job, and sends them as ISO dates", async () => {
   signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
+  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
   const start = document.querySelector<HTMLInputElement>("#start-dates-start")!;
   const end = document.querySelector<HTMLInputElement>("#start-dates-end")!;
-  expect(start.closest("details")).toBe(document.querySelector("#start-success")!.closest("details"));
+  expect(start.closest("details")).toBe(document.querySelector("#start-detail-unusual")!.closest("details"));
   expect(start).toHaveAttribute("type", "date");
   expect(end).toHaveAttribute("type", "date");
   expect(start).not.toBeRequired();
@@ -1146,7 +1153,6 @@ it("asks an optional start date and end date under Add details, and sends them a
   openDetails();
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   await pickPlace("us");
-  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
   fireEvent.change(start, { target: { value: "2027-01-05" } });
   fireEvent.change(end, { target: { value: "2027-02-02" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -1158,10 +1164,10 @@ it("sends no dates when none are given, and only a start when only a start is", 
   signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
+  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
   openDetails();
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   await pickPlace("us");
-  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
   fireEvent.change(document.querySelector("#start-dates-start")!, { target: { value: "2027-01-05" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
@@ -1172,10 +1178,10 @@ it("does not send a job whose end date is before its start date, and says so und
   signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
+  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
   openDetails();
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   await pickPlace("us");
-  fireEvent.change(document.querySelector("#start-task")!, { target: { value: "Pack cartons into the shipping box" } });
   fireEvent.change(document.querySelector("#start-dates-start")!, { target: { value: "2027-02-02" } });
   fireEvent.change(document.querySelector("#start-dates-end")!, { target: { value: "2027-01-05" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -1553,9 +1559,9 @@ it("asks for the job, the place and the email, and sets the consent in one line 
   expect(document.querySelector("#start-rights")).toBeNull();
   // Nothing about filming is agreed here: adding a video keeps its own agreement on the job page.
   expect(screen.queryByText(`“${RECORDING_RIGHTS_STATEMENT}”`)).toBeNull();
-  // No box to tick: the only checkboxes are the optional kind of robot's tiles, inside "Add details" (owner, 2026-12-01).
-  expect(Array.from(document.querySelectorAll("input[type=checkbox]")).filter(box => !box.closest("#start-robots")).map(box => box.id)).toEqual([]);
-  expect(document.querySelector("#start-robots")!.closest("details.dj-more")).not.toBeNull();
+  // No box to tick: the robot tiles left the form (first-yes design, 3 and 11); a new job takes any robot.
+  expect(document.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
+  expect(document.querySelector("#start-robots")).toBeNull();
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
   const start = screen.getByRole("button", { name: "Post my job" });
   const line = document.querySelector("[data-consent-line]")!;
@@ -1898,12 +1904,12 @@ it("shows the form while auth resolves, and reads no private draft until it has"
 });
 
 /** A saved draft for this account (null: signed out) as an earlier visit left it, in both stores. */
-function seedDraft(uid: string | null, draft: { task: string; location?: string; email?: string; details?: Record<string, string>; example?: string; kind?: string; kindByHand?: boolean }) {
+function seedDraft(uid: string | null, draft: { task: string; location?: string; email?: string; details?: Record<string, string>; example?: string; kind?: string; kindByHand?: boolean;
+  startDate?: string; endDate?: string; successDefinition?: string; robotKinds?: string[] }) {
   const key = siteCaptureDraftKey(uid, "default");
-  const value = { ...newSiteCaptureRecovery(), draft: { task: draft.task, location: draft.location ?? "", email: draft.email ?? "",
-    method: "phone" as const, region: "" as const, regionManuallySet: false,
-    ...(draft.details ? { details: draft.details } : {}), ...(draft.example ? { example: draft.example } : {}),
-    ...(draft.kind ? { kind: draft.kind } : {}), ...(draft.kindByHand ? { kindByHand: true } : {}) } };
+  const { task, location, email, ...rest } = draft;
+  const value = { ...newSiteCaptureRecovery(), draft: { task, location: location ?? "", email: email ?? "",
+    method: "phone" as const, region: "" as const, regionManuallySet: false, ...rest } };
   window.localStorage.setItem(key, JSON.stringify(value));
   durability.rows.set(key, { retired: false, value: JSON.parse(JSON.stringify(value)) });
   return key;
@@ -1989,6 +1995,8 @@ describe("a link that carries the job", () => {
       handOver("We fold towels from a laundry cart and stack them by size.");
       const first = await renderReady(<SiteCaptureStart />);
       await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size."));
+      // Our own home page's words are the person's own: "Filled in from your link" is only for a shared ?job= link.
+      expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
       const key = siteCaptureDraftKey(null, "default");
       await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("We fold towels from a laundry cart and stack them by size."));
       expect(window.location.search).toBe("");
@@ -2899,81 +2907,105 @@ describe("the place", () => {
   });
 });
 
-// The kind of robot a site wants (owner, 2026-12-01, "lets go with your recs"): under "Add details", below "What counts as
-// success?", picture tiles with "Any kind of robot" chosen; the first screen and its one button are unchanged.
-describe("the kind of robot, under Add details", () => {
-  const robots = () => screen.getByRole("group", { name: "Kind of robot (optional)" });
+// The posting form, shorter (first-yes design, 3 and 11): Describe the job, Site address, Your email and Post my job. Once
+// the box has words, one closed section, "Add more about the job", holds the kind line, the four optional boxes and the
+// dates. "Add details", the success question and the robot tiles left the form; a new job takes any robot.
+describe("Add more about the job", () => {
+  const more = () => screen.getByText(JOB_DETAILS_TITLE, { selector: "summary *, summary" }).closest("details")!;
+  const savedDraft = () => JSON.parse(window.localStorage.getItem(siteCaptureDraftKey(null, "default"))!).draft;
 
-  it("sits closed under Add details, below the success rule, with Any kind of robot chosen", async () => {
+  it("appears closed once the box has words, holding the kind line, the four boxes and the dates", async () => {
     await renderReady(<SiteCaptureStart />);
-    const details = screen.getByText("Add details", { selector: "summary" }).closest("details")!;
-    expect(details.open).toBe(false);
-    const field = document.querySelector("#start-robots")!;
-    expect(details.contains(field)).toBe(true);
-    expect(document.querySelector("#start-success")!.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("group", { name: JOB_DETAILS_TITLE })).toBeNull();
+    describeTask("Move boxes");
+    const section = more();
+    expect(section.open).toBe(false);
+    expect(section.querySelector("summary")).toHaveTextContent("Add more about the job");
+    for (const id of ["#start-details-kind", ...JOB_DETAIL_FIELDS.map(field => `#start-detail-${field.key}`), "#start-dates-start", "#start-dates-end"])
+      expect(section.contains(document.querySelector(id)), id).toBe(true);
+    expect(within(section).getByRole("button", { name: "Change" })).toBeInTheDocument();
+    // Gone: "Add details", the success question and the robot tiles. "What helps" stays.
+    expect(screen.queryByText("Add details")).toBeNull();
+    expect(screen.queryByText("Tell companies more")).toBeNull();
+    expect(document.querySelector("#start-success")).toBeNull();
+    expect(screen.queryByLabelText(/What counts as success/)).toBeNull();
+    expect(document.querySelector("#start-robots")).toBeNull();
+    expect(document.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
+    expect(screen.getByText("What helps", { selector: "summary *" })).toBeInTheDocument();
+    // The first screen and its one button.
+    for (const id of ["#start-task", "#start-location", "#start-email"]) expect(document.querySelector(id)!.closest("details")).toBeNull();
     expect(screen.getAllByRole("button", { name: /Post my job|Save my job|Send video/ }).map(button => button.textContent)).toEqual(["Post my job"]);
-    openDetails();
-    expect(within(robots()).getByRole("checkbox", { name: "Any kind of robot" })).toBeChecked();
-    expect(within(robots()).getAllByRole("checkbox")).toHaveLength(12);
+    fireEvent.click(section.querySelector("summary")!);
+    expect(section.open).toBe(true);
   });
 
-  it("keeps the kinds picked in the draft and sends them with the job; Any sends nothing", async () => {
+  it("opens by itself when a restored draft has an answer, a date or a kind picked by hand under it", async () => {
+    for (const draft of [{ details: { unusual: "a ramp" } }, { startDate: "2027-01-05" }, { endDate: "2027-02-02" },
+      { kind: "transport", kindByHand: true }]) {
+      seedDraft(null, { task: "Move boxes", location: "Austin, TX", ...draft });
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Move boxes"));
+      await waitFor(() => expect(more().open, JSON.stringify(draft)).toBe(true));
+      cleanup();
+      window.localStorage.clear(); durability.rows.clear();
+    }
+    seedDraft(null, { task: "Move boxes", location: "Austin, TX" });
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Move boxes"));
+    expect(more().open).toBe(false);
+  });
+
+  it("opens by itself when a date needs fixing, and says so under the end date", async () => {
+    signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
+    await renderReady(<SiteCaptureStart />);
+    await screen.findByText(/This job will be saved to your account\./);
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+    await pickPlace("us");
+    describeTask("Pack cartons into the shipping box");
+    fireEvent.change(document.querySelector("#start-dates-start")!, { target: { value: "2027-02-02" } });
+    fireEvent.change(document.querySelector("#start-dates-end")!, { target: { value: "2027-01-05" } });
+    expect(more().open).toBe(false);
+    fireEvent.submit(screen.getByRole("form"));
+    expect(await screen.findByText("Check the dates: the end date cannot be before the start date.")).toBeVisible();
+    expect(more().open).toBe(true);
+    expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
+  });
+
+  it("sends no success answer and no robot kinds: a new job takes any robot", async () => {
     fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
       json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
     await renderReady(<SiteCaptureStart />);
-    openDetails();
-    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Humanoid on wheels" }));
-    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Collaborative arm (cobot)" }));
-    expect(within(robots()).getByRole("checkbox", { name: "Any kind of robot" })).not.toBeChecked();
-    const key = siteCaptureDraftKey(null, "default");
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft.robotKinds).toEqual(["cobot", "humanoid_wheeled"]));
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "100 Congress Ave, Austin, TX" } });
     await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-    // Still in the draft after the other fields' changes.
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ robotKinds: ["cobot", "humanoid_wheeled"],
-      email: "owner@example.test" }));
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("heading", { name: "Your job is saved." });
-    expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).robotKinds).toEqual(["cobot", "humanoid_wheeled"]);
+    const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
+    expect(sent).not.toHaveProperty("robotKinds");
+    expect(sent).not.toHaveProperty("successCriteria");
   });
 
-  it("back to Any: the draft and the job carry no kind", async () => {
+  it("drops a success answer and robot kinds an older saved draft holds, quietly", async () => {
     fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
       json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
+    seedDraft(null, { task: "Stack cartons", location: "100 Congress Ave, Austin, TX", email: "owner@example.test",
+      successDefinition: "Every carton upright", robotKinds: ["mobile", "quadruped"] });
     await renderReady(<SiteCaptureStart />);
-    openDetails();
-    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Fixed robot arm" }));
-    const key = siteCaptureDraftKey(null, "default");
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft.robotKinds).toEqual(["arm"]));
-    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Any kind of robot" }));
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).not.toHaveProperty("robotKinds"));
-    describeTask("Move sealed cartons to the dock");
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "100 Congress Ave, Austin, TX" } });
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Stack cartons"));
+    expect(screen.queryByText(/Every carton upright/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The next save keeps neither.
+    describeTask("Stack sealed cartons");
+    await waitFor(() => expect(savedDraft().task).toBe("Stack sealed cartons"));
+    expect(savedDraft()).not.toHaveProperty("successDefinition");
+    expect(savedDraft()).not.toHaveProperty("robotKinds");
     await pickPlace("us");
-    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("heading", { name: "Your job is saved." });
-    expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).not.toHaveProperty("robotKinds");
-  });
-
-  it("restores the kinds a saved draft holds", async () => {
-    const key = siteCaptureDraftKey(null, "default");
-    const first = await renderReady(<SiteCaptureStart />);
-    describeTask("Stack cartons");
-    await waitFor(() => expect(durability.rows.get(key)?.value.draft).toMatchObject({ task: "Stack cartons" }));
-    first.unmount();
-    // The draft as the form saves it, with two kinds picked.
-    const stored = JSON.parse(localStorage.getItem(key)!);
-    const draft = { ...stored.draft, robotKinds: ["mobile", "quadruped"] };
-    localStorage.setItem(key, JSON.stringify({ ...stored, draft }));
-    durability.rows.set(key, { retired: false, value: { ...stored, draft } });
-    await renderReady(<SiteCaptureStart />);
-    openDetails();
-    const picked = within(robots()).getAllByRole("checkbox").filter(item => (item as HTMLInputElement).checked)
-      .map(item => item.closest("label")!.textContent);
-    expect(picked).toEqual(["Mobile robot (AMR)", "Four-legged robot"]);
+    const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
+    expect(sent).not.toHaveProperty("robotKinds");
+    expect(sent).not.toHaveProperty("successCriteria");
   });
 });
 

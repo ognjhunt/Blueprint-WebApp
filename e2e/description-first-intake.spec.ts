@@ -134,7 +134,6 @@ for (const device of ["desktop", "mobile"] as const) {
         const save = () => page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
 
         await page.goto("/contact/site-operator");
-        if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click();
         await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
         await page.locator("#start-email").fill("qa@example.invalid");
         // Typing over a picked place drops its country and parts: the press asks for an address from the list, with the
@@ -158,7 +157,6 @@ for (const device of ["desktop", "mobile"] as const) {
         await page.reload();
         await expect(page.locator("#start-location")).toHaveValue(label);
         await expect(page.locator("#start-region")).toHaveCount(0);
-        if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click();
         refuseNext = true;
         await save();
         await expect(page.getByText("Synthetic refusal.", { exact: true })).toBeVisible();
@@ -263,7 +261,6 @@ for (const device of ["desktop", "mobile"] as const) {
       // Nothing is sent without the description, the place and the email.
       await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
       expect(mutations).toHaveLength(0);
-      if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click();
       await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
       await expect(page.getByRole("checkbox", { name: "This is the job I want deployment companies to look at.", exact: true })).toHaveCount(0);
       // No line of its own asks to be agreed to (owner, 2026-12-01): the press under the one line confirms the job.
