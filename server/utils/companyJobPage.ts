@@ -17,10 +17,11 @@ import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
 import { JOB_FACT_SHORT_LABELS, SPACE_JOB_FACT_KEYS, jobFactLabel, jobFactsInWords, sanitizeJobFacts } from "../../client/src/lib/jobFacts";
 import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, fitObjectRow, fitSummary,
-  jobDatesRow, jobHeadline, rateInWords, robotsWantedRow, visitMustConfirm, type FitSummaryRow } from "../../client/src/lib/companyJobPage";
+  jobDatesRow, jobHeadline, openToRow, rateInWords, robotsWantedRow, visitMustConfirm, type FitSummaryRow } from "../../client/src/lib/companyJobPage";
 import { jobDatesOf } from "./jobDates";
 import { factsWithStartTiming, type JobDates } from "../../client/src/lib/jobDates";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
+import { openToOf } from "../../client/src/lib/openTo";
 import type { RobotKind } from "../../client/src/lib/companyProfiles";
 import { jobBriefFitSummary, jobBriefWords, type JobBriefEstimates, type StoredJobBrief } from "../../client/src/lib/jobBrief";
 import { readJobFacts } from "./jobFacts";
@@ -302,7 +303,9 @@ export function companyFitSummary(input: { jobBrief: StoredJobBrief | null; esti
   facts: Partial<JobFacts> | null; taskFamily: string; reading: Pick<JobReading, "kind" | "object" | "others"> | null;
   estimated: ReadonlySet<JobFactKey>; robotKinds: readonly RobotKind[];
   /** The job's dates (owner, 2026-12-08; `jobDates.ts`): the site's own words, a row of their own, and a start date answers "when". */
-  dates?: JobDates | null; now?: Date }, known: KnownSiteIdentity | null,
+  dates?: JobDates | null;
+  /** What the site would be open to (design 2026-12-14; `openTo.ts`): a row with its business answers, for approved companies. */
+  openTo?: readonly string[]; now?: Date }, known: KnownSiteIdentity | null,
   screenings: Screenings = NOTHING_SCREENED(), deterministicOnly = false): FitSummaryRow[] {
   // With a start date, "when" is read from it by plain code (`timingFromStart`), whatever was tapped; a start beyond this year
   // fits none of the four answers, so no "when" row is named as not stated beside the dates.
@@ -313,7 +316,9 @@ export function companyFitSummary(input: { jobBrief: StoredJobBrief | null; esti
   // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), after the rows: one of the site's answers,
   // in fixed words, whichever rows are shown. None when the site wants any kind.
   const robots = robotsWantedRow(input.robotKinds);
-  const withRobots = (rows: FitSummaryRow[]) => [...dropUnstatedWhen(rows), ...(dates ? [dates] : []), ...(robots ? [robots] : [])];
+  const openTo = openToRow(input.openTo);
+  const withRobots = (rows: FitSummaryRow[]) => [...dropUnstatedWhen(rows), ...(openTo ? [openTo] : []), ...(dates ? [dates] : []),
+    ...(robots ? [robots] : [])];
   const catalog = () => withRobots(fitSummary(facts, input.taskFamily, input.reading, input.estimated));
   if (!input.jobBrief || !known) return catalog();
   const kept = briefWordsKept(input.jobBrief, known, screenings, deterministicOnly);
@@ -557,7 +562,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
       // The job's brief, else the questions the site's page asked, chosen the same way, "Not stated" where the site
       // skipped one; the object's name only as `companyJobObject` allows it (`companyFitSummary`).
       fit: companyFitSummary({ jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts,
-        taskFamily, reading: readingShown, estimated: new Set(packet.estimated), robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record) }, known, results),
+        taskFamily, reading: readingShown, estimated: new Set(packet.estimated), robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record),
+        openTo: openToOf(record) }, known, results),
     };
   };
   let words = siteWords(screenings);
@@ -738,7 +744,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const jobBrief = card ? { current: null, wanted: false, estimates: null, sentence: "" } : jobBriefOfRecord(record, brief);
   if (jobBrief.wanted) requestJobBrief(requestId);
   const fitInput = { jobBrief: jobBrief.current, estimates: null, sentence: jobBrief.sentence, facts, taskFamily, reading: null,
-    estimated: new Set<JobFactKey>(), robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record) };
+    estimated: new Set<JobFactKey>(), robotKinds: robotPreferenceOf(record), dates: jobDatesOf(record), openTo: openToOf(record) };
   // The name check off: the deterministic screening alone, nothing spent. On (`describedJobModelScreening`, the default):
   // the sentence, the success rule and the reply as a video job's page reads them (`siteSentenceForCompany`,
   // `siteWordsStateForCompany`, `siteReplyStateForCompany`), empty or not ready until the model pass has succeeded for

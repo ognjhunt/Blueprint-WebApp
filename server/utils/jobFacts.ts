@@ -10,11 +10,12 @@
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
 import { ROBOT_PREFERENCE_FIELD } from "../../client/src/lib/robotPreference";
+import { OPEN_TO_FIELD, type OpenToCode } from "../../client/src/lib/openTo";
 import { retryOnContention } from "./contentionRetry";
 import { JOB_END_DATE_FIELD, JOB_START_DATE_FIELD, type JobDates } from "../../client/src/lib/jobDates";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import {
-  CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
+  CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, elsewhereCountAsked, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
   type JobFactKey, type JobFacts,
 } from "../../client/src/lib/jobFacts";
 
@@ -59,6 +60,8 @@ function withAnswer(current: JobFacts | null, key: JobFactKey, code: string | nu
   const next: Record<string, string> = {};
   for (const item of JOB_FACT_KEYS) if (current?.[item] && item !== key) next[item] = current[item] as string;
   if (code !== null) next[key] = code;
+  // How many others goes with the answer on where else that asks it (design 2026-12-14): one that needs no count takes it off.
+  if (!elsewhereCountAsked(next.elsewhere)) delete next.elsewhereCount;
   const from = { ...(current?.fromDescription ?? {}) } as Record<string, string>;
   const removed = { ...(current?.removedFromDescription ?? {}) } as Record<string, string>;
   if (code === null && from[key] !== undefined) removed[key] = from[key];
@@ -121,8 +124,11 @@ async function writeJobFact(requestId: string, key: JobFactKey, code: string | n
     if (!snapshot.exists) throw new JobFactsRefused("job_missing");
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
+    const current = readJobFacts(record);
+    // How many others is asked only once where else is answered with other workstations, other locations or both.
+    if (key === "elsewhereCount" && code !== null && !elsewhereCountAsked(current?.elsewhere)) throw new JobFactsRefused("unknown_question");
     // The answers to the job brief's own questions stay as they are.
-    const stored = withAnswer(readJobFacts(record), key, code, now);
+    const stored = withAnswer(current, key, code, now);
     // The whole map replaces the field's value (`mergeFields`), so nothing but known codes remains under it, and an
     // answer or a marker taken off is gone; every other field on the job is untouched.
     tx.set(ref, { [JOB_FACTS_FIELD]: stored }, { mergeFields: [JOB_FACTS_FIELD] });
@@ -147,6 +153,26 @@ export async function saveRobotPreference(requestId: string, kinds: readonly Rob
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
     tx.update(ref, { [ROBOT_PREFERENCE_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
+    return stored;
+  }));
+}
+
+/**
+ * Write what the site would be open to (design 2026-12-14; `client/src/lib/openTo.ts`), already checked as a closed list,
+ * each once, "Just exploring for now" alone, in one transaction that re-reads the job: a job whose site withdrew is refused
+ * and nothing is written. An empty list takes the answer off. Every other field on the job is untouched. Returns what is stored.
+ */
+export async function saveOpenTo(requestId: string, openTo: readonly OpenToCode[]): Promise<OpenToCode[]> {
+  if (!db) throw new JobFactsRefused("store_unavailable");
+  const store = db;
+  const ref = store.collection("inboundRequests").doc(requestId);
+  const stored = [...openTo];
+  return retryOnContention(() => store.runTransaction(async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) throw new JobFactsRefused("job_missing");
+    const record = (snapshot.data() ?? {}) as Record<string, unknown>;
+    if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
+    tx.update(ref, { [OPEN_TO_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
     return stored;
   }));
 }

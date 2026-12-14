@@ -64,22 +64,23 @@ describe("the taps after posting", () => {
 describe("the job page's quick questions", () => {
   it("ask the fit questions first, then the five business questions, then the brief's own (a follow-up after its choice)", () => {
     expect(slots(jobPageQuestions({ taskFamily: "Palletizing", brief: PALLET, answers: {} })))
-      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "custom:facing_one_way"]);
+      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "elsewhere", "custom:facing_one_way"]);
     expect(slots(jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": "0" } })))
-      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "custom:facing_one_way", "custom:label_sides"]);
+      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "elsewhere", "custom:facing_one_way", "custom:label_sides"]);
     for (const answer of ["1", "unsure"])
       expect(slots(jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": answer } }))).not.toContain("custom:label_sides");
-    const follow = jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": "0" } })[9];
+    const follow = jobPageQuestions({ brief: PALLET, answers: { "custom:facing_one_way": "0" } })[11];
     expect(follow).toMatchObject({ kind: "custom", id: "label_sides", followUpOf: "facing_one_way", why: "More labelled sides give the robot more ways to place it." });
   });
 
   it("ask when, approved, the site's part in the decision, people on a job and the site's rough budget always, once each, in that order after the fit questions", () => {
-    expect([...BUSINESS_JOB_FACT_KEYS]).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
+    expect([...BUSINESS_JOB_FACT_KEYS]).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget"]);
     // Timing is in the kind's own list and in the brief's catalog rows: still asked once, and only in this place.
     for (const family of ["Palletizing", "Machine tending", "Transport", "Cleaning", undefined]) {
       for (const brief of [null, PALLET]) {
         const all = slots(jobPageQuestions({ taskFamily: family, brief, answers: {} }));
-        expect(all.filter(slot => isBusinessJobFactKey(slot as never)), String(family)).toEqual([...BUSINESS_JOB_FACT_KEYS]);
+        // Where else the job is done (design 2026-12-14) straight after them.
+        expect(all.filter(slot => isBusinessJobFactKey(slot as never)), String(family)).toEqual([...BUSINESS_JOB_FACT_KEYS, "elsewhere"]);
         const first = all.indexOf("timing");
         expect(all.slice(first, first + BUSINESS_JOB_FACT_KEYS.length)).toEqual([...BUSINESS_JOB_FACT_KEYS]);
         expect(new Set(all).size).toBe(all.length);
@@ -91,7 +92,7 @@ describe("the job page's quick questions", () => {
     const withDate = BUSINESS_JOB_FACT_KEYS.filter(key => key !== "timing");
     for (const brief of [null, PALLET]) {
       const all = slots(jobPageQuestions({ taskFamily: "Palletizing", brief, answers: {}, startDate: true }));
-      expect(all.filter(slot => isBusinessJobFactKey(slot as never))).toEqual(withDate);
+      expect(all.filter(slot => isBusinessJobFactKey(slot as never))).toEqual([...withDate, "elsewhere"]);
       expect(all).not.toContain("timing");
     }
     // Without a start date it is asked as before.
@@ -100,12 +101,19 @@ describe("the job page's quick questions", () => {
 
   it("without a brief, ask the kind's other questions after the fit ones", () => {
     expect(slots(jobPageQuestions({ taskFamily: "Palletizing", brief: null, answers: {} })))
-      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "palletPattern"]);
+      .toEqual(["maxLoadedWeightKg", "peakPerMinute", "hours", ...BUSINESS_JOB_FACT_KEYS, "elsewhere", "palletPattern"]);
     expect(slots(jobPageQuestions({ taskFamily: "Machine tending", brief: null, answers: {} })))
-      .toEqual(["weight", "hours", ...BUSINESS_JOB_FACT_KEYS, "machineAccess", "machineCycleSeconds"]);
+      .toEqual(["weight", "hours", ...BUSINESS_JOB_FACT_KEYS, "elsewhere", "machineAccess", "machineCycleSeconds"]);
     // A fact answered in its other way is not asked again in the first.
     expect(slots(jobPageQuestions({ brief: null, answers: { maxLoadedWeightKg: "30lb" } })))
-      .toEqual(["maxLoadedWeightKg", "perHour", "hours", "size", ...BUSINESS_JOB_FACT_KEYS]);
+      .toEqual(["maxLoadedWeightKg", "perHour", "hours", "size", ...BUSINESS_JOB_FACT_KEYS, "elsewhere"]);
+  });
+
+  it("ask how many others straight after where else, only once that answer asks it (design 2026-12-14)", () => {
+    for (const elsewhere of ["other_stations", "other_locations", "both"])
+      expect(slots(jobPageQuestions({ brief: null, answers: { elsewhere } })).slice(-2)).toEqual(["elsewhere", "elsewhereCount"]);
+    for (const elsewhere of ["only_here", "unsure"])
+      expect(slots(jobPageQuestions({ brief: null, answers: { elsewhere } }))).not.toContain("elsewhereCount");
   });
 
   it("gives each question one line on why companies ask it, and names the object the brief read", () => {
@@ -125,15 +133,15 @@ describe("the job page's quick questions", () => {
 
 describe("the business questions in the taps after posting (owner, 2026-12-07)", () => {
   it("are the five, in their order, each only while unanswered", () => {
-    expect(postingBusinessTapKeys({})).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
-    expect(postingBusinessTapKeys({ funding: "approved", peopleOnJob: "unsure" })).toEqual(["timing", "deciderRole", "budget"]);
+    expect(postingBusinessTapKeys({})).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget"]);
+    expect(postingBusinessTapKeys({ funding: "approved", peopleOnJob: "unsure" })).toEqual(["timing", "deciderRole", "hoursPerWeek", "budget"]);
     // "Not sure" is an answer; so is a value read from the description (stored as the answer).
-    expect(postingBusinessTapKeys({ timing: "unsure", funding: "planned", deciderRole: "decide", peopleOnJob: "2_3", budget: "unsure" })).toEqual([]);
+    expect(postingBusinessTapKeys({ timing: "unsure", funding: "planned", deciderRole: "decide", peopleOnJob: "2_3", hoursPerWeek: "40_to_80", budget: "unsure" })).toEqual([]);
   });
 
   it("leave out when once the job has a start date (owner, 2026-12-08): the date answers it", () => {
-    expect(postingBusinessTapKeys({}, true)).toEqual(["funding", "deciderRole", "peopleOnJob", "budget"]);
-    expect(postingBusinessTapKeys({}, false)).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
+    expect(postingBusinessTapKeys({}, true)).toEqual(["funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget"]);
+    expect(postingBusinessTapKeys({}, false)).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget"]);
   });
 
   it("follow the fit taps and come before the brief's own questions, whatever the job", () => {
@@ -143,8 +151,8 @@ describe("the business questions in the taps after posting (owner, 2026-12-07)",
       const brief = postingBriefTapQuestions(TRANSPORT, {}, fit).map(question => question.slot);
       const order = [...fit, ...business, ...brief];
       expect(order.slice(0, fit.length), String(family)).toEqual(fit);
-      expect(order.slice(fit.length, fit.length + 5)).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
-      expect(order.slice(fit.length + 5)).toEqual(brief);
+      expect(order.slice(fit.length, fit.length + 6)).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget"]);
+      expect(order.slice(fit.length + 6)).toEqual(brief);
     }
   });
 

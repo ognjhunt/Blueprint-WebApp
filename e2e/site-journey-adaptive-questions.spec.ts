@@ -5,7 +5,9 @@
  * in its one call, checked by plain code and shown as "We read" with "Change", never asked. After them ONE screen with the
  * five business questions still unanswered (owner, 2026-12-07: when, approved, the site's part in the decision, people on
  * a job; each tap saved at once, one "Next", one step in the count), then up to two of the brief's own questions when the
- * brief is ready: at once, or appended when it lands while the site is in the step. Nothing waits for the brief. Its
+ * brief is ready: at once, or appended when it lands while the site is in the step. Since 2026-12-14 (design) hours a week
+ * joins the business screen, a second screen asks where else the job is done and what the site would be open to, and
+ * what counts as done, worded for the job, is the last screen. Nothing waits for the brief. Its
  * follow-ups and any business row left unanswered are on the job page, optional, whether or not a company has applied.
  * A company then reads each job's concise title on its Find jobs card and on the job's page.
  *
@@ -30,6 +32,13 @@ const DESK = { width: 1280, height: 900 };
 const WHEN = "When would you want this?";
 const DECISION = ["Is this job approved to go ahead?", "What is your part in the decision?", "How many people do this job on a shift?"];
 const BUDGET = "Rough budget to get started";
+const HOURS_A_WEEK = "About how many hours a week is someone doing this job?";
+const ELSEWHERE = "Where else is this same job done?";
+const OPEN_TO = "If a company looks like a good fit, what would you be open to?";
+/** The second screen after the business one (design 2026-12-14): where else, and what the site would be open to. */
+const MORE_SCREEN = "Two more questions";
+/** What counts as done, the last screen, worded for each job (design 2026-12-14). */
+const SUCCESS_QUESTIONS = { pallet: "What should a finished pallet look like?", tables: "What counts as success?" };
 /** The one screen of the five business questions in the taps (owner, 2026-12-07). */
 const BUSINESS_SCREEN = "A few more questions";
 /** The questions offer matching reads, as the taps may ask them. */
@@ -79,12 +88,14 @@ const weRead = (page: Page) => page.getByTestId("we-read");
 /** Walk the taps to the end, saving each screen at both widths; the questions asked, with the count each showed. */
 async function walk(page: Page, job: string) {
   const asked: Array<{ question: string; count: string; why: string | null }> = [];
-  for (let n = 1; n <= 6; n += 1) {
+  for (let n = 1; n <= 9; n += 1) {
     await expect(heading(page)).toBeVisible({ timeout: 30_000 });
     const question = (await heading(page).innerText()).trim();
     if (question === "Your job is saved." || question === "Your job is posted.") break;
     await expect(heading(page)).toBeFocused();
-    const why = await page.locator(".dj-taps-why").first().innerText().catch(() => null);
+    // What counts as done has no why line: read one only where the screen has it.
+    const whyLine = page.locator(".dj-taps-why");
+    const why = await whyLine.count() ? await whyLine.first().innerText() : null;
     asked.push({ question, count: (await page.locator(".dj-taps-count").innerText()).trim(), why });
     await page.mouse.move(0, 0);
     for (const [size, width] of [[PHONE, 390], [DESK, 1280]] as const) {
@@ -93,15 +104,36 @@ async function walk(page: Page, job: string) {
     }
     await page.setViewportSize(PHONE);
     if (question === BUSINESS_SCREEN) {
-      // Five rows, each a labelled group in order; two are answered (each saved at once), then "Next" leaves the other three.
+      // Six rows, each a labelled group in order; two are answered (each saved at once), then "Next" leaves the other four.
       const rows = page.locator(".dj-taps-business-row");
-      await expect(rows).toHaveCount(5);
+      await expect(rows).toHaveCount(6);
+      await expect(page.getByRole("group", { name: HOURS_A_WEEK })).toBeVisible();
       await page.getByRole("group", { name: WHEN }).getByRole("button", { name: "This year", exact: true }).click();
       await expect(page.getByRole("group", { name: WHEN }).getByRole("button", { name: "This year", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("group", { name: DECISION[2] }).getByRole("button", { name: "2 to 3", exact: true }).click();
       await expect(page.getByRole("group", { name: DECISION[2] }).getByRole("button", { name: "2 to 3", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await expect(rows).toHaveCount(5);
+      await expect(rows).toHaveCount(6);
       await page.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(heading(page)).not.toHaveText(question, { timeout: 15_000 });
+      continue;
+    }
+    if (question === MORE_SCREEN) {
+      // Where else is left for the job page; one box of what the site would be open to is ticked, saved at once.
+      await expect(page.getByRole("group", { name: ELSEWHERE })).toBeVisible();
+      const open = page.getByRole("group", { name: OPEN_TO });
+      await open.getByRole("checkbox", { name: "A conversation", exact: true }).check();
+      await expect(open.getByRole("status")).toHaveText("Saved.", { timeout: 15_000 });
+      await page.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(heading(page)).not.toHaveText(question, { timeout: 15_000 });
+      continue;
+    }
+    if (question === SUCCESS_QUESTIONS.pallet || question === SUCCESS_QUESTIONS.tables) {
+      // The last screen: the pallet job skips it for the job page; the tables job saves an answer, which ends the step.
+      if (question === SUCCESS_QUESTIONS.pallet) await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+      else {
+        await page.getByRole("textbox", { name: question }).fill("Every table is wiped and dry before the next meal.");
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+      }
       await expect(heading(page)).not.toHaveText(question, { timeout: 15_000 });
       continue;
     }
@@ -143,31 +175,35 @@ test("at most three fit taps, then the business screen, then the brief's own; wh
   }
   const questions = (job: string) => jobs[job].asked.map(item => item.question);
   for (const job of ["pallet", "tables"]) {
-    // At most three fact taps, then the one business screen, then at most two of the brief's own: at most six screens.
+    // At most three fact taps, then the business screen and the second screen, then at most two of the brief's own, then
+    // what counts as done: at most eight screens.
+    const success = SUCCESS_QUESTIONS[job as keyof typeof SUCCESS_QUESTIONS];
     const fit = questions(job).filter(question => FIT_QUESTIONS.includes(question));
-    const own = questions(job).filter(question => !FIT_QUESTIONS.includes(question) && question !== BUSINESS_SCREEN);
+    const own = questions(job).filter(question => !FIT_QUESTIONS.includes(question) && ![BUSINESS_SCREEN, MORE_SCREEN, success].includes(question));
     expect(fit.length, job).toBeLessThanOrEqual(3);
     expect(own.length, job).toBeLessThanOrEqual(2);
-    expect(questions(job).length, job).toBeLessThanOrEqual(6);
+    expect(questions(job).length, job).toBeLessThanOrEqual(8);
     expect(questions(job).slice(0, fit.length), `${job}: the fact taps come first`).toEqual(fit);
     expect(questions(job)[fit.length], `${job}: the business screen follows them`).toBe(BUSINESS_SCREEN);
-    expect(questions(job).slice(fit.length + 1), `${job}: the brief's own come last`).toEqual(own);
+    expect(questions(job)[fit.length + 1], `${job}: then the second screen`).toBe(MORE_SCREEN);
+    expect(questions(job).slice(fit.length + 2, -1), `${job}: then the brief's own`).toEqual(own);
+    expect(questions(job).at(-1), `${job}: what counts as done is last`).toBe(success);
     for (const question of own) expect(BRIEF_OWN_QUESTIONS.includes(question) || isVariationQuestion(question), `${job}: ${question}`).toBe(true);
     // Each business question is a row of that one screen, never a screen of its own.
-    for (const question of [WHEN, ...DECISION]) expect(questions(job), job).not.toContain(question);
-    for (const item of jobs[job].asked) expect(item.why, `${job}: ${item.question}`).toBeTruthy();
+    for (const question of [WHEN, ...DECISION, HOURS_A_WEEK, ELSEWHERE, OPEN_TO]) expect(questions(job), job).not.toContain(question);
+    for (const item of jobs[job].asked.filter(item => item.question !== success)) expect(item.why, `${job}: ${item.question}`).toBeTruthy();
   }
   // The weight was read from the pallet job's description, so it is not asked: its rate and hours are, in the fit order.
   // The brief had landed when its walk began (its "We read" was awaited), so its own question follows the business screen,
   // which counts as one step.
   expect(questions("pallet")).toEqual(["How many items arrive per minute at the busiest time?", "How many hours a day does this job run?",
-    BUSINESS_SCREEN, "Do the cartons have to face one way on the pallet?"]);
-  expect(jobs.pallet.asked.map(item => item.count)).toEqual(["1 of 4", "2 of 4", "3 of 4", "4 of 4"]);
+    BUSINESS_SCREEN, MORE_SCREEN, "Do the cartons have to face one way on the pallet?", SUCCESS_QUESTIONS.pallet]);
+  expect(jobs.pallet.asked.map(item => item.count)).toEqual(["1 of 6", "2 of 6", "3 of 6", "4 of 6", "5 of 6", "6 of 6"]);
   // The tables job's brief may land before or during its walk, so its own questions may or may not follow its two fact taps.
   expect(questions("tables").slice(0, 2)).toEqual(["How many times an hour is the job done?", "How many hours a day does this job run?"]);
 
-  // The job page: "We read" with Change, then what the taps left, one at a time, optional: the three business rows the site did
-  // not answer (approved, its part in the decision, the rough budget), then the follow-up of the brief's question the taps asked (since
+  // The job page: "We read" with Change, then what the taps left, one at a time, optional: the business rows the site did
+  // not answer (approved, its part in the decision, hours a week, the rough budget) and where else, then the follow-up of the brief's question the taps asked (since
   // "Yes, labels out" was tapped there). Nothing is asked twice: when and people on a job were answered in the taps.
   const page = jobs.pallet.page;
   await page.getByRole("button", { name: "See my job", exact: true }).click();
@@ -182,11 +218,24 @@ test("at most three fit taps, then the business screen, then the brief's own; wh
   await facts.getByRole("button", { name: "Yes, approved", exact: true }).click();
   await expect(facts.getByText(DECISION[1])).toBeVisible({ timeout: 15_000 });
   await facts.getByRole("button", { name: "I decide", exact: true }).click();
+  await expect(facts.getByText(HOURS_A_WEEK)).toBeVisible({ timeout: 15_000 });
+  await facts.getByRole("button", { name: "20–40", exact: true }).click();
   await expect(facts.getByText(BUDGET)).toBeVisible({ timeout: 15_000 });
   await facts.getByRole("button", { name: "Not sure yet", exact: true }).click();
+  // Where else, then about how many once the answer asks it.
+  await expect(facts.getByText(ELSEWHERE)).toBeVisible({ timeout: 15_000 });
+  await facts.getByRole("button", { name: "Other locations we operate", exact: true }).click();
+  await expect(facts.getByText("About how many?")).toBeVisible({ timeout: 15_000 });
+  await facts.getByRole("spinbutton").fill("3");
+  await facts.getByRole("button", { name: "Save", exact: true }).click();
   await expect(facts.getByText("How many sides carry a label?")).toBeVisible({ timeout: 15_000 });
   await facts.getByRole("button", { name: "Two sides", exact: true }).click();
   await expect(facts.getByText(/Thanks\. Your answers help companies decide\./)).toBeVisible({ timeout: 15_000 });
+
+  // What counts as done, skipped in the taps, is its own block on the job page, worded for the job, to answer later.
+  const done = page.getByRole("region", { name: "What counts as done" });
+  await expect(done.getByRole("textbox", { name: SUCCESS_QUESTIONS.pallet })).toBeVisible();
+  await page.screenshot({ path: path.join(SCREENS, "adaptive-pallet-job-page-done-390.png"), fullPage: true, animations: "disabled" });
 
   // Change on "We read" opens the question in place, the answer read already in its box.
   await facts.getByRole("button", { name: "Change heaviest loaded item" }).click();
@@ -211,6 +260,8 @@ test("at most three fit taps, then the business screen, then the brief's own; wh
       const glance = companyPage.getByLabel("The site's answers");
       await expect(glance).toContainText("This year");
       await expect(glance).toContainText("2 to 3");
+      // What the site would be open to, ticked in the taps, with its business answers (design 2026-12-14).
+      await expect(glance).toContainText("A conversation");
       if (job === "tables") await expect(glance).toContainText(/Not stated yet:.*Approval/);
       for (const [size, width] of [[PHONE, 390], [DESK, 1280]] as const) {
         await companyPage.setViewportSize(size);
@@ -253,14 +304,14 @@ test("the taps never wait for the brief: the fit questions at once, and one the 
     await post(page, PALLET_TASK, `site-adaptive-wait-${stamp}@example.test`, `10.31.4.${(Number(stamp.slice(-2)) % 200) + 1}`);
     // At once: the first fit question for the job's kind, with its count; no screen that waits for the brief.
     await expect(heading(page)).toHaveText("How heavy is the heaviest loaded item?", { timeout: 30_000 });
-    await expect(page.locator(".dj-taps-count")).toHaveText("1 of 4");
+    await expect(page.locator(".dj-taps-count")).toHaveText("1 of 6");
     await expect(page.getByText(/Choosing questions/)).toHaveCount(0);
     await page.screenshot({ path: path.join(SCREENS, "adaptive-wait-1-390.png"), fullPage: true, animations: "disabled" });
     // The brief lands and reads the heaviest carton from the description: it shows as "We read", and leaves the taps.
     await expect(weRead(page)).toContainText("Heaviest loaded item: 40 lb", { timeout: 20_000 });
     await expect(heading(page)).toHaveText("How many items arrive per minute at the busiest time?");
     // Its own question joined the end of the step (owner, 2026-12-07): the count held as the weight left.
-    await expect(page.locator(".dj-taps-count")).toHaveText("1 of 4");
+    await expect(page.locator(".dj-taps-count")).toHaveText("1 of 6");
     await page.screenshot({ path: path.join(SCREENS, "adaptive-wait-2-390.png"), fullPage: true, animations: "disabled" });
   } finally {
     await harnessBrief(request, false);
@@ -274,7 +325,7 @@ test("the taps never wait for the brief: the fit questions at once, and one the 
   page = await offContext.newPage();
   await post(page, PALLET_TASK, `site-adaptive-off-${stamp}@example.test`, `10.31.3.${(Number(stamp.slice(-2)) % 200) + 1}`);
   await expect(heading(page)).toHaveText("How heavy is the heaviest loaded item?", { timeout: 30_000 });
-  await expect(page.locator(".dj-taps-count")).toHaveText("1 of 4");
+  await expect(page.locator(".dj-taps-count")).toHaveText("1 of 6");
   await expect(weRead(page)).toHaveCount(0);
   for (const [size, width] of [[PHONE, 390], [DESK, 1280]] as const) {
     await page.setViewportSize(size);

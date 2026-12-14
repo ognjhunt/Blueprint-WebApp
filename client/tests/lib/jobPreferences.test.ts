@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HOURS_PER_WEEK_TOP, jobMatchesPreferences, jobPreferencesInputSchema, jobPreferencesStated, savedJobPreferences,
   type JobPreferencesInput, type PreferenceJob } from "@/lib/jobPreferences";
 import { PILOT_OFFER_JOB_TYPES } from "@/lib/pilotOffers";
+import { JOB_FACT_CHOICES } from "@/lib/jobFacts";
 
 const facts = (answers: Record<string, string>) => ({ ...answers, updatedAtIso: "2026-12-14T00:00:00.000Z" }) as never;
 /** A palletizing job in Texas, 12 kg items, 20 to 40 hours a week, wanted as soon as possible. */
@@ -106,5 +107,13 @@ describe("the preferences a company sends", () => {
     expect(jobPreferencesStated({})).toBe(false);
     expect(jobPreferencesStated({ minHoursPerWeek: 1 })).toBe(true);
     expect(jobPreferencesStated({ earliestStart: "within_month" })).toBe(true);
+  });
+});
+
+// The two tables are written apart (the site's question in `jobFacts.ts`, the tops here): they name the same bands.
+describe("the hours-a-week bands", () => {
+  it("has a top, or none, for every answer the site can give but \"Not sure\"", () => {
+    const answers = JOB_FACT_CHOICES.hoursPerWeek.map(choice => choice.code).filter(code => code !== "unsure");
+    expect(Object.keys(HOURS_PER_WEEK_TOP).sort()).toEqual([...answers].sort());
   });
 });

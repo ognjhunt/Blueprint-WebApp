@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   JOB_FACT_CHOICES, JOB_FACT_KEYS, NOT_SURE_LABEL, isJobFactCode, jobFactKeysForType, jobFactLabel, jobFactNumber, jobFactQuestion, jobFactQuestionHint,
   jobFactsInWords, jobFactKeysFor, looksPlural, sanitizeJobFacts, sanitizeJobReading, typedJobFactNumber, weightLowerBoundKg, weightUpperBoundKg,
-  BUSINESS_JOB_FACT_KEYS, DESCRIPTION_READ_KEYS, JOB_FACT_WHY, SITE_BUDGET_LABEL, DECISION_JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, KIND_JOB_FACT_KEYS, siteAskOrder, withBusinessJobFactKeys,
+  BUSINESS_JOB_FACT_KEYS, DESCRIPTION_READ_KEYS, ELSEWHERE_COUNT_ASKED, JOB_FACT_WHY, SITE_BUDGET_LABEL, isBusinessJobFactKey, DECISION_JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, KIND_JOB_FACT_KEYS, siteAskOrder, withBusinessJobFactKeys,
   type JobFactKey,
 } from "@/lib/jobFacts";
 import { jobBriefWordsRefused } from "@/lib/jobBrief";
@@ -281,19 +281,21 @@ describe("the three questions a company's first call asks", () => {
     // The five about the site (`SITE_JOB_FACT_KEYS`, owner brief 2026-12-06) are kept out the same way.
     // The site's rough budget (2026-12-08) is kept out the same way.
     expect(KIND_JOB_FACT_KEYS).toEqual(JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key) && key !== "budget"
-      && !["recording", "training", "peopleNear", "mistakeCost", "siteKind", "floorSpace", "power", "network", "conditions"].includes(key)));
+      && !["recording", "training", "peopleNear", "mistakeCost", "siteKind", "floorSpace", "power", "network", "conditions"].includes(key)
+      // Hours a week and where else (design 2026-12-14) are kept out the same way.
+      && !["hoursPerWeek", "elsewhere", "elsewhereCount"].includes(key)));
     for (const kind of [undefined, "Palletizing", "Cleaning"]) for (const key of DECISION_JOB_FACT_KEYS) expect(jobFactKeysForType(kind)).not.toContain(key);
   });
 
   it("are asked after each kind's opening question and the early three, before the rest", () => {
     const order = (keys: readonly JobFactKey[]) => siteAskOrder(withBusinessJobFactKeys(keys), key => key);
-    expect(order(jobFactKeysFor(undefined, null))).toEqual(["weight", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "budget", "size", "hours"]);
+    expect(order(jobFactKeysFor(undefined, null))).toEqual(["weight", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget", "size", "hours", "elsewhere"]);
     expect(order(jobFactKeysFor("Machine tending", null))).toEqual(["machineAccess", "weight", "machineCycleSeconds", "timing",
-      "funding", "deciderRole", "peopleOnJob", "budget", "hours"]);
+      "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget", "hours", "elsewhere"]);
     expect(order(jobFactKeysFor("Quality inspection", null))).toEqual(["inspectionTarget", "peakPerMinute", "timing",
-      "funding", "deciderRole", "peopleOnJob", "budget", "hours"]);
+      "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget", "hours", "elsewhere"]);
     expect(order(jobFactKeysFor(undefined, { kind: "transport", object: null }))).toEqual(["route", "perHour", "timing",
-      "funding", "deciderRole", "peopleOnJob", "budget", "routeObstacles", "hours"]);
+      "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget", "routeObstacles", "hours", "elsewhere"]);
   });
 
   it("are said to a company in the same words, for any kind of job", () => {
@@ -515,15 +517,16 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
     expect(jobFactsInWords({ weight: "under_5kg", variation: "same", updatedAtIso: "" }, "Other"))
       .toEqual(["How much it varies: Same every time", "Weight: Under 5 kg (11 lb)"]);
     expect(siteAskOrder(withBusinessJobFactKeys(jobFactKeysFor("Other", null)), key => key))
-      .toEqual(["variation", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "budget", "areaChange", "hours"]);
+      .toEqual(["variation", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget", "areaChange", "hours", "elsewhere"]);
   });
 });
 
 // Owner, 2026-12-08: "i dont want to charge at all yet ... money doesnt need to go through us". The site's rough budget to
 // get started is its own figure for companies to read: fixed bands, never free text, in the business questions only.
 describe("the site's rough budget (owner, 2026-12-08)", () => {
-  it("is the fifth business question, with four fixed bands and Not sure yet", () => {
-    expect(BUSINESS_JOB_FACT_KEYS).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "budget"]);
+  it("is the last business question, with four fixed bands and Not sure yet", () => {
+    // Hours a week (design 2026-12-14) comes just before it.
+    expect(BUSINESS_JOB_FACT_KEYS).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget"]);
     expect(JOB_FACT_CHOICES.budget.map(choice => [choice.code, choice.label])).toEqual([
       ["under_10k", "Under $10,000"], ["10k_50k", "$10,000 to $50,000"], ["50k_250k", "$50,000 to $250,000"],
       ["over_250k", "Over $250,000"], ["unsure", "Not sure yet"],
@@ -552,5 +555,56 @@ describe("the site's rough budget (owner, 2026-12-08)", () => {
       expect(jobFactsInWords({ budget: "10k_50k", updatedAtIso: "" }, family)).toEqual(["Site's rough budget: $10,000 to $50,000"]);
     expect(JOB_FACT_WHY.budget).toMatch(/charges nothing/);
     expect(JOB_FACT_WHY.budget).not.toMatch(/pilot|\$/i);
+  });
+});
+
+// The "first yes" design (2026-12-14, 5 and 9): hours a week, and where else the same job is done. Business-type answers:
+// read only by approved companies, never read from the description, never in what the brief is written from.
+describe("hours a week and where else (design 2026-12-14)", () => {
+  it("asks hours a week with six fixed bands, on the business screen before the budget", () => {
+    expect(BUSINESS_JOB_FACT_KEYS).toEqual(["timing", "funding", "deciderRole", "peopleOnJob", "hoursPerWeek", "budget"]);
+    expect(JOB_FACT_QUESTIONS.hoursPerWeek).toBe("About how many hours a week is someone doing this job?");
+    expect(JOB_FACT_CHOICES.hoursPerWeek.map(choice => [choice.code, choice.label])).toEqual([
+      ["under_10", "Under 10"], ["10_to_20", "10–20"], ["20_to_40", "20–40"], ["40_to_80", "40–80"], ["over_80", "More than 80"],
+      ["unsure", "Not sure"],
+    ]);
+    expect(JOB_FACT_SHORT_LABELS.hoursPerWeek).toBe("Hours a week");
+    // The shifts question stays as it is.
+    expect(JOB_FACT_CHOICES.hours.map(choice => choice.code)).toEqual(["one_shift", "two_shifts", "around_the_clock", "unsure"]);
+  });
+
+  it("asks where else the job is done, and how many only for the answers that need a count", () => {
+    expect(JOB_FACT_QUESTIONS.elsewhere).toBe("Where else is this same job done?");
+    expect(JOB_FACT_CHOICES.elsewhere.map(choice => [choice.code, choice.label])).toEqual([
+      ["only_here", "Just this workstation"], ["other_stations", "Other workstations here"],
+      ["other_locations", "Other locations we operate"], ["both", "Both"], ["unsure", "Not sure"],
+    ]);
+    expect(JOB_FACT_SHORT_LABELS.elsewhere).toBe("Where else");
+    expect(JOB_FACT_QUESTIONS.elsewhereCount).toBe("About how many?");
+    expect(JOB_FACT_SHORT_LABELS.elsewhereCount).toBe("How many others");
+    expect(isJobFactCode("elsewhereCount", "12")).toBe(true);
+    expect(isJobFactCode("elsewhereCount", "unsure")).toBe(true);
+    expect(isJobFactCode("elsewhereCount", "2.5")).toBe(false);
+    expect(isJobFactCode("elsewhereCount", "0")).toBe(false);
+    expect(ELSEWHERE_COUNT_ASKED).toEqual(["other_stations", "other_locations", "both"]);
+    // A count is kept only beside an answer that asks for one.
+    expect(sanitizeJobFacts({ elsewhere: "both", elsewhereCount: "4", updatedAtIso: "" })?.elsewhereCount).toBe("4");
+    expect(sanitizeJobFacts({ elsewhere: "only_here", elsewhereCount: "4", updatedAtIso: "" })?.elsewhereCount).toBeUndefined();
+    expect(sanitizeJobFacts({ elsewhereCount: "4", updatedAtIso: "" })).toBeNull();
+  });
+
+  it("is never read from the description and stays out of what the brief is written from", () => {
+    for (const key of ["hoursPerWeek", "elsewhere", "elsewhereCount"] as const) {
+      expect(DESCRIPTION_READ_KEYS as readonly string[]).not.toContain(key);
+      expect(KIND_JOB_FACT_KEYS).not.toContain(key);
+      for (const kind of [undefined, "Palletizing", "Cleaning", "Transport", "Other"]) expect(jobFactKeysForType(kind)).not.toContain(key);
+      expect(isBusinessJobFactKey(key)).toBe(true);
+    }
+  });
+
+  it("is said to a company in the same words, for any kind of job", () => {
+    for (const family of [undefined, "Palletizing", "Cleaning"])
+      expect(jobFactsInWords({ hoursPerWeek: "20_to_40", elsewhere: "other_locations", elsewhereCount: "3", updatedAtIso: "" }, family))
+        .toEqual(["Hours a week: 20–40", "Where else: Other locations we operate", "How many others: 3"]);
   });
 });

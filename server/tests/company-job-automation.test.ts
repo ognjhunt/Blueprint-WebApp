@@ -737,7 +737,7 @@ describe("the company's page for one job (E3)", () => {
       ["Hours a day", "Two shifts", "stated"],
       // The five business questions (owner, 2026-12-07): named as not stated when the site skipped them.
       ["When", null, "not_stated"], ["Approval", null, "not_stated"], ["Who you're talking to", null, "not_stated"],
-      ["People on the job", null, "not_stated"], ["Site's rough budget", null, "not_stated"],
+      ["People on the job", null, "not_stated"], ["Hours a week", null, "not_stated"], ["Site's rough budget", null, "not_stated"], ["Where else", null, "not_stated"],
     ]);
     expect(item.visitMustConfirm).toEqual([...VISIT_MUST_CONFIRM.palletizing]);
     // Its Find jobs card (owner, 2026-12-01): the answered rows of exactly this At a glance as key facts, never the object.
@@ -773,7 +773,7 @@ describe("the company's page for one job (E3)", () => {
     // No brief yet (none can be written here): the reading's own questions for one lamp, not a flow of loads.
     expect(rows((await page()).body.item)).toEqual([["Object", "bedside lamp", "from_video"], ["Weight", null, "not_stated"],
       ["Size, longest side", null, "not_stated"], ["Times an hour", null, "not_stated"], ["Hours a day", "Two shifts", "stated"],
-      ["When", null, "not_stated"], ["Approval", null, "not_stated"], ["Who you're talking to", null, "not_stated"], ["People on the job", null, "not_stated"], ["Site's rough budget", null, "not_stated"]]);
+      ["When", null, "not_stated"], ["Approval", null, "not_stated"], ["Who you're talking to", null, "not_stated"], ["People on the job", null, "not_stated"], ["Hours a week", null, "not_stated"], ["Site's rough budget", null, "not_stated"], ["Where else", null, "not_stated"]]);
     try {
       useJobBriefWriter(async () => [
         { id: "lamp_size_weight", label: "Lamp size and weight", evidence: "video_estimate",
@@ -801,7 +801,9 @@ describe("the company's page for one job (E3)", () => {
         { key: "funding", label: "Approval", value: null, state: "not_stated", source: "site" },
         { key: "deciderRole", label: "Who you're talking to", value: null, state: "not_stated", source: "site" },
         { key: "peopleOnJob", label: "People on the job", value: null, state: "not_stated", source: "site" },
+        { key: "hoursPerWeek", label: "Hours a week", value: null, state: "not_stated", source: "site" },
         { key: "budget", label: "Site's rough budget", value: null, state: "not_stated", source: "site" },
+        { key: "elsewhere", label: "Where else", value: null, state: "not_stated", source: "site" },
       ]);
       expectNoSiteIn("the job page payload with a brief", raw);
       // Its Find jobs card (owner, 2026-12-01): three of the rows the site answered, the rate and the hours first, the

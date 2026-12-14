@@ -36,7 +36,7 @@ import type { FitSummaryRow } from "./companyJobPage";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
 import { isDescriptionOfferJobType, type DescriptionOfferJobType } from "./pilotOffers";
 import {
-  BUSINESS_JOB_FACT_KEYS, CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, READER_JOB_KINDS,
+  CUSTOM_JOB_FACT_CHOICES_MAX, companyBusinessJobFactKeys, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, READER_JOB_KINDS,
   isBusinessJobFactKey, isJobFactKey, isSiteJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, type JobFactKey,
   type JobFacts, type ReaderJobKind,
 } from "./jobFacts";
@@ -63,6 +63,8 @@ export const JOB_BRIEF_WHY_MAX = 90;
 export const JOB_BRIEF_OBJECT_MAX = 60;
 /** The longest title for companies (owner, 2026-11-30: "the 'title' can be made more concise by AI"). */
 export const JOB_BRIEF_TITLE_MAX = 64;
+/** The longest draft of what counts as done (design 2026-12-14): one sentence, as long as a short answer. */
+export const JOB_BRIEF_DONE_DRAFT_MAX = 300;
 
 /**
  * The video reading's numeric and closed-list estimates a row may name (`job_estimates` in
@@ -114,6 +116,12 @@ export interface StoredJobBrief {
    * (`checkJobDrawing` in `jobDrawings.ts`); absent when none was kept, and the pages draw the job by today's rules.
    */
   drawing?: JobDrawingKind;
+  /**
+   * A one-sentence draft of what counts as done, from the site's own description (design 2026-12-14,
+   * `sanitizeJobBriefDoneDraft`), for a job with no success rule when it was written; absent otherwise. Shown only to the
+   * site, already typed in its box; it is the job's answer only once the site saves it. No company reads it.
+   */
+  doneDraft?: string;
 }
 
 /* ---------------------------------------------------------------------------------------------- words it may not use */
@@ -303,6 +311,17 @@ export function sanitizeSentenceReading(raw: { kind?: unknown; object?: unknown 
  * three to 64 characters in sentence case, beginning with a letter, with no figure (none the site did not give), no
  * closing full stop, and no money, identity or robot make. The site's identity is screened on the company's page.
  */
+/**
+ * A draft of what counts as done as the brief may hold it, or null: one line, at most `JOB_BRIEF_DONE_DRAFT_MAX`
+ * characters, and no money, identity or robot make (`jobBriefWordsRefused`).
+ */
+export function sanitizeJobBriefDoneDraft(raw: unknown): string | null {
+  if (typeof raw !== "string" || /[\r\n]/.test(raw)) return null;
+  const text = raw.replace(/\s+/g, " ").trim();
+  if (text.length < 3 || text.length > JOB_BRIEF_DONE_DRAFT_MAX || jobBriefWordsRefused(text)) return null;
+  return text;
+}
+
 export function sanitizeJobBriefTitle(raw: unknown): string | null {
   if (typeof raw !== "string" || /[\r\n]/.test(raw)) return null;
   const text = raw.replace(/\s+/g, " ").trim().replace(/[.]+$/u, "").trim();
@@ -397,9 +416,10 @@ export function sanitizeStoredJobBrief(value: unknown): StoredJobBrief | null {
   const title = sanitizeJobBriefTitle(raw.title);
   const drawing = sanitizeJobDrawingKind(raw.drawing);
   const descriptionKind = sanitizeDescriptionKind(raw.descriptionKind);
+  const doneDraft = sanitizeJobBriefDoneDraft(raw.doneDraft);
   return { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows: sanitizeJobBriefRows(raw.rows), generatedAtIso, inputDigest: raw.inputDigest,
     ...(sentenceReading ? { sentenceReading } : {}), ...(descriptionKind ? { descriptionKind } : {}), ...(title ? { title } : {}),
-    ...(drawing ? { drawing } : {}) };
+    ...(drawing ? { drawing } : {}), ...(doneDraft ? { doneDraft } : {}) };
 }
 
 /* ------------------------------------------------------------------------------------------- values, written by code */
@@ -576,7 +596,8 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
   // The four business questions (`BUSINESS_JOB_FACT_KEYS`, owner 2026-12-07) last, as the catalog's rows have them: each
   // answered one stated, "Not sure" as such, and a skipped one named as not stated. Values are the site's own answers in the
   // catalog's words, never the brief's.
-  const business = BUSINESS_JOB_FACT_KEYS.filter(key => !asked.has(key)).map((key): FitSummaryRow => {
+  // Then where else the job is done, and how many others when that answer asks it (design 2026-12-14).
+  const business = companyBusinessJobFactKeys(answers).filter(key => !asked.has(key)).map((key): FitSummaryRow => {
     const code = answers?.[key];
     const label = code && code !== "unsure" ? jobFactLabel(key, code) : null;
     return { key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: code === "unsure" ? "unsure" : label ? "stated" : "not_stated",

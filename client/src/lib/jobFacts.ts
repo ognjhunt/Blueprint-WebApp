@@ -26,6 +26,7 @@ const GENERAL_JOB_FACT_KEYS = ["weight", "size", "perHour", "hours", "timing"] a
 export const JOB_FACT_KEYS = [...GENERAL_JOB_FACT_KEYS, "peakPerMinute", "maxLoadedWeightKg", "palletPattern",
   "incomingLoads", "pickupHandoff", "packPresentation", "itemsPerCase", "machineAccess", "machineCycleSeconds", "inspectionTarget",
   "route", "routeObstacles", "variation", "areaChange", "funding", "deciderRole", "peopleOnJob", "budget",
+  "hoursPerWeek", "elsewhere", "elsewhereCount",
   "recording", "training", "peopleNear", "mistakeCost", "siteKind", "floorSpace", "power", "network", "conditions"] as const;
 export type JobFactKey = (typeof JOB_FACT_KEYS)[number];
 
@@ -68,7 +69,24 @@ export const DECISION_JOB_FACT_KEYS = ["funding", "deciderRole", "peopleOnJob"] 
  * once the site gave it (`fitSummary` in `companyJobPage.ts`, `jobBriefFitSummary` in `jobBrief.ts`); the brief never asks
  * them as rows of its own, and they are never in the fit rule.
  */
-export const BUSINESS_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS, "budget"] as const satisfies readonly JobFactKey[];
+export const BUSINESS_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS, "hoursPerWeek", "budget"] as const satisfies readonly JobFactKey[];
+/**
+ * Where else the same job is done, and about how many others (design 2026-12-14, 9): business-type answers like the
+ * ones above, asked after posting on their own screen with "open to" (`openTo.ts`), never on the business screen, never
+ * read from the description, never in the brief, the fit rule or a public page. The count is asked, and kept, only beside
+ * an answer that needs one (`ELSEWHERE_COUNT_ASKED`); a changed answer that needs none takes the count off.
+ */
+export const ELSEWHERE_JOB_FACT_KEYS = ["elsewhere", "elsewhereCount"] as const satisfies readonly JobFactKey[];
+export const ELSEWHERE_COUNT_ASKED: readonly string[] = ["other_stations", "other_locations", "both"];
+/** Whether the site's answer on where else the job is done asks how many others. */
+export const elsewhereCountAsked = (elsewhere: unknown): boolean => typeof elsewhere === "string" && ELSEWHERE_COUNT_ASKED.includes(elsewhere);
+/**
+ * The business answers a company reads, in order: the business screen's, then where else and, only when that answer
+ * asks it, how many.
+ */
+export function companyBusinessJobFactKeys(facts: Partial<Record<string, unknown>> | null | undefined): JobFactKey[] {
+  return [...BUSINESS_JOB_FACT_KEYS, "elsewhere", ...(elsewhereCountAsked(facts?.elsewhere) ? ["elsewhereCount" as const] : [])];
+}
 /**
  * The site's rough budget to get started (owner, 2026-12-08: "i dont want to charge at all yet ... money doesnt need to go
  * through us"): the fifth business question, fixed bands, never free text. It is the site's own figure for companies to
@@ -78,7 +96,8 @@ export const BUSINESS_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS, "bud
 export const BUDGET_JOB_FACT_KEY = "budget" as const satisfies JobFactKey;
 /** How a company reads the budget answer: the site's own rough figure. */
 export const SITE_BUDGET_LABEL = "Site's rough budget";
-export const isBusinessJobFactKey = (key: JobFactKey) => (BUSINESS_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
+export const isBusinessJobFactKey = (key: JobFactKey) => (BUSINESS_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key)
+  || (ELSEWHERE_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
 
 /**
  * The catalog questions whose answer the job's brief may read from the site's own description (owner, 2026-12-02 and
@@ -87,7 +106,7 @@ export const isBusinessJobFactKey = (key: JobFactKey) => (BUSINESS_JOB_FACT_KEYS
  * (`BUSINESS_JOB_FACT_KEYS`). Stored as the site's answer with the words it was read from
  * (`fromDescription`); the site sees it as "We read" and can change or remove it.
  */
-export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff", ...BUSINESS_JOB_FACT_KEYS.filter(key => key !== BUDGET_JOB_FACT_KEY)] as const satisfies readonly JobFactKey[];
+export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff", "timing", ...DECISION_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
 export type DescriptionReadKey = (typeof DESCRIPTION_READ_KEYS)[number];
 /** The longest words an answer is read from (the brief's quote limit). */
 export const DESCRIPTION_QUOTE_MAX = 200;
@@ -107,20 +126,27 @@ export const sameFactKeys = (key: JobFactKey): JobFactKey[] => SAME_FACT[key] ? 
  * unchanged.
  */
 export const KIND_JOB_FACT_KEYS: readonly JobFactKey[] = JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)
-  && key !== BUDGET_JOB_FACT_KEY && !isSiteJobFactKey(key));
-/** A kind's questions with the four business questions after them (any the list already has stays where it is). */
-export function withBusinessJobFactKeys(keys: readonly JobFactKey[]): JobFactKey[] {
-  return [...keys, ...BUSINESS_JOB_FACT_KEYS.filter(key => !keys.includes(key))];
+  && key !== BUDGET_JOB_FACT_KEY && !isSiteJobFactKey(key)
+  // Hours a week and where else (design 2026-12-14): the site's answers only, so no brief's digest moves for them.
+  && key !== "hoursPerWeek" && !(ELSEWHERE_JOB_FACT_KEYS as readonly string[]).includes(key));
+/**
+ * A kind's questions with the business questions after them (any the list already has stays where it is): the business
+ * screen's, then where else and, when the site's answer to it asks one, how many (`companyBusinessJobFactKeys`).
+ */
+export function withBusinessJobFactKeys(keys: readonly JobFactKey[], facts?: Partial<Record<string, unknown>> | null): JobFactKey[] {
+  return [...keys, ...companyBusinessJobFactKeys(facts).filter(key => !keys.includes(key))];
 }
 
 export const NOT_SURE_LABEL = "Not sure";
 const unsure = [{ code: "unsure", label: NOT_SURE_LABEL }] as const;
 
-export const JOB_FACT_NUMBERS: Partial<Record<JobFactKey, { unit: string; min: number; max: number; whole?: boolean }>> = {
+/** A number a question takes: its unit ("" for a bare count), bounds, and the number box's own label where the unit is none. */
+export const JOB_FACT_NUMBERS: Partial<Record<JobFactKey, { unit: string; min: number; max: number; whole?: boolean; boxLabel?: string }>> = {
   peakPerMinute: { unit: "items/min", min: 0.01, max: 1_000_000 },
   maxLoadedWeightKg: { unit: "kg", min: 0.001, max: 100_000 },
   itemsPerCase: { unit: "items/case", min: 1, max: 100_000, whole: true },
   machineCycleSeconds: { unit: "seconds", min: 0.01, max: 86_400 },
+  elsewhereCount: { unit: "", min: 1, max: 100_000, whole: true, boxLabel: "Number" },
 };
 
 export const JOB_FACT_CHOICES = {
@@ -250,6 +276,22 @@ export const JOB_FACT_CHOICES = {
     { code: "over_250k", label: "Over $250,000" },
     { code: "unsure", label: "Not sure yet" },
   ],
+  hoursPerWeek: [
+    { code: "under_10", label: "Under 10" },
+    { code: "10_to_20", label: "10–20" },
+    { code: "20_to_40", label: "20–40" },
+    { code: "40_to_80", label: "40–80" },
+    { code: "over_80", label: "More than 80" },
+    ...unsure,
+  ],
+  elsewhere: [
+    { code: "only_here", label: "Just this workstation" },
+    { code: "other_stations", label: "Other workstations here" },
+    { code: "other_locations", label: "Other locations we operate" },
+    { code: "both", label: "Both" },
+    ...unsure,
+  ],
+  elsewhereCount: unsure,
   recording: [
     { code: "yes", label: "Yes" },
     { code: "no_faces_screens", label: "Yes, with faces and screens kept out" },
@@ -317,7 +359,7 @@ export const JOB_FACT_CHOICES = {
   ],
 } as const satisfies Record<JobFactKey, ReadonlyArray<{ code: string; label: string }>>;
 
-type NumericJobFactKey = "peakPerMinute" | "maxLoadedWeightKg" | "itemsPerCase" | "machineCycleSeconds";
+type NumericJobFactKey = "peakPerMinute" | "maxLoadedWeightKg" | "itemsPerCase" | "machineCycleSeconds" | "elsewhereCount";
 export type JobFactCode<K extends JobFactKey> = (typeof JOB_FACT_CHOICES)[K][number]["code"]
   | (K extends NumericJobFactKey ? `${number}` : never) | (K extends "maxLoadedWeightKg" ? `${number}lb` : never);
 
@@ -450,8 +492,8 @@ const SITE_ASKS_EARLY: ReadonlyArray<readonly JobFactKey[]> = [["maxLoadedWeight
   ["perHour", "peakPerMinute", "machineCycleSeconds"], ["timing"],
   // Then the three a company's first call asks (owner, 2026-11-28), before the rest.
   ...DECISION_JOB_FACT_KEYS.map(key => [key]),
-  // Then the site's rough budget (owner, 2026-12-08).
-  [BUDGET_JOB_FACT_KEY]];
+  // Then hours a week (design 2026-12-14) and the site's rough budget (owner, 2026-12-08), as the business screen asks them.
+  ["hoursPerWeek"], [BUDGET_JOB_FACT_KEY]];
 export function siteAskOrder<T>(items: readonly T[], keyOf: (item: T) => JobFactKey | null): T[] {
   const early: T[] = [];
   for (const group of SITE_ASKS_EARLY) {
@@ -492,6 +534,9 @@ export const JOB_FACT_QUESTIONS: Readonly<Record<JobFactKey, string>> = {
   deciderRole: "What is your part in the decision?",
   peopleOnJob: "How many people do this job on a shift?",
   budget: "Rough budget to get started",
+  hoursPerWeek: "About how many hours a week is someone doing this job?",
+  elsewhere: "Where else is this same job done?",
+  elsewhereCount: "About how many?",
   recording: "Could a deployment company record video at the work area while its robot works?",
   training: "Could the company use those recordings to improve its robot?",
   peopleNear: "Who is near the work area while the job runs?",
@@ -587,6 +632,9 @@ export const JOB_FACT_WHY: Readonly<Record<JobFactKey, string>> = {
   deciderRole: "It tells companies how the decision is made.",
   peopleOnJob: "It shows companies the size of the job today.",
   budget: "Your own rough figure, so companies can tell if a start fits. Blueprint charges nothing.",
+  hoursPerWeek: "It shows companies how much work there is.",
+  elsewhere: "Companies look for work a robot could do in more than one place.",
+  elsewhereCount: "It shows companies how far the work could go.",
   // The five about the site: their block says that companies see the answers with the job (`SITE_FACTS_LEAD`).
   recording: "Your answer is not a permission. Any recording is agreed between you and the company.",
   training: "Your answer is not a permission. Any use is agreed between you and the company.",
@@ -625,6 +673,9 @@ export const JOB_FACT_SHORT_LABELS: Readonly<Record<JobFactKey, string>> = {
   deciderRole: "Who you're talking to",
   peopleOnJob: "People on the job",
   budget: SITE_BUDGET_LABEL,
+  hoursPerWeek: "Hours a week",
+  elsewhere: "Where else",
+  elsewhereCount: "How many others",
   recording: "Recording at the work area",
   training: "Using recordings to improve its robot",
   peopleNear: "People near the work",
@@ -724,7 +775,7 @@ export function jobFactLabel<K extends JobFactKey>(key: K, code: string): string
     // What the site typed, then the conversion, rounded: "44 lb (about 20 kg)".
     const typed = typedJobFactNumber(key, code);
     if (typed?.unit === "lb") return `${Number(typed.value)} lb (about ${roughKg(Number(typed.value) * KG_PER_LB)} kg)`;
-    return `${Number(code)} ${numeric.unit}`;
+    return numeric.unit ? `${Number(code)} ${numeric.unit}` : String(Number(code));
   }
   return choice ? choice.label : null;
 }
@@ -739,6 +790,8 @@ export function sanitizeJobFacts(value: unknown): JobFacts | null {
   const raw = value as Record<string, unknown>;
   const facts: Record<string, string> = {};
   for (const key of JOB_FACT_KEYS) if (isJobFactCode(key, raw[key])) facts[key] = raw[key] as string;
+  // How many others is kept only beside a where-else answer that asks for it.
+  if (!elsewhereCountAsked(facts.elsewhere)) delete facts.elsewhereCount;
   const custom = sanitizeCustomJobFacts(raw.custom);
   // A marker only beside the answer it marks; a removed one only where there is no answer now.
   const fromDescription = descriptionQuotes(raw.fromDescription, key => Boolean(facts[key]));
@@ -774,7 +827,8 @@ export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: P
   // An answer read from the site's own description is said whatever the job's questions are: it is the site's own words.
   const read = Object.keys(clean.fromDescription ?? {}) as JobFactKey[];
   const visible = taskFamily || reading?.kind
-    ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS, BUDGET_JOB_FACT_KEY, ...SITE_JOB_FACT_KEYS, ...read])
+    ? new Set<JobFactKey>([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS, BUDGET_JOB_FACT_KEY, "hoursPerWeek",
+      ...ELSEWHERE_JOB_FACT_KEYS, ...SITE_JOB_FACT_KEYS, ...read])
     : JOB_FACT_KEYS;
   for (const key of visible) {
     const code = clean[key];

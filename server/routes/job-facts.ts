@@ -23,7 +23,8 @@ import { logger } from "../logger";
 import { verifyCaptureUploadToken } from "../utils/captureUploadToken";
 import { errorForLog } from "../utils/contentionRetry";
 import { JobFactsRefused, parseCustomJobFactTap, parseJobFactRemoval, parseJobFactTap, removeJobFactAnswer, saveCustomJobFactTap, saveJobFactTap,
-  saveJobDates, saveRobotPreference } from "../utils/jobFacts";
+  saveJobDates, saveOpenTo, saveRobotPreference } from "../utils/jobFacts";
+import { OPEN_TO_NOT_SAVED, parseOpenTo } from "../../client/src/lib/openTo";
 import { JOB_DATES_INVALID, JOB_DATES_NOT_SAVED, parseJobDates } from "../../client/src/lib/jobDates";
 import { VISIT_RULES_NOT_SAVED, sanitizeVisitRules } from "../../client/src/lib/siteVisit";
 import { ROBOT_PREFERENCE_NOT_SAVED, parseRobotPreference } from "../../client/src/lib/robotPreference";
@@ -96,6 +97,33 @@ router.post("/:token/robot-kinds", csrfProtection, async (req, res) => {
     }
     logger.warn({ error, requestId: payload.requestId }, "Could not save the site's robot preference");
     return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: ROBOT_PREFERENCE_NOT_SAVED });
+  }
+});
+
+/**
+ * `POST /api/job-facts/:token/open-to`: what the site would be open to if a company looks like a good fit (design
+ * 2026-12-14; `openTo.ts`), from the quick questions after posting and the job page. Exactly `{ openTo }`, a closed list,
+ * each once, "Just exploring for now" alone (an empty list takes the answer off); anything else is refused and nothing is
+ * written. The owner link only.
+ */
+router.post("/:token/open-to", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload || payload.scope !== "owner")
+    return res.status(403).json({ ok: false, code: "job_facts_owner_link_required", error: "This link cannot change the job." });
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body as Record<string, unknown> : null;
+  const openTo = body && Object.keys(body).every(field => field === "openTo") ? parseOpenTo(body.openTo) : null;
+  if (!openTo) return res.status(400).json({ ok: false, code: "open_to_invalid", error: OPEN_TO_NOT_SAVED });
+  try {
+    return res.json({ ok: true, openTo: await saveOpenTo(payload.requestId, openTo) });
+  } catch (error) {
+    if (error instanceof JobFactsRefused) {
+      if (error.code === "consent_withdrawn") return res.status(409).json({ ok: false, code: "capture_processing_not_authorized",
+        error: "Recording consent was withdrawn. Your job can no longer be changed." });
+      if (error.code === "job_missing") return res.status(404).json({ ok: false, code: "job_facts_job_missing", error: OPEN_TO_NOT_SAVED });
+    }
+    logger.warn({ error, requestId: payload.requestId }, "Could not save what the site is open to");
+    return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: OPEN_TO_NOT_SAVED });
   }
 });
 
