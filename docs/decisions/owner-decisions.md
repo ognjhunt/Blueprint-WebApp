@@ -19,8 +19,14 @@ scehem, etc. please implement this in full - i will also be changing the
 website to mechlist.ai". The owner first asked for that sheet's Shiftmill rotor
 as the icon, then sent a second sheet of twelve symbols the same day: "lets use
 this branding/icon symbols instead of shiftmill - keep mechlist the name though
-- stub (#1) being the main icon that shows up everywhere". A record of this
-piece of work, not a new set of rules. The design, with each choice the owner
+- stub (#1) being the main icon that shows up everywhere". Then: "Mechlist
+might change so whatever we do - make it so we can change the name of the
+startup very easily everywhere - still i want to keep all the branding here - i
+really like #1 and #7". And, with the Stub on the site: "this 'stub' logo looks
+a bit TOO close to just a ticket, not a robot (robot eyes) - can i see a few
+different variations that make it just a BIT (not too much change) more obvious
+that its kinda both?"; shown seven, "lets go C for now" (bigger eyes and an
+antenna). A record of this piece of work, not a new set of rules. The design, with each choice the owner
 did not make, is `docs/superpowers/specs/2026-12-14-mechlist-rebrand-design.md`.
 
 What was built:
@@ -28,16 +34,24 @@ What was built:
 - **The name.** Every sentence a person reads names the product Mechlist:
   pages, emails and their From name, page titles, the files crawlers read, the
   prompts that write text for people. `client/src/data/brand.ts` holds the
-  name; `node scripts/brand/rename.mjs` rewrites the sentences that spell it
-  out and is the tool for the next rename. Its keep rules
-  (`scripts/brand/keep.json`) say what it leaves and why.
-- **The logo.** The Stub, a tilted job ticket with two punches, in orange
-  beside the drawn Mechlist wordmark, inline in the header
+  name and the symbol's id.
+- **The next change is one command.**
+  `node scripts/brand/set-brand.mjs --name <Name>` changes the name,
+  `--mark <symbol id>` the symbol. It rewrites the sentences that spell the
+  name out (`rename.mjs`; its keep rules in `scripts/brand/keep.json` say what
+  it leaves and why), redraws the logo and every image, and lists what it
+  leaves for a person. The logo is drawn from the sheet's own letters
+  (`scripts/brand/glyphs.json`) and symbols (`scripts/brand/symbols.json`), so
+  the branding stays under any name.
+- **The logo.** The Stub, a tilted job ticket with two eyes punched in it and
+  an antenna on its top edge (the owner's "C"; symbol id `stub-eyes-antenna`),
+  in orange beside the drawn Mechlist wordmark, inline in the header
   (`BrandLogo.tsx`, from `brandDrawing.ts`). The browser-tab icon is the Stub
-  alone; the app icon is the Stub in ink on an orange tile.
-  `node scripts/brand/render-assets.mjs` draws every image file from that one
-  geometry. The link-preview card and the email logo have dated filenames;
-  emails already sent keep the old logo.
+  alone; the app icon is the Stub in ink on an orange tile. The sheet's own
+  Stub (`stub`), the other six variations and the Hard hat (`hard-hat`, the
+  owner's #7) are one `--mark` away; the Hard hat is not placed anywhere. The
+  link-preview card and the email logo have dated filenames; emails already
+  sent keep the old logo.
 - **The colours.** Ink `#181A19`, paper `#F8F6EE`, orange `#FF572E`, peach
   `#FDC6AA`, deep orange `#B5310B`, used as the sheet's concept screens use
   them: ink text and ink buttons, paper panels, peach for the chosen answer,
