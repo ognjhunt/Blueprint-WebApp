@@ -23,13 +23,13 @@ describe("robot-team verification from the job library", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/verification email sent/i);
   });
 
-  // Bench's Apply to see jobs (2026-12-11): the company application itself (the one on Find jobs, `PartnerApplication`)
+  // Bench's Get access to jobs (2026-12-11): the company application itself (the one on Find jobs, `PartnerApplication`)
   // sits beside the intro, under "Your company"; the page's "‹ Find jobs" goes back to its place there (`Contact.tsx`).
   it("gives a company that has not applied the company application, and no early-access form", () => {
     render(<RobotTeamEarlyAccess access={null} email={null} />);
-    const region = screen.getByRole("region", { name: "Apply to see jobs" });
+    const region = screen.getByRole("region", { name: "Get access to jobs" });
     expect(region).toHaveTextContent("Approved deployment companies can see jobs and respond.");
-    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Your company" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /Your name/ })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Early access application" })).toBeNull();

@@ -40,12 +40,12 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
   await page.goto("/");
   await companies.click();
-  // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Apply to see jobs", to the application, and
+  // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Get access to jobs", to the application, and
   // "Already approved? Sign in"; the example jobs come after them.
   await expect(page.getByRole("heading", { name: "Find jobs for the robots you deploy.", level: 1 })).toBeInViewport();
   const intro = page.locator(".find-jobs .fj-intro");
-  await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toBeInViewport();
-  await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toHaveAttribute("href", "#partner-application");
+  await expect(intro.getByRole("link", { name: "Get access to jobs", exact: true })).toBeInViewport();
+  await expect(intro.getByRole("link", { name: "Get access to jobs", exact: true })).toHaveAttribute("href", "#partner-application");
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
   await expect(intro.getByRole("link", { name: "See example jobs" })).toHaveAttribute("href", "#sample-job");
   // Owner, 2026-12-10: six computer-made example jobs (clip plus made-up details) replaced the five real sample jobs, in the section the old links land on.
@@ -60,13 +60,13 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(examples.getByRole("heading", { name: "Move a supply cart into its bay" })).toBeVisible();
   await expect(examples.locator("video")).toHaveAttribute("poster", "/example-clip-posters/hospital-carts.webp");
   await expect(examples.locator("video")).toHaveCount(1);
-  // What a live job adds, and how a company answers, follow the examples once, with Apply to see jobs (Bench, 2026-12-11).
-  await expect(page.getByRole("region", { name: "On a live job" }).getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
+  // What a live job adds, and how a company answers, follow the examples once, with Get access to jobs (Bench, 2026-12-11).
+  await expect(page.getByRole("region", { name: "On a live job" }).getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "#partner-application");
   await expect(examples).not.toContainText(/Sample jobs|real deployment|YouTube/);
-  // Bench's Apply to see jobs: the application beside the intro, and "‹ Find jobs" back to its place on Find jobs.
+  // Bench's Get access to jobs: the application beside the intro, and "‹ Find jobs" back to its place on Find jobs.
   await page.goto("/contact/robot-team");
-  await expect(page.getByRole("heading", { name: "Apply to see jobs", level: 1 })).toBeVisible();
-  await expect(page.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get access to jobs", level: 1 })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Deployment company access request" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Find jobs", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
 });
 
@@ -113,7 +113,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(page).toHaveURL(/\/jobs$/);
   // A deployment company's three steps are on Find jobs, beside its application (2026-12-09).
   await expect(page.getByRole("list", { name: "How it works for deployment companies" }).getByRole("listitem"))
-    .toContainText(["Apply", "Get approved", "Answer jobs"]);
+    .toContainText(["Request access", "We verify your company", "Answer jobs"]);
 });
 
 test("old marketing links resolve to the minimal website without losing source context", async ({ page }) => {

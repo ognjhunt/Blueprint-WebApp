@@ -5,12 +5,13 @@ import { companyJobReturnPath } from "@/lib/authReturnPath";
 import { applicantWebsiteWithScheme } from "@/lib/companyApplicant";
 
 /**
- * The saved application: one line, the same for every address (owner, 2026-12-02). The form is unsigned, so the page
+ * The saved access request: the same lines for every address (owner, 2026-12-02; what happens next, 2026-12-14). The form is unsigned, so the page
  * never says whether an address applied before, was approved or declined; the address's own inbox gets the link to follow
  * the application (or an approved company's sign-in link), and that page says where it stands
  * (`/partners/application/:token`). Nothing of how approval works (owner, 2026-12-01: "basically internal/TMI").
  */
-export const APPLICATION_SAVED_LINES = "We've emailed you a link to follow it.";
+export const APPLICATION_SAVED_LINES = "We've emailed you a link to follow it. We check that your company deploys robots; if it "
+  + "does, we email you a link to accept the Terms and see every listed job.";
 
 /** What the form starts with: a declined company's own application, on its page, to apply again. */
 export type PartnerApplicationInitial = Partial<{ name: string; email: string; company: string; website: string }>;
@@ -20,7 +21,7 @@ export type PartnerApplicationInitial = Partial<{ name: string; email: string; c
  * fields: your name, work email, company and company website. Nothing is agreed here; the signed-in agreement before
  * the first job is what counts (`companyTerms.ts`).
  */
-export function PartnerApplication({ returnToJob: forJob, heading = "Apply to see jobs", headingAs: Heading = "h2", initial, submitLabel = "Apply" }: {
+export function PartnerApplication({ returnToJob: forJob, heading = "Get access to jobs", headingAs: Heading = "h2", initial, submitLabel = "Request access" }: {
   /** The job the application was started from (a job's gated page): the approval email brings the company back to it. */
   returnToJob?: string; heading?: string; headingAs?: "h2" | "h3"; initial?: PartnerApplicationInitial; submitLabel?: string } = {}) {
   const [interactive, setInteractive] = useState(false);
@@ -52,7 +53,7 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
       });
       setState("saved");
     } catch (failure) {
-      setError(failure instanceof EarlyAccessApplicationError ? failure.message : "We could not confirm that your application was saved. Please try again.");
+      setError(failure instanceof EarlyAccessApplicationError ? failure.message : "We could not confirm that your request was saved. Please try again.");
       setState("error");
     } finally {
       inFlight.current = false;
@@ -61,13 +62,13 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
 
   if (state === "saved") return (
     <div className="ms-partner-receipt" role="status">
-      <h2 ref={savedHeading} tabIndex={-1}>Your application is saved.</h2>
+      <h2 ref={savedHeading} tabIndex={-1}>Your request is saved.</h2>
       <p>{APPLICATION_SAVED_LINES}</p>
     </div>
   );
 
   return (
-    <form className="ms-form ms-partner-form b-form" onSubmit={submit} method="post" aria-label="Deployment company application">
+    <form className="ms-form ms-partner-form b-form" onSubmit={submit} method="post" aria-label="Deployment company access request">
       <Heading className="ms-partner-form-title">{heading}</Heading>
       <fieldset disabled={!interactive || state === "sending"}>
         <legend className="sr-only">Your company</legend>
@@ -86,7 +87,7 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
         <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : submitLabel}</button>
         <a className="ms-form-note-link" href={PRIVACY_URL}>Privacy Policy</a>
       </div>
-      <noscript><p>Enable JavaScript to apply, or email your name, your company and its website to <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p></noscript>
+      <noscript><p>Enable JavaScript to request access, or email your name, your company and its website to <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p></noscript>
     </form>
   );
 }

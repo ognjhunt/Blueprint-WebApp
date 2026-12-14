@@ -111,7 +111,7 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
   if (status === "applied") {
     return (
       <div className="ms-task-empty">
-        <h2>Your application is in review.</h2>
+        <h2>Your request is in review.</h2>
         <p>We'll email you if your company is approved.</p>
       </div>
     );
@@ -125,16 +125,16 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
   if (status === "declined") {
     return (
       <div className="ms-task-empty">
-        <h2>Thanks for applying.</h2>
-        <p>Your company was not approved. You can apply again at any time, or reach us at <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>
-        <p><a className="ms-button" href="/jobs#partner-application">Apply again</a></p>
+        <h2>Thanks for your request.</h2>
+        <p>Your company was not approved. You can request access again at any time, or reach us at <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>
+        <p><a className="ms-button" href="/jobs#partner-application">Request access again</a></p>
       </div>
     );
   }
 
   // The intro under the page's title, and the application beside it ("Your company").
   return (
-    <section aria-label="Apply to see jobs" className="ms-early-access rt-apply-section">
+    <section aria-label="Get access to jobs" className="ms-early-access rt-apply-section">
       <div className="rt-apply-intro">
         <p className="b-lead">Approved deployment companies can see jobs and respond.</p>
         {!access?.signedIn && <ApprovedTeamAccess />}

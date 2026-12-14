@@ -84,14 +84,14 @@ test("1. a stranger applies on /jobs; the application is saved with one receipt 
   await page.goto("/jobs", { waitUntil: "networkidle" });
   // No job is live yet on a fresh harness: the list says so plainly (playbook fix 12).
   await expect(page.getByText("No open jobs right now. New jobs appear here when a site posts one.")).toBeVisible({ timeout: 30_000 });
-  const form = page.getByRole("form", { name: "Deployment company application" });
+  const form = page.getByRole("form", { name: "Deployment company access request" });
   await expect(form).toBeVisible();
   await form.getByLabel("Your name").fill(C.contact);
   await form.getByLabel("Work email").fill(C.email);
   await form.getByLabel("Company", { exact: true }).fill(C.name);
   await form.getByLabel("Company website").fill(C.website);
-  await form.getByRole("button", { name: /^Apply/ }).click();
-  await expect(page.getByRole("heading", { name: "Your application is saved." })).toBeVisible({ timeout: 30_000 });
+  await form.getByRole("button", { name: /^Request access/ }).click();
+  await expect(page.getByRole("heading", { name: "Your request is saved." })).toBeVisible({ timeout: 30_000 });
   observed.publicJobsWithNoJob = await mainText(page);
   const record = await firestoreDoc(request, `robotTeamAccess/${companyIdOf(C.email)}`);
   expect(record?.status).toBe("applied");
@@ -116,7 +116,7 @@ test("1. a stranger applies on /jobs; the application is saved with one receipt 
 test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Accept and see jobs lands on Find jobs with zero jobs", async ({ request, browser }) => {
   const body = (await outboxTo(request, C.email)).find(row => row.kind === "robot_team_access_approved")!.body;
   const invitation = urlIn(body, /\/signup\/business\?invitation=/);
-  // "Find jobs" goes through sign-in (2026-11-27): read signed out, Find jobs itself leads with "Apply to see jobs".
+  // "Find jobs" goes through sign-in (2026-11-27): read signed out, Find jobs itself leads with "Get access to jobs".
   const findJobs = urlIn(body, /\/sign-in\?next=%2Fcontact%2Frobot-team$/);
   expect(invitation.startsWith(ORIGIN)).toBe(true);
 
@@ -269,7 +269,7 @@ test("5. the new-job email: one row for the approved company with Terms; GET, HE
   await again.page.goto(link);
   await again.page.getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 30_000 });
   await expect(again.page.getByRole("heading", { level: 1, name: "This link has been used." })).toBeVisible({ timeout: 30_000 });
-  await expect(again.page.getByRole("form", { name: "Deployment company application" })).toHaveCount(0);
+  await expect(again.page.getByRole("form", { name: "Deployment company access request" })).toHaveCount(0);
   observed.newJobLinkSecondUse = await mainText(again.page);
   expect(observed.newJobLinkSecondUse as string).not.toContain(C.email);
   await again.page.getByRole("button", { name: "Email me a new sign-in link" }).click();

@@ -210,7 +210,7 @@ describe("what a page shows", () => {
     expect(html).toContain("Fixed robot arm, Humanoid");
     expect(html).toContain("Texas");
     expect(html).toContain(">posted ");
-    expect(html).toContain("Apply to see the full job");
+    expect(html).toContain("Get access to see the full job");
     expect(html).toContain(`href="/jobs?next=${encodeURIComponent(`/jobs/${slug()}`)}#partner-application"`);
     // Fact values only: the answers' fixed labels, never a quote; a custom answer is not shown.
     expect(html).toContain("<dt>Heaviest item</dt><dd>5 to 15 kg (11 to 33 lb)</dd>");

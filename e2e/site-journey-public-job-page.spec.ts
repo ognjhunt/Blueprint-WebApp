@@ -54,7 +54,7 @@ test("a job posted under the new wording has a public page a crawler can read, w
 
   // The raw document, as a crawler that runs no JavaScript reads it.
   expect(html).toContain("<h1>");
-  expect(html).toContain("Apply to see the full job");
+  expect(html).toContain("Get access to see the full job");
   expect(html).toContain("sealed carton");
   expect(html).toMatch(/Texas|United States/);
   expect(html).toMatch(/>posted (today|\d+ days? ago)/);
@@ -68,7 +68,7 @@ test("a job posted under the new wording has a public page a crawler can read, w
   const bare = await plain.newPage();
   await bare.goto(`${ORIGIN}/jobs/${slug}`);
   const visible = await bare.locator("body").innerText();
-  expect(visible).toContain("Apply to see the full job");
+  expect(visible).toContain("Get access to see the full job");
   expect(visible).toContain("sealed carton");
   for (const planted of PLANTED) expect(visible.toLowerCase(), planted).not.toContain(planted.toLowerCase());
   await plain.close();
@@ -81,11 +81,11 @@ test("a job posted under the new wording has a public page a crawler can read, w
   expect(list).toContain(`/jobs/${slug}`);
   for (const planted of [...PLANTED, requestId]) expect(`${sitemap}${list}`.toLowerCase(), planted).not.toContain(planted.toLowerCase());
 
-  // The app opens the same address: the title, the button, and "Apply to see the full job" carries the job's return path.
+  // The app opens the same address: the title, the button, and "Get access to see the full job" carries the job's return path.
   const app = await context.newPage();
   await app.goto(`/jobs/${slug}`, { waitUntil: "networkidle" });
   await expect(app.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(app.getByRole("link", { name: "Apply to see the full job" })).toHaveAttribute("href", `/jobs?next=${encodeURIComponent(`/jobs/${slug}`)}#partner-application`);
+  await expect(app.getByRole("link", { name: "Get access to see the full job" })).toHaveAttribute("href", `/jobs?next=${encodeURIComponent(`/jobs/${slug}`)}#partner-application`);
   await expect(app.locator("body")).not.toContainText("Quokka");
   // /jobs lists it as one card in the one list of open jobs, under a count line; the old Live jobs box and Open now counts are gone.
   await app.goto("/jobs", { waitUntil: "networkidle" });

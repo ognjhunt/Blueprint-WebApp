@@ -56,8 +56,8 @@ describe("invitation-only account creation", () => {
     expect(screen.getByRole("heading", { name: "Access by invitation" })).toBeVisible();
     // In the page itself: the public header around it has its own (Bench, 2026-12-11).
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
-    expect(screen.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs#partner-application");
-    expect(screen.getByText("Deployment companies apply first.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs#partner-application");
+    expect(screen.getByText("Deployment companies request access first.")).toBeVisible();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue with Google" })).not.toBeInTheDocument();
     expect(mocks.invitation).not.toHaveBeenCalled();

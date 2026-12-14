@@ -18,7 +18,7 @@ const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: s
 
 /**
  * Find jobs (/jobs; /partners lands here): the company's side of the board, in the Bench look (owner, 2026-12-11). The
- * intro: the title, the lead (its second sentence, `VISIT_WORTH_IT_LINE`, left out on a phone), "Apply to see jobs", "See
+ * intro: the title, the lead (its second sentence, `VISIT_WORTH_IT_LINE`, left out on a phone), "Get access to jobs", "See
  * example jobs" and "Already approved? Sign in" (friction audit C-4); the one list of open jobs directly under it (owner, 2026-12-10: no
  * Live jobs box, no Open now counts); "How it works" beside the one application (owner, 2026-12-08: the form above the
  * example jobs); the example jobs (six computer-made clips with made-up details; owner, 2026-12-10), with one quiet line

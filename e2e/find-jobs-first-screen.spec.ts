@@ -35,7 +35,7 @@ test.describe("on an iPhone 13", () => {
     expect(box.y + box.height).toBeLessThan(viewport.height);
     // The intro is short: the first sentence only, the buttons side by side and 44px tall.
     await expect(page.locator(".find-jobs .fj-lead-more")).toBeHidden();
-    const [apply, sample] = await Promise.all(["Apply to see jobs", "See example jobs"].map(async name => (await page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true }).boundingBox())!));
+    const [apply, sample] = await Promise.all(["Get access to jobs", "See example jobs"].map(async name => (await page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true }).boundingBox())!));
     // One row: Bench's filled button is 52 px and the link 44 px, centred on one line.
     expect(Math.abs(apply.y + apply.height / 2 - (sample.y + sample.height / 2))).toBeLessThan(2);
     expect(apply.height).toBeGreaterThanOrEqual(44);
@@ -53,6 +53,6 @@ test("on a wide screen the intro keeps the full lead and its two buttons", async
   const lead = page.locator(".find-jobs .fj-lead");
   await expect(lead).toHaveText("Review real jobs and apply to the ones you can do. Know from the job packet whether a site visit is worth it; the visit confirms.");
   await expect(page.locator(".find-jobs .fj-lead-more")).toBeVisible();
-  for (const name of ["Apply to see jobs", "See example jobs"]) await expect(page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true })).toBeVisible();
+  for (const name of ["Get access to jobs", "See example jobs"]) await expect(page.locator(".find-jobs .fj-intro").getByRole("link", { name, exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /open jobs? ↓/ })).toHaveCount(0);
 });

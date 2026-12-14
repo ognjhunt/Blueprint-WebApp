@@ -120,7 +120,7 @@ export const SAMPLE_JOB = {
   // Before an introduction a site sees the company's name and website with its answer, and the company sees nothing that
   // names the site (`teamJobAccess.ts`); each side's details go to the other only when both agree (`requestIntroduction`).
   introduction: "The site sees your company's name and website. Its name, street address and contact details stay private until you both agree to meet.",
-  cta: "Apply to see jobs",
+  cta: "Get access to jobs",
 } as const;
 
 // Describe and post (owner, 2026-11-29: "remove all outdated rules"): a sentence and a few taps post a job, and approved
@@ -143,8 +143,8 @@ export const HOW_STEPS: readonly HowStep[] = [
   { key: "meet", title: "Choose who to meet", line: "When you both agree, we email you each other’s contact details. You take it from there." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
-  { key: "apply", title: "Apply", fact: "Four fields.", line: "Your name, work email, company and website." },
-  { key: "approved", title: "Get approved", fact: "Once.",
+  { key: "apply", title: "Request access", fact: "Four fields.", line: "Your name, work email, company and website." },
+  { key: "approved", title: "We verify your company", fact: "Once.",
     line: "We check that your company deploys robots. Once you accept the Terms, you see every listed job." },
   { key: "answer", title: "Answer jobs", fact: `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}.`,
     line: "Use the job packet to decide if a site visit is worth making. You meet when the site agrees." },
@@ -180,8 +180,8 @@ export const HOME_CLOSING_TITLE = "Have a job that repeats, or robots to deploy?
 /** The home page's "How it works" switch (owner, 2026-12-10): the site's three steps or a deployment company's three. */
 export const HOW_TAB_SITES = "For sites";
 export const HOW_TAB_COMPANIES = "For deployment companies";
-export const HOW_COMPANY_APPLY = "Apply";
-/** Where a company's application sits on Find jobs (`Partners.tsx`, `id="partner-application"`). */
+export const HOW_COMPANY_APPLY = "Request access";
+/** Where a company's access request sits on Find jobs (`Partners.tsx`, `id="partner-application"`). */
 export const COMPANY_APPLICATION_PATH = "/jobs#partner-application";
 export const HOW_VIDEO_ASIDE = "Add a video any time.";
 
@@ -199,5 +199,5 @@ export const EXAMPLE_TAG = "Example job";
 export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
 export const QUESTIONS_SEO_DESCRIPTION = "What Blueprint costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
 export const START_SEO_DESCRIPTION = "Describe what repeats in your own words, answer a few taps, and post it. A video is optional. Free for everyone.";
-export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: apply to see real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
+export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: get access to real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";

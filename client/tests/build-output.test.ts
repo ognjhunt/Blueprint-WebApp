@@ -160,7 +160,7 @@ describe("build output", () => {
     expect(html).not.toContain('aria-label="Early access"');
     expect(html).not.toContain('role="status">Loading…');
     const partners = fs.readFileSync(distPath("jobs/index.html"), "utf8");
-    expect(partners).toContain('aria-label="Deployment company application"');
+    expect(partners).toContain('aria-label="Deployment company access request"');
     // Static markup is replaced on mount; accepting input beforehand loses it.
     expect(partners).toMatch(/<fieldset disabled=""/);
     for (const name of ["name", "email", "company", "website"]) expect(partners).toContain(`name="${name}"`);
@@ -375,7 +375,7 @@ describe("build output", () => {
     expect(siteHtml).not.toContain('id="start-description-authority"');
     expect(siteHtml).not.toContain('id="gate-sceneStability"');
     expect(siteHtml).not.toContain('id="gate-serviceArea"');
-    expect(robotHtml).toContain("Apply to see jobs");
+    expect(robotHtml).toContain("Get access to jobs");
     expect(robotHtml).toContain("Approved deployment companies can see jobs and respond.");
     // The application is public; tasks and executable plans still wait for
     // server access approval.

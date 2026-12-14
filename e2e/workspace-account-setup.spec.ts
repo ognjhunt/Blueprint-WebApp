@@ -123,14 +123,14 @@ for (const type of ["site_operator", "robot_team"] as const) {
     );
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Post a job" : "Apply to see jobs",
+        name: type === "site_operator" ? "Post a job" : "Get access to jobs",
         exact: true,
       }),
     ).toBeVisible();
     await page.reload();
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Post a job" : "Apply to see jobs",
+        name: type === "site_operator" ? "Post a job" : "Get access to jobs",
         exact: true,
       }),
     ).toBeVisible();

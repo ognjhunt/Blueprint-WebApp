@@ -23,7 +23,7 @@ describe("the one company application", () => {
   it("asks four fields, agrees to nothing, and saves them through the reviewed application path", async () => {
     application.save.mockResolvedValue({ status: "applied", notificationStatus: "queued" });
     render(<PartnerApplication />);
-    const form = screen.getByRole("form", { name: "Deployment company application" });
+    const form = screen.getByRole("form", { name: "Deployment company access request" });
     expect([...form.querySelectorAll("input, textarea")].map(field => field.getAttribute("name")))
       .toEqual(["name", "email", "company", "website"]);
     // A notice, not a tick: no box, and no sentence saying that applying agrees to anything.
@@ -34,35 +34,37 @@ describe("the one company application", () => {
     expect(screen.getByLabelText("Company website")).toBeRequired();
     expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
     completeRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
     await waitFor(() => expect(application.save).toHaveBeenCalledWith({
       partnerRole: "deployment", name: "Alex Example", email: "alex@example.com", company: "Example Robotics", website: "https://example.com",
     }));
-    expect(screen.getByRole("heading", { name: "Your application is saved." })).toBeInTheDocument();
-    // Owner, 2026-12-02: one line, the same for every address, saying where to follow it; nothing of how approval works.
-    expect(screen.getByRole("status")).toHaveTextContent("Your application is saved.We've emailed you a link to follow it.");
+    expect(screen.getByRole("heading", { name: "Your request is saved." })).toBeInTheDocument();
+    // Owner, 2026-12-02 and 2026-12-14: the same lines for every address, where to follow it and what happens next, with
+    // no timeline.
+    expect(screen.getByRole("status")).toHaveTextContent("Your request is saved.We've emailed you a link to follow it. We check that "
+      + "your company deploys robots; if it does, we email you a link to accept the Terms and see every listed job.");
     expect(screen.getByRole("status").textContent).not.toMatch(/rule|working days|minutes|each new job|charged|approved|declined/i);
   });
 
   // Owner, 2026-12-02: a declined company applies again from its own application page, the form filled in.
   it("starts filled in, under its own heading and button, when a company applies again", async () => {
     application.save.mockResolvedValue({ status: "applied", notificationStatus: "not_requested" });
-    render(<PartnerApplication heading="Apply again" submitLabel="Apply again"
+    render(<PartnerApplication heading="Request access again" submitLabel="Request access again"
       initial={{ name: "Alex Example", email: "alex@example.com", company: "Example Robotics", website: "https://example.com" }} />);
-    expect(screen.getByRole("heading", { name: "Apply again" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Request access again" })).toBeInTheDocument();
     expect(screen.getByLabelText("Work email")).toHaveValue("alex@example.com");
     fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Example Robotics Inc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request access again" }));
     await waitFor(() => expect(application.save).toHaveBeenCalledWith({ partnerRole: "deployment", name: "Alex Example",
       email: "alex@example.com", company: "Example Robotics Inc", website: "https://example.com" }));
-    expect(await screen.findByRole("heading", { name: "Your application is saved." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your request is saved." })).toBeInTheDocument();
   });
 
   // Owner, 2026-12-01 ("i feel like this is basically internal/TMI"): the form no longer says how approval works, how long
   // it takes, what follows it or that nothing is charged. The rule itself stays in `server/utils/companyCheck.ts`.
   it("says nothing of how approval works before Apply", () => {
     render(<PartnerApplication />);
-    const form = screen.getByRole("form", { name: "Deployment company application" });
+    const form = screen.getByRole("form", { name: "Deployment company access request" });
     expect(form.textContent).not.toMatch(/How approval works|approved within|we look ourselves|working days|each new job|Nothing is charged/i);
   });
 
@@ -76,7 +78,7 @@ describe("the one company application", () => {
     expect(website).not.toHaveAttribute("pattern");
     expect(website).toHaveAttribute("inputmode", "url");
     fireEvent.change(website, { target: { value: "example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
     await waitFor(() => expect(application.save).toHaveBeenCalledWith(expect.objectContaining({ website: "https://example.com" })));
   });
 
@@ -84,13 +86,13 @@ describe("the one company application", () => {
     application.save.mockRejectedValueOnce(new Error("network unavailable"));
     render(<PartnerApplication />);
     completeRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("We could not confirm"));
     expect(screen.getByLabelText("Company")).toHaveValue("Example Robotics");
-    expect(screen.queryByRole("heading", { name: "Your application is saved." })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Your request is saved." })).not.toBeInTheDocument();
     application.save.mockResolvedValueOnce({ status: "applied", notificationStatus: "queued" });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Your application is saved." })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Your request is saved." })).toBeInTheDocument());
   });
 
   it("suppresses repeated submission while the first application is saving", async () => {
@@ -98,11 +100,11 @@ describe("the one company application", () => {
     application.save.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     render(<PartnerApplication />);
     completeRequiredFields();
-    const form = screen.getByRole("form", { name: "Deployment company application" });
+    const form = screen.getByRole("form", { name: "Deployment company access request" });
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(application.save).toHaveBeenCalledTimes(1);
     finish({ status: "applied", notificationStatus: "queued" });
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Your application is saved." })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Your request is saved." })).toBeInTheDocument());
   });
 });

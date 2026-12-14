@@ -12,7 +12,7 @@ const TABS = [
 /**
  * The home page's "How it works" (owner, 2026-12-10; Bench, 2026-12-11): the heading and a switch between the site's three
  * steps (the default, with "Add a video any time." after the first) and a deployment company's three (the first,
- * "Apply", a link to the application on Find jobs) in the left column, the steps in the right. A tab list, as the example jobs on Find jobs have
+ * "Request access", a link to the form on Find jobs) in the left column, the steps in the right. A tab list, as the example jobs on Find jobs have
  * (`SampleJob.tsx`): arrow keys, Home and End move between the two. Both panels share one grid cell, so the section keeps
  * the taller one's height and nothing moves when it switches.
  */

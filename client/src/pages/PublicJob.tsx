@@ -17,7 +17,7 @@ const BASE_URL = "https://tryblueprint.io";
 /**
  * A job's public page (owner, 2026-12-08), at the same address the server renders for crawlers (`routes/public-job-pages.ts`):
  * the title, the kind of robot, the state, the screened summary, a few fact values, how long ago it was posted, and
- * "Apply to see the full job". An approved company that is signed in goes straight to the company's page for the job (the
+ * "Get access to see the full job". An approved company that is signed in goes straight to the company's page for the job (the
  * server opens it from this address). Nothing here names or reaches the site.
  */
 export default function PublicJob() {
@@ -65,7 +65,7 @@ function JobBody({ job, more, jobId, signInHref, signedIn }: { job: PublicJobVie
   const paragraphs = parts.words.split(/\n+/).map(part => part.trim()).filter(Boolean);
   const description = `${job.robot} job in ${job.state}. ${job.summary.replace(/\s+/g, " ").slice(0, 120)}`;
   // Bench's job page (owner, 2026-12-11): the way back to the list, the title, the meta line; the site's words and its labelled
-  // answers on the left; the details, "Apply to see the full job", the sign-in line and the privacy line in a panel on the right.
+  // answers on the left; the details, "Get access to see the full job", the sign-in line and the privacy line in a panel on the right.
   return <article className="pj bench-page bench-width b-pad" data-public-job-page={job.slug}>
     <SEO title={`${job.title} | ${job.state}`} description={description} canonical={`${BASE_URL}${publicJobHref(job.slug)}`} />
     <a className="b-back" href="/jobs"><LineIcon name="prev" />{OPEN_JOBS_HEADING}</a>

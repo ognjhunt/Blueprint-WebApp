@@ -66,14 +66,14 @@ describe("the site page", () => {
 describe("the robot page", () => {
   const APPLY = "/jobs#partner-application";
 
-  // Bench's Apply to see jobs (2026-12-11): the application itself beside the intro, and "‹ Find jobs" back to its place
+  // Bench's Get access to jobs (2026-12-11): the application itself beside the intro, and "‹ Find jobs" back to its place
   // on Find jobs.
   it("gives a visitor the application, and the way back to it on Find jobs, while access is loading", async () => {
     mockLocation = "/contact/robot-team";
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
     render(<Contact />);
     expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
-    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Early access application" })).toBeNull();
   });
 
@@ -82,7 +82,7 @@ describe("the robot page", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("unavailable")));
     render(<Contact />);
     await act(async () => {});
-    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
     expect(screen.queryByText("Loading…")).toBeNull();
   });
@@ -94,9 +94,9 @@ describe("the robot page", () => {
       json: async () => ({ items: [], access: { status: "none", signedIn: false, emailVerified: false, allowed: false, staff: false } }),
     }));
     render(<Contact />);
-    expect(await screen.findByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    expect(await screen.findByRole("form", { name: "Deployment company access request" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", APPLY);
-    expect(screen.getByRole("heading", { level: 1, name: "Apply to see jobs" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Get access to jobs" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Find jobs" })).toBeNull();
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute(
       "href",
@@ -118,11 +118,11 @@ describe("the robot page", () => {
       json: async () => ({ items: [], access: { status: "applied", signedIn: true, emailVerified: true, allowed: false, staff: false } }),
     }));
     render(<Contact />);
-    expect(await screen.findByRole("heading", { name: "Your application is in review." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your request is in review." })).toBeInTheDocument();
     // The page's own heading follows the list's answer one render later (TaskBrowse tells Contact in an effect),
     // so it is awaited, not read at once.
     expect(await screen.findByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Apply to see jobs" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Get access to jobs" })).toBeNull();
   });
 
   it("shows an approved team the job library", async () => {
@@ -135,10 +135,10 @@ describe("the robot page", () => {
     expect(await screen.findByRole("heading", { name: "No jobs yet." })).toBeInTheDocument();
     // "No jobs yet." renders one commit before the page's heading and fine print follow it (see above).
     expect(await screen.findByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Apply" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Request access|Get access/ })).toBeNull();
     // An approved company is not asked to apply (journey audit, 2026-11-20), and the page says nothing of money.
     expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Apply to see jobs" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Get access to jobs" })).toBeNull();
     expect(screen.queryByText(/Nothing is charged today\./)).toBeNull();
   });
 });

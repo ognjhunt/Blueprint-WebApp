@@ -17,7 +17,7 @@ describe("the page for deployment companies", () => {
     expect(lead.querySelector(".fj-lead-more")!.textContent!.trim()).toBe("Know from the job packet whether a site visit is worth it; the visit confirms.");
     expect(document.body.textContent).not.toMatch(/Once approved, you can also publish/);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
-    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeVisible();
+    expect(screen.getByRole("form", { name: "Deployment company access request" })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/\btest (?:it|on|in)\b|to test\b|can test\b/i);
   });
 
@@ -139,7 +139,7 @@ describe("the page for deployment companies", () => {
     expect(within(more).getByText(SAMPLE_JOB.liveAlso)).toBeVisible();
     expect(within(more).getByRole("heading", { name: "How you answer" })).toBeVisible();
     expect(within(more).getByText("Choose Apply, Not a fit or Need more details. The site sees your company's name and website. Its name, street address and contact details stay private until you both agree to meet.")).toBeVisible();
-    expect(within(more).getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "#partner-application");
+    expect(within(more).getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "#partner-application");
     expect(more).not.toHaveTextContent(/pilot|\$\s?\d/i);
   });
 
@@ -312,19 +312,19 @@ describe("the page for deployment companies", () => {
     window.history.replaceState(null, "", "/jobs#sample-job");
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
-    const application = screen.getByRole("form", { name: "Deployment company application" });
+    const application = screen.getByRole("form", { name: "Deployment company access request" });
     expect(sample.compareDocumentPosition(application) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(document.getElementById("how-it-works")!.contains(application)).toBe(true);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(sample);
   });
 
-  // Owner, 2026-11-30 (friction audit C-4): the page leads with what a company does next, "Apply to see jobs" (to the
+  // Owner, 2026-11-30 (friction audit C-4): the page leads with what a company does next, "Get access to jobs" (to the
   // form) and "Already approved? Sign in", before the live jobs and the example jobs.
-  it("leads with Apply to see jobs and Already approved? Sign in, before the live jobs and the example jobs", () => {
+  it("leads with Get access to jobs and Already approved? Sign in, before the live jobs and the example jobs", () => {
     render(<Partners />);
     const intro = screen.getByRole("heading", { level: 1 }).parentElement!;
-    const apply = within(intro).getByRole("link", { name: "Apply to see jobs" });
+    const apply = within(intro).getByRole("link", { name: "Get access to jobs" });
     expect(apply).toHaveAttribute("href", "#partner-application");
     // The page's filled button (2026-12-06 redesign: one button style for the public pages).
     expect(apply).toHaveClass("pp-button");
@@ -333,7 +333,7 @@ describe("the page for deployment companies", () => {
     const sample = document.getElementById("sample-job")!;
     for (const press of [apply, signIn]) expect(press.compareDocumentPosition(sample) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(apply.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(document.getElementById("partner-application")).toContainElement(screen.getByRole("form", { name: "Deployment company application" }));
+    expect(document.getElementById("partner-application")).toContainElement(screen.getByRole("form", { name: "Deployment company access request" }));
   });
 
   // Owner, 2026-12-10: one list. No Live jobs box in the hero, no Open now counts; the list is directly under the hero.
@@ -341,7 +341,7 @@ describe("the page for deployment companies", () => {
   const oneJob = { slug: `j-${"1".repeat(32)}`, title: "Move a capsule into a container", kind: "Move materials", kindKey: "pick_and_place", robot: "Any kind of robot",
     robotKinds: [], state: "Maryland", stateCode: "MD", summary: "Move a capsule.", facts: [], postedOn: "2026-12-09", postedAgo: "Posted 1 day ago" };
 
-  it("shows one list of open jobs directly under a one-column hero: no Live jobs box, no Open now counts, one Apply to see jobs in the hero", async () => {
+  it("shows one list of open jobs directly under a one-column hero: no Live jobs box, no Open now counts, one Get access to jobs in the hero", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).startsWith("/jobs.json")
       ? new Response(JSON.stringify(jobsBody([oneJob], 2)), { status: 200 }) : new Response("{}", { status: 404 })));
     render(<Partners />);
@@ -349,7 +349,7 @@ describe("the page for deployment companies", () => {
     expect(screen.getByText("1 open job, plus 2 more shown only to approved companies")).toBeVisible();
     const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
     expect(hero.querySelector(".pp-hero-grid")).toBeNull();
-    expect(within(hero).getAllByRole("link", { name: "Apply to see jobs" })).toHaveLength(1);
+    expect(within(hero).getAllByRole("link", { name: "Get access to jobs" })).toHaveLength(1);
     expect(jobs.compareDocumentPosition(document.getElementById("how-it-works")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hero.compareDocumentPosition(document.getElementById("open-jobs")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.getElementById("open-jobs")!.previousElementSibling).toBe(hero);
