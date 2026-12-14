@@ -11,7 +11,9 @@
  * - with no published offer it gets every job, and its email says why;
  * - one that chose the digest gets no email per job, and once the day is over one email listing the day's jobs, each with
  *   its own one-use sign-in link, the unsubscribe footer, once; at most 25 named, the rest counted, with Find jobs;
- * - the digest's dispatch gate cancels it once a job it names is withdrawn, as the new-job email's gate does.
+ * - the digest's dispatch gate cancels it once a job it names is withdrawn, as the new-job email's gate does;
+ * - (2026-12-14) one that chose only jobs that match its job preferences gets the email only when the job matches them,
+ *   its line says so, and with none saved it gets every job, and its email says why; the digest follows the same choice.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state, sharedFakeFirestore } from "./helpers/fake-firestore";
@@ -85,6 +87,73 @@ describe("only jobs that fit my deployment offer", () => {
     expect(to(NOOFFER)).toHaveLength(1);
     expect(to(NOOFFER)[0].body).toContain("With no published deployment offer, you get one for each new job.");
     for (const row of outbox().filter(row => row.kind === "robot_team_new_task")) expect(row.body).toMatch(/Unsubscribe from .*: http/);
+  });
+});
+
+// The "first yes" design, section 4 (2026-12-14): "Only jobs that match my job preferences", read from the company's own
+// account record (`users/{uid}`), by the match rule of `jobPreferences.ts`; with none saved, every job and why.
+describe("only jobs that match my job preferences", () => {
+  const account = (uid: string, jobPreferences: Record<string, unknown> | null, choice: Record<string, unknown> = {}) =>
+    state.docs.set(`users/${uid}`, { buyerType: "robot_team", ...settings({ jobEmailJobs: "fits_preferences", ...choice }),
+      ...(jobPreferences ? { jobPreferences: { ...jobPreferences, updatedAtIso: AT } } : {}) });
+  const MATCH = company("Match", { preferencesAccountUid: "uid-match" });
+  const NOMATCH = company("Nomatch", { preferencesAccountUid: "uid-nomatch" });
+  const NONE = company("Nonesaved", { preferencesAccountUid: "uid-none" });
+  const OFFERED = company("Offered", { preferencesAccountUid: "uid-offered" });
+  beforeEach(() => {
+    putCompanies(MATCH, NOMATCH, NONE, OFFERED);
+    account("uid-match", { kinds: ["palletizing"], states: ["TX"], maxKg: 20 });
+    account("uid-nomatch", { kinds: ["cleaning"] });
+    account("uid-none", null);
+    // A published offer that does not fit is not read under this choice: the preferences decide.
+    account("uid-offered", { states: "all_us" });
+    state.docs.set(`pilotOffers/${sha(OFFERED.email)}`, offer(["cleaning"]));
+  });
+
+  it("emails a job only when it matches, says why, and every job with the reason when none are saved", async () => {
+    await sendJobToApprovedCompanies("req-one", day("2026-11-29T15:00:00.000Z"));
+    expect(to(MATCH)).toHaveLength(1);
+    expect(to(MATCH)[0].body).toContain("You get an email like this for each new job that matches your job preferences. "
+      + "Change them in Settings or unsubscribe below.");
+    expect(to(NOMATCH)).toEqual([]);
+    expect(state.docs.has(`inboundRequests/req-one/companySends/system-${sha(NOMATCH.email)}`)).toBe(true);
+    expect(to(NONE)).toHaveLength(1);
+    expect(to(NONE)[0].body).toContain("With no job preferences saved, you get one for each new job. "
+      + "Add them in Settings, change this there, or unsubscribe below.");
+    expect(to(OFFERED)).toHaveLength(1);
+    for (const record of [MATCH, NONE, OFFERED]) expect(to(record)[0].body).toMatch(/Unsubscribe from .*: http/);
+  });
+
+  it("reads the site's hours a week and timing answers as stored", async () => {
+    account("uid-match", { minHoursPerWeek: 30 });
+    account("uid-nomatch", { earliestStart: "over_three_months" });
+    account("uid-none", { minHoursPerWeek: 5, earliestStart: "over_three_months" });
+    await putDescribedJob("req-hours", { job_facts: { hoursPerWeek: "10_to_20", timing: "asap", updatedAtIso: AT } });
+    await sendJobToApprovedCompanies("req-hours", day("2026-11-29T15:00:00.000Z"));
+    // 10 to 20 hours tops out under 30; a site that wants to start now is out for "over three months".
+    expect(to(MATCH)).toEqual([]);
+    expect(to(NOMATCH)).toEqual([]);
+    expect(to(NONE)).toEqual([]);
+    // No answers: nothing is ruled out.
+    await putDescribedJob("req-unsaid", { job_facts: { updatedAtIso: AT } });
+    await sendJobToApprovedCompanies("req-unsaid", day("2026-11-29T16:00:00.000Z"));
+    for (const record of [MATCH, NOMATCH, NONE]) expect(to(record)).toHaveLength(1);
+  });
+
+  it("holds only matching jobs for the digest, and its line says so", async () => {
+    account("uid-match", { kinds: ["palletizing"] }, { jobEmailDigest: true });
+    account("uid-none", null, { jobEmailDigest: true });
+    await putDescribedJob("req-clean", { job_facts: { updatedAtIso: AT } }, { sentence: "Mop the floor of the break room every night." });
+    await sendJobToApprovedCompanies("req-one", day("2026-11-29T09:00:00.000Z"));
+    await sendJobToApprovedCompanies("req-clean", day("2026-11-29T10:00:00.000Z"));
+    const { sweepJobDigests } = await import("../utils/jobDigest");
+    await sweepJobDigests(day("2026-11-30T00:05:00.000Z"));
+    const [matched] = to(MATCH);
+    expect(matched.jobAlert.jobIds).toEqual(["req-one"]);
+    expect(matched.body).toContain("You get one email a day listing the day's new jobs that match your job preferences.");
+    const [none] = to(NONE);
+    expect(none.jobAlert.jobIds).toEqual(["req-one", "req-clean"]);
+    expect(none.body).toContain("You get one email a day listing the day's new jobs. Change this in Settings");
   });
 });
 

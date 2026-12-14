@@ -24,6 +24,7 @@ import { jobDescriptionParts, withoutRepeatedAnswers } from "@/lib/jobDescriptio
 import { answersShownIn } from "@/lib/jobValidated";
 import { ValidatedLine } from "./ValidatedLine";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
+import { JobPreferencesAsk } from "@/components/workspace/JobPreferences";
 
 /**
  * The mark on a card for what the company did on the job (owner-approved, C-13, 2026-11-30) or its deployment offer (owner,
@@ -55,6 +56,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     return isStandingFilter(value) ? value : ""; });
   // Only a company with a published offer is offered the filter (`offerPublished`).
   const [offerPublished, setOfferPublished] = useState(false);
+  // "What jobs should we send you?" (the "first yes" design, 2026-12-14): the server asks an approved company that has
+  // neither saved its job preferences nor skipped; the card sits above the list and never holds it back.
+  const [askPreferences, setAskPreferences] = useState(false);
   const [access, setAccess] = useState<LibraryAccess | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const auth = useOptionalAuth();
@@ -88,6 +92,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
       if (!Array.isArray(data.items)) throw new Error("invalid library");
       setAccess(data.access ?? null);
       setOfferPublished(data.offerPublished === true);
+      setAskPreferences(data.jobPreferencesAsk === true);
       setItems(data.items); setState("ready");
     }).catch(() => { if (!controller.signal.aborted) setState("error"); })
       .finally(() => window.clearTimeout(timeout));
@@ -158,6 +163,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   // Staff see exactly what an approved company sees, with no hint of their own on this page.
   const tick = <Check size={14} strokeWidth={3} className="opportunities-tick" aria-hidden="true" />;
   return <section aria-label={BROWSE_JOBS_LABEL} className="opportunities">
+    {askPreferences && currentUser && <JobPreferencesAsk user={currentUser} />}
     {items.length === 0 ? <div className="opportunities-empty">
       <Box size={24} aria-hidden="true" />
       <h2>No jobs yet.</h2>

@@ -217,9 +217,14 @@ const NEW_JOB_ALERTS_LINE = "You get an email like this for each new job. Turn t
 export const NEW_JOB_FITS_LINE = "You get an email like this for each new job that fits your deployment offer. Change this in Settings or unsubscribe below.";
 export const NEW_JOB_FITS_NO_OFFER_LINE = "With no published deployment offer, you get one for each new job. "
   + "Publish your offer, change this in Settings, or unsubscribe below.";
-export type NewJobEmailScope = "every" | "fits" | "fits_no_offer";
+/** Only jobs that match its job preferences (2026-12-14; `jobPreferences.ts`), or that choice with none saved, so every job. */
+export const NEW_JOB_PREFERENCES_LINE = "You get an email like this for each new job that matches your job preferences. "
+  + "Change them in Settings or unsubscribe below.";
+export const NEW_JOB_NO_PREFERENCES_LINE = "With no job preferences saved, you get one for each new job. "
+  + "Add them in Settings, change this there, or unsubscribe below.";
+export type NewJobEmailScope = "every" | "fits" | "fits_no_offer" | "matches_preferences" | "no_preferences";
 const NEW_JOB_SCOPE_LINES: Readonly<Record<NewJobEmailScope, string>> = { every: NEW_JOB_ALERTS_LINE, fits: NEW_JOB_FITS_LINE,
-  fits_no_offer: NEW_JOB_FITS_NO_OFFER_LINE };
+  fits_no_offer: NEW_JOB_FITS_NO_OFFER_LINE, matches_preferences: NEW_JOB_PREFERENCES_LINE, no_preferences: NEW_JOB_NO_PREFERENCES_LINE };
 /** The category titles that say nothing about the job: never a subject line on their own. */
 const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
 
@@ -269,9 +274,11 @@ function newJobFacts(params: { kind?: string | null; country?: string | null; ti
 export const JOB_DIGEST_SUBJECT = "New jobs on Blueprint";
 export const JOB_DIGEST_LINE = "You get one email a day listing the day's new jobs. Change this in Settings or unsubscribe below.";
 export const JOB_DIGEST_FITS_LINE = "You get one email a day listing the day's new jobs that fit your deployment offer. Change this in Settings or unsubscribe below.";
+export const JOB_DIGEST_PREFERENCES_LINE = "You get one email a day listing the day's new jobs that match your job preferences. "
+  + "Change this in Settings or unsubscribe below.";
 export function jobDigestEmail(params: { to: string; day: string; jobs: ReadonlyArray<{ jobUrl: string; kind?: string | null;
   country?: string | null; title?: string | null; facts?: readonly string[]; sentence?: string | null; summary?: JobSummaryFields | null;
-  posterEmailVerified?: boolean | null }>; more: number; findJobsUrl: string; fits?: boolean }) {
+  posterEmailVerified?: boolean | null }>; more: number; findJobsUrl: string; fits?: boolean; matchesPreferences?: boolean }) {
   const count = params.jobs.length + params.more;
   const day = new Date(`${params.day}T12:00:00.000Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   const lead = `Sites posted ${count} new ${count === 1 ? "job" : "jobs"} on Blueprint on ${day}. Open one to see its job packet and respond.`;
@@ -280,7 +287,8 @@ export function jobDigestEmail(params: { to: string; day: string; jobs: Readonly
     subject: `${JOB_DIGEST_SUBJECT}: ${count} on ${day}`,
     body: appendCommercialEmailFooter({ text: [lead, "", blocks.join("\n\n"),
       ...(params.more > 0 ? ["", `And ${params.more} more on Find jobs:`, params.findJobsUrl] : []),
-      "", params.fits ? JOB_DIGEST_FITS_LINE : JOB_DIGEST_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
+      "", params.fits ? JOB_DIGEST_FITS_LINE : params.matchesPreferences ? JOB_DIGEST_PREFERENCES_LINE : JOB_DIGEST_LINE].join("\n"),
+      email: params.to, scope: "optional_updates" }),
   };
 }
 

@@ -205,7 +205,9 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
  */
 export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean;
   /** A signed-in company: each card says whether its published offer (read once by the caller) fits, and what passed. */
-  offerMarks?: { companyId: string; offers: readonly import("./companyOffers").OfferForFit[] };
+  offerMarks?: { companyId: string; offers: readonly import("./companyOffers").OfferForFit[];
+    /** The company's own job preferences (2026-12-14): a job that matches them with nothing passed is `new` on its home too. */
+    preferences?: import("../../client/src/lib/jobPreferences").JobPreferences | null };
   /** A signed-in company: each card of a site with other listed jobs carries that site's reference for this company and
    * the count (`siteGroupsForList`), from the list's own records. */
   siteGroups?: { companyId: string } } = {}): Promise<TaskBrowseCard[]> {
@@ -226,7 +228,10 @@ export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boole
     const [card, headline, offerMarks] = await Promise.all([libraryCard(listed, record, session, brief),
       options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null,
       marks ? import("./pilotOffers").then(({ companyListMarks }) => companyListMarks(doc.id, marks.companyId,
-        record as unknown as Record<string, any>, listed.taskFamily, marks.offers)).catch(() => ({})) : {}]);
+        record as unknown as Record<string, any>, listed.taskFamily, marks.offers))
+        .then(async found => marks.preferences ? { ...found, ...await import("./jobPreferences").then(({ preferenceStanding }) =>
+          preferenceStanding(record as unknown as Record<string, any>, listed.taskFamily, found, marks.preferences!)) } : found)
+        .catch(() => ({})) : {}]);
     return { ...card, ...offerMarks, ...(headline ? { answerHeadline: headline } : {}) };
   }));
   // Only listed cards are grouped, so a job a company could not open is never counted (`sitePoster.ts`).

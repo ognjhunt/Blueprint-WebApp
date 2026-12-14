@@ -628,13 +628,20 @@ router.get("/tasks", async (req, res) => {
     // Up to three offers, each matched on its own (owner, 2026-11-30): a card fits when any of them fits.
     const offers = viewer?.companyId && db ? await companyListOffers(viewer.companyId).catch(() => []) : [];
     const marked = Boolean(viewer?.companyId && db);
-    const items = await listTaskBrowseCards(marked ? { offerMarks: { companyId: viewer!.companyId!, offers },
+    // The company's own job preferences, from its own account record (the "first yes" design, 2026-12-14): its home's new
+    // jobs read them (`standing`), and Find jobs asks for them once. Never sent with the list, never read for anyone else.
+    const { jobPreferencesAskOpen, statedJobPreferencesOf } = await import("../utils/jobPreferences");
+    const account = marked && viewer!.uid ? await db!.collection("users").doc(viewer!.uid).get().then(snap => snap.data()).catch(() => undefined) : undefined;
+    const preferences = statedJobPreferencesOf(account);
+    const company = marked && !access.staff && access.notDeploymentCompany !== true;
+    const items = await listTaskBrowseCards(marked ? { offerMarks: { companyId: viewer!.companyId!, offers, preferences },
       siteGroups: { companyId: viewer!.companyId! } } : {});
     // The company's home counts from these very cards (owner-approved, C2-5, 2026-11-30): what waits on it, the jobs that
     // fit and are not answered, the introductions; each count is what Find jobs filtered by `standing` shows.
     const { companyHomeCounts } = await import("../../client/src/lib/companyHome");
     return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
-      ...(offers.length ? { offerPublished: true } : {}), ...(marked ? { home: companyHomeCounts(items) } : {}) });
+      ...(offers.length ? { offerPublished: true } : {}), ...(marked ? { home: companyHomeCounts(items) } : {}),
+      ...(company && preferences ? { jobPreferencesSaved: true } : {}), ...(company && jobPreferencesAskOpen(account) ? { jobPreferencesAsk: true } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }
 });
 

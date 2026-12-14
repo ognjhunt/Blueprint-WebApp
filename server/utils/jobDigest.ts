@@ -7,7 +7,8 @@
  *   its new-job email: `companyJobDigests/{companyId}:{YYYY-MM-DD}` = `{ schemaVersion: 1, companyId, day, status:
  *   "collecting", jobs: [{ jobId, kind, country, title, facts }], more, fits }`, the lines its own email would carry, at
  *   most `OPEN_JOBS_ALERT_MAX_JOBS` jobs and a count of the rest. A job that does not fit the offer of a company that chose
- *   only jobs that fit is never held (`jobAutoSend.ts` skips it before).
+ *   only jobs that fit, or does not match the job preferences of one that chose only those (`matchesPreferences`), is never
+ *   held (`jobAutoSend.ts` skips it before).
  * - Once the day is over, the worker's sweep (`sweepJobDigests`) queues one email per company and day (and then, till the
  *   next day, reads only its note that the day is done, `JOB_DIGEST_SWEEP_DOC`), idempotent on
  *   `robot_team_job_digest:{companyId}:{day}`, naming only the jobs still listed then, through the new-job email's own
@@ -96,13 +97,15 @@ const withWords = (job: DigestJob, words: ReadonlyMap<string, JobWords>) =>
   ({ ...job, sentence: words.get(job.jobId)?.sentence ?? null, summary: words.get(job.jobId)?.summary ?? null });
 
 /** Hold one job for that digest, in the send's transaction: once, at most `OPEN_JOBS_ALERT_MAX_JOBS` named, the rest counted. */
-export function holdForDigest(tx: Tx, hold: DigestHold, job: DigestJob, fits: boolean): void {
+export function holdForDigest(tx: Tx, hold: DigestHold, job: DigestJob, fits: boolean, matchesPreferences = false): void {
   const jobs: DigestJob[] = Array.isArray(hold.held?.jobs) ? hold.held!.jobs : [];
   if (jobs.some(entry => entry?.jobId === job.jobId)) return;
   const more = Number.isInteger(hold.held?.more) ? Number(hold.held!.more) : 0;
   const named = jobs.length < OPEN_JOBS_ALERT_MAX_JOBS;
   tx.set(hold.ref, { schemaVersion: 1, companyId: hold.companyId, day: hold.day, status: hold.held?.status ?? "collecting",
-    jobs: named ? [...jobs, job] : jobs, more: named ? more : more + 1, fits }, { merge: true });
+    jobs: named ? [...jobs, job] : jobs, more: named ? more : more + 1, fits,
+    // Only jobs that match the company's job preferences (2026-12-14): its line says so. Absent otherwise.
+    ...(matchesPreferences ? { matchesPreferences: true } : {}) }, { merge: true });
 }
 
 /**
@@ -149,7 +152,7 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
         const revision = typeof company.decidedAtIso === "string" ? company.decidedAtIso : null;
         // A held job withdrawn since is simply not named; the jobs counted beyond the list stay a count, read on Find jobs.
         const more = Number.isInteger(held.more) ? Number(held.more) : 0;
-        const message = jobDigestEmail({ to: email, day, more, fits: held.fits === true,
+        const message = jobDigestEmail({ to: email, day, more, fits: held.fits === true, matchesPreferences: held.matchesPreferences === true,
           findJobsUrl: findJobsEmailUrl({ id: companyId, email, revision }),
           jobs: listed.map(job => ({ ...withWords(job, words), jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
         tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: listed[0].jobId, kind: "robot_team_new_task",
@@ -201,7 +204,7 @@ export async function jobDigestNow(entry: OutboxEntry): Promise<{ subject: strin
   const revision = typeof company.decidedAtIso === "string" ? company.decidedAtIso : null;
   const { jobEmailUrl, findJobsEmailUrl } = await import("./jobAutoSend");
   const more = Number.isInteger(held.more) ? Number(held.more) : 0;
-  const message = jobDigestEmail({ to: email, day, more, fits: held.fits === true,
+  const message = jobDigestEmail({ to: email, day, more, fits: held.fits === true, matchesPreferences: held.matchesPreferences === true,
     findJobsUrl: findJobsEmailUrl({ id: companyId, email, revision }),
     jobs: listed.map(job => ({ ...withWords(job, words), jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
   return { subject: message.subject, body: message.body,

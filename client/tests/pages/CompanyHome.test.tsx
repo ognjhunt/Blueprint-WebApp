@@ -198,9 +198,29 @@ describe("new jobs that fit", () => {
     render(<Overview />);
     expect(await section("New jobs that fit")).toHaveTextContent("No new job fits your deployment offer.");
     cleanup();
+    // Neither an offer nor job preferences (the "first yes" design, 2026-12-14): the line points to job preferences.
     serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
     render(<Overview />);
-    expect(await section("New jobs that fit")).toHaveTextContent("Publish an offer and the jobs that fit it show here.");
+    const none = await section("New jobs that fit");
+    expect(none).toHaveTextContent("Tell us which jobs you want, and the new ones that match show here.");
+    expect(within(none).getByRole("link", { name: "Set job preferences" })).toHaveAttribute("href", "/settings#job-preferences");
+  });
+
+  // The "first yes" design, section 4 (2026-12-14): with no published offer, the list works from the company's job
+  // preferences (the server marks the jobs that match as new, `preferenceStanding`); with both, a job fits either.
+  it("lists the new jobs that match the company's job preferences when it has no published offer", async () => {
+    const items = [card("p1", { standing: "new", headline: "Matching job" }), card("p2", { headline: "Other job" })];
+    serve({ items, access: APPROVED, jobPreferencesSaved: true, home: { ...ZERO, newFits: 1 } }, { offer: null, offers: [] });
+    render(<Overview />);
+    const fresh = await section("New jobs that fit");
+    expect(within(fresh).getAllByRole("listitem").map(item => within(item).getByRole("heading", { level: 3 }).textContent)).toEqual(["Matching job"]);
+    expect(within(fresh).getByRole("heading", { level: 2 })).toHaveTextContent("New jobs that fit 1");
+    expect(within(fresh).getByRole("link", { name: "See 1 new job that fits in Find jobs" })).toHaveAttribute("href", "/contact/robot-team?standing=new");
+    expect(within(fresh).queryByRole("link", { name: "Set job preferences" })).toBeNull();
+    cleanup();
+    serve({ items: [], access: APPROVED, jobPreferencesSaved: true, home: ZERO }, { offer: null, offers: [] });
+    render(<Overview />);
+    expect(await section("New jobs that fit")).toHaveTextContent("No new job matches your job preferences yet.");
   });
 });
 
@@ -387,6 +407,9 @@ describe("with no published offer", () => {
     serve({ items: [card("a")], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
     const { container } = render(<Overview />);
     const publish = await screen.findByRole("link", { name: "Publish your offer" });
+    // Its own optional action (2026-12-14), not the first thing a new company is told to do.
+    expect(screen.getByRole("heading", { name: "Publish a deployment offer", level: 2 })).toBeInTheDocument();
+    expect(screen.queryByText("Publish your first deployment offer")).toBeNull();
     expect(publish).toHaveAttribute("href", "/settings/deployment-offer");
     expect(publish).toHaveAttribute("aria-describedby", "publish-offer-why");
     expect(container.querySelector("#publish-offer-why")).toHaveTextContent("Once it is published, you see the jobs that fit it.");

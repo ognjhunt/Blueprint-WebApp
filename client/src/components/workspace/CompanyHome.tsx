@@ -7,6 +7,7 @@ import { BOOKING_NUDGE, BOOKING_NUDGE_PRESS, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_
   type PilotOfferLine, type PilotOfferView } from "@/lib/pilotOffers";
 import { SITE_SAW_APPLICATION_TAG } from "@/lib/companyJobActivity";
 import { RESPONDED_TAGS, STANDING_FILTER_PARAM, standingMatches, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
+import { JOB_PREFERENCES_PATH } from "@/lib/jobPreferences";
 import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, robotKindsShown, type RobotKind } from "@/lib/companyProfiles";
 import { STANDS_BEHIND_NUDGE, STANDS_BEHIND_NUDGE_PRESS, anyNotStated, sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
 import { jobTitleForDisplay, type TaskBrowseCard } from "@/types/taskBrowse";
@@ -29,10 +30,13 @@ import "./company-home.css";
 
 /* ------------------------------------------------------------------ words */
 
-/** With no published offer, publishing it is the company's one primary action (C2-4, owner-approved 2026-11-30). */
+/**
+ * With no published offer, publishing it is the company's one primary action (C2-4, owner-approved 2026-11-30); its own
+ * optional action, not the first thing a new company is told to do (the "first yes" design, 2026-12-14).
+ */
 export const PUBLISH_OFFER_LABEL = "Publish your offer";
 export const PUBLISH_OFFER_WHY = "Once it is published, you see the jobs that fit it.";
-export const PUBLISH_CALLOUT_HEADING = "Publish your first deployment offer";
+export const PUBLISH_CALLOUT_HEADING = "Publish a deployment offer";
 export const NO_JOB_FITS_YET = "No live job fits your deployment offer yet.";
 /** Jobs fit, and the company has answered or agreed to meet on every one of them. */
 export const NO_NEW_JOB_FITS = "No new job fits your deployment offer.";
@@ -47,7 +51,11 @@ export const SITE_ASKED_LINE = "A site asked for your offer";
 export const REVIEW_REQUEST = "Review request";
 export const REVIEW_JOB = "Review job";
 export const NEW_JOBS_HEADING = "New jobs that fit";
-export const NEW_JOBS_NO_OFFER = "Publish an offer and the jobs that fit it show here.";
+/** Neither an offer nor job preferences (2026-12-14): the way to job preferences. */
+export const NEW_JOBS_NO_PREFERENCES = "Tell us which jobs you want, and the new ones that match show here.";
+export const SET_JOB_PREFERENCES = "Set job preferences";
+/** Job preferences and no published offer, and no new job matches them. */
+export const NO_NEW_JOB_MATCHES = "No new job matches your job preferences yet.";
 export const SEE_ALL = "See all";
 /** Bench's quiet link under a section's rows: the count, opening Find jobs filtered to those jobs ("See all 4 in Find
  * jobs"); a screen reader also hears what it counts. */
@@ -101,7 +109,9 @@ const isCard = (value: unknown): value is TaskBrowseCard => Boolean(value) && ty
   && typeof (value as { id?: unknown }).id === "string";
 
 export type CompanyHomeState = { state: "reading" } | { state: "not_approved" }
-  | { state: "ready"; offerPublished: boolean; counts: CompanyHomeCounts; items: TaskBrowseCard[] };
+  | { state: "ready"; offerPublished: boolean; counts: CompanyHomeCounts; items: TaskBrowseCard[];
+    /** The company has job preferences that state something (2026-12-14): its new jobs read them when it has no offer. */
+    preferencesSaved?: boolean };
 
 /**
  * Find jobs' own list with the company's sign-in, and the counts the server made from those same cards (`home`,
@@ -120,7 +130,7 @@ export function useCompanyHome(enabled: boolean): CompanyHomeState {
       if (!active) return;
       if (!body || body.access?.allowed !== true || !Array.isArray(body.items)) { setHome({ state: "not_approved" }); return; }
       setHome({ state: "ready", offerPublished: body.offerPublished === true, counts: countsOf(body.home),
-        items: body.items.filter(isCard) });
+        items: body.items.filter(isCard), preferencesSaved: body.jobPreferencesSaved === true });
     })().catch(() => { if (active) setHome({ state: "not_approved" }); });
     return () => { active = false; };
   }, [enabled, currentUser?.uid]);
@@ -280,14 +290,22 @@ function WaitingOnYou({ home }: { home: ReadyHome }) {
   </section>;
 }
 
+/**
+ * The new jobs: from its published offers, or (2026-12-14) from its job preferences when it has no offer, or either when
+ * it has both (the server marks each such job `new`, `preferenceStanding`).
+ */
 function NewJobs({ home }: { home: ReadyHome }) {
   const fresh = home.items.filter(item => item.standing === "new").sort((a, b) => publishedMs(b) - publishedMs(a));
   const shown = fresh.slice(0, 3);
+  const reads = home.offerPublished || home.preferencesSaved === true;
   return <section aria-labelledby="ch-new-jobs">
-    <h2 id="ch-new-jobs">{NEW_JOBS_HEADING}{home.offerPublished && fresh.length > 0 && <Counter count={fresh.length} />}</h2>
-    {!home.offerPublished ? <p className="ch-empty">{NEW_JOBS_NO_OFFER}</p>
+    <h2 id="ch-new-jobs">{NEW_JOBS_HEADING}{reads && fresh.length > 0 && <Counter count={fresh.length} />}</h2>
+    {!reads ? <div className="ch-empty">
+        <p>{NEW_JOBS_NO_PREFERENCES}</p>
+        <Link className="cw-link" href={JOB_PREFERENCES_PATH}>{SET_JOB_PREFERENCES}</Link>
+      </div>
       : !shown.length ? <div className="ch-empty">
-        <p>{home.counts.fits > 0 ? NO_NEW_JOB_FITS : NO_JOB_FITS_YET}</p>
+        <p>{!home.offerPublished ? NO_NEW_JOB_MATCHES : home.counts.fits > 0 ? NO_NEW_JOB_FITS : NO_JOB_FITS_YET}</p>
         <Link className="cw-link" href={BROWSE_JOBS_PATH}>{BROWSE_JOBS_LABEL}</Link>
       </div>
       : <ul className="cw-plain">
@@ -303,7 +321,7 @@ function NewJobs({ home }: { home: ReadyHome }) {
           </li>;
         })}
       </ul>}
-    {home.offerPublished && fresh.length > 0 && <SeeInFindJobs count={fresh.length} filter="new" what={["new job that fits", "new jobs that fit"]} />}
+    {reads && fresh.length > 0 && <SeeInFindJobs count={fresh.length} filter="new" what={["new job that fits", "new jobs that fit"]} />}
   </section>;
 }
 
