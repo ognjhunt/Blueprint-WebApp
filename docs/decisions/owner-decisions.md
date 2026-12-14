@@ -108,7 +108,7 @@ What was built:
   address the site calls its own has NOT moved: a link in an email has to open,
   and the owner has not yet said mechlist.ai serves the site. The move is
   `node scripts/brand/move-origin.mjs --to https://mechlist.ai --write` and the
-  steps in `docs/runbooks/move-to-mechlist-ai.md`.
+  steps in `docs/runbooks/move-the-site-address.md`.
 
 What was left as it was, and is the owner's to change:
 

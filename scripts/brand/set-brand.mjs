@@ -195,7 +195,7 @@ const forName = [
     + "name; the code falls back to BRAND.name only when they are unset.",
   `The site's address and mailboxes stay ${BRAND.origin} and the company's addresses; BRAND.hosts lists `
     + `${BRAND.hosts.join(", ")}. A domain for the new name is bought and pointed by a person, then moved with `
-    + "`node scripts/brand/move-origin.mjs` (docs/runbooks/move-to-mechlist-ai.md has the steps).",
+    + "`node scripts/brand/move-origin.mjs` (docs/runbooks/move-the-site-address.md has the steps).",
   "Outside this repository: the Firebase sign-in emails and the Google sign-in screen's app name and logo (consoles), the "
     + "Pipeline and Capture repositories (the shared doctrine blocks in contracts/ are copies of theirs), search and "
     + "social profiles, and anything already printed or sent.",

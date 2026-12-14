@@ -31,6 +31,8 @@ describe("Firebase Storage configuration", () => {
     expect(cors[0].origin).not.toContain("*");
     // Every host the site answers on, old address and new (`BRAND.hosts`).
     expect(cors[0].origin).toEqual(expect.arrayContaining(BRAND.hosts.map((host) => `https://${host}`)));
+    // And no other public origin: a host is listed only once the owner holds its domain.
+    expect(cors[0].origin.filter((origin: string) => origin.startsWith("https://"))).toEqual(BRAND.hosts.map((host) => `https://${host}`));
     expect(cors[0].method).not.toContain("OPTIONS");
   });
 });

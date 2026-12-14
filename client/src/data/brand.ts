@@ -22,13 +22,16 @@ export const BRAND = {
    */
   mark: "stub-eyes-antenna",
   /**
-   * The one address the site calls its own: canonical URLs, the sitemap, links in emails. The site is moving to
-   * `https://mechlist.ai`; this stays on the old address until the owner says the new one serves the site, because a
-   * link in an email has to open. `docs/runbooks/move-to-mechlist-ai.md` has the steps.
+   * The one address the site calls its own: canonical URLs, the sitemap, links in emails. It stays here until a new
+   * address serves the site, because a link in an email has to open; `docs/runbooks/move-the-site-address.md` has the
+   * steps (the owner expects `https://fullshift.com`, 2026-12-14).
    */
   origin: "https://tryblueprint.io",
-  /** Every host the site answers on, old and new. */
-  hosts: ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai"],
+  /**
+   * Every host the site answers on. The API allows these as origins with credentials and the storage bucket's
+   * `cors.json` lists them, so a host joins only once the owner holds its domain (the runbook's step 1).
+   */
+  hosts: ["tryblueprint.io", "www.tryblueprint.io"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
   shareImagePath: "/brand/og-card-2026-12-14c.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
@@ -42,8 +45,8 @@ export const BRAND = {
 } as const;
 
 /**
- * The product's names, current and earlier, as a regular-expression alternation ("Mechlist|Blueprint", each escaped), for
- * code that must recognise our own name in what people write. Code reads this, never a literal name.
+ * The product's names, current and earlier, as a regular-expression alternation (the current name, then each earlier
+ * one, escaped), for code that must recognise our own name in what people write. Code reads this, never a literal name.
  */
 export const OUR_NAMES_PATTERN = [BRAND.name, ...BRAND.previousNames].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
 

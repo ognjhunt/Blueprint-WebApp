@@ -28,8 +28,10 @@ export const ARRIVAL_TAG_MAX_LENGTH = 64;
 export const ARRIVAL_HOST_MAX_LENGTH = 253;
 export const ARRIVAL_SOURCE_STORAGE_KEY = "blueprint.arrivalSource";
 
-/** The site's own hosts (every one in `BRAND.hosts`, old address and new): arriving from one of them is not arriving from another website. */
-export const OWN_HOSTS: ReadonlySet<string> = new Set([...BRAND.hosts, "localhost", "127.0.0.1"]);
+/** The site's own hosts for a list of the hosts it answers on: arriving from one of them is not arriving from another website. */
+export const ownHostsOf = (hosts: readonly string[]): ReadonlySet<string> => new Set([...hosts, "localhost", "127.0.0.1"]);
+/** The site's own hosts: every one in `BRAND.hosts`, and the local ones. */
+export const OWN_HOSTS: ReadonlySet<string> = ownHostsOf(BRAND.hosts);
 
 /**
  * One tag value: lower case, letters, digits, `.`, `-` and `_` only (any other run of characters becomes one `_`),
@@ -55,7 +57,7 @@ export function cleanArrivalHost(value: unknown): string | undefined {
 }
 
 /** The record as stored: only the five keys, each cleaned, empty ones left out. `null` when nothing is left. */
-export function cleanArrivalSource(input: unknown): ArrivalSource | null {
+export function cleanArrivalSource(input: unknown, ownHosts: ReadonlySet<string> = OWN_HOSTS): ArrivalSource | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
   const record: ArrivalSource = {};
@@ -64,7 +66,7 @@ export function cleanArrivalSource(input: unknown): ArrivalSource | null {
     if (value) record[key] = value;
   }
   const host = cleanArrivalHost(raw.referrerHost);
-  if (host && !OWN_HOSTS.has(host)) record.referrerHost = host;
+  if (host && !ownHosts.has(host)) record.referrerHost = host;
   return Object.keys(record).length ? record : null;
 }
 
@@ -80,7 +82,8 @@ function referrerHostOf(referrer: string, ownHost: string): string | undefined {
 }
 
 /** The record for one arrival: the address's query (`?ref=…&utm_source=…`), the referrer, and this site's own host. */
-export function arrivalSourceFrom(search: string, referrer: string, ownHost: string): ArrivalSource | null {
+export function arrivalSourceFrom(search: string, referrer: string, ownHost: string,
+  ownHosts: ReadonlySet<string> = OWN_HOSTS): ArrivalSource | null {
   let params: URLSearchParams;
   try { params = new URLSearchParams(search); } catch { params = new URLSearchParams(); }
   return cleanArrivalSource({
@@ -89,7 +92,7 @@ export function arrivalSourceFrom(search: string, referrer: string, ownHost: str
     utmMedium: params.get("utm_medium") ?? undefined,
     utmCampaign: params.get("utm_campaign") ?? undefined,
     referrerHost: referrerHostOf(referrer, ownHost),
-  });
+  }, ownHosts);
 }
 
 /**

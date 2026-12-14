@@ -10,6 +10,7 @@ import {
   rememberArrivalSource,
   withArrivalTags,
   OWN_HOSTS,
+  ownHostsOf,
 } from "@/lib/arrivalSource";
 import { BRAND } from "@/data/brand";
 
@@ -43,12 +44,21 @@ describe("where a job or an application came from", () => {
     expect(cleanArrivalSource({ referrerHost: "https://evil.example/path" })).toBeNull();
     expect(cleanArrivalSource({ referrerHost: "Mail.Google.COM" })).toEqual({ referrerHost: "mail.google.com" });
     expect(cleanArrivalSource({ referrerHost: "tryblueprint.io" })).toBeNull();
-    // Every host the site answers on, old address and new, is the site's own.
-    for (const host of ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai", ...BRAND.hosts]) {
+    // Every host the site answers on is the site's own.
+    for (const host of ["tryblueprint.io", "www.tryblueprint.io", ...BRAND.hosts]) {
       expect(OWN_HOSTS.has(host), host).toBe(true);
       expect(cleanArrivalSource({ referrerHost: host }), host).toBeNull();
     }
-    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "mechlist.ai")).toBeNull();
+    // A second address, once listed, is the site's own too: arriving from the old address at the new one is no referral.
+    const listed = ownHostsOf(["tryblueprint.io", "www.tryblueprint.io", "next-address.example", "www.next-address.example"]);
+    for (const host of ["next-address.example", "www.next-address.example", "tryblueprint.io"]) {
+      expect(cleanArrivalSource({ referrerHost: host }, listed), host).toBeNull();
+    }
+    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "next-address.example", listed)).toBeNull();
+    expect(arrivalSourceFrom("", "https://next-address.example/jobs", "tryblueprint.io", listed)).toBeNull();
+    // Unlisted, it is another website.
+    expect(cleanArrivalSource({ referrerHost: "next-address.example" })).toEqual({ referrerHost: "next-address.example" });
+    expect(arrivalSourceFrom("", "https://next-address.example/jobs", "tryblueprint.io")).toEqual({ referrerHost: "next-address.example" });
     expect(cleanArrivalSource({ ref: "ok", name: "Someone", email: "a@b.example" })).toEqual({ ref: "ok" });
     for (const value of [null, undefined, "ref=x", 7, ["ref"]]) expect(cleanArrivalSource(value)).toBeNull();
   });
