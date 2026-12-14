@@ -75,6 +75,10 @@
     {
       "glob": "client/src/components/site/BrandLogo.tsx",
       "why": "the logo belongs to the visual identity work; its label reads BRAND.name"
+    },
+    {
+      "glob": ".gitignore",
+      "why": "file names, not copy"
     }
   ],
   "phrases": [
@@ -159,6 +163,10 @@
       "why": "recorded statement: development test consent 2026-09-24.v1"
     },
     {
+      "text": "authoring. Blueprint pays the",
+      "why": "recorded statement: development test consent 2026-09-24.v1 (its line break falls inside the phrase above)"
+    },
+    {
       "text": "Blueprint code: ",
       "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
     },
@@ -181,6 +189,62 @@
     {
       "text": "Blueprint: you've been asked to film a job${clause}. Blueprint turns the video into a job packet for robot",
       "why": "text message body: the carrier registration names Blueprint"
+    },
+    {
+      "text": "Blueprint does not charge companies today, and no price has been set.",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint charges no fee for and takes no percentage of any pilot or deployment",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "It is not a quote, and Blueprint does not check or guarantee it.",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint does not test any robot in the simulation",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint recommends one robot team whose evaluation",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "has Blueprint film it",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "ask Blueprint staff to film",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint staff film it",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "the video will be shared with Blueprint and with the robot deployment companies we approve",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "recording and sharing the video with Blueprint",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "blur them. Blueprint and the listed processing providers",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint owns the Service, our software, and the simulations",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "pilot's outcomes with Blueprint,",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint's total liability for all claims",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
     }
   ],
   "patterns": [
@@ -211,6 +275,10 @@
     {
       "regex": "Blueprint( |%20)scene( |%20)runs",
       "why": "the name of the cloud environment"
+    },
+    {
+      "regex": "[\\w.+-]+@Blueprint\\.[a-z]+",
+      "why": "an email address in a test, checked against its lowercase form"
     }
   ]
 }
