@@ -52,6 +52,15 @@ What was built:
   owner's #7) are one `--mark` away; the Hard hat is not placed anywhere. The
   link-preview card and the email logo have dated filenames; emails already
   sent keep the old logo.
+- **The icons' addresses.** After the deploy the owner's iPhone still showed
+  the old icon beside the new title ("why when i visit the site on my iphone do
+  i not see the new icon?"). The site was serving the new files; Safari keeps
+  its own copy of a site's icon by the icon's address, and the three addresses
+  had not changed. Each icon link in `client/index.html` now carries a version
+  taken from the file's content (`/favicon.ico?v=…`), written by
+  `render-assets.mjs`, so the address changes exactly when the picture does.
+  The four small pages the server writes as a string have no icon link and
+  still use the bare address.
 - **The colours.** Ink `#181A19`, paper `#F8F6EE`, orange `#FF572E`, peach
   `#FDC6AA`, deep orange `#B5310B`, used as the sheet's concept screens use
   them: ink text and ink buttons, paper panels, peach for the chosen answer,
