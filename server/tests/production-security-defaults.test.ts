@@ -21,6 +21,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => ({
 vi.mock("../utils/taskEvaluationLaunchStore", () => ({ withTaskEvaluationLaunchStoreTimeout: (p: Promise<unknown>) => p }));
 
 import { resolveAllowedOrigins } from "../utils/corsOrigins";
+import { BRAND } from "../../client/src/data/brand";
 import { resolveAccessContext } from "../utils/access-control";
 import { isResendQuotaError } from "../utils/email";
 
@@ -33,8 +34,11 @@ afterEach(() => {
 });
 
 describe("CORS default allowlist", () => {
-  it("defaults to the public hostnames only in production", () => {
-    expect(resolveAllowedOrigins(undefined, "production")).toEqual(["https://tryblueprint.io", "https://www.tryblueprint.io"]);
+  it("defaults to the public hostnames only in production: every host the site answers on, old address and new", () => {
+    expect(resolveAllowedOrigins(undefined, "production")).toEqual(["https://tryblueprint.io", "https://www.tryblueprint.io",
+      "https://mechlist.ai", "https://www.mechlist.ai"]);
+    expect(resolveAllowedOrigins(undefined, "production")).toEqual(BRAND.hosts.map((host) => `https://${host}`));
+    expect(resolveAllowedOrigins(undefined, "development")).toEqual(expect.arrayContaining(BRAND.hosts.map((host) => `https://${host}`)));
     expect(resolveAllowedOrigins("", "production").some((origin) => origin.includes("localhost"))).toBe(false);
   });
   it("keeps localhost as a development default and honours an explicit list", () => {

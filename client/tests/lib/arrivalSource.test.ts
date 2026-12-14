@@ -9,7 +9,9 @@ import {
   currentArrivalSource,
   rememberArrivalSource,
   withArrivalTags,
+  OWN_HOSTS,
 } from "@/lib/arrivalSource";
+import { BRAND } from "@/data/brand";
 
 /** Load a page at this address with this referrer, as the browser would. */
 function land(pathAndQuery: string, referrer = "", on = true) {
@@ -41,6 +43,12 @@ describe("where a job or an application came from", () => {
     expect(cleanArrivalSource({ referrerHost: "https://evil.example/path" })).toBeNull();
     expect(cleanArrivalSource({ referrerHost: "Mail.Google.COM" })).toEqual({ referrerHost: "mail.google.com" });
     expect(cleanArrivalSource({ referrerHost: "tryblueprint.io" })).toBeNull();
+    // Every host the site answers on, old address and new, is the site's own.
+    for (const host of ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai", ...BRAND.hosts]) {
+      expect(OWN_HOSTS.has(host), host).toBe(true);
+      expect(cleanArrivalSource({ referrerHost: host }), host).toBeNull();
+    }
+    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "mechlist.ai")).toBeNull();
     expect(cleanArrivalSource({ ref: "ok", name: "Someone", email: "a@b.example" })).toEqual({ ref: "ok" });
     for (const value of [null, undefined, "ref=x", 7, ["ref"]]) expect(cleanArrivalSource(value)).toBeNull();
   });
