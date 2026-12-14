@@ -7,7 +7,7 @@
   background: var(--site-sheet);
 }
 .text-alerts-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 700; color: var(--site-ink); }
-.text-alerts-title svg { color: var(--site-green); }
+.text-alerts-title svg { color: var(--site-link); }
 .text-alerts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 6px; }
 .text-alerts-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 16px; margin-top: 8px; }
 .text-alerts-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 200px; }

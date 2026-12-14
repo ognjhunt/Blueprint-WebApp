@@ -4,12 +4,12 @@
  * The canvas is the surface behind everything React renders: it shows during a
  * route transition (while the next route's lazy chunk is in flight and the
  * Suspense fallback has replaced the page shell), during overscroll, and below
- * a document shorter than the viewport. Every Blueprint shell paints its own
+ * a document shorter than the viewport. Every shell paints its own
  * ground (`.minimal-site`, `.auth-shell`, `.workspace-shell`, `.bare`, `.staff`),
  * but those live *inside* the Suspense boundary, so none of them is mounted
  * during the gap. The canvas has to know the surface on its own.
  *
- * Every page, the staff console included, is on the site's paper (`#fffefa`,
+ * Every page, the staff console included, is on the site's paper (`#ffffff`,
  * `--site-paper`) since the dark look was removed on 2026-12-11, so there is one
  * surface. The module keeps its shape (a surface per pathname, stamped on
  * `<html>`) so the server, the prerenderer and `CanvasSurfaceSync` need no change
@@ -22,7 +22,7 @@ export type CanvasSurface = "light";
 
 /** Page ground per surface. Mirrored by the `html` rule in `index.css`. */
 export const canvasSurfaceColors: Record<CanvasSurface, string> = {
-  light: "#fffefa", // --site-paper
+  light: "#ffffff", // --site-paper
 };
 
 export const defaultCanvasSurface: CanvasSurface = "light";

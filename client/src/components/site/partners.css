@@ -35,20 +35,20 @@
 .bench-page :where(p) { max-width: 68ch; text-wrap: pretty; }
 .bench-page :where(p + p, p + h4, h2 + p, h3 + p, h4 + p) { margin-top: 14px; }
 .bench-page :where(small) { display: block; color: var(--site-muted); font-size: var(--b-caption); line-height: 1.5; }
-.bench-page a:not([class]) { color: var(--site-green); font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.bench-page a:not([class]):hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.bench-page a:not([class]) { color: var(--site-link); font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.bench-page a:not([class]):hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 /* The page's width: Bench's 1160 px between the gutters, as the header's. */
 .bench-width { width: min(calc(100% - 2 * var(--b-gutter)), var(--site-page)); margin-inline: auto; }
 /* A text link standing alone (Bench's `.link`): bold, underlined, a 44 px target. */
-.bench-page .b-link, .bench-page .fj-link { display: inline-flex; align-items: center; gap: 7px; min-width: 44px; min-height: 44px; color: var(--site-green);
+.bench-page .b-link, .bench-page .fj-link { display: inline-flex; align-items: center; gap: 7px; min-width: 44px; min-height: 44px; color: var(--site-link);
   font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.bench-page .b-link:hover, .bench-page .fj-link:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.bench-page .b-link:hover, .bench-page .fj-link:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 /* The lead under a page's title. */
 .bench-page .b-lead { margin-top: 20px; max-width: 47ch; color: var(--site-muted); font-size: var(--b-intro); line-height: 1.44; letter-spacing: -0.018em; }
 /* A panel: the pale ground, Bench's padding and radius. */
 .bench-page .b-panel { padding: var(--b-pad); border-radius: var(--site-radius); background: var(--site-panel); }
 /* "‹ Open jobs", "‹ Find jobs": the way back, above a title. */
-.bench-page .b-back { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-bottom: 22px; color: var(--site-green); font-size: 15px;
+.bench-page .b-back { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-bottom: 22px; color: var(--site-link); font-size: 15px;
   font-weight: 700; text-decoration: none; }
 .bench-page .b-back:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 .bench-page .b-back svg { width: 20px; height: 20px; flex: none; }
@@ -62,10 +62,10 @@
   .bench-page .b-facts > div, .bench-page .b-panel .b-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .bench-page .b-facts dt { font-size: 14px; }
 }
-/* An accordion row (Bench's `details`): a rule above and below, the summary in green with + and −. */
+/* An accordion row (Bench's `details`): a rule above and below, the summary in ink with + and −. */
 .bench-page .b-fold { border-block: 1px solid var(--site-line); }
 .bench-page .b-fold + .b-fold { border-top: 0; }
-.bench-page .b-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 9px 0; color: var(--site-green);
+.bench-page .b-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 9px 0; color: var(--site-link);
   font-weight: 700; list-style: none; cursor: pointer; }
 .bench-page .b-fold > summary::-webkit-details-marker { display: none; }
 .bench-page .b-fold > summary::after { content: "+"; font-size: 24px; font-weight: 400; line-height: 1; }
@@ -85,8 +85,8 @@
 .bench-page .b-intro-copy > * { margin-block: 0; }
 .bench-page .b-intro-copy .b-lead { margin-top: 0; }
 .bench-page .b-intro-copy p + .b-actions { margin-top: 14px; }
-.bench-page .b-diagram { display: grid; place-items: center; padding: 20px 32px; background: var(--site-panel); }
-.bench-page .b-diagram svg { display: block; width: 100%; max-width: 378px; height: auto; color: var(--site-green); }
+.bench-page .b-diagram { display: grid; place-items: center; padding: 20px 32px; background: var(--site-action-pale); }
+.bench-page .b-diagram svg { display: block; width: 100%; max-width: 378px; height: auto; color: var(--site-ink); }
 .bench-page .b-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 @media (max-width: 960px) { .bench-page .b-diagram { padding: 12px; } }
 @media (max-width: 800px) {
@@ -112,19 +112,19 @@
 /* The open jobs: between two rules, the heading with its count, then one row a job. */
 .find-jobs .open-jobs-section { padding: 36px 0 40px; border-block: 1px solid var(--site-line); scroll-margin-top: 16px; }
 .find-jobs .open-jobs-section h2 { font-size: var(--b-section); }
-.pj-counter { display: inline-flex; padding: 4px 9px; border-radius: var(--site-radius); background: var(--site-panel); color: var(--site-green);
+.pj-counter { display: inline-flex; padding: 4px 9px; border-radius: var(--site-radius); background: var(--site-panel); color: var(--site-link);
   font-size: 16px; font-weight: 400; line-height: 1.4; letter-spacing: 0; font-variant-numeric: tabular-nums; vertical-align: middle; white-space: nowrap; }
 .find-jobs .pj-count { margin-top: 8px; color: var(--site-muted); font-size: var(--b-caption); }
 .find-jobs .pj-list { display: block; margin: 0; padding: 0; list-style: none; }
 .find-jobs .pj-card { position: relative; display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 22px; margin-top: 20px; }
-.find-jobs .pj-card-picture { display: block; width: 78px; height: 78px; padding: 12px; background: var(--site-panel); color: var(--site-green); }
+.find-jobs .pj-card-picture { display: block; width: 78px; height: 78px; padding: 12px; background: var(--site-panel); color: var(--site-link); }
 .find-jobs .pj-card-picture svg { display: block; width: 100%; height: 100%; }
 .find-jobs .pj-card-picture .job-drawing > rect { fill: transparent; }
 .find-jobs .pj-card-picture .job-drawing > g { stroke: currentColor; stroke-width: 6; }
 .find-jobs .pj-card-body { min-width: 0; }
 .find-jobs .pj-card-body h3 { font-size: var(--b-sub); }
 .find-jobs .pj-card-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-ink); font-weight: 700; text-decoration: none; text-align: left; }
-.find-jobs .pj-card-link:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; }
+.find-jobs .pj-card-link:hover { color: var(--site-link-hover); text-decoration: underline; text-decoration-thickness: 2px; }
 /* The title is the row's one link, stretched over it; the row shows the focus ring. */
 .find-jobs .pj-card-link::after { content: ""; position: absolute; inset: 0; }
 .find-jobs .pj-card-link:focus-visible { outline: none !important; box-shadow: none; }
@@ -133,9 +133,9 @@
 .find-jobs .pj-snippet { margin-top: 7px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* "See job", drawn as Bench's outlined button. */
 .find-jobs .pj-card-open { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-control);
-  border-radius: var(--site-radius); color: var(--site-green); font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; white-space: nowrap;
+  border-radius: var(--site-radius); color: var(--site-link); font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; white-space: nowrap;
   transition: background-color var(--site-speed) var(--site-ease), border-color var(--site-speed); }
-.find-jobs .pj-card:hover .pj-card-open { border-color: var(--site-green); background: var(--site-panel); }
+.find-jobs .pj-card:hover .pj-card-open { border-color: var(--site-action); background: var(--site-panel); }
 .find-jobs .pj-filters { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 20px; }
 .find-jobs .pj-filter { display: grid; gap: 8px; min-width: 0; }
 .find-jobs .pj-filter label { font-weight: 700; }
@@ -155,7 +155,7 @@
 .fj-steps li { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-bottom: 1px solid var(--site-line); }
 .fj-steps li:first-child { padding-top: 0; }
 .fj-steps li:last-child { padding-bottom: 0; border-bottom: 0; }
-.fj-steps li > span { color: var(--site-green); font-size: 27px; font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.fj-steps li > span { color: var(--site-link); font-size: 27px; font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .fj-steps p { margin-top: 8px; color: var(--site-muted); }
 .fj-more { padding-top: 0; }
 .find-jobs .fj-more p + .pp-button { margin-top: 14px; }
@@ -167,7 +167,7 @@
 .fj-tabs [role="tab"] { display: inline-flex; align-items: center; min-width: 44px; min-height: 48px; margin-bottom: -1px; padding: 0; border: 0;
   border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--site-muted); font: inherit; font-size: 15px; font-weight: 700;
   line-height: 1.25; text-align: left; cursor: pointer; transition: color var(--site-speed), border-color var(--site-speed); }
-.fj-tabs [role="tab"]:hover, .fj-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--site-green); color: var(--site-green); }
+.fj-tabs [role="tab"]:hover, .fj-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--site-action); color: var(--site-link); }
 /* One grid for the "Example job" line, the clip and the job: the six panels share it (subgrid), so the line and its
    controls sit over the clip, outside the panels, and a press never loses focus. */
 .fj-player { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); grid-template-rows: auto auto 1fr; column-gap: var(--b-gap);
@@ -179,7 +179,7 @@
 .fj-controls { display: flex; flex: none; align-items: center; gap: 2px; }
 .fj-iconbtn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 3px;
   background: none; color: inherit; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease), color var(--site-speed); }
-.fj-iconbtn:hover:not(:disabled) { background: var(--site-panel); color: var(--site-green); }
+.fj-iconbtn:hover:not(:disabled) { background: var(--site-panel); color: var(--site-link); }
 .fj-iconbtn:disabled { color: var(--site-line); cursor: default; }
 .fj-iconbtn svg { width: 19px; height: 20px; }
 .fj-pause { margin-left: 5px; border: 1px solid var(--site-control); }
@@ -288,7 +288,7 @@
 .rt-apply .ms-task-empty h2 { font-size: var(--b-sub); letter-spacing: -0.035em; line-height: 1.2; }
 .rt-apply .ms-task-empty > * + * { margin-top: 14px; }
 .rt-apply .ms-task-empty .ms-button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 52px; padding: 13px 24px;
-  border: 1px solid var(--site-green); border-radius: var(--site-radius); background: var(--site-green); color: var(--site-sheet); font-size: 16px;
+  border: 1px solid var(--site-action); border-radius: var(--site-radius); background: var(--site-action); color: var(--site-sheet); font-size: 16px;
   font-weight: 700; line-height: 1.25; text-decoration: none; }
 @media (max-width: 960px) {
   .rt-apply { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -302,7 +302,7 @@
 @media (max-width: 580px) { .rt-apply .rt-apply-panel { margin-top: 24px; } }
 
 /* A company's own application page (`CompanyApplicationStatus.tsx`): one column at Bench's measure; where it stands in the lead's
-   size; Blueprint's note set off by a rule; the form to apply again in its panel. */
+   size; our note set off by a rule; the form to apply again in its panel. */
 .application-status > * { max-width: var(--b-measure); }
 .application-status > * + * { margin-top: 14px; }
 .application-status > h1 + * { margin-top: 20px; }
@@ -314,7 +314,7 @@
 .application-status .company-application-note p + p { margin-top: 8px; }
 .application-status .application-status-form { margin-top: 32px; padding-bottom: calc(var(--b-pad) + 21px); }
 .application-status .ms-button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 52px; padding: 13px 24px;
-  border: 1px solid var(--site-green); border-radius: var(--site-radius); background: var(--site-green); color: var(--site-sheet); font-size: 16px;
+  border: 1px solid var(--site-action); border-radius: var(--site-radius); background: var(--site-action); color: var(--site-sheet); font-size: 16px;
   font-weight: 700; line-height: 1.25; text-decoration: none; }
 
 /*
@@ -335,14 +335,14 @@
   border-radius: var(--site-radius); background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 16px; font-weight: 400; line-height: 1.45;
   letter-spacing: 0; transition: border-color var(--site-speed); }
 .ms-form.b-form label > input::placeholder { color: var(--site-muted); opacity: 1; }
-.ms-form.b-form label > input:focus { border-color: var(--site-green); }
+.ms-form.b-form label > input:focus { border-color: var(--site-action); }
 .ms-form.b-form label > input[aria-invalid="true"] { border: 2px solid var(--site-danger); }
 .ms-form.b-form .ms-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
-.ms-form.b-form .ms-button { width: auto; min-height: 52px; margin: 0; padding: 13px 24px; border: 1px solid var(--site-green); border-radius: var(--site-radius);
+.ms-form.b-form .ms-button { width: auto; min-height: 52px; margin: 0; padding: 13px 24px; border: 1px solid var(--site-action); border-radius: var(--site-radius);
   font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; }
-.ms-form.b-form .ms-form-note-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--site-green); font-size: 16px;
+.ms-form.b-form .ms-form-note-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--site-link); font-size: 16px;
   font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.ms-form.b-form .ms-form-note-link:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.ms-form.b-form .ms-form-note-link:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 .ms-form.b-form [role="alert"] { color: var(--site-danger); font-weight: 700; }
 @media (max-width: 1179px) { .ms-form.b-form .ms-form-row { grid-template-columns: minmax(0, 1fr); gap: 21px; } }
 .bench-page .ms-partner-receipt h2, .bench-page .ms-partner-receipt h3 { font-size: var(--b-sub); }
@@ -352,15 +352,15 @@
  * left: the way back, the title on Questions, then a row for each section; the text on the right. On a phone the index
  * sits above the text. The footer's About opens Questions at "Who we are", outlined as Bench draws it.
  */
-.b-docs { --bare-green: var(--site-green); --bare-paper: var(--site-sheet); --bare-muted: var(--site-muted);
+.b-docs { --bare-action: var(--site-action); --bare-link: var(--site-link); --bare-paper: var(--site-sheet); --bare-muted: var(--site-muted);
   display: grid; grid-template-columns: minmax(0, .6fr) minmax(0, 1.4fr); gap: var(--b-gap); align-items: start; max-width: 1110px; }
 .b-docs .b-index { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .b-docs .b-index h1 { font-size: clamp(36px, 4vw, 56px); margin-bottom: 30px; }
 .b-docs .b-index-links { display: flex; flex-direction: column; align-self: stretch; }
 .b-docs .b-index-links > a, .b-docs .b-index-links > button { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; padding: 9px 0;
-  border: 0; border-bottom: 1px solid var(--site-line); border-radius: 0; background: none; color: var(--site-green); font: inherit; font-size: 15px;
+  border: 0; border-bottom: 1px solid var(--site-line); border-radius: 0; background: none; color: var(--site-link); font: inherit; font-size: 15px;
   font-weight: 700; line-height: 1.5; text-align: left; text-decoration: none; cursor: pointer; }
-.b-docs .b-index-links > a:hover, .b-docs .b-index-links > button:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px;
+.b-docs .b-index-links > a:hover, .b-docs .b-index-links > button:hover { color: var(--site-link-hover); text-decoration: underline; text-decoration-thickness: 2px;
   text-underline-offset: 4px; }
 .b-docs .b-docs-body { min-width: 0; }
 .b-docs .b-docs-body > section { margin-bottom: 46px; scroll-margin-top: 20px; }
@@ -388,10 +388,10 @@
 .b-legal .ms-legal section { margin: 44px 0 46px; scroll-margin-top: 20px; }
 .b-legal .ms-legal ul { margin: 22px 0; padding: 0; list-style: disc; }
 .b-legal .ms-legal li { margin: 8px 0 8px 20px; }
-.b-legal .ms-legal a { display: inline-block; min-height: 44px; color: var(--site-green); font-weight: 700; line-height: 44px; text-decoration: underline;
+.b-legal .ms-legal a { display: inline-block; min-height: 44px; color: var(--site-link); font-weight: 700; line-height: 44px; text-decoration: underline;
   text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.b-legal .ms-legal a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
-.b-legal .ms-legal .ms-inline-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-green); font-weight: 700;
+.b-legal .ms-legal a:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
+.b-legal .ms-legal .ms-inline-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-link); font-weight: 700;
   text-decoration-thickness: 1px; }
 .b-legal .ms-legal-rows { margin: 22px 0; }
 .b-legal .ms-legal-rows > div { display: block; padding: 15px 0; border-top: 1px solid var(--site-line); border-bottom: 0; font-size: 16px; line-height: 1.65; }
@@ -400,7 +400,7 @@
 .b-legal .ms-legal .ms-legal-version { color: var(--site-ink); }
 .b-legal .ms-legal .ms-legal-versions { margin: 22px 0; border-block: 1px solid var(--site-line); color: var(--site-ink); font-size: 16px; }
 .b-legal .ms-legal .ms-legal-versions > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 9px 0;
-  color: var(--site-green); font-weight: 700; list-style: none; text-decoration: none; cursor: pointer; }
+  color: var(--site-link); font-weight: 700; list-style: none; text-decoration: none; cursor: pointer; }
 .b-legal .ms-legal .ms-legal-versions > summary::-webkit-details-marker { display: none; }
 .b-legal .ms-legal .ms-legal-versions > summary::after { content: "+"; font-size: 24px; font-weight: 400; line-height: 1; }
 .b-legal .ms-legal .ms-legal-versions[open] > summary::after { content: "\2212"; }

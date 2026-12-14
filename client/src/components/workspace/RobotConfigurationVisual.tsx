@@ -7,26 +7,26 @@ export const deploymentRobotImages = photographs as Record<string, ProductImage>
 
 /** The site's palette (`--site-*` in index.css), for the schematic's parts. */
 const C = { paper: "var(--site-paper)", panel: "var(--site-panel)", panelStrong: "var(--site-panel-strong)", line: "var(--site-line)",
-  control: "var(--site-control)", ink: "var(--site-ink)", green: "var(--site-green)", greenMid: "var(--site-green-mid)",
-  greenPale: "var(--site-green-pale)", amber: "var(--site-amber)" };
+  control: "var(--site-control)", ink: "var(--site-ink)", action: "var(--site-action)", pale: "var(--site-action-pale)",
+  accent: "var(--site-accent)" };
 
 const configurations: Record<string, { shell: string; joint: string; family: "industrial" | "cobot" | "tabletop" | "torso" }> = {
-  universal_robots_ur5e: { shell: C.greenPale, joint: C.greenMid, family: "cobot" },
-  universal_robots_ur5e_bimanual: { shell: C.greenPale, joint: C.greenMid, family: "cobot" },
-  trlc_dk1_bimanual: { shell: C.panel, joint: C.green, family: "tabletop" },
-  almond_axol: { shell: C.greenMid, joint: C.ink, family: "torso" },
-  fanuc_crx_10ia_l: { shell: C.paper, joint: C.greenMid, family: "cobot" },
-  fanuc_m710ic_45m: { shell: C.amber, joint: C.ink, family: "industrial" },
-  yaskawa_gp12: { shell: C.greenMid, joint: C.green, family: "industrial" },
-  yaskawa_gp20: { shell: C.greenMid, joint: C.green, family: "industrial" },
-  i2rt_yam_bimanual: { shell: C.panelStrong, joint: C.greenMid, family: "tabletop" },
-  agilex_piper_bimanual: { shell: C.line, joint: C.green, family: "tabletop" },
+  universal_robots_ur5e: { shell: C.pale, joint: C.accent, family: "cobot" },
+  universal_robots_ur5e_bimanual: { shell: C.pale, joint: C.accent, family: "cobot" },
+  trlc_dk1_bimanual: { shell: C.panel, joint: C.action, family: "tabletop" },
+  almond_axol: { shell: C.pale, joint: C.ink, family: "torso" },
+  fanuc_crx_10ia_l: { shell: C.paper, joint: C.accent, family: "cobot" },
+  fanuc_m710ic_45m: { shell: C.accent, joint: C.ink, family: "industrial" },
+  yaskawa_gp12: { shell: C.accent, joint: C.action, family: "industrial" },
+  yaskawa_gp20: { shell: C.accent, joint: C.action, family: "industrial" },
+  i2rt_yam_bimanual: { shell: C.panelStrong, joint: C.accent, family: "tabletop" },
+  agilex_piper_bimanual: { shell: C.line, joint: C.action, family: "tabletop" },
   standard_bots_ro1: { shell: C.panelStrong, joint: C.ink, family: "industrial" },
   standard_bots_core: { shell: C.panelStrong, joint: C.ink, family: "industrial" },
-  franka_research_3_bimanual: { shell: C.paper, joint: C.green, family: "cobot" },
+  franka_research_3_bimanual: { shell: C.paper, joint: C.action, family: "cobot" },
   kinova_gen3_bimanual: { shell: C.control, joint: C.ink, family: "cobot" },
-  ufactory_xarm7_bimanual: { shell: C.panel, joint: C.greenMid, family: "cobot" },
-  kuka_lbr_iiwa_14: { shell: C.paper, joint: C.amber, family: "cobot" },
+  ufactory_xarm7_bimanual: { shell: C.panel, joint: C.accent, family: "cobot" },
+  kuka_lbr_iiwa_14: { shell: C.paper, joint: C.accent, family: "cobot" },
 };
 
 function SchematicArm({ x, paired, index, shell, joint, family }: {
@@ -65,7 +65,7 @@ export function RobotConfigurationVisual({ embodimentId }: { embodimentId: strin
       : <svg className="embodiment-configuration-svg" viewBox="0 0 320 180" role="img" aria-label={`${robot.display_name}: schematic ${paired ? "two-arm" : "single-arm"} configuration, not exact model geometry`}>
         <ellipse cx="165" cy="147" rx="117" ry="13" style={{ fill: C.line }} opacity=".5" />
         <path d="M39 144H285M62 154H266" style={{ stroke: C.line }} strokeWidth="1.5" />
-        {trait.family === "torso" && <g><path d="M135 140V81Q160 65 185 81V140" style={{ fill: trait.shell, stroke: C.ink, strokeWidth: 3 }} /><rect x="149" y="53" width="22" height="20" rx="5" style={{ fill: trait.joint }} /><circle cx="160" cy="61" r="3" style={{ fill: C.greenPale }} /></g>}
+        {trait.family === "torso" && <g><path d="M135 140V81Q160 65 185 81V140" style={{ fill: trait.shell, stroke: C.ink, strokeWidth: 3 }} /><rect x="149" y="53" width="22" height="20" rx="5" style={{ fill: trait.joint }} /><circle cx="160" cy="61" r="3" style={{ fill: C.pale }} /></g>}
         {paired ? <><SchematicArm x={trait.family === "torso" ? 137 : 96} paired index={0} {...trait} /><SchematicArm x={trait.family === "torso" ? 183 : 230} paired index={1} {...trait} /></>
           : <SchematicArm x={120} paired={false} index={0} {...trait} />}
       </svg>}

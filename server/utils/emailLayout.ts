@@ -20,16 +20,17 @@
  *   text part only: the HTML part has its own footer.
  * Everything else is escaped, so template text can never inject markup.
  */
+import { BRAND } from "../../client/src/data/brand";
 import { COMPANY, COMPANY_POSTAL_LINE } from "../../client/src/data/company";
 
 /** Reply-capable identity for customer job notices and correspondence. */
 export const CUSTOMER_JOB_EMAIL_IDENTITY = Object.freeze({
   fromEmail: COMPANY.emails.hello,
-  fromName: COMPANY.shortName,
+  fromName: BRAND.name,
   replyTo: COMPANY.emails.hello,
 });
 
-export const EMAIL_SIGN_OFF = "— The Blueprint team";
+export const EMAIL_SIGN_OFF = `— The ${BRAND.name} team`;
 
 /** Marks a paragraph as fine print (see the module comment). Never shown to the reader. */
 export const FINE_PRINT_MARK = "[fine] ";
@@ -69,19 +70,21 @@ const TEXT_FOOTER_MARKER = "\n\n--\n";
  */
 export const SITE_PRIVATE_LINK_LINE = "This link opens your job without a password, so please don't forward it.";
 
-const INK = "#22251e";
-const MUTED = "#62645d";
-const GREEN = "#203d2e";
-const PAPER = "#f6f5ef";
-const CARD = "#fcfcf8";
-const RULE = "#dcdfd4";
-const FONT = "'DM Sans','Helvetica Neue',Helvetica,Arial,sans-serif";
-// PNG export of client/public/brand/mark.svg (Benchmark, on the card colour so it reads in dark mode too; 140px for the 35px slot).
-const LOGO_URL = `${COMPANY.website}/brand/email-mark.png`;
-// PNG of the drawn BLUEPRINT lettering (client/public/brand/wordmark.svg) in ink on the card colour, with the 14px gap to the mark
-// painted in, so the two images read as one lockup in dark mode too. 368x70 pixels for the 184x35 slot (2x). Gmail shows no SVG.
-// Mail clients that block images show its alt text, set in the old text style, and the complete message.
-const WORDMARK_URL = `${COMPANY.website}/brand/email-wordmark.png`;
+// The site's colours (`BRAND.colors`, the `--site-*` tokens): ink text and an ink button with light text on a white card,
+// on the paper ground. The orange is only in the logo: it is about 3:1 on white, too faint for text.
+const INK = BRAND.colors.ink;
+const MUTED = "#5b5e5a";
+const LINK = BRAND.colors.ink;
+const PAPER = BRAND.colors.paper;
+const CARD = "#ffffff";
+const RULE = "#dedbd2";
+const FONT = "'Schibsted Grotesk','Helvetica Neue',Helvetica,Arial,sans-serif";
+// The logo as two PNGs (Gmail shows no SVG), both painted on the card's white so in a dark mail client they read as one
+// white label; written by `scripts/brand/render-assets.mjs` at 2x. The mark's image is its 36 px box; the name's image
+// carries the gap to the mark and the name, 127 by 36. Mail clients that block images show the name's alt text, set in
+// the old text style, and the complete message.
+const LOGO_URL = `${BRAND.origin}${BRAND.emailMarkPath}`;
+const WORDMARK_URL = `${BRAND.origin}${BRAND.emailWordmarkPath}`;
 
 function escapeHtml(value: string): string {
   return value
@@ -98,7 +101,7 @@ function linkify(escaped: string): string {
   return escaped.replace(URL_PATTERN, (url) => {
     const trimmed = url.replace(/[.,;:]+$/, "");
     const rest = url.slice(trimmed.length);
-    return `<a class="email-link" href="${trimmed}" style="color:${GREEN};text-decoration:underline;overflow-wrap:anywhere;word-break:break-word;">${trimmed}</a>${rest}`;
+    return `<a class="email-link" href="${trimmed}" style="color:${LINK};text-decoration:underline;overflow-wrap:anywhere;word-break:break-word;">${trimmed}</a>${rest}`;
   });
 }
 
@@ -108,12 +111,12 @@ function isBareUrl(paragraph: string): boolean {
 
 function buttonHtml(label: string, url: string): string {
   const safeUrl = escapeHtml(url);
-  return `<table class="email-button" role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 12px;"><tr><td align="center" bgcolor="${GREEN}" style="background:${GREEN};border-radius:3px;mso-padding-alt:14px 24px;">`
-    + `<a class="email-button-link" href="${safeUrl}" style="display:block;border:1px solid ${GREEN};border-radius:3px;padding:14px 24px;font-family:${FONT};font-size:16px;line-height:22px;font-weight:500;color:${PAPER};text-align:center;text-decoration:none;mso-padding-alt:0;">${escapeHtml(label)}</a>`
+  return `<table class="email-button" role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 12px;"><tr><td align="center" bgcolor="${INK}" style="background:${INK};border-radius:5px;mso-padding-alt:14px 24px;">`
+    + `<a class="email-button-link" href="${safeUrl}" style="display:block;border:1px solid ${INK};border-radius:5px;padding:14px 24px;font-family:${FONT};font-size:16px;line-height:22px;font-weight:700;color:#ffffff;text-align:center;text-decoration:none;mso-padding-alt:0;">${escapeHtml(label)}</a>`
     + "</td></tr></table>"
     // The address itself, which can be copied when the button does not work (the text part carries it too).
     + `<p class="email-muted" style="margin:0 0 24px;font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED};overflow-wrap:anywhere;word-break:break-word;">If the button doesn't work, copy this link: `
-    + `<a class="email-link" href="${safeUrl}" style="color:${GREEN};text-decoration:underline;overflow-wrap:anywhere;word-break:break-word;">${safeUrl}</a></p>`;
+    + `<a class="email-link" href="${safeUrl}" style="color:${LINK};text-decoration:underline;overflow-wrap:anywhere;word-break:break-word;">${safeUrl}</a></p>`;
 }
 
 function paragraphHtml(paragraph: string): string {
@@ -169,7 +172,7 @@ function withoutTextFooter(text: string): string {
 export function withTextFooter(text: string): string {
   text = withoutFinePrintMarks(finePrintLast(text));
   if (text.includes(TEXT_FOOTER_MARKER)) return text;
-  return `${text.trimEnd()}${TEXT_FOOTER_MARKER}${COMPANY_POSTAL_LINE}\n${COMPANY.website}`;
+  return `${text.trimEnd()}${TEXT_FOOTER_MARKER}${COMPANY_POSTAL_LINE}\n${BRAND.origin}`;
 }
 
 export function renderBrandedEmailHtml(params: {
@@ -202,13 +205,13 @@ export function renderBrandedEmailHtml(params: {
         .email-button { width:100% !important; }
       }
       @media (prefers-color-scheme: dark) {
-        .email-background { background:#181f1a !important; }
-        .email-card { background:#222b24 !important; border-color:#465247 !important; }
+        .email-background { background:#121312 !important; }
+        .email-card { background:${INK} !important; border-color:#3a3d3b !important; }
         .email-copy, .email-heading, .email-wordmark { color:${PAPER} !important; }
-        .email-muted { color:#b6bdb3 !important; }
-        .email-link { color:#c1d8bc !important; }
-        .email-button td { background:#dce8d6 !important; }
-        .email-button-link { background:#dce8d6 !important; border-color:#dce8d6 !important; color:${GREEN} !important; }
+        .email-muted { color:#b9bbb6 !important; }
+        .email-link { color:${BRAND.colors.mid} !important; }
+        .email-button td { background:${PAPER} !important; }
+        .email-button-link { background:${PAPER} !important; border-color:${PAPER} !important; color:${INK} !important; }
       }
     </style>
   </head>
@@ -219,19 +222,19 @@ export function renderBrandedEmailHtml(params: {
           <!--[if mso]><table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;table-layout:fixed;">
             <tr>
-              <td class="email-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${RULE};border-radius:4px;">
+              <td class="email-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${RULE};border-radius:5px;">
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;">
                   <tr>
                     <td class="email-brand" style="padding:32px 32px 0;">
                       <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-                        <td width="35" valign="middle"><img src="${LOGO_URL}" alt="" width="35" height="35" style="display:block;width:35px;height:35px;border:0;border-radius:2px 0 0 2px;" /></td>
-                        <td class="email-wordmark" valign="middle" style="font-family:${FONT};font-size:27px;line-height:35px;font-weight:500;letter-spacing:-1px;color:${INK};"><img src="${WORDMARK_URL}" alt="${escapeHtml(COMPANY.shortName)}" width="184" height="35" style="display:block;width:184px;height:35px;border:0;border-radius:0 2px 2px 0;" /></td>
+                        <td width="36" valign="middle"><img src="${LOGO_URL}" alt="" width="36" height="36" style="display:block;width:36px;height:36px;border:0;border-radius:3px 0 0 3px;" /></td>
+                        <td class="email-wordmark" valign="middle" style="font-family:${FONT};font-size:24px;line-height:36px;font-weight:700;letter-spacing:-1px;color:${INK};"><img src="${WORDMARK_URL}" alt="${escapeHtml(BRAND.name)}" width="127" height="36" style="display:block;width:127px;height:36px;border:0;border-radius:0 3px 3px 0;" /></td>
                       </tr></table>
                     </td>
                   </tr>
                   <tr>
                     <td class="email-content" style="padding:28px 32px 12px;">
-                      <h1 class="email-heading" style="margin:0 0 24px;font-family:${FONT};font-size:26px;line-height:1.3;font-weight:500;letter-spacing:-0.6px;color:${INK};overflow-wrap:anywhere;">${escapeHtml(params.subject)}</h1>
+                      <h1 class="email-heading" style="margin:0 0 24px;font-family:${FONT};font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-0.6px;color:${INK};overflow-wrap:anywhere;">${escapeHtml(params.subject)}</h1>
                       ${textToEmailHtml(withoutTextFooter(params.text))}
                     </td>
                   </tr>

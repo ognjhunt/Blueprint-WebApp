@@ -13,11 +13,16 @@ import {
 import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
 
+/** A title's closing full stop in the accent colour, as the Mechlist concept screen sets it. The text is unchanged. */
+function Stop({ text }: { text: string }) {
+  return text.endsWith(".") ? <>{text.slice(0, -1)}<span className="pp-stop">.</span></> : <>{text}</>;
+}
+
 /** A title broken before its last words on a wide screen (Bench's `<br>`): the space stays in the text, so it reads as one line. */
 function Broken({ text, before }: { text: string; before: string }) {
   const at = text.lastIndexOf(before);
-  if (at <= 0) return <>{text}</>;
-  return <>{text.slice(0, at).trimEnd()} <br />{text.slice(at)}</>;
+  if (at <= 0) return <Stop text={text} />;
+  return <>{text.slice(0, at).trimEnd()} <br /><Stop text={text.slice(at)} /></>;
 }
 
 /**

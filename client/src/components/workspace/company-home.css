@@ -27,12 +27,12 @@
 /* What happened lately, newest first: a line icon, the step and when, and where it opens. */
 .cw .ch-timeline { display: grid; gap: 14px; }
 .cw .ch-timeline > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; }
-.cw .ch-timeline .bench-ic { margin-top: 2px; color: var(--site-green); }
+.cw .ch-timeline .bench-ic { margin-top: 2px; color: var(--site-link); }
 .cw .ch-timeline p { margin: 0; }
 .cw .ch-timeline-text time { color: var(--site-muted); }
 .cw .ch-timeline-detail { font-size: 15px; }
 .cw .ch-timeline-detail a { font-weight: 700; }
-.cw .ch-seen { display: inline-flex; margin-left: 8px; padding: 0 8px; border-radius: var(--site-radius-tag); background: var(--site-panel); color: var(--site-green);
+.cw .ch-seen { display: inline-flex; margin-left: 8px; padding: 0 8px; border-radius: var(--site-radius-tag); background: var(--site-panel); color: var(--site-link);
   font-size: 14px; font-weight: 700; }
 
 /* A nudge: one line and its press, on the panel tint. */
@@ -46,8 +46,8 @@
 .cw .ch-checklist { display: grid; gap: 12px; margin-top: 16px; }
 .cw .ch-checklist > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; }
 .cw .ch-check { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 2px; border: 1px solid var(--site-control);
-  border-radius: 50%; color: var(--site-green); }
-.cw .ch-checklist .is-done .ch-check { border-color: var(--site-green); background: var(--site-panel); }
+  border-radius: 50%; color: var(--site-link); }
+.cw .ch-checklist .is-done .ch-check { border-color: var(--site-action); background: var(--site-panel); }
 .cw .ch-check .bench-ic { width: 14px; height: 14px; }
 .cw .ch-check-title { margin: 0; font-size: 15px; font-weight: 700; }
 .cw .ch-check-line { margin: 0; font-size: 14px; color: var(--site-muted); }

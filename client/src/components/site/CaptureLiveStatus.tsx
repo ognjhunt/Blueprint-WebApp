@@ -136,10 +136,10 @@ export function CaptureLiveStatus({
       style={{
         marginTop: "20px",
         paddingTop: "16px",
-        borderTop: "1px solid var(--ms-rule, #babdb3)",
+        borderTop: "1px solid var(--ms-rule, #dedbd2)",
       }}
     >
-      <p className="ms-field-hint" style={{ margin: 0, fontWeight: 600, color: "var(--ms-ink, #22251e)" }}>
+      <p className="ms-field-hint" style={{ margin: 0, fontWeight: 600, color: "var(--ms-ink, #181a19)" }}>
         Where this stands
       </p>
       <p className="ms-field-hint" style={{ marginTop: "4px" }}>

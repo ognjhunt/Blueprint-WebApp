@@ -1,40 +1,40 @@
 /*
  * The six block types (spec 2026-12-09, "Pages"; `RecordBlocks.tsx`) in the site's colours. Each kind of content looks
- * different from the others: the green band for who, a filled panel for what Blueprint recorded, a white card with a dashed
- * edge for what a side says of itself, a white sheet with an Ink edge for terms, a pale green card for the one button and
- * pale amber for a problem. In Bench's measures (2026-12-11): 1 px edges, 9 px corners, headings at Bench's sub size, the
+ * different from the others: the ink band for who, a filled panel for what we recorded, a white card with a dashed
+ * edge for what a side says of itself, a white sheet with an Ink edge for terms, a peach card for the one button and
+ * pale orange for a problem. In Bench's measures (2026-12-11): 1 px edges, 9 px corners, headings at Bench's sub size, the
  * terms as Bench's facts table, the steps as Bench's numbered progress and the answers as Bench's choices.
  */
 :root {
-  --rb-green: var(--site-green); --rb-ink: var(--site-ink); --rb-muted: var(--site-muted);
-  --rb-on-green: var(--site-paper); --rb-on-green-muted: rgb(255 255 255 / 82%);
+  --rb-action: var(--site-action); --rb-ink: var(--site-ink); --rb-muted: var(--site-muted);
+  --rb-on-action: var(--site-paper); --rb-on-action-muted: rgb(255 255 255 / 82%);
   --rb-record: var(--site-panel); --rb-record-edge: var(--site-line); --rb-record-ink: var(--site-ink); --rb-record-label: var(--site-muted);
   --rb-record-row: var(--site-paper);
   --rb-claim-edge: var(--site-control); --rb-claim-ink: var(--site-ink); --rb-claim-rule: var(--site-line);
   --rb-sheet-rule: var(--site-line);
-  --rb-alert: var(--site-amber-pale); --rb-alert-bar: var(--site-amber); --rb-alert-ink: var(--site-ink);
+  --rb-alert: var(--site-accent-pale); --rb-alert-bar: var(--site-accent); --rb-alert-ink: var(--site-ink);
 }
 
 /* ------------------------------------------------------------------ 1. identity band */
 .rb-band { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: start; padding: 28px 30px 26px;
-  border-radius: var(--site-radius); background: var(--rb-green); color: var(--rb-on-green); }
+  border-radius: var(--site-radius); background: var(--rb-action); color: var(--rb-on-action); }
 .rb-band.rb-band-plain { grid-template-columns: minmax(0, 1fr); }
 .rb-band-mark .company-mark { border-radius: var(--site-radius); outline: 1px solid rgb(255 255 255 / 35%); outline-offset: 0; }
 .rb-band-body { display: grid; gap: 10px; min-width: 0; }
 .rb-band .rb-band-title, .bare-screen .rb-band .rb-band-title { margin: 0; color: var(--site-paper); font-size: clamp(30px, 3.4vw, 40px); font-weight: 700;
   letter-spacing: -.02em; line-height: 1.05; overflow-wrap: anywhere; }
-.rb-band-lines { display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; color: var(--rb-on-green-muted); font-size: 16px; }
-.rb-band-lines a { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--rb-on-green); text-decoration: underline;
+.rb-band-lines { display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; color: var(--rb-on-action-muted); font-size: 16px; }
+.rb-band-lines a { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--rb-on-action); text-decoration: underline;
   text-underline-offset: 3px; overflow-wrap: anywhere; }
 .rb-band-lines a:focus-visible, .rb-band a:focus-visible { outline: 2px solid var(--site-paper); outline-offset: 2px; border-radius: 2px; }
 .rb-band-badges, .bare-screen ul.rb-band-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .rb-band-badges li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; border-radius: var(--site-radius-tag);
   background: rgb(255 255 255 / 14%); color: var(--site-paper); font-size: 14px; font-weight: 600; line-height: 1.4; }
-.rb-band-badges li svg { flex: none; color: var(--site-amber); }
+.rb-band-badges li svg { flex: none; color: var(--site-accent); }
 .rb-band-facts, .bare-screen dl.rb-band-facts { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); justify-content: start;
   gap: 8px 36px; margin: 4px 0 0; }
 .rb-band-facts > div { display: grid; gap: 4px; min-width: 0; }
-.rb-band-facts dt { color: var(--rb-on-green-muted); font-size: 14px; }
+.rb-band-facts dt { color: var(--rb-on-action-muted); font-size: 14px; }
 .rb-band-facts dd { margin: 0; color: var(--site-paper); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------------ the legend */
@@ -50,8 +50,8 @@
 .rb-tag-record { border-color: var(--site-panel-strong); background: var(--site-panel-strong); color: var(--site-ink); }
 .rb-tag-claim { border: 1px dashed var(--rb-claim-edge); background: var(--site-paper); color: var(--rb-claim-ink); }
 .rb-tag-terms { border-color: var(--site-ink); background: var(--site-paper); color: var(--rb-ink); }
-.rb-tag-action { border-color: var(--site-green); background: var(--site-green-pale); color: var(--site-green); }
-.rb-tag-alert { border-color: var(--site-amber-pale); border-left: 3px solid var(--rb-alert-bar); background: var(--rb-alert); color: var(--rb-alert-ink); }
+.rb-tag-action { border-color: var(--site-action); background: var(--site-action-pale); color: var(--site-link); }
+.rb-tag-alert { border-color: var(--site-accent-pale); border-left: 3px solid var(--rb-alert-bar); background: var(--rb-alert); color: var(--rb-alert-ink); }
 
 /* ------------------------------------------------------------------ a section's heading */
 .rb-section-head { display: grid; gap: 2px; }
@@ -100,10 +100,10 @@
 .rb-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .rb-status-agreed { border-color: var(--site-control); background: var(--site-paper); color: var(--site-ink); }
 .rb-status-agreed::before { background: transparent; border: 1px solid currentColor; box-sizing: border-box; }
-.rb-status-on-site { background: var(--site-amber-pale); color: var(--site-ink); }
-.rb-status-on-site::before { background: var(--site-amber); }
-.rb-status-working { background: var(--site-green-pale); color: var(--site-green); }
-.rb-status-finished { background: var(--site-green); color: var(--site-paper); }
+.rb-status-on-site { background: var(--site-accent-pale); color: var(--site-ink); }
+.rb-status-on-site::before { background: var(--site-accent); }
+.rb-status-working { background: var(--site-action-pale); color: var(--site-link); }
+.rb-status-finished { background: var(--site-action); color: var(--site-paper); }
 .rb-status-stopped-early { background: var(--site-danger-pale); color: var(--site-danger); }
 .rb-status-stopped-early::before { border-radius: 1px; }
 .rb-status-stopped { background: var(--site-panel-strong); color: var(--site-ink); }
@@ -125,12 +125,12 @@
 /* ------------------------------------------------------------------ 4. terms */
 .rb-terms { position: relative; min-width: 0; margin-top: 12px; padding: 0; border: 0; border-top: 2px solid var(--site-ink); border-radius: 0;
   background: none; }
-.rb-terms-title, .bare-screen .rb-terms-title { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--site-line); color: var(--site-green);
+.rb-terms-title, .bare-screen .rb-terms-title { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--site-line); color: var(--site-link);
   font-size: 16px; font-weight: 700; letter-spacing: 0; }
 
 /* ------------------------------------------------------------------ 5. action */
-.rb-action { display: grid; gap: 14px; min-width: 0; padding: 24px 30px; border: 1px solid var(--site-green); border-radius: var(--site-radius);
-  background: var(--site-green-pale); }
+.rb-action { display: grid; gap: 14px; min-width: 0; padding: 24px 30px; border: 1px solid var(--site-action); border-radius: var(--site-radius);
+  background: var(--site-action-pale); }
 
 /* ------------------------------------------------------------------ 6. alert */
 .rb-alert { display: grid; gap: 6px; min-width: 0; padding: 18px 20px 18px 22px; border-left: 4px solid var(--rb-alert-bar);
@@ -144,19 +144,19 @@
 .rb-deployment .rb-action .rb-section-head { margin-bottom: 4px; }
 
 /* The four steps, as Bench's progress: a 29 px circle with its number, a tick once done, the current one filled with a
-   ring of the sheet; a 1 px line to the next, green once done. The label bold, its date and who pressed it under it. */
+   ring of the sheet; a 1 px line to the next, ink once done. The label bold, its date and who pressed it under it. */
 .rb-steps, .bare-screen ol.rb-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0;
   list-style: none; counter-reset: rb-step; }
 .rb-step { position: relative; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 38px 0 0; color: var(--rb-record-label);
   font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; counter-increment: rb-step; }
 .rb-step::before { content: counter(rb-step); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 29px; height: 29px;
-  box-sizing: border-box; border: 1px solid var(--site-green); border-radius: 50%; background: var(--site-green); color: #fff; font-size: 14px; }
+  box-sizing: border-box; border: 1px solid var(--site-action); border-radius: 50%; background: var(--site-action); color: #fff; font-size: 14px; }
 .rb-step::after { content: ""; position: absolute; top: 14px; left: 29px; right: -12px; height: 1px; background: var(--site-control); }
-.rb-step-done::after { background: var(--site-green); }
+.rb-step-done::after { background: var(--site-action); }
 .rb-step:last-child::after { display: none; }
-.rb-step-done::before { content: ""; background: var(--site-green) center / 16px 16px no-repeat
+.rb-step-done::before { content: ""; background: var(--site-action) center / 16px 16px no-repeat
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E"); }
-.rb-step b { color: var(--site-green); font-size: 15px; font-weight: 700; }
+.rb-step b { color: var(--site-link); font-size: 15px; font-weight: 700; }
 .rb-step-current::before { box-shadow: 0 0 0 4px var(--site-sheet); }
 .rb-step-todo::before { border-color: var(--site-control); background: var(--site-paper); color: var(--site-muted); }
 .rb-step-todo, .rb-step-todo b { color: var(--site-muted); font-weight: 400; }
@@ -198,7 +198,7 @@
 .rb-action .final-terms-mark-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rb-action .final-terms-mark-buttons > p, .bare-screen .rb-action .final-terms-mark-buttons > p { flex-basis: 100%; margin: 4px 0 0; font-weight: 600; }
 .rb-action .final-terms-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
-.rb-report { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--site-green); }
+.rb-report { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--site-action); }
 .rb-report-toggle { display: inline-flex; align-items: center; gap: 7px; justify-self: start; color: var(--rb-alert-ink); }
 .rb-report-toggle svg { flex: none; }
 .rb-report-form { display: grid; gap: 12px; padding: 14px; border-left: 4px solid var(--rb-alert-bar); border-radius: var(--site-radius);
@@ -214,10 +214,10 @@
 .rb-choice { min-height: 48px; max-width: 100%; padding: 10px 14px; border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet);
   color: var(--rb-ink); font: inherit; font-size: 16px; font-weight: 400; line-height: 1.4; text-align: left; overflow-wrap: anywhere; cursor: pointer;
   transition: border-color var(--site-speed) var(--site-ease), background-color var(--site-speed); }
-.rb-choice:hover { border-color: var(--site-green); }
-.rb-choice[aria-pressed="true"] { border-color: var(--site-green); outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel);
+.rb-choice:hover { border-color: var(--site-action); }
+.rb-choice[aria-pressed="true"] { border-color: var(--site-action); outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale);
   color: var(--site-ink); font-weight: 700; }
-.rb-choice[aria-pressed="true"]::before { content: "✓ "; color: var(--site-green); }
+.rb-choice[aria-pressed="true"]::before { content: "✓ "; color: var(--site-link); }
 
 /* the company's own statements in one line, on a site's offer card and applicant card */
 .rb-stands-line, .bare-screen .rb-stands-line { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 0; overflow-wrap: anywhere; }
@@ -249,11 +249,11 @@
 }
 
 /* The record's own presses ("We're on it", "Mark as fixed", the marks, "Report a problem"): Bench's small outlined
-   button, green words on the paper, a 1 px edge that turns green on hover. */
+   button, ink words on the paper, a 1 px edge that turns ink on hover. */
 .rb-deployment .site-job-progress-mark { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 10px 20px;
-  border: 1px solid var(--site-control); border-radius: var(--site-radius); background: transparent; color: var(--site-green); font: inherit; font-size: 15px;
+  border: 1px solid var(--site-control); border-radius: var(--site-radius); background: transparent; color: var(--site-link); font: inherit; font-size: 15px;
   font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; cursor: pointer; transition: border-color var(--site-speed) var(--site-ease), background-color var(--site-speed); }
-.rb-deployment .site-job-progress-mark:hover { border-color: var(--site-green); background: var(--site-panel); }
+.rb-deployment .site-job-progress-mark:hover { border-color: var(--site-action); background: var(--site-panel); }
 .rb-deployment .site-job-progress-mark:disabled { color: var(--site-muted); cursor: wait; }
 .rb-deployment .rb-alert .site-job-progress-mark, .rb-deployment .rb-action .site-job-progress-mark { background: var(--site-sheet); }
-.rb-deployment .rb-report-toggle { color: var(--site-green); }
+.rb-deployment .rb-report-toggle { color: var(--site-link); }
