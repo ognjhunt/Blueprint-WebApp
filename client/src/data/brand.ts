@@ -16,11 +16,12 @@ export const BRAND = {
   /** Names the product had before. A page that is frozen under an old name still passes it in its title. */
   previousNames: ["Mechlist", "Blueprint"],
   /**
-   * The logo's symbol: an id in scripts/brand/symbols.json (the twelve of the owner's identity sheet and seven variations
-   * of the Stub). Choices the owner has liked, 2026-12-14: `stub`, `hard-hat`, `stub-eyes-antenna`. Change it with
+   * The logo's symbol: an id in scripts/brand/symbols.json (the twelve of the owner's identity sheet, seven variations
+   * of the Stub, and three from the Fullshift symbol sheet). Choices the owner has liked, 2026-12-14: `stub`, `hard-hat`,
+   * `stub-eyes-antenna`, then `first-pick`, `day-night` and `worker-bee`, kept on hand as options. Change it with
    * set-brand.mjs; `scripts/brand/drawing.mjs` draws it into `brandDrawing.ts`.
    */
-  mark: "stub-eyes-antenna",
+  mark: "worker-bee",
   /**
    * The one address the site calls its own: canonical URLs, the sitemap, links in emails. It stays here until a new
    * address serves the site, because a link in an email has to open; `docs/runbooks/move-the-site-address.md` has the
@@ -33,10 +34,10 @@ export const BRAND = {
    */
   hosts: ["tryblueprint.io", "www.tryblueprint.io"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
-  shareImagePath: "/brand/og-card-2026-12-14c.png",
+  shareImagePath: "/brand/og-card-2026-12-14d.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
-  emailMarkPath: "/brand/email-mark-2026-12-14c.png",
-  emailWordmarkPath: "/brand/email-wordmark-2026-12-14c.png",
+  emailMarkPath: "/brand/email-mark-2026-12-14d.png",
+  emailWordmarkPath: "/brand/email-wordmark-2026-12-14d.png",
   /**
    * The identity's colours, for what cannot read the site's CSS tokens (emails, pages the server writes as a string).
    * The site itself reads the `--site-*` tokens in `client/src/index.css`.

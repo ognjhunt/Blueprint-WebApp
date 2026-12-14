@@ -9,7 +9,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BRAND } from "../../client/src/data/brand";
-import { DRAWING_FILE, GLYPHS, SYMBOLS, drawingSource, layoutWordmark, markProblem, nameProblem, parseSymbol } from "./drawing.mjs";
+import { DRAWING_FILE, GLYPHS, SYMBOLS, drawingSource, layoutWordmark, markProblem, nameProblem, parseSymbol,
+  symbolProblem } from "./drawing.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
@@ -42,6 +43,12 @@ describe("the sheet's lockup rule", () => {
     expect(drawingSource({ name: "Mechlist", mark: "stub" })).toContain("export const LOCKUP_WIDTH = 551;");
   });
 
+  it("places the letters of Fullshift where the Fullshift symbol sheet does", () => {
+    const { letters, width } = layoutWordmark("Fullshift");
+    expect(letters.map((letter: { x: number }) => letter.x)).toEqual([0, 62, 122, 146, 168.5, 225, 285, 307, 348]);
+    expect(width).toBe(385);
+  });
+
   it("uses the default gap of 5 where the sheet has no kerning for a pair, and each letter's advance", () => {
     expect(GLYPHS.kern.RM).toBeUndefined();
     const { letters, width } = layoutWordmark("RM");
@@ -70,6 +77,64 @@ describe("the sheet's lockup rule", () => {
     const clasp = parseSymbol(SYMBOLS.clasp.markup);
     expect(clasp).toHaveLength(1);
     expect(clasp[0]).toMatchObject({ tag: "g", transform: "translate(10 10) scale(0.8333) rotate(-35 60 60)" });
+  });
+});
+
+describe("a symbol's own lockup, small drawing and app icon", () => {
+  const constant = (source: string, name: string) => source.match(new RegExp(`^export const ${name}(?:: [^=]+)? = (.+);$`, "m"))?.[1];
+
+  it("carries the Fullshift sheet's values for its three symbols through to the drawing", () => {
+    const expected = { "first-pick": 0.95, "day-night": 0.9, "worker-bee": 0.96 } as Record<string, number>;
+    for (const [mark, scale] of Object.entries(expected)) {
+      const source = drawingSource({ name: "Fullshift", mark });
+      expect(constant(source, "LOCKUP_MARK_SCALE"), mark).toBe(String(scale));
+      const shift = Math.round((60 - 60 * scale) * 1000) / 1000;
+      expect(constant(source, "LOCKUP_MARK_TRANSFORM"), mark).toBe(JSON.stringify(`translate(${shift} ${shift}) scale(${scale})`));
+      expect(constant(source, "LOCKUP_GAP"), mark).toBe("12");
+      // The sheet's lockup: the letters at 132, ending at 517, and the lockup keeps 4 units after them.
+      expect(constant(source, "LOCKUP_WIDTH"), mark).toBe("521");
+      expect(constant(source, "APP_ICON_FILL"), mark).toBe('"white"');
+      expect(constant(source, "APP_ICON_SCALE"), mark).toBe("0.684");
+      const small = source.match(/^export const MARK_SMALL_SHAPES: readonly MarkShape\[] = \[\n([\s\S]*?)\n\];$/m)?.[1];
+      const primary = source.match(/^export const MARK_SHAPES: readonly MarkShape\[] = \[\n([\s\S]*?)\n\];$/m)?.[1];
+      expect(small, mark).toBeTruthy();
+      expect(small, mark).not.toBe(primary);
+      expect(SYMBOLS[mark].small, mark).toBeTruthy();
+    }
+  });
+
+  it("gives an older symbol the defaults: its own drawing when small, scale 1, gap 18, ink at 0.74 on the app icon", () => {
+    for (const mark of ["stub", "hard-hat", "stub-eyes-antenna"]) {
+      const source = drawingSource({ name: "Fullshift", mark });
+      expect(constant(source, "LOCKUP_MARK_SCALE"), mark).toBe("1");
+      expect(constant(source, "LOCKUP_MARK_TRANSFORM"), mark).toBe("undefined");
+      expect(constant(source, "LOCKUP_GAP"), mark).toBe("18");
+      expect(constant(source, "LOCKUP_WIDTH"), mark).toBe("527");
+      expect(constant(source, "APP_ICON_FILL"), mark).toBe('"ink"');
+      expect(constant(source, "APP_ICON_SCALE"), mark).toBe("0.74");
+      expect(constant(source, "MARK_SMALL_SHAPES"), mark).toBe("MARK_SHAPES");
+    }
+  });
+
+  it("refuses a symbol whose own values make no drawing", () => {
+    expect(symbolProblem({ name: "X", note: "Y", markup: "<circle cx=\"60\" cy=\"60\" r=\"9\"/>", appIconFill: "green" })).toMatch(/appIconFill/);
+    expect(symbolProblem({ name: "X", note: "Y", markup: "<circle cx=\"60\" cy=\"60\" r=\"9\"/>", lockupScale: 1.5 })).toMatch(/lockupScale/);
+    expect(symbolProblem({ name: "X", note: "Y", markup: "<circle cx=\"60\" cy=\"60\" r=\"9\"/>", shape: 1 })).toMatch(/shape/);
+    for (const [mark, symbol] of Object.entries(SYMBOLS)) expect(symbolProblem(symbol), mark).toBeUndefined();
+  });
+
+  it("reads Day & night's rays, each a group turned about the sun's centre, inside the mark's own placing", () => {
+    const ray = expect.stringMatching(/^M55 1H67V21H55Z$/);
+    expect(parseSymbol(SYMBOLS["day-night"].markup)).toEqual([{ tag: "g", transform: "translate(1.000 7.000) scale(1)", children: [
+      { tag: "path", d: expect.stringMatching(/^M54 25A39 39/) },
+      { tag: "path", d: ray },
+      { tag: "path", transform: "rotate(45 61 54)", d: ray },
+      { tag: "path", transform: "rotate(90 61 54)", d: ray },
+      { tag: "path", transform: "rotate(135 61 54)", d: ray },
+    ] }]);
+    expect(parseSymbol(SYMBOLS["day-night"].small)[0].children).toHaveLength(5);
+    expect(parseSymbol(SYMBOLS["worker-bee"].markup)).toEqual([{ tag: "g", transform: "translate(2.300 4.300) scale(0.945)", children: [
+      { tag: "path", d: expect.stringMatching(/^M73 51C/) }, { tag: "circle", cx: 100, cy: 60, r: 16.5 }] }]);
   });
 });
 

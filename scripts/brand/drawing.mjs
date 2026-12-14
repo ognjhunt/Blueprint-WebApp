@@ -2,8 +2,9 @@
 /**
  * Writes the logo's geometry, `client/src/components/site/brandDrawing.ts`, from the brand module: the letters of
  * `BRAND.name` and the symbol `BRAND.mark` (client/src/data/brand.ts), taken from the identity sheet's letter table
- * (`glyphs.json`) and the symbols (`symbols.json`: the sheet's twelve and seven variations of the Stub) beside this
- * file. Those two files stay here, out of the client: the site ships only the letters and the symbol it draws.
+ * (`glyphs.json`) and the symbols (`symbols.json`: the identity sheet's twelve, seven variations of the Stub, and three
+ * from the Fullshift symbol sheet) beside this file. Those two files stay here, out of the client: the site ships only
+ * the letters and the symbol it draws.
  *
  *   node scripts/brand/drawing.mjs           write brandDrawing.ts for the current BRAND.name and BRAND.mark
  *   node scripts/brand/drawing.mjs --check   exit 1 if brandDrawing.ts is not what this script writes
@@ -11,8 +12,11 @@
  * `set-brand.mjs` runs it when the name or the symbol changes; run it on its own after changing glyphs.json or
  * symbols.json, then `node scripts/brand/render-assets.mjs` for the image files.
  *
- * The lockup follows the sheet's rule: the symbol in its 120 box; the letters from x = 138 on y = 22; between two letters
- * the gap in `kern` for that pair, or 5; each letter advances by its width; the lockup is ceil(x + 4) wide.
+ * The lockup follows the sheets' rule: the symbol in its 120 box, scaled about the box's centre by its `lockupScale`
+ * (else 1); the letters from x = 120 + its `lockupGap` (else 18) on y = 22; between two letters the gap in `kern` for
+ * that pair, or 5; each letter advances by its width; the lockup is ceil(x + 4) wide. The browser tab's icons draw the
+ * symbol's `small` drawing (else its markup); the app icon draws it in `appIconFill` at `appIconScale` (else ink at 0.74)
+ * on the orange square.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -26,7 +30,9 @@ export const GLYPHS = readJson("glyphs.json");
 export const SYMBOLS = readJson("symbols.json").symbols;
 
 const MARK_BOX = 120;
-const LOCKUP_GAP = 18;
+/** What a symbol without its own values gets: the identity sheet's lockup and app icon. */
+const SYMBOL_DEFAULTS = { lockupScale: 1, lockupGap: 18, appIconFill: "ink", appIconScale: 0.74 };
+const SYMBOL_FIELDS = ["name", "note", "markup", "small", ...Object.keys(SYMBOL_DEFAULTS)];
 const LOCKUP_WORDMARK_Y = 22;
 const EMAIL_LOGO_HEIGHT = 36;
 const round = (value) => Math.round(value * 1000) / 1000;
@@ -56,6 +62,20 @@ export function nameProblem(name) {
 export function markProblem(mark) {
   if (Object.hasOwn(SYMBOLS, mark)) return undefined;
   return `there is no symbol ${JSON.stringify(mark)} in scripts/brand/symbols.json; the symbols are ${Object.keys(SYMBOLS).join(", ")}`;
+}
+
+/** Why a symbol's entry in symbols.json cannot be drawn, or undefined if it can. */
+export function symbolProblem(symbol) {
+  const stray = Object.keys(symbol).filter((key) => !SYMBOL_FIELDS.includes(key));
+  if (stray.length) return `unexpected ${stray.join(", ")}: a symbol has ${SYMBOL_FIELDS.join(", ")}`;
+  for (const key of ["name", "note", "markup"]) if (typeof symbol[key] !== "string" || !symbol[key]) return `${key} is missing`;
+  if (symbol.small !== undefined && typeof symbol.small !== "string") return "small must be markup";
+  const { lockupScale, lockupGap, appIconFill, appIconScale } = { ...SYMBOL_DEFAULTS, ...symbol };
+  if (!(lockupScale > 0 && lockupScale <= 1)) return "lockupScale must be more than 0 and at most 1";
+  if (!(lockupGap >= 0 && lockupGap <= 60)) return "lockupGap must be from 0 to 60 units";
+  if (!["ink", "white"].includes(appIconFill)) return "appIconFill must be ink or white";
+  if (!(appIconScale > 0 && appIconScale <= 1)) return "appIconScale must be more than 0 and at most 1";
+  return undefined;
 }
 
 /** The name's letters placed by the sheet's rule: each letter's x from the start of the wordmark, and the width. */
@@ -187,7 +207,13 @@ export function drawingSource({ name, mark }) {
   const problem = nameProblem(name) ?? markProblem(mark);
   if (problem) throw new Error(problem);
   const symbol = SYMBOLS[mark];
+  const symbolIssue = symbolProblem(symbol);
+  if (symbolIssue) throw new Error(`The symbol ${mark} in scripts/brand/symbols.json: ${symbolIssue}.`);
+  const { lockupScale, lockupGap, appIconFill, appIconScale } = { ...SYMBOL_DEFAULTS, ...symbol };
   const shapes = parseSymbol(symbol.markup);
+  const smallShapes = symbol.small === undefined ? undefined : parseSymbol(symbol.small);
+  const shift = round(MARK_BOX / 2 - (MARK_BOX / 2) * lockupScale);
+  const markTransform = lockupScale === 1 ? undefined : `translate(${shift} ${shift}) scale(${lockupScale})`;
   const { letters, width } = layoutWordmark(name);
   const height = GLYPHS.letterHeight;
   let top = 0;
@@ -197,7 +223,7 @@ export function drawingSource({ name, mark }) {
     top = Math.min(top, Math.floor(ink.top));
     bottom = Math.max(bottom, Math.ceil(ink.bottom));
   }
-  const wordmarkX = MARK_BOX + LOCKUP_GAP;
+  const wordmarkX = MARK_BOX + lockupGap;
   const lockupWidth = Math.ceil(wordmarkX + width + 4);
   const emailWordmarkWidth = Math.round(((lockupWidth - MARK_BOX - 1) * EMAIL_LOGO_HEIGHT) / (MARK_BOX + 2));
   const glyphLines = letters.filter(({ char }) => GLYPHS.chars[char].d).map(({ char, x }) => {
@@ -218,10 +244,13 @@ export function drawingSource({ name, mark }) {
  * icon and email image from it.
  *
 ${commentParagraph(`Symbol: ${symbol.name} (\`${mark}\`), drawn in a ${MARK_BOX} by ${MARK_BOX} box. ${symbol.note} It may reach a unit `
-  + "past the box: draw it with overflow visible, or in the box widened by one unit each side.")}
+  + "past the box: draw it with overflow visible, or in the box widened by one unit each side. "
+  + (smallShapes ? "It has a simpler drawing for 24 px and under, which the browser tab's icons use. " : "")
+  + `In the lockup it is drawn at ${lockupScale} of its box, about the box's centre. The app icon draws it in `
+  + `${appIconFill} with its box at ${appIconScale} of the orange square.`)}
  *
 ${commentParagraph(`Wordmark: ${letters.length} drawn letters, ${height} units tall with the baseline at 76. In the lockup the wordmark `
-  + `starts ${LOCKUP_GAP} units after the mark's box (0.15 of it) and its letters run from ${LOCKUP_WORDMARK_Y} to `
+  + `starts ${lockupGap} units after the mark's box (${round(lockupGap / MARK_BOX)} of it) and its letters run from ${LOCKUP_WORDMARK_Y} to `
   + `${LOCKUP_WORDMARK_Y + height} inside it, so a wordmark drawn on its own is ${height}/${MARK_BOX} of the mark's box high, centred on it.`)}
  */
 
@@ -245,6 +274,10 @@ export const MARK_BOX = ${MARK_BOX};
 export const MARK_SHAPES: readonly MarkShape[] = [
 ${shapes.map((shape) => `  ${shapeLiteral(shape)},`).join("\n")}
 ];
+/** The symbol as the browser tab's icons draw it, at 24 px and under${smallShapes ? ": a simpler drawing in the same box" : ""}. */
+${smallShapes ? `export const MARK_SMALL_SHAPES: readonly MarkShape[] = [
+${smallShapes.map((shape) => `  ${shapeLiteral(shape)},`).join("\n")}
+];` : "export const MARK_SMALL_SHAPES: readonly MarkShape[] = MARK_SHAPES;"}
 
 /** The wordmark's letters, on a baseline at 76 in a box ${height} high. */
 export const WORDMARK_GLYPHS: readonly WordmarkGlyph[] = [
@@ -255,8 +288,13 @@ export const WORDMARK_HEIGHT = ${height};
 /** How far the letters' ink may reach, from the top of the wordmark's box: past 0 or ${height} only for an accent or a descender. */
 export const WORDMARK_INK = { top: ${top}, bottom: ${bottom} } as const;
 
-/** The lockup: the mark's box, the gap, then the wordmark, its letters from ${LOCKUP_WORDMARK_Y} to ${LOCKUP_WORDMARK_Y + height} of the box. */
-export const LOCKUP_GAP = ${LOCKUP_GAP};
+/**
+ * The lockup: the mark's box, the gap, then the wordmark, its letters from ${LOCKUP_WORDMARK_Y} to ${LOCKUP_WORDMARK_Y + height} of the box.
+ * In its box the symbol is drawn at LOCKUP_MARK_SCALE about the box's centre: through LOCKUP_MARK_TRANSFORM, if it has one.
+ */
+export const LOCKUP_MARK_SCALE = ${lockupScale};
+export const LOCKUP_MARK_TRANSFORM: string | undefined = ${markTransform ? JSON.stringify(markTransform) : "undefined"};
+export const LOCKUP_GAP = ${lockupGap};
 export const LOCKUP_WORDMARK_X = MARK_BOX + LOCKUP_GAP;
 export const LOCKUP_WORDMARK_Y = ${LOCKUP_WORDMARK_Y};
 /** The letters end at ${round(wordmarkX + width)}; the lockup keeps at least 4 units after them. */
@@ -268,6 +306,10 @@ export const LOCKUP_WIDTH = ${lockupWidth};
  */
 export const EMAIL_LOGO_HEIGHT = ${EMAIL_LOGO_HEIGHT};
 export const EMAIL_WORDMARK_WIDTH = ${emailWordmarkWidth};
+
+/** The app icon: the symbol in ink or white, its box at APP_ICON_SCALE of the orange square, about the centre. */
+export const APP_ICON_FILL: "ink" | "white" = ${JSON.stringify(appIconFill)};
+export const APP_ICON_SCALE = ${appIconScale};
 `;
 }
 

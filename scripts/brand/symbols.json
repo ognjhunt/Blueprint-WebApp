@@ -1,5 +1,5 @@
 {
- "about": "The symbols a mark can be, each drawn in a 120 by 120 box; fill inherits. The first twelve (stub to orbit) are the owner's identity sheet (2026-12-14); the seven after them (stub-eyes to stub-tear-antenna) are variations of the Stub drawn on 2026-12-14 at the owner's request. BRAND.mark in client/src/data/brand.ts names one by its id. Read by scripts/brand/drawing.mjs; never shipped to the browser.",
+ "about": "The symbols a mark can be, each drawn in a 120 by 120 box; fill inherits. The first twelve (stub to orbit) are the owner's identity sheet (2026-12-14); the seven after them (stub-eyes to stub-tear-antenna) are variations of the Stub drawn on 2026-12-14 at the owner's request; the last three (first-pick, day-night, worker-bee) are from the owner's Fullshift symbol sheet (2026-12-14), its #1, #3 and #6. BRAND.mark in client/src/data/brand.ts names one by its id. Each has a name, a note and its markup; it may also have: small, a simpler drawing for 24 px and under (the browser tab's icons), else the markup; lockupScale, the scale of the mark about its box's centre in the lockup, else 1; lockupGap, the units between the mark's box and the name in the lockup, else 18; appIconFill (ink or white) and appIconScale, the mark's colour on the orange app icon and the scale of its box there, else ink at 0.74. Read by scripts/brand/drawing.mjs; never shipped to the browser.",
  "symbols": {
   "stub": {
    "name": "Stub",
@@ -95,6 +95,36 @@
    "name": "Stub, tear line and antenna",
    "note": "The Stub with a tear line and an antenna.",
    "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V64A10 10 0 0 0 114 84V89Q114 98 105 98H15Q6 98 6 89V84A10 10 0 0 0 6 64V31Q6 22 15 22Z M45 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M75 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M23.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M31.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M40.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M48.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M57.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M65.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M74.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M82.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M91.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  },
+  "first-pick": {
+   "name": "First pick",
+   "note": "A gripper closes on a single part. The diamond doubles as the job a site has put up for grabs.",
+   "markup": "<path fill-rule=\"evenodd\" d=\"M26 41H29L53 16Q55 14 58 14H94Q96 14 98 16L115 33C120 39 113 45 108 42L95 33H73L49 60L73 87H95L108 78C113 75 120 81 115 87L98 104Q96 106 94 106H58Q55 106 53 104L29 79H26C13 79 5 71 5 60S13 41 26 41Z M18.3 60a7.7 7.7 0 1 0 15.4 0a7.7 7.7 0 1 0 -15.4 0ZM91 42L109 60 91 78 73 60Z\"/>",
+   "small": "<path fill-rule=\"evenodd\" d=\"M25 40H29L54 13H95L116 34L108 42L94 32H73L48 60L73 88H94L108 78L116 86L95 107H54L29 80H25A20 20 0 0 1 25 40Z M16 60a10 10 0 1 0 20 0a10 10 0 1 0 -20 0ZM91 42L109 60 91 78 73 60Z\"/>",
+   "lockupScale": 0.95,
+   "lockupGap": 12,
+   "appIconFill": "white",
+   "appIconScale": 0.684
+  },
+  "day-night": {
+   "name": "Day & night",
+   "note": "A crescent cuts through a rising sun. Two shifts share one silhouette.",
+   "markup": "<g transform=\"translate(1.000 7.000) scale(1)\"><path fill-rule=\"evenodd\" d=\"M54 25A39 39 0 1 0 78 84A31.9 31.9 0 0 1 54 25ZM54 32A22.5 22.5 0 0 1 68 75A31 31 0 0 0 54 32Z\"/><g transform=\"rotate(0 61 54)\"><path fill-rule=\"evenodd\" d=\"M55 1H67V21H55Z\"/></g><g transform=\"rotate(45 61 54)\"><path fill-rule=\"evenodd\" d=\"M55 1H67V21H55Z\"/></g><g transform=\"rotate(90 61 54)\"><path fill-rule=\"evenodd\" d=\"M55 1H67V21H55Z\"/></g><g transform=\"rotate(135 61 54)\"><path fill-rule=\"evenodd\" d=\"M55 1H67V21H55Z\"/></g></g>",
+   "small": "<g transform=\"translate(1.000 7.000) scale(1)\"><path fill-rule=\"evenodd\" d=\"M54 25A39 39 0 1 0 78 84A31.9 31.9 0 0 1 54 25ZM61 35A19 19 0 0 1 73 71A30 30 0 0 0 61 35Z\"/><g transform=\"rotate(0 61 54)\"><path fill-rule=\"evenodd\" d=\"M54 1H68V19H54Z\"/></g><g transform=\"rotate(45 61 54)\"><path fill-rule=\"evenodd\" d=\"M54 1H68V19H54Z\"/></g><g transform=\"rotate(90 61 54)\"><path fill-rule=\"evenodd\" d=\"M54 1H68V19H54Z\"/></g><g transform=\"rotate(135 61 54)\"><path fill-rule=\"evenodd\" d=\"M54 1H68V19H54Z\"/></g></g>",
+   "lockupScale": 0.9,
+   "lockupGap": 12,
+   "appIconFill": "white",
+   "appIconScale": 0.684
+  },
+  "worker-bee": {
+   "name": "Worker bee",
+   "note": "A small worker in motion. The stripes make a recognizable mascot even without a face.",
+   "markup": "<g transform=\"translate(2.300 4.300) scale(0.945)\"><path fill-rule=\"evenodd\" d=\"M73 51C69 23 50 7 36 10C26 12 25 22 29 30L68 52Z M63 55C44 43 28 29 13 33C0 37 1 51 12 58C25 66 40 58 63 55Z M32 72Q17 82 11 108L24 105Q33 110 48 109Z M42 67Q48 64 55 63L71 100Q65 105 58 107Z M65 61Q77 59 90 61Q90 81 79 92Z M92 39L101 22H108L99 39Z M104 40L114 27L120 30L110 43Z\"/><circle cx=\"100\" cy=\"60\" r=\"16.5\"/></g>",
+   "small": "<g transform=\"translate(2.300 4.300) scale(0.945)\"><path fill-rule=\"evenodd\" d=\"M75 49C69 13 36 1 30 15Q26 21 29 26L70 50Z M62 56C39 39 20 29 10 36C-2 44 10 68 32 64Z M30 76Q20 83 10 110L23 107Q35 112 47 109Z M39 70L54 66L70 101L57 107Z M63 63L91 59Q92 79 79 94Z\"/><circle cx=\"100\" cy=\"60\" r=\"17\"/></g>",
+   "lockupScale": 0.96,
+   "lockupGap": 12,
+   "appIconFill": "white",
+   "appIconScale": 0.684
   }
  }
 }
