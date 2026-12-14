@@ -1,5 +1,5 @@
 /**
- * Who Blueprint is, stated once.
+ * The company behind the site, stated once. The product's name and the site's address are in `./brand`.
  *
  * The footer, the About page, the legal pages and every email read from here,
  * so the entity name and mailing address a visitor sees cannot drift between
@@ -8,9 +8,7 @@
  */
 export const COMPANY = {
   legalName: "Blueprint Robotics, Inc.",
-  shortName: "Blueprint",
   mailingAddress: "6801 Burnet Rd, Austin, TX 78757",
-  website: "https://tryblueprint.io",
   emails: {
     hello: "hello@tryblueprint.io",
     support: "support@tryblueprint.io",

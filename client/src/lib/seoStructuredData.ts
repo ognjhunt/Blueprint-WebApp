@@ -1,7 +1,6 @@
 import type { JsonLdValue } from "@/components/SEO";
 import { BRAND } from "@/data/brand";
 import { captureGroundedPublicCopy } from "./captureGroundedLanguage";
-import { BRAND } from "../data/brand";
 
 const BASE_URL = BRAND.origin;
 const ORGANIZATION_ID = `${BASE_URL}/#organization`;
