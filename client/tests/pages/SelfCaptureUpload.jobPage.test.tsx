@@ -103,6 +103,19 @@ describe("the site's job page keeps Blueprint's counts to itself (owner, 2026-12
   });
 });
 
+// The posting form asks no robot question (first-yes design, 3 and 11): a new job takes any robot, and Job settings has
+// "Kind of robot" for every described job, whether or not anything was ever chosen.
+describe("Job settings' Kind of robot", () => {
+  it("is there for a described job posted with no robot choice", async () => {
+    window.history.replaceState(null, "", "/capture-upload/test#settings");
+    // The status route reads a job with no choice as an empty list: any kind of robot.
+    vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [] } }, { robotKinds: [] }));
+    render(<SelfCaptureUpload />);
+    const settings = await screen.findByRole("list", { name: "Job settings" });
+    expect(within(settings).getByText("Kind of robot", { selector: "summary" })).toBeInTheDocument();
+  });
+});
+
 describe("the site's job page shows the job's picture", () => {
   it("draws the job's kind beside Your job when there is no video, labelled as an illustration, never a site photo", async () => {
     vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [] } }));
