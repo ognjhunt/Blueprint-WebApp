@@ -4,7 +4,7 @@
  * ## The rule (package E, E2, owner direction of 2026-11-12)
  *
  * Sharing is the service: a job is listed for every approved deployment company if and only if ALL hold:
- * - it is not an internal test job (`internal_test`, checked before anything else). The one exception is Blueprint's own
+ * - it is not an internal test job (`internal_test`, checked before anything else). The one exception is Mechlist's own
  *   internal test company (owner, 2026-11-25; `internalTestCompany.ts`), read with `internalTestCompany` in the context:
  *   for it every real job is closed and a test job is open through the same stops;
  * - EITHER the video rule: the site accepted recording statement `2026-11-12.v4` or later, the grant stands
@@ -22,7 +22,7 @@
  *   only (`job_card_only`): its name-screened description, its kind and the country; no video, simulation or answers;
  * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); an older card gets it from `sweepOlderJobCards`;
  * - the job sentence exists (the site's brief holds a real sentence);
- * and none of: the site's withdrawal, Blueprint's operator hold, a rights hold, an authority end (the Pipeline's
+ * and none of: the site's withdrawal, Mechlist's operator hold, a rights hold, an authority end (the Pipeline's
  * preparation `authority_ended`), the site closing its job (`website_run_closures`, or `workspace_task` paused/closed),
  * the job ended because what was needed from the site never came (the no-grant ending, a wait on the site).
  * A first look or a simulation is NOT required. Nor is an upload-time privacy decision: no screen has held a capture
@@ -61,7 +61,7 @@ export type TeamJobClosedReason =
   /** An internal test job (`internalTestJob.ts`): never shown to any company, whatever else it holds. Checked first. */
   | "internal_test_job"
   /**
-   * Asked for Blueprint's internal test company (`internalTestCompany.ts`) about a job that is not an internal test job:
+   * Asked for Mechlist's internal test company (`internalTestCompany.ts`) about a job that is not an internal test job:
    * that company never sees a real job. Checked first, on that flag only.
    */
   | "internal_test_company"
@@ -81,13 +81,13 @@ export type TeamJobClosedReason =
   | "older_statement"
   /** The site has not given the job's sentence yet. */
   | "no_job_sentence"
-  /** The Pipeline ended Blueprint's authority to work on the job. */
+  /** The Pipeline ended Mechlist's authority to work on the job. */
   | "authority_ended"
   /** The site closed its job. */
   | "closed_by_site"
   /** The site withdrew its recording permission. */
   | "consent_withdrawn"
-  /** Blueprint stopped showing the job to companies from the job console (`operator_listing_hold`). */
+  /** Mechlist stopped showing the job to companies from the job console (`operator_listing_hold`). */
   | "blueprint_hold"
   /** A development capture, never a site's live job. */
   | "development_only"
@@ -171,7 +171,7 @@ export interface TeamJobAccessContext {
   /** The company simulation of the current capture is stored (`storedCompanySimulation`). Absent reads as not ready. */
   companySimulationReady?: boolean;
   /**
-   * Asked for Blueprint's internal test company (`internalTestCompany.ts`; the caller has checked the company). Only an
+   * Asked for Mechlist's internal test company (`internalTestCompany.ts`; the caller has checked the company). Only an
    * internal test job may then be listed: every other job is closed (`internal_test_company`). A test job runs every
    * safety stop below, with three of its own facts in place of a site's: its internal recording grant stands in for a
    * sharing statement, the job's own sentence for the listing record a test job never gets, and its internal clip counts
@@ -212,7 +212,7 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   const internalTestCompany = context.internalTestCompany === true;
   if (internalTestCompany && !isInternalTestJob(raw)) return closed("internal_test_company");
   // An internal test job stays internal (owner, 2026-11-15): refused before every other stop, with its own reason, to
-  // every company but Blueprint's own internal test company.
+  // every company but Mechlist's own internal test company.
   if (!internalTestCompany && isInternalTestJob(raw)) return closed("internal_test_job");
   if (raw.request?.buyerType !== "site_operator") return closed("not_a_site_job");
   if (raw.debug?.autoCreatedByPipeline === true) return closed("pipeline_placeholder");
@@ -225,7 +225,7 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   if (hold) return closed(hold);
   // An ended authority closes the listing only for a source revocation (the recorded grant no longer allows scene
   // building); a withdrawal is caught above and an owner close just below. The Pipeline also ends authority when
-  // Blueprint's own work window runs out (`consent_expired`): that stops further work only, so the job stays listed
+  // Mechlist's own work window runs out (`consent_expired`): that stops further work only, so the job stays listed
   // and Introduce us keeps working (finding G-01).
   if (context.preparationState === "authority_ended" && !rights.derived_scene_generation_allowed) return closed("authority_ended");
   // The site closing its job: a run closure, or the old workspace "close" (`workspace_task.archived`). A site-set
@@ -233,7 +233,7 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   // paused before 2026-11-12 must not be stranded (planner, 15:07Z).
   if (closedBySite(raw) || raw.workspace_task?.archived === true) return closed("closed_by_site");
   // The job's page and its listing say the same: a job ended for want of the site's step is not shown to companies. A
-  // wait on Blueprint that ran out holds only the simulation; the job stays listed (`jobNoGrantEndingMessage`).
+  // wait on Mechlist that ran out holds only the simulation; the job stays listed (`jobNoGrantEndingMessage`).
   if (recordedWebsiteJobNoGrantEnding(raw)?.waiting_on === "site") return closed("job_ended");
   if (raw.evidence_tier === "development_only" || raw.pipeline?.evidence_tier === "development_only")
     return closed("development_only");
@@ -313,7 +313,7 @@ export function listedAsCardOnly(access: TeamJobAccess): boolean {
 export async function loadCompanyJobAccess(requestId: string, given?: Record<string, any> | null,
   tx?: FirebaseFirestore.Transaction,
   /**
-   * `internalTestCompany`: the read is for Blueprint's internal test company (the caller checked the company): only an
+   * `internalTestCompany`: the read is for Mechlist's internal test company (the caller checked the company): only an
    * internal test job may be listed, and its internal clip counts as the company video (`teamJobAccess`).
    */
   options: { internalTestCompany?: boolean } = {}): Promise<{ record: Record<string, any> | null; access: TeamJobAccess;
@@ -396,7 +396,7 @@ const POLICY_INTERFACE_SUMMARIES: Record<string, { robot: "droid_franka" | "team
   "dreamlabs_dream1.v1": { robot: "team_declared",
     summary: "Your configured dual-arm robot and Dream account model: overview and two wrist views at 5 Hz, measured arm poses and the instruction in; independent end-effector poses and gripper commands at 20 Hz, executed by the 60 Hz simulator controller." },
   "openpi_droid_https.v1": { robot: "droid_franka",
-    summary: "Blueprint's simulated DROID Franka with a Robotiq 2F-85: two 224×224 views, joint and gripper state and the instruction in; joint-position action chunks out." },
+    summary: "Mechlist's simulated DROID Franka with a Robotiq 2F-85: two 224×224 views, joint and gripper state and the instruction in; joint-position action chunks out." },
   "blueprint_policy_https.v1": { robot: "team_declared",
     summary: "Your own robot of any form (fixed or free base) and cameras, declared as a robot manifest with its USD model: your cameras, joint positions and velocities, gripper closure and base state in; a position per joint (a velocity per wheel) and gripper closure out, at 15, 30, 60 or 120 Hz." },
 };

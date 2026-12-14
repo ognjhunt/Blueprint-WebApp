@@ -160,7 +160,7 @@ export type OutboxKind =
   | "site_visit_reminder"
   /** Both sides, the day after a confirmed visit: "Did the visit happen?" with signed one-press answers. */
   | "site_visit_followup"
-  /** Blueprint's ops address only: a deployment company applied, or its application still waits on a working day (at most
+  /** Mechlist's ops address only: a deployment company applied, or its application still waits on a working day (at most
    * ten reminders); once per application and notice, link-only, with one-press links (`ownerApplicationNotice.ts`). */
   | "ops_access_application";
 
@@ -228,7 +228,7 @@ const INTRODUCTION_KINDS: ReadonlySet<string> = new Set(["introduction_made_comp
 
 /**
  * Who a message is from and where a reply goes. An introduction email's reply goes to the other side, whose address the
- * row stores (and the body already gives); every other message, or a row without a valid address, replies to Blueprint.
+ * row stores (and the body already gives); every other message, or a row without a valid address, replies to Mechlist.
  */
 export function outboxSendIdentity(entry: { kind: string; replyTo?: string | null }) {
   const replyTo = INTRODUCTION_KINDS.has(entry.kind) && typeof entry.replyTo === "string" && isValidEmailAddress(entry.replyTo)
@@ -237,14 +237,14 @@ export function outboxSendIdentity(entry: { kind: string; replyTo?: string | nul
 }
 /**
  * The HTML footer's line about replies. An introduction's reply goes to the other side (`outboxSendIdentity`), so its
- * footer must not say a reply reaches Blueprint (stress test 2026-11-29, lanes G and J); every other email keeps the
+ * footer must not say a reply reaches Mechlist (stress test 2026-11-29, lanes G and J); every other email keeps the
  * default line.
  */
 export function outboxFooterNote(entry: { kind: string; replyTo?: string | null }): string | undefined {
   const { replyTo } = outboxSendIdentity(entry);
   return replyTo === CUSTOMER_JOB_EMAIL_IDENTITY.replyTo ? undefined
-    : `A reply to this email goes to the ${entry.kind === "introduction_made_site" ? "company" : "site"} you agreed to meet, not to Blueprint. `
-      + `Questions for Blueprint: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
+    : `A reply to this email goes to the ${entry.kind === "introduction_made_site" ? "company" : "site"} you agreed to meet, not to Mechlist. `
+      + `Questions for Mechlist: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
 }
 
 /**

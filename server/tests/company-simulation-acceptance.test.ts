@@ -126,7 +126,7 @@ describe("the Pipeline's company simulation callback", () => {
     // An older recording statement: the job is not shared, so no package is kept for it.
     seed({ request: { buyerType: "site_operator", consent_attestation: { ...sharedRecordingGrant(), statement_version: "2026-11-11.v3" } } });
     expect(await publish(sealed())).toEqual({ status: 409, body: { code: "website_company_simulation_not_permitted" } });
-    // Blueprint-owned is not a basis the website can check: the statement decides.
+    // Mechlist-owned is not a basis the website can check: the statement decides.
     expect(await publish(sealed({ permission_basis: "blueprint_owned_capture", statement_version: null })))
       .toEqual({ status: 409, body: { code: "website_company_simulation_not_permitted" } });
     // Withdrawn: by the grant, by the record's own flag, or by the withdrawal record alone.

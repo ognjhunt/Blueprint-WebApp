@@ -4,7 +4,7 @@
  * `scripts/qa/answer-journey-local-app.ts`). Each link is read from the local outbox, as the email would carry it.
  *
  * For each of the three one-use or account-making links (the sign-in link asked for at /sign-in, the approval email's
- * invitation, the "New job on Blueprint" link) it proves: a plain GET of its URL (no JavaScript), a HEAD, and a browser
+ * invitation, the "New job on Mechlist" link) it proves: a plain GET of its URL (no JavaScript), a HEAD, and a browser
  * that loads the page and runs its scripts without any click (what a mail scanner does) spend nothing and make no
  * account; the company's own press then signs it in. Before the fix of 2026-11-27 a scanner's load spent the sign-in link
  * and was signed in as the company (client/src/pages/Login.tsx redeemed on load).
@@ -174,7 +174,7 @@ test("3. the sign-in link asked for at /sign-in, in a real browser: it signs in 
   await page.locator("#email").fill(A.email);
   // The sign-in page's one box (S2-4, X2-5): the same answer for any address; an approved company's gets its sign-in link.
   await page.getByRole("button", { name: "Email me a link" }).click();
-  await expect(page.getByRole("status")).toContainText("If that address has a Blueprint account, an access request or jobs, we've emailed it a link.", { timeout: 15_000 });
+  await expect(page.getByRole("status")).toContainText("If that address has a Mechlist account, an access request or jobs, we've emailed it a link.", { timeout: 15_000 });
   await context.close();
   // The answer goes before the work (the same time for any address), so the row is waited for.
   await expect.poll(async () => (await outboxTo(request, A.email)).some(item => item.kind === "robot_team_sign_in_link"),

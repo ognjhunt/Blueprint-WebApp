@@ -321,7 +321,7 @@ describe("privacy: the pass reads only what a company already reads", () => {
   });
 
   it("no pass for a job no company can see, even when asked for it directly", async () => {
-    // Held by Blueprint (a poster's proof no longer holds a listing: owner, 2026-12-02).
+    // Held by Mechlist (a poster's proof no longer holds a listing: owner, 2026-12-02).
     state.docs.set(`inboundRequests/${ID}`, describedJob({ ...proven(), operator_listing_hold: { held: true, atIso: AT, by: "uid-ops", reason: "check" } }));
     expect((await page()).status).toBe(404);
     expect(await requestSummaryLine(ID, SCREENED)).toBeNull();
@@ -469,7 +469,7 @@ describe("the site's remove press", () => {
   });
 });
 
-// X-10 (owner-approved 2026-11-30): every new-job email read "New job on Blueprint: Move materials" whatever the job. Its
+// X-10 (owner-approved 2026-11-30): every new-job email read "New job on Mechlist: Move materials" whatever the job. Its
 // subject names the job by its own summary line, the name-checked words a company already reads, never the sentence.
 // Owner, 2026-12-02 (remove friction): its body carries the summary's chips and the description's first lines, exactly as a
 // company reads them on the job's page after the name check, never the sentence as typed.
@@ -482,10 +482,10 @@ describe("the new-job email's subject (X-10)", () => {
     expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true, emailed: 1 });
     expect(picker.texts).toEqual([SCREENED]);
     const [row] = newJobRows();
-    expect(row.subject).toBe("New job on Blueprint: Stack sealed cartons");
+    expect(row.subject).toBe("New job on Mechlist: Stack sealed cartons");
     expect(row.body).toContain("\nJob: Stack sealed cartons\n");
     // The chips and the screened words, as the job's page shows them; never the sentence as typed, nothing else of the site.
-    expect(row.body).toContain("\nSummary by Blueprint, from the site's words: Action: Stack · Item: sealed cartons · From: conveyor · To: pallet\n");
+    expect(row.body).toContain("\nSummary by Mechlist, from the site's words: Action: Stack · Item: sealed cartons · From: conveyor · To: pallet\n");
     expect(row.body).toContain(`\nThe job, in the site's words: ${SCREENED}\n`);
     expect(row.subject).not.toContain(SCREENED);
     for (const words of [SENTENCE, LOWER_CASE_NAME, SITE.name, "QUOKKA", SITE.email])
@@ -498,7 +498,7 @@ describe("the new-job email's subject (X-10)", () => {
     expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true, emailed: 1 });
     const [row] = newJobRows();
     expect(row.body).not.toContain("The job, in the site's words");
-    expect(row.body).not.toContain("Summary by Blueprint");
+    expect(row.body).not.toContain("Summary by Mechlist");
     for (const words of [SENTENCE, SCREENED, "conveyor", LOWER_CASE_NAME]) expect(row.body.toLowerCase()).not.toContain(words.toLowerCase());
   });
 
@@ -506,7 +506,7 @@ describe("the new-job email's subject (X-10)", () => {
     const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
     vi.stubEnv("BLUEPRINT_JOB_SUMMARY_LINE", "off");
     expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
-    expect(newJobRows()[0].subject).toBe("New job on Blueprint: Palletize cartons");
+    expect(newJobRows()[0].subject).toBe("New job on Mechlist: Palletize cartons");
     expect(picker.texts).toEqual([]);
     state.docs.clear();
     setSentence(SENTENCE);
@@ -515,7 +515,7 @@ describe("the new-job email's subject (X-10)", () => {
     vi.stubEnv("BLUEPRINT_JOB_SUMMARY_LINE", "");
     picker.answer = { action: "Stack", item: "sealed cartons", from: "harbor fresh", to: "pallet" };
     expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
-    expect(newJobRows()[0].subject).toBe("New job on Blueprint: Palletize cartons");
+    expect(newJobRows()[0].subject).toBe("New job on Mechlist: Palletize cartons");
   });
 });
 

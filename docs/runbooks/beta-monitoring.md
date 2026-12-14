@@ -166,7 +166,7 @@ status-update emails over the following weeks (typically 3–6 per active site),
 and robot-team result/new-task emails. Ops notices and escalations count too.
 Around **15–20 new sites a day** would reach the daily cap. There is no daily
 cap on new jobs (owner, 2026-12-02; it was 5 a day), so nothing keeps new sites
-under that: each new job still sends Blueprint one ops notice email, and the
+under that: each new job still sends Mechlist one ops notice email, and the
 email plan, not the form, is what runs out first. Upgrade before a wave that
 could bring more than about 20 sites in a day. The durable intake
 message caps (below) keep first-touch email to at most 40 a day and 2 per
@@ -181,7 +181,7 @@ failure alert. Intake notices keep retrying via Slack.
 
 ## Durable spend and abuse caps
 
-Sign-up is open and the beta is free, so Blueprint pays for every anonymous
+Sign-up is open and the beta is free, so Mechlist pays for every anonymous
 intake, email, upload and model review. The in-memory limiters (10 intakes per
 IP and 3 per email per 15 minutes, and the global `/api` limiter) absorb bursts
 but reset on every restart of the single instance. Behind them, per-UTC-day
@@ -234,7 +234,7 @@ upload, parts, parts completion, item photos) to prove they came from the web
 app. It is off by default and staged by `BLUEPRINT_APP_CHECK_MODE`. The iOS
 bundle routes are not guarded; the app would first need an App Attest provider.
 
-1. **Firebase console → App Check → Apps**: register the Blueprint web app with
+1. **Firebase console → App Check → Apps**: register the Mechlist web app with
    the **reCAPTCHA Enterprise** provider. Do not turn on enforcement for
    Firestore, Storage or other Firebase products here; this server checks the
    token itself.

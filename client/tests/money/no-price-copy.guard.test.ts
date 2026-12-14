@@ -3,12 +3,12 @@
  * companies will pay, how is not decided, and no price is stated anywhere.
  *
  * The files are found, not listed: every source file under `client/src`, `server/routes` and `server/utils`, and the
- * public text files, less only what no site or company reads (Blueprint's own console, internal routes, Blueprint's
+ * public text files, less only what no site or company reads (Mechlist's own console, internal routes, Mechlist's
  * own provider spend tracking and model prompts), each with its reason. A new page, email or route is scanned the day
  * it is written. Only the text a reader sees is read (`scripts/qa/visible-text.ts`); what counts as a price is
  * `scripts/qa/price-statements.ts`.
  *
- * A figure or word that is not Blueprint's price (the site's own budget, a deployment company's own way of charging,
+ * A figure or word that is not Mechlist's price (the site's own budget, a deployment company's own way of charging,
  * the Terms' liability cap) is allowed below by file, rule and sentence, with its reason, and each allowance must still
  * match something, so none outlives the sentence it was written for. The built emails are checked in
  * `server/tests/money-emails-no-price.test.ts`.
@@ -25,45 +25,45 @@ const ROOT = path.resolve(import.meta.dirname, "../../..");
 const SCANNED_TREES = ["client/src", "server/routes", "server/utils"] as const;
 const SCANNED_FILES = ["client/index.html", "client/public/llms.txt", "client/public/llms-full.txt"] as const;
 
-/** What no site and no deployment company reads, and why. Internal spend tracking is Blueprint's control, not a price. */
+/** What no site and no deployment company reads, and why. Internal spend tracking is Mechlist's control, not a price. */
 const NOT_READ_BY_SITES_OR_COMPANIES: ReadonlyArray<[RegExp, string]> = [
   [/(?:^|\/)tests?\/|\.test\.tsx?$/, "tests"],
-  [/^client\/src\/(?:components\/admin\/|pages\/Admin)/, "Blueprint's own console"],
+  [/^client\/src\/(?:components\/admin\/|pages\/Admin)/, "Mechlist's own console"],
   [/^server\/routes\/(?:admin|internal|operator)[-\w]*\.ts$/, "admin, operator and Pipeline-to-WebApp routes"],
   [/^server\/utils\/(?:agentCostTelemetry|anthropicPricing|openaiPromptCache)\.ts$/,
-    "Blueprint's own provider spend tracking and the internal model prompts"],
+    "Mechlist's own provider spend tracking and the internal model prompts"],
 ];
 
 interface Allowance { file: RegExp; rule: string; sentence: RegExp; reason: string }
 
-/** Figures and words that are not Blueprint's price. */
+/** Figures and words that are not Mechlist's price. */
 const ALLOWED: readonly Allowance[] = [
   { file: /^(?:client\/src\/data\/(?:siteTaskQualification|robotTeamQualification)|client\/src\/types\/inbound-request|client\/src\/lib\/structuredIntake|server\/routes\/inbound-request)\.ts$/,
     rule: "an amount of money", sentence: /^(?:Under |Over |[<>])?\$\d+[KM]?(?:\s?[-–]\s?\$\d+[KM])?$/,
-    reason: "a budget band the site or the company is asked for: its own budget, not a Blueprint price" },
+    reason: "a budget band the site or the company is asked for: its own budget, not a Mechlist price" },
   // Owner, 2026-12-08 ("i dont want to charge at all yet ... money doesnt need to go through us"): the site's rough budget
   // to get started is one of its quick business questions, four fixed bands. They are the site's own figure for companies
-  // to read ("Site's rough budget"), never a Blueprint price: Blueprint charges nothing and no money goes through it.
+  // to read ("Site's rough budget"), never a Mechlist price: Mechlist charges nothing and no money goes through it.
   { file: /^client\/src\/lib\/jobFacts\.ts$/, rule: "an amount of money",
     sentence: /^(?:Under \$10,000|\$10,000 to \$50,000|\$50,000 to \$250,000|Over \$250,000)$/,
-    reason: "the four budget bands of the site's own rough-budget question (`JOB_FACT_CHOICES.budget`): the site's figure, not a Blueprint price" },
+    reason: "the four budget bands of the site's own rough-budget question (`JOB_FACT_CHOICES.budget`): the site's figure, not a Mechlist price" },
   { file: /^client\/src\/components\/site\/TaskFacts\.tsx$/, rule: "a fee or a price",
     sentence: /^Ongoing price target$/,
-    reason: "the label for the ongoing figure the site itself typed on an older job, shown to companies; not a Blueprint price (its first-stage price row was dropped, owner-approved K-2)" },
+    reason: "the label for the ongoing figure the site itself typed on an older job, shown to companies; not a Mechlist price (its first-stage price row was dropped, owner-approved K-2)" },
   { file: /^client\/src\/pages\/Terms\w*\.tsx$/, rule: "a fee or a price",
     sentence: /the site and the deployment company agree the physical pilot.{0,30}\bprice\b/i,
-    reason: "a pilot's price is agreed between the site and the company; Blueprint states none" },
+    reason: "a pilot's price is agreed between the site and the company; Mechlist states none" },
   { file: /^client\/src\/pages\/Terms\w*\.tsx$/, rule: "an amount of money",
     sentence: /^Blueprint's total liability for all claims .* and \$100\.$/, reason: "the Terms' liability cap, not a price" },
   { file: /^client\/src\/pages\/Privacy\w*\.tsx$/, rule: "a payment element", sentence: /^Stripe$/,
     reason: "the processor the privacy policy names for payment records made before the free beta" },
   // Owner, 2026-11-23 ("yes build it this way"): an application says how the company charges for its own work, with an
-  // optional estimate before a site visit. Its options name the company's way of charging, never a Blueprint price; an
+  // optional estimate before a site visit. Its options name the company's way of charging, never a Mechlist price; an
   // estimate's amounts are the company's own numbers, shown only on the site's job page and labelled "not a quote".
   { file: /^client\/src\/lib\/companyResponses\.ts$/, rule: "a rate", sentence: /^Monthly subscription$/,
-    reason: "how a deployment company charges for its own work, chosen by the company; not a Blueprint price" },
+    reason: "how a deployment company charges for its own work, chosen by the company; not a Mechlist price" },
   { file: /^client\/src\/lib\/companyResponses\.ts$/, rule: "a payment element", sentence: /^Monthly subscription$/,
-    reason: "how a deployment company charges for its own work, chosen by the company; not a Blueprint price (payment word)" },
+    reason: "how a deployment company charges for its own work, chosen by the company; not a Mechlist price (payment word)" },
 ];
 
 function filesUnder(dir: string): string[] {
@@ -142,7 +142,7 @@ describe("what the detector counts as a price", () => {
     { sentence: "Pay with your credit card at checkout.", rules: ["a payment element"] },
     { sentence: "Start your subscription today.", rules: ["a payment element"] },
     { sentence: "Upgrade to the Pro plan for more jobs.", rules: ["a payment element"] },
-    { sentence: "Blueprint charges a small fee for each introduction.", rules: ["a fee or a price"] },
+    { sentence: "Mechlist charges a small fee for each introduction.", rules: ["a fee or a price"] },
     { sentence: "See pricing.", rules: ["a payment element"] },
     { sentence: "It is free: $0.", rules: ["an amount of money"] },
   ])("finds $sentence", ({ sentence, rules }) => {
@@ -151,7 +151,7 @@ describe("what the detector counts as a price", () => {
 
   it.each([
     "Free for everyone. Nothing is charged today.",
-    "There is no Blueprint fee, invoice or payment step for the site.",
+    "There is no Mechlist fee, invoice or payment step for the site.",
     "The beta has no paid private evaluations, balances, top-ups or checkout.",
     "Blueprint charges no fee for and takes no percentage of any pilot or deployment.",
     "Change your preferences in Settings or unsubscribe below.",

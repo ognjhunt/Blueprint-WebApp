@@ -461,7 +461,7 @@ export async function completeBundle(
     if (!head || !isAcceptedVideoHeader(head)) {
       logger.warn({ captureId: target.captureId }, "Bundle video is not a recognised video container");
       return { status: 422, body: { code: "bundle_video_not_recognized",
-        error: "The uploaded recording is not a video we can read. Record it again in the Blueprint app." } };
+        error: "The uploaded recording is not a video we can read. Record it again in the Mechlist app." } };
     }
     const completedAtIso = deps.now().toISOString();
     const composition = composeServerFiles({

@@ -8,7 +8,7 @@
  * nothing more. The answers offered before 2026-11-25 are still read and still recorded from a link already sent, and
  * are never offered again.
  *
- * After a deployment is agreed (owner's goal, 2026-12-06: count the deployments that start on Blueprint and run), three
+ * After a deployment is agreed (owner's goal, 2026-12-06: count the deployments that start on Mechlist and run), three
  * more steps, each one a side sees for itself on the site: the robot is on site, the robot is doing the job, the robot
  * stopped. None is final: a robot that stopped may start again.
  */

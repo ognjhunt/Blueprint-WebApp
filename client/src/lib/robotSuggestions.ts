@@ -1,7 +1,7 @@
 /**
  * Robot names the offer form suggests as a company types (an option for the owner, 2026-12-06: "we dont need to reinvent
  * the wheel here - just copy the ui/ux of how robowork does it"; RoboWork's robot name searches its own database).
- * Blueprint has no robot database, so these are only names already in this repo: every model of the robot spec catalog
+ * Mechlist has no robot database, so these are only names already in this repo: every model of the robot spec catalog
  * the first look checks (`contracts/pipeline/robot-spec-catalog.v1.json`, its body type read as a kind; Spot as the
  * four-legged robot it is), then the robots named in `docs/reference/ai-robot-deployment-companies.md`. A suggestion
  * fills the maker and the kind; any other name is always allowed. Names and makers only: no figure, no price.

@@ -5,7 +5,7 @@
  *
  * These are real companies that have not agreed to anything. Every record here
  * is `status: "prospect"`, and a third party cited as evidence is never
- * implied to be a Blueprint customer or Blueprint-prepared work
+ * implied to be a Mechlist customer or Mechlist-prepared work
  * (`server/tests/robot-team-seed.test.ts` checks it). Nothing in this file may be presented to anyone as a relationship.
  *
  * ## Every figure carries its source and its own words
@@ -45,7 +45,7 @@
  * them — never `matched`, and never a number in an email.
  *
  * That is the design working, not a gap in it. A confirmed match needs a team
- * to tell us (self_reported, through the intake) or Blueprint to measure it
+ * to tell us (self_reported, through the intake) or Mechlist to measure it
  * (measured, through an evaluation). Reading a spec page is worth a great deal
  * for deciding who to talk to, and it is not worth a claim to a site operator.
  */

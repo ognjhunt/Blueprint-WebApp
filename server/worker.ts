@@ -29,7 +29,7 @@ export function startWorker(): WorkerHandle {
 
   logger.info(
     attachRequestMeta({ route: "worker" }),
-    "Blueprint worker starting: Task Evaluation launch forwarder and job workers",
+    "Mechlist worker starting: Task Evaluation launch forwarder and job workers",
   );
   const stopTaskEvaluationLaunchForwarder = startTaskEvaluationLaunchForwardWorker();
   const stopWebsiteWithdrawals = startWebsiteCaptureWithdrawalWorker();

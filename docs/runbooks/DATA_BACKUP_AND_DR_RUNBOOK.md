@@ -1,6 +1,6 @@
 # Runbook: Data Backup & Disaster Recovery (Firestore + Storage)
 
-Status: Active DR runbook for Blueprint's **authoritative data** — the Firestore control-plane
+Status: Active DR runbook for Mechlist's **authoritative data** — the Firestore control-plane
 and the GCS storage buckets (GCP project `blueprint-8c1ca`).
 
 This is **data** DR, not deploy DR. For rolling back a bad *deploy* of the WebApp, use

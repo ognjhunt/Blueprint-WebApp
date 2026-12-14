@@ -76,8 +76,8 @@ async function noSidewaysScroll(page: Page) {
 for (const width of [390, 1280]) {
   test(`a full record and every statement, at ${width} px`, async ({ page }) => {
     const errors = await openProfile(page, FULL, width);
-    const record = page.getByRole("region", { name: "Track record on Blueprint" });
-    await expect(record).toContainText("Recorded on Blueprint");
+    const record = page.getByRole("region", { name: "Track record on Mechlist" });
+    await expect(record).toContainText("Recorded on Mechlist");
     await expect(record).toContainText("Typically working 12 days after terms are agreed");
     await expect(record).toContainText("4 of 5");
     await expect(record).toContainText("2 of 3");
@@ -92,7 +92,7 @@ for (const width of [390, 1280]) {
 
   test(`no record and nothing stated, at ${width} px`, async ({ page }) => {
     const errors = await openProfile(page, BARE, width);
-    const record = page.getByRole("region", { name: "Track record on Blueprint" });
+    const record = page.getByRole("region", { name: "Track record on Mechlist" });
     await expect(record).toContainText("Meetings agreed");
     await expect(record).not.toContainText("Stopped early");
     await expect(record).not.toContainText("Shown once 3 sites have answered.");

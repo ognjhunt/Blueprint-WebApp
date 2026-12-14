@@ -5,7 +5,7 @@ import path from "node:path";
 import { pickSitePlace } from "./helpers/sitePlace";
 
 /** Real application handlers and Firestore/Storage emulators. No providers or mail. */
-// Blueprint filming visits are retired (2026-11-11), so only the phone path remains.
+// Mechlist filming visits are retired (2026-11-11), so only the phone path remains.
 const cases = ["phone"].flatMap(method => ["Austin, TX", "Toronto, Canada"].flatMap(location =>
   ["draft-reload", "lost-response", "saved-reload", "second-tab", "browser-restart"].map(boundary => ({ method, location, boundary }))));
 for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1).padStart(3, "0")} ${JSON.stringify(parameters)}`, async ({}, testInfo) => {
@@ -80,7 +80,7 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
     if (!parameters.location.startsWith("Austin")) await expect(page.getByText(/For now we list only jobs from sites in the United States\. You can save your job, but deployment companies won't see it\./)).toBeVisible();
     await page.getByRole("button", { name: parameters.location.startsWith("Austin") ? "Post my job" : "Save my job", exact: true }).click();
     if (parameters.boundary === "lost-response") {
-      await expect(page.getByRole("alert")).toContainText("could not reach Blueprint");
+      await expect(page.getByRole("alert")).toContainText("could not reach Mechlist");
       await page.reload();
       // The unacknowledged submission is retained; the form offers to recover
       // that same job (same body, same request id) instead of a fresh start.

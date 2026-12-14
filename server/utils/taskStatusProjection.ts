@@ -21,7 +21,7 @@
  * recommendation is its own card. What this does say is what a waiting job is
  * waiting on: an evaluation that has not started, a job card that is not
  * published so no partner can ask to be evaluated on it, or evaluations that
- * all finished without a pass. Blueprint runs the candidates itself (owner,
+ * all finished without a pass. Mechlist runs the candidates itself (owner,
  * 2026-10-26), so no headline asks the site to wait on a robot team.
  */
 
@@ -44,7 +44,7 @@ export type TaskDecision =
   | "robot_incompatibility"
   | "insufficient_evidence"
   | "processing_failure"
-  /** Held before any scene was built: Blueprint cannot simulate this kind of job yet. */
+  /** Held before any scene was built: Mechlist cannot simulate this kind of job yet. */
   | "held"
   /** We have it and are reading it. Nothing asked of them. */
   | "received"
@@ -54,7 +54,7 @@ export type TaskDecision =
   | "record"
   /** A recording landed. Coverage has not been measured yet — that is ours. */
   | "footage_received"
-  /** A view-only reconstruction is ready; task processing remains Blueprint's. */
+  /** A view-only reconstruction is ready; task processing remains Mechlist's. */
   | "preview_ready"
   /** Footage is short of what a scene needs, and we can name the views. */
   | "add_views"
@@ -91,7 +91,7 @@ export type TaskDecision =
    */
   | "footage_before_account"
   /**
-   * The job is over: its work window ran out before Blueprint finished, or it
+   * The job is over: its work window ran out before Mechlist finished, or it
    * never received a grant and waited as long as a window lasts, and the
    * WebApp's own window sweep recorded the ending (`websiteJobWindowSweep`).
    * Final, so it carries no waiting line and no step for anyone.
@@ -112,7 +112,7 @@ export interface TaskStatus {
   /** Views still needed, when coverage measured a shortfall. */
   missingViews: string[];
   /**
-   * Always null. Blueprint runs no timed review of a waiting job (the timed
+   * Always null. Mechlist runs no timed review of a waiting job (the timed
    * check-in is retired), so there is no next-update time it could keep. The
    * headline says what the job is waiting on. Kept so existing readers keep their shape.
    */
@@ -315,7 +315,7 @@ interface TaskStatusInput {
   /** Runs against the scene, when the caller looked. Absent means it did not. */
   screening?: SceneScreening | null;
   /**
-   * Our screen's verdict once the brief is confirmed. Blueprint builds a scene
+   * Our screen's verdict once the brief is confirmed. Mechlist builds a scene
    * only for `qualified`, so the other two must never read as "preparing".
    * Absent on older callers, which keeps their ladder unchanged.
    */
@@ -339,7 +339,7 @@ interface TaskStatusInput {
   openForEvaluations?: boolean;
   /** False when the job card is not published, so no team can see the job. */
   listed?: boolean;
-  /** Whether Blueprint has recorded a recommended pilot. Absent when not read. */
+  /** Whether Mechlist has recorded a recommended pilot. Absent when not read. */
   recommended?: boolean;
   /**
    * The job was withdrawn before it ever had a video: its withdrawal is recorded as a job posted from its description
@@ -350,7 +350,7 @@ interface TaskStatusInput {
 
 /**
  * Legacy brief review before a recording. Once authorized footage arrives,
- * Blueprint owns automatic preparation and evaluation.
+ * Mechlist owns automatic preparation and evaluation.
  */
 const CONFIRM_BRIEF_ACTION = "Open your job description, fix anything wrong and confirm it.";
 
@@ -396,7 +396,7 @@ export function safeSceneViewUrl(value: unknown): string | null {
 
 export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   const base = { stage: input.stage, missingViews: input.missingViews, nextUpdateIso: null };
-  // Once footage arrives, reconstruction and evaluation belong to Blueprint.
+  // Once footage arrives, reconstruction and evaluation belong to Mechlist.
   // Reviewing the inferred brief remains available in the job details.
   const confirmationAsk = input.briefDrafted && !input.briefConfirmed && !input.hasStoredCapture
     && !input.scenePreviewReady && !input.preparationStatus ? CONFIRM_BRIEF_ACTION : null;
@@ -434,7 +434,7 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   const hasRuns = input.screening && input.screening.queued + input.screening.running
     + input.screening.reported + input.screening.noResult > 0;
   // An explicit rejection supersedes estimates on the guessed object. Keep
-  // the footage and the repair with Blueprint; more recording is optional.
+  // the footage and the repair with Mechlist; more recording is optional.
   if (input.targetChoiceAnswer === "none_of_these") {
     const outcome: TaskOutcome = { category: "insufficient_evidence", basis: "missing_evidence",
       title: "None of the suggested objects was right",
@@ -455,11 +455,11 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
     if (correctionStopped) return {...base, decision: correctionStopped.category, stage: null, missingViews: [],
       headline: correctionStopped.title, operatorAction: null, outcome: correctionStopped, resultSuperseded: true};
     return {...base, decision: 'assessing', stage: null, missingViews: [], operatorAction: null,
-      headline: 'Blueprint is updating this job for the corrected object using your saved video.', resultSuperseded: true};
+      headline: 'Mechlist is updating this job for the corrected object using your saved video.', resultSuperseded: true};
   }
   if (input.targetChoiceRestoringGuess) {
     return {...base, decision: 'assessing', stage: null, missingViews: [], operatorAction: null,
-      headline: 'Blueprint is resuming this job with the confirmed object using your saved video.', resultSuperseded: true};
+      headline: 'Mechlist is resuming this job with the confirmed object using your saved video.', resultSuperseded: true};
   }
   const nativeProgress = input.preparationStatus?.state === "handed_off" || Boolean(input.sceneProgression);
   const observedPreparation = Boolean(input.scenePreviewReady || nativeProgress
@@ -523,7 +523,7 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
     };
   }
 
-  // Blueprint runs no robot software in the simulation (owner, 2026-11-14), so an older run record is never said as an
+  // Mechlist runs no robot software in the simulation (owner, 2026-11-14), so an older run record is never said as an
   // evaluation, a screening or a result. A run only ever existed against a built, runnable simulation, so the site is
   // told just that.
   const screening = input.screening;

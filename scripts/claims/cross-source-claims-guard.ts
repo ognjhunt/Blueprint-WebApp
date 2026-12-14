@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { BRAND } from "../../client/src/data/brand";
 import { pathToFileURL } from "node:url";
 
 export type ClaimType =
@@ -307,7 +308,7 @@ const STALE_FRAME_PATTERNS = [
   /\bcapture-first\b/i,
   /\bsite-world-first\b/i,
   /\bruns the candidate robot policies\b/i,
-  /\bBlueprint takes no cut\b/i,
+  new RegExp(`\\b(?:${[BRAND.name, ...BRAND.previousNames].join("|")}) takes no cut\\b`, "i"),
 ];
 const STALE_FRAME_NEGATION = /\b(not|never|no longer|replaced|replaces|retired|superseded|history|historical|instead of|before 2026-11-12)\b/i;
 
@@ -377,7 +378,7 @@ const rules: ClaimRule[] = [
   {
     type: "stale_root_doctrine",
     ownerProofRequired:
-      "Current doctrine (owner direction 2026-11-12, the shared block of PLATFORM_CONTEXT.md): a site films a job once; Blueprint turns it into a job packet that approved deployment companies can evaluate without a visit; the site's answer is their responses. The simulation is a means, not the product; Blueprint's own test of openly available robot software is an early trial inside the packet, never the site's answer. No price is stated.",
+      "Current doctrine (owner direction 2026-11-12, the shared block of PLATFORM_CONTEXT.md): a site films a job once; Mechlist turns it into a job packet that approved deployment companies can evaluate without a visit; the site's answer is their responses. The simulation is a means, not the product; Mechlist's own test of openly available robot software is an early trial inside the packet, never the site's answer. No price is stated.",
     safeReplacement:
       "Describe the job packet, the first look, the simulation of the site and the responses of deployment companies; call our own test an early trial of openly available robot software; state no price and promise no response.",
     matches: (line, context) =>

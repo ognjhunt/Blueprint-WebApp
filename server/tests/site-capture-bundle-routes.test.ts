@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The Blueprint app / App Clip uploading a Raw V3.2 bundle through a capture
+ * The Mechlist app / App Clip uploading a Raw V3.2 bundle through a capture
  * link, end to end at the route, against a fake bucket that enforces what real
  * storage enforces: create-only writes, MD5-bound signed PUTs, 412 on overwrite.
  *

@@ -158,7 +158,7 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
  * "Deployment offers that fit your job" (owner, 2026-11-28), above Applicants on the site's job page, once the job is listed
  * for companies. Each offer is one card in the job page's card style (owner, 2026-11-28: "each one should have at least a
  * thumbnail"; 2026-12-01: tidier spacing, no stray lines): a header row with the company's mark (its own website icon when
- * Blueprint serves one, else its initials, `CompanyMark`), name and website; the offer's four terms as a facts grid, labels
+ * Mechlist serves one, else its initials, `CompanyMark`), name and website; the offer's four terms as a facts grid, labels
  * above values (`PilotTerms`, `layout="grid"`); what the site provides and the facts the match could not check in small
  * print; and a footer with one button and its sentence beside it. The sentence beside the button is the
  * introduction sentence true for this job, word for word (`introduceSentence`): if the company confirms, that is what is
@@ -316,7 +316,7 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
   token: string; pilot: SitePilotOffers; offer: SitePilotOffer;
   /** The card already says the meeting is made, on its way or cancelled (its company's details, or the line for each). */
   met: boolean;
-  /** Blueprint's approval of the company was withdrawn since: the card says so, and offers no press. */
+  /** Mechlist's approval of the company was withdrawn since: the card says so, and offers no press. */
   notApprovedNow?: boolean;
   answered?: ReactNode; fallback?: ReactNode; onChanged?: () => void; children?: ReactNode }) {
   const { accepted, requested, takeFocus, cardOf, actionOf, errorOf } = useOfferPress(token, pilot, onChanged);

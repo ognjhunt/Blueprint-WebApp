@@ -9,7 +9,7 @@ import { companyMarkUrl, sanitizeSitePilotOffers, type SitePilotOffer } from "@/
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
 /**
- * The company's own website icon as its mark (owner, 2026-11-28): only a Blueprint address, only when the site's payload
+ * The company's own website icon as its mark (owner, 2026-11-28): only a Mechlist address, only when the site's payload
  * carries the offer's `mark`, and the initials back whenever the image fails to load. Applicant rows keep initials.
  */
 const REF = `p-${"b".repeat(32)}`;
@@ -36,7 +36,7 @@ describe("a company's mark with its website icon", () => {
     expect(mark).toHaveAttribute("data-initials", "NR");
   });
 
-  it("puts the offer's icon on the site's card from Blueprint's own route only, and nothing for an offer without one", () => {
+  it("puts the offer's icon on the site's card from Mechlist's own route only, and nothing for an offer without one", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<PilotOffers token="tok/1" pilot={{ introductionStatementVersion: "introduction-request-2026-11-24",

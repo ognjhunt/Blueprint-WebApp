@@ -55,7 +55,7 @@ const AUTO_CREATED_CONTACT = {
   lastName: "Sync",
   email: "pipeline-sync@tryblueprint.io",
   roleTitle: "Automation",
-  company: "Blueprint",
+  company: "Mechlist",
 } as const;
 
 const SIGNED_BUYER_ARTIFACT_URL_TTL_MS = 15 * 60 * 1000;
@@ -1015,7 +1015,7 @@ router.post(
     const artifactUriViolations = validatePipelineArtifactUris(parsedBody);
     if (artifactUriViolations.length > 0) {
       return res.status(400).json({
-        error: "Pipeline artifact URIs must resolve under the configured Blueprint GCS bucket prefix.",
+        error: "Pipeline artifact URIs must resolve under the configured Mechlist GCS bucket prefix.",
         code: "invalid_pipeline_artifact_uri",
         violations: artifactUriViolations,
       });

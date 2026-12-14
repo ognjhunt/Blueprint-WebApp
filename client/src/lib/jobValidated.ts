@@ -98,7 +98,7 @@ export function postedAgoInWords(iso: string | null | undefined, nowMs: number):
   return `Posted ${Math.floor(days / 30)} months ago`;
 }
 
-/** The line's parts, in this order: the one thing Blueprint checked, then the site's own answers, then the job's own facts. */
+/** The line's parts, in this order: the one thing Mechlist checked, then the site's own answers, then the job's own facts. */
 export function validatedLineParts(validated: ValidatedFacts, publishedAtIso: string | null | undefined, nowMs: number,
   omitAnswers: ReadonlySet<ValidatedAnswer> = NO_ANSWERS): string[] {
   const posted = postedAgoInWords(publishedAtIso, nowMs);

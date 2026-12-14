@@ -41,7 +41,7 @@ export const AUTOMATIC_NEW_JOB_ALERTS_SEND = true;
  * Whether an approved deployment company gets job emails (owner, 2026-11-20): yes, unless it turned them off. Job emails
  * are the service a company applied for, so they start on. Only a choice saved in Settings turns them off here (the
  * unsubscribe link in every job email is the other way, through `suppressedForJobAlerts`). A preference saved at
- * application or account setup came from one box that bundled job emails with Blueprint updates and defaulted to off,
+ * application or account setup came from one box that bundled job emails with Mechlist updates and defaulted to off,
  * so it is not read as a refusal of job emails.
  */
 export function companyWantsJobEmails(record: { preferencesAccountUid?: string | null; updatePreferences?: unknown },
@@ -86,7 +86,7 @@ export async function jobAlertIsCurrent(entry: Pick<OutboxEntry, 'kind' | 'to' |
   ]);
   if (suppressedForJobAlerts(suppression.data())) return false;
   const record = contact.data() as RobotTeamAccessRecord | undefined;
-  // Blueprint's internal test company (`internalTestCompany.ts`): its job read below closes every real job to it.
+  // Mechlist's internal test company (`internalTestCompany.ts`): its job read below closes every real job to it.
   const internalTestCompany = isInternalTestCompanyRow(alert.companyId, record);
   // An approved deployment company that has accepted the current Terms (`companyMaySeeJobs`): no link it cannot open.
   if (!record || !(internalTestCompany || companyMaySeeJobs(record))

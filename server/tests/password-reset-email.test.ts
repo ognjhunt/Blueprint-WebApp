@@ -5,7 +5,7 @@ describe("password reset email", () => {
   it("uses the shared brand and one Firebase reset link in both parts", () => {
     const link = "https://blueprint-8c1ca.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=fixture-only&continueUrl=https%3A%2F%2Ftryblueprint.io%2Fsign-in";
     const email = passwordResetEmail(link);
-    expect(email.subject).toBe("Reset your Blueprint password");
+    expect(email.subject).toBe("Reset your Mechlist password");
     expect(email.text).toContain(link);
     expect(email.html).toContain('/brand/email-mark-2026-12-14.png');
     expect(email.html).toContain('>Reset password</a>');

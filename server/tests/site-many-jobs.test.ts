@@ -239,9 +239,9 @@ describe("B. Your jobs, for a site without an account", () => {
     expect(outboxRows().filter(row => row.kind === "your_jobs")).toHaveLength(1);
     await listLink();
     expect(sent()).toHaveLength(1);
-    expect(sent()[0]).toMatchObject({ to: SITE_EMAIL, subject: "Your jobs on Blueprint" });
+    expect(sent()[0]).toMatchObject({ to: SITE_EMAIL, subject: "Your jobs on Mechlist" });
     const text = String(sent()[0].text);
-    expect(text).toContain("Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.");
+    expect(text).toContain("Here is the link to all your jobs on Mechlist. It opens them without a password for 30 days, so please don't forward it.");
     // Finding J-27 (owner, 2026-11-29): the email's button says it opens all the site's jobs, not "your job page".
     const html = String(sent()[0].html);
     expect(html).toContain("Open all your jobs");
@@ -307,7 +307,7 @@ describe("B. Your jobs, for a site without an account", () => {
     for (const token of [expired, tampered, await ownerToken("j-1"), "yj1.", "nonsense"])
       expect((await fetch(`${base}/api/your-jobs/${encodeURIComponent(token)}`)).status).toBe(404);
     expect((await fetch(`${base}/api/your-jobs/${good}`)).status).toBe(200);
-    // Revoked: every link of that address issued until the moment Blueprint set.
+    // Revoked: every link of that address issued until the moment Mechlist set.
     state.docs.set(`sitePosterLists/${key}`, { revokedBeforeIso: new Date(Date.now() + 1000).toISOString() });
     expect((await fetch(`${base}/api/your-jobs/${good}`)).status).toBe(404);
   });

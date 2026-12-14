@@ -37,7 +37,7 @@ export default function Home() {
   return (
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
-        webPageJsonLd({ path: "/", name: "Blueprint", description: HOME_SEO_DESCRIPTION })]} />
+        webPageJsonLd({ path: "/", name: "Mechlist", description: HOME_SEO_DESCRIPTION })]} />
       {/* The hero card's first poster is the page's largest paint: ask for it from the head, before the scripts reach the card. */}
       <Helmet>
         <link rel="preload" as="image" href={clipPoster(HOME_CLIPS[0].slug)} {...{ fetchpriority: "high" }} />

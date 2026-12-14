@@ -29,23 +29,23 @@ function pageWords(scope: EmailSuppressionScope, email: string) {
   return scope === "optional_updates" ? {
     heading: `Unsubscribe from ${OPTIONAL_UPDATES_EMAILS}?`,
     text: `We'll stop sending them to ${escapeHtml(email)}.`,
-    done: "You're unsubscribed. We won't send you new-job emails or Blueprint updates.",
+    done: "You're unsubscribed. We won't send you new-job emails or Mechlist updates.",
   } : {
-    heading: "Stop these emails from Blueprint?",
+    heading: "Stop these emails from Mechlist?",
     text: `We'll stop sending this kind of email to ${escapeHtml(email)}. Nothing has changed yet.`,
     done: "You're unsubscribed. We won't send you these emails again.",
   };
 }
 
 /** What a person who opened the link in a browser is told when it cannot be done, in place of a JSON error. */
-const LINK_INCOMPLETE = "This unsubscribe link is incomplete. Use the link in your latest Blueprint email, or write to hello@tryblueprint.io.";
+const LINK_INCOMPLETE = "This unsubscribe link is incomplete. Use the link in your latest Mechlist email, or write to hello@tryblueprint.io.";
 const LINK_CHANGED = "This link changed. Open it again from the email.";
 const NOT_SAVED = "We couldn't save that just now. Open the link again shortly.";
 
 /** The small page frame the email-link pages use (the outcome questions' confirm page is the same). */
 const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Blueprint email preferences</title><style>
+<title>Mechlist email preferences</title><style>
 :root{color-scheme:light}body{font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;margin:0;padding:32px 16px;line-height:1.5;background:#fff;color:#181a19}h1{font-size:28px;line-height:1.15;letter-spacing:-.02em}a{color:#181a19}
 main{max-width:480px;margin:0 auto}button{font:inherit;font-weight:600;padding:12px 20px;min-height:48px;border-radius:8px;border:1.5px solid #181a19;background:#181a19;color:#fff;cursor:pointer}button:hover{background:#3a3d3b}button:focus-visible{outline:2px solid #181a19;outline-offset:2px}
 </style></head><body><main>${body}</main></body></html>`;

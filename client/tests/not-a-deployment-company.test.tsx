@@ -1,5 +1,5 @@
 /**
- * C-7 (stress test lane C, owner 2026-11-30): an approved technology partner and Blueprint's internal test company are
+ * C-7 (stress test lane C, owner 2026-11-30): an approved technology partner and Mechlist's internal test company are
  * shown no site's job (correct), but Find jobs told them to "Apply" and a job's page said the job was "no longer
  * available" (it never was for them). Both now say one plain line: jobs are shown to approved deployment companies.
  */

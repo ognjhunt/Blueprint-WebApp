@@ -606,7 +606,7 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
     <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
-  // Not listed for another reason (Blueprint's hold, a rights hold, the site closed it): said plainly, with no step.
+  // Not listed for another reason (Mechlist's hold, a rights hold, the site closed it): said plainly, with no step.
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Clock size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
     <p className="dj-status-line">{STATUS_NOT_VISIBLE_LINE}</p>

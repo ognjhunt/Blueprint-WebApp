@@ -39,7 +39,7 @@ vi.mock("../utils/websiteAtlasPreviewView", async (original) => ({
 vi.mock("../utils/taskLifecycleNotifications", () => ({
   enqueueTaskLifecycleNotification: state.notices,
 }));
-/** Blueprint's runs for a job as the evidence store reads them; the site's view is cut from these. */
+/** Mechlist's runs for a job as the evidence store reads them; the site's view is cut from these. */
 const managedEvidence = vi.hoisted(() => ({ load: vi.fn(async () => ({ managedEvidence: [] as any[] })) }));
 vi.mock("../utils/jobManagedEvaluation", async (original) => ({
   ...await original<typeof import("../utils/jobManagedEvaluation")>(),
@@ -1046,7 +1046,7 @@ describe("capture-first workspace intake", () => {
     expect(state.intakes).toHaveLength(0);
     expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "x".repeat(5000) })).status).toBe(201);
   });
-  it("requires the address only for a Blueprint filming visit", async () => {
+  it("requires the address only for a Mechlist filming visit", async () => {
     expect((await api("/capture-start", "site-1", { ...capture, siteLocation: "", captureMode: "site_visit" })).status).toBe(400);
     expect(state.intakes).toHaveLength(0);
   });

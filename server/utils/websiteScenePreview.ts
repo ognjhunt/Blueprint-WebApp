@@ -176,7 +176,7 @@ const ADMIN_VIEW_TICKET_DOMAIN = "website_scene_preview_admin_view";
 export const SCENE_PREVIEW_ADMIN_VIEWER = "1";
 
 /**
- * The same viewer for Blueprint's own staff, from the admin job console (owner ask 2026-11-17), for any job with a
+ * The same viewer for Mechlist's own staff, from the admin job console (owner ask 2026-11-17), for any job with a
  * stored preview, internal test jobs included. Only the console's admin route mints it, behind the console's gate, and
  * logs the admin's uid as it does. The 15-minute ticket is signed over its own domain, the job and the capture, and is
  * marked `admin=1` so the view route verifies it under that domain only: the address names no person. The view route

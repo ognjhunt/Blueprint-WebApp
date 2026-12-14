@@ -1,14 +1,14 @@
 /**
  * The beta is free for everyone (founder decision, 2026-10-13).
  *
- * Sites pay nothing to submit a job, have Blueprint simulate it and run the
+ * Sites pay nothing to submit a job, have Mechlist simulate it and run the
  * candidates, or see the result. Technology providers pay nothing to give
- * Blueprint access to a policy or an integration. There are no balances,
+ * Mechlist access to a policy or an integration. There are no balances,
  * top-ups, private paid evaluations or checkout during the beta, and no future
  * price is announced here.
  *
  * Any physical pilot is agreed directly between the site and the deployment
- * company. Blueprint takes no cut of it and charges nothing for it.
+ * company. Mechlist takes no cut of it and charges nothing for it.
  */
 
 /*
@@ -19,12 +19,12 @@
  * no price is stated anywhere (owner, 2026-11-12).
  */
 
-/** What Blueprint charges anyone during the beta. */
+/** What Mechlist charges anyone during the beta. */
 export const betaFeeUsd = 0;
 
 /**
  * What a site can do when a company it agreed to meet drops out (Terms 2026-11-21.1, owner approval of 2026-11-21;
- * in the words of Terms 2026-12-01.1, owner, 2026-12-01: "agreed to meet", never "introduced"). No person at Blueprint
+ * in the words of Terms 2026-12-01.1, owner, 2026-12-01: "agreed to meet", never "introduced"). No person at Mechlist
  * reviews a replacement: the site accepts any other company that applied (or whose stored answer is "Tested it: can
  * do"), with no limit per job (`server/utils/jobIntroductions.ts`).
  * The Terms write this sentence out as `REPLACEMENT_SENTENCE`, so their digest covers it; a test keeps the two the same.
@@ -58,7 +58,7 @@ export const siteAssessment = {
   whatWeGetFromIt:
     "Sites pay nothing. The deployment companies we approve see your job, with your video without its sound, only to decide whether they can do it. Sharing a job does not give anyone permission to train on it.",
   whatIsNotFree:
-    "Blueprint assessment and coordination are free during the beta. Physical pilot costs are quoted by the deployment company and agreed directly with the site. Blueprint takes no cut of the pilot.",
+    "Mechlist assessment and coordination are free during the beta. Physical pilot costs are quoted by the deployment company and agreed directly with the site. Mechlist takes no cut of the pilot.",
 } as const;
 
 /* -------------------------------------------------------------------------

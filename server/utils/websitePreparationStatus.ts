@@ -195,7 +195,7 @@ const receiptV8 = receiptV7.extend({
 /**
  * v9 is v8 with what a deployment company reads about the job's object on its job page (the Pipeline's
  * `website_packet_facts.v1`): the object and where it goes, with heights above the floor; what was measured; and every
- * estimate with how sure it is, Blueprint's own estimates of the object's weight and of how often the job runs among
+ * estimate with how sure it is, Mechlist's own estimates of the object's weight and of how often the job runs among
  * them. Each line is plain words; an estimate of something the site's job page asks names that question (`answers`),
  * so the company's page shows the site's own answer instead. The company's page removes contact details and street
  * addresses from every line (`companyJobPage.ts`).

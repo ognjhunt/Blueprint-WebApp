@@ -20,7 +20,7 @@ import { CONFIDENCE_POLICY_VERSION } from "./successRateConfidence";
  *
  * `mergeCapability` refuses to replace a better-graded figure with a
  * worse-graded one. Without that rule a scheduled refresh reading a press
- * release could quietly overwrite a number Blueprint measured, and the registry
+ * release could quietly overwrite a number Mechlist measured, and the registry
  * would get less true the longer it ran. The ordering is stated once, in
  * `GRADE_RANK`, and every write goes through it.
  */

@@ -643,7 +643,7 @@ describe("the company's page for one job (E3)", () => {
     });
   });
 
-  // Owner, 2026-11-23: anyone may see on /jobs that real jobs exist, but only what Blueprint derives about each.
+  // Owner, 2026-11-23: anyone may see on /jobs that real jobs exist, but only what Mechlist derives about each.
   it("lists a shared job publicly by its kind, country, day and simulation state only", async () => {
     const { listPublicLiveJobs } = await import("../utils/taskBrowse");
     const jobs = await listPublicLiveJobs();
@@ -807,7 +807,7 @@ describe("the company's page for one job (E3)", () => {
       ]);
       expectNoSiteIn("the job page payload with a brief", raw);
       // Its Find jobs card (owner, 2026-12-01): three of the rows the site answered, the rate and the hours first, the
-      // site's own words in quotation marks; never the object, Blueprint's estimate, the brief row the screening left out
+      // site's own words in quotation marks; never the object, Mechlist's estimate, the brief row the screening left out
       // or a question not answered.
       const listed = await list();
       expect(listed.body.items.find((entry: Record<string, unknown>) => entry.id === ID).keyFacts).toEqual([
@@ -905,7 +905,7 @@ describe("the company's page for one job (E3)", () => {
   });
 
   // Stress test lane G, 2026-11-29 (G-5): "A company is waiting for your reply ... Answer it on your job page" is untrue once
-  // Blueprint withdrew that company's approval: the site's page then shows no box to answer it (`canAnswer`).
+  // Mechlist withdrew that company's approval: the site's page then shows no box to answer it (`canAnswer`).
   it("does not remind the site, nor send a queued reminder, about a question from a company whose approval was withdrawn", async () => {
     const { remindUnansweredQuestions, replyReminderIsCurrent } = await import("../utils/siteReplyReminders");
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -1539,7 +1539,7 @@ describe("the company's page for one job (E3)", () => {
     // When it first applied, for the owner's marketplace numbers (`marketplaceNumbers.ts`).
     expect(firstResponse?.firstAppliedAtIso).toBe(firstResponse?.updatedAtIso);
     expect((await page()).body.item.myAnswer).toMatchObject({ state: "interested", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
-    // The site is queued one email by alias and fixed label only; no person at Blueprint is rung.
+    // The site is queued one email by alias and fixed label only; no person at Mechlist is rung.
     const queued = outbox();
     expect(queued.map(row => row.key)).toEqual([`${ID}:company_answered:A-interested`]);
     expect(queued[0]).toMatchObject({ to: SITE.email, subject: "A deployment company applied to your job" });
@@ -1592,7 +1592,7 @@ describe("the company's page for one job (E3)", () => {
 const STOPS: Array<[string, () => void]> = [
   ["the site's withdrawal", () => patchJob({ consent_revoked: true, request: { ...jobDoc().request,
     consent_attestation: { ...sharedRecordingGrant(), granted: false, revoked_at_iso: "2026-11-12T12:00:00.000Z" } } })],
-  ["Blueprint's operator hold", () => patchJob({ operator_listing_hold: { held: true, atIso: "2026-11-12T12:00:00.000Z", by: "ops" } })],
+  ["Mechlist's operator hold", () => patchJob({ operator_listing_hold: { held: true, atIso: "2026-11-12T12:00:00.000Z", by: "ops" } })],
   ["a rights hold", () => patchJob({ evaluation_readiness: { rights_review_status: "blocked" } })],
   ["an authority end for a revoked source", () => { patchJob({ request: { ...jobDoc().request,
     consent_attestation: { ...sharedRecordingGrant(), granted: false } } }); state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`),
@@ -1661,7 +1661,7 @@ describe("a recorded withdrawal closes everything a company can see while its de
   });
 });
 
-describe("Blueprint's own work window ending is not a stop (G-01)", () => {
+describe("Mechlist's own work window ending is not a stop (G-01)", () => {
   it("keeps the job's page and its answer route open when the window ends its authority", async () => {
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`),
       website_preparation: { selector: { request_id: ID, capture_id: CAPTURE }, status: { state: "authority_ended" } } });
@@ -1770,9 +1770,9 @@ describe("the automatic send (E4)", () => {
     const alerts = outbox().filter(row => row.kind === "robot_team_new_task");
     expect(alerts.map(row => row.to).sort()).toEqual([NORTH, SOUTH, EAST, WEST].map(record => record.email).sort());
     // The kind of job and the country, never the site (ledger BL49).
-    expect(alerts[0]).toMatchObject({ subject: "New job on Blueprint: Palletize cartons" });
+    expect(alerts[0]).toMatchObject({ subject: "New job on Mechlist: Palletize cartons" });
     // The job's link is one labelled button, the company's own ("Open the job"), not the site's default.
-    expect(alerts[0].subject).toBe("New job on Blueprint: Palletize cartons");
+    expect(alerts[0].subject).toBe("New job on Mechlist: Palletize cartons");
     // Owner, 2026-12-02: the description's first lines as a company reads them on the job's page, after the name check.
     expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\nThe job, in the site's words: Stack 12 kg cartons onto the pallet, 2 shifts, 24\/7\. Call \[removed\] or email \[removed\], see \[removed\]\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=[^\s#]+#your-response\n\nYou get an email like this for each new job\. Turn them off in Settings /);
     expect(alerts[0].body).not.toMatch(/415 555|owner@site-plant|www\.site-plant/);
@@ -1785,7 +1785,7 @@ describe("the automatic send (E4)", () => {
       expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
     }
     // The unsubscribe line names the emails it stops, never the scope's internal name.
-    expect(alerts[0].body).toMatch(/\nUnsubscribe from new-job emails and Blueprint updates: https:\/\/\S+\/api\/growth\/email\/unsubscribe\?token=[A-Za-z0-9_-]+$/);
+    expect(alerts[0].body).toMatch(/\nUnsubscribe from new-job emails and Mechlist updates: https:\/\/\S+\/api\/growth\/email\/unsubscribe\?token=[A-Za-z0-9_-]+$/);
     // The link carries a sealed token: no address in it.
     expect(alerts[0].body).not.toMatch(/unsubscribe\?[^\s]*(email=|%40|@)/);
     expect(alerts[0].body).not.toMatch(/optional updates/i);
@@ -1812,9 +1812,9 @@ describe("the automatic send (E4)", () => {
       .some(record => record.email === to)).sort()).toEqual([NORTH, SOUTH, EAST].map(record => record.email).sort());
     // e-004, e-008: the job is the company's button ("Open the job"); the commercial footer stays in the text part, and the
     // HTML part shows the layout's own footer with its "Unsubscribe" link, not a raw link carrying the reader's address.
-    const alert = seams.sendEmail.mock.calls.map(([message]) => message).find(message => message.to === NORTH.email && message.subject === "New job on Blueprint: Palletize cartons")!;
+    const alert = seams.sendEmail.mock.calls.map(([message]) => message).find(message => message.to === NORTH.email && message.subject === "New job on Mechlist: Palletize cartons")!;
     const html = String(alert.html), text = String(alert.text);
-    expect(text).toMatch(/\n\n--\n.+\nPrivacy: https:\/\/\S+\/privacy\nUnsubscribe from new-job emails and Blueprint updates: https:\/\/\S+$/);
+    expect(text).toMatch(/\n\n--\n.+\nPrivacy: https:\/\/\S+\/privacy\nUnsubscribe from new-job emails and Mechlist updates: https:\/\/\S+$/);
     expect(html).toContain(">Open the job</a>");
     expect(html).not.toContain("Open your job page");
     expect(html).not.toMatch(/Privacy: |Unsubscribe from |scope=optional_updates&quot;|>--</);
@@ -1850,7 +1850,7 @@ describe("the automatic send (E4)", () => {
     patchJob({ operator_listing_hold: { held: true } });
     expect(await sweepAutomaticSends()).toMatchObject({ examined: 1, sent: 0 });
     expect(outbox()).toEqual([]);
-    // Put off a minute (finding E3): the hold lifted behind Blueprint's back is not seen before then; once due, it is sent.
+    // Put off a minute (finding E3): the hold lifted behind Mechlist's back is not seen before then; once due, it is sent.
     expect(jobDoc().company_auto_send_check).toMatchObject({ checks: 0, reason: "not_listed" });
     patchJob({ operator_listing_hold: { held: false } });
     expect(await sweepAutomaticSends()).toMatchObject({ examined: 0, sent: 0 });
@@ -1961,7 +1961,7 @@ describe("the automatic send (E4)", () => {
       expect(state.reads).toBe(2);
       expect(await sweepAutomaticSends(100, { asOfMs: check().checkedAtMs + minutes(2) })).toMatchObject({ examined: 1 });
       expect(check().nextAtMs - check().checkedAtMs).toBe(minutes(5));
-      // Something that could change the answer (here, Blueprint showing the job again calls the send): sent at once.
+      // Something that could change the answer (here, Mechlist showing the job again calls the send): sent at once.
       patchJob({ operator_listing_hold: { held: false } });
       expect(await sendJobToCompaniesIfListed(ID)).toMatchObject({ sent: true, count: 6 });
       expect(check()).toBeNull();
@@ -2051,7 +2051,7 @@ describe("introductions (E6) and money (E7)", () => {
     for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/jobs/${ID}?link=`])
       expect(toCompany.body).toContain(detail);
     // The company's email goes first (H2), so it says the site's email is on its way, not that it has gone (J2).
-    // A reply reaches Blueprint (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
+    // A reply reaches Mechlist (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
     expect(toCompany.body).toContain("We are sending the site your company's name and your contact details now. Write to them at the email above.");
     expect(toCompany.body).not.toMatch(/Reply to them/);
     expect(toCompany.body).toContain(`\nOpen the job:\nhttps://`);
@@ -2320,9 +2320,9 @@ describe("introductions (E6) and money (E7)", () => {
     expect(JSON.stringify(row)).not.toContain(SITE.email);
   });
 
-  // Audit G-06: Blueprint's own work window ending stops paid work only; it no longer cancels an introduction the site
-  // pressed. Every rights hold, the withdrawal and Blueprint's hold still do.
-  it("lets an introduction the site pressed go ahead when only Blueprint's work window ended, and still stops it for every hold", async () => {
+  // Audit G-06: Mechlist's own work window ending stops paid work only; it no longer cancels an introduction the site
+  // pressed. Every rights hold, the withdrawal and Mechlist's hold still do.
+  it("lets an introduction the site pressed go ahead when only Mechlist's work window ended, and still stops it for every hold", async () => {
     await interested(NORTH);
     expect(await requestIntroduction({ requestId: ID, alias: "A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
       { siteEmail })).toMatchObject({ ok: true });
@@ -2338,7 +2338,7 @@ describe("introductions (E6) and money (E7)", () => {
     for (const [name, patch] of [
       ["a rights hold under review", { evaluation_readiness: { rights_review_status: "needs_review" } }],
       ["a rights block", { pipeline: { rights_review_status: "blocked" } }],
-      ["Blueprint's hold", { operator_listing_hold: { held: true, atIso: "2026-11-12T12:00:00.000Z", by: "ops" } }],
+      ["Mechlist's hold", { operator_listing_hold: { held: true, atIso: "2026-11-12T12:00:00.000Z", by: "ops" } }],
       ["the site's close", { website_run_closures: { [CAPTURE]: { closed_at_iso: "2026-11-12T12:00:00.000Z" } } }],
       ["the site's withdrawal", { consent_revoked: true }],
     ] as Array<[string, Record<string, unknown>]>) {
@@ -2562,8 +2562,8 @@ describe("review findings (must-fix and should-fix)", () => {
     await interested(SOUTH);
     for (const alias of ["A", "B"]) expect(await requestIntroduction({ requestId: ID, alias, actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, { siteEmail })).toMatchObject({ ok: true });
     const bodyTo = (email: string) => outbox().find(row => row.kind === "introduction_made_company" && row.to === email)!.body as string;
-    expect(bodyTo(NORTH.email)).toContain('You answered "Tested it: can do" to a job on Blueprint');
-    expect(bodyTo(SOUTH.email)).toContain("You applied to a job on Blueprint, and the site accepted your application.");
+    expect(bodyTo(NORTH.email)).toContain('You answered "Tested it: can do" to a job on Mechlist');
+    expect(bodyTo(SOUTH.email)).toContain("You applied to a job on Mechlist, and the site accepted your application.");
   });
 
   it("must-fix 6: both media routes refuse an answer without the stored digest, and the download refuses another size", async () => {
@@ -3115,7 +3115,7 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     // introduction already pressed is not (owner, 2026-12-02): the press needed the current Terms, and both sides agreed.
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
     state.docs.set(`captureOutbox/robot_team_new_task:${ID}:${sha(NORTH.email)}`, { idempotencyKey: `robot_team_new_task:${ID}:${sha(NORTH.email)}`,
-      requestId: ID, kind: "robot_team_new_task", to: NORTH.email, subject: "New job on Blueprint", body: "x", status: "pending", attempts: 0,
+      requestId: ID, kind: "robot_team_new_task", to: NORTH.email, subject: "New job on Mechlist", body: "x", status: "pending", attempts: 0,
       nextAttemptAtMs: 0, jobAlert: { schema: "job-alert-2026-11-12", jobId: ID, companyId: sha(NORTH.email) } });
     await interested(NORTH);
     expect(await requestIntroduction({ requestId: ID, alias: "A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
@@ -3142,7 +3142,7 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(true);
     const open = outbox().filter(row => row.key === `robot_team_open_jobs:${sha(NORTH.email)}`);
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ kind: "robot_team_new_task", to: NORTH.email, subject: "Jobs on Blueprint you can open now",
+    expect(open[0]).toMatchObject({ kind: "robot_team_new_task", to: NORTH.email, subject: "Jobs on Mechlist you can open now",
       jobAlert: { jobId: ID, companyId: sha(NORTH.email) } });
     expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/sign-in\?next=%2Fcontact%2Frobot-team&link=\S+\n/);
     // X-9 (owner-approved, 2026-11-30): Find jobs signs the company in on the way, as its job emails do: its own one-use

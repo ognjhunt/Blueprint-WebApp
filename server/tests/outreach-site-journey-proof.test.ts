@@ -37,11 +37,11 @@ describe("step 6: why a job is not shown to companies, and the state the site's 
     ended_at_epoch: 1_790_600_000, recorded_at_iso: AT, notice: "queued" });
   const cases: Array<[string, Record<string, unknown>, Record<string, unknown>, string, string]> = [
     // [reason, record, context, sharing state, why]
-    ["internal_test_job", shared({ internal_test: { label: "x" } }), READY, "not_visible", "a Blueprint test job"],
+    ["internal_test_job", shared({ internal_test: { label: "x" } }), READY, "not_visible", "a Mechlist test job"],
     ["not_a_site_job", { ...shared(), request: { consent_attestation: grant("2026-11-23.v6") } }, READY, "not_visible", "no buyer type"],
     ["pipeline_placeholder", shared({ debug: { autoCreatedByPipeline: true } }), READY, "not_visible", "Pipeline placeholder"],
     ["consent_withdrawn", shared({ capture_withdrawal: { state: "uploads_stopped_cleanup_pending" } }), READY, "not_visible", "withdrawn (page shows Nothing is shared)"],
-    ["blueprint_hold", shared({ operator_listing_hold: { held: true, atIso: AT } }), READY, "not_visible", "Blueprint's hold"],
+    ["blueprint_hold", shared({ operator_listing_hold: { held: true, atIso: AT } }), READY, "not_visible", "Mechlist's hold"],
     ["rights_blocked", shared({ pipeline: { rights_review_status: "blocked" } }), READY, "not_visible", "rights review"],
     ["rights_needs_review", shared({ evaluation_readiness: { rights_review_status: "needs_review" } }), READY, "not_visible", "rights review"],
     ["closed_by_site", shared({ website_run_closures: { c: { at: AT } } }), READY, "not_visible", "the site closed it"],

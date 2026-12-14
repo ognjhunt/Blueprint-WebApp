@@ -1,14 +1,14 @@
 // @vitest-environment node
 /**
  * Audit B (2026-10-18): one job followed through the real status route, from
- * the site's own steps to waiting on Blueprint and on a deployment company,
+ * the site's own steps to waiting on Mechlist and on a deployment company,
  * checking the decision the job page reads at each stage. (The waiting-time
  * lines the signed-in job page showed for these decisions went with that page
  * on 2026-11-12.)
  *
  * Nothing here is a hand-built job record. The job starts from the real
  * `POST /api/inbound-request` handler with the exact body the public start form
- * sends (`helpers/siteCaptureStartSubmission.ts`); Blueprint's queued brief
+ * sends (`helpers/siteCaptureStartSubmission.ts`); Mechlist's queued brief
  * review completes through its real worker (`recoverCaptureReviews`); the
  * footage lands through the real `POST /api/self-capture/uploads/:token`; the
  * site confirms through the real `POST /api/site-task-brief/:token/confirm` and
@@ -135,7 +135,7 @@ async function startJob(options: { withoutTaskConfirmation?: boolean } = {}) {
   return { jobId, token: captureUrl.split("/capture-upload/")[1] };
 }
 
-/** Blueprint's queued brief review, as the ops scheduler runs it. */
+/** Mechlist's queued brief review, as the ops scheduler runs it. */
 async function completeBriefReview() {
   const { recoverCaptureReviews } = await import("../utils/captureReviewRecovery");
   await recoverCaptureReviews();
@@ -185,7 +185,7 @@ async function claim(jobId: string) {
 const owner = (jobId: string) => `site-owner-${jobId}`;
 
 /**
- * Blueprint's footage review finds the scene covered, written by the review's
+ * Mechlist's footage review finds the scene covered, written by the review's
  * own writer (`recordCoverageFinding`); only the model's reading is substituted.
  */
 async function footageCoversTheScene(jobId: string) {

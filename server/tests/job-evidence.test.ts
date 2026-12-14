@@ -88,7 +88,7 @@ describe("job evidence producer and commercial boundary", () => {
     expect(first.body.evidence[0].state).toBe("unavailable"); expect(first.body.evidence[0].runId).toBeNull();
     expect(first.body.evidence[0].serviceMessage).toMatch(/not configured/);
     const owner = await api(`/api/job-workflow/owner/${token()}`);
-    expect(owner.body.evidence[0].summary).toBe("Your question is saved. Blueprint will resume it when evidence processing is available.");
+    expect(owner.body.evidence[0].summary).toBe("Your question is saved. Mechlist will resume it when evidence processing is available.");
     expect(owner.body.evidence[0].serviceMessage).toBeUndefined();
     expect(JSON.stringify(owner.body.evidence[0])).not.toMatch(/not configured|forwardingReason|deliveryActor/);
     expect([...state.docs.keys()].filter(key => key.includes("/jobEvidenceRequests/"))).toHaveLength(1);
@@ -140,7 +140,7 @@ describe("job evidence producer and commercial boundary", () => {
     expect((await api(`${adminPath}/evidence/${publication.request_id}/cancel`, "POST", {}, { authorization: "Bearer ops" })).status).toBe(200);
     const pending = (await api(ownerPath)).body;
     expect(pending.evidence[0]).toMatchObject({ state: "unavailable", current: false,
-      summary: "Cancellation was requested. Blueprint is awaiting confirmation that this question has stopped." });
+      summary: "Cancellation was requested. Mechlist is awaiting confirmation that this question has stopped." });
     const stored = state.docs.get(`inboundRequests/job-1/jobEvidenceRequests/${publication.request_id}`)!;
     expect((stored.summary as any).state).toBe(publication.state);
     expect((await api(endpoint, "POST", publication, signed(publication))).body.status).toBe("replayed");

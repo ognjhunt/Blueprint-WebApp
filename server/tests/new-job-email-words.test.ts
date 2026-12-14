@@ -37,8 +37,8 @@ describe("the description's first lines", () => {
 describe("the email's lines", () => {
   const FIELDS = { action: "Stack", item: "sealed cartons", from: "conveyor", to: null };
 
-  it("says the chips that are given, labelled as Blueprint's", () => {
-    expect(summaryChipsLine(FIELDS)).toBe("Summary by Blueprint, from the site's words: Action: Stack · Item: sealed cartons · From: conveyor");
+  it("says the chips that are given, labelled as Mechlist's", () => {
+    expect(summaryChipsLine(FIELDS)).toBe("Summary by Mechlist, from the site's words: Action: Stack · Item: sealed cartons · From: conveyor");
     expect(summaryChipsLine(null)).toBeNull();
   });
 
@@ -47,7 +47,7 @@ describe("the email's lines", () => {
       country: "United States", sentence: LONG, summary: FIELDS });
     expect(withWords.body).toContain(`Job: Stack sealed cartons\nCountry: United States\n${summaryChipsLine(FIELDS)}\n`
       + `The job, in the site's words: ${descriptionExcerpt(LONG)}\n\nOpen the job:`);
-    expect(withWords.subject).toBe("New job on Blueprint: Stack sealed cartons");
+    expect(withWords.subject).toBe("New job on Mechlist: Stack sealed cartons");
     const without = newJobEmail({ to: "team@north.example", jobUrl: "https://example.test/jobs/a", title: "Stack sealed cartons",
       country: "United States" });
     expect(without.body).not.toMatch(/site's words/);
@@ -57,7 +57,7 @@ describe("the email's lines", () => {
     const digest = jobDigestEmail({ to: "team@north.example", day: "2026-12-01", more: 0, findJobsUrl: "https://example.test/find",
       jobs: [{ jobUrl: "https://example.test/jobs/a", title: "Stack sealed cartons", sentence: "Stack the cartons.", summary: FIELDS },
         { jobUrl: "https://example.test/jobs/b", title: "Move totes" }] });
-    expect(digest.body).toContain("Job: Stack sealed cartons\nSummary by Blueprint, from the site's words: Action: Stack · Item: sealed cartons · "
+    expect(digest.body).toContain("Job: Stack sealed cartons\nSummary by Mechlist, from the site's words: Action: Stack · Item: sealed cartons · "
       + "From: conveyor\nThe job, in the site's words: Stack the cartons.\nOpen the job:\nhttps://example.test/jobs/a");
     expect(digest.body).toContain("Job: Move totes\nOpen the job:\nhttps://example.test/jobs/b");
   });

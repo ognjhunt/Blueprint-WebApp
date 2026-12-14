@@ -23,12 +23,12 @@ import type { AgentProvider, AgentTaskKind } from "./types";
 /**
  * - `site_job_text`: a site's own words about its job (the description, the
  *   task statement, the site's answers).
- * - `job_records`: records of a site's job that Blueprint produced (preview
+ * - `job_records`: records of a site's job that Mechlist produced (preview
  *   runs, statuses, briefs, research notes matched to the job).
  * - `personal_info`: personal information (a person's name, email, phone, or
  *   their own words in a request or message).
  * - `staff_tools`: a staff member's messages to an agent whose tools read jobs
- *   and company history (records of companies and the people Blueprint wrote to).
+ *   and company history (records of companies and the people Mechlist wrote to).
  * - `site_frames`, `site_video`: frames or footage from a site's capture.
  * - `public_material`: material already public (a robot company's published
  *   pages), with no site data and no personal information about a user.
@@ -58,7 +58,7 @@ export const LANE_DATA_CLASSES: Record<AgentTaskKind, DataClassRow> = {
   site_task_brief_reading: { classes: ["site_job_text"],
     source: "tasks/site-task-brief-reading.ts: the site's own task description" },
   robot_fit_ranking: { classes: ["site_job_text", "job_records", "public_material"],
-    source: "tasks/robot-fit-ranking.ts: one site's job with Blueprint's research notes on robot teams" },
+    source: "tasks/robot-fit-ranking.ts: one site's job with Mechlist's research notes on robot teams" },
   site_task_follow_up: { classes: ["site_job_text"],
     source: "tasks/site-task-follow-up.ts: the site's task statement, its brief summary and item labels" },
   company_website_check: { classes: ["public_material"],
@@ -66,7 +66,7 @@ export const LANE_DATA_CLASSES: Record<AgentTaskKind, DataClassRow> = {
   free_text_redaction: { classes: ["site_job_text", "personal_info"],
     source: "tasks/free-text-redaction.ts: one piece of a site's or a deployment company's own words, after the deterministic pass, to find the names and contact details left in it" },
   job_brief: { classes: ["site_job_text", "job_records"],
-    source: "tasks/job-brief.ts: the site's sentence and success rule after the deterministic pass, its quick answers, and Blueprint's reading of its video as text (kind, object, estimates)" },
+    source: "tasks/job-brief.ts: the site's sentence and success rule after the deterministic pass, its quick answers, and Mechlist's reading of its video as text (kind, object, estimates)" },
   job_brief_lesson: { classes: ["personal_info", "job_records"],
     source: "tasks/job-brief-lesson.ts: one deployment company's own words about its answer on a job, after the deterministic pass, with the job's kind and the lessons already kept for that kind" },
   job_summary_line: { classes: ["site_job_text"],
@@ -339,7 +339,7 @@ export const PRIVACY_POLICY_PROVIDER_ROWS: Record<string, { page: string; rows: 
   // rewords OpenAI's and Anthropic's rows only, with the same kinds of data: it permits exactly what 2026-11-21.1 to
   // 2026-11-29.1 do, and no earlier version's row changes.
   [PREVIOUS_PRIVACY_VERSION]: { page: "client/src/pages/PrivacyPrevious.tsx", rows: AI_ROWS_2026_12_01 },
-  // 2026-12-09.1 (a company's record and statements, a deployment followed on Blueprint, an offer drafted from a company's
+  // 2026-12-09.1 (a company's record and statements, a deployment followed on Mechlist, an offer drafted from a company's
   // website) rewords OpenAI's row only, with the same kinds of data: it permits exactly what 2026-11-21.1 to 2026-12-01.1 do, and no earlier version's row
   // changes.
   [PRIVACY_VERSION]: { page: "client/src/pages/Privacy.tsx", rows: AI_ROWS_2026_12_09 },

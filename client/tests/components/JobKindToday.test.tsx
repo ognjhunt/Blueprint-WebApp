@@ -6,7 +6,7 @@ import {
 } from "@/components/site/JobKindToday";
 import { JOB_KIND_TODAY } from "@/data/jobKindToday";
 
-const SOURCE = "From public sources, checked December 6, 2026. These are not companies on Blueprint, and this is not a "
+const SOURCE = "From public sources, checked December 6, 2026. These are not companies on Mechlist, and this is not a "
   + "promise that one will take your job.";
 const companiesOf = (kind: keyof typeof JOB_KIND_TODAY) => JOB_KIND_TODAY[kind].examples.map(example => example.company);
 

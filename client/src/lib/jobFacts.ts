@@ -90,7 +90,7 @@ export function companyBusinessJobFactKeys(facts: Partial<Record<string, unknown
 /**
  * The site's rough budget to get started (owner, 2026-12-08: "i dont want to charge at all yet ... money doesnt need to go
  * through us"): the fifth business question, fixed bands, never free text. It is the site's own figure for companies to
- * read, labelled as such (`SITE_BUDGET_LABEL`); Blueprint charges nothing and states no price. Never read from the
+ * read, labelled as such (`SITE_BUDGET_LABEL`); Mechlist charges nothing and states no price. Never read from the
  * description, and never in the job's brief, the fit rule, the first look, the Pipeline or any email.
  */
 export const BUDGET_JOB_FACT_KEY = "budget" as const satisfies JobFactKey;
@@ -631,7 +631,7 @@ export const JOB_FACT_WHY: Readonly<Record<JobFactKey, string>> = {
   funding: "Companies answer approved jobs first.",
   deciderRole: "It tells companies how the decision is made.",
   peopleOnJob: "It shows companies the size of the job today.",
-  budget: "Your own rough figure, so companies can tell if a start fits. Blueprint charges nothing.",
+  budget: "Your own rough figure, so companies can tell if a start fits. Mechlist charges nothing.",
   hoursPerWeek: "It shows companies how much work there is.",
   elsewhere: "Companies look for work a robot could do in more than one place.",
   elsewhereCount: "It shows companies how far the work could go.",

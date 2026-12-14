@@ -19,7 +19,7 @@ export const VISIT_THANKS_NO = "Thanks. We recorded that the site visit did not 
 
 const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Blueprint</title><style>
+<title>Mechlist</title><style>
 :root{color-scheme:light}body{font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;margin:0;padding:32px 16px;line-height:1.5;background:#fff;color:#181a19}h1{font-size:28px;line-height:1.15;letter-spacing:-.02em}a{color:#181a19}
 main{max-width:480px;margin:0 auto}button{font:inherit;font-weight:600;padding:12px 20px;min-height:48px;border-radius:8px;border:1.5px solid #181a19;background:#181a19;color:#fff;cursor:pointer}button:hover{background:#3a3d3b}button:focus-visible{outline:2px solid #181a19;outline-offset:2px}
 </style></head><body><main>${body}</main></body></html>`;

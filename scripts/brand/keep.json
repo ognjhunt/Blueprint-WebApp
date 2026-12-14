@@ -1,0 +1,280 @@
+{
+  "files": [
+    {
+      "glob": "scripts/brand/**",
+      "why": "this tool and its rules name the old name on purpose"
+    },
+    {
+      "glob": "client/src/data/brand.ts",
+      "why": "the brand module records the previous names"
+    },
+    {
+      "glob": "client/src/data/company.ts",
+      "why": "the legal entity, which does not change with the brand"
+    },
+    {
+      "glob": "client/src/lib/legalAcceptance.ts",
+      "why": "dated notes on each Terms and Privacy version, quoting the Terms, where the party is Blueprint"
+    },
+    {
+      "glob": "client/tests/legalPages.pinned.test.ts",
+      "why": "pins the legal pages' words"
+    },
+    {
+      "glob": "client/tests/recordedStatements.guard.test.ts",
+      "why": "pins wording people agreed to"
+    },
+    {
+      "glob": "client/tests/finalTerms.pinned.test.ts",
+      "why": "pins wording people agreed to"
+    },
+    {
+      "glob": "contracts/**",
+      "why": "mirrors of the Pipeline repository, compared byte for byte"
+    },
+    {
+      "glob": "research_notes/**",
+      "why": "dated research: history keeps its words"
+    },
+    {
+      "glob": "reports/**",
+      "why": "dated reports: history keeps its words"
+    },
+    {
+      "glob": "scripts/agent-text-eval/**",
+      "why": "a pre-registered experiment: its texts are the record"
+    },
+    {
+      "glob": "server/tests/fixtures/**",
+      "why": "recorded and shared test data, kept as recorded"
+    },
+    {
+      "glob": "client/public/brand/",
+      "why": "logo files: drawn by scripts/brand/render-assets.mjs, not rewritten as text"
+    },
+    {
+      "glob": "**/*.svg",
+      "why": "drawn images: redrawn, not rewritten as text"
+    },
+    {
+      "glob": "**/*.webmanifest",
+      "why": "app icons and names: redrawn with the logo, not rewritten as text"
+    },
+    {
+      "glob": ".gitignore",
+      "why": "file names, not copy"
+    },
+    {
+      "glob": "e2e/privacy-pages.spec.ts",
+      "why": "reads only the frozen Terms and Privacy pages, quoting their sentences"
+    }
+  ],
+  "phrases": [
+    {
+      "text": "let Blueprint use the recording",
+      "why": "recorded statement: recording rights 2026-11-02.v2"
+    },
+    {
+      "text": "I want Blueprint to evaluate",
+      "why": "recorded statement: task confirmation 2026-11-07.v1"
+    },
+    {
+      "text": "list your job on Blueprint's public jobs page",
+      "why": "recorded statement: start form 2026-12-08.v10"
+    },
+    {
+      "text": "share this job description with Blueprint on behalf of the site",
+      "why": "recorded statement: description authority 2026-10-06.v1"
+    },
+    {
+      "text": "\"and Blueprint does not check or guarantee them.\"",
+      "why": "recorded statement: deployment offer 2026-11-28.1"
+    },
+    {
+      "text": "They are not a quote, and Blueprint does not check or guarantee them.",
+      "why": "recorded statement: deployment offer 2026-11-28.2 and 2026-12-01.3"
+    },
+    {
+      "text": "We list your company on Blueprint for anyone to see",
+      "why": "recorded statement: deployment offer 2026-11-28.2 and 2026-12-01.3"
+    },
+    {
+      "text": "not a quote; Blueprint does not check them.",
+      "why": "recorded statement: deployment offer 2026-12-01.4"
+    },
+    {
+      "text": "Blueprint will text this number",
+      "why": "recorded statement: text alerts consent"
+    },
+    {
+      "text": "Blueprint is not a party to them, does not check or guarantee",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "If the site agrees, Blueprint records it, and your Blueprint page may list this",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "'s Blueprint page may list this deployment",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "agreed through Blueprint, never with whom",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "through Blueprint, never with whom",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "not through Blueprint.",
+      "why": "recorded statement: the final terms' figure label"
+    },
+    {
+      "text": "as your own statement. Blueprint does not check them.",
+      "why": "recorded statement: company statements 2026-12-09.1"
+    },
+    {
+      "text": "with deployment companies Blueprint has approved. \"",
+      "why": "recorded statement: job card answer public-task-card-with-answer-v1"
+    },
+    {
+      "text": "Blueprint news and updates",
+      "why": "recorded statement: the optional-updates box, optional-updates-v1 to v3"
+    },
+    {
+      "text": "I authorize Blueprint to send selected frames",
+      "why": "recorded statement: development test consent 2026-09-24.v1"
+    },
+    {
+      "text": "Blueprint pays the bounded provider cost",
+      "why": "recorded statement: development test consent 2026-09-24.v1"
+    },
+    {
+      "text": "authoring. Blueprint pays the",
+      "why": "recorded statement: development test consent 2026-09-24.v1 (its line break falls inside the phrase above)"
+    },
+    {
+      "text": "Blueprint code: ",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: a deployment company applied to your job",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: a deployment offer fits",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: a site asked for your deployment offer",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: your job link",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: you've been asked to film a job${clause}. Blueprint turns the video into a job packet for robot",
+      "why": "text message body: the carrier registration names Blueprint"
+    },
+    {
+      "text": "Blueprint does not charge companies today, and no price has been set.",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint charges no fee for and takes no percentage of any pilot or deployment",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "It is not a quote, and Blueprint does not check or guarantee it.",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint does not test any robot in the simulation",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint recommends one robot team whose evaluation",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "has Blueprint film it",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "ask Blueprint staff to film",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint staff film it",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "the video will be shared with Blueprint and with the robot deployment companies we approve",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "recording and sharing the video with Blueprint",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "blur them. Blueprint and the listed processing providers",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint owns the Service, our software, and the simulations",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "pilot's outcomes with Blueprint,",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "Blueprint's total liability for all claims",
+      "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "I agree to Blueprint’s",
+      "why": "a box a person ticks to agree to the Terms, where the party is Blueprint"
+    },
+    {
+      "text": "authorized to record the site and to let Blueprint",
+      "why": "a quotation of the Terms 2026-11-02.1, section 3"
+    }
+  ],
+  "patterns": [
+    {
+      "regex": "Blueprint Robotics",
+      "why": "the legal entity, Blueprint Robotics, Inc."
+    },
+    {
+      "regex": "Blueprint-WebApp",
+      "why": "the repository and Render service name"
+    },
+    {
+      "regex": "[Xx]-Blueprint-[A-Za-z-]+",
+      "why": "an HTTP header name, which the Pipeline sends and checks"
+    },
+    {
+      "regex": "Blueprint-public-page-reader",
+      "why": "the user agent the public page reader sends"
+    },
+    {
+      "regex": "-//Blueprint//",
+      "why": "the calendar product identifier"
+    },
+    {
+      "regex": "Render Blueprint|Blueprint-synced|Blueprint is synced",
+      "why": "Render's own feature, a Render Blueprint"
+    },
+    {
+      "regex": "Blueprint( |%20)scene( |%20)runs",
+      "why": "the name of the cloud environment"
+    },
+    {
+      "regex": "[\\w.+-]+@Blueprint\\.[a-z]+",
+      "why": "an email address in a test, checked against its lowercase form"
+    }
+  ]
+}

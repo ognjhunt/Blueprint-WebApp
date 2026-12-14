@@ -1,6 +1,6 @@
-// Blueprint's host for the vendored SuperSplat Viewer (see README.md). Owner decision
+// Mechlist's host for the vendored SuperSplat Viewer (see README.md). Owner decision
 // 2026-10-29: a site views its 3D preview and never downloads it, so the splat comes only
-// from Blueprint's own short-lived view route; any other content URL is refused.
+// from Mechlist's own short-lived view route; any other content URL is refused.
 
 const NOT_VALID = "This 3D preview link is not valid. Open the preview again from your job page.";
 const NOT_LOADED = "This 3D preview could not be loaded. Go back to your job page and open it again in a minute.";

@@ -118,7 +118,7 @@ describe("At a glance as the page and the job summary show it", () => {
   it("says each row's value and its marks, and names the skipped questions apart", () => {
     expect(rows.map(row => `${fitRowValue(row)}${fitRowMarks(row).join("")}`)).toEqual([
       "cartons (from the video)", "about 9 kg (estimated from the video)", "“blue cartons” (the site's words)",
-      "Not stated · Blueprint's estimate is below", "Not sure", "Not stated"]);
+      "Not stated · Mechlist's estimate is below", "Not sure", "Not stated"]);
     const { shown, skipped } = fitRowsShown(rows);
     expect(shown.map(row => row.label)).toEqual(["Object", "Weight", "What", "Times an hour", "Hours a day"]);
     expect(skipped.map(row => row.label)).toEqual(["Size"]);

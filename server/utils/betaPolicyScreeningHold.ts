@@ -78,8 +78,8 @@ export function parseBetaPolicyScreeningHold(value: unknown): BetaPolicyScreenin
 }
 
 /**
- * The Pipeline's detail code when the account's monthly spend limit stopped screening. That is Blueprint's
- * own money control: a wait on Blueprint, never a setup problem, never the site's step and never emailed.
+ * The Pipeline's detail code when the account's monthly spend limit stopped screening. That is Mechlist's
+ * own money control: a wait on Mechlist, never a setup problem, never the site's step and never emailed.
  */
 export const SCREENING_HOLD_ACCOUNT_LIMIT_DETAIL = "account_monthly_spend_limit_reached";
 /** The outcome a hold tells the site, or null once released. */

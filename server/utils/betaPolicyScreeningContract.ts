@@ -1,5 +1,5 @@
 /**
- * Stored publications of Blueprint's retired early trial (`run_kind: beta_policy_screening`), and the outcomes and
+ * Stored publications of Mechlist's retired early trial (`run_kind: beta_policy_screening`), and the outcomes and
  * sentences of a scene-stage hold (`betaPolicyScreeningHold`).
  *
  * The early trial was dropped (owner, 2026-11-14) and nothing receives its publications any more. Old jobs keep
@@ -292,7 +292,7 @@ export const storedScreeningOutcome = (value: unknown): ScreeningOutcome | null 
  * A scene-stage hold, as the site's job page and its email say it: about the simulation, never "your job is held".
  * The site already has its answer from the first look; only the simulation waits or stopped. Every reader closes the
  * sentence with "Your first look stays on your job page. Nothing is needed from you.", so it is not said here. Nothing
- * promises a rerun or a later result: Blueprint runs no robot software in the simulation (owner, 2026-11-14).
+ * promises a rerun or a later result: Mechlist runs no robot software in the simulation (owner, 2026-11-14).
  */
 const SIMULATION_HOLD_SENTENCE: Readonly<Record<SceneHoldOutcome, string>> = {
   held_capability: "We can't simulate this kind of job yet.",

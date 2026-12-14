@@ -287,7 +287,7 @@ export const HEADLINES = {
 /** Waiting or still in progress: said about the simulation. */
 export const WAITING: Partial<Record<JobScreeningOutcome, string>> = {
   awaiting_spend_approval: "The simulation is paused on our side. Nothing is needed from you.",
-  setup_repair: "A Blueprint update stopped the simulation before it finished.",
+  setup_repair: "A Mechlist update stopped the simulation before it finished.",
   superseded: "This run was replaced before it finished.",
 };
 
@@ -750,7 +750,7 @@ export const PLAIN_COULD_NOT_RUN: Readonly<Partial<Record<JobScreeningOutcome, s
 };
 /**
  * A run of the early trial that was still waiting (paused, stopped by an update, or replaced by a newer run) never goes
- * on: Blueprint dropped the trial on 2026-11-14 and runs no robot software. Each says only that (stress test 2026-11-29,
+ * on: Mechlist dropped the trial on 2026-11-14 and runs no robot software. Each says only that (stress test 2026-11-29,
  * J-16), never a later trial.
  */
 export const EARLY_TRIAL_ENDED = "Our early trial stopped before it finished. We no longer run it.";

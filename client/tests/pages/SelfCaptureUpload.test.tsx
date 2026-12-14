@@ -40,7 +40,7 @@ vi.mock("@/lib/recordingRightsStatement", async (importOriginal) => {
 });
 vi.mock("wouter", () => ({ useRoute: () => [true, { token: route.token }], useLocation: () => ["/capture-upload/test", route.navigate] }));
 
-/** The existing job's one click (owner decision 2026-11-07): the step that lets Blueprint run it. */
+/** The existing job's one click (owner decision 2026-11-07): the step that lets Mechlist run it. */
 const CONFIRM_STEP = "Confirm your job description";
 const TOKEN = "tok-e2e";
 const videoUpload = vi.hoisted(() => ({ send: vi.fn(), retry: vi.fn() }));
@@ -213,7 +213,7 @@ describe("video first owner return", () => {
         json: async () => ({ ok: true, withdrawn: true, withdrawal: recorded }) });
       if (url === `/api/job-workflow/owner/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({
         schemaVersion: "job_marketplace.v1", revision: "workflow-1", stage: "job_submitted", briefAgreed: true,
-        optionsAssessed: false, reviewRequired: false, nextAction: "Blueprint is preparing your job.", actionOwner: "blueprint",
+        optionsAssessed: false, reviewRequired: false, nextAction: "Mechlist is preparing your job.", actionOwner: "blueprint",
         requirements: {}, review: null, proposals: [], selection: null, agreement: null, outcome: null,
       }) });
       return fallback(input, init);
@@ -359,7 +359,7 @@ describe("video first owner return", () => {
       expect(screen.queryByText(AS_OF)).not.toBeInTheDocument();
     } finally { page.unmount(); vi.useRealTimers(); }
   });
-  it.each([null, "2026-10-01T00:00:00Z"])("keeps a Blueprint processing stop consistent with brief confirmation %s", async confirmedAtIso => {
+  it.each([null, "2026-10-01T00:00:00Z"])("keeps a Mechlist processing stop consistent with brief confirmation %s", async confirmedAtIso => {
     const fallback = ownerFetch(false, true);
     const outcome = processingFailure();
     const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -383,7 +383,7 @@ describe("video first owner return", () => {
     expect(await screen.findByRole("region", { name: "Where your job stands" })).toHaveTextContent(outcome.reason);
     expect(screen.getByText(outcome.nextStep)).toBeVisible();
     expect(screen.getAllByText(outcome.nextStep)).toHaveLength(1);
-    // A confirmed brief is read-only while Blueprint's step is open; an
+    // A confirmed brief is read-only while Mechlist's step is open; an
     // unconfirmed one keeps its confirmation, since only the site can give it.
     if (confirmedAtIso) {
       expect(screen.getByText("Your job description")).toBeVisible();
@@ -448,7 +448,7 @@ describe("video first owner return", () => {
     fireEvent.change(screen.getByRole("combobox", { name: /would you consider a deployment/ }), { target: { value: "evaluation_only" } });
     fireEvent.change(screen.getByRole("textbox", { name: /Your name/ }), { target: { value: "Synthetic Operator" } });
     fireEvent.click(screen.getByRole("button", { name: "This is right — confirm it" }));
-    expect(await screen.findByText(/could not reach Blueprint/)).toHaveAttribute("role", "alert");
+    expect(await screen.findByText(/could not reach Mechlist/)).toHaveAttribute("role", "alert");
     expect(screen.getByRole("combobox", { name: /would you consider a deployment/ })).toHaveValue("evaluation_only");
     fireEvent.click(screen.getByRole("button", { name: "This is right — confirm it" }));
     await screen.findByRole("button", { name: "Change my job description" });
@@ -511,7 +511,7 @@ describe("video first owner return", () => {
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
     const main = screen.getByRole("main");
     expect(main).toContainElement(permission);
-    expect(main).not.toContainElement(screen.getByRole("link", { name: "Blueprint home" }));
+    expect(main).not.toContainElement(screen.getByRole("link", { name: "Mechlist home" }));
   });
 
   it("foregrounds required recording permission and keeps its grant explicit", async () => {
@@ -531,7 +531,7 @@ describe("video first owner return", () => {
     expect(permission).not.toHaveTextContent(/required/i);
     expect(screen.queryByRole("heading", { name: "Your job summary" })).not.toBeInTheDocument();
     // Said before the grant: people in the work area are told, and sound is not analysed.
-    expect(screen.getByText(/Tell people nearby that the video goes to Blueprint and to deployment companies we approve\. Avoid conversations: we remove the sound\./)).toBeInTheDocument();
+    expect(screen.getByText(/Tell people nearby that the video goes to Mechlist and to deployment companies we approve\. Avoid conversations: we remove the sound\./)).toBeInTheDocument();
     // Recording statement v6, word for word, directly above the one button that agrees to it (2026-11-12): pressing it is the act.
     const button = screen.getByRole("button", { name: "Agree and continue" });
     expect(fetcher.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
@@ -605,7 +605,7 @@ describe("video first owner return", () => {
     setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1");
     vi.stubGlobal("fetch", ownerFetch(false));
     render(<SelfCaptureUpload />);
-    expect(await screen.findByText(/^Tell people nearby that the video goes to Blueprint/)).toBeVisible();
+    expect(await screen.findByText(/^Tell people nearby that the video goes to Mechlist/)).toBeVisible();
     const howTo = screen.getByText("How to film ›").closest("details")!;
     expect(howTo).not.toHaveAttribute("open");
     // How to film leads with the half circle around where the job happens.
@@ -698,7 +698,7 @@ describe("video first owner return", () => {
     // no "video saved" card, no workspace, nothing that no longer acts.
     expect(await screen.findByText("Video withdrawn.")).toBeVisible();
     expect(screen.getByText(/We keep a copy of the video and any results already made/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Contact Blueprint about this job ›" })).toHaveAttribute("href", "mailto:hello@tryblueprint.io");
+    expect(screen.getByRole("link", { name: "Contact Mechlist about this job ›" })).toHaveAttribute("href", "mailto:hello@tryblueprint.io");
     expect(screen.queryByText(/Your video is saved|Video received|Planning details|Job settings ›/)).toBeNull();
     // A withdrawn recording takes no footage on this link again, so "keep this link to upload" is not said.
     expect(screen.queryByText(/Keep this link/)).toBeNull();
@@ -1074,7 +1074,7 @@ describe("SelfCaptureUpload once robot teams have run", () => {
     expect(link).toHaveAttribute("href", "http://localhost/claim/tok-claim");
   });
 
-  it("does not require an account while Blueprint prepares a saved recording", async () => {
+  it("does not require an account while Mechlist prepares a saved recording", async () => {
     setUserAgent(DESKTOP_UA);
     const waiting = { decision: "footage_received", headline: "We have your recording and are checking whether it covers the work area.", operatorAction: null, missingViews: [], nextUpdateIso: null };
     vi.stubGlobal("fetch", mockFetchWithStatus(waiting, "http://localhost/claim/tok-claim"));
@@ -1082,7 +1082,7 @@ describe("SelfCaptureUpload once robot teams have run", () => {
 
     const optional = await screen.findByText("Save to my account", { selector: "summary" });
     expect(optional.closest("details")).not.toHaveAttribute("open");
-    expect(screen.queryByText(/Create and verify your site account before Blueprint builds the scene/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Create and verify your site account before Mechlist builds the scene/)).not.toBeInTheDocument();
     fireEvent.click(optional);
     const link = screen.getByRole("link", { name: "Save to my account" });
     expect(link).toHaveAttribute("href", "http://localhost/claim/tok-claim");
@@ -1205,7 +1205,7 @@ describe("SelfCaptureUpload keeps an existing job's confirmation one click away 
 
     const step = await screen.findByLabelText("Your job description");
     expect(step).not.toHaveAttribute("open");
-    // The existing job's one click is the step that lets Blueprint run it, never worded as optional (2026-11-07).
+    // The existing job's one click is the step that lets Mechlist run it, never worded as optional (2026-11-07).
     // The form inside says preparation goes on meanwhile; the step says it once, not twice (read-through, 2026-11-20).
     expect(step).toHaveTextContent(/Check the job and answers, fix anything we got wrong, and confirm\./);
     expect(step).not.toHaveTextContent(/from your video meanwhile/);
@@ -1355,7 +1355,7 @@ describe("SelfCaptureUpload once evaluations settle without a pass", () => {
     expect(screen.getByRole("link", { name: "Save to my account" })).not.toBeVisible();
     fireEvent.click(optional);
     expect(screen.getByRole("link", { name: "Save to my account" })).toHaveAttribute("href", "/claim/settled");
-    expect(screen.queryByText(/before Blueprint builds the scene/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/before Mechlist builds the scene/)).not.toBeInTheDocument();
   });
 });
 
@@ -1392,7 +1392,7 @@ describe("SelfCaptureUpload before the job is saved to an account", () => {
   it("tells someone filming for the owner that the owner saves it first", async () => {
     heldForAccount("film");
     render(<SelfCaptureUpload />);
-    expect(await screen.findByText(/The job's owner needs to save it to their Blueprint account before the video can be sent/)).toBeInTheDocument();
+    expect(await screen.findByText(/The job's owner needs to save it to their Mechlist account before the video can be sent/)).toBeInTheDocument();
     expect(screen.queryByText(ACCOUNT_HOLD)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Create an account for this job" })).not.toBeInTheDocument();
   });
@@ -1451,7 +1451,7 @@ describe("the site sends its video and nothing else", () => {
 });
 
 // The readiness report and its printable brief were removed (2026-11-12). The owner's saved job with no answer yet,
-// where the folded report used to appear once Blueprint shared it, says where the job stands, and asks for no report.
+// where the folded report used to appear once Mechlist shared it, says where the job stands, and asks for no report.
 describe("the owner's saved job before any answer", () => {
   function fetchFor(scope: "owner" | "film") {
     const fallback = mockFetch();
@@ -1485,7 +1485,7 @@ describe("the site's answer leads its job page", () => {
   const jobWorkflow = (managedEvidence: unknown[]) => ({ schemaVersion: "job_marketplace.v1", revision: "workflow-1", stage: "brief_agreed",
     requirements: { purchaseReadiness: "unsure", jobFrequency: null, requiredOutput: null, installationBudget: null, ongoingBudget: null,
       currentProcessCost: null, targetStartDate: null },
-    briefAgreed: true, optionsAssessed: false, reviewRequired: false, nextAction: "Blueprint is preparing your job.", actionOwner: "blueprint",
+    briefAgreed: true, optionsAssessed: false, reviewRequired: false, nextAction: "Mechlist is preparing your job.", actionOwner: "blueprint",
     review: null, managedEvidence });
   function answerFetch({ answer, scope = "owner", decision = "footage_received", confirmedAtIso = null, workflow = null,
     headline = "We have your recording.", operatorAction = null, outcome = null, outlook = undefined }: {
@@ -1628,7 +1628,7 @@ describe("the site's answer leads its job page", () => {
     expect(screen.getByText("We read your job as: “Move cartons from the end of the conveyor onto the pallet.”")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Robot fit" })).toBeNull();
     // A settled answer is the update; no "will update" line under it.
-    expect(screen.queryByText("Blueprint will update this job as the work progresses.")).toBeNull();
+    expect(screen.queryByText("Mechlist will update this job as the work progresses.")).toBeNull();
     // The brief no longer gates the answer: correcting it is a job setting.
     expect(screen.queryByText(CONFIRM_STEP)).toBeNull();
   });
@@ -1639,7 +1639,7 @@ describe("the site's answer leads its job page", () => {
     const { unmount } = render(<SelfCaptureUpload />);
     expect(await screen.findByText("We're watching your video.")).toBeVisible();
     // "We're watching your video." is the update: no status card or update line repeats it.
-    expect(screen.queryByText("Blueprint will update this job as the work progresses.")).toBeNull();
+    expect(screen.queryByText("Mechlist will update this job as the work progresses.")).toBeNull();
     expect(screen.queryByText("We have your recording.")).toBeNull();
     expect(screen.queryByText("Video received.")).toBeNull();
     unmount();
@@ -1648,7 +1648,7 @@ describe("the site's answer leads its job page", () => {
     // The server's reason, in plain words: the video did not show the job clearly enough to size it. Under "Why", closed
     // (owner, 2026-11-28).
     expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).not.toBeVisible();
-    expect(screen.queryByText("Blueprint will update this job as the work progresses.")).toBeNull();
+    expect(screen.queryByText("Mechlist will update this job as the work progresses.")).toBeNull();
   });
 
   it.each([
@@ -1664,7 +1664,7 @@ describe("the site's answer leads its job page", () => {
         nextStep: "Please film a shorter clip, or record at 1080p. Then send us the new video.",
         actionOwner: "site", evidence: [{ label: "Video size check", digest: `sha256:${"b".repeat(64)}` }] } }],
     ["the site has a step of its own", { decision: "save_account", headline: "Save this job to an account to continue." }],
-    ["Blueprint names a step for the site", { decision: "processing_failure", headline: "Upload a longer video.", operatorAction: "Upload a longer video of the pallet." }],
+    ["Mechlist names a step for the site", { decision: "processing_failure", headline: "Upload a longer video.", operatorAction: "Upload a longer video of the pallet." }],
     ["recording permission was withdrawn", { headline: "Your video is saved. Recording consent was withdrawn, so we can no longer review the video or show the scene preview." }],
     ["the job has ended", { decision: "ended", headline: "This job's work window has ended." }],
   ] as const)("keeps the status card under a settled answer when %s", async (_, card) => {
@@ -1696,7 +1696,7 @@ describe("the site's answer leads its job page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Job settings" })).toBeVisible();
     const settings = screen.getByRole("list", { name: "Job settings" });
     expect(within(settings).getAllByRole("listitem").map(item => item.querySelector("summary, a, button")?.textContent)).toEqual([
-      "Send a new video", "Change my job description", "Contact Blueprint about this job"]);
+      "Send a new video", "Change my job description", "Contact Mechlist about this job"]);
     expect(screen.queryByRole("region", { name: "Your job" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "‹ Back" }));
     await screen.findByRole("region", { name: "Your job" });
@@ -1894,7 +1894,7 @@ describe("the site's answer leads its job page", () => {
     vi.stubGlobal("fetch", answerFetch({ answer: null, decision: "ended" }));
     render(<SelfCaptureUpload />);
     expect(await screen.findByText("We have your recording.", { selector: "strong" })).toBeVisible();
-    expect(screen.queryByText("Blueprint will update this job as the work progresses.")).toBeNull();
+    expect(screen.queryByText("Mechlist will update this job as the work progresses.")).toBeNull();
   });
 
   it("keeps the separate robot fit and the confirmation step when there is no answer, and never shows a malformed one", async () => {
@@ -1905,7 +1905,7 @@ describe("the site's answer leads its job page", () => {
     expect(screen.queryByRole("region", { name: "Your job" })).toBeNull();
     expect(screen.getByText(CONFIRM_STEP)).toBeInTheDocument();
     // The filler "will update" line is gone (ledger AL31).
-    expect(screen.queryByText("Blueprint will update this job as the work progresses.")).toBeNull();
+    expect(screen.queryByText("Mechlist will update this job as the work progresses.")).toBeNull();
   });
 
   it("never shows the answer on a film-only link", async () => {

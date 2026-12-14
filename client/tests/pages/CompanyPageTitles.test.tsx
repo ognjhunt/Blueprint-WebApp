@@ -7,7 +7,7 @@ import type { CompanyJobPage } from "@/types/taskBrowse";
 
 /**
  * Stress test 2026-11-29 (J-23; owner-approved): the company's job page and the deployment offer form carried the home
- * page's tab title ("Blueprint | Post a job for robots.") and its description, written for sites. Each says what it is.
+ * page's tab title ("Mechlist | Post a job for robots.") and its description, written for sites. Each says what it is.
  * The SEO component is read through its props here (the test setup renders no Helmet).
  */
 const seo = vi.hoisted(() => ({ seen: [] as Array<{ title: string; description: string; noIndex?: boolean }> }));
@@ -34,27 +34,27 @@ const fetchMock = vi.fn();
 beforeEach(() => { seo.seen.length = 0; fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
 
 describe("the tab title and description of a company's pages", () => {
-  it("names the company's job page Job | Blueprint, with a description of its own, in every state", async () => {
+  it("names the company's job page Job | Mechlist, with a description of its own, in every state", async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: item() }) });
     render(<CompanyJob />);
     expect(await screen.findByRole("heading", { name: "Stack cartons on pallets" })).toBeInTheDocument();
     expect(seo.seen.length).toBeGreaterThan(0);
     for (const props of seo.seen) {
-      expect(props.title).toBe("Job | Blueprint");
+      expect(props.title).toBe("Job | Mechlist");
       expect(props.description).not.toBe(HOME_SEO_DESCRIPTION);
       expect(props.description).toMatch(/deployment compan/i);
       expect(props.description).not.toMatch(/pilot|\$\s?\d/i);
     }
   });
 
-  it("names the offer form Your deployment offer | Blueprint, with a description of its own", async () => {
+  it("names the offer form Your deployment offer | Mechlist, with a description of its own", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) });
     render(<PilotOfferSettings />);
     expect(await screen.findByText("You have no deployment offer yet.")).toBeVisible();
     expect(seo.seen.length).toBeGreaterThan(0);
     for (const props of seo.seen) {
-      expect(props.title).toBe("Your deployment offer | Blueprint");
+      expect(props.title).toBe("Your deployment offer | Mechlist");
       expect(props.description).not.toBe(HOME_SEO_DESCRIPTION);
       expect(props.description).toMatch(/offer/i);
       expect(props.description).not.toMatch(/pilot|\$\s?\d/i);

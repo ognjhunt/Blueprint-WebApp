@@ -1,7 +1,7 @@
 import { emailList } from "./access-control";
 
 /**
- * The invited beta's door: who may start a job. Each job costs Blueprint
+ * The invited beta's door: who may start a job. Each job costs Mechlist
  * real money, so while BLUEPRINT_INVITEE_ALLOWLIST is set only listed
  * addresses (or `@domain` entries) start one. Unset or empty keeps today's
  * open intake. Admin and ops allowlisted emails pass when signed in and verified.
@@ -38,7 +38,7 @@ export function describeInviteeAllowlist(env: NodeJS.ProcessEnv = process.env) {
 export const INVITEE_REFUSALS = {
   invitee_not_on_allowlist: {
     status: 403,
-    message: "Blueprint is taking jobs from invited sites only for now, and this email is not on the list.",
+    message: "Mechlist is taking jobs from invited sites only for now, and this email is not on the list.",
   },
   invitee_email_unverified: {
     status: 403,

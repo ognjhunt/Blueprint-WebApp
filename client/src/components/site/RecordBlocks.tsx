@@ -10,12 +10,12 @@ import { sanitizeStandsBehind, standsBehindCardLine, type StandsBehind } from "@
  * and every tag says what it is in words, so colour is never the only signal. The look is the mock's
  * (`docs/superpowers/specs/2026-12-09-profiles-mock-v2.html`) in the product's own paper, ink and greens.
  *
- * 1. Identity band: who the page is about, one per screen. 2. Record: what Blueprint recorded from what both sides pressed.
+ * 1. Identity band: who the page is about, one per screen. 2. Record: what Mechlist recorded from what both sides pressed.
  * 3. Own statement: what a side says about itself, unchecked. 4. Terms: an offer or agreed terms, as a sheet.
  * 5. Action: the one primary button. 6. Alert: a reported problem.
  */
 
-export const RECORD_TAG = "Recorded on Blueprint";
+export const RECORD_TAG = "Recorded on Mechlist";
 export const OWN_STATEMENT_TAG = "Their own statement";
 export const HOW_TO_READ_LABEL = "How to read this page";
 
@@ -38,8 +38,8 @@ export function IdentityBand({ title, lines, badges = [], children, mark, as: Ti
 export type BlockKind = "record" | "claim" | "terms" | "action" | "alert";
 /** The legend's tag and line for each block type a page can show (the identity band needs none). */
 export const HOW_TO_READ_LINES: Readonly<Record<BlockKind, { tag: string; line: string }>> = {
-  record: { tag: RECORD_TAG, line: "what both sides pressed on Blueprint" },
-  claim: { tag: OWN_STATEMENT_TAG, line: "what they say, not checked by Blueprint" },
+  record: { tag: RECORD_TAG, line: "what both sides pressed on Mechlist" },
+  claim: { tag: OWN_STATEMENT_TAG, line: "what they say, not checked by Mechlist" },
   terms: { tag: "Terms", line: "their own terms, not a quote" },
   action: { tag: "Next step", line: "the one thing to press" },
   alert: { tag: "Problem reported", line: "what one side reported to the other" },
@@ -70,7 +70,7 @@ export function SectionHeading({ title, subtitle, as: Title = "h2", id }: { titl
   </div>;
 }
 
-/** 2. What Blueprint recorded: a sage panel with the seal "Recorded on Blueprint". */
+/** 2. What Mechlist recorded: a sage panel with the seal "Recorded on Mechlist". */
 export function RecordPanel({ children, note }: { children: ReactNode; note?: string }) {
   return <div className="rb-record">
     <span className="rb-seal"><span className="rb-seal-dot"><Check size={12} aria-hidden="true" /></span>{RECORD_TAG}</span>

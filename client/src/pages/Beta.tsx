@@ -60,8 +60,8 @@ export default function Beta() {
   }, []);
   return (
     <>
-      <SEO title="Questions | Blueprint" description={QUESTIONS_SEO_DESCRIPTION} canonical={QUESTIONS_PATH} jsonLd={[
-        webPageJsonLd({ path: QUESTIONS_PATH, name: "Blueprint questions", description: QUESTIONS_SEO_DESCRIPTION }),
+      <SEO title="Questions | Mechlist" description={QUESTIONS_SEO_DESCRIPTION} canonical={QUESTIONS_PATH} jsonLd={[
+        webPageJsonLd({ path: QUESTIONS_PATH, name: "Mechlist questions", description: QUESTIONS_SEO_DESCRIPTION }),
         breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Questions", path: QUESTIONS_PATH }]),
       ]} />
       <div className="bench-page bench-width b-pad b-docs">

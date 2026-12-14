@@ -2,7 +2,7 @@
  * Public words claim only what the code does. Every sentence a site, a visitor
  * or a deployment company reads on these pages, in the job page's answer and
  * simulation result, in the emails and in `llms*.txt` is checked here against
- * a short list of claims nothing in Blueprint backs.
+ * a short list of claims nothing in Mechlist backs.
  *
  * Only user-visible text is read: string literals, template text and JSX text.
  * Comments, imports, type names, identifiers, log and error messages, and
@@ -68,7 +68,7 @@ const CLAIM_FILES = [
  * Every other file whose strings reach a site, a deployment company or an outside agent (review, 2026-11-12). Found
  * from: every component under `client/src/components/site/` (the public pages and the job page are built from them),
  * the public pages in `client/src/app/routes.tsx` other than the legal ones, the copy libraries those import, every
- * server file that composes an email to a site or a company (`subject:` in `server/utils`, minus Blueprint's own ops
+ * server file that composes an email to a site or a company (`subject:` in `server/utils`, minus Mechlist's own ops
  * and founder mail). (The agent contract, its routes and its answers were removed on 2026-11-12.)
  * These are held to the frame's bans; the claim rules (prove, guarantee, certify, cycle time) stay on `CLAIM_FILES`,
  * whose sentences are written for sites.
@@ -164,12 +164,12 @@ interface Rule { name: string; test: (sentence: string) => boolean; claimFilesOn
 
 /**
  * The banned claims. Why: a simulation result is a bounded estimate and the answer is a fit check, so
- * nothing Blueprint runs proves, guarantees or certifies anything, and the simulation does not measure
+ * nothing Mechlist runs proves, guarantees or certifies anything, and the simulation does not measure
  * cycle time; a public sentence that says otherwise claims more than the code does.
  */
 const RULES: Rule[] = [
   { claimFilesOnly: true, name: "prove, proves, proven or proof", test: sentence => /\b(prove|proves|proven|proof)\b/i.test(sentence) },
-  // A negated guarantee ("Blueprint does not check or guarantee it") is the disclaimer the pages carry wherever a
+  // A negated guarantee ("Mechlist does not check or guarantee it") is the disclaimer the pages carry wherever a
   // company's figure is shown, never a claim.
   // Only that disclaimer's own words are let through ("does not guarantee", "does not check or guarantee", "never
   // guarantees"); any other negation nearby ("we don't just inspect, we guarantee results") is still a claim.
@@ -190,7 +190,7 @@ const RULES: Rule[] = [
   { name: "the old frame's \"top AI robots\"", test: sentence => /\btop AI robots?\b/i.test(sentence) },
   // The owner's focus of 2026-12-06 is the companies that deploy AI robots (`docs/reference/ai-robot-deployment-companies.md`),
   // and the 2026-12-06 redesign says so: "companies that deploy AI robots" / "companies deploying AI robots" names who
-  // answers, not anything Blueprint runs. Every other "AI robot" is still the old frame's.
+  // answers, not anything Mechlist runs. Every other "AI robot" is still the old frame's.
   { name: "the old frame's \"AI robot\"", test: sentence => /\bAI robots?\b/i.test(sentence
     .replace(/\bcompanies (?:that deploy|deploying) AI robots\b/gi, "")) },
   { name: "the old frame's \"paper check\"", test: sentence => /\bpaper checks?\b/i.test(sentence) },
@@ -281,7 +281,7 @@ describe("public words claim only what the code does", () => {
       "export const A = \"We prove it in simulation.\";",
       "export const B = `The ${name} is guaranteed.`;",
       "export const C = \"It does not certify safety, and never certifies performance; it certifies neither.\";",
-      "export const D = \"Blueprint certifies the robot.\";",
+      "export const D = \"Mechlist certifies the robot.\";",
       "export const E = \"The simulation checks cycle time on the stack.\";",
       "export const F = <p className=\"site-proof-row site-proof-best\">Your proof in simulation.</p>;",
       "export const G = \"You see which control policy did best in the simulation.\";",
@@ -309,13 +309,13 @@ describe("public words claim only what the code does", () => {
       "a share step, share setting or pause", "a share step, share setting or pause", "a share step, share setting or pause"]);
   });
 
-  // Wherever a company's figure is shown, copy says it is "not a quote, and Blueprint does not check or
+  // Wherever a company's figure is shown, copy says it is "not a quote, and Mechlist does not check or
   // guarantee it" (stress test 2026-11-29, lane J). A negated guarantee is that disclaimer, never a claim.
-  it("lets a sentence say Blueprint does not guarantee a company's figure, and still catches a guarantee", () => {
+  it("lets a sentence say Mechlist does not guarantee a company's figure, and still catches a guarantee", () => {
     const sample = [
-      "export const A = \"Estimates are each company's own. They are not quotes, and Blueprint does not check or guarantee them.\";",
-      "export const B = \"Blueprint never guarantees an estimate.\";",
-      "export const C = \"Blueprint guarantees the company's estimate.\";",
+      "export const A = \"Estimates are each company's own. They are not quotes, and Mechlist does not check or guarantee them.\";",
+      "export const B = \"Mechlist never guarantees an estimate.\";",
+      "export const C = \"Mechlist guarantees the company's estimate.\";",
       "export const D = \"Every estimate is guaranteed.\";",
       // A negation nearby that is not the disclaimer is still a claim (lead's review of the stress test, 2026-11-29).
       "export const E = \"We don't just inspect, we guarantee results.\";",

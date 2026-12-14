@@ -550,7 +550,7 @@ describe("the site's rough budget (owner, 2026-12-08)", () => {
     for (const kind of [undefined, "Palletizing", "Cleaning", "Transport", "Other"]) expect(jobFactKeysForType(kind)).not.toContain("budget");
   });
 
-  it("is said to a company as the site's own rough figure, for any kind of job, and says no price of Blueprint's", () => {
+  it("is said to a company as the site's own rough figure, for any kind of job, and says no price of Mechlist's", () => {
     for (const family of [undefined, "Palletizing", "Cleaning"])
       expect(jobFactsInWords({ budget: "10k_50k", updatedAtIso: "" }, family)).toEqual(["Site's rough budget: $10,000 to $50,000"]);
     expect(JOB_FACT_WHY.budget).toMatch(/charges nothing/);

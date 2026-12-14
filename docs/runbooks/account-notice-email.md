@@ -1,11 +1,11 @@
-# Blueprint account-notice email
+# Mechlist account-notice email
 
 Account/service notices, including Terms and policy updates, use the production
 `CUSTOMER_JOB_EMAIL_IDENTITY`, `brandedEmail`, `captureOutbox`, and Resend
-transport. From is `Blueprint <hello@tryblueprint.io>`; Reply-To is
+transport. From is `Mechlist <hello@tryblueprint.io>`; Reply-To is
 `hello@tryblueprint.io`, whose existing Google mailbox route stays in place.
-The body uses the current styled wrapper, the drawn Blueprint wordmark as an image
-(`https://tryblueprint.io/brand/email-wordmark.png`, alt "Blueprint"),
+The body uses the current styled wrapper, the drawn Mechlist wordmark as an image
+(`https://tryblueprint.io/brand/email-wordmark.png`, alt "Mechlist"),
 `https://tryblueprint.io/brand/email-mark.png`, and company footer.
 Personal founder outreach retains its existing `nijel@tryblueprint.io` path.
 
@@ -19,8 +19,8 @@ no send authority and is not approved legal wording:
 ```json
 {
   "noticeId": "example-account-update-v1",
-  "subject": "An update to your Blueprint account",
-  "body": "Hi,\n\nThis is a local preview of an account notice.\n\nRead the update:\nhttps://tryblueprint.io/terms\n\n— The Blueprint team",
+  "subject": "An update to your Mechlist account",
+  "body": "Hi,\n\nThis is a local preview of an account notice.\n\nRead the update:\nhttps://tryblueprint.io/terms\n\n— The Mechlist team",
   "eligibility": {
     "audience": {
       "kind": "existing_accounts",
@@ -124,7 +124,7 @@ Do not invoke the pump manually or fall back to Gmail after a provider error.
 
 The delegated verified evidence records 11 October 14 Terms notices sent by
 external Gmail API HTTPREST calls with bare From/Reply-To
-`nijel@tryblueprint.io`, minimal paragraph HTML, and a Nijel/Blueprint signoff.
+`nijel@tryblueprint.io`, minimal paragraph HTML, and a Nijel/Mechlist signoff.
 The October 12 scene-ready message used the hello display name, reply route,
 logo, and branded wrapper. No original selection export/query or roster provenance
 was found for those eleven recipients. Their existence as recipients does not

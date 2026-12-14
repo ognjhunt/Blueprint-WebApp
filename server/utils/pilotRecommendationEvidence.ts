@@ -3,7 +3,7 @@
  *
  * ## What the beta promises
  *
- * Blueprint recommends ONE robot team for a site's job, and that team is one
+ * Mechlist recommends ONE robot team for a site's job, and that team is one
  * whose evaluation of THAT job passed. Until this module the promise was not
  * enforced: a recommendation named any admitted team and the "capability
  * basis" was free text. Now a recommendation must cite one evaluation run, and
@@ -290,8 +290,8 @@ export function notCountedReason(run: {
   quotedEpisodes?: number;
 }): string | null {
   if (run.teamEvaluationPurpose !== "scored")
-    return "It is not a team evaluation. Only a team evaluation of the job, 200 hidden episodes scored by Blueprint's simulator, can back a recommendation.";
-  if (scoringRefusal(run.result)) return "Blueprint's simulator did not score it against the job's success contract.";
+    return "It is not a team evaluation. Only a team evaluation of the job, 200 hidden episodes scored by Mechlist's simulator, can back a recommendation.";
+  if (scoringRefusal(run.result)) return "Mechlist's simulator did not score it against the job's success contract.";
   const counted = run.result?.observed?.episodesRun ?? 0;
   if (counted < MINIMUM_EVIDENCE_EPISODES)
     return `Only ${counted} of its episodes were counted; a recommendation needs at least ${MINIMUM_EVIDENCE_EPISODES}.`;

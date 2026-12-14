@@ -24,7 +24,7 @@ import "./jobListStyles";
 export const NOT_STATED = "Not stated";
 
 /* The page's own words (spec 2026-12-09, "Company profile"). */
-export const COMPANY_RECORD_SUBTITLE = "What Blueprint recorded from what this company and sites pressed.";
+export const COMPANY_RECORD_SUBTITLE = "What Mechlist recorded from what this company and sites pressed.";
 export const STANDS_BEHIND_SUBTITLE = "What this company says about itself.";
 export const WHAT_THEY_DO_SUBTITLE = "The jobs it takes and the robots it uses, as the company lists them.";
 export const THEIR_WORK_SUBTITLE = "Work the company describes, in its own words.";
@@ -43,7 +43,7 @@ function AnswerCount({ count, label }: { count: CountOf | undefined; label: stri
     : <div className="rb-number rb-number-small rb-number-pending"><span className="rb-label">{label}</span><span className="rb-pending">{ANSWERS_PENDING}</span></div>;
 }
 
-/** One deployment agreed on Blueprint: today's line (kind, length, robots, month agreed, latest mark), its status and what each side recorded. */
+/** One deployment agreed on Mechlist: today's line (kind, length, robots, month agreed, latest mark), its status and what each side recorded. */
 function DeploymentItem({ item, company }: { item: DeploymentHistory["items"][number]; company: string }) {
   return <li>
     <div>
@@ -58,9 +58,9 @@ function DeploymentItem({ item, company }: { item: DeploymentHistory["items"][nu
 }
 
 /**
- * "Track record on Blueprint" (spec 2026-12-09): one block in place of "On Blueprint" and "Deployments agreed on
- * Blueprint". With the record the server counted, its nine numbers and the deployments; without it (a payload from before
- * it, or a read that failed), only the three numbers "On Blueprint" gave and the deployments when sent. Never a zero that
+ * "Track record on Mechlist" (spec 2026-12-09): one block in place of "On Mechlist" and "Deployments agreed on
+ * Mechlist". With the record the server counted, its nine numbers and the deployments; without it (a payload from before
+ * it, or a read that failed), only the three numbers "On Mechlist" gave and the deployments when sent. Never a zero that
  * was not counted.
  */
 function TrackRecord({ record, counts, history, company, Sub }: { record?: CompanyRecord; counts?: OnBlueprintCounts;
@@ -69,7 +69,7 @@ function TrackRecord({ record, counts, history, company, Sub }: { record?: Compa
     : counts ? [counts.introductions, counts.visits, counts.deployments] : null;
   // Nothing counted and no deployment to list: no panel at all.
   if (!headline && !history?.items.length) return null;
-  // Without the record, the meetings and visits are "On Blueprint"'s, and the deployments as sites marked them.
+  // Without the record, the meetings and visits are "On Mechlist"'s, and the deployments as sites marked them.
   const note = record ? COMPANY_RECORD_NOTE : history ? `${ON_BLUEPRINT_NOTE} ${COMPANY_RECORD_NOTE}` : ON_BLUEPRINT_NOTE;
   return <section className="cp-section" aria-labelledby="cp-record">
     <SectionHeading id="cp-record" as={Sub} title={COMPANY_RECORD_HEADING} subtitle={COMPANY_RECORD_SUBTITLE} />
@@ -97,7 +97,7 @@ function TrackRecord({ record, counts, history, company, Sub }: { record?: Compa
 /**
  * A deployment company's page (spec 10; rebuilt from the block types, spec 2026-12-09 "Company profile"), top to bottom:
  * the identity band (mark, name, website, the checked lines, the jobs it takes and where it works), how to read the page,
- * the track record Blueprint recorded, the company's own statements on insurance, safety, repairs and cameras, what it does
+ * the track record Mechlist recorded, the company's own statements on insurance, safety, repairs and cameras, what it does
  * and the robots it uses, its own past work, and its deployment offer (a site's view only); one button in its own card
  * that stays in view (`action`).
  *

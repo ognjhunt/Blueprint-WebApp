@@ -109,7 +109,7 @@ export async function shutdownProcess(options: {
   await releaseAutomationLeases();
   const summary: ShutdownSummary = { requests, loops, background };
   logger.info({ event: "shutdown_complete", processName: options.processName, ...summary, elapsedMs: Date.now() - startedMs },
-    `Blueprint ${options.processName} stopped`);
+    `Mechlist ${options.processName} stopped`);
   return summary;
 }
 
@@ -129,16 +129,16 @@ export function exitOnShutdownSignal(processName: "web" | "worker", shutdown: (s
         return;
       }
       started = true;
-      logger.info({ event: "shutdown_started", processName, signal }, `Blueprint ${processName} received ${signal}, stopping`);
+      logger.info({ event: "shutdown_started", processName, signal }, `Mechlist ${processName} received ${signal}, stopping`);
       const backstop = setTimeout(() => {
-        logger.error({ event: "shutdown_overran", processName }, `Blueprint ${processName} did not stop in time; exiting`);
+        logger.error({ event: "shutdown_overran", processName }, `Mechlist ${processName} did not stop in time; exiting`);
         exit(1);
       }, (options.graceMs ?? shutdownGraceMs()) + 4_000);
       backstop.unref();
       void shutdown(signal).then(
         () => exit(0),
         (error) => {
-          logger.error({ event: "shutdown_failed", processName, err: error }, `Blueprint ${processName} shutdown failed`);
+          logger.error({ event: "shutdown_failed", processName, err: error }, `Mechlist ${processName} shutdown failed`);
           exit(1);
         },
       ).finally(() => clearTimeout(backstop));

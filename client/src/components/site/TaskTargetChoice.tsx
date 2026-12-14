@@ -15,7 +15,7 @@ function at(ms: number | null): string {
   return ` · at ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} in your video`;
 }
 
-/** An optional correction: the job already continues with Blueprint's pick. Never a new job or upload. */
+/** An optional correction: the job already continues with Mechlist's pick. Never a new job or upload. */
 export function TaskTargetChoice({ token, question, onAnswered }: {
   token: string; question: TaskTargetChoiceView; onAnswered: () => void;
 }) {

@@ -27,10 +27,10 @@ describe("the deployment company approval email", () => {
     expect(email.body).not.toMatch(/a call would help|book one/i);
     expect(email.body).not.toMatch(/workspace|want to test at|new-job alerts|in Settings|evaluation|\$\s?\d/i);
     // The doctrine's words: an approved deployment company, never a "team" invited to a "beta" (journey audit, 2026-11-20).
-    expect(email.subject).toBe("Your company is approved to see jobs on Blueprint");
+    expect(email.subject).toBe("Your company is approved to see jobs on Mechlist");
     expect(email.body).toContain(source === "invite"
-      ? "Following our conversation, your company is approved as a deployment company on Blueprint."
-      : "Your company is approved as a deployment company on Blueprint.");
+      ? "Following our conversation, your company is approved as a deployment company on Mechlist."
+      : "Your company is approved as a deployment company on Mechlist.");
     expect(`${email.subject}\n${email.body}`).not.toMatch(/\bbeta\b|your team/i);
   });
 });
@@ -49,10 +49,10 @@ describe("the open-jobs email", () => {
 describe("the new-job email", () => {
   it("names the kind of job and the country, and leaves out a kind it does not have", () => {
     const named = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Pallet handling", country: "United States" });
-    expect(named.subject).toBe("New job on Blueprint: Pallet handling");
+    expect(named.subject).toBe("New job on Mechlist: Pallet handling");
     expect(named.body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nKind of job: Pallet handling\nCountry: United States\n\nOpen the job:\nhttps:\/\/tryblueprint\.io\/jobs\/req-1\n/);
     const plain = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Other", country: null });
-    expect(plain.subject).toBe("New job on Blueprint");
+    expect(plain.subject).toBe("New job on Mechlist");
     expect(plain.body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nOpen the job:\n/);
   });
 
@@ -60,10 +60,10 @@ describe("the new-job email", () => {
   it("leads with the job's title and how often it runs, and never makes a generic title its subject", () => {
     const titled = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Palletizing",
       country: "United States", title: "Stack cartons on pallets", facts: ["60 to 300 times an hour", "Two shifts"] });
-    expect(titled.subject).toBe("New job on Blueprint: Stack cartons on pallets");
+    expect(titled.subject).toBe("New job on Mechlist: Stack cartons on pallets");
     expect(titled.body).toMatch(/\n\nJob: Stack cartons on pallets\nHow often: 60 to 300 times an hour, Two shifts\nCountry: United States\n\n/);
     const generic = newJobEmail({ to: "ada@example.com", jobUrl: "https://tryblueprint.io/jobs/req-1", kind: "Other", title: "Automation job" });
-    expect(generic.subject).toBe("New job on Blueprint");
+    expect(generic.subject).toBe("New job on Mechlist");
     expect(generic.body).not.toMatch(/Automation job/);
   });
 });
@@ -72,13 +72,13 @@ describe("the company's introduction email", () => {
   const site = { name: "Eastside Laundromat", contactName: null, email: "manager@site.example", phone: null, location: "1200 E 6th St, Austin, TX" };
   const jobUrl = "https://tryblueprint.io/jobs/req-1";
 
-  it("quotes the company's answer, labels the address, and says where to write (a reply reaches Blueprint)", () => {
+  it("quotes the company's answer, labels the address, and says where to write (a reply reaches Mechlist)", () => {
     const { body } = introductionCompanyEmail({ site, jobUrl, contactName: "Dana Lee", answerLabel: "Tested it: can do" });
-    expect(body).toContain('You answered "Tested it: can do" to a job on Blueprint, and the site accepted. Here are its details:');
+    expect(body).toContain('You answered "Tested it: can do" to a job on Mechlist, and the site accepted. Here are its details:');
     // An application reads as one (owner, 2026-11-23: a company applies, the site accepts).
     const applied = introductionCompanyEmail({ site, jobUrl, contactName: "Dana Lee", answerLabel: "Apply" });
     expect(applied.subject).toBe("A site accepted your application");
-    expect(applied.body).toContain("You applied to a job on Blueprint, and the site accepted your application. Here are its details:");
+    expect(applied.body).toContain("You applied to a job on Mechlist, and the site accepted your application. Here are its details:");
     expect(body).toContain("\nSite: Eastside Laundromat\nEmail: manager@site.example\nAddress: 1200 E 6th St, Austin, TX\n\nOpen the job:\nhttps://tryblueprint.io/jobs/req-1\n");
     expect(body).toContain("We are sending the site your company's name and your contact details now. Write to them at the email above.");
     expect(body).not.toMatch(/Reply to them|Where it is/);

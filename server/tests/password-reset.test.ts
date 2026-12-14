@@ -29,11 +29,11 @@ function request(body: unknown, token = true) {
   return fetch(`${base}/api/password-reset`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Cookie: cookie, "X-CSRF-Token": csrf } : {}) }, body: JSON.stringify(body) });
 }
 describe("branded password recovery", () => {
-  it("generates a Firebase reset credential and sends the shared Blueprint template through Resend", async () => {
+  it("generates a Firebase reset credential and sends the shared Mechlist template through Resend", async () => {
     const response = await request({ email: " Owner@Example.com " });
     expect(response.status).toBe(202); expect(response.headers.get("cache-control")).toBe("no-store");
     expect(mocks.generate).toHaveBeenCalledWith("owner@example.com", { url: `${BRAND.origin}/sign-in`, handleCodeInApp: false });
-    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com", fromEmail: COMPANY.emails.hello, fromName: BRAND.name, replyTo: COMPANY.emails.support, subject: "Reset your Blueprint password", html: expect.stringContaining("Reset password") }));
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com", fromEmail: COMPANY.emails.hello, fromName: BRAND.name, replyTo: COMPANY.emails.support, subject: "Reset your Mechlist password", html: expect.stringContaining("Reset password") }));
     expect(await response.text()).not.toContain("private-reset-code");
   });
   it("uses the same public confirmation for existing, absent, and undeliverable accounts", async () => {

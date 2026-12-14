@@ -11,7 +11,7 @@
  *
  * The CSV carries ids and times only: no site name, address or contact, and no price.
  *
- * A test introduction (Blueprint's internal test company on an internal test job, owner 2026-11-25) is never counted:
+ * A test introduction (Mechlist's internal test company on an internal test job, owner 2026-11-25) is never counted:
  * its event is a test event (`isTestBillableEvent`), outside every billable number and the CSV, and its sent company
  * email is taken out of the introductions made (as the test events made, read with the billable events).
  */

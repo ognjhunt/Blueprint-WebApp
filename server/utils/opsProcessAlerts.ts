@@ -112,7 +112,7 @@ export function installProcessErrorHandlers(options: {
       alert(
         `unhandled_rejection:${options.processName}`,
         [
-          `:rotating_light: Blueprint ${label}: unhandled promise rejection`,
+          `:rotating_light: Mechlist ${label}: unhandled promise rejection`,
           `- ${errorSummary(reason)}`,
           "- The process kept running. Check the Render logs for the stack.",
         ].join("\n"),
@@ -131,7 +131,7 @@ export function installProcessErrorHandlers(options: {
       alert(
         `uncaught_exception:${options.processName}`,
         [
-          `:rotating_light: Blueprint ${label}: uncaught exception, process exiting`,
+          `:rotating_light: Mechlist ${label}: uncaught exception, process exiting`,
           `- ${errorSummary(error)}`,
           "- Render restarts the instance. Check the Render logs for the stack.",
         ].join("\n"),
@@ -187,7 +187,7 @@ export function createServerErrorRateMonitor(options: {
         alert(
           "server_5xx_rate",
           [
-            `:rotating_light: Blueprint web: elevated 5xx error rate`,
+            `:rotating_light: Mechlist web: elevated 5xx error rate`,
             `- ${errors.length} server errors in the last ${Math.round(windowMs / 60000)} min (${(ratio * 100).toFixed(1)}% of ${all.length} responses)`,
             path ? `- Latest: ${path}` : null,
             "- Check the Render logs (level=error, \"Unhandled application error\").",

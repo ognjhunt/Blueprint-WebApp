@@ -11,7 +11,7 @@
  *
  * The server computes it (`server/utils/siteRobotFit.ts`); the job console,
  * the job decision review and the owner's job page show it. It shapes whom
- * Blueprint invites to evaluate a job. It is never the basis of a result,
+ * Mechlist invites to evaluate a job. It is never the basis of a result,
  * which stands only on an evaluation of the job.
  */
 import { ROBOT_FORMS } from "../types/robotEmbodiment";

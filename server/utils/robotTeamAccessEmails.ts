@@ -32,8 +32,8 @@ export type AccessEmailKind = "robot_team_access_approved" | "robot_team_access_
  * apply again (owner, 2026-12-02), with its private link: its application page shows the decision, the note when the
  * owner wrote one for the company, and the form to apply again (`/partners/application/:token`).
  */
-export const ACCESS_DECLINED_EMAIL_SUBJECT = "Your request for access to Blueprint";
-export const ACCESS_DECLINED_EMAIL_LINE = "Thank you for asking for access to jobs on Blueprint. We are not able to approve your company at this time.";
+export const ACCESS_DECLINED_EMAIL_SUBJECT = "Your request for access to Mechlist";
+export const ACCESS_DECLINED_EMAIL_LINE = "Thank you for asking for access to jobs on Mechlist. We are not able to approve your company at this time.";
 export const ACCESS_DECLINED_APPLY_AGAIN_LINE = "You can request access again at any time. Your request, and the form to send it again:";
 
 export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
@@ -52,13 +52,13 @@ export function accessApprovedEmail(record: RobotTeamAccessRecord) {
   const invited = record.source === "invite";
   return {
     // The doctrine's words (journey audit, 2026-11-20): an approved deployment company, not a team invited to a beta.
-    subject: "Your company is approved to see jobs on Blueprint",
+    subject: "Your company is approved to see jobs on Mechlist",
     body: [
       emailGreeting(firstName(record.name)),
       "",
       invited
-        ? "Following our conversation, your company is approved as a deployment company on Blueprint."
-        : "Your company is approved as a deployment company on Blueprint.",
+        ? "Following our conversation, your company is approved as a deployment company on Mechlist."
+        : "Your company is approved as a deployment company on Mechlist.",
       "",
       // The reader's own address is said here: the invitation works for it alone (`resolveAccountInvitation`).
       `Use this email address (${record.email}) to create your account, or sign in if you already have one.`,
@@ -197,7 +197,7 @@ export function descriptionExcerpt(text: string | null | undefined, max = NEW_JO
   const kept = (space > 0 ? cut.slice(0, space) : words.slice(0, max)).replace(/[\s,;:.!?\u2013\u2014-]+$/, "");
   return `${kept}…`;
 }
-/** The summary line's chips as one email line: "Summary by Blueprint, from the site's words: Action: stack · Item: …". */
+/** The summary line's chips as one email line: "Summary by Mechlist, from the site's words: Action: stack · Item: …". */
 export function summaryChipsLine(fields: JobSummaryFields | null | undefined): string | null {
   if (!fields?.action?.trim() || !fields.item?.trim()) return null;
   const chips = (["action", "item", "from", "to"] as const).map(slot => [slot, fields[slot]?.trim()] as const)
@@ -205,7 +205,7 @@ export function summaryChipsLine(fields: JobSummaryFields | null | undefined): s
     .map(([slot, value]) => `${SUMMARY_LINE_SLOTS[slot]}: ${value}`);
   return `${SUMMARY_LINE_LABEL}: ${chips.join(" · ")}`;
 }
-export const NEW_JOB_EMAIL_SUBJECT = "New job on Blueprint";
+export const NEW_JOB_EMAIL_SUBJECT = "New job on Mechlist";
 // True of a job sent with its description only as of a filmed one (statement v5 lists both). The answers themselves
 // are on the job's page.
 export const NEW_JOB_EMAIL_BODY = "A site has posted a new job. Open it to see the job packet and respond.";
@@ -271,7 +271,7 @@ function newJobFacts(params: { kind?: string | null; country?: string | null; ti
  * `OPEN_JOBS_ALERT_MAX_JOBS` of them, then Find jobs for the rest: the description's first lines and the summary's chips
  * as the new-job email carries them, read again as the digest goes. Never the site's name, place or contact.
  */
-export const JOB_DIGEST_SUBJECT = "New jobs on Blueprint";
+export const JOB_DIGEST_SUBJECT = "New jobs on Mechlist";
 export const JOB_DIGEST_LINE = "You get one email a day listing the day's new jobs. Change this in Settings or unsubscribe below.";
 export const JOB_DIGEST_FITS_LINE = "You get one email a day listing the day's new jobs that fit your deployment offer. Change this in Settings or unsubscribe below.";
 export const JOB_DIGEST_PREFERENCES_LINE = "You get one email a day listing the day's new jobs that match your job preferences. "
@@ -281,7 +281,7 @@ export function jobDigestEmail(params: { to: string; day: string; jobs: Readonly
   posterEmailVerified?: boolean | null }>; more: number; findJobsUrl: string; fits?: boolean; matchesPreferences?: boolean }) {
   const count = params.jobs.length + params.more;
   const day = new Date(`${params.day}T12:00:00.000Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
-  const lead = `Sites posted ${count} new ${count === 1 ? "job" : "jobs"} on Blueprint on ${day}. Open one to see its job packet and respond.`;
+  const lead = `Sites posted ${count} new ${count === 1 ? "job" : "jobs"} on Mechlist on ${day}. Open one to see its job packet and respond.`;
   const blocks = params.jobs.map(job => [...newJobFacts(job).facts, "Open the job:", job.jobUrl].join("\n"));
   return {
     subject: `${JOB_DIGEST_SUBJECT}: ${count} on ${day}`,
@@ -298,7 +298,7 @@ export function jobDigestEmail(params: { to: string; day: string; jobs: Readonly
  * contact or sentence.
  */
 export const SIMULATION_READY_EMAIL_SUBJECT = "The simulation of the site is ready";
-export const SIMULATION_READY_EMAIL_BODY = "The simulation of the site is ready for a job you opened on Blueprint. Open the job to see it.";
+export const SIMULATION_READY_EMAIL_BODY = "The simulation of the site is ready for a job you opened on Mechlist. Open the job to see it.";
 const SIMULATION_READY_LINE = "You get this email once for each job you opened. Turn job emails off in Settings or unsubscribe below.";
 
 export function simulationReadyEmail(params: { to: string; jobUrl: string; title?: string | null }) {
@@ -316,7 +316,7 @@ export function simulationReadyEmail(params: { to: string; jobUrl: string; title
  * title as its page leads with it, and its link. Never the site's name, place, contact or sentence.
  */
 export const SIMULATION_NOT_BUILT_EMAIL_SUBJECT = "The simulation of the site could not be built";
-export const SIMULATION_NOT_BUILT_EMAIL_BODY = "The simulation of the site you asked for could not be built for a job on Blueprint. "
+export const SIMULATION_NOT_BUILT_EMAIL_BODY = "The simulation of the site you asked for could not be built for a job on Mechlist. "
   + "You can still answer from the job's page.";
 const SIMULATION_NOT_BUILT_LINE = "You get this email once for each job whose simulation you asked for. Turn job emails off in Settings or unsubscribe below.";
 
@@ -330,7 +330,7 @@ export function simulationNotBuiltEmail(params: { to: string; jobUrl: string; ti
 }
 
 /** Audit B-03: the one email to a company that accepted the Terms after jobs were sent. Nothing about any site. */
-export const OPEN_JOBS_EMAIL_SUBJECT = "Jobs on Blueprint you can open now";
+export const OPEN_JOBS_EMAIL_SUBJECT = "Jobs on Mechlist you can open now";
 export const OPEN_JOBS_EMAIL_BODY = "Sites posted jobs before you could see them. Open Find jobs to see each job packet and respond.";
 
 /**
@@ -357,15 +357,15 @@ export interface IntroductionSiteDetails { name: string; contactName: string | n
 function introductionCompanyLead(path: IntroductionPath, answerLabel: string): { subject: string; line: string } {
   const subject = INTRODUCTION_COMPANY_SUBJECTS[path];
   if (path === "asked") return { subject,
-    line: "A site asked for your deployment offer on Blueprint, and you confirmed. Here are its details:" };
+    line: "A site asked for your deployment offer on Mechlist, and you confirmed. Here are its details:" };
   if (path === "auto") return { subject,
-    line: "A site asked for your deployment offer on Blueprint, and you had already agreed to meet when a site asks. Here are its details:" };
+    line: "A site asked for your deployment offer on Mechlist, and you had already agreed to meet when a site asks. Here are its details:" };
   if (path === "sent") return { subject,
-    line: "You sent your deployment offer to a job on Blueprint, and the site agreed to meet. Here are its details:" };
+    line: "You sent your deployment offer to a job on Mechlist, and the site agreed to meet. Here are its details:" };
   // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
   return { subject, line: answerLabel === COMPANY_RESPONSE_LABELS.interested
-    ? "You applied to a job on Blueprint, and the site accepted your application. Here are its details:"
-    : `You answered "${answerLabel}" to a job on Blueprint, and the site accepted. Here are its details:` };
+    ? "You applied to a job on Mechlist, and the site accepted your application. Here are its details:"
+    : `You answered "${answerLabel}" to a job on Mechlist, and the site accepted. Here are its details:` };
 }
 
 /** The email to the company when a site asks for an introduction (E6): the job's title, the site's details and the job link. */

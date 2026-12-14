@@ -23,7 +23,7 @@ export interface LibraryAccess {
   staff: boolean;
   /** An approved deployment company that must agree to the current Terms and Privacy Policy first. */
   termsRequired?: boolean;
-  /** An approved account that is not a deployment company (a technology partner, Blueprint's internal test company). */
+  /** An approved account that is not a deployment company (a technology partner, Mechlist's internal test company). */
   notDeploymentCompany?: true;
 }
 

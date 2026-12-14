@@ -37,7 +37,7 @@ function approved(record: RobotTeamAccessRecord | undefined): record is RobotTea
     && typeof record.email === "string");
 }
 
-export const SIGN_IN_LINK_EMAIL_SUBJECT = "Your Blueprint sign-in link";
+export const SIGN_IN_LINK_EMAIL_SUBJECT = "Your Mechlist sign-in link";
 
 export function signInLinkEmail(record: RobotTeamAccessRecord, token: string) {
   return {
@@ -45,7 +45,7 @@ export function signInLinkEmail(record: RobotTeamAccessRecord, token: string) {
     body: [
       emailGreeting(record.name?.trim().split(/\s+/)[0] || null),
       "",
-      "Use this link to sign in to Blueprint:",
+      "Use this link to sign in to Mechlist:",
       `${appOrigin()}/sign-in?link=${encodeURIComponent(token)}`,
       "",
       "It works once and expires in 15 minutes. If you did not ask for it, you can ignore this email.",

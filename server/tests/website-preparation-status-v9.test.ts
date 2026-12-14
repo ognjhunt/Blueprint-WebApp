@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Status v9: v8 with what a deployment company reads about the job's object (the Pipeline's `website_packet_facts.v1`).
- * The by-hand job packet export is retired (2026-11-19): its object, height and uncertainty lines and Blueprint's
+ * The by-hand job packet export is retired (2026-11-19): its object, height and uncertainty lines and Mechlist's
  * estimates of what the site did not say reach the company's job page this way, each line cleaned of contact details
  * and street addresses, and an estimate of something the site answered is left out for the site's own answer.
  */
@@ -41,14 +41,14 @@ const line = (text: string, answers: string | null = null) => ({ text, answers }
 const facts = (change: Record<string, unknown> = {}) => ({ schema_version: "website_packet_facts.v1",
   object: [line("Object: table lamp."),
     line("Sizes that matter for holding it, from the video: 37 cm across the narrower side of its footprint, 40 cm across the wider, 67 cm tall."),
-    line("Longest side: about 67 cm (Blueprint's estimate; the site did not say).", "item_size_longest_side"),
+    line("Longest side: about 67 cm (Mechlist's estimate; the site did not say).", "item_size_longest_side"),
     line("Starts: the middle of its base at (0.277, -0.182, 0.539) m, about 54 cm above the floor (40 cm to 72 cm across the scale band)."),
     line("Goes to: glass wall shelf; centre (0.470, -1.211, 1.308) m; about 131 cm above the floor (98 cm to 174 cm across the scale band).")],
   measured: [line("How closely the video's geometry and the reconstruction line up around the task (registration residual, trimmed RMS): 8 cm, in the scene's estimated metres.")],
   estimated: [line("Scale: set by the 3D reconstruction's own estimate, not measured at the site. Sizes, heights and distances may be 0.75 to 1.33 times those given here (the scale band)."),
     line("Weight: about 3.1 kg (0.34 to 28 kg). An estimate, not weighed.", "item_weight"),
-    line("How many an hour: 1 to 4 (Blueprint's estimate; the site did not say).", "items_per_hour"),
-    line("How many days a week it runs: 5 to 7 (Blueprint's estimate; the site did not say).")],
+    line("How many an hour: 1 to 4 (Mechlist's estimate; the site did not say).", "items_per_hour"),
+    line("How many days a week it runs: 5 to 7 (Mechlist's estimate; the site did not say).")],
   truncated: false, ...change });
 const v8 = () => sealed({ ...base("v8") });
 const v9 = (packet: unknown = facts()) => sealed({ ...base("v9"), packet_facts: packet });
@@ -95,24 +95,24 @@ describe("status v9", () => {
 });
 
 describe("the packet facts as a company reads them", () => {
-  it("shows Blueprint's estimates where the site did not answer, and names the questions they answer", () => {
+  it("shows Mechlist's estimates where the site did not answer, and names the questions they answer", () => {
     const page = packetFactsForCompany(status.packetFactsSchema.parse(facts()), null, nobody, modelPass());
-    expect(page.packetFacts!.object).toContain("Longest side: about 67 cm (Blueprint's estimate; the site did not say).");
+    expect(page.packetFacts!.object).toContain("Longest side: about 67 cm (Mechlist's estimate; the site did not say).");
     expect(page.packetFacts!.estimated).toContain("Weight: about 3.1 kg (0.34 to 28 kg). An estimate, not weighed.");
     // Every figure line passes the contact scan unchanged: coordinates and ranges are not phone numbers.
     expect(page.packetFacts!.object).toEqual(facts().object.map(row => row.text));
     expect(page.estimated.sort()).toEqual(["perHour", "size", "weight"]);
   });
 
-  it("leaves out Blueprint's estimate of what the site answered, but not of what it was not sure of", () => {
+  it("leaves out Mechlist's estimate of what the site answered, but not of what it was not sure of", () => {
     const answers = { weight: "5_15kg", size: "unsure", perHour: "60_300", hours: "two_shifts", updatedAtIso: "2026-11-19T10:00:00.000Z" } as const;
     const page = packetFactsForCompany(status.packetFactsSchema.parse(facts()), answers, nobody, modelPass());
     const all = [...page.packetFacts!.object, ...page.packetFacts!.estimated];
     expect(all.some(text => text.startsWith("Weight:"))).toBe(false);
     expect(all.some(text => text.startsWith("How many an hour"))).toBe(false);
-    expect(all).toContain("Longest side: about 67 cm (Blueprint's estimate; the site did not say).");
-    expect(all).toContain("How many days a week it runs: 5 to 7 (Blueprint's estimate; the site did not say).");
-    // Only the size: the site was not sure of it, so Blueprint's estimate is still shown and the fit summary points to it.
+    expect(all).toContain("Longest side: about 67 cm (Mechlist's estimate; the site did not say).");
+    expect(all).toContain("How many days a week it runs: 5 to 7 (Mechlist's estimate; the site did not say).");
+    // Only the size: the site was not sure of it, so Mechlist's estimate is still shown and the fit summary points to it.
     expect(page.estimated).toEqual(["size"]);
   });
 
@@ -140,12 +140,12 @@ describe("the packet facts as a company reads them", () => {
     expect(pass.read).toEqual(["Object: produce crate.\nGoes to: Dana Whitfield's returns cart.\nStarts: on the harbor fresh foods pallet.\nStarts: about 54 cm above the floor."]);
   });
 
-  it("reads Blueprint's own name to the model pass as a phrase it leaves alone, and shows the line as written", () => {
-    const pass = modelPass(["Blueprint"]);
+  it("reads Mechlist's own name to the model pass as a phrase it leaves alone, and shows the line as written", () => {
+    const pass = modelPass(["Mechlist"]);
     const page = packetFactsForCompany(status.packetFactsSchema.parse(facts()), null, nobody, pass);
-    expect(page.packetFacts!.object).toContain("Longest side: about 67 cm (Blueprint's estimate; the site did not say).");
+    expect(page.packetFacts!.object).toContain("Longest side: about 67 cm (Mechlist's estimate; the site did not say).");
     expect(pass.read[0]).toContain("Longest side: about 67 cm (the company's estimate; the site did not say).");
-    expect(pass.read[0]).not.toContain("Blueprint");
+    expect(pass.read[0]).not.toContain("Mechlist");
   });
 
   it("shows no line, and says they are pending, until the model pass has read them", () => {
