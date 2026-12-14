@@ -13,17 +13,20 @@
  * Running it again writes the same bytes.
  *
  * Writes:
- *   client/public/brand/mark.svg              the symbol in the accent
+ *   client/public/brand/mark.svg              the symbol in the accent, its primary drawing unscaled
  *   client/public/brand/wordmark.svg          the drawn name in ink
- *   client/public/favicon.svg                 the symbol in the accent (the browser tab)
+ *   client/public/favicon.svg                 the symbol's small drawing in the accent (the browser tab)
  *   client/public/favicon-32.png, favicon.ico the same at 32 px, and at 16, 32 and 48 px in one icon file
- *   client/public/apple-touch-icon.png        the app icon, 180 px: the symbol in ink on an orange square (the device rounds it)
+ *   client/public/apple-touch-icon.png        the app icon, 180 px: the symbol in its app-icon colour (ink or white) at its
+ *                                             app-icon scale on an orange square (the device rounds it)
  *   client/public/brand/logo-512.png          the app icon at 512 px (the structured data's logo)
- *   client/public/brand/email-mark-<date>.png      the email's mark and name, at twice the size the email shows them,
- *   client/public/brand/email-wordmark-<date>.png  under the dated names in `BRAND.emailMarkPath` / `emailWordmarkPath`
- *   client/public/<BRAND.shareImagePath>           the link-preview card, 1200 by 630, and the same image under every
- *   client/public/brand/og-card-*.png, og-default  older card name there, which pages already sent still point at
- * Its drawing is the assembly plate from `client/src/components/site/BenchArt.tsx`.
+ *   client/public/brand/email-mark-<date>.png      the email's mark and name as the lockup draws them (the mark at its
+ *   client/public/brand/email-wordmark-<date>.png  lockup scale, then its gap), at twice the size the email shows them,
+ *                                                  under the dated names in `BRAND.emailMarkPath` / `emailWordmarkPath`
+ *   client/public/<BRAND.shareImagePath>           the link-preview card, 1200 by 630, with the lockup as its logo, and the
+ *   client/public/brand/og-card-*.png, og-default  same image under every older card name there, which pages already sent
+ *                                                  still point at
+ * The card's drawing is the assembly plate from `client/src/components/site/BenchArt.tsx`.
  *
  * The icons keep their names, but client/index.html links each as `/<file>?v=<first 8 hex of its sha256>`, which this
  * script writes: Safari keeps site icons by address and ignores their cache lifetime, so a changed picture needs a new
@@ -45,8 +48,8 @@ const { chromium } = require("playwright");
 // Node strips the types from these two plain modules when it imports them.
 const { BRAND, BRAND_HOST } = await import(path.join(root, "client/src/data/brand.ts"));
 const geometry = await import(path.join(root, "client/src/components/site/brandDrawing.ts"));
-const { MARK_BOX, MARK_SHAPES, WORDMARK_GLYPHS, WORDMARK_WIDTH, WORDMARK_HEIGHT, WORDMARK_INK, LOCKUP_WORDMARK_X,
-  LOCKUP_WORDMARK_Y, LOCKUP_WIDTH, EMAIL_LOGO_HEIGHT, EMAIL_WORDMARK_WIDTH } = geometry;
+const { MARK_BOX, MARK_SHAPES, MARK_SMALL_SHAPES, WORDMARK_GLYPHS, WORDMARK_WIDTH, WORDMARK_HEIGHT, WORDMARK_INK, LOCKUP_MARK_TRANSFORM,
+  LOCKUP_WORDMARK_X, LOCKUP_WORDMARK_Y, LOCKUP_WIDTH, EMAIL_LOGO_HEIGHT, EMAIL_WORDMARK_WIDTH, APP_ICON_FILL, APP_ICON_SCALE } = geometry;
 const { ink, accent, paper } = BRAND.colors;
 const publicDir = path.join(root, "client/public");
 const out = (file) => path.join(publicDir, file);
@@ -64,14 +67,16 @@ const OLDER_CARDS = readdirSync(out("brand")).filter((file) => /^og-(?:card-.+|d
   .filter((file) => file !== BRAND.shareImagePath.slice(1)).sort().reverse();
 
 const escapeAttribute = (text) => String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-/** One element of the symbol (`MARK_SHAPES`) as SVG markup; the top-level elements carry the fill. */
+/** One element of the symbol (`MARK_SHAPES` or `MARK_SMALL_SHAPES`) as SVG markup; the top-level elements carry the fill. */
 function shapeMarkup(shape, fill) {
   const attributes = [["transform", shape.transform], ...(shape.tag === "path" ? [["fill-rule", "evenodd"]] : []), ["fill", fill],
     ...["d", "cx", "cy", "r", "x", "y", "width", "height", "rx"].map((key) => [key, shape[key]])].filter(([, value]) => value !== undefined);
   const open = `<${shape.tag}${attributes.map(([key, value]) => ` ${key}="${escapeAttribute(value)}"`).join("")}`;
   return shape.tag === "g" ? `${open}>${shape.children.map((child) => shapeMarkup(child)).join("")}</g>` : `${open}/>`;
 }
-const symbol = (fill) => MARK_SHAPES.map((shape) => shapeMarkup(shape, fill)).join("");
+const symbol = (fill, shapes = MARK_SHAPES) => shapes.map((shape) => shapeMarkup(shape, fill)).join("");
+/** The symbol as the lockup draws it in its box: at its lockup scale, about the box's centre. */
+const lockupMark = (fill) => (LOCKUP_MARK_TRANSFORM ? `<g transform="${LOCKUP_MARK_TRANSFORM}">${symbol(fill)}</g>` : symbol(fill));
 /** One letter: evenodd, or a font outline thickened by a stroke in the fill's colour. */
 const letter = (glyph, fill) => `<path transform="translate(${glyph.x} 0)${glyph.transform ? ` ${glyph.transform}` : ""}"`
   + (glyph.stroke ? ` stroke="${fill}" stroke-width="${glyph.stroke}" stroke-linejoin="round"` : ` fill-rule="evenodd"`) + ` d="${glyph.d}"/>`;
@@ -79,16 +84,18 @@ const glyphs = (fill, x = 0, y = 0) => `<g fill="${fill}" transform="translate($
   + WORDMARK_GLYPHS.map((glyph) => letter(glyph, fill)).join("") + "</g>";
 const label = `role="img" aria-label="${escapeAttribute(BRAND.name)}"`;
 // A symbol may reach about one unit past its 120 box: the files widen the box so nothing is clipped.
-const markSvg = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${MARK_BOX + 2} ${MARK_BOX + 2}" ${label}>${symbol(fill)}</svg>\n`;
+const markSvg = (fill, shapes = MARK_SHAPES) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${MARK_BOX + 2} ${MARK_BOX + 2}" ${label}>`
+  + `${symbol(fill, shapes)}</svg>\n`;
 // The name's file holds all of its ink: an accent or a descender reaches past the letters' box.
 const wordmarkSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${WORDMARK_INK.top} ${WORDMARK_WIDTH} ${WORDMARK_INK.bottom - WORDMARK_INK.top}" `
   + `${label}>${glyphs(ink)}</svg>\n`;
-/** The app icon: the symbol in ink at 74% on a full orange square. */
+/** The app icon: the symbol in its app-icon colour, its box at its app-icon scale, on a full orange square. */
+const iconFill = APP_ICON_FILL === "white" ? "#ffffff" : ink;
 const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MARK_BOX} ${MARK_BOX}" ${label}><rect width="${MARK_BOX}" height="${MARK_BOX}" fill="${accent}"/>`
-  + `<g transform="translate(60 60) scale(0.74) translate(-60 -60)">${symbol(ink)}</g></svg>`;
+  + `<g transform="translate(60 60) scale(${APP_ICON_SCALE}) translate(-60 -60)">${symbol(iconFill)}</g></svg>`;
 /** The lockup in a given window of its own units, for the email's two images. */
 const lockupWindow = (x, width) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} -1 ${width} ${MARK_BOX + 2}">`
-  + `<rect x="${x}" y="-1" width="${width}" height="${MARK_BOX + 2}" fill="#ffffff"/>${symbol(accent)}${glyphs(ink, LOCKUP_WORDMARK_X, LOCKUP_WORDMARK_Y)}</svg>`;
+  + `<rect x="${x}" y="-1" width="${width}" height="${MARK_BOX + 2}" fill="#ffffff"/>${lockupMark(accent)}${glyphs(ink, LOCKUP_WORDMARK_X, LOCKUP_WORDMARK_Y)}</svg>`;
 
 const fontData = readFileSync(path.join(root, "client/src/assets/fonts/schibsted-grotesk-latin-wght-normal.woff2")).toString("base64");
 // The assembly plate (a robot arm placing a carton on a roller conveyor), the drawing the site's pages carry, read from
@@ -96,7 +103,7 @@ const fontData = readFileSync(path.join(root, "client/src/assets/fonts/schibsted
 const benchArt = readFileSync(path.join(root, "client/src/components/site/BenchArt.tsx"), "utf8");
 const plateMarkup = JSON.parse(benchArt.match(/const PLATE_MARKUP = ("(?:[^"\\]|\\.)*");/)[1]);
 const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const lockupSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${LOCKUP_WIDTH + 1} ${MARK_BOX + 2}" ${label}>${symbol(accent)}`
+const lockupSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${LOCKUP_WIDTH + 1} ${MARK_BOX + 2}" ${label}>${lockupMark(accent)}`
   + `${glyphs(ink, LOCKUP_WORDMARK_X, LOCKUP_WORDMARK_Y)}</svg>`;
 const cardHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 @font-face { font-family: "Card"; src: url(data:font/woff2;base64,${fontData}) format("woff2"); font-weight: 100 900; }
@@ -160,9 +167,11 @@ try {
   mkdirSync(out("brand"), { recursive: true });
   writeFileSync(out("brand/mark.svg"), markSvg(accent));
   writeFileSync(out("brand/wordmark.svg"), wordmarkSvg);
-  writeFileSync(out("favicon.svg"), markSvg(accent));
+  // The browser tab shows the icon at 16 to 32 px: the symbol's small drawing.
+  writeFileSync(out("favicon.svg"), markSvg(accent, MARK_SMALL_SHAPES));
 
-  const tab = await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await render(markSvg(accent), size, size, { transparent: true }) })));
+  const tab = await Promise.all([16, 32, 48].map(async (size) => ({ size,
+    data: await render(markSvg(accent, MARK_SMALL_SHAPES), size, size, { transparent: true }) })));
   writeFileSync(out("favicon-32.png"), tab.find(({ size }) => size === 32).data);
   writeFileSync(out("favicon.ico"), ico(tab));
   writeFileSync(out("apple-touch-icon.png"), await render(iconSvg, 180, 180));

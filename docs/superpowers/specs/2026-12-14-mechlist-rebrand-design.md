@@ -37,7 +37,8 @@ to open on the day it is sent.
 2. The logo is the Stub (a tilted job ticket with two eyes punched in it and
    an antenna on its top edge) in Mechlist's orange beside the Mechlist
    wordmark. The browser-tab icon is the Stub alone; the app icon is the Stub
-   in ink on an orange tile.
+   in ink on an orange tile. (Later the same day the mark became the Worker
+   bee from the owner's Fullshift symbol sheet; see **Logo** below.)
 3. The site, the emails and the link-preview image use Mechlist's colours the
    way the sheet's two concept screens use them.
 4. The site's address is written once, the app works on mechlist.ai as well as
@@ -144,6 +145,22 @@ share card, the email logo) are rendered from the same drawing by
 filenames so preview services and mail clients fetch the new ones; emails
 already sent keep the old logo. The Hard hat is available as a symbol and is
 not placed anywhere.
+
+Later on 2026-12-14 the owner sent a Fullshift symbol sheet of nine marks and
+asked to keep three of them (#1 First pick, #3 Day & night, #6 Worker bee) and
+the Stub on hand as options, with the Worker bee as the mark for now.
+`symbols.json` has the three as `first-pick`, `day-night` and `worker-bee`,
+and `BRAND.mark` is `worker-bee`. That sheet draws its marks a little
+differently, so a symbol may carry its own values: a simpler drawing for 24 px
+and under (`small`, used by the browser tab's icons), its scale in the lockup
+about the box's centre (`lockupScale`: 0.95, 0.9 and 0.96), the gap after the
+mark's box (`lockupGap`: 12 units, against the first sheet's 18), and the app
+icon's colour and scale (`appIconFill`, `appIconScale`: white with the box at
+0.684 of the orange square). A symbol without them, such as the Stub, keeps
+the first sheet's rule: its own drawing at every size, scale 1, a gap of 18,
+and ink at 0.74 on the app icon. The second sheet also spaces "ul", "ls" and
+"sh" a little tighter or looser than the default gap; `glyphs.json` has those
+three pairs, which do not touch "Mechlist".
 
 **Legal and consent text beside the new name.** A page under the Mechlist name
 still shows a consent line that says Blueprint, and the footer names Blueprint

@@ -9,6 +9,38 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-14: the Worker bee becomes the mark (owner)
+
+The owner, with a second symbol sheet drawn for the name Fullshift (nine
+marks): "i like these 3 a bit more than current logo - i want to keep these 3
++ current all on-hand for options - but for now- can we replace current with
+the bee?" The three are the sheet's First pick, Day & night and Worker bee. A
+record of this piece of work, not a new set of rules; "for now" is the owner's
+word.
+
+What was done:
+
+- `first-pick`, `day-night` and `worker-bee` joined
+  `scripts/brand/symbols.json`. Every earlier symbol is still there, unchanged,
+  including the one the bee replaces (`stub-eyes-antenna`). Any of them is one
+  command away: `node scripts/brand/set-brand.mjs --mark <id>`.
+- The mark is `worker-bee` (that same command).
+- The three new marks are drawn the way their own sheet draws them, which
+  differs from the first sheet in three places. Each is a value a symbol may
+  carry in `symbols.json`; a symbol without it keeps the first sheet's rule.
+  - **In the logo** the mark is drawn a little smaller in its box and the name
+    starts closer to it.
+  - **At 24 px and under** (the browser tab) the sheet has a simpler drawing of
+    each mark, and the tab icons use it.
+  - **The app icon** is the mark in white on the orange square; the earlier
+    symbols are dark on orange.
+- The sheet spaces three pairs of letters in "Fullshift" a hair differently
+  from the first sheet's letter table ("ul", "ls", "sh"). The table took the
+  sheet's spacing, so the name sits exactly where the sheet puts it.
+
+What was left as it was: the name, the colours, the page background, the
+typeface, the address, and everything the entries below leave alone.
+
 ## 2026-12-14: Mechlist becomes Fullshift (owner)
 
 The owner, later the same day, with research on how deployment companies use
