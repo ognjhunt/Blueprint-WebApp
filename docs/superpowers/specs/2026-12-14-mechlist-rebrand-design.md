@@ -89,16 +89,19 @@ address, the hosts the site answers on, the dated paths of the share image and
 the email logo, and the identity's five colours.
 
 **Colours** (from the sheet): ink `#181A19`, paper `#F8F6EE`, orange `#FF572E`,
-peach `#FDC6AA`, deep orange `#B5310B`. As the concept screens use them: a
-white page; ink text; ink primary buttons with light text; white secondary
-buttons and text fields with an ink line; paper for quiet tiles and panels;
+peach `#FDC6AA`, deep orange `#B5310B`. As the concept screens use them: ink
+text; ink primary buttons with light text; white secondary buttons and text
+fields with an ink line; paper for quiet tiles and panels;
 peach for the chosen tile; orange only in the logo, the headline's final
 period and small marks. Orange is about 3:1 on white, so it is never text.
 Corners go from 9 px to about 5 px, as the sheet draws them. **(agent's
 calls)**: text that was green is ink (links in sentences stay underlined) and
 turns deep orange on hover; the error red moves to a crimson so an error does
 not look like the brand; the purple focus ring stays, because it shows on
-every colour in the palette.
+every colour in the palette. The page's own ground was first made white, as
+the concept screens draw it; the owner, on seeing it: "we dont need to make the
+background of the site white - we can keep it what it was". It is the earlier
+`#fffefa` again.
 
 **Logo.** The Stub and the wordmark are drawn inline in the header, as the old
 mark was, so they are in the first paint. The second sheet builds a lockup from

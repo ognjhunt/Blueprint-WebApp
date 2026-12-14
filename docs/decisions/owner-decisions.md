@@ -40,10 +40,12 @@ What was built:
   emails already sent keep the old logo.
 - **The colours.** Ink `#181A19`, paper `#F8F6EE`, orange `#FF572E`, peach
   `#FDC6AA`, deep orange `#B5310B`, used as the sheet's concept screens use
-  them: a white page, ink text and ink buttons, paper panels, peach for the
-  chosen answer, orange only in the logo, the home headline's full stop and
-  small marks (it is about 3:1 on white, so it is never text). Corners are
-  5 px. The `--site-*` tokens are named by role now (`--site-action`,
+  them: ink text and ink buttons, paper panels, peach for the chosen answer,
+  orange only in the logo, the home headline's full stop and small marks (it
+  is about 3:1 on white, so it is never text). Corners are 5 px. The page's
+  ground stays the earlier `#fffefa`: it was first made white, and the owner,
+  on seeing it, said "we dont need to make the background of the site white -
+  we can keep it what it was". The `--site-*` tokens are named by role now (`--site-action`,
   `--site-link`, `--site-accent` and their relatives), since "green" and
   "amber" no longer described them. The drawings, the emails and the four
   pages the server writes as a string follow the same palette. This replaces

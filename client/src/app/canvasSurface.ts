@@ -9,7 +9,7 @@
  * but those live *inside* the Suspense boundary, so none of them is mounted
  * during the gap. The canvas has to know the surface on its own.
  *
- * Every page, the staff console included, is on the site's paper (`#ffffff`,
+ * Every page, the staff console included, is on the site's paper (`#fffefa`,
  * `--site-paper`) since the dark look was removed on 2026-12-11, so there is one
  * surface. The module keeps its shape (a surface per pathname, stamped on
  * `<html>`) so the server, the prerenderer and `CanvasSurfaceSync` need no change
@@ -22,7 +22,7 @@ export type CanvasSurface = "light";
 
 /** Page ground per surface. Mirrored by the `html` rule in `index.css`. */
 export const canvasSurfaceColors: Record<CanvasSurface, string> = {
-  light: "#ffffff", // --site-paper
+  light: "#fffefa", // --site-paper
 };
 
 export const defaultCanvasSurface: CanvasSurface = "light";

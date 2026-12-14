@@ -50,7 +50,7 @@
     /* shadcn/ui HSL role vars ("H S% L%", Tailwind wraps them), set to the
        site's light look (--site-* below). Still read by the body and link
        colour, ::selection and .tile-grid. */
-    --background: 0 0% 100%; /* --site-paper #ffffff */
+    --background: 48 100% 99%; /* --site-paper #fffefa */
     --foreground: 150 4% 10%; /* --site-ink #181a19 */
     --card: 0 0% 100%;
     --card-foreground: 150 4% 10%;
@@ -204,7 +204,7 @@
      chosen state in peach (--site-action-pale) with ink text. The orange (--site-accent) is about 3:1 on white: it is for
      the logo and small marks, never for text or thin lines that must be read, and never under white text. */
   :root {
-    --site-paper: #ffffff;
+    --site-paper: #fffefa;
     --site-sheet: #ffffff;
     --site-panel: #f8f6ee;
     --site-panel-strong: #efece1;
@@ -246,7 +246,7 @@
      `client/src/app/canvasSurface.ts`.
      ============================================================ */
   html {
-    --canvas-ground: #ffffff; /* --site-paper */
+    --canvas-ground: #fffefa; /* --site-paper */
     --canvas-ink: #181a19; /* --site-ink */
     background-color: var(--canvas-ground);
     color-scheme: light;
