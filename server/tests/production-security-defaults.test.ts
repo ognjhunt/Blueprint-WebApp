@@ -35,8 +35,8 @@ afterEach(() => {
 
 describe("CORS default allowlist", () => {
   it("defaults to the public hostnames only in production: every host the site answers on, old address and new", () => {
-    expect(resolveAllowedOrigins(undefined, "production")).toEqual(["https://tryblueprint.io", "https://www.tryblueprint.io",
-      "https://mechlist.ai", "https://www.mechlist.ai"]);
+    const everyHost = ["https://tryblueprint.io", "https://www.tryblueprint.io", "https://mechlist.ai", "https://www.mechlist.ai"];
+    expect(resolveAllowedOrigins(undefined, "production")).toEqual(everyHost);
     expect(resolveAllowedOrigins(undefined, "production")).toEqual(BRAND.hosts.map((host) => `https://${host}`));
     expect(resolveAllowedOrigins(undefined, "development")).toEqual(expect.arrayContaining(BRAND.hosts.map((host) => `https://${host}`)));
     expect(resolveAllowedOrigins("", "production").some((origin) => origin.includes("localhost"))).toBe(false);
