@@ -381,4 +381,7 @@
 .dj-open-to .dj-chip::before { display: none; }
 .dj-open-to .dj-chip input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-green); }
 .dj-open-to .dj-chip:has(input:checked) { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); }
+/* What counts as done (design 2026-12-14): one box and Save, last after posting and as its own block on the job page. */
+.dj-success-rule { display: flex; flex-direction: column; gap: 13px; min-width: 0; margin: 0; }
+.dj-success-rule .dj-taps-next { align-self: flex-start; width: auto; min-height: 52px; padding: 13px 24px; font-size: 16px; }
 .dj-taps-business .dj-taps-next { align-self: flex-start; width: auto; min-height: 52px; padding: 13px 24px; font-size: 16px; }

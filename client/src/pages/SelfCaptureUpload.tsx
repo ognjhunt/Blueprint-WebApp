@@ -17,6 +17,8 @@ import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/rob
 import type { RobotKind } from "@/lib/robotKinds";
 import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
 import { OpenToChoices } from "@/components/site/OpenTo";
+import { SuccessRuleForm } from "@/components/site/SuccessRule";
+import { SUCCESS_RULE_HEADING, successQuestionFor } from "@/lib/successQuestion";
 import { OPEN_TO_LABEL, openToFact, parseOpenTo, type OpenToCode } from "@/lib/openTo";
 import { JobDatesEditor } from "@/components/site/JobDatesFields";
 import { VisitRulesSetting } from "@/components/site/SiteVisit";
@@ -1204,6 +1206,19 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh,
     to: status?.proofCodeTo ?? null, held: status?.proofCodeHeld === true };
   const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief, null, Boolean(status?.jobDates?.start)) : false;
+  // What counts as done (design 2026-12-14): the question worded for the job, asked last after posting and kept on the job
+  // page as its own block, to answer or change. Only once the page has read the brief it is saved into.
+  // A saved answer is the page's brief's own at once: the brief is read once per link.
+  const successSaved = (successDefinition: string) => setBrief(current => current ? { ...current, successCriteria: { successDefinition,
+    successRate: current.successCriteria?.successRate ?? null, cycleTimeSeconds: current.successCriteria?.cycleTimeSeconds ?? null,
+    unknown: false } } : current);
+  const successRule = described && brief ? { question: successQuestionFor(companyStatus?.jobKind, brief.summary), criteria: brief.successCriteria,
+    onSaved: successSaved } : null;
+  const successBlock = successRule ? <section className="dj-success-block" aria-labelledby="job-success-heading">
+    <h2 id="job-success-heading" className="jp-section-title">{SUCCESS_RULE_HEADING}</h2>
+    <SuccessRuleForm id="job-success" token={token} question={successRule.question} criteria={successRule.criteria}
+      onSaved={successDefinition => { successSaved(successDefinition); refresh(); }} />
+  </section> : null;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
@@ -1254,7 +1269,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts} brief={status?.jobBrief ?? null}
       briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null} startDate={Boolean(status?.jobDates?.start)}
-      openTo={status?.openTo ?? null} onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
+      openTo={status?.openTo ?? null} successRule={successRule} onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
       onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
     : <div className="dj-page jp-page" data-testid="described-job">
@@ -1282,7 +1297,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           the site sees exactly what companies read of its words without a press, and the quick questions are always asked,
           one at a time (owner, 2026-12-07; decisions log, "J" not built). The five about the site are optional, behind their
           own closed row. */}
-      {(companyStatus?.companiesRead || describedQuestionsLeft || (described.posted && !described.agreementAvailable))
+      {(companyStatus?.companiesRead || describedQuestionsLeft || (described.posted && !described.agreementAvailable) || successBlock)
         && <JobChapter title="Job packet" open className="jp-chapter-packet">
         {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
         {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, the four business
@@ -1291,6 +1306,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
           startDate={Boolean(status?.jobDates?.start)} onSaved={refresh} />}
         {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
+        {successBlock}
         {described.posted && !described.agreementAvailable && <>{siteFactsFold}{openToFold}</>}
       </JobChapter>}
       {/* First look: open until responses exist. The first look on paper, as a job with a video

@@ -325,6 +325,84 @@ describe("the second screen after the business questions", () => {
   });
 });
 
+// Design 2026-12-14, 6: what counts as done, the last screen after posting, worded for the job; saved through the brief's
+// confirm route with only the success rule, the rate and cycle time on file sent back as they are.
+describe("what counts as done, last after posting", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answered = { weight: "unsure", perHour: "unsure", hours: "unsure", size: "unsure", ...BIZ, updatedAtIso: "2026-12-14T10:00:00.000Z" };
+  const ASK = { question: "What should a finished pallet look like?", criteria: { successDefinition: null, successRate: 95, cycleTimeSeconds: null, unknown: true } };
+  function confirmRoute(reply: { status: number; body: Record<string, unknown> } = { status: 200, body: { ok: true } }) {
+    const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      posts.push({ url, body });
+      if (url.endsWith("/confirm")) return new Response(JSON.stringify(reply.body), { status: reply.status });
+      return new Response(JSON.stringify({ ok: true, jobFacts: { ...answered, ...(body.custom ? { custom: { [body.custom]: body.code } } : {}) } }), { status: 200 });
+    }));
+    return posts;
+  }
+
+  it("comes after the brief's own questions, and Save records the answer with the site's confirmation", async () => {
+    const posts = confirmRoute();
+    const onDone = vi.fn();
+    const onSaved = vi.fn();
+    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={{ ...answered, maxLoadedWeightKg: "unsure", peakPerMinute: "unsure" }} brief={BRIEF}
+      openTo={OPEN} successRule={{ ...ASK, onSaved }} onDone={onDone} />);
+    expect(heading()).toHaveTextContent("Do the cartons have to face one way on the pallet?");
+    expect(screen.getByText("1 of 2")).toBeVisible();
+    fireEvent.click(chip("Yes, labels out"));
+    await waitFor(() => expect(heading()).toHaveTextContent("What should a finished pallet look like?"));
+    expect(screen.getByText("2 of 2")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Skip for now" })).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox", { name: "What should a finished pallet look like?" }), { target: { value: "  Ten layers, labels out.  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(posts.at(-1)).toEqual({ url: "/api/site-task-brief/tok/confirm", body: { confirmedBy: "site",
+      successCriteria: { successDefinition: "Ten layers, labels out.", successRate: 95, cycleTimeSeconds: null, unknown: false } } });
+    expect(onSaved).toHaveBeenCalledWith("Ten layers, labels out.");
+  });
+
+  it("says the server's own words when a deployment agreement holds the job's scope, and stays", async () => {
+    const locked = "A deployment agreement is recorded. Agree scope changes with Blueprint and the deployment company before changing this brief.";
+    confirmRoute({ status: 409, body: { code: "pilot_scope_locked", error: locked } });
+    const onDone = vi.fn();
+    render(<QuickTaps token="tok" taskFamily={undefined} facts={answered} openTo={OPEN} successRule={ASK} onDone={onDone} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Ten layers." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(locked);
+    expect(heading()).toHaveTextContent("What should a finished pallet look like?");
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("joins the end of the step when the page's read of the brief lands while the step is open", async () => {
+    confirmRoute();
+    const onDone = vi.fn();
+    const facts = { ...answered } as Record<string, unknown>;
+    delete facts.elsewhere;
+    const taps = render(<QuickTaps token="tok" taskFamily={undefined} facts={facts} openTo={OPEN} successRule={null} onDone={onDone} />);
+    expect(heading()).toHaveTextContent("Two more questions");
+    expect(screen.getByText("1 of 1")).toBeVisible();
+    taps.rerender(<QuickTaps token="tok" taskFamily={undefined} facts={facts} openTo={OPEN} successRule={ASK} onDone={onDone} />);
+    expect(await screen.findByText("1 of 2")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(heading()).toHaveTextContent("What should a finished pallet look like?");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("is not asked when an answer is on file, or before the page has read the brief", () => {
+    confirmRoute();
+    const onDone = vi.fn();
+    const taps = render(<QuickTaps token="tok" taskFamily={undefined} facts={answered} openTo={OPEN} onDone={onDone}
+      successRule={{ ...ASK, criteria: { successDefinition: "Ten layers.", successRate: null, cycleTimeSeconds: null, unknown: false } }} />);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    taps.unmount();
+    render(<QuickTaps token="tok" taskFamily={undefined} facts={answered} openTo={OPEN} successRule={null} onDone={onDone} />);
+    expect(onDone).toHaveBeenCalledTimes(2);
+  });
+});
+
 const TRANSPORT: SiteJobBrief = { version: "fedcba9876543210", reading: { kind: "transport", object: "carts", others: [] }, questions: [
   { kind: "custom", id: "lifts_doors", question: "Does the route use a lift or go through doors?", choices: ["A lift", "Doors", "Both", "Neither"],
     why: "A robot has to call a lift and open doors itself.", followUp: { id: "lift_size", question: "How big is the lift?", choices: ["Small", "Large"], on: [0, 2] } },
