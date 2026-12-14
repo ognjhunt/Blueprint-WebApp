@@ -31,7 +31,7 @@
 /* The logo's size is the mark's box (--brand-h); the name and the gap follow it as in `minimal-site.css`. */
 .staff-brand .ms-brand { --brand-h: 36px; display: inline-flex; align-items: center; gap: calc(var(--brand-h) * 0.15); color: var(--site-ink); }
 .staff-brand .ms-brand-mark { width: var(--brand-h); height: var(--brand-h); display: block; overflow: visible; }
-.staff-brand .ms-wordmark { height: calc(var(--brand-h) * 77 / 120); width: auto; aspect-ratio: 408.4 / 77; display: block; }
+.staff-brand .ms-wordmark { height: calc(var(--brand-h) * 77 / 120); width: auto; display: block; }
 .staff-word { font-size: 16px; font-weight: 600; color: var(--site-muted); }
 .staff-nav { display: flex; gap: 28px; }
 .staff-nav a { display: inline-flex; align-items: center; min-height: 44px; padding-top: 3px; border-bottom: 3px solid transparent;

@@ -1,0 +1,100 @@
+{
+ "about": "The symbols a mark can be, each drawn in a 120 by 120 box; fill inherits. The first twelve (stub to orbit) are the owner's identity sheet (2026-12-14); the seven after them (stub-eyes to stub-tear-antenna) are variations of the Stub drawn on 2026-12-14 at the owner's request. BRAND.mark in client/src/data/brand.ts names one by its id. Read by scripts/brand/drawing.mjs; never shipped to the browser.",
+ "symbols": {
+  "stub": {
+   "name": "Stub",
+   "note": "Two punches in a job ticket give it a face.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M45 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z M75 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z\"/></g>"
+  },
+  "skip": {
+   "name": "Skip",
+   "note": "A job ticket taking off on its own two feet.",
+   "markup": "<path fill-rule=\"evenodd\" d=\"M29 12H99L114 28L105 71H16Z M72.5 28a5.5 5.5 0 0 1 5.5 5.5v13a5.5 5.5 0 0 1 -11 0v-13a5.5 5.5 0 0 1 5.5 -5.5Z M95.5 28a5.5 5.5 0 0 1 5.5 5.5v13a5.5 5.5 0 0 1 -11 0v-13a5.5 5.5 0 0 1 5.5 -5.5Z\"/><path fill-rule=\"evenodd\" d=\"M33 65H53Q52 83 35 96L44 110H17L6 93Q30 79 33 65ZM60 66H80L88 91Q107 86 111 104L75 111Z\"/>"
+  },
+  "relay": {
+   "name": "Relay",
+   "note": "One open job goes between two people.",
+   "markup": "<g transform=\"rotate(0 60 60)\"><path fill-rule=\"evenodd\" d=\"M53 12H93L70 49H30Z\"/></g><g transform=\"rotate(180 60 60)\"><path fill-rule=\"evenodd\" d=\"M53 12H93L70 49H30Z\"/></g><circle cx=\"19\" cy=\"60\" r=\"13\"/><circle cx=\"101\" cy=\"60\" r=\"13\"/>"
+  },
+  "flag": {
+   "name": "Flag",
+   "note": "A flag goes up when a job opens.",
+   "markup": "<path fill-rule=\"evenodd\" d=\"M12 18C44 -7 78 41 111 12V72C82 99 51 57 33 71V111H12Z M49.5 30a5.5 5.5 0 0 1 5.5 5.5v13a5.5 5.5 0 0 1 -11 0v-13a5.5 5.5 0 0 1 5.5 -5.5Z M75.5 30a5.5 5.5 0 0 1 5.5 5.5v13a5.5 5.5 0 0 1 -11 0v-13a5.5 5.5 0 0 1 5.5 -5.5Z\"/>"
+  },
+  "stack": {
+   "name": "Stack",
+   "note": "Three job cards, with a punch in the front one.",
+   "markup": "<g transform=\"translate(2 0) scale(0.95)\"><path fill-rule=\"evenodd\" d=\"M8 28L80 10V27L8 45ZM8 54L99 31V48L8 71ZM8 80L113 54V92L8 118Z M84 78.5 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 Z\"/></g>"
+  },
+  "clasp": {
+   "name": "Clasp",
+   "note": "Two open links and a shared pin.",
+   "markup": "<g transform=\"translate(10 10) scale(0.8333)\"><g transform=\"rotate(-35 60 60)\"><g transform=\"rotate(0 60 60)\"><path fill-rule=\"evenodd\" d=\"M1 35Q1 13 23 13H55V46H36V33H27Q21 33 21 40V78Q21 86 29 86H55V107H23Q1 107 1 85Z\"/></g><g transform=\"rotate(180 60 60)\"><path fill-rule=\"evenodd\" d=\"M1 35Q1 13 23 13H55V46H36V33H27Q21 33 21 40V78Q21 86 29 86H55V107H23Q1 107 1 85Z\"/></g><rect x=\"31\" y=\"51\" width=\"58\" height=\"18\" rx=\"9\"/></g></g>"
+  },
+  "hard-hat": {
+   "name": "Hard hat",
+   "note": "A worksite mascot in a hard hat.",
+   "markup": "<path fill-rule=\"evenodd\" d=\"M5 60V47H15Q17 19 44 13V34H51V8H69V34H76V13Q103 19 105 47H115V60Z M15 67H105V79Q105 109 75 109H45Q15 109 15 79Z M44.5 75a6.5 6.5 0 0 1 6.5 6.5v10a6.5 6.5 0 0 1 -13 0v-10a6.5 6.5 0 0 1 6.5 -6.5Z M75.5 75a6.5 6.5 0 0 1 6.5 6.5v10a6.5 6.5 0 0 1 -13 0v-10a6.5 6.5 0 0 1 6.5 -6.5Z\"/>"
+  },
+  "tack": {
+   "name": "Tack",
+   "note": "A noticeboard tack with a punched center.",
+   "markup": "<g transform=\"rotate(32 60 60)\"><path fill-rule=\"evenodd\" d=\"M35 8H85A9 9 0 0 1 85 26H82V45Q102 52 102 75H18Q18 52 38 45V26H35A9 9 0 0 1 35 8Z M52 83H68L64 111L60 118L56 111Z M50 44 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0 Z\"/></g>"
+  },
+  "daybreak": {
+   "name": "Daybreak",
+   "note": "The first shift starts as the sun rises.",
+   "markup": "<path fill-rule=\"evenodd\" d=\"M6 74A54 54 0 0 1 114 74H82A22 22 0 0 0 38 74Z M6 82H114V100H6Z\"/><path fill-rule=\"evenodd\" d=\"M48 74A12 12 0 0 1 72 74Z\"/>"
+  },
+  "press": {
+   "name": "Press",
+   "note": "Six tabs hold a single task at the center.",
+   "markup": "<g transform=\"rotate(0 60 60)\"><path fill-rule=\"evenodd\" d=\"M44 7H76L70 40L60 44L50 40Z\"/></g><g transform=\"rotate(60 60 60)\"><path fill-rule=\"evenodd\" d=\"M44 7H76L70 40L60 44L50 40Z\"/></g><g transform=\"rotate(120 60 60)\"><path fill-rule=\"evenodd\" d=\"M44 7H76L70 40L60 44L50 40Z\"/></g><g transform=\"rotate(180 60 60)\"><path fill-rule=\"evenodd\" d=\"M44 7H76L70 40L60 44L50 40Z\"/></g><g transform=\"rotate(240 60 60)\"><path fill-rule=\"evenodd\" d=\"M44 7H76L70 40L60 44L50 40Z\"/></g><g transform=\"rotate(300 60 60)\"><path fill-rule=\"evenodd\" d=\"M44 7H76L70 40L60 44L50 40Z\"/></g><circle cx=\"60\" cy=\"60\" r=\"9\"/>"
+  },
+  "open-call": {
+   "name": "Open call",
+   "note": "A notice that goes out to several teams.",
+   "markup": "<path fill-rule=\"evenodd\" d=\"M7 41H42L90 13V91L42 63H39L51 104H29L17 63H7Z M99 33Q128 52 99 71Z\"/>"
+  },
+  "orbit": {
+   "name": "Orbit",
+   "note": "Two shifts wrap around one task.",
+   "markup": "<g transform=\"rotate(-27 60 60)\"><g transform=\"rotate(0 60 60)\"><path fill-rule=\"evenodd\" d=\"M4 55Q4 17 44 17H76Q116 17 116 55H91Q91 39 74 39H46Q29 39 29 55Z\"/></g><g transform=\"rotate(180 60 60)\"><path fill-rule=\"evenodd\" d=\"M4 55Q4 17 44 17H76Q116 17 116 55H91Q91 39 74 39H46Q29 39 29 55Z\"/></g><circle cx=\"60\" cy=\"60\" r=\"13\"/></g>"
+  },
+  "stub-eyes": {
+   "name": "Stub, bigger eyes",
+   "note": "The Stub with wider punches set further apart.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M42 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z M78 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z\"/></g>"
+  },
+  "stub-antenna": {
+   "name": "Stub, antenna",
+   "note": "The Stub with an antenna on its top edge.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M45 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z M75 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  },
+  "stub-eyes-antenna": {
+   "name": "Stub, bigger eyes and antenna",
+   "note": "A job ticket with two eyes punched in it and an antenna on its top edge.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M42 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z M78 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  },
+  "stub-mouth": {
+   "name": "Stub, speaker mouth",
+   "note": "The Stub with its eyes higher and four small punches under them.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M45 35a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M75 35a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M41.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M51.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M61.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M71.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z\"/></g>"
+  },
+  "stub-mouth-antenna": {
+   "name": "Stub, speaker mouth and antenna",
+   "note": "The Stub with bigger eyes, four small punches under them and an antenna.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M42 34a9 9 0 0 1 9 9v9a9 9 0 0 1 -18 0v-9a9 9 0 0 1 9 -9Z M78 34a9 9 0 0 1 9 9v9a9 9 0 0 1 -18 0v-9a9 9 0 0 1 9 -9Z M41.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M51.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M61.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M71.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  },
+  "stub-tear": {
+   "name": "Stub, tear line",
+   "note": "The Stub with its side notches lower and a perforation between them.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V64A10 10 0 0 0 114 84V89Q114 98 105 98H15Q6 98 6 89V84A10 10 0 0 0 6 64V31Q6 22 15 22Z M45 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M75 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M23.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M31.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M40.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M48.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M57.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M65.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M74.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M82.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M91.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z\"/></g>"
+  },
+  "stub-tear-antenna": {
+   "name": "Stub, tear line and antenna",
+   "note": "The Stub with a tear line and an antenna.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V64A10 10 0 0 0 114 84V89Q114 98 105 98H15Q6 98 6 89V84A10 10 0 0 0 6 64V31Q6 22 15 22Z M45 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M75 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M23.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M31.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M40.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M48.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M57.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M65.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M74.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M82.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M91.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  }
+ }
+}
