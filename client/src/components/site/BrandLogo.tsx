@@ -1,5 +1,10 @@
 import { BRAND } from "@/data/brand";
-import { MARK_BOX, MARK_SHAPES, WORDMARK_GLYPHS, WORDMARK_HEIGHT, WORDMARK_WIDTH, type MarkShape, type WordmarkGlyph } from "./brandDrawing";
+import { MARK_BOX, MARK_SHAPES, WORDMARK_GLYPHS, WORDMARK_HEIGHT, WORDMARK_INK, WORDMARK_WIDTH, type MarkShape, type WordmarkGlyph }
+  from "./brandDrawing";
+
+/** A name with a descender or an accent draws past its letters' box; only then is the box left open (it would change the
+ * antialiasing at the edges of a name that stays inside it). */
+const WORDMARK_OVERFLOW = WORDMARK_INK.top < 0 || WORDMARK_INK.bottom > WORDMARK_HEIGHT ? "visible" : undefined;
 
 /** One element of the symbol, as `brandDrawing.ts` holds it: no markup is parsed in the browser. */
 function MarkPart({ shape, fill }: { shape: MarkShape; fill?: string }) {
@@ -35,7 +40,7 @@ export function BrandLogo() {
     <svg className="ms-brand-mark" viewBox={`0 0 ${MARK_BOX} ${MARK_BOX}`} overflow="visible" aria-hidden="true" focusable="false">
       {MARK_SHAPES.map((shape, index) => <MarkPart key={index} shape={shape} fill="var(--site-accent)" />)}
     </svg>
-    <svg className="ms-wordmark" viewBox={`0 0 ${WORDMARK_WIDTH} ${WORDMARK_HEIGHT}`} overflow="visible" fill="currentColor"
+    <svg className="ms-wordmark" viewBox={`0 0 ${WORDMARK_WIDTH} ${WORDMARK_HEIGHT}`} overflow={WORDMARK_OVERFLOW} fill="currentColor"
       style={{ aspectRatio: `${WORDMARK_WIDTH} / ${WORDMARK_HEIGHT}` }} aria-hidden="true" focusable="false">
       {WORDMARK_GLYPHS.map(glyph => <Letter key={glyph.x} glyph={glyph} />)}
     </svg>
