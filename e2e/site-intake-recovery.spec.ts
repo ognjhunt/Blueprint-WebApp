@@ -3,7 +3,7 @@ import { pickSitePlace } from "./helpers/sitePlace";
 
 /** The optional sentence: typing it confirms the brief (owner direction 2026-11-11). */
 async function fillJobDescription(page: import("@playwright/test").Page, value: string) {
-  if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill(value);
+  await page.locator("#start-task").fill(value);
 }
 
 /** Real browser UI, intercepted API. Never counted as isolated-backend proof. */

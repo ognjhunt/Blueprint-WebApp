@@ -251,7 +251,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   await expect(form.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   await expect(form.locator("#start-task")).toHaveValue("");
   await expect(form.locator("#start-task")).toBeAttached();
-  if (!await form.locator("#start-task").isVisible()) await form.getByText("Add details", { exact: true }).click(); await form.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
+  await form.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
   await form.locator("#start-location").fill("Chicago, Illinois");
   await form.locator("#start-email").fill("owner@example.test");
   await expect(form.locator("#start-rights")).toHaveCount(0);
