@@ -179,8 +179,12 @@ if (nameChanges) {
 
 // 5. What is left for a person.
 const changed = git("status", "--porcelain").trim().split("\n").filter(Boolean).length;
-const left = [
-  "Review the diff (" + changed + " files changed or new), run `npm run check` and `npx vitest run`, and commit. Commit the new image files too.",
+const review = "Review the diff (" + changed + " files changed or new), run `npm run check` and `npx vitest run`, and commit. "
+  + "Commit the new image files too.";
+// A new symbol alone changes only pictures: the name-bound items below do not apply to it.
+const forMark = "Outside this repository, the logo is wherever someone uploaded it: the Google sign-in screen's app logo, "
+  + "search and social profiles, and anything already printed or sent.";
+const forName = [
   "Terms and Privacy pages, and every statement a person agreed to (recording rights, start forms, offers, final terms, "
     + "the optional-updates box ...), keep the name they were agreed under: a new wording is a new version, which the owner "
     + "approves (client/tests/legalPages.pinned.test.ts, client/tests/recordedStatements.guard.test.ts). The legal entity "
@@ -192,12 +196,13 @@ const left = [
   `The site's address and mailboxes stay ${BRAND.origin} and the company's addresses; BRAND.hosts lists `
     + `${BRAND.hosts.join(", ")}. A domain for the new name is bought and pointed by a person, then moved with `
     + "`node scripts/brand/move-origin.mjs` (docs/runbooks/move-to-mechlist-ai.md has the steps).",
-  "Outside this repository: the Firebase sign-in emails and the Google sign-in screen's app name (consoles), the "
+  "Outside this repository: the Firebase sign-in emails and the Google sign-in screen's app name and logo (consoles), the "
     + "Pipeline and Capture repositories (the shared doctrine blocks in contracts/ are copies of theirs), search and "
     + "social profiles, and anything already printed or sent.",
   "Frozen wording written under the old name since it was adopted (a new recorded statement, a new text message) must "
     + "be in scripts/brand/keep.json before a rename; if a pinned test fails after this, put that text back and add it there.",
 ];
+const left = [review, ...(nameChanges ? forName : [forMark])];
 if (nameChanges && keptSummary.length) left.push(`The rename kept the old name where the keep rules say (rename.mjs --kept lists each place): ${keptSummary.join("; ")}.`);
 left.push(...otherCase);
 

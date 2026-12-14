@@ -2,8 +2,8 @@
 /**
  * Writes the logo's geometry, `client/src/components/site/brandDrawing.ts`, from the brand module: the letters of
  * `BRAND.name` and the symbol `BRAND.mark` (client/src/data/brand.ts), taken from the identity sheet's letter table
- * (`glyphs.json`) and the symbols (`symbols.json`: the sheet's twelve and seven variations of the Stub) beside this file. Those two files stay here, out of the
- * client: the site ships only the letters and the symbol it draws.
+ * (`glyphs.json`) and the symbols (`symbols.json`: the sheet's twelve and seven variations of the Stub) beside this
+ * file. Those two files stay here, out of the client: the site ships only the letters and the symbol it draws.
  *
  *   node scripts/brand/drawing.mjs           write brandDrawing.ts for the current BRAND.name and BRAND.mark
  *   node scripts/brand/drawing.mjs --check   exit 1 if brandDrawing.ts is not what this script writes

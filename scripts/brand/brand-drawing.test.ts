@@ -60,8 +60,11 @@ describe("the sheet's lockup rule", () => {
     expect(drawingSource({ name: "Jiggy Bots 2", mark: "hard-hat" })).toMatch(/WORDMARK_INK = \{ top: -?\d+, bottom: (\d+) \}/);
   });
 
-  it("folds the Stub's tilt into its one path, as the logo has drawn it since 2026-12-14", () => {
+  it("folds the sheet's Stub's tilt into its one path, and keeps a tilted group of several shapes whole", () => {
     expect(parseSymbol(SYMBOLS.stub.markup)).toEqual([{ tag: "path", transform: "rotate(-12 60 60)", d: expect.stringMatching(/^M15 22H105/) }]);
+    // The Stub with bigger eyes and an antenna: the ticket, the antenna's stem and its ball, all under one tilt.
+    expect(parseSymbol(SYMBOLS["stub-eyes-antenna"].markup)).toEqual([{ tag: "g", transform: "rotate(-12 60 60)", children: [
+      { tag: "path", d: expect.stringMatching(/^M15 22H105/) }, { tag: "rect", x: 57, y: 8, width: 6, height: 16 }, { tag: "circle", cx: 60, cy: 8, r: 7 }] }]);
     const relay = parseSymbol(SYMBOLS.relay.markup);
     expect(relay.map((shape: { tag: string }) => shape.tag)).toEqual(["path", "path", "circle", "circle"]);
     const clasp = parseSymbol(SYMBOLS.clasp.markup);
