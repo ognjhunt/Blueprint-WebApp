@@ -172,7 +172,7 @@
 .cw .cw-choices label { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0; padding: 10px 14px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); background: var(--site-sheet); font-weight: 400; cursor: pointer; }
 .cw .cw-choices input { flex-shrink: 0; width: 20px; height: 20px; margin: 0; accent-color: var(--site-action); }
-.cw .cw-choices label:has(:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-panel); }
+.cw .cw-choices label:has(:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale); }
 .cw .cw-choices label:hover { border-color: var(--site-action); }
 .cw .cw-panel .cw-choices, .cw .cw-choices.cw-choices-column { display: grid; }
 
@@ -227,7 +227,7 @@
 .cw .opportunities-ready { min-height: 48px; padding-inline: 14px; border: 1px solid var(--site-control); border-radius: var(--site-radius);
   background: var(--site-sheet); color: var(--site-ink); font-size: 16px; font-weight: 400; }
 .cw .opportunities-ready:hover { border-color: var(--site-action); }
-.cw .opportunities-ready:has(input:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; border-color: var(--site-action); background: var(--site-panel);
+.cw .opportunities-ready:has(input:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; border-color: var(--site-action); background: var(--site-action-pale);
   color: var(--site-link); font-weight: 700; }
 .cw .opportunities-ready:has(input:focus-visible) { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
 .cw .opportunities-result-line { min-height: 0; margin-top: 22px; padding-bottom: 12px; border-bottom: 1px solid var(--site-line); color: var(--site-muted);

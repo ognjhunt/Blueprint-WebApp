@@ -62,7 +62,7 @@
   .bench-page .b-facts > div, .bench-page .b-panel .b-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .bench-page .b-facts dt { font-size: 14px; }
 }
-/* An accordion row (Bench's `details`): a rule above and below, the summary in green with + and −. */
+/* An accordion row (Bench's `details`): a rule above and below, the summary in ink with + and −. */
 .bench-page .b-fold { border-block: 1px solid var(--site-line); }
 .bench-page .b-fold + .b-fold { border-top: 0; }
 .bench-page .b-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 9px 0; color: var(--site-link);
@@ -85,8 +85,8 @@
 .bench-page .b-intro-copy > * { margin-block: 0; }
 .bench-page .b-intro-copy .b-lead { margin-top: 0; }
 .bench-page .b-intro-copy p + .b-actions { margin-top: 14px; }
-.bench-page .b-diagram { display: grid; place-items: center; padding: 20px 32px; background: var(--site-panel); }
-.bench-page .b-diagram svg { display: block; width: 100%; max-width: 378px; height: auto; color: var(--site-link); }
+.bench-page .b-diagram { display: grid; place-items: center; padding: 20px 32px; background: var(--site-action-pale); }
+.bench-page .b-diagram svg { display: block; width: 100%; max-width: 378px; height: auto; color: var(--site-ink); }
 .bench-page .b-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 @media (max-width: 960px) { .bench-page .b-diagram { padding: 12px; } }
 @media (max-width: 800px) {
@@ -302,7 +302,7 @@
 @media (max-width: 580px) { .rt-apply .rt-apply-panel { margin-top: 24px; } }
 
 /* A company's own application page (`CompanyApplicationStatus.tsx`): one column at Bench's measure; where it stands in the lead's
-   size; Blueprint's note set off by a rule; the form to apply again in its panel. */
+   size; our note set off by a rule; the form to apply again in its panel. */
 .application-status > * { max-width: var(--b-measure); }
 .application-status > * + * { margin-top: 14px; }
 .application-status > h1 + * { margin-top: 20px; }

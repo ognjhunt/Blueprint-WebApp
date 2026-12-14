@@ -3,7 +3,7 @@
    outlined once ticked), with the offer form's colours. Its own copy under `.rp-tiles`, loaded with a job's styles
    (`jobPageStyles.ts`), as the start form does not load the offer form's page. A legend in the start form's label style
    (`.bare-label`, as "What counts as success?") and one quiet line under it. Bench's choices (2026-12-11): the sheet, a
-   1 px edge, the ticked tile outlined in green on the tone. */
+   1 px edge, the ticked tile outlined in ink on the tone. */
 .rp-tiles {
   --rp-action: var(--site-action);
   --rp-action-mid: var(--site-action-mid);
@@ -30,7 +30,7 @@
 .rp-tile input:checked { border-color: var(--rp-action); background: var(--rp-action) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 14px no-repeat; }
 /* The tile's outline is the keyboard's place, so the round tick draws no second ring. */
 .rp-tiles .rp-tile input:focus-visible { outline: none !important; box-shadow: none; }
-.rp-tile:has(input:checked) { border-color: var(--rp-action); outline: 2px solid var(--rp-action); outline-offset: -2px; background: var(--site-panel); }
+.rp-tile:has(input:checked) { border-color: var(--rp-action); outline: 2px solid var(--rp-action); outline-offset: -2px; background: var(--site-action-pale); }
 .rp-tile:has(input:focus-visible) { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
 .rp-tile-picture { display: block; overflow: hidden; border-radius: var(--site-radius); background: var(--site-panel); }
 .rp-tile-picture svg { display: block; width: 56px; height: 42px; }

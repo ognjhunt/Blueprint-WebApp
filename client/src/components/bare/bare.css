@@ -64,8 +64,8 @@ ul.bare-ticks { list-style: none; margin: 0; padding: 0; }
 .bare-button:hover { background: var(--site-action-hover); border-color: var(--site-action-hover); }
 .bare-button:active { transform: translateY(1px); }
 .bare-button:disabled, .bare-button[aria-disabled="true"] { color: var(--site-muted); background: var(--site-panel); border-color: var(--site-line); cursor: wait; transform: none; }
-/* A quiet action and a link standing alone (Bench's `.link`): bold green, underlined, a 44 px target; the way back is
-   Bench's `.back`, bold green without the line. */
+/* A quiet action and a link standing alone (Bench's `.link`): bold ink, underlined, a 44 px target; the way back is
+   Bench's `.back`, bold ink without the line. */
 .bare-quiet-button, .bare-link, .bare-back { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none;
   font: inherit; font-size: 16px; font-weight: 700; color: var(--bare-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
 .bare-quiet-button:hover, .bare-link:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }

@@ -1,8 +1,8 @@
 /*
  * The six block types (spec 2026-12-09, "Pages"; `RecordBlocks.tsx`) in the site's colours. Each kind of content looks
- * different from the others: the green band for who, a filled panel for what Blueprint recorded, a white card with a dashed
- * edge for what a side says of itself, a white sheet with an Ink edge for terms, a pale green card for the one button and
- * pale amber for a problem. In Bench's measures (2026-12-11): 1 px edges, 9 px corners, headings at Bench's sub size, the
+ * different from the others: the ink band for who, a filled panel for what we recorded, a white card with a dashed
+ * edge for what a side says of itself, a white sheet with an Ink edge for terms, a peach card for the one button and
+ * pale orange for a problem. In Bench's measures (2026-12-11): 1 px edges, 9 px corners, headings at Bench's sub size, the
  * terms as Bench's facts table, the steps as Bench's numbered progress and the answers as Bench's choices.
  */
 :root {
@@ -144,7 +144,7 @@
 .rb-deployment .rb-action .rb-section-head { margin-bottom: 4px; }
 
 /* The four steps, as Bench's progress: a 29 px circle with its number, a tick once done, the current one filled with a
-   ring of the sheet; a 1 px line to the next, green once done. The label bold, its date and who pressed it under it. */
+   ring of the sheet; a 1 px line to the next, ink once done. The label bold, its date and who pressed it under it. */
 .rb-steps, .bare-screen ol.rb-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0;
   list-style: none; counter-reset: rb-step; }
 .rb-step { position: relative; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 38px 0 0; color: var(--rb-record-label);
@@ -215,7 +215,7 @@
   color: var(--rb-ink); font: inherit; font-size: 16px; font-weight: 400; line-height: 1.4; text-align: left; overflow-wrap: anywhere; cursor: pointer;
   transition: border-color var(--site-speed) var(--site-ease), background-color var(--site-speed); }
 .rb-choice:hover { border-color: var(--site-action); }
-.rb-choice[aria-pressed="true"] { border-color: var(--site-action); outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-panel);
+.rb-choice[aria-pressed="true"] { border-color: var(--site-action); outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale);
   color: var(--site-ink); font-weight: 700; }
 .rb-choice[aria-pressed="true"]::before { content: "✓ "; color: var(--site-link); }
 
@@ -249,7 +249,7 @@
 }
 
 /* The record's own presses ("We're on it", "Mark as fixed", the marks, "Report a problem"): Bench's small outlined
-   button, green words on the paper, a 1 px edge that turns green on hover. */
+   button, ink words on the paper, a 1 px edge that turns ink on hover. */
 .rb-deployment .site-job-progress-mark { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 10px 20px;
   border: 1px solid var(--site-control); border-radius: var(--site-radius); background: transparent; color: var(--site-link); font: inherit; font-size: 15px;
   font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; cursor: pointer; transition: border-color var(--site-speed) var(--site-ease), background-color var(--site-speed); }

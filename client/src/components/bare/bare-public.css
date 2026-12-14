@@ -103,7 +103,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-field > .bare-label { font-weight: 700; }
 .bare-field > .bare-helper { font-size: 14px; line-height: 1.5; }
 .bare-field-error { font-size: 15px; font-weight: 700; color: var(--site-danger); }
-/* A field (Bench, 2026-12-11): a 1 px border on white, green when focused, a 2 px red border when it needs fixing. */
+/* A field (Bench, 2026-12-11): a 1 px border on white, ink when focused, a 2 px red border when it needs fixing. */
 .bare-input, .bare-select, .bare-textarea, .bare-field input[role="combobox"] { display: block; width: 100%; min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); background: var(--site-sheet); font: inherit; font-size: 16px; line-height: 1.45; color: var(--bare-ink); box-sizing: border-box; }
 .bare-input:focus, .bare-select:focus, .bare-textarea:focus, .bare-field input[role="combobox"]:focus { border-color: var(--site-action); }
@@ -156,7 +156,7 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-site-foot button { text-align: left; }
 
 /* An inline disclosure (owner, 2026-11-12): it opens its content in place, never a screen of its own. Bench's accordion
-   row (2026-12-11): rules above and below, the title bold and green, "+" at the right while closed and "−" while open. */
+   row (2026-12-11): rules above and below, the title bold and ink, "+" at the right while closed and "−" while open. */
 .bare-disclosure, details.site-accordion { border-block: 1px solid var(--site-line); }
 .bare-disclosure + .bare-disclosure, details.site-accordion + details.site-accordion { border-top: 0; }
 .bare-disclosure > summary, details.site-accordion > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px;
@@ -176,7 +176,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 /* The public entry points (Find jobs, Apply to see jobs) are laid out in `partners.css`, in the Bench look (2026-12-11). */
 
 /* The illustrative job card (Bench's `.player`, 2026-12-11; `ExampleClipCard`): a white sheet. The head: "Example job"
-   after an amber bar, its second line, then previous, "1 of 6", next and an outlined square pause button. The clip. Each
+   after an orange bar, its second line, then previous, "1 of 6", next and an outlined square pause button. The clip. Each
    example's title and line over a dark rule, then the companies' answers, a dot before each (a square for "Need more
    details"). The free room is shared above the title and above the answers. The six examples' panels share one grid
    cell, so the card is as tall as the tallest, whichever is shown. */
@@ -210,7 +210,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   font-size: 15px; line-height: 1.5; }
 .bare-example-answers > li:first-child { border-top: 0; }
 .bare-example-by { margin: 0; padding-top: 10px; color: var(--site-muted); font-size: 15px; }
-/* The tag a site sees for each answer (Bench's `.state`): green with a dot; "Need more details" ink with an amber square. */
+/* The tag a site sees for each answer (Bench's `.state`): ink with a dot; "Need more details" ink with an orange square. */
 .bare-example-status { display: inline-flex; align-items: center; gap: 8px; color: var(--site-link); font-size: 14px; font-weight: 700; line-height: 1.5; }
 .bare-example-status::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .bare-example-status[data-state="needs_something"] { color: var(--site-ink); }
@@ -305,7 +305,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 /* The site's link colour must not override the filled button's text. */
 .minimal-site a.bare-button, .bare-page a.bare-button, .bare-page a.bare-button:visited { color: var(--bare-paper); }
 
-/* The address field's own "Use my location" row, kept small under the field; the link in Bench's green (2026-12-11). */
+/* The address field's own "Use my location" row, kept small under the field; the link in ink (2026-12-11). */
 .bare-field input[role="combobox"] + div, .bare-field div:has(> input[role="combobox"]) > div:last-child { font-size: 14px !important; line-height: 1.5; color: var(--bare-muted); }
 .bare-field div:has(> input[role="combobox"]) .ms-text-link { min-height: 44px; font-size: 14px; font-weight: 700; color: var(--site-link); text-decoration: underline;
   text-underline-offset: 4px; text-decoration-thickness: 1px; }
@@ -334,7 +334,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .pp a:not([class]) { color: var(--site-link); font-weight: 700; text-underline-offset: 4px; }
 .home-width, .pp-wrap { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-page)); margin-inline: auto; }
 
-/* Buttons (Bench's `.btn` and `.btn.alt`): filled green, or outlined; 52 px, bold 16 px. */
+/* Buttons (Bench's `.btn` and `.btn.alt`): filled ink, or outlined; 52 px, bold 16 px. */
 .pp-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 44px; min-height: 52px; padding: 13px 24px;
   border: 1px solid var(--site-action); border-radius: var(--site-radius); background: var(--site-action); color: #fff; font: inherit; font-size: 16px; font-weight: 700;
   line-height: 1.25; letter-spacing: -0.012em; text-align: center; text-decoration: none; cursor: pointer;
@@ -429,7 +429,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .home-feature { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--site-gap); align-items: start;
   padding-block: clamp(56px, 6.7vw, 108px); }
 .home-feature + .home-feature { border-top: 1px solid var(--site-line); }
-/* The switch (Bench's `.tabs`): two tabs over a rule, the chosen one green with a green underline. */
+/* The switch (Bench's `.tabs`): two tabs over a rule, the chosen one ink with a ink underline. */
 .how-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; width: fit-content; max-width: 100%; margin-top: 24px; border-bottom: 1px solid var(--site-line); }
 .how-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 48px; margin-bottom: -1px; padding: 0;
   border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--site-muted); font: inherit; font-size: 15px; font-weight: 700;
@@ -438,13 +438,13 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .how-panels { display: grid; }
 .how-panel { grid-area: 1 / 1; min-width: 0; }
 .how-panel[hidden] { display: block; visibility: hidden; }
-/* The steps (Bench's `.list`): "01" in light green numerals, the title, the line; a rule between them. */
+/* The steps (Bench's `.list`): "01" in light numerals, the title, the line; a rule between them. */
 .pp-step { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-bottom: 1px solid var(--site-line); }
 .pp-step:first-child { padding-top: 0; }
 .pp-step:last-child { padding-bottom: 0; border-bottom: 0; }
 .pp-step-number { color: var(--site-link); font-size: 27px; font-weight: 400; line-height: 1.2; }
 .pp-step-line { margin-top: 8px; color: var(--site-muted); }
-/* A deployment company's first step, "Apply", is the link to its application: the title in green, underlined. */
+/* A deployment company's first step, "Apply", is the link to its application: the title in ink, underlined. */
 .how-apply { display: inline-block; padding-block: calc((46px - 1.2em) / 2); margin-block: calc((1.2em - 46px) / 2); color: var(--site-link); text-decoration: underline; text-decoration-thickness: 1px;
   text-underline-offset: 4px; }
 .how-apply:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
@@ -454,7 +454,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .pp .home-trust .pp-card h3 { font-size: var(--site-sub); line-height: 1.2; letter-spacing: -0.03em; }
 .home-trust .pp-card p { margin-top: 8px; color: var(--site-muted); }
 
-/* The closing band (Bench's `.endcap`): full-bleed green, a white heading, a white button and an outlined one, the plate
+/* The closing band (Bench's `.endcap`): full-bleed ink, a white heading, a white button and an outlined one, the plate
    drawn in white at the right. It meets the footer. */
 .pp .home-end { background: var(--site-action); color: #fff; }
 .home-end-row { display: flex; align-items: center; justify-content: space-between; gap: 38px; padding-block: 44px; }

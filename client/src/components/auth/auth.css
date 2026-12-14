@@ -2,7 +2,7 @@
    the middle, 460 px wide at most, its parts 21 px apart: the heading, a line, the emailed-link box, Google as an outlined
    button, then "Use a password" as a row that opens in place. The shadcn colour variables, in this column, are the site's
    palette (`--site-*` in index.css), for the sign-up forms that still use those parts. */
-.auth-shell { --background: 0 0% 100%; --foreground: 150 23% 10%; --primary: 152 42% 19%; --primary-foreground: 0 0% 100%; --secondary: 100 12% 95%; --secondary-foreground: 150 23% 10%; --muted: 100 12% 95%; --muted-foreground: 142 6% 36%; --accent: 100 7% 92%; --accent-foreground: 150 23% 10%; --border: 111 8% 84%; --input: 138 5% 52%; --ring: 150 23% 10%; --card: 0 0% 100%; --card-foreground: 150 23% 10%; --popover: 0 0% 100%; --popover-foreground: 150 23% 10%; --radius: 8px; color-scheme: light; color: var(--site-ink); font-family: var(--site-font); }
+.auth-shell { --background: 0 0% 100%; --foreground: 150 4% 10%; --primary: 150 4% 10%; --primary-foreground: 0 0% 100%; --secondary: 48 42% 95%; --secondary-foreground: 150 4% 10%; --muted: 48 42% 95%; --muted-foreground: 105 2% 36%; --accent: 47 30% 91%; --accent-foreground: 150 4% 10%; --border: 45 15% 85%; --input: 150 4% 10%; --ring: 150 4% 10%; --card: 0 0% 100%; --card-foreground: 150 4% 10%; --popover: 0 0% 100%; --popover-foreground: 150 4% 10%; --radius: 8px; color-scheme: light; color: var(--site-ink); font-family: var(--site-font); }
 .auth-content { display: flex; flex-direction: column; align-items: stretch; gap: 21px; width: min(calc(100% - 2 * var(--site-gutter)), 460px); margin-inline: auto; padding-block: 52px 100px; }
 .auth-shell-wide .auth-content { width: min(calc(100% - 2 * var(--site-gutter)), var(--site-measure)); }
 .auth-content > * { margin-block: 0; }
@@ -29,7 +29,7 @@
   background: none; color: var(--site-muted); cursor: pointer; }
 .auth-password button:hover { color: var(--site-link); }
 
-/* Buttons: Bench's 52 px button, filled green for the press that leads, outlined for Google. */
+/* Buttons: Bench's 52 px button, filled ink for the press that leads, outlined for Google. */
 .auth-google, .auth-primary, .auth-secondary { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 13px 24px;
   border: 1px solid var(--site-action); border-radius: var(--site-radius); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -0.012em;
   text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--site-speed, 150ms), border-color var(--site-speed, 150ms), color var(--site-speed, 150ms); }
@@ -97,7 +97,7 @@
 .auth-workspace-choice legend { margin-bottom: 12px; font-size: 16px; font-weight: 700; }
 .auth-form .auth-workspace-choice label { display: flex; align-items: center; gap: 12px; min-height: 52px; margin-bottom: 10px; padding: 14px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); font-size: 16px; font-weight: 400; cursor: pointer; }
-.auth-workspace-choice label:has(input:checked) { border-color: var(--site-action); background: var(--site-panel); }
+.auth-workspace-choice label:has(input:checked) { border-color: var(--site-action); outline: 1px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale); }
 .auth-form .auth-workspace-choice input, .auth-form .auth-signup-consent input { flex-shrink: 0; width: 18px; height: 18px; min-height: 18px; padding: 0; accent-color: var(--site-action); }
 .auth-form .auth-signup-consent { display: flex; align-items: flex-start; gap: 12px; margin: 0; font-size: 15px; font-weight: 400; line-height: 1.6; }
 .auth-signup-consent input { margin-top: 3px; }

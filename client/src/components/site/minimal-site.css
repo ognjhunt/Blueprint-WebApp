@@ -162,7 +162,7 @@
   text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .minimal-site .ms-not-found-link { color: var(--site-link); }
 .ms-not-found-link:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
-.ms-not-found-art { display: grid; place-items: center; padding: 20px 32px; background: var(--site-panel); }
+.ms-not-found-art { display: grid; place-items: center; padding: 20px 32px; background: var(--site-action-pale); }
 .ms-not-found-art .bench-plate { max-width: 378px; justify-self: center; }
 @media (max-width: 960px) { .ms-not-found-art { padding: 12px; } }
 @media (max-width: 800px) {
@@ -191,7 +191,7 @@
 .site-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 3px;
   background: none; color: inherit; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease), color var(--site-speed); }
 .site-iconbtn:hover { background: var(--site-panel); color: var(--site-link); }
-/* A link as a row of a list (Bench's `.rowlink`): bold green, a rule under it. */
+/* A link as a row of a list (Bench's `.rowlink`): bold ink, a rule under it. */
 .site-rowlink { display: inline-flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; border-bottom: 1px solid var(--site-line); color: var(--site-link);
   font-size: 16px; font-weight: 700; text-decoration: none; }
 .minimal-site .site-rowlink, .site-dialog .site-rowlink { color: var(--site-link); }

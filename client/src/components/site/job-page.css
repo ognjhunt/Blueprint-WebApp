@@ -115,7 +115,7 @@
 }
 
 /* Bench's chapters (`JobChapter`): a rule over each, its title on a 68 px row that opens and closes it, the open one in
-   green over a 2 px green rule with the chevron up; its content 12 px in from the row's edges and 28 px above the next
+   ink over a 2 px ink rule with the chevron up; its content 12 px in from the row's edges and 28 px above the next
    rule. The sections inside keep their own headings, at Bench's sub size, 32 px apart. */
 .bare-screen :is(.jp-mainwork, .jp-binder) > .jp-chapter { border-top: 1px solid var(--site-line); }
 .bare-screen :is(.jp-mainwork, .jp-binder) > .jp-chapter:not(:has(+ .jp-chapter)) { border-bottom: 1px solid var(--site-line); }
@@ -150,7 +150,7 @@
   border-radius: 0; background: none; }
 .bare-screen .jp-mainwork .jp-tracker-card:empty { display: none; }
 
-/* Bench's fold row (`JobFold`): a rule above and below, its bold label in green with a short muted line under it, "+" at
+/* Bench's fold row (`JobFold`): a rule above and below, its bold label in ink with a short muted line under it, "+" at
    the right ("−" open), 56 px tall at least. "About your site" is one, closed on load; opened, its questions at once. */
 .bare-screen .jp-fold { padding: 0; border-block: 1px solid var(--site-line); }
 .bare-screen .jp-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; padding: 9px 0;
@@ -194,7 +194,7 @@
 /* The first look's one sentence as Bench's quote: large and plain. */
 .bare-screen .jp-chapter-first-look .jp-chapter-body .bare-lead { color: var(--site-ink); font-size: clamp(21px, 1.88vw, 30px); font-weight: 400;
   line-height: 1.38; letter-spacing: -0.01em; }
-/* "Stop using my video", last in the job packet, as Bench's link: bold, green, underlined, 44 px tall. */
+/* "Stop using my video", last in the job packet, as Bench's link: bold, ink, underlined, 44 px tall. */
 .bare-screen .jp-chapter-packet .job-more .owner-withdrawal { margin: 0; }
 .bare-screen .jp-chapter-packet .job-more details { border: 0; }
 .bare-screen .jp-chapter-packet .job-more summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; color: var(--site-link);
@@ -228,7 +228,7 @@
 .bare-screen .jp-mainwork .site-job-company-entries .site-company-response-title { row-gap: 7px; column-gap: 10px; }
 .bare-screen .jp-mainwork .site-job-company-entries .site-company-response-title > span:not(.company-mark) { order: -1; flex-basis: 100%; margin: 0;
   padding: 0; border-radius: 0; background: none; color: var(--site-muted); font-size: 14px; font-weight: 400; line-height: 1.5; letter-spacing: 0; }
-/* In the panel, the small line is bold green and says first that it waits on the site (Bench's "Waiting on you · …"). */
+/* In the panel, the small line is bold ink and says first that it waits on the site (Bench's "Waiting on you · …"). */
 .bare-screen .jp-mainwork .site-job-company-waiting .site-company-response-title > span:not(.company-mark) { color: var(--site-link); font-weight: 700; }
 .bare-screen .jp-mainwork .site-job-company-waiting .site-company-response-title > span:not(.company-mark)::before { content: "Waiting on you · "; }
 .bare-screen .jp-mainwork .site-job-company-entries .site-company-website { margin-top: 6px; font-size: 14px; line-height: 1.5; }
@@ -325,12 +325,12 @@
 /* The quick questions in a chapter: the progress and Skip under a rule, no card edge to reach out to. */
 .bare-screen .jp-mainwork .jp-facts-card .site-job-fact-footer { margin-inline: 0; padding-inline: 0; }
 .bare-screen .jp-mainwork .jp-facts-card .site-job-fact-question { font-size: 17px; letter-spacing: 0; }
-/* The answers as Bench's choices: the sheet, a 1 px edge, 9 px corners; the chosen one outlined in green on the tone. */
+/* The answers as Bench's choices: the sheet, a 1 px edge, 9 px corners; the chosen one outlined in ink on the tone. */
 .bare-screen .jp-mainwork .jp-facts-card .site-job-fact-choice { min-height: 48px; padding: 10px 14px; border: 1px solid var(--site-control);
   background: var(--site-sheet); color: var(--site-ink); font-size: 16px; }
 .bare-screen .jp-mainwork .jp-facts-card .site-job-fact-choice:hover { border-color: var(--site-action); background: var(--site-sheet); }
 .bare-screen .jp-mainwork .jp-facts-card .site-job-fact-choice[aria-pressed="true"] { border-color: var(--site-action); outline: 2px solid var(--site-action);
-  outline-offset: -2px; background: var(--site-panel); color: var(--site-ink); font-weight: 700; }
+  outline-offset: -2px; background: var(--site-action-pale); color: var(--site-ink); font-weight: 700; }
 .bare-screen .jp-mainwork .jp-facts-card input:not([type="checkbox"]):not([type="radio"]), .bare-screen .jp-mainwork .jp-facts-card select {
   min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; }
 
@@ -401,7 +401,7 @@
 .jp-offer .pilot-offer-website svg { flex: none; }
 .jp-offer .pilot-offer-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--jp-tag); background: var(--site-action-pale);
   color: var(--site-link); font-size: 14px; font-weight: 600; line-height: 1.45; }
-/* How fast the company usually answers (Blueprint's records): one quiet line, on the offer card and the applicant card. */
+/* How fast the company usually answers (our records): one quiet line, on the offer card and the applicant card. */
 .pilot-offer-speed { display: inline-flex; align-items: center; gap: 5px; margin: 0; color: var(--site-link); font-size: 14px; font-weight: 500; line-height: 1.35; }
 .pilot-offer-speed svg { flex: none; }
 /* The terms: the facts grid, then what the site provides under a small label, no lines between them. */
@@ -532,7 +532,7 @@
 .bare-screen .jp-facts-card .site-job-fact-choice { justify-content: flex-start; width: 100%; min-height: 48px; padding: 10px 14px;
   border: 1.5px solid var(--site-control); border-radius: var(--jp-radius); background: #fff; font-size: 15px; line-height: 1.3; text-align: left; }
 .bare-screen .jp-facts-card .site-job-fact-choice:hover { border-color: var(--site-ink); background: var(--site-panel); }
-.bare-screen .jp-facts-card .site-job-fact-choice[aria-pressed="true"] { border-color: var(--site-action); background: var(--site-action); color: #fff; }
+.bare-screen .jp-facts-card .site-job-fact-choice[aria-pressed="true"] { border-color: var(--site-action); background: var(--site-action-pale); color: var(--site-ink); }
 /* The progress and Skip on one row, under a hairline. */
 .bare-screen .jp-facts-card .site-job-fact-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--jp-3);
   margin: var(--jp-4) -20px 0; padding: var(--jp-3) 20px 0; border-top: 1px solid var(--jp-divider); }
