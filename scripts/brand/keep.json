@@ -245,6 +245,14 @@
     {
       "text": "Blueprint's total liability for all claims",
       "why": "a sentence of the frozen Terms or Privacy pages, quoted by a test or guard that reads those pages"
+    },
+    {
+      "text": "I agree to Blueprint’s",
+      "why": "a box a person ticks to agree to the Terms, where the party is Blueprint"
+    },
+    {
+      "text": "authorized to record the site and to let Blueprint",
+      "why": "a quotation of the Terms 2026-11-02.1, section 3"
     }
   ],
   "patterns": [

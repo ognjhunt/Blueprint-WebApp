@@ -7,7 +7,7 @@ import { SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_S
  * checkbox label on the private job link (SelfCaptureUpload).
  *
  * It restates the recording-authority clause of the Terms in force
- * (2026-11-02.1, section 3: "authorized to record the site and to let Mechlist
+ * (2026-11-02.1, section 3: "authorized to record the site and to let Blueprint
  * use the recording as these Terms describe") with the uses those Terms
  * describe, and adds no promise of its own. The anonymized job card has its
  * own Terms clause and is not part of this grant.
