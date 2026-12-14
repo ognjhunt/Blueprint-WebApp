@@ -13,7 +13,8 @@
  * - `waiting`: the site asked for the company's offer and the company has not answered (no Confirm, question or Not a
  *   fit), and they are not introduced;
  * - `new`: the job fits the company's published offer on paper and nothing has passed between them (Find jobs' "Fits
- *   your offer" tag: no answer, no "Ask for a video", no offer either way, no introduction);
+ *   your offer" tag: no answer, no "Ask for a video", no offer either way, no introduction); or (2026-12-14) it matches the
+ *   company's job preferences and nothing has passed (`server/utils/jobPreferences.ts`), with no tag of its own;
  * - `introduced`: the introduction is made (Find jobs' "Introduced" tag).
  * Absent otherwise.
  */
