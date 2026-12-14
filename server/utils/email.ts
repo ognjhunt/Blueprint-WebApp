@@ -306,7 +306,7 @@ function reportResendQuotaExhausted(reason: string) {
     .then(({ sendRateLimitedOpsAlert }) => sendRateLimitedOpsAlert(
       "resend_quota_exhausted",
       [
-        ":rotating_light: Mechlist email: Resend send quota exhausted",
+        ":rotating_light: Fullshift email: Resend send quota exhausted",
         `- Reason: ${reason}`,
         "- Customer and ops email is failing until the quota resets. Upgrade the Resend plan (docs/runbooks/resend-email.md).",
       ].join("\n"),

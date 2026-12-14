@@ -73,7 +73,7 @@ describe("verified receipt versus processing", () => {
   });
 
   it("preserves a refused replacement message alongside the original successful receipt", async () => {
-    const message = "Your original recording is saved. No new recording was accepted. Start a new job with help from Mechlist.";
+    const message = "Your original recording is saved. No new recording was accepted. Start a new job with help from Fullshift.";
     xhrOutcome.status = 409;
     xhrOutcome.body = { code: "capture_replacement_requires_new_job", captureReceived: true,
       uploadState: "processing_ready", message };

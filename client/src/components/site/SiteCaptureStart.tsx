@@ -582,7 +582,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     } catch { /* A status hint cannot substitute for verified receipt. */ }
   }
   // One question decides how the site sends its own video: an upload now, or
-  // its own phone right after the form. Mechlist filming visits are retired
+  // its own phone right after the form. Fullshift filming visits are retired
   // (owner, 2026-11-11), so a draft saved with "visit" reopens as "phone".
   const [method, setMethod] = useState<"upload" | "phone">(initial.draft.method === "upload" ? "upload" : "phone");
   const selfRecording = method === "phone";
@@ -1191,7 +1191,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       if (!active.current) return;
       setState({
         status: "failed",
-        message: "We could not reach Mechlist. Please try again shortly.",
+        message: "We could not reach Fullshift. Please try again shortly.",
       });
       if (recovery.current.pending) window.setTimeout(() => document.querySelector<HTMLElement>("#start-saved-job button")?.focus(), 0);
     } finally {
@@ -1309,7 +1309,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       <BareScreen>
         <div aria-live="polite">
           <BareGroup><BareLabel>Saved</BareLabel><h1>Your job is saved.</h1></BareGroup>
-          {/* The job link email ("Your Mechlist job link"): a job is posted from its description, a video optional. */}
+          {/* The job link email ("Your Fullshift job link"): a job is posted from its description, a video optional. */}
           <BareGroup><p>We'll email your private job link to {done.email}.</p></BareGroup>
           {savedLinks(done)}
         </div>

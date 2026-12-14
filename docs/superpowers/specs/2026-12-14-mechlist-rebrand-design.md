@@ -99,7 +99,7 @@ four pages the server writes as a string) are brought to the same palette.
 Switching before mechlist.ai serves the site would break every emailed link.
 The address moves into `BRAND.origin`; the app accepts both hosts; the switch
 is `scripts/brand/move-origin.mjs` and the steps in
-`docs/runbooks/move-to-mechlist-ai.md`.
+`docs/runbooks/move-the-site-address.md`.
 
 ## The design
 

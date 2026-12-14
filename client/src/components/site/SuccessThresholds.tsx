@@ -51,10 +51,10 @@ export function SuccessThresholds({ token, view, onDecided }: {
   return <section aria-label="How success is judged" style={{ marginBottom: "24px" }}>
     <h2>How success is judged</h2>
     <p className="ms-field-hint">What counts as done in the simulation of your site. Deployment companies get it with the
-      simulation. Mechlist set these goals. Nothing was measured at your site.</p>
+      simulation. Fullshift set these goals. Nothing was measured at your site.</p>
     {list(view.rows)}
     {view.otherValues.length > 0 && <details>
-      <summary>All values Mechlist checks</summary>
+      <summary>All values Fullshift checks</summary>
       {list(view.otherValues)}
     </details>}
     {decision?.kind === "confirmed"

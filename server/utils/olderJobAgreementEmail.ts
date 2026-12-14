@@ -6,7 +6,7 @@
  * - Owed (`olderJobAgreementOwed`): a site's job that its own older statement does not let us share
  *   (`teamJobAccess` closes it as `older_statement`: not listable as its card by `olderJobCard.ts`), or that is listed as
  *   its card only and has a video, which the card leaves out; and whose page offers an agreement now: the recording one
- *   for a job holding an older recording grant, unless its site is in a country Mechlist takes no video from; the
+ *   for a job holding an older recording grant, unless its site is in a country Fullshift takes no video from; the
  *   described-job one for a job with no video in the United States. Never a withdrawn, closed, held, ended or internal test job (each closes the job before its
  *   statement is read), never a job whose site kept it private or for named teams, never one already shared.
  * - Only once at least one approved deployment company under the current Terms can see jobs (`anyCompanyMaySeeJobs`):
@@ -53,9 +53,9 @@ const isPullRequestPreview = () => process.env.IS_PULL_REQUEST?.trim().toLowerCa
  */
 export function olderJobAgreementCopy(url: string, listedAsCard: boolean): { subject: string; body: string } {
   const lead = listedAsCard
-    ? "Approved deployment companies can see your job on Mechlist as a job card: your description, the kind of job and "
+    ? "Approved deployment companies can see your job on Fullshift as a job card: your description, the kind of job and "
       + "the country. They do not see your video."
-    : "Your job on Mechlist is not in front of deployment companies. You posted it before we changed how jobs are shared, "
+    : "Your job on Fullshift is not in front of deployment companies. You posted it before we changed how jobs are shared, "
       + "and the statement you agreed to then does not let us share it.";
   const ask = listedAsCard
     ? "To share it in full, video included, open your job page and agree to the current statement there."
@@ -82,7 +82,7 @@ export function olderJobAgreementOwed(record: unknown, hasVideo: boolean): { lis
   if (!listedAsCard && (access.listed || access.reason !== "older_statement")) return null;
   if (listedAsCard && !hasVideo) return null;
   // The page offers an agreement that shares it: "Agree and send my job" for an older recording grant (unless the site is
-  // in a country Mechlist takes no video from), or "Post my job" for a job with no video in the United States.
+  // in a country Fullshift takes no video from), or "Post my job" for a job with no video in the United States.
   const recording = hasCurrentRecordingConsent(record.request.consent_attestation) && !jobOutsideApprovedRegion(record);
   const described = !hasVideo && !postedAsDescribedJob(record) && record.request.capture_region === "us";
   return recording || described ? { listedAsCard } : null;

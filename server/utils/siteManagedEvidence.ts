@@ -1,5 +1,5 @@
 /**
- * Mechlist's results for a site's job, in the site's view: what its job page
+ * Fullshift's results for a site's job, in the site's view: what its job page
  * shows (`routes/job-workflow.ts`) and what the signed-in workspace's Results
  * tab shows (`routes/workspace.ts`, F-05), from one place.
  */
@@ -14,10 +14,10 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 export function assertSiteJob(record: Record<string, any> | undefined): asserts record is Record<string, any> {
   if (!record || record.request?.buyerType !== "site_operator") throw new JobMarketplaceError("job_not_found", "Site job not found.", 404);
   if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobMarketplaceError("capture_processing_not_authorized",
-    "Recording permission was withdrawn. Contact Mechlist to review this job before continuing.");
+    "Recording permission was withdrawn. Contact Fullshift to review this job before continuing.");
 }
 
-/** A site's view of a run: no operator instruction, which is Mechlist's own record (F-03). */
+/** A site's view of a run: no operator instruction, which is Fullshift's own record (F-03). */
 export function managedEvidenceForSite(item: ManagedJobEvidenceSummary): ManagedJobEvidenceSummary {
   const { opsNextAction: _operator, ...site } = item;
   return site;

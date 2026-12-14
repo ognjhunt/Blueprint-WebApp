@@ -5,7 +5,7 @@
 import { SIMULATION_NOT_BUILT_SITE, SIMULATION_ON_REQUEST_SITE } from "./simulationRequest";
 
 /**
- * Mechlist runs no robot software in the simulation (the early trial was dropped on 2026-11-14), so there is no
+ * Fullshift runs no robot software in the simulation (the early trial was dropped on 2026-11-14), so there is no
  * "testing" or "result" phase: a built simulation is `simulation_ready` (ledger AL29).
  */
 export type JobPhase = "reading" | "building" | "simulation_ready" | "no_test" | "ended_by_site"

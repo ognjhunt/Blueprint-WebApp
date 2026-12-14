@@ -189,7 +189,7 @@ describe("Email me a code", () => {
     expect(jobDoc().poster_email_proof).toBeTruthy();
     expect((await sendAgain()).status).toBe(202);
     expect(linkRows()).toHaveLength(1);
-    expect(linkRows()[0]).toMatchObject({ to: TYPO, kind: "task_received", subject: "Your code for your Mechlist job" });
+    expect(linkRows()[0]).toMatchObject({ to: TYPO, kind: "task_received", subject: "Your code for your Fullshift job" });
     expect(linkRows()[0].body).toMatch(/^Your code: \d{3} \d{3}\./);
     // The address still cannot change once proven.
     expect((await changeTo(RIGHT)).body).toMatchObject({ code: "contact_email_proven" });

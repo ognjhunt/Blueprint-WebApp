@@ -98,7 +98,7 @@ describe("a job that cannot continue without the site", () => {
     expect(state.docs.get(sentence[0])).toMatchObject({ status: "sent" });
   });
 
-  it("never emails a status or progress: preparing, handed off, or a job waiting on Mechlist", async () => {
+  it("never emails a status or progress: preparing, handed off, or a job waiting on Fullshift", async () => {
     state.docs.set(JOB, job());
     for (const [outcome, stateName] of [[null, "preparing"], [null, "handed_off"],
       [{ ...newVideo("website_registration_poor_fit"), title: "Our team is reviewing", actionOwner: "blueprint" }, "awaiting_inputs"]] as const) {

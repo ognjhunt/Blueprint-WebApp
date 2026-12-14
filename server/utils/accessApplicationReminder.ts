@@ -155,13 +155,13 @@ export async function remindWaitingAccessApplications(options: {
   const blocks = fresh.map(reminderLines);
   const listed = blocks.slice(0, SLACK_LISTED).map(lines => `- ${lines.join(" ")}`);
   const more = fresh.length > SLACK_LISTED ? [`- …and ${fresh.length - SLACK_LISTED} more: ${approvalsPageUrl()}`] : [];
-  const text = [`:hourglass: Mechlist: ${fresh.length} deployment company application(s) still waiting for you. Approve or decline:`,
+  const text = [`:hourglass: Fullshift: ${fresh.length} deployment company application(s) still waiting for you. Approve or decline:`,
     ...listed, ...more].join("\n");
   const emailLines = [`${fresh.length === 1 ? "A deployment company application is" : `${fresh.length} deployment company applications are`} `
     + "still waiting for you.", "", ...blocks.flatMap(lines => [...lines, ""]), OWNER_DECISION_LINKS_LINE, "", "All applications:"];
   const email = options.email || ((recordIds: string[], lines: string[], at: number) => queueOwnerReminderEmail({ recordIds,
     day: new Date(at).toISOString().slice(0, 10),
-    subject: `Mechlist: ${recordIds.length === 1 ? "a deployment company application is" : `${recordIds.length} deployment company applications are`} waiting for you`,
+    subject: `Fullshift: ${recordIds.length === 1 ? "a deployment company application is" : `${recordIds.length} deployment company applications are`} waiting for you`,
     lines }));
   const [result, emailed] = await Promise.all([
     Promise.resolve((options.alert || sendRateLimitedOpsAlert)(`robot_team_access_waiting:${digestOf(fresh)}`, text)).catch(() => ({ sent: false })),

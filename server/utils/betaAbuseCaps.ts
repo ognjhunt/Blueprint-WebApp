@@ -11,7 +11,7 @@ import {
 /**
  * The free beta's durable spend and abuse caps.
  *
- * Every anonymous intake, upload and model review costs Mechlist money, and
+ * Every anonymous intake, upload and model review costs Fullshift money, and
  * sign-up is open. These caps bound one UTC day of that cost no matter how many
  * times the single instance restarts. They sit behind the existing in-memory
  * limiters, which still absorb bursts before anything reaches Firestore.

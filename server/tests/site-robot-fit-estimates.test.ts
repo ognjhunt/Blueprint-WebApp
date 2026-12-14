@@ -44,7 +44,7 @@ type Estimates = Partial<{ object: string; object_largest_side_m: number; object
   other_items_likely: string[]; cycle_seconds: number }>;
 
 /**
- * The site's video as Mechlist holds it: the walkthrough's estimates from its
+ * The site's video as Fullshift holds it: the walkthrough's estimates from its
  * coverage review, and an intake link's reading for a timed cycle and people.
  */
 function walkthroughReading(options: { cycle?: number | null; people?: string | null; estimates?: Estimates | null;

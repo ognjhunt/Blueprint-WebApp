@@ -146,7 +146,7 @@ describe("timed check-ins are retired", () => {
     state.docs.set("inboundRequests/req1", record() as never);
     state.docs.set("captureOutbox/req1:progress_update:1", {
       idempotencyKey: "req1:progress_update:1", requestId: "req1", kind: "progress_update",
-      to: "owner@example.test", subject: "Your Mechlist task — scheduled update", body: "check-in",
+      to: "owner@example.test", subject: "Your Fullshift task — scheduled update", body: "check-in",
       status: "pending", attempts: 0,
     });
     await deliverOutbox();

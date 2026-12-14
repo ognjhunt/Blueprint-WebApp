@@ -28,7 +28,7 @@ export const JOB_KIND_TODAY_REPORTED = "Robots doing this kind of job at a custo
 export const JOB_KIND_TODAY_NONE = "We have not found companies that deploy AI robots doing this kind of job at a customer "
   + "site yet.";
 export const jobKindTodaySource = (date: string) => `From public sources, checked ${date}. These are not companies on `
-  + "Mechlist, and this is not a promise that one will take your job.";
+  + "Fullshift, and this is not a promise that one will take your job.";
 export const JOB_KIND_TODAY_BASIS_LABELS: Readonly<Record<JobKindTodayBasis, string>> = {
   own_site: "own site", press_report: "press report",
 };

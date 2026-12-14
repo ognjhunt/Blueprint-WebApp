@@ -13,7 +13,7 @@
  *   else after the site pressed Accept (Not a fit, Need more details, Tested it: cannot yet) is not introduced or billed
  *   (2026-11-24, a $0 stress test: it was). The site's own press checks the same answer (`requestIntroduction`), so
  *   both orders of the race end alike, and only the answer at the commit point counts.
- *   Mechlist's own work window ending (the preparation's `authority_ended` once the window has passed) stops paid
+ *   Fullshift's own work window ending (the preparation's `authority_ended` once the window has passed) stops paid
  *   work only: it does not cancel an introduction the site pressed (audit G-06), while every other stop still does.
  *   When it fails, the introduction is cancelled as a whole (`introductionEmailCheck`'s `cancel`, applied by the outbox
  *   in the same transaction after all its reads): both rows not yet sent are cancelled and cleared of both sides'
@@ -26,7 +26,7 @@
  * - A held site row never depends on the company row's own step having run (20:55Z, J1): every dispatch pass decides
  *   each held row from the facts (`settleHeldSiteIntroductions`), and a company row that ages out in the outbox's
  *   deferral path ends the introduction there too.
- * - A cancellation caused by Mechlist's own email to the company (`company_email_failed`, `company_email_not_sent`), or
+ * - A cancellation caused by Fullshift's own email to the company (`company_email_failed`, `company_email_not_sent`), or
  *   by the company's answer changing (`company_answer_changed`), may be asked for again by the site
  *   (`RETRYABLE_CANCEL_REASONS`); the latter only once the company applies again, as every press requires. Each attempt
  *   after the first has its own email keys
@@ -47,7 +47,7 @@ export const introductionCompanyKey = (requestId: string, companyId: string, att
 export const introductionSiteEmailKey = (requestId: string, companyId: string, attempt = 0) =>
   `${requestId}:${INTRODUCTION_SITE_EMAIL_KIND}:${companyId}${attemptSuffix(attempt)}`;
 /**
- * Cancellations the site may ask again after: Mechlist's own email failing, and the company's answer changing before
+ * Cancellations the site may ask again after: Fullshift's own email failing, and the company's answer changing before
  * its email went (a new press needs the company to have applied again: `answerConsentsToIntroduction`). Never one caused
  * by the site, the job or the company's approval.
  */
@@ -84,7 +84,7 @@ export async function introductionMayProceed(requestId: string, companyId: strin
   const record = job.data();
   if (!job.exists || projectWebsiteCaptureRights(record).consent_revoked)
     return { ok: false, reason: "job_withdrawn", introductionOnRecord: true };
-  // Still approved as a deployment company; on an internal test job, Mechlist's internal test company only
+  // Still approved as a deployment company; on an internal test job, Fullshift's internal test company only
   // (`internalTestCompany.ts`). Not its Terms (owner, 2026-12-02): the press needed the current Terms, and a version that
   // stopped counting since does not cancel an introduction already pressed (`companyMayCompleteIntroduction`).
   if (!companyMayCompleteIntroduction(record, companyId, company.data())) return { ok: false, reason: "company_not_approved", introductionOnRecord: true };
@@ -93,7 +93,7 @@ export async function introductionMayProceed(requestId: string, companyId: strin
   // gate stays importable by the outbox without a cycle.
   const { answerConsentsToIntroduction } = await import("./jobCompanies");
   if (!answerConsentsToIntroduction(answer.data())) return { ok: false, reason: "company_answer_changed", introductionOnRecord: true };
-  // Mechlist's own work window ending keeps the job listed (`teamJobAccess`, finding G-01), so it passes here; an
+  // Fullshift's own work window ending keeps the job listed (`teamJobAccess`, finding G-01), so it passes here; an
   // authority end for a source revocation closes the listing and stops the introduction.
   const { loadCompanyJobAccess } = await import("./teamJobAccess");
   if (!(await loadCompanyJobAccess(requestId, record as Record<string, any>, tx,

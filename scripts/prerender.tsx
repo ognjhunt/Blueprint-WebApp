@@ -72,7 +72,7 @@ function MinimalStaticPage({
         {noIndex ? <meta name="robots" content="noindex, nofollow" /> : null}
       </Helmet>
       <main>
-        <a href="/">Mechlist</a>
+        <a href="/">Fullshift</a>
         <h1>{heading}</h1>
         <p>{body}</p>
         <a href={primaryHref}>{primaryLabel}</a>
@@ -83,10 +83,10 @@ function MinimalStaticPage({
 
 const PrerenderFallbackSummary = () => (
   <MinimalStaticPage
-    title="Mechlist"
-    description="Mechlist exact-site robot evaluation route."
-    heading="Mechlist"
-    body="This route loads the matching Mechlist surface after the app boots."
+    title="Fullshift"
+    description="Fullshift exact-site robot evaluation route."
+    heading="Fullshift"
+    body="This route loads the matching Fullshift surface after the app boots."
     primaryHref="/"
     primaryLabel="Go home"
     noIndex
@@ -361,7 +361,7 @@ async function main() {
   // than the ~39KB home document on first load. createRoot (not hydration) renders
   // the real surface on boot, so the shell content is purely transient.
   const shellHtml = rootPattern.test(template)
-    ? template.replace("</head>", "<title>Mechlist</title>\n</head>")
+    ? template.replace("</head>", "<title>Fullshift</title>\n</head>")
     : template;
   await fs.promises.writeFile(
     path.join(distPath, "app-shell.html"),

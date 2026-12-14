@@ -1,9 +1,9 @@
 /**
- * The private research of a site's company (owner decision 2026-12-01, private use only). Mechlist knows little about
+ * The private research of a site's company (owner decision 2026-12-01, private use only). Fullshift knows little about
  * who a site is: its email, whose domain names its company when it is a work address, and the place it gave. When the
  * site's email is a work address, one automatic step reads that company's public home page and fills a private profile
  * (its name, industry, what it makes or does, rough size and the places the page names), used to check that the site is
- * a real operating business and to inform Mechlist's own work.
+ * a real operating business and to inform Fullshift's own work.
  *
  * Private: no deployment company sees any of it, on any page, card, email, digest, offer or match, and nothing of it
  * goes to the Pipeline. It is stored on the job record (`site_company_research`), its host and profile encrypted like

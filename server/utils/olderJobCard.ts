@@ -8,7 +8,7 @@
  *
  * - `terms_card`: the Terms the site accepted with the job (its stored `terms_acceptance`) are a version whose words hold
  *   the card clause, read from the archived pages: 2026-11-02.1 (`TermsEarlier.tsx`: "Starting a job authorizes an
- *   anonymized job card for partners approved for the beta." / "Starting a job authorizes Mechlist to publish an
+ *   anonymized job card for partners approved for the beta." / "Starting a job authorizes Fullshift to publish an
  *   anonymized job card so partners approved for the beta can discover the job. A job started without a card stays
  *   unlisted unless you publish one from its job page. Footage, reconstruction, exact location, contacts and sensitive
  *   operating details remain restricted." / "Partners see only the anonymized job card. You can hide it at any time.")

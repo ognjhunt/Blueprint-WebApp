@@ -191,7 +191,7 @@ describe("one title for a job, wherever a company reads it (C2-2, X2-6)", () => 
     // The brief was written at posting; its words have not been screened yet when the job is sent (the audit's case).
     expect((await ensureJobBrief(ID))?.title).toBe(BRIEF_TITLE);
     expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
-    expect(newJobSubjects()).toEqual([`New job on Mechlist: ${BRIEF_TITLE}`]);
+    expect(newJobSubjects()).toEqual([`New job on Fullshift: ${BRIEF_TITLE}`]);
     expect(outbox().find(row => row.to === NORTH.email)?.body).toContain(`Job: ${BRIEF_TITLE}\n`);
     const digest = [...state.docs.entries()].find(([key]) => key.startsWith(`companyJobDigests/${sha(DIGEST.email)}:`))?.[1] as Record<string, any>;
     expect(digest?.jobs?.map((job: Record<string, unknown>) => job.title)).toEqual([BRIEF_TITLE]);
@@ -209,7 +209,7 @@ describe("one title for a job, wherever a company reads it (C2-2, X2-6)", () => 
     // No brief when the job is sent: the summary line names it, the same on every visit.
     writer.on = false;
     await sendJobToApprovedCompanies(ID);
-    expect(newJobSubjects()).toEqual([`New job on Mechlist: ${SUMMARY_TITLE}`]);
+    expect(newJobSubjects()).toEqual([`New job on Fullshift: ${SUMMARY_TITLE}`]);
     expect(await titlesRead()).toEqual({ card: SUMMARY_TITLE, page: SUMMARY_TITLE, pdf: SUMMARY_TITLE });
     expect(await titlesRead()).toEqual({ card: SUMMARY_TITLE, page: SUMMARY_TITLE, pdf: SUMMARY_TITLE });
     const { companyJobTitleFor } = await import("../utils/companyJobTitle");

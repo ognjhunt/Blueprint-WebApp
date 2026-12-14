@@ -35,7 +35,7 @@ beforeEach(() => {
     if (url === `${base}/hold`) {
       panel.hold = body.held ? { atIso: "2026-11-12T13:00:00.000Z", by: "ops@tryblueprint.io", reason: body.reason ?? null } : null;
       panel.sharing = body.held ? { state: "shared_not_visible", reason: "blueprint_hold",
-        words: "Shared, but not visible to companies right now: Mechlist stopped showing it." } : visible.sharing;
+        words: "Shared, but not visible to companies right now: Fullshift stopped showing it." } : visible.sharing;
       return json({ hold: { held: body.held } });
     }
     return json({ error: "unexpected" }, 500);
@@ -68,7 +68,7 @@ describe("the Deployment companies panel", () => {
     fireEvent.change(within(holdForm).getByRole("textbox"), { target: { value: "Checking the summary" } });
     fireEvent.click(within(holdForm).getByRole("button", { name: "Stop showing this job to companies" }));
     expect(await within(section()).findByText(/Not shown to any company since .*: Checking the summary\./)).toBeInTheDocument();
-    expect(within(section()).getByText("Shared, but not visible to companies right now: Mechlist stopped showing it.")).toBeInTheDocument();
+    expect(within(section()).getByText("Shared, but not visible to companies right now: Fullshift stopped showing it.")).toBeInTheDocument();
     fireEvent.click(within(section()).getByRole("button", { name: "Show again" }));
     await waitFor(() => expect(within(section()).getByText("Shared and visible to approved companies.")).toBeInTheDocument());
     expect(posts).toEqual([{ path: "/hold", body: { held: true, reason: "Checking the summary" } }, { path: "/hold", body: { held: false } }]);

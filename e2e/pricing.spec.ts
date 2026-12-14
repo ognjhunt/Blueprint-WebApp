@@ -14,11 +14,11 @@ test("historical pricing leads to the free beta page with one action", async ({ 
   await expect(page.locator("main")).not.toContainText("$99");
 });
 
-// Terms 2026-11-19.1 (owner: the early trial dropped on 2026-11-14): the Terms no longer say Mechlist runs one. Terms
+// Terms 2026-11-19.1 (owner: the early trial dropped on 2026-11-14): the Terms no longer say Fullshift runs one. Terms
 // 2026-11-21.1 (owner approval of 2026-11-21): the site's cost line is "Free for sites."; the balance, refund and earlier
 // filming-visit clauses are gone; a company may test its own robot in the downloaded simulation. Terms 2026-12-08.1
 // (owner, 2026-12-08: "yes update the terms too"): the cost line says "Free for sites and for deployment companies.".
-test("terms make the beta free, with no early trial and no Mechlist fee", async ({ page }) => {
+test("terms make the beta free, with no early trial and no Fullshift fee", async ({ page }) => {
   await page.goto("/terms");
   await expect(page.locator("article").getByText("Free for sites and for deployment companies.", { exact: true })).toBeVisible();
   await expect(page.locator("article")).not.toContainText(/early trial|openly available robot software/i);

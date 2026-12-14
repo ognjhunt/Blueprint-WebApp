@@ -12,7 +12,7 @@
  * questions already queued then still go (G-11, owner, 2026-11-30), the site's do not. A site closing its job, or the job
  * leaving the companies' list, does not end them: the introduction was already made.
  *
- * An internal test job (owner, 2026-11-25) takes questions only about its introduction to Mechlist's internal test
+ * An internal test job (owner, 2026-11-25) takes questions only about its introduction to Fullshift's internal test
  * company (`introductionTakesOutcomeQuestions`); both sides of that introduction are the internal test inbox, and the
  * outbox delivers a test job's question to that inbox only (`internalTestRowMayBeDelivered`). An answer is never a
  * billable event and changes none.
@@ -138,7 +138,7 @@ export async function jobTakesOutcomeQuestions(_requestId: string, record: Recor
 
 /**
  * The introduction to this company takes questions: on a real job, whenever the job does (`jobTakesOutcomeQuestions`);
- * on an internal test job, only when the company is Mechlist's internal test company (the pair, `isInternalTestPair`)
+ * on an internal test job, only when the company is Fullshift's internal test company (the pair, `isInternalTestPair`)
  * and the job is not withdrawn. `company` is the company's access record.
  */
 export function introductionTakesOutcomeQuestions(record: Record<string, unknown> | null | undefined, companyId: string,

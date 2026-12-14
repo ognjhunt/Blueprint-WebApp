@@ -3,7 +3,7 @@
  * Beta journey L3/L6: website_preparation_status.v2 on the WebApp side.
  *
  * A capture's preparation can end for good (failed_terminal, with a reason) or
- * wait only on Mechlist's capacity (capacity_delayed). The production verifier,
+ * wait only on Fullshift's capacity (capacity_delayed). The production verifier,
  * commit and notification code run against the shared Firestore fake, which
  * models Firestore's deep `merge` and whole-field `mergeFields`. Owner
  * observation, the Pipeline read and storage are local doubles; no network,

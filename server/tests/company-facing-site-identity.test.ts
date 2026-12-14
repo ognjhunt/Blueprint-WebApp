@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * Everything a deployment company receives or can fetch, swept for the site's identity (Mechlist v1: a site's name,
+ * Everything a deployment company receives or can fetch, swept for the site's identity (Fullshift v1: a site's name,
  * street address and contact details are never shared without asking the site first; the site asks for an
- * introduction with one press per company, and only then does Mechlist email each side the other's details).
+ * introduction with one press per company, and only then does Fullshift email each side the other's details).
  * OFFLINE: the real routes, the real automatic send, the real outbox dispatch and the real introduction against the
  * fake Firestore; sign-in, email delivery and the Pipeline's signed reads are fakes.
  *
@@ -11,8 +11,8 @@
  * text, in the capture session and in stored listing text. Then:
  * - before an introduction, nothing a company receives (library list, card, job page, the job summary PDF, every
  *   signed media link and its headers, the 3D viewer's files, the answer route, its own access state, every email the
- *   outbox sends it, the withdrawal notice) carries any planted value, nor ANY email address (other than Mechlist's and
- *   the recipient's own), phone number or street address (other than Mechlist's own postal line);
+ *   outbox sends it, the withdrawal notice) carries any planted value, nor ANY email address (other than Fullshift's and
+ *   the recipient's own), phone number or street address (other than Fullshift's own postal line);
  * - after the site asks to meet one company, exactly one email carries the site's details: the introduction email to
  *   that company. Its pages still carry none; the other company gets nothing.
  */
@@ -194,7 +194,7 @@ const plantedPreparation = () => ({ selector: preparationSelector, notification:
     object: [fact(`Object: ${SITE.siteName} carton.`), fact(`Goes to: the dock at ${SITE.address}; about 80 cm above the floor.`)],
     measured: [fact(`Registration residual: 8 cm; the sign reads ${SITE.phone} and ${SITE.email}.`)],
     estimated: [fact("Weight: about 9 kg (5 to 14 kg). An estimate, not weighed.", "item_weight"),
-      fact("How many an hour: 40 to 80 (Mechlist's estimate; the site did not say).", "items_per_hour")] } }, "status_digest") });
+      fact("How many an hour: 40 to 80 (Fullshift's estimate; the site did not say).", "items_per_hour")] } }, "status_digest") });
 
 /* ----------------------------------------------------------------- the scans */
 
@@ -211,7 +211,7 @@ function scrubbed(text: string): string {
     .replace(/\b[a-f0-9]{16,}\b/gi, " ").replace(/expires(?:=|%3D)\d+/gi, " ");
 }
 
-/** None of the planted values, and no email (but Mechlist's and the recipient's own), phone or street address. */
+/** None of the planted values, and no email (but Fullshift's and the recipient's own), phone or street address. */
 function expectNothingOfTheSite(label: string, text: string, recipient: string | null = null) {
   const clean = scrubbed(text);
   for (const planted of PLANTED) expect(clean.toLowerCase(), `${label} carries ${planted}`).not.toContain(planted.toLowerCase());
@@ -345,11 +345,11 @@ afterEach(async () => {
 });
 
 describe("the sweep's own scans", () => {
-  it("find each planted value, any other email, phone number and street address, and pass Mechlist's own lines", () => {
+  it("find each planted value, any other email, phone number and street address, and pass Fullshift's own lines", () => {
     for (const planted of PLANTED) expect(() => expectNothingOfTheSite("a control", `x ${planted} y`)).toThrow();
     for (const other of ["write to jane@other-site.example", "call 503-555-0142", "at 12 Mill Road", "at 1200 N Main St"])
       expect(() => expectNothingOfTheSite("a control", other)).toThrow();
-    expectNothingOfTheSite("Mechlist's own lines", `${COMPANY_POSTAL_LINE}\nhello@tryblueprint.io\n`
+    expectNothingOfTheSite("Fullshift's own lines", `${COMPANY_POSTAL_LINE}\nhello@tryblueprint.io\n`
       + `/api/company-media/jobs/${ID}/video.mp4?expires=1794000123&signature=${"ab12".repeat(16)}`);
   });
 });
@@ -369,10 +369,10 @@ describe("before the site asks for an introduction, nothing a company receives n
     expect(item.title).toBe("Carton palletizing opportunity");
     // The Pipeline's facts about the object reach the page; a line with any of the site's identity in it is left out
     // whole (round 2, 2026-11-24), as is the measured line with its phone and email. The site answered the weight, so
-    // Mechlist's own weight estimate is left out for the site's answer.
+    // Fullshift's own weight estimate is left out for the site's answer.
     expect(item.packetFacts.object).toEqual([]);
     expect(item.packetFacts.measured).toEqual([]);
-    expect(item.packetFacts.estimated).toEqual(["How many an hour: 40 to 80 (Mechlist's estimate; the site did not say)."]);
+    expect(item.packetFacts.estimated).toEqual(["How many an hour: 40 to 80 (Fullshift's estimate; the site did not say)."]);
     expect(item.packetFactsPending).toBeUndefined();
     expect(item.jobFacts).toContain("Weight: 5 to 15 kg (11 to 33 lb)");
   });
@@ -465,8 +465,8 @@ describe("after the site asks to meet one company", () => {
 /* ----------------------------------------------------------------- the private research of the site's company */
 
 /**
- * Owner, 2026-12-01: what Mechlist reads of the site's company's public website (`siteCompanyResearch.ts`) is for
- * Mechlist's own use only. Its profile and its two flags reach no company, before an introduction or in it; the one
+ * Owner, 2026-12-01: what Fullshift reads of the site's company's public website (`siteCompanyResearch.ts`) is for
+ * Fullshift's own use only. Its profile and its two flags reach no company, before an introduction or in it; the one
  * thing it changes for a company is that the business name it found is taken out of the site's words.
  */
 const RESEARCH_PLANTED = ["Wibblewort", "Gizzardine", "Frobisher", "Plonkton", "site_company_research", "looks_operating",

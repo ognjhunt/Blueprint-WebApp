@@ -5,10 +5,10 @@ import { TaskOutcomeNotice } from "@/components/site/TaskOutcomeNotice";
 import { earlyTaskHoldOutcome, processingFailure, projectPreparationOutcome } from "../../../server/utils/taskPreparationOutcome";
 
 describe("the site's stopped attempt", () => {
-  it("gives Mechlist the processing repair without telling the site to confirm or reupload", () => {
+  it("gives Fullshift the processing repair without telling the site to confirm or reupload", () => {
     render(<TaskOutcomeNotice outcome={processingFailure({label: "Reconstruction status", digest: `sha256:${"a".repeat(64)}`})} />);
     expect(screen.getByRole("region", {name: "Where your job stands"})).toBeInTheDocument();
-    // Mechlist's own step needs no label: it says "Nothing is needed from you." itself.
+    // Fullshift's own step needs no label: it says "Nothing is needed from you." itself.
     expect(screen.queryByText(/Next step|Next:/)).not.toBeInTheDocument();
     expect(screen.getByText("Nothing is needed from you. Your video is saved; you don't need to send it again.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();

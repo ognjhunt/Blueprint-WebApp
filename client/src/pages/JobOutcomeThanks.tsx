@@ -29,7 +29,7 @@ export function outcomeThanksSentence(search: string): string {
 export default function JobOutcomeThanks() {
   const sentence = outcomeThanksSentence(typeof window === "undefined" ? "" : window.location.search);
   return <MinimalSiteLayout>
-    <Helmet><title>Thanks | Mechlist</title><meta name="robots" content="noindex,nofollow" /></Helmet>
+    <Helmet><title>Thanks | Fullshift</title><meta name="robots" content="noindex,nofollow" /></Helmet>
     <div className="bare-page"><div className="bare-screen">
       <h1>{sentence}</h1>
     </div></div>

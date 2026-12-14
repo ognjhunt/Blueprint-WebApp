@@ -58,7 +58,7 @@ const film = async (id: string, to: string) => answer(await fetch(`${base}/api/s
 /** What was queued or sent to the victim: the outbox rows of the two kinds (by key), and the filming emails. */
 const queued = () => [...state.docs.keys()].filter(key => /^captureOutbox\/[^/]+:(your_jobs|fresh_link):[^/]+$/.test(key)).sort();
 const filmed = (to: string) => seams.sendEmail.mock.calls.filter(([message]) => message.to === to
-  && message.subject === "You've been asked to film a job for Mechlist").length;
+  && message.subject === "You've been asked to film a job for Fullshift").length;
 
 beforeAll(async () => {
   vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");

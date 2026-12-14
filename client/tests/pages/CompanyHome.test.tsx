@@ -430,7 +430,7 @@ describe("who sees it", () => {
     // Owner, 2026-12-01: where to look, and nothing of how approval works.
     const callout = screen.getByRole("heading", { name: "Not approved yet" }).parentElement!;
     expect(callout).toHaveTextContent("Find jobs says where your company stands.");
-    expect(callout).not.toHaveTextContent(/Once Mechlist approves/);
+    expect(callout).not.toHaveTextContent(/Once Fullshift approves/);
     expect(screen.queryByRole("list", { name: "Your jobs at a glance" })).toBeNull();
     expect(screen.queryByText(/fits? your deployment offer|Publish your offer|Waiting on you/)).toBeNull();
   });

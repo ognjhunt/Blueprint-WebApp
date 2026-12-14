@@ -9,7 +9,7 @@
  * - every earlier version of the Terms and the Privacy Policy, and the legal version notes, kept word for word as people
  *   agreed to them (the Terms and Privacy Policy in force are read like any page);
  * - recorded statements, whose words a site or a company agreed to under a version: a new version is the owner's call;
- * - the owner's own pages and routes, and Mechlist's internal alerts;
+ * - the owner's own pages and routes, and Fullshift's internal alerts;
  * - instructions to a model under `server/agents/`, and lines written to the log;
  * - one-token keys, kinds, paths, route segments, ids and class names, which are code names and are never read;
  * - test files.
@@ -33,7 +33,7 @@ const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
   { file: /^client\/src\/pages\/Admin[A-Za-z]*\.tsx$/, why: "the owner's pages" },
   { file: /^server\/routes\/admin[-A-Za-z]*\.ts$/, why: "the owner's routes" },
   { file: /^server\/utils\/jobConsoleData\.ts$/, why: "the owner's job console" },
-  { file: /^server\/utils\/betaOpsMonitor\.ts$/, why: "Mechlist's internal alerts" },
+  { file: /^server\/utils\/betaOpsMonitor\.ts$/, why: "Fullshift's internal alerts" },
   { file: /^server\/agents\//, why: "instructions to a model" },
   { file: /^client\/src\/data\/aiRobotReferenceList\.ts$/, why: "the owner's AI-robot reference list, read by the owner only (`robotTeamOutreach.ts`, `referenceGroup`)" },
 ];
@@ -62,7 +62,7 @@ const KNOWN_TODAY: ReadonlyArray<{ file: string; sentence: string }> = [
   // Copy for the site assessment and the final round.
   { file: "client/src/lib/evaluationPricing.ts", sentence: "You choose and approve any pilot terms." },
   { file: "client/src/lib/evaluationPricing.ts", sentence: "Physical pilot costs are quoted by the deployment company and agreed directly with the site." },
-  { file: "client/src/lib/evaluationPricing.ts", sentence: "Mechlist takes no cut of the pilot." },
+  { file: "client/src/lib/evaluationPricing.ts", sentence: "Fullshift takes no cut of the pilot." },
   { file: "client/src/lib/evaluationPricing.ts", sentence: "Separate the shortlist and produce the pilot recommendation." },
   // The structured intake's field label and button.
   { file: "client/src/lib/structuredIntake.ts", sentence: "Internal owner, pilot timing, and rollout scale" },

@@ -215,7 +215,7 @@ export function assessReadiness(input: ReadinessInput): ReadinessVerdict {
       blockingCapture,
       blockingEvaluation,
       isSupply: true,
-      nextAction: "Ready for evaluation. Mechlist can run candidate robots and policies against this scene.",
+      nextAction: "Ready for evaluation. Fullshift can run candidate robots and policies against this scene.",
     };
   }
 

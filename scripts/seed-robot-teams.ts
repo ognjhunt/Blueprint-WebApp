@@ -3,7 +3,7 @@
  *
  * Writes through `mergeCapability`, so the same grade precedence applies as
  * everywhere else: a seeded `published` figure will never overwrite something a
- * team told us or something Mechlist measured. Re-running is therefore safe
+ * team told us or something Fullshift measured. Re-running is therefore safe
  * and idempotent — it tops up what is missing and leaves better evidence alone.
  *
  *   npx tsx scripts/seed-robot-teams.ts            # write

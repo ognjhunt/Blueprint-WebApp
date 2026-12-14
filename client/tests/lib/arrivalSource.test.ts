@@ -10,6 +10,7 @@ import {
   rememberArrivalSource,
   withArrivalTags,
   OWN_HOSTS,
+  ownHostsOf,
 } from "@/lib/arrivalSource";
 import { BRAND } from "@/data/brand";
 
@@ -43,12 +44,21 @@ describe("where a job or an application came from", () => {
     expect(cleanArrivalSource({ referrerHost: "https://evil.example/path" })).toBeNull();
     expect(cleanArrivalSource({ referrerHost: "Mail.Google.COM" })).toEqual({ referrerHost: "mail.google.com" });
     expect(cleanArrivalSource({ referrerHost: "tryblueprint.io" })).toBeNull();
-    // Every host the site answers on, old address and new, is the site's own.
-    for (const host of ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai", ...BRAND.hosts]) {
+    // Every host the site answers on is the site's own.
+    for (const host of ["tryblueprint.io", "www.tryblueprint.io", ...BRAND.hosts]) {
       expect(OWN_HOSTS.has(host), host).toBe(true);
       expect(cleanArrivalSource({ referrerHost: host }), host).toBeNull();
     }
-    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "mechlist.ai")).toBeNull();
+    // A second address, once listed, is the site's own too: arriving from the old address at the new one is no referral.
+    const listed = ownHostsOf(["tryblueprint.io", "www.tryblueprint.io", "next-address.example", "www.next-address.example"]);
+    for (const host of ["next-address.example", "www.next-address.example", "tryblueprint.io"]) {
+      expect(cleanArrivalSource({ referrerHost: host }, listed), host).toBeNull();
+    }
+    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "next-address.example", listed)).toBeNull();
+    expect(arrivalSourceFrom("", "https://next-address.example/jobs", "tryblueprint.io", listed)).toBeNull();
+    // Unlisted, it is another website.
+    expect(cleanArrivalSource({ referrerHost: "next-address.example" })).toEqual({ referrerHost: "next-address.example" });
+    expect(arrivalSourceFrom("", "https://next-address.example/jobs", "tryblueprint.io")).toEqual({ referrerHost: "next-address.example" });
     expect(cleanArrivalSource({ ref: "ok", name: "Someone", email: "a@b.example" })).toEqual({ ref: "ok" });
     for (const value of [null, undefined, "ref=x", 7, ["ref"]]) expect(cleanArrivalSource(value)).toBeNull();
   });
@@ -70,7 +80,7 @@ describe("where a job or an application came from", () => {
     expect(allowedArrivalSource({ ref: "a", referrerHost: "news.example" }, true)).toEqual({ ref: "a", referrerHost: "news.example" });
   });
 
-  it("carries ref and utm tags on links to Mechlist's own pages, and nowhere else", () => {
+  it("carries ref and utm tags on links to Fullshift's own pages, and nowhere else", () => {
     const origin = "https://tryblueprint.io", tags = { ref: "meetup", utmSource: "news", referrerHost: "news.example" };
     expect(withArrivalTags("/contact/site-operator", origin, tags)).toBe("https://tryblueprint.io/contact/site-operator?ref=meetup&utm_source=news");
     expect(withArrivalTags("/jobs#partner-application", origin, { ref: "x" })).toBe("https://tryblueprint.io/jobs?ref=x#partner-application");
@@ -84,7 +94,7 @@ describe("where a job or an application came from", () => {
   it("with the switch on, holds the tag in this tab from arriving to posting: through other pages, a reload and a sign-in", () => {
     land("/?ref=meetup&utm_campaign=dec", "https://news.example/item?id=9");
     expect(JSON.parse(sessionStorage.getItem(ARRIVAL_SOURCE_STORAGE_KEY)!)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });
-    // A page reached from Mechlist's own, or a sign-in page's return, carries no tag and keeps it.
+    // A page reached from Fullshift's own, or a sign-in page's return, carries no tag and keeps it.
     land("/sign-in", "http://localhost:3000/");
     land("/app", "");
     expect(currentArrivalSource(true)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });

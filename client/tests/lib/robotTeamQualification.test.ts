@@ -95,7 +95,7 @@ describe("robot-team gates", () => {
  * Every paired spec field must use the *same enum* on both sides, so a match is
  * a comparison of values rather than of prose. If these drift, matching quietly
  * degrades into "a human reads two paragraphs and guesses" — which is the thing
- * Mechlist exists to remove.
+ * Fullshift exists to remove.
  */
 describe("spec taxonomies stay aligned across the two intakes", () => {
   const paired = robotSpecFields.filter((field) => field.siteSpecCounterpart);

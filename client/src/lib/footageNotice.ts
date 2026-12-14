@@ -6,19 +6,19 @@
 
 /** Said where the site films, kept to two lines on a desktop (the upload-spacing pin in `e2e/onboarding-p1.spec.ts`). */
 export const FILMING_NOTICE =
-  "Tell people nearby that the video goes to Mechlist and to deployment companies we approve. Avoid conversations: we remove the sound.";
+  "Tell people nearby that the video goes to Fullshift and to deployment companies we approve. Avoid conversations: we remove the sound.";
 
 /**
- * Sharing is the service (owner, 2026-11-12): the footage goes to the deployment companies Mechlist approves, without
+ * Sharing is the service (owner, 2026-11-12): the footage goes to the deployment companies Fullshift approves, without
  * its sound, so the people in it must know that too. Kept to two lines beside the upload button (planner, 2026-11-12:
  * the upload-spacing pin stays at 140 px), so it says PACKAGE_D's footage notice in fewer words.
  */
 export const FOOTAGE_UPLOAD_NOTICE =
-  "Only upload a video you may share. People in it must know it goes to Mechlist and to deployment companies we approve. "
+  "Only upload a video you may share. People in it must know it goes to Fullshift and to deployment companies we approve. "
   + "Avoid conversations: we remove the sound.";
 /** The same, right under FILMING_NOTICE (the phone's recorder): its sound line is already on screen, so it is not said twice. */
 export const FOOTAGE_UPLOAD_NOTICE_BESIDE_FILMING =
-  "Only upload a video you may share. People in it must know it goes to Mechlist and to deployment companies we approve.";
+  "Only upload a video you may share. People in it must know it goes to Fullshift and to deployment companies we approve.";
 
 /**
  * How to film the job itself, said where the site films (the recorder, the job page's "How to film" and the

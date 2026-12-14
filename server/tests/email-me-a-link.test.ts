@@ -127,7 +127,7 @@ describe("Email me a link: one box for any address", () => {
     for (const answer of answers) expect(answer).toEqual(answers[0]);
     expect(answers[0].status).toBe(202);
     expect(JSON.parse(answers[0].raw)).toEqual({ ok: true, message: EMAIL_ME_A_LINK_ANSWER });
-    expect(EMAIL_ME_A_LINK_ANSWER).toBe("If that address has a Mechlist account, an access request or jobs, we've emailed it a link. Check your inbox.");
+    expect(EMAIL_ME_A_LINK_ANSWER).toBe("If that address has a Fullshift account, an access request or jobs, we've emailed it a link. Check your inbox.");
     expect(answers[0].cache).toBe("no-store");
 
     expect(sentTo(COMPANY)).toEqual(["robot_team_sign_in_link"]);
@@ -139,13 +139,13 @@ describe("Email me a link: one box for any address", () => {
     for (const nothing of [NEITHER, ONLY_WITHDRAWN]) expect(sentTo(nothing)).toEqual([]);
     expect(rows()).toHaveLength(6);
     const status = rows().find(row => row.to === PENDING)!;
-    expect(status.body).toContain("Here is the link to your request for access to jobs on Mechlist.");
+    expect(status.body).toContain("Here is the link to your request for access to jobs on Fullshift.");
     expect(status.body).toMatch(/\/partners\/application\/[\w-]+\.[\w-]+/);
 
     // Each email as it was: the company's one-use sign-in link, and the sealed list of the address's own jobs.
     const signIn = rows().find(row => row.to === COMPANY)!;
     expect(signIn.subject).toBe(SIGN_IN_LINK_EMAIL_SUBJECT);
-    expect(signIn.body).toContain("Use this link to sign in to Mechlist:");
+    expect(signIn.body).toContain("Use this link to sign in to Fullshift:");
     expect(signIn.body).toContain("It works once and expires in 15 minutes.");
     const link = decodeURIComponent(/\/sign-in\?link=(\S+)/.exec(signIn.body)![1]);
     expect(verifyAccountSignInToken(link)).toMatchObject({ email: COMPANY, sourceId: accessRecordId(COMPANY) });

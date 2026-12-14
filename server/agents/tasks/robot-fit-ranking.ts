@@ -1,5 +1,5 @@
 /**
- * Ranking researched robot teams for one site's job, from Mechlist's notes.
+ * Ranking researched robot teams for one site's job, from Fullshift's notes.
  *
  * ## Why a model, and why it reads every note
  *
@@ -110,7 +110,7 @@ export const robotFitRankingTask: StructuredTaskDefinition<RobotFitRankingInput,
   },
   build_prompt(input) {
     return buildCacheFriendlyPrompt({
-      instructions: `You are choosing which robot teams Mechlist should ask to evaluate one site's job, from Mechlist's research notes about each team.
+      instructions: `You are choosing which robot teams Fullshift should ask to evaluate one site's job, from Fullshift's research notes about each team.
 
 Output JSON only. No markdown.
 
@@ -131,7 +131,7 @@ Rules that matter more than coverage:
 - A team whose robot form is rated not_a_fit for this job is a weak fit at most; say why in concerns.
 - Say in concerns when a team's stated region does not include the site's serviceArea.
 
-You are not recommending anyone to the site. Mechlist uses this list to decide whom to ask, and a person reviews every line.`,
+You are not recommending anyone to the site. Fullshift uses this list to decide whom to ask, and a person reviews every line.`,
       returnShape: {
         ranked: [
           {

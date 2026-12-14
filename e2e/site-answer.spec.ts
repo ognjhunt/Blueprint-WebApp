@@ -35,7 +35,7 @@ const workflow = {
   requirements: { purchaseReadiness: "unsure", jobFrequency: null, requiredOutput: null,
     installationBudget: null, ongoingBudget: null, currentProcessCost: null, targetStartDate: null },
   briefAgreed: true, optionsAssessed: false, reviewRequired: false,
-  nextAction: "Mechlist is preparing your job.", actionOwner: "blueprint", review: null,
+  nextAction: "Fullshift is preparing your job.", actionOwner: "blueprint", review: null,
 };
 
 type Sharing = { state: "not_shared" | "preparing" | "visible" | "not_visible"; sharedAtIso: string | null; olderStatement?: boolean };
@@ -110,7 +110,7 @@ test("the job page leads with deployment companies and the first look, and shows
   // Nothing is asked of the site: no status card repeating a wait.
   await expect(page.getByText("We have your recording.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Robot fit" })).toHaveCount(0);
-  await expect(page.getByText("Mechlist will update this job as the work progresses.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Fullshift will update this job as the work progresses.", { exact: true })).toHaveCount(0);
   await expect(page.locator(".bare-button, .ms-button").filter({ visible: true })).toHaveText([AGREE]);
   await expect(page.getByRole("button", { name: FIND })).toHaveCount(0);
   // The recorded statement (47 words since v6 named the city and state, 2026-11-23, 7 more than v4), the share question, the first
@@ -179,7 +179,7 @@ test("an older job agrees to v8 once, under the sentence itself, and is then sha
   await expect(button).toHaveAttribute("aria-describedby", await page.getByText(V8, { exact: true }).getAttribute("id") ?? "");
   await button.dblclick();
   // Shared: the tracker shows, in Bench's side column, "Job progress" (2026-12-11). "Posted for approved deployment
-  // companies" went with Mechlist's counts (owner, 2026-12-01).
+  // companies" went with Fullshift's counts (owner, 2026-12-01).
   const tracker = page.getByRole("complementary", { name: "Job progress" }).getByRole("list", { name: "Where your job stands" });
   await expect(tracker).toBeVisible();
   await expect(page.getByText(SHARED, { exact: true })).toHaveCount(0);
@@ -212,7 +212,7 @@ test("the applicants section says the send line, each answer by alias, and offer
     ] } });
   await page.goto(`/capture-upload/${token}?video=existing`);
   const companies = page.getByRole("region", { name: "Applicants" });
-  // Mechlist's counts stay Mechlist's (owner, 2026-12-01): no "Posted for…", no views, responses or sends counted.
+  // Fullshift's counts stay Fullshift's (owner, 2026-12-01): no "Posted for…", no views, responses or sends counted.
   await expect(companies.getByText(SHARED, { exact: true })).toHaveCount(0);
   await expect(companies.getByText(/Viewed by|\d+ responses?$|Sent to \d/)).toHaveCount(0);
   const companyB = companies.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Company B", exact: true }) });

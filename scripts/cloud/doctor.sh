@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Readiness report for a Mechlist cloud session (claude.ai/code).
+# Readiness report for a Fullshift cloud session (claude.ai/code).
 #
 #   bash scripts/cloud/doctor.sh [--offline]
 #
@@ -444,7 +444,7 @@ doctor_main() {
   DOCTOR_TMP=$(mktemp -d "${TMPDIR:-/tmp}/blueprint-doctor.XXXXXX") || return 1
   trap 'rm -rf "$DOCTOR_TMP"' EXIT
 
-  printf 'Mechlist cloud doctor\n'
+  printf 'Fullshift cloud doctor\n'
   printf '  webapp:   %s\n  pipeline: %s\n  state:    %s\n' "$CLOUD_REPO_ROOT" "$(cloud_pipeline_root)" "$CLOUD_STATE_DIR"
   if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
     printf '  session:  cloud\n\n'

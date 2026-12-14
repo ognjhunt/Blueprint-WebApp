@@ -3,7 +3,7 @@
  * Robot teams see site tasks only once they are approved: by a person, or by
  * the fit checklist for a clear fit once enough site tasks are listed.
  *
- * Mechlist opens to a small group of robot teams first and matches each one
+ * Fullshift opens to a small group of robot teams first and matches each one
  * to sites by hand. These tests pin who sees what: the library, a plan, the
  * application, and the review queue.
  */
@@ -268,8 +268,8 @@ describe("applying", () => {
     const receipts = outboxRows();
     expect(receipts.map(row => row.kind)).toEqual(["robot_team_application_status", "robot_team_application_status"]);
     for (const row of receipts) {
-      expect(row).toMatchObject({ to: "ada@arm.example", subject: "Your request for access to jobs on Mechlist" });
-      expect(row.body).toContain("Your request for access to jobs on Mechlist is saved.");
+      expect(row).toMatchObject({ to: "ada@arm.example", subject: "Your request for access to jobs on Fullshift" });
+      expect(row.body).toContain("Your request for access to jobs on Fullshift is saved.");
       const token = /\/partners\/application\/(\S+)/.exec(row.body)?.[1] ?? "";
       expect(verifyApplicationStatusToken(token)).toEqual({ recordId: early.accessRecordId("ada@arm.example") });
     }
@@ -473,8 +473,8 @@ describe("the review queue", () => {
     expect(rows()).toHaveLength(1);
     const [key, row] = rows()[0] as [string, { kind: string; to: string; subject: string; body: string }];
     expect(key).toMatch(/^captureOutbox\/robot_team_access_declined:/);
-    expect(row).toMatchObject({ kind: "robot_team_access_declined", to: "ada@arm.example", subject: "Your request for access to Mechlist" });
-    expect(row.body).toBe("Hi Ada,\n\nThank you for asking for access to jobs on Mechlist. We are not able to approve your company at this time.\n\n"
+    expect(row).toMatchObject({ kind: "robot_team_access_declined", to: "ada@arm.example", subject: "Your request for access to Fullshift" });
+    expect(row.body).toBe("Hi Ada,\n\nThank you for asking for access to jobs on Fullshift. We are not able to approve your company at this time.\n\n"
       + row.body.split("\n\n").slice(2).join("\n\n"));
     expect(row.body).not.toMatch(/INTERNAL-REASON/);
     expect((await decide("ops", id, "declined")).status).toBe(200);

@@ -1,5 +1,5 @@
 /**
- * Sends and responses: which approved deployment companies Mechlist sent a site's job to, what each answered, and
+ * Sends and responses: which approved deployment companies Fullshift sent a site's job to, what each answered, and
  * what the site is told of it (package C1, 2026-11-12).
  *
  * ## What happens (automatic since 2026-11-12, package E)
@@ -21,7 +21,7 @@
  * - `company_aliases` on the job: `{ [companyId]: "A" | "B" | … }`, assigned only inside the transaction that records
  *   a send or an answer, the first time a company is sent the job or answers it, and never reassigned. Reading the
  *   site's page writes nothing.
- * - `operator_listing_hold` on the job: Mechlist stopped showing the job to companies (`teamJobAccess` reads it).
+ * - `operator_listing_hold` on the job: Fullshift stopped showing the job to companies (`teamJobAccess` reads it).
  *
  * ## The privacy rule, by construction
  *
@@ -31,7 +31,7 @@
  * company's reason (`siteReasonOf`), and reads no other field. The reason is the company's own words about its answer,
  * only when given under the current line, with the company's known identity (its name, its person's name, email,
  * website and their domains) and any other email, phone number or link taken out by `removeIdentifyingDetails`. Never
- * the company's name, email or website, and no note of Mechlist's (a note could name the company; an operator with
+ * the company's name, email or website, and no note of Fullshift's (a note could name the company; an operator with
  * something to say writes to the site).
  */
 import { siteFinalTermsOf, deploymentMarksOf } from "./finalTermsRecord";
@@ -227,7 +227,7 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
   const rearm = existing.exists && ((unsent?.status === "cancelled" && Number(unsent?.attempts ?? 0) === 0)
     || (unsent?.status === "combined" && await combinedAnswerUntold(tx, unsent, params.eventId)));
   if (existing.exists && !rearm) return null;
-  // An internal test job is visible to Mechlist's internal test company only (the one company that can answer it).
+  // An internal test job is visible to Fullshift's internal test company only (the one company that can answer it).
   if (projectWebsiteCaptureRights(record).consent_revoked || !teamJobAccess(record, internalTestJobAccessOptions(record)).listed) return null;
   // A test job has no site contact: its site-side email goes to the internal test inbox and to no one else
   // (`internalTestCompany.ts`), or is not queued when that inbox is not set.
@@ -287,7 +287,7 @@ export async function companyNoticeStillTrue(requestId: string, kind: "job_sent"
   const response = (transaction ? await transaction.get(ref) : await ref.get()).data();
   if (response?.state !== match[2]) return false;
   // "Not a fit" stays true whatever the company's state now. "Press Accept" and "answer it on your job page" are true only
-  // while the company may still act on the job: the site's page offers neither once Mechlist withdrew its approval
+  // while the company may still act on the job: the site's page offers neither once Fullshift withdrew its approval
   // (`notApprovedNow`, `canAnswer`; stress test lane G, 2026-11-29).
   if (match[2] !== "declined") {
     const companyRef = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId);
@@ -397,7 +397,7 @@ function introducedCompany(intro: Data | undefined): IntroducedCompany | undefin
 const REASON_MAX = 2000;
 
 /**
- * What Mechlist holds about a company, as the identity to take out of its words: its name (also each distinctive
+ * What Fullshift holds about a company, as the identity to take out of its words: its name (also each distinctive
  * capitalised word of it), its person's name, its email and the email's domain, its website and the website's host
  * (with and without "www."). From every record given (the approved access record, and the answer's own copy of the
  * company's name and email), so a company no longer approved is taken out of its words all the same.
@@ -425,7 +425,7 @@ export function knownCompanyIdentity(...records: Array<Data | null | undefined>)
 /**
  * Whether the company's words may be read by the site: an answer the company gave on its job page under the current
  * line, which tells it "The site is told your answer" (and its accepted Terms: "A site sees your answer under an
- * alias"), or one Mechlist recorded from the company's email since the staff form says the site reads the words
+ * alias"), or one Fullshift recorded from the company's email since the staff form says the site reads the words
  * (`wordsShownToSite`). An answer given under the older line ("The site is told your response, not your company's name
  * or your words"), with no line, or recorded by staff under "staff only, never shown to the site" never shows its words.
  */
@@ -499,7 +499,7 @@ export function screenCompanyWordsInBackground(jobId: string, companyId: string,
 
 /**
  * An answer the site may ask to be introduced to: `interested` or `tested_can_do` (E9), given by the company itself
- * under the current line, or recorded by Mechlist from the company's email (2026-11-20). The company's consent to the
+ * under the current line, or recorded by Fullshift from the company's email (2026-11-20). The company's consent to the
  * exchange is the current Terms it accepted, which every introduction checks (`companyMaySeeJobs`): "It sees your
  * company's name and your contact details only when it asks for an introduction after you answered Interested or
  * Tested it: can do." An answer the company gave under the older line ("not your company's name") stays refused until
@@ -614,7 +614,7 @@ export function projectSiteCompanyActivity(input: {
     entries.push({ kind: "sent", alias: companyAliasName(letter), atIso });
   }
   // An introduction cancelled at dispatch (G3) is as if it was never made: it does not count among those made and the
-  // answer shows without it. It is offered again only when Mechlist's own email to the company failed or was never sent.
+  // answer shows without it. It is offered again only when Fullshift's own email to the company failed or was never sent.
   const cancelledRows = (input.introductions ?? []).filter(row => typeof row.data.cancelledAtIso === "string");
   const cancelled = new Set(cancelledRows.map(row => row.id));
   const retryable = new Set(cancelledRows.filter(row => RETRYABLE_CANCEL_REASONS.has(String(row.data.cancelReason))).map(row => row.id));
@@ -633,7 +633,7 @@ export function projectSiteCompanyActivity(input: {
     const company = introducedAtIso ? introducedCompany(intro) : undefined;
     const canIntroduce = !intro && (!cancelled.has(response.id) || retryable.has(response.id)) && input.listed === true
       && answerConsentsToIntroduction(response.data) && Boolean(input.approvedDeploymentCompanies?.has(response.id));
-    // An application the site could accept but for Mechlist's approval, withdrawn since: said plainly, never a card
+    // An application the site could accept but for Fullshift's approval, withdrawn since: said plainly, never a card
     // that looks like any other (stress test round 2, 2026-11-24).
     const companyRecord = input.companies?.get(response.id);
     const notApprovedNow = !intro && input.listed === true && answerConsentsToIntroduction(response.data) && Boolean(companyRecord)
@@ -713,7 +713,7 @@ export async function loadSiteCompanyActivity(requestId: string,
   const record = given ? given.record : (await jobRef.get()).data();
   const empty = { entries: [], interested: false, sent: null, introductions: { used: 0 } };
   if (!record || projectWebsiteCaptureRights(record).consent_revoked) return empty;
-  // An internal test job: the one company that may see it, answer it and be accepted on it is Mechlist's internal test
+  // An internal test job: the one company that may see it, answer it and be accepted on it is Fullshift's internal test
   // company (`internalTestCompany.ts`); no other is approved for it, and its access is read for that company.
   const internalTest = isInternalTestJob(record);
   const [sends, responses, introductions, internalTestCompany, views, { access }] = await Promise.all([
@@ -748,7 +748,7 @@ export async function loadSiteCompanyActivity(requestId: string,
   const companies = new Map(answered.filter(snap => snap.exists).map(snap => [snap.id, (snap.data() ?? {}) as Data]));
   // Which of the companies that answered are approved deployment companies now (`companyMaySeeJobs`, which holds only for
   // an approved record), from their own records as just read: only a company that answered is ever asked about, so the
-  // other approved companies are not read (efficiency audit 2026-12-02, E2). For an internal test job, Mechlist's
+  // other approved companies are not read (efficiency audit 2026-12-02, E2). For an internal test job, Fullshift's
   // internal test company alone.
   const approvedDeploymentCompanies = new Set(internalTest ? (internalTestCompany ? [internalTestCompany.id] : [])
     : [...companies].filter(([, company]) => companyMaySeeJobs(company)).map(([id]) => id));
@@ -785,7 +785,7 @@ export async function loadSiteCompanyActivity(requestId: string,
 
 const CLOSED_WORDS: Partial<Record<TeamJobClosedReason, string>> = {
   operator_paused: "the site paused or closed it",
-  blueprint_hold: "Mechlist stopped showing it",
+  blueprint_hold: "Fullshift stopped showing it",
   consent_withdrawn: "the site withdrew its permission",
   rights_blocked: "the rights review blocked the capture",
   rights_needs_review: "the rights review has not cleared the capture",
@@ -794,7 +794,7 @@ const CLOSED_WORDS: Partial<Record<TeamJobClosedReason, string>> = {
   no_job_sentence: "the site has not said what the job is yet",
   video_required: "the job's video is not available to companies yet",
   described_words_held: "the job's description holds a contact detail or an address, and the site was asked to reword it",
-  authority_ended: "Mechlist's authority to work on it ended",
+  authority_ended: "Fullshift's authority to work on it ended",
   closed_by_site: "the site closed the job",
   job_ended: "the job ended because what was needed from the site never came",
 };

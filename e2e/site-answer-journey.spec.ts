@@ -168,7 +168,7 @@ async function expectFirstLook(page: Page) {
   await expect(firstLook).toContainText(/How sure are we\?/);
   // Posted only once an approved company may see jobs (L1-N1); an earlier test in this run may have approved one. A posted
   // job shows the tracker, in Bench's side column, "Job progress" (2026-12-11): "Posted for approved deployment companies"
-  // went with Mechlist's counts (owner, 2026-12-01).
+  // went with Fullshift's counts (owner, 2026-12-01).
   await expect(page.getByRole("complementary", { name: "Job progress" }).getByRole("list", { name: "Where your job stands" })).toBeVisible();
   await expect(companies(page)).not.toContainText("Posted for approved deployment companies");
   await expect(answer(page)).not.toContainText(/answered on|\bAccept\b|early trial|Simulation test/i);
@@ -451,7 +451,7 @@ test.describe("desktop", () => {
     expect((await outcomes(introducedAt + 14 * DAY_MS + 120_000)).queued).toBe(0);
     const questions = (await outbox(request, requestId)).filter(item => item.kind === "job_outcome_question");
     expect(questions.map(item => item.to).sort()).toEqual([company.email, site.email].sort());
-    // The follow-up questions are sent too, with Mechlist as Reply-To: the answer comes through the link.
+    // The follow-up questions are sent too, with Fullshift as Reply-To: the answer comes through the link.
     const followUps = await deliverOutbox(request);
     for (const email of [company.email, site.email]) {
       expect(followUps.filter(mail => mail.to.includes(email.toLowerCase())).map(mail => mail.replyTo)).toEqual(["hello@tryblueprint.io"]);

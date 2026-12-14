@@ -1,9 +1,9 @@
 /**
  * The internal test company's signed doors (owner, 2026-11-25; `server/utils/internalTestCompany.ts`), so an engineering
- * session can test the company side end to end on Mechlist's own internal test jobs, again and again:
+ * session can test the company side end to end on Fullshift's own internal test jobs, again and again:
  *
  * - `POST /api/internal/pipeline/test-company` `{}`: ensures the ONE test company record, from the server setting
- *   `BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL` (503 while it is unset): approved, a deployment company, "Mechlist internal
+ *   `BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL` (503 while it is unset): approved, a deployment company, "Fullshift internal
  *   test company", source invite, and the marker. A record of a real company at that address is never taken over (409).
  * - `POST /api/internal/pipeline/test-company/send` `{ job_id }`: sends an internal test job to the test company, as the
  *   automatic send does for one company (its send row and its new-job email to the internal test inbox).
@@ -63,7 +63,7 @@ function unavailable(res: Response): Response | null {
   return null;
 }
 
-const DECISION_NOTE = "Mechlist's own internal test company: it sees Mechlist's internal test jobs only (owner, 2026-11-25).";
+const DECISION_NOTE = "Fullshift's own internal test company: it sees Fullshift's internal test jobs only (owner, 2026-11-25).";
 
 router.post("/test-company", rateLimiter, requirePipelineSignature, async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");

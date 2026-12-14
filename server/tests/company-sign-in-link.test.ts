@@ -41,7 +41,7 @@ describe("asking for a sign-in link", () => {
     await requestCompanySignInLink(email, now + 60_000);
     expect(outbox()).toHaveLength(1);
     const [row] = outbox();
-    expect(row).toMatchObject({ kind: "robot_team_sign_in_link", to: email, subject: "Your Mechlist sign-in link" });
+    expect(row).toMatchObject({ kind: "robot_team_sign_in_link", to: email, subject: "Your Fullshift sign-in link" });
     expect(row.body).toContain("It works once and expires in 15 minutes.");
     await requestCompanySignInLink(email, now + 5 * 60_000);
     expect(outbox()).toHaveLength(2);
@@ -149,7 +149,7 @@ describe("a new sign-in link for a used or expired one, and a link that opens it
     await expect(redeemCompanySignInLink(old)).rejects.toMatchObject({ status: 403 });
     await requestCompanySignInLinkAgain(old);
     expect(outbox()).toHaveLength(1);
-    expect(outbox()[0]).toMatchObject({ kind: "robot_team_sign_in_link", to: email, subject: "Your Mechlist sign-in link" });
+    expect(outbox()[0]).toMatchObject({ kind: "robot_team_sign_in_link", to: email, subject: "Your Fullshift sign-in link" });
     expect(await redeemCompanySignInLink(linkFrom(outbox()[0].body))).toMatchObject({ returnTo: "/jobs/req-e2" });
   });
 

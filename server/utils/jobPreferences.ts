@@ -2,7 +2,7 @@
  * A deployment company's job preferences on the server (the "first yes" design, section 4, 2026-12-14;
  * `client/src/lib/jobPreferences.ts`). Kept on the company's own account record, beside its email choices
  * (`users/{uid}.updatePreferences`), so they go with that record when the account's data is deleted. Read only for that
- * account (its Settings, its Find jobs and home) and by Mechlist's own send; never for a site, another company or a
+ * account (its Settings, its Find jobs and home) and by Fullshift's own send; never for a site, another company or a
  * public page.
  */
 import { jobMatchesPreferences, jobPreferencesStated, savedJobPreferences, type JobPreferences,
@@ -54,7 +54,7 @@ export function preferenceJobOf(record: Data | null | undefined, fitJob: PilotFi
  * A company's home's "New jobs that fit" from its job preferences (2026-12-14): a listed job on which nothing has passed
  * between them (no standing, no tag of what the company did, nothing on an offer) and that matches its preferences is
  * `new`, as a job that fits its published offer is. With both, a job is new when it fits either. Find jobs itself is not
- * filtered by them; its "Fits your offer" tag stays the offer's own. Mechlist's internal test jobs are never marked.
+ * filtered by them; its "Fits your offer" tag stays the offer's own. Fullshift's internal test jobs are never marked.
  */
 export async function preferenceStanding(record: Data, taskFamily: string,
   marks: { standing?: CompanyJobStanding; tag?: string; offerState?: string }, preferences: JobPreferences):

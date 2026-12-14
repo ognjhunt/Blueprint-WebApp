@@ -4,26 +4,30 @@ import { firebaseAuthDomainFor } from "@/lib/firebaseAuthDomain";
 
 const CONFIGURED = "example-project.firebaseapp.com";
 const configured = () => CONFIGURED;
-const HOSTS = ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai"] as const;
+// A made-up second address, listed beside the first as it would be before a move (docs/runbooks/move-the-site-address.md).
+const HOSTS = ["tryblueprint.io", "www.tryblueprint.io", "next-address.example", "www.next-address.example"] as const;
 const before = { origin: "https://tryblueprint.io", hosts: HOSTS };
-const after = { origin: "https://mechlist.ai", hosts: HOSTS };
+const after = { origin: "https://next-address.example", hosts: HOSTS };
 
 describe("the Firebase auth domain on each host the site answers on", () => {
-  it("serves every host in BRAND.hosts", () => {
-    expect([...BRAND.hosts].sort()).toEqual([...HOSTS].sort());
-    for (const host of BRAND.hosts) expect([host, CONFIGURED]).toContain(firebaseAuthDomainFor(host, configured));
+  it("serves every host in BRAND.hosts: the hosts of BRAND.origin use their own helper", () => {
+    const originHost = new URL(BRAND.origin).hostname.replace(/^www\./, "");
+    for (const host of BRAND.hosts) {
+      const own = host === originHost || host === `www.${originHost}`;
+      expect(firebaseAuthDomainFor(host, configured), host).toBe(own ? host : CONFIGURED);
+    }
   });
 
   it("before the move: the old address keeps its own-host helper, the new one signs in by popup", () => {
     expect(firebaseAuthDomainFor("tryblueprint.io", configured, before)).toBe("tryblueprint.io");
     expect(firebaseAuthDomainFor("www.tryblueprint.io", configured, before)).toBe("www.tryblueprint.io");
-    expect(firebaseAuthDomainFor("mechlist.ai", configured, before)).toBe(CONFIGURED);
-    expect(firebaseAuthDomainFor("www.mechlist.ai", configured, before)).toBe(CONFIGURED);
+    expect(firebaseAuthDomainFor("next-address.example", configured, before)).toBe(CONFIGURED);
+    expect(firebaseAuthDomainFor("www.next-address.example", configured, before)).toBe(CONFIGURED);
   });
 
   it("after the move: the helper follows the origin", () => {
-    expect(firebaseAuthDomainFor("mechlist.ai", configured, after)).toBe("mechlist.ai");
-    expect(firebaseAuthDomainFor("www.mechlist.ai", configured, after)).toBe("www.mechlist.ai");
+    expect(firebaseAuthDomainFor("next-address.example", configured, after)).toBe("next-address.example");
+    expect(firebaseAuthDomainFor("www.next-address.example", configured, after)).toBe("www.next-address.example");
     expect(firebaseAuthDomainFor("tryblueprint.io", configured, after)).toBe(CONFIGURED);
   });
 

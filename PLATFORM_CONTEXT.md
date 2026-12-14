@@ -4,15 +4,15 @@
 
 Owner directions, 2026-11-12, 2026-11-29 and 2026-11-30: a site posts a job by
 describing it: a description, as detailed as the site likes, the place and an
-email; a video is optional. Mechlist turns
+email; a video is optional. Fullshift turns
 the job into a job packet that any robot deployment company can evaluate
-without visiting, sends it to deployment companies Mechlist has approved, and
+without visiting, sends it to deployment companies Fullshift has approved, and
 tells the site who will take the job and on what evidence. The simulation of
 the site is a means, not the product: it is built when a deployment company
-asks for one and the job has a video (owner, 2026-11-28). Mechlist runs no
+asks for one and the job has a video (owner, 2026-11-28). Fullshift runs no
 robot software in the simulation (the owner dropped the early trial on
 2026-11-14).
-Sharing is the service: a site agrees once, when it posts a job, that Mechlist
+Sharing is the service: a site agrees once, when it posts a job, that Fullshift
 shares the job with the deployment companies it has approved, and there is no
 share button, no share setting and no pause. The website works this way. The
 service is free for sites and for deployment companies; the business model is

@@ -74,12 +74,12 @@ export function recordedWebsiteJobWindowEnding(record: Record<string, any> | und
  * A job that never received a grant has no window of its own. The same sweep keeps a clock for it
  * on the job's record, started the first time the sweep sees the job waiting with no grant (so a job
  * already waiting when this shipped starts its clock then, never at its creation), and restarted when
- * the wait passes from the site to Mechlist. It runs for the length a grant's window would have
+ * the wait passes from the site to Fullshift. It runs for the length a grant's window would have
  * (`websiteJobWindowSeconds`), fixed when the clock starts.
  *
  * - `site`: we never received a finished recording, or the job is held for a step only the site can
  *   take (splitting a several-step task, or describing it in one sentence).
- * - `blueprint`: the site has done its part and Mechlist has not issued the grant: our fault or a
+ * - `blueprint`: the site has done its part and Fullshift has not issued the grant: our fault or a
  *   money wait. The ops monitor pages before the job ends.
  */
 export const WEBSITE_JOB_NO_GRANT_CLOCK_FIELD = "website_job_no_grant_clock";
@@ -104,9 +104,9 @@ export type WebsiteJobNoGrantClock = z.infer<typeof clockSchema>;
 
 /**
  * How long a job waits on the site (its first video, a smaller video, or its one sentence) before it ends: a week
- * (owner, 2026-11-20), whatever a grant's window is. A grant's window bounds what Mechlist spends on a job; it was
+ * (owner, 2026-11-20), whatever a grant's window is. A grant's window bounds what Fullshift spends on a job; it was
  * never meant to bound how long a site has to film, and at one day it ended jobs from sites that film on their next
- * shift. A clock started shorter than this (before the change) runs this long too; a wait on Mechlist keeps the
+ * shift. A clock started shorter than this (before the change) runs this long too; a wait on Fullshift keeps the
  * window it started with.
  */
 export const WEBSITE_JOB_SITE_WAIT_SECONDS = 7 * 86400;

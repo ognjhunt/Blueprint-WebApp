@@ -39,8 +39,8 @@ describe("the branded email layout", () => {
 
   it("keeps the private link and security wording intact in both parts", () => {
     const url = `https://tryblueprint.io/capture-upload/${"signed-token_".repeat(35)}?role=owner&version=1`;
-    const text = `It opens your site's job without a password, so please don't forward it.\n\nOpen your job:\n${url}\n\n— The Mechlist team`;
-    const message = brandedEmail({ subject: "Your Mechlist job", text });
+    const text = `It opens your site's job without a password, so please don't forward it.\n\nOpen your job:\n${url}\n\n— The Fullshift team`;
+    const message = brandedEmail({ subject: "Your Fullshift job", text });
     expect(message.text).toBe(withTextFooter(text));
     expect(message.html).toContain("without a password, so please don&#39;t forward it.");
     // The visible fallback and button lead to the exact same owner-scoped URL.
@@ -59,8 +59,8 @@ describe("the branded email layout", () => {
   // e-008: a footer the template carries (the new-job email's commercial footer) stays in the text part only.
   it("keeps a template's own text footer out of the HTML part", () => {
     const text = "A site has posted a new job.\n\n--\nBlueprint Robotics, Inc. · 6801 Burnet Rd, Austin, TX 78757\n"
-      + "Privacy: https://tryblueprint.io/privacy\nUnsubscribe from new-job emails and Mechlist updates: https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co";
-    const message = brandedEmail({ subject: "New job on Mechlist", text, unsubscribeUrl: "https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co" });
+      + "Privacy: https://tryblueprint.io/privacy\nUnsubscribe from new-job emails and Fullshift updates: https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co";
+    const message = brandedEmail({ subject: "New job on Fullshift", text, unsubscribeUrl: "https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co" });
     expect(message.text).toBe(text);
     expect(message.html).toContain("A site has posted a new job.");
     expect(message.html).not.toMatch(/Privacy: |Unsubscribe from |a%40b\.co<\/a>/);

@@ -328,7 +328,7 @@ describe("the emails to the site", () => {
     expect(declined.body).toBe(`A deployment company answered "Not a fit" about your job. Your job page has the details.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     const needs = build("company_answered", { eventId: "B-needs_something", companyAnswerState: "needs_something", questionOnPage: true });
     expect(needs.body).toBe(`A deployment company needs more details about your job. Read their question and answer it on your job page.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
-    // Recorded by Mechlist from the company's email: no question box on the page, so none is promised.
+    // Recorded by Fullshift from the company's email: no question box on the page, so none is promised.
     const recorded = build("company_answered", { eventId: "B-needs_something", companyAnswerState: "needs_something", questionOnPage: false });
     expect(recorded.body).toBe(`A deployment company needs more details about your job. Your job page has the details.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     for (const row of [sent, answered, canDo, introduced, declined, needs, recorded]) {
@@ -342,7 +342,7 @@ describe("the emails to the site", () => {
       company: { name: NORTH.company, contactName: NORTH.name, email: NORTH.email, website: NORTH.website }, answerLabel: "Applied" });
     expect(row).toMatchObject({ idempotencyKey: `${ID}:introduction_made_site:${sha(NORTH.email)}`, kind: "introduction_made_site",
       to: "owner@site.example", subject: `Meet ${NORTH.company}`, replyTo: NORTH.email });
-    // A reply reaches Mechlist (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
+    // A reply reaches Fullshift (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
     expect(row.body).toBe([`${NORTH.company} applied to your job, and you accepted them.`, "",
       `Contact: ${NORTH.name}`, `Email: ${NORTH.email}`, `Website: ${NORTH.website}`, "",
       "We've given them your details. Write to them at the email above.", "", "This link opens your job without a password, so please don't forward it.", "", `Open your job:\n${url}`].join("\n"));
@@ -399,7 +399,7 @@ describe("the emails to the site", () => {
     state.docs.set(`inboundRequests/${ID}`, sharedJob());
     for (const [label, patch] of [
       ["withdrawn", { consent_revoked: true }],
-      ["held by Mechlist", { operator_listing_hold: { held: true, atIso: AT, by: "admin-1" } }],
+      ["held by Fullshift", { operator_listing_hold: { held: true, atIso: AT, by: "admin-1" } }],
       ["under a rights hold", { evaluation_readiness: { rights_review_status: "blocked" } }],
     ] as const) {
       state.docs.set(`inboundRequests/${ID}`, sharedJob(patch));

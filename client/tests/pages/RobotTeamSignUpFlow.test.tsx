@@ -40,7 +40,7 @@ describe("invitation-only account creation", () => {
     expect(statement.querySelector('a[href="/terms"]')).not.toBeNull(); expect(statement.querySelector('a[href="/privacy"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "Accept and see jobs" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
-    expect(screen.queryByText(/Mechlist updates/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Fullshift updates/)).not.toBeInTheDocument();
   });
   it("sends the edited name and company with the same recorded Terms versions", async () => {
     await openInvitation();
@@ -109,7 +109,7 @@ describe("invitation-only account creation", () => {
   it("prepares only the invited Google identity and rejects a different Google email", async () => {
     mocks.google.mockResolvedValue({ ...user, email: "other@example.com", emailVerified: true });
     await openInvitation(); fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("email address on your Mechlist invitation");
+    expect(await screen.findByRole("alert")).toHaveTextContent("email address on your Fullshift invitation");
     expect(mocks.invitation).toHaveBeenCalledWith("redeem", "signed-invitation", { mode: "google", acceptedTerms: true });
     expect(mocks.workspace).not.toHaveBeenCalled();
   });
@@ -149,7 +149,7 @@ describe("invitation-only account creation", () => {
     mocks.assign.mockClear();
     mocks.google.mockResolvedValue({ ...user, email: "other@example.com" });
     fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("email address on your Mechlist invitation");
+    expect(await screen.findByRole("alert")).toHaveTextContent("email address on your Fullshift invitation");
     expect(mocks.assign).not.toHaveBeenCalled();
   });
   it("retains the created account across a workspace retry without replacing credentials", async () => {

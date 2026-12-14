@@ -33,7 +33,7 @@ export type FreeTextRedactionInput = {
 export type FreeTextRedactionOutput = z.infer<typeof freeTextRedactionOutputSchema>;
 
 export const FREE_TEXT_REDACTION_INSTRUCTION = [
-  "You help Mechlist keep people's identities private. The text below was written by one side of a robot job (a site that",
+  "You help Fullshift keep people's identities private. The text below was written by one side of a robot job (a site that",
   "wants a job done, or a robot deployment company answering it) and will be read by the other side, who must not learn who",
   "the writer is, who works there, or how to reach them, until the writer agrees to an introduction.",
   "List every piece of the text that names or locates a person or a business, or gives a way to reach one: people's names",

@@ -9,7 +9,7 @@
  * - under `.2`: robots and past work round-trip; contact details, names and off-site links are refused at save in one
  *   sentence; six past jobs at most; the public payloads hold no terms, email, phone, person's name or company id;
  * - the site's profile read answers only for an offer the job's page shows now, with no company id in any URL;
- * - "On Mechlist" counts made, cancelled, retried, marked and unmarked introductions right, and shows nothing below one;
+ * - "On Fullshift" counts made, cancelled, retried, marked and unmarked introductions right, and shows nothing below one;
  * - the list holds only listed companies, filters and pages, and never the internal test company.
  */
 import express from "express";
@@ -421,7 +421,7 @@ const mark = (step: "visit" | "pilot", done: boolean) => call("POST", `/api/site
   { alias: "A", step, done });
 const counts = async () => (await publicPage(slugOf(NORTH))).body.profile.onBlueprint;
 
-describe("On Mechlist", () => {
+describe("On Fullshift", () => {
   it("counts made introductions and the site's marks, never a cancelled one or a voided attempt, and nothing below one", async () => {
     await putOffer(NORTH, PROFILE_OFFER);
     const [offer] = (await sitePilot())!.offers;
@@ -937,7 +937,7 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     expect(sanitizeCompanyProfile({ ...profile.body.profile, record: ZEROS })).not.toHaveProperty("record");
   });
 
-  it("when the deployments cannot be read, the page carries no record and no list, and On Mechlist as before", async () => {
+  it("when the deployments cannot be read, the page carries no record and no list, and On Fullshift as before", async () => {
     await putOffer(NORTH, PROFILE_OFFER);
     seedDeployment(1, { marks: [{ by: "site", state: "robot_working", atIso: ago(100) }] });
     const spy = vi.spyOn(finalTermsModule, "companyDeploymentsOf").mockRejectedValueOnce(new Error("read failed"));
@@ -968,7 +968,7 @@ describe("a company's record (spec 2026-12-09, \"A company's record\")", () => {
     expect((await read()).record.typicalDaysToWorking).toBe(0);
   });
 
-  it("counts Working past 90 days only from days that were on Mechlist", async () => {
+  it("counts Working past 90 days only from days that were on Fullshift", async () => {
     const working = (atIso: string): Mark => ({ by: "company", state: "robot_working", atIso });
     // Three honest deployments, working 10, 20 and 30 days after terms agreed 200 days ago.
     for (const [weeks, days] of [[1, 10], [2, 20], [3, 30]]) seedDeployment(weeks, { agreedAtIso: ago(200), marks: [working(ago(200 - days))] });

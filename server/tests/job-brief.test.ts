@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The job brief (`server/utils/jobBrief.ts`, `server/agents/tasks/job-brief.ts`, `client/src/lib/jobBrief.ts`): written
- * once per job from the data Mechlist already holds, by a scripted writer in place of the small text model, and again
+ * once per job from the data Fullshift already holds, by a scripted writer in place of the small text model, and again
  * only when its inputs change; its cost held against the job's one $40 cap and settled; nothing for a withdrawn site;
  * and what a company reads of it screened for the site's identity (`companyFitSummary`).
  * OFFLINE: the real modules against the fake Firestore; the model is the scripted writer.

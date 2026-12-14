@@ -13,7 +13,7 @@ import {
 import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
 
-/** A title's closing full stop in the accent colour, as the Mechlist concept screen sets it. The text is unchanged. */
+/** A title's closing full stop in the accent colour, as the Fullshift concept screen sets it. The text is unchanged. */
 function Stop({ text }: { text: string }) {
   return text.endsWith(".") ? <>{text.slice(0, -1)}<span className="pp-stop">.</span></> : <>{text}</>;
 }
@@ -37,7 +37,7 @@ export default function Home() {
   return (
     <>
       <SEO title={HOME_SEO_TITLE} description={HOME_SEO_DESCRIPTION} canonical="/" jsonLd={[organizationJsonLd(), websiteJsonLd(),
-        webPageJsonLd({ path: "/", name: "Mechlist", description: HOME_SEO_DESCRIPTION })]} />
+        webPageJsonLd({ path: "/", name: "Fullshift", description: HOME_SEO_DESCRIPTION })]} />
       {/* The hero card's first poster is the page's largest paint: ask for it from the head, before the scripts reach the card. */}
       <Helmet>
         <link rel="preload" as="image" href={clipPoster(HOME_CLIPS[0].slug)} {...{ fetchpriority: "high" }} />

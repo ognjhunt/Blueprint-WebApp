@@ -411,7 +411,7 @@ export function companyPageChecklist(offers: Extract<CompanyOffersState, { state
       line: robots.length ? robotKindsShown(robots).map(kind => ROBOT_KIND_LABELS[kind]).join(", ") : "Say which robots each offer uses.",
       ...(robots.length ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#offer-robots`, press: "Add robots" }) },
     { key: "past-work", done: pastWork > 0, title: "Past work",
-      line: pastWork ? `${pastWork} ${pastWork === 1 ? "job" : "jobs"} you have done.` : "Jobs you have done, on Mechlist or on your own.",
+      line: pastWork ? `${pastWork} ${pastWork === 1 ? "job" : "jobs"} you have done.` : "Jobs you have done, on Fullshift or on your own.",
       ...(pastWork ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#past-work`, press: "Add past work" }) },
     { key: "booking", done: Boolean(offer?.bookingUrl), title: "Booking link",
       line: offer?.bookingUrl ? "Sites get it once you both agree to meet." : "Your calendar page. Sites get it once you both agree to meet.",

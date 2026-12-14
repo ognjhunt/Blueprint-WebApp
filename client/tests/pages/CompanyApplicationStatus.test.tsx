@@ -31,10 +31,10 @@ describe("your application", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/company-application/status/status.token", { referrerPolicy: "no-referrer" });
   });
 
-  it("says it waits for a person at Mechlist since the day it applied, and promises no date", async () => {
+  it("says it waits for a person at Fullshift since the day it applied, and promises no date", async () => {
     answer(200, { state: "waiting", company: "Arm Co", appliedAtIso: "2026-12-01T12:00:00.000Z" });
     render(<CompanyApplicationStatus />);
-    expect(await screen.findByText("Waiting for a person at Mechlist since December 1, 2026.")).toBeVisible();
+    expect(await screen.findByText("Waiting for a person at Fullshift since December 1, 2026.")).toBeVisible();
     expect(document.body.textContent).not.toMatch(/within|working days|hours|minutes/i);
   });
 

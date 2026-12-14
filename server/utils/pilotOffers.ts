@@ -299,7 +299,7 @@ export function autoIntroduceAgreement(stored: Data | undefined, offer: PilotOff
   return { uid: stored.autoIntroduceByUid, statementVersion: responseVersion };
 }
 
-/** Only an approved deployment company under the current Terms has an offer, and never Mechlist's internal test company. */
+/** Only an approved deployment company under the current Terms has an offer, and never Fullshift's internal test company. */
 export function companyMayOffer(companyId: string, company: Data | undefined): boolean {
   return Boolean(company) && companyMaySeeJobs(company as never) && !hasInternalTestCompanyMarker(company)
     && !isInternalTestCompanyRow(companyId, company);
@@ -686,10 +686,10 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     jobRef.collection("introductions").limit(OFFER_READ_LIMIT).get(),
     import("./jobIntroductions"), pilotFitJobOf(record, input.taskFamily), import("./companyJobPage"), import("./jobCompanies")]);
   const { siteMarkFor } = await import("./companyMark");
-  // The company's own website icon, only when Mechlist serves it for this offer now (`siteMarkFor`); never fails the read.
+  // The company's own website icon, only when Fullshift serves it for this offer now (`siteMarkFor`); never fails the read.
   const markOf = (companyId: string, company: Data | undefined) => siteMarkFor(companyId, company, offers.get(companyId), fitJob)
     .then(mark => mark ? { mark } : {}).catch(() => ({}));
-  // "<n> deployments agreed on Mechlist" (owner, 2026-12-08), read only for a card that is shown; never fails the read.
+  // "<n> deployments agreed on Fullshift" (owner, 2026-12-08), read only for a card that is shown; never fails the read.
   const deploymentsOf = (companyId: string) => import("./finalTerms").then(({ deploymentsAgreedFor }) => deploymentsAgreedFor(companyId))
     .then(deployments => deployments ? { deployments } : {}).catch(() => ({}));
   const requested = new Map(requests.docs.map(doc => [doc.id, doc.data() as Data]));

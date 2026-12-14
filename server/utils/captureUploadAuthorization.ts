@@ -184,7 +184,7 @@ export async function authorizeCaptureUpload(
     return held(decision.holdReason, decision.detail, request);
   }
 
-  // Mechlist filming visits are retired (2026-11-11), so a job that once
+  // Fullshift filming visits are retired (2026-11-11), so a job that once
   // asked for a visit is uploaded to through this same link like any other.
 
   const sourceOwner = websiteCaptureOwnerUid(request);

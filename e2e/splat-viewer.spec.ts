@@ -241,7 +241,7 @@ test("tells the site when its 3D preview cannot be loaded", async ({ page }) => 
   expect(violations).toEqual([]);
 });
 
-test("refuses a viewer link that does not come from Mechlist's view route", async ({ page }) => {
+test("refuses a viewer link that does not come from Fullshift's view route", async ({ page }) => {
   await page.goto(`/splat-viewer/index.html?${new URLSearchParams({ content: "https://example.com/scene.ply" })}`);
   await expect(page.getByRole("alert")).toHaveText(
     "This 3D preview link is not valid. Open the preview again from your job page.");

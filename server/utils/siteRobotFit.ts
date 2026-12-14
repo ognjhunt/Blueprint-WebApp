@@ -23,7 +23,7 @@
  * they never go stale, and they are the only part a site may see, as fixed
  * sentences filled with its own numbers.
  *
- * The team ranking is a model reading Mechlist's research notes. Notes are
+ * The team ranking is a model reading Fullshift's research notes. Notes are
  * not measurements and a prospect has agreed to nothing, so the ranking stays
  * with staff. Every reason must quote one field of the team's research word
  * for word; a reason whose quote is not there is dropped, not trusted.
@@ -77,7 +77,7 @@ const SCHEMA_VERSION = "site_robot_fit.v1";
 /* ------------------------------------------------------------ screening bands */
 
 /**
- * Mechlist's screening bands, deliberately conservative. They describe the
+ * Fullshift's screening bands, deliberately conservative. They describe the
  * job, not any robot's specification, and the site never sees them: only its
  * own numbers and a verdict. A robot that stays in one place and stands
  * between the two spots needs about half the span plus wrist and tool margin.

@@ -1,5 +1,5 @@
 /**
- * A site filming its own workcell with the Mechlist app or App Clip.
+ * A site filming its own workcell with the Fullshift app or App Clip.
  *
  * The phone records a Raw Contract V3.2 bundle (ARKit poses, intrinsics,
  * timestamps for every frame, plus depth, confidence and mesh when it has

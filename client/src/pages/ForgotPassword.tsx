@@ -27,7 +27,7 @@ export default function ForgotPassword() {
 
   // Sign in's column (Bench, 2026-12-11): the way back first, as Bench's back links are, then the heading and the one field.
   return <AuthLayout>
-    <SEO title="Reset password | Mechlist" description="Request a password reset link for your Mechlist account." canonical="/forgot-password" noIndex />
+    <SEO title="Reset password | Fullshift" description="Request a password reset link for your Fullshift account." canonical="/forgot-password" noIndex />
     {isSubmitted ? <div className="auth-done" role="status"><h1>Check your email</h1><p className="auth-description">If an account exists for <strong>{email}</strong>, you’ll receive a password reset link.</p><a className="auth-primary auth-reset-return" href="/sign-in">Return to sign in</a></div> : <>
       <a className="auth-back" href="/sign-in"><LineIcon name="prev" />Back to sign in</a>
       <h1>Reset your password</h1>

@@ -1,5 +1,5 @@
 /**
- * The AI control policies Mechlist's simulation can run, in plain words: the
+ * The AI control policies Fullshift's simulation can run, in plain words: the
  * policy's common name, who makes it, and the robot it is trained for.
  *
  * Derived by hand from the Pipeline's policy catalog

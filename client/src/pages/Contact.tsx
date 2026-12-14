@@ -49,7 +49,7 @@ export default function Contact() {
 
   return (
     <>
-      <SEO title={`${intro} | Mechlist`} description={ROBOT_TEAM_SEO_DESCRIPTION} canonical={BROWSE_JOBS_PATH} />
+      <SEO title={`${intro} | Fullshift`} description={ROBOT_TEAM_SEO_DESCRIPTION} canonical={BROWSE_JOBS_PATH} />
       {/* Before the library: Bench's Get access to jobs (2026-12-11), the way back, then the title and the intro on the left
           beside the application on the right (`partners.css`). The same elements stay mounted when one becomes the other.
           The library is Bench's workspace (2026-12-11, `company-workspace.css`): the title and Overview, the company's links

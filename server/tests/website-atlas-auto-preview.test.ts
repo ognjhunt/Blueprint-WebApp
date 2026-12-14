@@ -879,7 +879,7 @@ describe("Pipeline Atlas preview status", () => {
     expect(JSON.stringify(failed)).not.toContain("atlas_input_rejected");
     record.website_atlas_previews["walkthrough-req1"] = ready();
     expect(projectWebsiteAtlasPreview(record)).toEqual({ captureId: "walkthrough-req1", label: "3D preview (beta, unscaled)",
-      state: "ready", statusText: "Your 3D preview is ready. Mechlist keeps the model for your job.", developmentOnly: true,
+      state: "ready", statusText: "Your 3D preview is ready. Fullshift keeps the model for your job.", developmentOnly: true,
       splatAvailable: true, meshAvailable: true, sizeBytes: bundleBytes.length,
       updatedAtIso: new Date(1_761_138_000_000).toISOString(), downloadAvailable: false, viewAvailable: true });
     // A tampered entry is never shown.
@@ -915,7 +915,7 @@ describe("Pipeline Atlas preview status", () => {
   });
 });
 
-// Owner decision 2026-10-29: Mechlist owns the reconstruction; the site may view it, never download it.
+// Owner decision 2026-10-29: Fullshift owns the reconstruction; the site may view it, never download it.
 describe("owner Atlas preview download", () => {
   beforeEach(() => vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", "fixture-ticket-secret"));
 

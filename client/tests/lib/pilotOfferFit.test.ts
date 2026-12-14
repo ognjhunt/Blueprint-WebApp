@@ -185,7 +185,7 @@ describe("the company's line when an introduction already stands", () => {
   });
 });
 
-/** Owner, 2026-12-07: one speed label on a company's card, from Mechlist's records; a label only, never a figure. */
+/** Owner, 2026-12-07: one speed label on a company's card, from Fullshift's records; a label only, never a figure. */
 describe("a company's answer speed label on the site's card", () => {
   const card = (extra: Record<string, unknown>) => ({ offers: [{ offerRef: `p-${"a".repeat(32)}`, company: { name: "North" }, offer: OFFER, unknown: [], ...extra }] });
   it("says the three labels in the repo's words", () => {

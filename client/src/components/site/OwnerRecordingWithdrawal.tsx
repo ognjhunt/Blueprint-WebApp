@@ -4,7 +4,7 @@
  * A site that never made an account holds only this link, so withdrawal has to
  * be reachable here, not only from the account workspace. The server performs
  * the same withdrawal either way (recordWebsiteCaptureWithdrawal). This panel
- * says only what that does: Mechlist stops further processing and use of the
+ * says only what that does: Fullshift stops further processing and use of the
  * recording, uploads are refused, the job leaves every deployment company's view
  * at once, and each company it was sent to is asked to delete any copy it saved
  * (`withdrawalCompanyNotice.ts`). Withdrawal is not

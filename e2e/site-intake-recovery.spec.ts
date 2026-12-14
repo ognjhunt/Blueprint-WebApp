@@ -26,7 +26,7 @@ test("lost create response survives reload with the same private retry identity"
   await pickSitePlace(page, "Austin, TX");
   await page.locator("#start-email").fill("qa@example.invalid");
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
-  await expect(page.getByRole("alert")).toContainText("could not reach Mechlist");
+  await expect(page.getByRole("alert")).toContainText("could not reach Fullshift");
   await page.reload();
   await expect(page.locator("#start-task")).toHaveValue("Move sealed cartons onto a pallet");
   // Posted (owner, 2026-11-29): the recovered job opens its own page.

@@ -3,7 +3,7 @@ import admin from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 
 /**
- * Firebase App Check on the anonymous routes that cost Mechlist money:
+ * Firebase App Check on the anonymous routes that cost Fullshift money:
  * starting a job and admitting upload bytes.
  *
  * Staged by `BLUEPRINT_APP_CHECK_MODE`, default `off`:
@@ -53,9 +53,9 @@ async function verify(token: string, verifier: Verifier | null): Promise<AppChec
 
 const REFUSALS: Record<Exclude<AppCheckOutcome, "valid">, { status: number; code: string; error: string }> = {
   missing: { status: 401, code: "app_check_required",
-    error: "We could not confirm this request came from the Mechlist website. Reload the page and try again." },
+    error: "We could not confirm this request came from the Fullshift website. Reload the page and try again." },
   invalid: { status: 403, code: "app_check_invalid",
-    error: "We could not confirm this request came from the Mechlist website. Reload the page and try again." },
+    error: "We could not confirm this request came from the Fullshift website. Reload the page and try again." },
   unverifiable: { status: 503, code: "app_check_unavailable",
     error: "We could not check this request right now. Please try again in a minute." },
 };

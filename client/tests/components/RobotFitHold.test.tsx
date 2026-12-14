@@ -16,7 +16,7 @@ const hold: RobotFitHoldView = {
 
 describe("RobotFitHold", () => {
   // Launch copy (2026-11-20): the site is told the outcome, an estimate from its video. The per-robot list, the robot
-  // setups line and the check's reason codes are engineering detail, and name robot software Mechlist no longer runs.
+  // setups line and the check's reason codes are engineering detail, and name robot software Fullshift no longer runs.
   it("says none of the robots checked fits, as an estimate from the video, and names no robot or reason code", () => {
     render(<RobotFitHold hold={hold} />);
     const section = screen.getByRole("region", { name: "Robots we checked" });

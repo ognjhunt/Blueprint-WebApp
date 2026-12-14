@@ -119,7 +119,7 @@ router.post("/tasks/:taskId/interest", csrfProtection, verifyFirebaseToken, asyn
   try {
     const access = await getAccessRecordForEmail(user.email);
     const companyId = accessRecordId(user.email);
-    // Mechlist's internal test company answers internal test jobs only, and no Terms are asked of it: it is Mechlist's
+    // Fullshift's internal test company answers internal test jobs only, and no Terms are asked of it: it is Fullshift's
     // own (`internalTestCompany.ts`). `recordCompanyAnswer` closes every real job to it.
     const internalTestCompany = isInternalTestCompanyRow(companyId, access);
     if (!internalTestCompany && (access?.status !== "approved" || access.partnerRole === "technology" || hasInternalTestCompanyMarker(access)))
@@ -146,7 +146,7 @@ router.post("/tasks/:taskId/interest", csrfProtection, verifyFirebaseToken, asyn
 /**
  * "Ask for a simulation" (owner, 2026-11-28; `simulationRequest.ts`): on a job whose simulation is built only when a
  * company asks, the first press asks for it for every company. The same account checks and refusals as the answer route
- * above; Mechlist's internal test company may press it on an internal test job, as it may answer one. Idempotent.
+ * above; Fullshift's internal test company may press it on an internal test job, as it may answer one. Idempotent.
  */
 const simulationRequestSchema = z.object({}).strict();
 router.post("/jobs/:taskId/simulation-request", csrfProtection, verifyFirebaseToken, async (req, res) => {
@@ -172,7 +172,7 @@ router.post("/jobs/:taskId/simulation-request", csrfProtection, verifyFirebaseTo
 /**
  * "Ask for a video" (owner, 2026-11-29; `videoAsks.ts`): on a described job (listed with no video), one press per company.
  * The first ask on a job emails the site once; later asks only count. The same account checks and refusals as the
- * simulation request above; Mechlist's internal test company never sees a described job. Idempotent.
+ * simulation request above; Fullshift's internal test company never sees a described job. Idempotent.
  */
 const videoAskSchema = z.object({}).strict();
 router.post("/jobs/:taskId/video-ask", csrfProtection, verifyFirebaseToken, async (req, res) => {
@@ -197,7 +197,7 @@ router.post("/jobs/:taskId/video-ask", csrfProtection, verifyFirebaseToken, asyn
 
 /**
  * The signed-in account as an approved deployment company under the current Terms, refused exactly as the answer route
- * refuses (`/tasks/:taskId/interest`). Mechlist's internal test company has no pilot offer. Null once the refusal is sent.
+ * refuses (`/tasks/:taskId/interest`). Fullshift's internal test company has no pilot offer. Null once the refusal is sent.
  */
 async function pilotOfferCompany(res: Response): Promise<{ companyId: string; access: Record<string, any>; email: string; uid: string } | null> {
   const user = res.locals.firebaseUser;
@@ -220,7 +220,7 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
   try {
     const company = await pilotOfferCompany(res);
     if (!company) return;
-    // The company's own website icon, when Mechlist holds a copy for its website (`companyMark.ts`): its digest only.
+    // The company's own website icon, when Fullshift holds a copy for its website (`companyMark.ts`): its digest only.
     const { companyOwnMark } = await import("../utils/companyMark");
     const mark = await companyOwnMark(company.companyId, company.access).catch(() => null);
     // The company's own website, for its own form's booking link check (`acceptedBookingUrl`).
@@ -240,7 +240,7 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
 });
 
 /**
- * The company's own website icon as Mechlist stores and serves it to sites (`companyMark.ts`), for its own form's header:
+ * The company's own website icon as Fullshift stores and serves it to sites (`companyMark.ts`), for its own form's header:
  * signed in as that company only, and only its own copy. Anything else is a bare 404 (or the account refusal).
  */
 router.get("/pilot-offer/mark", csrfProtection, verifyFirebaseToken, async (_req, res) => {
@@ -361,7 +361,7 @@ router.post("/jobs/:taskId/pilot-request", csrfProtection, verifyFirebaseToken, 
 
 /**
  * Final terms after the site and the company met (owner, 2026-12-08; `finalTerms.ts`). The same account checks as the
- * deployment-offer press above: a verified, approved deployment company under the current Terms; never Mechlist's internal
+ * deployment-offer press above: a verified, approved deployment company under the current Terms; never Fullshift's internal
  * test company. The company can only act on its own introduction.
  */
 async function finalTermsCompany(req: Request, res: Response): Promise<{ companyId: string; taskId: string } | null> {
@@ -494,7 +494,7 @@ function answerNextStep(state: CompanyResponseState): string {
 
 /**
  * The company's page for one job as this request's viewer may read it, under every check the page has: a signed-in
- * approved deployment company under the current Terms (or Mechlist's internal test company, on an internal test job
+ * approved deployment company under the current Terms (or Fullshift's internal test company, on an internal test job
  * only), and the whole sharing rule, so a withdrawn site closes it (`loadCompanyJobPage`). Null once the refusal is sent.
  */
 async function companyJobPageForRequest(req: Request, res: Response): Promise<{ page: CompanyJobPage; viewer: CompanyViewer;
@@ -506,7 +506,7 @@ async function companyJobPageForRequest(req: Request, res: Response): Promise<{ 
   const viewer = asked0.viewer ?? (access.staff && access.allowed
     ? { uid: "", email: "", companyId: createHash("sha256").update("blueprint-staff-reader").digest("hex"), staff: true } : null);
   if (access.termsRequired) { termsRequired(res, access); return null; }
-  // Mechlist's internal test company is shown no library, and opens an internal test job's page only: the page itself
+  // Fullshift's internal test company is shown no library, and opens an internal test job's page only: the page itself
   // reads the company and closes every real job to it (`loadCompanyJobPage`).
   const internalTestCompany = Boolean(viewer) && !access.allowed && await loadIsInternalTestCompany(db, viewer!.companyId);
   if ((!access.allowed && !internalTestCompany) || !viewer) { res.status(404).json({ error: "This job is not available.", access }); return null; }

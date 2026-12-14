@@ -392,7 +392,7 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
 });
 
 /**
- * A company's own website icon beside its deployment offer (owner, 2026-11-28; `companyMark.ts`), served from Mechlist so
+ * A company's own website icon beside its deployment offer (owner, 2026-11-28; `companyMark.ts`), served from Fullshift so
  * the site's browser never calls the company's server. The same link checks as the status read (an owner link, the
  * job's permission not withdrawn), the opaque `offerRef` resolved as the request route resolves it, and an answer only
  * for an offer the status read shows this job right now with `mark` (published, fits, company may offer, statement
@@ -434,7 +434,7 @@ router.get("/:token/offer-marks/:offerRef", async (req: Request, res: Response) 
  * not withdrawn) and only for an offer the status read shows this job right now (`siteOffersFor`); anything else is a
  * bare 404. The offer's terms and button are the card's own, already on the page: this adds the company's header, and,
  * for a company listed under the offer statement that says so, the jobs it takes, where it works, its robots, its own
- * past work and what sites marked on Mechlist (`companyProfiles.ts`). No company id in the URL or the answer.
+ * past work and what sites marked on Fullshift (`companyProfiles.ts`). No company id in the URL or the answer.
  */
 router.get("/:token/offer-profiles/:offerRef", async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
@@ -606,7 +606,7 @@ router.post("/:token/final-terms/review", csrfProtection, async (req, res) => {
 
 /**
  * The site's side of the site visit (owner, 2026-12-08; `siteVisit.ts`): pick one of the company's times, say none work and
- * suggest others, record a time agreed outside Mechlist, cancel, or answer "Did the visit happen?". The signed owner link is
+ * suggest others, record a time agreed outside Fullshift, cancel, or answer "Did the visit happen?". The signed owner link is
  * required, exactly as for the marks after a meeting: no other gate.
  */
 router.post("/:token/site-visit/:action", csrfProtection, async (req, res) => {
@@ -672,7 +672,7 @@ async function readRequestForStatus(requestId: string, captureId = `walkthrough-
   site_task_scope?: { supported?: unknown; reason?: unknown } | null;
   siteName?: string | null;
   captureRights: ReturnType<typeof projectWebsiteCaptureRights>;
-  /** Until when Mechlist can keep working on the job; null when it cannot be read. */
+  /** Until when Fullshift can keep working on the job; null when it cannot be read. */
   jobWorkWindow: { untilEpoch: number | null; ended: boolean; endingRecorded?: boolean;
     noGrantWaitingOn?: "site" | "blueprint"; noGrantReason?: "video_over_ingest_limit" } | null;
   visualReconstructionReady: boolean;
@@ -754,7 +754,7 @@ async function readRequestForStatus(requestId: string, captureId = `walkthrough-
 /**
  * What a confirmed site hears when our screen does not clear it yet.
  *
- * Mechlist builds a scene only for a `qualified` site, so the email, the
+ * Fullshift builds a scene only for a `qualified` site, so the email, the
  * confirmation response and the task page all say the same thing about the
  * other two verdicts. Null for `qualified`, which proceeds as before.
  */
@@ -808,7 +808,7 @@ const BRIEF_UNCLEAR_OUTCOME = { headline: UNCLEAR_BRIEF_ASK.headline,
  * Whether the site is saved to an account yet, for the owner link only.
  *
  * Confirming the brief is where the operator saves the site to an account:
- * Mechlist spends money on a scene only once a site has one. The claim token
+ * Fullshift spends money on a scene only once a site has one. The claim token
  * lets the confirmation screen attach the site in place; it binds to the
  * submission's own email, so a forwarded owner link still cannot transfer it.
  */
@@ -1177,7 +1177,7 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
       code: "capture_token_film_only",
     });
   }
-  // Nothing about an internal test job leaves Mechlist; an unreadable job is taken as one here.
+  // Nothing about an internal test job leaves Fullshift; an unreadable job is taken as one here.
   if (await loadIsInternalTestJob(db, payload.requestId).catch(() => true)) return res.status(409).json({ code: "internal_test_job" });
 
   const parsed = filmLinkSendSchema.safeParse(req.body);
@@ -1298,7 +1298,7 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
   const requestId = requestIdFromExpiredCaptureUploadToken(String(req.params.token || ""));
   const reply = () => res.status(202).json({
     ok: true,
-    message: "If this is a Mechlist job link, a new one is on its way to the email address used for that job.",
+    message: "If this is a Fullshift job link, a new one is on its way to the email address used for that job.",
   });
   if (!requestId || !db) return reply();
   try {
@@ -1326,7 +1326,7 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
     requestId,
     kind: "fresh_link",
     to: request.contactEmail,
-    subject: "Your new Mechlist job link",
+    subject: "Your new Fullshift job link",
     // No greeting, like every other site job email (the start form asks for no name).
     body: [
       "Here is a fresh private link to your job. It opens your job without a password, so please don't forward it.",
@@ -1738,7 +1738,7 @@ function bareSiteAnswerForStatus(params: StatusAnswerParams | null) {
  */
 async function siteOfferScope(params: StatusAnswerParams) {
   const { loadCompanyJobAccess } = await import("../utils/teamJobAccess");
-  // An internal test job is shown to Mechlist's internal test company only, while that company exists
+  // An internal test job is shown to Fullshift's internal test company only, while that company exists
   // (`internalTestCompany.ts`): its page then says where the job stands with it, and offers Accept for it alone.
   const internalTestCompany = isInternalTestJob(params.request)
     && Boolean(await import("../utils/internalTestCompany").then(({ loadInternalTestCompany }) => loadInternalTestCompany(db))
@@ -1889,7 +1889,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     const linked = companies && pilotOffers ? await import("../utils/pilotOffers")
       .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
       .catch(() => companies) : companies;
-    // "<n> deployments agreed on Mechlist" on each card whose company's name the page shows (owner, 2026-12-08).
+    // "<n> deployments agreed on Fullshift" on each card whose company's name the page shows (owner, 2026-12-08).
     const annotated = await import("../utils/finalTerms").then(({ annotateDeployments }) =>
       annotateDeployments(params.request as Record<string, any>, linked));
     // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its

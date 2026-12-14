@@ -131,7 +131,7 @@ test("a company whose approval is withdrawn after it applied: the site is told w
   await page.goto(jobUrl);
   const item = applicants(page).getByRole("listitem").filter({ has: page.getByRole("heading", { name: company.name, exact: true }) });
   await expect(item.getByRole("button", { name: "Accept" })).toBeVisible({ timeout: 30_000 });
-  await expect(item).not.toContainText("isn't approved by Mechlist");
+  await expect(item).not.toContainText("isn't approved by Fullshift");
 
   await decide(request, company.email, "declined");
   await page.reload();
@@ -141,7 +141,7 @@ test("a company whose approval is withdrawn after it applied: the site is told w
   await decide(request, company.email, "approved");
   await page.reload();
   await expect(item.getByRole("button", { name: "Accept" })).toBeVisible({ timeout: 30_000 });
-  await expect(item).not.toContainText("isn't approved by Mechlist");
+  await expect(item).not.toContainText("isn't approved by Fullshift");
   await context.close();
   expect(missing).toEqual([]);
 });

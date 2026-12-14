@@ -1,6 +1,6 @@
 /**
  * How fast a company answers a site's "Ask to meet" (owner, 2026-12-07; as Indeed's Responsive Employer badge and
- * LinkedIn's "Review time"): one label on the company's offer card and applicant card, earned from Mechlist's own
+ * LinkedIn's "Review time"): one label on the company's offer card and applicant card, earned from Fullshift's own
  * records of the last `ANSWER_SPEED_WINDOW_DAYS` days, never a figure, never a count.
  *
  * A request counts as answered when it ends in a confirmation, a question or Not a fit. Its time is from the site's

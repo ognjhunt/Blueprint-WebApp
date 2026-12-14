@@ -15,7 +15,7 @@ export const YOUR_JOB_TITLE = "Your job";
 /**
  * The job's header card: its picture beside (on a phone, above) "Your job" and where the job stands. The picture is the
  * one companies see for the job (`TaskThumbnail`, as on the company's job cards): a frame of the job's video or its
- * simulation when Mechlist serves one to this page (`thumbnailUrl`), else the line drawing of its kind of job (the one
+ * simulation when Fullshift serves one to this page (`thumbnailUrl`), else the line drawing of its kind of job (the one
  * its brief chose, `drawing`, else today's rules), labelled as an illustration, never a site photo. Nothing is made up
  * for it: no stock photo and no generated picture.
  */

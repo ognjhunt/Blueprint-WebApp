@@ -1,6 +1,6 @@
 /**
  * Where a job or a company application came from: the small record kept with each (owner's goal, 2026-12-06: as large
- * a share as possible of robot deployments start on Mechlist, which needs to know what brings people in).
+ * a share as possible of robot deployments start on Fullshift, which needs to know what brings people in).
  *
  * It holds at most five values, all from outside and all checked here: the `ref` of the address the person arrived on,
  * its `utm_source`, `utm_medium` and `utm_campaign`, and the host name of the website that sent them (never the
@@ -8,7 +8,7 @@
  *
  * By default nothing is written to the browser and no referrer is read (`arrivalSourceTabStorageOn`): the tags come
  * from the address of the page the person posts or applies on, from the page it was loaded on (in memory), or from a
- * link on Mechlist's own site, which carries `ref` and `utm_*` to the next page (`carryArrivalTagsOnLinks`). With the
+ * link on Fullshift's own site, which carries `ref` and `utm_*` to the next page (`carryArrivalTagsOnLinks`). With the
  * switch on, the record also waits in this tab's sessionStorage between arriving and posting, with the referring host.
  * Server and browser both clean it (`cleanArrivalSource`, `allowedArrivalSource`).
  */
@@ -28,8 +28,10 @@ export const ARRIVAL_TAG_MAX_LENGTH = 64;
 export const ARRIVAL_HOST_MAX_LENGTH = 253;
 export const ARRIVAL_SOURCE_STORAGE_KEY = "blueprint.arrivalSource";
 
-/** The site's own hosts (every one in `BRAND.hosts`, old address and new): arriving from one of them is not arriving from another website. */
-export const OWN_HOSTS: ReadonlySet<string> = new Set([...BRAND.hosts, "localhost", "127.0.0.1"]);
+/** The site's own hosts for a list of the hosts it answers on: arriving from one of them is not arriving from another website. */
+export const ownHostsOf = (hosts: readonly string[]): ReadonlySet<string> => new Set([...hosts, "localhost", "127.0.0.1"]);
+/** The site's own hosts: every one in `BRAND.hosts`, and the local ones. */
+export const OWN_HOSTS: ReadonlySet<string> = ownHostsOf(BRAND.hosts);
 
 /**
  * One tag value: lower case, letters, digits, `.`, `-` and `_` only (any other run of characters becomes one `_`),
@@ -55,7 +57,7 @@ export function cleanArrivalHost(value: unknown): string | undefined {
 }
 
 /** The record as stored: only the five keys, each cleaned, empty ones left out. `null` when nothing is left. */
-export function cleanArrivalSource(input: unknown): ArrivalSource | null {
+export function cleanArrivalSource(input: unknown, ownHosts: ReadonlySet<string> = OWN_HOSTS): ArrivalSource | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
   const record: ArrivalSource = {};
@@ -64,7 +66,7 @@ export function cleanArrivalSource(input: unknown): ArrivalSource | null {
     if (value) record[key] = value;
   }
   const host = cleanArrivalHost(raw.referrerHost);
-  if (host && !OWN_HOSTS.has(host)) record.referrerHost = host;
+  if (host && !ownHosts.has(host)) record.referrerHost = host;
   return Object.keys(record).length ? record : null;
 }
 
@@ -80,7 +82,8 @@ function referrerHostOf(referrer: string, ownHost: string): string | undefined {
 }
 
 /** The record for one arrival: the address's query (`?ref=…&utm_source=…`), the referrer, and this site's own host. */
-export function arrivalSourceFrom(search: string, referrer: string, ownHost: string): ArrivalSource | null {
+export function arrivalSourceFrom(search: string, referrer: string, ownHost: string,
+  ownHosts: ReadonlySet<string> = OWN_HOSTS): ArrivalSource | null {
   let params: URLSearchParams;
   try { params = new URLSearchParams(search); } catch { params = new URLSearchParams(); }
   return cleanArrivalSource({
@@ -89,7 +92,7 @@ export function arrivalSourceFrom(search: string, referrer: string, ownHost: str
     utmMedium: params.get("utm_medium") ?? undefined,
     utmCampaign: params.get("utm_campaign") ?? undefined,
     referrerHost: referrerHostOf(referrer, ownHost),
-  });
+  }, ownHosts);
 }
 
 /**
@@ -155,7 +158,7 @@ export function currentArrivalSource(on = arrivalSourceTabStorageOn()): ArrivalS
   return arrivalSourceFrom(window.location.search, document.referrer, window.location.hostname);
 }
 
-/** A link on Mechlist's own site with this page's `ref` and `utm_*` added, where the link has none of its own. */
+/** A link on Fullshift's own site with this page's `ref` and `utm_*` added, where the link has none of its own. */
 export function withArrivalTags(href: string, origin: string, source: ArrivalSource | null): string {
   if (!source) return href;
   let url: URL;
@@ -171,7 +174,7 @@ export function withArrivalTags(href: string, origin: string, source: ArrivalSou
 }
 
 /**
- * So a tag survives a move to another page with the tab storage off: a press on a link to one of Mechlist's own pages
+ * So a tag survives a move to another page with the tab storage off: a press on a link to one of Fullshift's own pages
  * carries this page's `ref` and `utm_*` in the address it opens (the query string only). Installed once (`main.tsx`).
  */
 export function carryArrivalTagsOnLinks(): void {

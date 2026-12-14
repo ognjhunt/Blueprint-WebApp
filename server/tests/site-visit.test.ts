@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The site visit between meeting and final terms (owner, 2026-12-08): propose, pick, suggest, record a time agreed off
- * Mechlist, change, cancel, the site's rules (visible only after meeting, only with a confirmed visit), the reminder the
+ * Fullshift, change, cancel, the site's rules (visible only after meeting, only with a confirmed visit), the reminder the
  * day before and the question the day after, the yes/no answers and their outcome records, and the calendar invite. The real
  * transactions against the fake Firestore.
  */
@@ -180,7 +180,7 @@ describe("'We already agreed a time': one entry by one side, nothing from the ot
     expect(visit()).toMatchObject({ state: "confirmed", how: "recorded", recordedBy: "site", start: T1, details: { lengthMinutes: 60 } });
     const company = mail("site_visit_company")[0], site = mail("site_visit_site")[0];
     expect(company.body).toContain("Wrong? Change it:");
-    expect(company.body).toContain("recorded this time as agreed with you outside Mechlist");
+    expect(company.body).toContain("recorded this time as agreed with you outside Fullshift");
     expect(site.body).not.toContain("Wrong? Change it");
     expect(site.body).toContain("You recorded this time.");
     expect(ics(company)).toContain("SEQUENCE:1");

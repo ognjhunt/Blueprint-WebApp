@@ -232,7 +232,7 @@ describe("an older job listed as its card", () => {
     const alerts = outbox().filter(row => row.kind === "robot_team_new_task");
     expect(alerts).toHaveLength(1);
     // The new-job email names the kind and the country, and no answer of the site's ("5 to 15 kg", "approved") and no city
-    // or state (Mechlist's own postal address in the footer aside).
+    // or state (Fullshift's own postal address in the footer aside).
     const [words] = String(alerts[0].body).split("\n--\n");
     expect(words).toMatch(/Country: United States/);
     // The words are read without the link: its signed token (a random id and an HMAC, in base64) spells "kG" or "TeXas"
@@ -379,7 +379,7 @@ describe("the one email to the rest of the older jobs", () => {
   it("tells a card with a video that companies see it without its video", () => {
     const copy = olderJobAgreementCopy("https://app.example/capture-upload/token", true);
     expect(copy.subject).toBe("Companies see your job without its video");
-    expect(copy.body).toMatch(/^Approved deployment companies can see your job on Mechlist as a job card: your description, the kind of job and the country\. They do not see your video\./);
+    expect(copy.body).toMatch(/^Approved deployment companies can see your job on Fullshift as a job card: your description, the kind of job and the country\. They do not see your video\./);
     expect(copy.body).toMatch(/video included/);
     expect(copy.body.endsWith("Open your job:\nhttps://app.example/capture-upload/token")).toBe(true);
   });

@@ -385,7 +385,7 @@ const holdBody = z.discriminatedUnion("held", [
   z.object({ held: z.literal(false), reason: z.string().trim().max(500).optional() }).strict(),
 ]);
 
-/** "Stop showing this job to companies" / "Show again": Mechlist's own hold, read by `teamJobAccess`. */
+/** "Stop showing this job to companies" / "Show again": Fullshift's own hold, read by `teamJobAccess`. */
 router.post("/:requestId/companies/hold", async (req: Request, res: Response) => {
   const parsed = requestId.safeParse(req.params.requestId);
   const body = holdBody.safeParse(req.body);

@@ -2,7 +2,7 @@
 /**
  * The messages a site or a robot team actually receives say what the free beta is.
  *
- * The beta remains free. Mechlist runs the candidates in a simulation of the
+ * The beta remains free. Fullshift runs the candidates in a simulation of the
  * site itself and shows a bounded estimate or "held", then works alongside a
  * deployment company on the real site (owner, 2026-10-28). It does not
  * promise a simulation for every submission, a supplier or a signed pilot.
@@ -38,7 +38,7 @@ const PRICING: readonly Banned[] = [
   { label: "buy runs", pattern: /\bbuy runs?\b/i },
 ];
 
-/** Mechlist working with a deployment company is part of the job-first journey. */
+/** Fullshift working with a deployment company is part of the job-first journey. */
 const PAIRING: readonly Banned[] = [];
 
 /** A site anywhere must not be told about one city's visits. */

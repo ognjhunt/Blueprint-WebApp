@@ -2,8 +2,8 @@ import type { SiteAdvisory } from "@/types/siteAdvisory";
 import type { ReactNode } from "react";
 /**
  * The site's view of its job assessment: where it stands, and how to reach
- * Mechlist. Never the assessment's open questions or proposed next steps:
- * the site sends its video and nothing else, and Mechlist resolves the rest
+ * Fullshift. Never the assessment's open questions or proposed next steps:
+ * the site sends its video and nothing else, and Fullshift resolves the rest
  * (founder direction, 2026-10-20). Staff see those in the job console.
  */
 export function SiteAdvisoryReport({ advisory, compact = false, children }: { advisory: SiteAdvisory | null | undefined; compact?: boolean; children?: ReactNode }) {
@@ -15,6 +15,6 @@ export function SiteAdvisoryReport({ advisory, compact = false, children }: { ad
     <summary>Earlier video notes</summary>
     <p>These notes are from an earlier check of your video and job details.</p>
     {children}
-    <a className={compact ? "ws-link" : "ms-text-link"} href="mailto:hello@tryblueprint.io">Contact Mechlist about this job</a>
+    <a className={compact ? "ws-link" : "ms-text-link"} href="mailto:hello@tryblueprint.io">Contact Fullshift about this job</a>
   </details>;
 }

@@ -4,7 +4,7 @@ import { sanitizeTelemetry } from "./invitationPrivacy";
 /**
  * Error Tracking Service
  *
- * Errors go to Mechlist's own error log (`/api/errors`), sanitized. No
+ * Errors go to Fullshift's own error log (`/api/errors`), sanitized. No
  * third-party error service is loaded (the Sentry loader was removed).
  * The smoke test helper is enabled via VITE_ENABLE_ERROR_TRACKING_SMOKE_TEST.
  */

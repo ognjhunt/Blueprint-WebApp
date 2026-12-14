@@ -27,17 +27,17 @@ export async function readJobEvidence(jobId: string, brief: Record<string, any> 
       nextAction: "Use a new question if evidence is still needed. This cancelled request cannot support a new proposal." } : {};
     const inactive = value.cancellationRequested || value.summary?.state === "cancelled";
     if (value.summary) return { ...value.summary, current: !inactive && value.summary.briefDigest === digest && (!value.summary.testbedDigest || value.summary.testbedDigest === context?.testbed.testbed_digest),
-      ...(cancellationPending ? { state: "unavailable", summary: "Cancellation was requested. Mechlist is awaiting confirmation that this question has stopped.",
+      ...(cancellationPending ? { state: "unavailable", summary: "Cancellation was requested. Fullshift is awaiting confirmation that this question has stopped.",
         nextAction: "No further evidence work will be requested for this question. Its earlier result remains available as history." } : {}),
       ...cancellationProjection,
       ...(admin && value.forwardingReason ? { serviceMessage: value.forwardingReason } : {}) };
     const request = value.request;
     return { requestId: request.request_id, publicationDigest: null, briefDigest: request.brief_digest,
       current: !inactive && request.brief_digest === digest && (!request.testbed?.testbed_digest || request.testbed.testbed_digest === context?.testbed.testbed_digest), state: "unavailable", question: request.question,
-      summary: value.cancellationRequested ? "Cancellation was requested. Mechlist is awaiting confirmation that this question has stopped."
-        : "Your question is saved. Mechlist will resume it when evidence processing is available.",
+      summary: value.cancellationRequested ? "Cancellation was requested. Fullshift is awaiting confirmation that this question has stopped."
+        : "Your question is saved. Fullshift will resume it when evidence processing is available.",
       nextAction: value.cancellationRequested ? "No further evidence work will be requested for this question."
-        : "Return to this job for progress. Mechlist will ask for a specific missing input if needed.", limitations: request.context_limitations ?? [],
+        : "Return to this job for progress. Fullshift will ask for a specific missing input if needed.", limitations: request.context_limitations ?? [],
       runId: null, decisionDigest: null, planDigest: null, testbedDigest: request.testbed?.testbed_digest ?? null,
       approvedTaskDigest: request.approved_task_digest, claims: [], ...cancellationProjection,
       ...(admin && value.forwardingReason ? { serviceMessage: value.forwardingReason } : {}) };

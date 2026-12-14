@@ -3,7 +3,7 @@ import { Router } from "express";
 const router = Router();
 
 /**
- * Owner decision 2026-10-29: Mechlist owns the 3D reconstruction. A site may
+ * Owner decision 2026-10-29: Fullshift owns the 3D reconstruction. A site may
  * view its preview but never download it, so even a ticket issued before this
  * change no longer serves the bundle.
  */

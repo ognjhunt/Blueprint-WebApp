@@ -86,11 +86,11 @@ describe("the job summary holds what the job page shows, in its words and its or
       // Each answer as the page shows it, with its marks: where it came from, the site's words, an estimate below.
       at("Object cartons (from the video)"),
       at("Weight 5 to 15 kg (11 to 33 lb)"),
-      at("Times an hour Not stated · Mechlist's estimate is below"),
+      at("Times an hour Not stated · Fullshift's estimate is below"),
       at("What it is \u201cthe blue cartons from line 3\u201d (the site's words)"),
       at("When Not sure"),
       at("Not stated yet: Size"),
-      at("The site's own answers. Mechlist has not checked them."),
+      at("The site's own answers. Fullshift has not checked them."),
       at("The object, and how sure we are"),
       at("\u2022 Starts: about 54 cm above the floor."),
       at("Measured"),
@@ -105,7 +105,7 @@ describe("the job summary holds what the job page shows, in its words and its or
   });
 
   it("says the site's answers are unchecked only when a row is one of them, not for the site's quoted words or estimates", () => {
-    const hint = "The site's own answers. Mechlist has not checked them.";
+    const hint = "The site's own answers. Fullshift has not checked them.";
     expect(lines(item())).toContain(hint);
     // lamp-2 (2026-11-25): every row was an estimate from the video or the site's quoted words, and the line still showed.
     const noAnswers = item({ fitSummary: [{ key: "object", label: "Object", value: "bedside lamp", state: "from_video" },

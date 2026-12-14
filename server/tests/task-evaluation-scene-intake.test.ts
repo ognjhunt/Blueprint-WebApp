@@ -351,11 +351,11 @@ function sponsoredCapture() {
     site_task_triage: { disposition: "qualified" }, account_owner_uid: "site-owner-uid" });
   store.rows.set("siteTaskBriefs/req1", { requestId: "req1", summary: "Pick the box",
     confirmedAtIso: new Date().toISOString(), confirmedBy: "private site owner", operatorAnswers: {}, unresolved: [] });
-  // No site account, balance or ops role is required for Mechlist sponsorship.
+  // No site account, balance or ops role is required for Fullshift sponsorship.
   store.claims = {};
 }
 
-it("retains one Mechlist cap and expiry per upload and refuses changed, expired or revoked grants", async () => {
+it("retains one Fullshift cap and expiry per upload and refuses changed, expired or revoked grants", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
   expect(await loadWebsiteSceneSponsorship("req1", true)).toEqual(grant);
@@ -2026,7 +2026,7 @@ it("an intent window extends a native reservation but never an Atlas one or Atla
   } finally { delete process.env.BLUEPRINT_WEBSITE_ATLAS_AUTHORIZATIONS_JSON; }
 });
 
-it("reserves hosted SAM from the Mechlist cap once and rejects overspend, changed requests and revoked consent", async () => {
+it("reserves hosted SAM from the Fullshift cap once and rejects overspend, changed requests and revoked consent", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
   spentElsewhere(35);

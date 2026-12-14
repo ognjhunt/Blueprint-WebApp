@@ -58,7 +58,7 @@ test("the operator sees the sends and answers on record and stops showing the jo
       if (path === `${base}/hold`) {
         panel.hold = body.held ? { atIso: "2026-11-12T12:00:00.000Z", by: "operator-qa@tryblueprint.local", reason: body.reason } : null;
         panel.sharing = body.held ? { state: "shared_not_visible", reason: "blueprint_hold",
-          words: "Shared, but not visible to companies right now: Mechlist stopped showing it." }
+          words: "Shared, but not visible to companies right now: Fullshift stopped showing it." }
           : { state: "shared_visible", words: "Shared and visible to approved companies.", reason: null };
       }
       return route.fulfill({ json: { ok: true } });
@@ -86,7 +86,7 @@ test("the operator sees the sends and answers on record and stops showing the jo
   expect(posts).toEqual([]);
   await holdForm.getByRole("textbox").fill("Checking the summary");
   await holdForm.getByRole("button", { name: "Stop showing this job to companies" }).click();
-  await expect(section.getByText("Shared, but not visible to companies right now: Mechlist stopped showing it.", { exact: true })).toBeVisible();
+  await expect(section.getByText("Shared, but not visible to companies right now: Fullshift stopped showing it.", { exact: true })).toBeVisible();
   await section.getByRole("button", { name: "Show again" }).click();
   await expect(section.getByText("Shared and visible to approved companies.", { exact: true })).toBeVisible();
 
@@ -263,7 +263,7 @@ test.describe("the deployment record", () => {
       const workflow = { schemaVersion: "job_marketplace.v1", revision: "fixture-revision", stage: "brief_agreed",
         requirements: { purchaseReadiness: "unsure", jobFrequency: null, requiredOutput: null, installationBudget: null, ongoingBudget: null,
           currentProcessCost: null, targetStartDate: null },
-        briefAgreed: true, optionsAssessed: false, reviewRequired: false, nextAction: "Mechlist is preparing your job.", actionOwner: "blueprint",
+        briefAgreed: true, optionsAssessed: false, reviewRequired: false, nextAction: "Fullshift is preparing your job.", actionOwner: "blueprint",
         review: null, managedEvidence: [] };
       const companies = { interested: true, entries: [{ kind: "answered", alias: "Company A", atIso: "2026-09-20T12:00:00.000Z",
         state: "interested", canIntroduce: false, introducedAtIso: "2026-09-22T12:00:00.000Z",

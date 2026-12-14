@@ -74,7 +74,7 @@ const b64 = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 const sign = (serialized: string) => crypto.createHmac("sha256", HARNESS_SECRET).update(serialized).digest("base64url");
 export const payloadOf = (token: string) => JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")) as Record<string, any>;
 
-/** A job link signed with the harness secret (stands for a genuine link Mechlist minted). */
+/** A job link signed with the harness secret (stands for a genuine link Fullshift minted). */
 export function mintJobToken(requestId: string, extra: Record<string, unknown> = {}) {
   const serialized = JSON.stringify({ kind: "capture_upload", requestId, captureId: `walkthrough-${requestId}`, sceneId: `site-${requestId}`,
     scope: "owner", exp: Math.floor(Date.now() / 1000) + 3600, ...extra });

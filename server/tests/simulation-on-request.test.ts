@@ -3,7 +3,7 @@
  * The simulation on request (owner, 2026-11-28; `server/utils/simulationRequest.ts`). Against the fake Firestore with the
  * real company route, the real request and push code, the real sweeps, watch, outlook and outcome projection. Faked:
  * sign-in, the sharing rule's read (`loadCompanyJobAccess`, which needs a clip and a listing this file does not build; its
- * own rules are pinned elsewhere), Mechlist's internal test company's configured id, and the Pipeline's answers.
+ * own rules are pinned elsewhere), Fullshift's internal test company's configured id, and the Pipeline's answers.
  *
  * What this pins:
  * - the field reaches the sealed task context only on a job that carries it, and an existing job's context and digest
@@ -233,7 +233,7 @@ describe("Ask for a simulation", () => {
     expect([...state.docs.keys()].filter(key => key.includes("/simulationRequests/"))).toEqual([]);
   });
 
-  it("lets Mechlist's internal test company press it on an internal test job, and only there", async () => {
+  it("lets Fullshift's internal test company press it on an internal test job, and only there", async () => {
     const tester = seedCompany("tester", { fixture_internal_test_company: true });
     seedJob({ internal_test: { label: "fixture", footage_id: "x", created_by: "pipeline_sync_signature", created_at_iso: "2026-11-28T00:00:00.000Z" } });
     expect((await press(tester.email)).body).toMatchObject({ ok: true, already: false });
@@ -588,7 +588,7 @@ describe("the could-not-be-built email", () => {
     expect(await N.queueSimulationNotBuiltNotices(ID, () => new Date(NOW))).toEqual({ queued: 1, closed: true });
     const queued = state.docs.get(`captureOutbox/company_simulation_not_built:${ID}:${north.companyId}`) as Record<string, any>;
     expect(queued).toMatchObject({ to: north.email, kind: "company_simulation_not_built", subject: "The simulation of the site could not be built" });
-    expect(queued.body).toContain("The simulation of the site you asked for could not be built for a job on Mechlist. You can still answer from the job's page.");
+    expect(queued.body).toContain("The simulation of the site you asked for could not be built for a job on Fullshift. You can still answer from the job's page.");
     expect(queued.body).toMatch(new RegExp(`/jobs/${ID}\\?link=[^\\s#]+#your-response`));
     expect(state.docs.has(`captureOutbox/company_simulation_not_built:${ID}:${south.companyId}`)).toBe(false);
     expect(jobDoc()[N.SIMULATION_NOT_BUILT_NOTICE_FIELD]).toMatchObject({ queued: 1 });

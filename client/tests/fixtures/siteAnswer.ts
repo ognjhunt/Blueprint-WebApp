@@ -118,7 +118,7 @@ export const readyAnswer: SiteAnswer = {
     ],
     raiseIt: ["Tell us the cartons' weight.", "A measured scene of your work area.", "A deployment at your site."],
   },
-  nextStep: { kind: "introduction", text: "Share a summary of this job with deployment companies Mechlist has approved." },
+  nextStep: { kind: "introduction", text: "Share a summary of this job with deployment companies Fullshift has approved." },
   reason: null,
 };
 
@@ -212,7 +212,7 @@ export const allZeroEvaluation: Evaluation = evaluationOf("fixture-all-zero", { 
 allZeroEvaluation.screening!.setupNotes = [SCENE_NOTE_BEYOND_REACH];
 
 export const preparingEvaluation: Evaluation = evaluationOf("fixture-preparing", { state: "queued", outcome: null, resultDigest: null,
-  summary: "Mechlist is preparing the simulation." }, [
+  summary: "Fullshift is preparing the simulation." }, [
   evaluationCandidate("pi05_droid", "π0.5 DROID", 0, 0, { state: "pending" }),
   evaluationCandidate("groot_n17_droid", "GR00T N1.7 DROID", 0, 0, { state: "pending" }),
 ]);

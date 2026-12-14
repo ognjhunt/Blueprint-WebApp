@@ -39,7 +39,7 @@ afterEach(() => {
 // 2026-11-23.3 replaced Terms 2026-11-23.2 (effective the same day) at once (owner: a company's estimate is its own,
 // before a site visit, not a quote); the Privacy Policy did not change and kept 2026-11-23.2. Later still on 2026-11-23
 // Terms 2026-11-23.4 replaced Terms 2026-11-23.3 (effective the same day) at once (owner: a model in a simulation from a
-// public library stays under its own license; Mechlist does not own it and the Terms do not restrict it); the Privacy
+// public library stays under its own license; Fullshift does not own it and the Terms do not restrict it); the Privacy
 // Policy did not change and kept 2026-11-23.2. On 2026-11-25 Terms and Privacy 2026-11-25.2 replaced Terms 2026-11-23.4
 // and Privacy 2026-11-23.2 (both effective November 23) at once (owner: our first look stays with the site, and a
 // company answers Apply, Not a fit or Need more details). On 2026-11-29 Terms and Privacy 2026-11-29.1 (a draft for the
@@ -47,7 +47,7 @@ afterEach(() => {
 // 2026-12-01 Terms and Privacy 2026-12-01.1 (owner, "go with recs": pages say "meet", and the Privacy Policy names
 // reading the public website of the company a site's work email names) replace both 2026-11-29.1 documents (effective
 // November 29) at once. Later on 2026-12-01 Terms 2026-12-01.2 (owner, "i approve": the company section's money line says
-// only that Mechlist does not charge companies today and that no price has been set) replace Terms 2026-12-01.1
+// only that Fullshift does not charge companies today and that no price has been set) replace Terms 2026-12-01.1
 // (effective the same day) at once; the Privacy Policy does not change and keeps 2026-12-01.1. On 2026-12-08 Terms
 // 2026-12-08.1 (owner, "yes update the terms too": the site section says "Free for sites and for deployment companies.")
 // replace Terms 2026-12-01.2 (effective December 1) at once; the Privacy Policy does not change and keeps 2026-12-01.1. On

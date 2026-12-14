@@ -72,7 +72,7 @@ export function FilmLinkHandoff({ token }: { token: string }) {
         filmUrl: data?.filmUrl,
       });
     } catch {
-      setSend({ status: "failed", message: "We could not reach Mechlist. Try again shortly." });
+      setSend({ status: "failed", message: "We could not reach Fullshift. Try again shortly." });
     }
   }
 

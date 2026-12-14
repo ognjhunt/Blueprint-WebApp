@@ -34,7 +34,7 @@ describe("uptime probe", () => {
     const down = site({ "/health": [[502, ""]], "/version.json": [[200, "git_sha"]], "/health/worker": [[200, '"fresh"']] });
     expect(await main(env, down.fetchImpl)).toBe(1);
     const slack = down.fetchImpl.mock.calls.find(([url]) => String(url).startsWith("https://hooks.example"))!;
-    expect(JSON.parse(String(slack[1]?.body)).text).toBe(":rotating_light: Mechlist uptime probe failed for https://site.example: /health=HTTP_502");
+    expect(JSON.parse(String(slack[1]?.body)).text).toBe(":rotating_light: Fullshift uptime probe failed for https://site.example: /health=HTTP_502");
 
     const up = site({ "/health": [[200, '"healthy"']], "/version.json": [[200, "git_sha"]], "/health/worker": [[200, '"fresh"']] });
     expect(await main(env, up.fetchImpl)).toBe(0);
@@ -60,7 +60,7 @@ describe("uptime probe", () => {
       expect(await main(env, down.fetchImpl)).toBe(1);
       const slack = down.fetchImpl.mock.calls.find(([url]) => String(url).startsWith("https://hooks.example"))!;
       expect(JSON.parse(String(slack[1]?.body)).text).toBe(
-        `:rotating_light: Mechlist uptime probe failed for https://site.example: /health/outbox=HTTP_${status} (customer email undelivered too long, or the outbox is unreadable)`);
+        `:rotating_light: Fullshift uptime probe failed for https://site.example: /health/outbox=HTTP_${status} (customer email undelivered too long, or the outbox is unreadable)`);
     });
 
     it.each([
@@ -88,7 +88,7 @@ describe("uptime probe", () => {
       expect(await main(env, down.fetchImpl)).toBe(1);
       const slack = down.fetchImpl.mock.calls.find(([url]) => String(url).startsWith("https://hooks.example"))!;
       expect(JSON.parse(String(slack[1]?.body)).text).toBe(
-        ":rotating_light: Mechlist uptime probe failed for https://site.example: control-plane=HTTP_502 (Pipeline control-plane host or operator door down)");
+        ":rotating_light: Fullshift uptime probe failed for https://site.example: control-plane=HTTP_502 (Pipeline control-plane host or operator door down)");
     });
 
     it.each(['{"ok": true, "version": "1.0.0"}', '{"ok":true}'])("accepts the door's healthy body %s", async (body) => {

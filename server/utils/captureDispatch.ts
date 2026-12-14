@@ -21,7 +21,7 @@
  *
  * ## One channel since 2026-11-11
  *
- * Mechlist filming visits are retired (owner, 2026-11-11). Every dispatch is
+ * Fullshift filming visits are retired (owner, 2026-11-11). Every dispatch is
  * the site's own upload link; the history below explains the checks that
  * remain.
  *
@@ -122,7 +122,7 @@ export interface CaptureDispatchInput {
  * is a background workflow that has to record why nothing happened. A silent
  * no-op is the failure mode this replaces.
  */
-/** What a site outside the approved region is told: Mechlist cannot take its video yet. */
+/** What a site outside the approved region is told: Fullshift cannot take its video yet. */
 export const CAPTURE_REGION_UNAPPROVED_DETAIL =
   "We can only take videos from sites in the United States for now, so this link can't take a video yet.";
 
@@ -207,7 +207,7 @@ export function decideCaptureDispatch(input: CaptureDispatchInput): CaptureDispa
   // So an unscreened site may record. It is not sellable until the gates are
   // resolved — that part is unchanged — but resolving them is now a later
   // conversation rather than a toll gate in front of our own supply.
-  // Mechlist filming visits are retired (owner, 2026-11-11): the site films
+  // Fullshift filming visits are retired (owner, 2026-11-11): the site films
   // its own job, whatever mode it chose before. A stored `site_visit`, or a
   // record from before the question, is offered the same upload link, so no
   // job is left waiting for a visit that will not happen.

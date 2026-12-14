@@ -111,7 +111,7 @@ export default function Companies() {
   const noneListed = companies !== null && !filtered && total === 0 && companies.length === 0;
   const showFilters = filtered || (companies !== null && !noneListed);
   return <>
-    <SEO title={`${COMPANIES_TITLE} | Mechlist`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} />
+    <SEO title={`${COMPANIES_TITLE} | Fullshift`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} />
     {/* Bench's page box and type (2026-12-11). With none listed at all: Bench's intro beside the drawing, the line, "Post a
         job" and the way to apply. */}
     <div className="cd-page bench-page bench-width b-pad">

@@ -148,7 +148,7 @@ export interface JobCardAnswerRobot {
   evidence: AnswerEvidence[];
 }
 /**
- * Mechlist's answer for a job, as an approved deployment company sees it on
+ * Fullshift's answer for a job, as an approved deployment company sees it on
  * the card. Present only when the site pressed "Find a deployment company for
  * this job" under the statement that names the answer
  * (`client/src/lib/jobCardAnswerConsent.ts`). Sizes, weights and distances,
@@ -432,7 +432,7 @@ export interface CompanyJobPage {
   sentence: string;
   /**
    * The job's summary line (`client/src/lib/jobSummaryLine.ts`): four phrases picked from `sentence` and kept by the code
-   * check, labelled as Mechlist's and shown above it, never in its place. Absent when there is none.
+   * check, labelled as Fullshift's and shown above it, never in its place. Absent when there is none.
    */
   summaryLine?: import("../lib/jobSummaryLine").JobSummaryFields;
   /** The site's stated success criteria with identifying details removed. */
@@ -486,7 +486,7 @@ export interface CompanyJobPage {
    * What the video shows of the job's object, and how sure each figure is (the Pipeline's packet facts, preparation
    * status v9), each line shown only when neither the deterministic passes nor the model pass over free text find
    * anything to take out of it (a line either pass would change is left out); null until the Pipeline has them.
-   * Mechlist's estimate of something the site answered on its job page is left out: the site's answer is in `jobFacts`.
+   * Fullshift's estimate of something the site answered on its job page is left out: the site's answer is in `jobFacts`.
    */
   packetFacts: { object: string[]; measured: string[]; estimated: string[] } | null;
   /** The Pipeline has packet facts and the model pass over them has not succeeded yet: none is shown until it has. */
@@ -547,7 +547,7 @@ export interface PublicLiveJob {
    * anyone else is asked to apply for. Absent when the server has no signing secret.
    */
   ref?: string;
-  /** The kind of job, from Mechlist's fixed categories ("Palletize cartons", "Pick and place job"); never the site's words. */
+  /** The kind of job, from Fullshift's fixed categories ("Palletize cartons", "Pick and place job"); never the site's words. */
   kind: string;
   /** The fixed kind the label and the row's picture follow (the video reading's, else the category's). */
   kindKey: "pick_and_place" | "palletizing" | "machine_tending" | "transport" | "other";

@@ -8,7 +8,7 @@ const legacyJobWorkflow = () => ({
   requirements: { purchaseReadiness: "unsure", jobFrequency: null, requiredOutput: null,
     installationBudget: null, ongoingBudget: null, currentProcessCost: null, targetStartDate: null },
   briefAgreed: false, optionsAssessed: false, reviewRequired: false,
-  nextAction: "Review the job brief with Mechlist.", actionOwner: "site",
+  nextAction: "Review the job brief with Fullshift.", actionOwner: "site",
   review: null,
 });
 
@@ -107,7 +107,7 @@ test("returning owner keeps the received recording and gets same-job update guid
   await expect(update.getByRole("button", { name: "Send a new video", exact: true })).toBeHidden();
   await page.locator("summary").getByText("Send a new video", { exact: true }).click();
   await expect(update.getByRole("button", { name: "Send a new video", exact: true })).toBeEnabled();
-  await expect(page.getByRole("link", { name: "contact Mechlist", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "contact Fullshift", exact: true })).toHaveCount(0);
   await expect(page.getByText(/starting a new job|new job needs its own review/i)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "This is right — confirm it", exact: true })).toBeHidden();
   await expect(page.getByText("Your job description is confirmed.", { exact: false })).toHaveCount(0);
@@ -135,7 +135,7 @@ test("the owner confirms how success is judged, in plain words, with no number t
       ready: true, scope: "owner", brief: { summary: "Book onto the green spot", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: "2026-11-01T00:00:00Z" } } });
     if (url.pathname === `/api/site-task-brief/${token}/status`) return route.fulfill({ json: {
       ok: true, scope: "owner", captureReceived: true,
-      status: { decision: "assessing", headline: "Mechlist is preparing your scene.", operatorAction: null, missingViews: [] },
+      status: { decision: "assessing", headline: "Fullshift is preparing your scene.", operatorAction: null, missingViews: [] },
       successThresholds: thresholds(decisions.length ? { kind: "confirmed", reason: null, decidedAt: "2026-11-03T18:00:00.000Z" } : null) } });
     if (url.pathname === `/api/site-task-brief/${token}/success-thresholds` && request.method() === "POST") {
       decisions.push(request.postDataJSON());
@@ -168,10 +168,10 @@ test("the owner is not asked about moving a chair, even when an older server sti
   const decisions: unknown[] = [];
   const robotAccess = (decision: unknown) => ({ proposalDigest, decision, what: "1 chair",
     why: "In the simulation of your site, the robot arm can't stand close enough to reach the job: 1 chair is in the way.",
-    question: "To give the robot room, Mechlist would move 1 chair away from the wooden dining table in the simulation. Approve?",
+    question: "To give the robot room, Fullshift would move 1 chair away from the wooden dining table in the simulation. Approve?",
     note: "Only the simulation changes; your site and your video stay as they are. The chair may still show in the simulation's pictures, but the robot is no longer blocked by it. Results stay estimates.",
     items: ["dining chair by the window"], approve: "Move it in the simulation", decline: "Keep it where it is",
-    approved: "You approved this. Mechlist moves 1 chair in the simulation and checks again whether the robot can reach the job.",
+    approved: "You approved this. Fullshift moves 1 chair in the simulation and checks again whether the robot can reach the job.",
     declined: "You chose to keep 1 chair where it is. The robot can't stand within reach, so this job is on hold. You can still approve if you change your mind." });
   await page.route("**/api/**", route => {
     const request = route.request(), url = new URL(request.url());
@@ -183,7 +183,7 @@ test("the owner is not asked about moving a chair, even when an older server sti
       ready: true, scope: "owner", brief: { summary: "Tray to the other end of the table", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: "2026-11-01T00:00:00Z" } } });
     if (url.pathname === `/api/site-task-brief/${token}/status`) return route.fulfill({ json: {
       ok: true, scope: "owner", captureReceived: true,
-      status: { decision: "assessing", headline: "Mechlist is preparing your scene.", operatorAction: null, missingViews: [] },
+      status: { decision: "assessing", headline: "Fullshift is preparing your scene.", operatorAction: null, missingViews: [] },
       robotAccess: robotAccess(decisions.length ? { kind: "approved", decidedAt: "2026-11-04T09:00:00.000Z" } : null) } });
     if (url.pathname === `/api/site-task-brief/${token}/robot-access` && request.method() === "POST") {
       decisions.push(request.postDataJSON());
@@ -194,9 +194,9 @@ test("the owner is not asked about moving a chair, even when an older server sti
     return route.fulfill({ status: 503, json: { error: "Unstubbed local API" } });
   });
   await page.goto(`/capture-upload/${token}?video=existing`);
-  await expect(page.getByText("Mechlist is preparing your scene.").first()).toBeVisible();
+  await expect(page.getByText("Fullshift is preparing your scene.").first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Room for the robot" })).toHaveCount(0);
-  await expect(page.getByText("To give the robot room, Mechlist would move 1 chair away from the wooden dining table in the simulation. Approve?")).toHaveCount(0);
+  await expect(page.getByText("To give the robot room, Fullshift would move 1 chair away from the wooden dining table in the simulation. Approve?")).toHaveCount(0);
   expect(decisions).toEqual([]);
   await page.screenshot({ path: info.outputPath("robot-access-not-asked.png"), fullPage: true });
 });
@@ -210,7 +210,7 @@ test("an older job's stored early trial result is not shown, and nothing is writ
     if (url.pathname.startsWith("/api/job-workflow/owner/")) return route.fulfill({ json: {
       ...legacyJobWorkflow(), managedEvidence: [{ runId: "accepted-evaluation", state: "completed", outcome: "estimate", current: true,
         resultDigest: "sha256:fixture-result", summary: "Your job's simulation estimate: 1 candidate ran, with 3 episodes scored.",
-        nextAction: "Mechlist uses this estimate to recommend the next step.",
+        nextAction: "Fullshift uses this estimate to recommend the next step.",
         limitations: ["Simulation does not certify physical performance or safety."], href: "#managed-evidence-accepted-evaluation",
         screening: { candidates: [{ candidateId: "candidate-1", name: "Arm with suction gripper", state: "completed",
           planned: 3, scored: 3, succeeded: 2, failed: 1, void: 0, blockers: [],
@@ -343,7 +343,7 @@ test("a job we can't simulate yet is held in one plain sentence, never as a proc
   await expect(page.getByText("The simulation is held: we can't simulate this kind of job yet.", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/This says nothing about whether a robot could do the job\. Your first look stays on your job page\./).first()).toBeVisible();
   const body = await page.locator("body").textContent();
-  expect(body).not.toMatch(/could not finish processing|website_native|preparation_required|we'll run|email you when|Next step|next step is with Mechlist/i);
+  expect(body).not.toMatch(/could not finish processing|website_native|preparation_required|we'll run|email you when|Next step|next step is with Fullshift/i);
   expect(writes).toEqual([]);
   await page.screenshot({ path: info.outputPath("early-task-hold.png"), fullPage: true });
 });
@@ -464,7 +464,7 @@ test("the person filming is asked for the video and nothing else", async ({ page
   });
   await page.goto(`/capture-upload/${token}`);
   await expect(page.getByRole("heading", { name: "Point your phone at this." })).toBeVisible();
-  // Mechlist infers sizes, weights, distances and pace from the video: the site measures nothing.
+  // Fullshift infers sizes, weights, distances and pace from the video: the site measures nothing.
   await expect(page.getByText(/Add measurements/)).toHaveCount(0);
   await expect(page.getByText("Add photos of the job items", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/printer paper/)).toHaveCount(0);

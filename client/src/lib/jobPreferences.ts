@@ -4,7 +4,7 @@
  * may not publish commercial terms; telling us what to send is its own thing.
  *
  * Private: stored on the company's own account record (`users/{uid}.jobPreferences`, beside its email choices) and read
- * only by that account and Mechlist. No site, no other company and no public page reads them. Every row is optional.
+ * only by that account and Fullshift. No site, no other company and no public page reads them. Every row is optional.
  *
  * A job matches unless a stated preference rules it out; an answer the site has not given never rules a job out. Kinds,
  * states and the heaviest item are the offer's own rules (`pilotOfferFit`), read with the preferences shaped as an
@@ -91,7 +91,7 @@ export function jobMatchesPreferences(preferences: JobPreferencesInput | null | 
 
 export const JOB_PREFERENCES_HEADING = "What jobs should we send you?";
 export const JOB_PREFERENCES_SETTINGS_HEADING = "Job preferences";
-export const JOB_PREFERENCES_LEAD = "Only you and Mechlist see these. Leave any row empty.";
+export const JOB_PREFERENCES_LEAD = "Only you and Fullshift see these. Leave any row empty.";
 export const JOB_PREFERENCES_ROWS = {
   kinds: "Jobs you take", states: "Where you deploy", hours: "Minimum workload", weight: "Item limits", start: "When you can start",
 } as const;

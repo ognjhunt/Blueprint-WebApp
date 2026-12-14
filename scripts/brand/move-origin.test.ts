@@ -12,9 +12,9 @@ const SCRIPT = path.resolve(__dirname, "move-origin.mjs");
 const FIXTURE: Record<string, string> = {
   "client/src/data/brand.ts": [
     "export const BRAND = {",
-    "  /** The site is moving to `https://mechlist.ai`; this stays on the old address for now. */",
+    "  /** The site is moving to `https://next-address.example`; this stays on the old address for now. */",
     '  origin: "https://tryblueprint.io",',
-    '  hosts: ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai"],',
+    '  hosts: ["tryblueprint.io", "www.tryblueprint.io", "next-address.example", "www.next-address.example"],',
     "} as const;",
   ].join("\n"),
   "client/src/data/company.ts":
@@ -31,7 +31,7 @@ const FIXTURE: Record<string, string> = {
   "server/tests/links.test.ts": [
     'expect(link).toBe("https://tryblueprint.io/jobs/abc");',
     'expect(bad).not.toBe("https://tryblueprint.io.evil.example/");',
-    'expect(cors).toEqual(["https://tryblueprint.io", "https://mechlist.ai"]);',
+    'expect(cors).toEqual(["https://tryblueprint.io", "https://next-address.example"]);',
     "expect(url).toMatch(/^https:\\/\\/tryblueprint\\.io\\/signup/);",
   ].join("\n"),
   "server/tests/only-escaped.test.ts": "expect(url).toMatch(/https:\\/\\/www\\.tryblueprint\\.io\\/x/);\n",
@@ -42,7 +42,7 @@ const FIXTURE: Record<string, string> = {
   "docs/decisions/owner-decisions.md": "The owner looked at https://tryblueprint.io.\n",
   "docs/notes/record.md": "We checked https://tryblueprint.io/version.json.\n",
   "docs/runbooks/steps.md": "Open https://tryblueprint.io/health.\n",
-  "cors.json": '["https://tryblueprint.io", "https://www.tryblueprint.io", "https://mechlist.ai"]\n',
+  "cors.json": '["https://tryblueprint.io", "https://www.tryblueprint.io", "https://next-address.example"]\n',
   "scripts/docs/docs.json": JSON.stringify({ files: { "docs/notes/": "record", "docs/runbooks/steps.md": "runbook",
     "docs/decisions/owner-decisions.md": "record" } }),
 };
@@ -79,7 +79,7 @@ describe("move-origin: the switch to a new address", () => {
 
   it("--check lists what would move, changes nothing and exits 1", () => {
     fixture();
-    const { code, out } = run("--to", "https://mechlist.ai", "--check");
+    const { code, out } = run("--to", "https://next-address.example", "--check");
     expect(code).toBe(1);
     expect(out).toContain("Would change client/src/data/brand.ts (1)");
     expect(read("client/src/data/brand.ts")).toBe(FIXTURE["client/src/data/brand.ts"]);
@@ -87,38 +87,38 @@ describe("move-origin: the switch to a new address", () => {
 
   it("--write moves the origin and its copies, and leaves what the rules keep", () => {
     fixture();
-    expect(run("--to", "https://mechlist.ai", "--write").code).toBe(0);
+    expect(run("--to", "https://next-address.example", "--write").code).toBe(0);
     // brand.ts: only the origin line; the hosts list and the comment that names the new host stay.
     expect(read("client/src/data/brand.ts")).toBe(FIXTURE["client/src/data/brand.ts"]
-      .replace('origin: "https://tryblueprint.io"', 'origin: "https://mechlist.ai"'));
+      .replace('origin: "https://tryblueprint.io"', 'origin: "https://next-address.example"'));
     expect(read("client/src/data/company.ts"))
-      .toBe('export const COMPANY = { website: "https://mechlist.ai", emails: { hello: "hello@tryblueprint.io" } };');
-    expect(read("client/public/robots.txt")).toBe("Sitemap: https://mechlist.ai/sitemap.xml\n");
+      .toBe('export const COMPANY = { website: "https://next-address.example", emails: { hello: "hello@tryblueprint.io" } };');
+    expect(read("client/public/robots.txt")).toBe("Sitemap: https://next-address.example/sitemap.xml\n");
     expect(read("client/public/llms.txt"))
-      .toBe("A public page at mechlist.ai/jobs, from tryblueprint.io. Write to hello@tryblueprint.io.\n");
-    expect(read("render.yaml")).toContain("value: https://mechlist.ai\n");
+      .toBe("A public page at next-address.example/jobs, from tryblueprint.io. Write to hello@tryblueprint.io.\n");
+    expect(read("render.yaml")).toContain("value: https://next-address.example\n");
     expect(read("render.yaml")).toContain("https://paperclip.tryblueprint.io/api/healthz");
-    expect(read("render.required.env.example")).toBe("VITE_PUBLIC_APP_URL=https://www.mechlist.ai\n");
+    expect(read("render.required.env.example")).toBe("VITE_PUBLIC_APP_URL=https://www.next-address.example\n");
     expect(read("server/tests/links.test.ts")).toBe([
-      'expect(link).toBe("https://mechlist.ai/jobs/abc");',
+      'expect(link).toBe("https://next-address.example/jobs/abc");',
       'expect(bad).not.toBe("https://tryblueprint.io.evil.example/");',
-      'expect(cors).toEqual(["https://tryblueprint.io", "https://mechlist.ai"]);',
-      "expect(url).toMatch(/^https:\\/\\/mechlist\\.ai\\/signup/);",
+      'expect(cors).toEqual(["https://tryblueprint.io", "https://next-address.example"]);',
+      "expect(url).toMatch(/^https:\\/\\/next-address\\.example\\/signup/);",
     ].join("\n"));
-    expect(read("server/tests/only-escaped.test.ts")).toBe("expect(url).toMatch(/https:\\/\\/www\\.mechlist\\.ai\\/x/);\n");
-    expect(read("docs/runbooks/steps.md")).toBe("Open https://mechlist.ai/health.\n");
+    expect(read("server/tests/only-escaped.test.ts")).toBe("expect(url).toMatch(/https:\\/\\/www\\.next-address\\.example\\/x/);\n");
+    expect(read("docs/runbooks/steps.md")).toBe("Open https://next-address.example/health.\n");
     for (const kept of ["client/src/pages/Terms.tsx", "client/src/pages/PrivacyPrior.tsx", "contracts/pipeline/x.schema.json",
       "server/utils/schema.ts", "docs/decisions/owner-decisions.md", "docs/notes/record.md", "cors.json"])
       expect(read(kept), kept).toBe(FIXTURE[kept]);
     // A second run has nothing left to do.
-    expect(run("--to", "https://mechlist.ai", "--check").code).toBe(0);
+    expect(run("--to", "https://next-address.example", "--check").code).toBe(0);
   });
 
   it("refuses a new host the site does not answer on, or an address with a path", () => {
     fixture();
-    expect(() => planMove({ root, to: "https://example.com", files: [] })).toThrow(/not in BRAND\.hosts/);
-    expect(() => planMove({ root, to: "https://mechlist.ai/app", files: [] })).toThrow(/https origin/);
-    expect(() => planMove({ root, to: "http://mechlist.ai", files: [] })).toThrow(/https origin/);
+    expect(() => planMove({ root, to: "https://example.com", files: [] })).toThrow(/not in BRAND\.hosts[\s\S]*step 1 of docs\/runbooks\/move-the-site-address\.md/);
+    expect(() => planMove({ root, to: "https://next-address.example/app", files: [] })).toThrow(/https origin/);
+    expect(() => planMove({ root, to: "http://next-address.example", files: [] })).toThrow(/https origin/);
     expect(run("--to", "https://example.com", "--write").code).toBe(2);
     expect(read("client/src/data/brand.ts")).toBe(FIXTURE["client/src/data/brand.ts"]);
   });

@@ -1,9 +1,9 @@
 /**
  * The site's side of an introduction (PACKAGE_E E6, 2026-11-12). Beside each deployment company that applied, the site's
  * job page offers one button, "Accept" (owner, 2026-11-23: a company applies, the site sees its applicants and accepts
- * the ones it wants to meet). Pressing it asks Mechlist to give that company the site's details the sentence beside it
+ * the ones it wants to meet). Pressing it asks Fullshift to give that company the site's details the sentence beside it
  * names (since 2026-11-24, for a job from the start form, its email and the place it gave) and to give the site the
- * company's; nobody at Mechlist is in the loop. One for each company the site wants to meet, with
+ * company's; nobody at Fullshift is in the loop. One for each company the site wants to meet, with
  * no limit per job (owner, 2026-11-12). Before it accepts, the site sees the company's name and website when the company
  * answered under the current line, else its alias ("Company A"); never its contact details.
  */

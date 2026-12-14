@@ -1,7 +1,7 @@
 # Blueprint-WebApp
 
 A site posts a job for robots, approved deployment companies answer, and
-Mechlist introduces the two when both have pressed. This repo is the website:
+Fullshift introduces the two when both have pressed. This repo is the website:
 a React, Vite and TypeScript client and an Express server, backed by Firebase.
 
 ## Commands

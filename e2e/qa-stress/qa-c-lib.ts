@@ -1,7 +1,7 @@
 /**
  * Lane C of the stress test of 2026-11-29 (the company side): helpers for posting described jobs (no video) as many
  * simulated sites, proving each poster by the link we emailed, posting a few jobs with a video, and making companies in
- * every state (approved with and without the Terms, applied and waiting, declined, Mechlist's internal test company).
+ * every state (approved with and without the Terms, applied and waiting, declined, Fullshift's internal test company).
  *
  * Synthetic data only: sites `site-c-<n>@example.test`, companies at `<word>-robotics.example.test`, client addresses
  * 10.3.x.y. Runs on the journey harness (`scripts/qa/answer-journey-local-app.ts`) through the slot runner.

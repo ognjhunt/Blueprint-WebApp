@@ -101,7 +101,7 @@ const videoAskedBefore = (companiesCanSee: CompaniesCanSee) => `A video is requi
 export const DESCRIBED_POSTED_SUBJECT = "Your job is posted";
 export const DESCRIBED_POSTED = "Your job is posted. We email you when a deployment company applies.";
 /** "Email me a code" (`siteLinkEmail.sendJobLinkAgain`): the same email, with a fresh code, under a subject that says so. */
-export const CODE_AGAIN_SUBJECT = "Your code for your Mechlist job";
+export const CODE_AGAIN_SUBJECT = "Your code for your Fullshift job";
 /** The job link email of a described job (no video yet, in the approved region) that is posted: its receipt. */
 const describedPosted = ({ outsideApprovedRegion, videoIn: hasVideo, described }: CopyContext) =>
   !outsideApprovedRegion && !hasVideo && Boolean(described) && !described!.held;
@@ -209,7 +209,7 @@ export function companyAnswersDigestCopy(url: string, answers: readonly Answered
 // Bare bones (2026-11-11): each notice says one thing in at most three short lines, then one button ("Label:\nURL").
 const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string, detail: string, context: CopyContext) => string }> = {
   task_received: {
-    subject: "Your Mechlist job link",
+    subject: "Your Fullshift job link",
     // A site outside the approved region saves its job, which is never listed (`captureResidency.ts`): the email says
     // so, in the start form's own words, and nothing of a video (stress test 2026-11-29, J-10).
     body: (url, _detail, context) => { const { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee, described } = context;

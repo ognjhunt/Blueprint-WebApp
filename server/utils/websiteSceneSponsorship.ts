@@ -1,7 +1,7 @@
 import { websitePreparationCaptureId, websitePreparationRenewal, websitePreparationRevision } from "./websitePreparationRevision";
 import { sceneScreenGateEnded } from "./sceneScreenGate";
 import { websiteDevelopmentTestEnvironment } from "./websiteDevelopmentTest";
-/** Mechlist funds preparation; capture consent never authorizes a site-owner charge. */
+/** Fullshift funds preparation; capture consent never authorizes a site-owner charge. */
 import { z } from "zod";
 import { assertWebsiteRunOpen } from "./websiteRunClosure";
 import { internalTestRightsMarker } from "./internalTestJob";
@@ -207,7 +207,7 @@ export function sponsorshipValidUntil(grant: Record<string, any>, executionWindo
 }
 
 /**
- * What a job page may say about the time Mechlist is authorized to work on a job: the retained
+ * What a job page may say about the time Fullshift is authorized to work on a job: the retained
  * grant's "still valid until", with the owner's one allowed extension when it verifies. Never a
  * guess: no grant, an unreadable extension or a date already past gives no date. `ended` is a
  * passed window while the rights still allow the work, so the end was the window and not the rights.
@@ -566,7 +566,7 @@ function reissueScope(grant: Record<string, any>) {
  * being asked for (no grant to re-issue, one that still covers a build, a window too short to cover one, a recorded
  * window ending: the Pipeline ended that preparation on the expired grant, and a request starts only a preparation held
  * waiting for one). Two that protected none of these were removed (owner, 2026-12-02: remove friction): an internal test
- * job (Mechlist's own internal test company may ask as any company does; its grant is re-issued by the same issuing
+ * job (Fullshift's own internal test company may ask as any company does; its grant is re-issued by the same issuing
  * code, with its internal-test marker, and proven unchanged in scope) and a no-grant ending left on a job that holds a
  * grant (the ending stops speaking for the job once a grant is issued, and the Pipeline reads it only before a capture's
  * first grant).
@@ -1202,7 +1202,7 @@ export async function loadWebsiteAtlasConfiguration(requestId: string, captureId
     await assertWebsiteCaptureBindingInTransaction(transaction, requestId, binding);
     const record = request.data();
     if (!record || !brief.exists) throw new Error("task_brief_missing");
-    // The brief is there: no sponsorship and no grant policy configured is Mechlist's own setup, never the site's to
+    // The brief is there: no sponsorship and no grant policy configured is Fullshift's own setup, never the site's to
     // give (round 2, 2026-11-24), so it is said with its own code rather than as a missing description.
     if (!record.website_scene_sponsorship && !websiteAtlasGrantPolicy()) throw new Error("website_scene_grant_policy_unconfigured");
     const rights = projectWebsiteCaptureRights(record);
@@ -1284,7 +1284,7 @@ export function validateWebsiteSponsoredIntake(request: Record<string, any>, aut
     // unconfirmed brief.
     if (request.consent?.task_confirmed !== true) throw new Error("website_scene_sponsorship_binding_invalid");
   }
-  // An unconfirmed task binds only a Mechlist preparation grant's own scope.
+  // An unconfirmed task binds only a Fullshift preparation grant's own scope.
   if (authority.purpose === "scene_preparation" && !preparationOnly
     || request.consent?.task_confirmed !== true && !(preparationOnly && authority.purpose === "scene_preparation"
       && request.consent?.task_confirmed === false)

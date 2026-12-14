@@ -4,7 +4,7 @@
  * (`websiteLargeVideoBlock.ts`): the Pipeline never hears of it, so no grant comes. The no-grant sweep
  * reads the marker extractFrames left and turns the job into the new-video ask: the job page asks for
  * a smaller video, one email says the same, no ops page, and the job stays open on the site's clock.
- * A replacement that becomes active clears the ask and the wait is Mechlist's again.
+ * A replacement that becomes active clears the ask and the wait is Fullshift's again.
  *
  * The sweep half runs against the fake Firestore with the real outbox, notice builder, dispatch check,
  * job-page projection and ops scan; only the marker reader, email provider, field decryption and
@@ -127,7 +127,7 @@ describe("a job whose video was too large to process", () => {
       + "Then send us the new video.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n")).toBe(true);
   });
 
-  it("clears the ask once a replacement is active, and the wait is Mechlist's again from the replacement", async () => {
+  it("clears the ask once a replacement is active, and the wait is Fullshift's again from the replacement", async () => {
     seedJob();
     marker.blockedCapture = FIRST;
     expect(await sweepWebsiteJobNoGrant("job-one", at(0))).toBe("clock_started");
@@ -143,7 +143,7 @@ describe("a job whose video was too large to process", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("restarts the Mechlist wait from a replacement that arrives late in an ordinary wait", async () => {
+  it("restarts the Fullshift wait from a replacement that arrives late in an ordinary wait", async () => {
     seedJob();
     expect(await sweepWebsiteJobNoGrant("job-one", at(0))).toBe("clock_started");
     activate(REPLACEMENT);

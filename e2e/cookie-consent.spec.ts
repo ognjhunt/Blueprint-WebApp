@@ -20,7 +20,7 @@ test("no cookie banner on a first visit, and cookie settings say only essential 
 
   await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
   await expect(panel).toBeVisible();
-  // Bench's dialog: the paper ground and the control border (2026-12-11), in the Mechlist colours (2026-12-14).
+  // Bench's dialog: the paper ground and the control border (2026-12-11), in the Fullshift colours (2026-12-14).
   await expect(panel).toHaveCSS("background-color", "rgb(255, 254, 250)");
   await expect(panel).toHaveCSS("border-top-color", "rgb(24, 26, 25)");
   await expect(panel).toHaveCSS("box-shadow", "none");

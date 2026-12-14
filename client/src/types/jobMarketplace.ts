@@ -1,12 +1,12 @@
 /**
- * What `/api/job-workflow` returns: Mechlist's evidence records for the job, read-only. The site's page reads only
+ * What `/api/job-workflow` returns: Fullshift's evidence records for the job, read-only. The site's page reads only
  * `managedEvidence` (the early trial); the admin panel also reads the evidence questions. The site's planning details
- * and Mechlist's options review were removed on 2026-11-19; any stored copy is no longer read or written.
+ * and Fullshift's options review were removed on 2026-11-19; any stored copy is no longer read or written.
  */
 export interface JobMarketplaceWorkflow {
   schemaVersion: "job_marketplace.v1";
   jobId?: string;
-  /** The site confirmed its job brief, so Mechlist may ask the Pipeline a task-specific question. */
+  /** The site confirmed its job brief, so Fullshift may ask the Pipeline a task-specific question. */
   briefAgreed: boolean;
   evidence?: JobEvidenceSummary[];
   managedEvidence?: JobManagedEvidenceSummary[];
@@ -66,11 +66,11 @@ export interface JobManagedEvidenceSummary {
   summary: string;
   /** What the site can read: never an operator instruction. */
   nextAction: string;
-  /** Staff only (absent in the site's view): what Mechlist has to do next. */
+  /** Staff only (absent in the site's view): what Fullshift has to do next. */
   opsNextAction?: string;
   limitations: string[];
   href: string;
-  /** `budget` is staff only: Mechlist's internal control, absent in the site's view. */
+  /** `budget` is staff only: Fullshift's internal control, absent in the site's view. */
   screening?: { budget?: { limitUsd?: string; committedUpperBoundUsd: string; spentUpperBoundUsd: string; reservedUsd: string };
     candidates: Array<{ candidateId: string; name: string; state: string; planned: number; configurationDigest?: string;
     scored: number; succeeded: number; failed: number; void: number; blockers: string[];
@@ -87,7 +87,7 @@ export interface JobManagedEvidenceSummary {
     practiceRuns?: Array<{ number: number; outcome: "success" | "failure" | "void";
       videos: Array<{ videoId: string; camera: string; phase: "run" | "setup_check"; durationSeconds: number | null }> }> }>;
     selection?: JobCandidateSelection;
-    /** What Mechlist's own checks recorded about the scene the run used: plain sentences, never codes. */
+    /** What Fullshift's own checks recorded about the scene the run used: plain sentences, never codes. */
     setupNotes?: string[] };
 }
 

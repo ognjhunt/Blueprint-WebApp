@@ -121,7 +121,7 @@ export function atlasPreviewReachedSpendingCap(preview: WebsiteAtlasPreview | nu
 
 const STATUS_COPY = {
   processing: "Your 3D preview is being made from your recording.",
-  ready: "Your 3D preview is ready. Mechlist keeps the model for your job.",
+  ready: "Your 3D preview is ready. Fullshift keeps the model for your job.",
   needs_input: "A 3D preview could not be made from this recording.",
   failed: "A 3D preview could not be made from this recording.",
 } as const;
@@ -140,7 +140,7 @@ export function projectWebsiteAtlasPreview(record: Record<string, any> | undefin
     splatAvailable: preview.splat_available, meshAvailable: preview.mesh_available,
     sizeBytes: preview.bundle?.size_bytes ?? null,
     updatedAtIso: Number.isFinite(updated.getTime()) ? updated.toISOString() : null,
-    // Owner decision 2026-10-29: Mechlist owns the reconstruction; the site never downloads it.
+    // Owner decision 2026-10-29: Fullshift owns the reconstruction; the site never downloads it.
     downloadAvailable: false,
     viewAvailable: preview.state === "ready" && preview.bundle !== null && preview.splat_available === true,
   };

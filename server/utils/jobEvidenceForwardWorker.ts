@@ -130,7 +130,7 @@ export async function deliverJobEvidenceRequest(jobId: string, requestId: string
     if (!value || !ACTIVE.includes(value.deliveryState) || value.deliveryNextAtMs > now
       || (value.deliveryState === "delivering" && value.deliveryLeaseUntilMs > now)) return null;
     if (!Number.isInteger(value.deliveryAttempts) || value.deliveryAttempts >= ATTEMPTS) {
-      tx.update(ref, retryPatch(ATTEMPTS, now, "Evidence delivery reached its retry limit. Mechlist can review and retry this saved question.", true));
+      tx.update(ref, retryPatch(ATTEMPTS, now, "Evidence delivery reached its retry limit. Fullshift can review and retry this saved question.", true));
       return null;
     }
     tx.update(ref, { deliveryState: "delivering", deliveryLeaseId: lease,
@@ -150,7 +150,7 @@ export async function deliverJobEvidenceRequest(jobId: string, requestId: string
     if (action !== "cancel") await currentScope(request);
     if (action === "execute") await currentExecutionActor(claimed);
     if (now - claimed.deliveryCreatedAtMs > (action === "execute" ? 600_000 : 86_400_000)) {
-      throw new JobMarketplaceError("evidence_action_expired", "This saved evidence action expired. Mechlist can review the current scope before retrying.");
+      throw new JobMarketplaceError("evidence_action_expired", "This saved evidence action expired. Fullshift can review the current scope before retrying.");
     }
     const suffix = `/${encodeURIComponent(requestId)}`;
     // Always reconcile an ambiguous delivery first. The submit identity is
@@ -196,7 +196,7 @@ export async function deliverJobEvidenceRequest(jobId: string, requestId: string
       : retryPatch(attempts, now, result.reason, Boolean(result.status && result.status >= 400 && result.status < 500 && ![408, 429].includes(result.status)));
   } catch (error) {
     patch = retryPatch(attempts, now, error instanceof JobMarketplaceError ? error.message
-      : "The saved evidence action could not be verified. Mechlist must review the retained request before retrying.",
+      : "The saved evidence action could not be verified. Fullshift must review the retained request before retrying.",
     !(error instanceof JobMarketplaceError && error.status >= 500));
   }
   return await finish(patch);

@@ -244,10 +244,10 @@ export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boole
 
 /**
  * The live jobs as anyone sees them on /jobs (owner, 2026-11-23: let deployment companies see that real jobs exist
- * before they apply). Exactly the jobs approved companies see (`teamJobAccess`), each with only what Mechlist itself
+ * before they apply). Exactly the jobs approved companies see (`teamJobAccess`), each with only what Fullshift itself
  * derives: its kind from the fixed categories, the country, the day it was shared and whether its simulation is ready.
  * Never the site's words, its state or city, its video, an answer or the job's id: each site agreed to share its job
- * only with deployment companies Mechlist has approved.
+ * only with deployment companies Fullshift has approved.
  */
 /**
  * A live job's public reference: an HMAC of its id, never the id itself, so the public list names no job a company

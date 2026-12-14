@@ -1,7 +1,12 @@
 import { BRAND } from "../../client/src/data/brand";
 
-/** Every host the site answers on (`BRAND.hosts`, old address and new), as an https origin. */
-export const PRODUCTION_DEFAULT_ORIGINS: readonly string[] = BRAND.hosts.map((host) => `https://${host}`);
+/** Each host as an https origin. */
+const originsOf = (hosts: readonly string[]) => hosts.map((host) => `https://${host}`);
+/**
+ * Every host the site answers on (`BRAND.hosts`), as an https origin. A host is listed only once the owner holds its
+ * domain: these origins may call the API with a visitor's sign-in.
+ */
+export const PRODUCTION_DEFAULT_ORIGINS: readonly string[] = originsOf(BRAND.hosts);
 export const DEVELOPMENT_DEFAULT_ORIGINS = [
   "http://localhost:5000",
   "http://localhost:3000",
@@ -12,11 +17,13 @@ export const DEVELOPMENT_DEFAULT_ORIGINS = [
  * CORS allowlist. An explicit ALLOWED_ORIGINS wins. Without it, production
  * allows only the public hostnames; localhost is a development default only.
  */
-export function resolveAllowedOrigins(configured: string | undefined | null, nodeEnv: string | undefined): string[] {
+export function resolveAllowedOrigins(configured: string | undefined | null, nodeEnv: string | undefined,
+  hosts: readonly string[] = BRAND.hosts): string[] {
   const explicit = String(configured || "")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
   if (explicit.length) return explicit;
-  return nodeEnv === "production" ? [...PRODUCTION_DEFAULT_ORIGINS] : [...DEVELOPMENT_DEFAULT_ORIGINS];
+  const production = originsOf(hosts);
+  return nodeEnv === "production" ? production : ["http://localhost:5000", "http://localhost:3000", ...production];
 }

@@ -16,7 +16,7 @@
  *   one: no company could have opened it, and each that opens it later sees the simulation there.
  * - Sent: the outbox re-checks the same rules at dispatch (`simulationReadyNoticeIsCurrent`), so a withdrawal, a hold or a
  *   company's approval ending after the row was queued stops it.
- * - Internal test jobs (`internalTestJob.ts`, `internalTestCompany.ts`): on a test job the only recipient is Mechlist's
+ * - Internal test jobs (`internalTestJob.ts`, `internalTestCompany.ts`): on a test job the only recipient is Fullshift's
  *   internal test company, at the internal test inbox; the outbox lets this kind through to that inbox only
  *   (`internalTestRowMayBeDelivered`). A real company is never sent one about a test job, nor the test company about a
  *   real job.

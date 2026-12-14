@@ -1,7 +1,7 @@
 /**
  * The site-task qualifying questions.
  *
- * `qualifyingEnvironments.ts` states the four conditions Mechlist screens on.
+ * `qualifyingEnvironments.ts` states the four conditions Fullshift screens on.
  * Until this module existed those conditions were presentation-only: the public
  * matrix argued them, the intake form collected free text, and neither
  * `structuredIntake.ts` nor the `inbound_qualification` prompt referenced
@@ -135,7 +135,7 @@ export interface QualifyingField {
 
 /*
  * The capture-mode question ("Who records the walkthrough?") is retired with
- * Mechlist filming visits (owner, 2026-11-11): the site films its own job, so
+ * Fullshift filming visits (owner, 2026-11-11): the site films its own job, so
  * there is nothing to ask. `site_visit` stays a readable stored value below.
  */
 
@@ -158,7 +158,7 @@ export const defaultCaptureMode: CaptureMode = "site_visit";
  * The opposite of the scoring fallback, and for the opposite reason. Recording
  * their own workcell is the path that needs no scheduling, no account and no
  * service area, so it is the one that should be in front of somebody by
- * default. Since 2026-11-11 it is the only capture mode offered: Mechlist
+ * default. Since 2026-11-11 it is the only capture mode offered: Fullshift
  * filming visits are retired.
  */
 export const preferredCaptureMode: CaptureMode = "self_capture";

@@ -44,7 +44,7 @@ describe("free beta pricing", () => {
     }
   });
 
-  it("keeps the physical pilot between the site and the robot team, with no Mechlist cut", () => {
+  it("keeps the physical pilot between the site and the robot team, with no Fullshift cut", () => {
     expect(siteAssessment.whatIsNotFree).toMatch(/agreed directly with the site/i);
     expect(siteAssessment.whatIsNotFree).toMatch(/no cut/i);
   });

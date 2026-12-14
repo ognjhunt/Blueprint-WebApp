@@ -9,7 +9,7 @@
  *    existing bucket. The id is a plain slug, so the object can be nowhere else.
  * 2. Creates the job with the start form's own handler (`submitInboundRequest`), passing what a test job is instead
  *    of what a person sent: the `internal_test` marker, the `internal_test.v1` recording grant, the description as the
- *    job's sentence with its brief confirmed, and the current Privacy version recorded as Mechlist's own. No person,
+ *    job's sentence with its brief confirmed, and the current Privacy version recorded as Fullshift's own. No person,
  *    no address: nothing about a test job is sent to anyone (`internalTestJob.ts`).
  * 3. Copies the footage on the server into the capture's canonical path and finishes it exactly as a composed
  *    upload is finished (`landInternalTestFootage`): manifest, privacy screen, completion marker, delivery record.
@@ -63,7 +63,7 @@ export const internalTestJobSchema = z.object({
   /**
    * When the test job's simulation is asked for (owner, 2026-11-28; `simulationRequest.ts`). Absent or `"now"`: the job
    * asks for its own when it is made (an `internal_test` request, pushed like a company's), so the full path still runs.
-   * `"on_request"`: it waits, and Mechlist's internal test company can press "Ask for a simulation" on its page.
+   * `"on_request"`: it waits, and Fullshift's internal test company can press "Ask for a simulation" on its page.
    */
   simulation: z.enum(["now", "on_request"]).optional(),
 }).strict();
@@ -155,7 +155,7 @@ router.post("/test-jobs", rateLimiter, requirePipelineSignature, async (req: Req
         consentAttestation: { granted: true, statement_version: INTERNAL_TEST_RECORDING_STATEMENT_VERSION, recorded_at_iso: nowIso,
           basis: INTERNAL_TEST_BASIS },
         // Written once, here, into the job's one create: the marker, and the Privacy version in force now (the marker
-        // says it is Mechlist's own test, not a person's acceptance). The second writer of `privacy_version_at_submission`.
+        // says it is Fullshift's own test, not a person's acceptance). The second writer of `privacy_version_at_submission`.
         recordFields: { internal_test: marker, privacy_version_at_submission: PRIVACY_VERSION },
       };
       // The start form's body, with what a test job is: its sentence (confirmed by the session that sent it), filmed
@@ -165,7 +165,7 @@ router.post("/test-jobs", rateLimiter, requirePipelineSignature, async (req: Req
         retryToken: createHash("sha256").update(`blueprint-internal-test-retry\u0000${input.idempotency_key}`).digest("hex"),
         buyerType: "site_operator",
         accountSignup: false,
-        company: "Mechlist internal test",
+        company: "Fullshift internal test",
         requestedLanes: [],
         taskStatement: input.description,
         taskDescription: input.description,

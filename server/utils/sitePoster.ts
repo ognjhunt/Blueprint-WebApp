@@ -16,7 +16,7 @@
  *
  * The keys are keyed hashes made on the server (`posterEmailKey`) or the stored account id; they are compared on the
  * server and never sent to a browser or logged. A company's browser sees only `siteRefFor`: a keyed hash of the group,
- * different for every company, which cannot be reversed or matched to anything outside Mechlist.
+ * different for every company, which cannot be reversed or matched to anything outside Fullshift.
  *
  * ## Only listed jobs are linked for companies
  *
@@ -151,7 +151,7 @@ export const groupKeyOf = (keys: Iterable<string>): string | null => [...keys].s
 /**
  * The reference a company's browser sees for one site's group (the Find jobs filter): `s-` and 32 hex characters of a
  * keyed hash of the group and the viewing company. It is not the poster's id, email or email hash, is different for every
- * company, and cannot be reversed or matched to anything outside Mechlist.
+ * company, and cannot be reversed or matched to anything outside Fullshift.
  */
 export function siteRefFor(companyId: string, groupKey: string): string {
   return `s-${keyed("blueprint-site-ref.v1", `${companyId}\n${groupKey}`).slice(0, 32)}`;

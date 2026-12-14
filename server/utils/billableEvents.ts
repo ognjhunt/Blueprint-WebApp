@@ -1,6 +1,6 @@
 /**
  * Money (package E, E7): each introduction is a recorded billable event. Nothing is charged, no price is set or shown,
- * and nothing here calls Stripe or touches a balance, credit or spend policy. The Terms' sentence that Mechlist
+ * and nothing here calls Stripe or touches a balance, credit or spend policy. The Terms' sentence that Fullshift
  * "charges no fee … takes no percentage" stays as it is.
  *
  * `billableEvents/{id}` = `{ kind: "introduction", requestId, companyId, atIso, priceUsd: null, status: "recorded_no_price" }`,
@@ -8,12 +8,12 @@
  * set: `requestIntroduction` reads it first and refuses a pair already on record, so an event is recorded once and
  * never rewritten, even if its introduction record were gone. The party is the company (`companyId`); a site is never
  * the party to an event. An introduction cancelled at dispatch marks its event `status: "void"` (kept, never counted).
- * One cancelled because Mechlist's own email to the company failed may be asked for again: each attempt after the first
+ * One cancelled because Fullshift's own email to the company failed may be asked for again: each attempt after the first
  * has its own event (`attempt`, and an id ending `-a{attempt}`), so the void one is never rewritten.
  * `madeAtIso` is written when the company's email is sent: the moment the introduction was actually made. Only an event
  * with it counts as billable (owner, 2026-11-23); one without it is shown to staff apart, never counted.
  *
- * An introduction between Mechlist's internal test company and an internal test job (owner, 2026-11-25,
+ * An introduction between Fullshift's internal test company and an internal test job (owner, 2026-11-25,
  * `internalTestCompany.ts`) is a test event: written the same way, so the flow is exercised, with
  * `status: "test_no_charge"` and `testEvent: true` (kept if the event is later marked void). It is never billable: no
  * count and no CSV row (`ownerTotals.ts`) includes it.
@@ -142,7 +142,7 @@ export async function listAllBillableEvents(store: FirebaseFirestore.Firestore |
 
 /**
  * One company's introductions that were made (`isMadeBillableEvent`: standing, its email sent, never a test), as the job
- * and attempt each was for, for the company's "On Mechlist" numbers (spec 10, `companyProfiles.ts`). One equality
+ * and attempt each was for, for the company's "On Fullshift" numbers (spec 10, `companyProfiles.ts`). One equality
  * query on `companyId` (the automatic single-field index), at most `limit` events. Read only; no figure leaves here.
  */
 export async function companyMadeIntroductions(companyId: string, limit: number,

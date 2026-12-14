@@ -75,7 +75,7 @@ describe("the company's page for one job", () => {
     // At a glance: each question as a field, the skipped ones said, never dropped.
     const glance = within(screen.getByLabelText("The site's answers"));
     expect(glance.getByText("Weight").nextElementSibling).toHaveTextContent("5 to 15 kg (11 to 33 lb)");
-    expect(glance.getByText("Times an hour").nextElementSibling).toHaveTextContent("Not stated · Mechlist's estimate is below");
+    expect(glance.getByText("Times an hour").nextElementSibling).toHaveTextContent("Not stated · Fullshift's estimate is below");
     expect(glance.getByText("When").nextElementSibling).toHaveTextContent("Not sure");
     expect(glance.getByText("Object").nextElementSibling).toHaveTextContent("cartons (from the video)");
     expect(screen.getByText(/United States/)).toBeInTheDocument();

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * A genuine owner link to a job whose records Mechlist deleted (retention), or to an id that never existed (stress test
+ * A genuine owner link to a job whose records Fullshift deleted (retention), or to an id that never existed (stress test
  * I-12, owner-approved 2026-11-30): no route writes anything for it again, and none answers 503 for want of the job.
  * The real router against the fake Firestore; the email transport is counted and nothing leaves.
  */

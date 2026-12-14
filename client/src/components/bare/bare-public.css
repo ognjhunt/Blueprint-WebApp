@@ -347,7 +347,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .home-hero-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: var(--site-gap); align-items: stretch;
   padding-block: clamp(48px, 4.7vw, 76px) clamp(48px, 5vw, 84px); }
 .home-hero-left { display: flex; flex-direction: column; justify-content: space-between; gap: 29px; min-width: 0; }
-/* The headline's closing full stop in the accent (Mechlist concept screen): a mark, not text to read. */
+/* The headline's closing full stop in the accent (Fullshift concept screen): a mark, not text to read. */
 .pp-stop { color: var(--site-accent); }
 .pp .home-hero h1 { max-width: 22ch; font-size: clamp(68px, 6.6vw, 99px); font-weight: 760; line-height: 0.97; letter-spacing: -0.073em; }
 .home-hero .pp-hero-sub { max-width: 46ch; margin-top: 21px; color: var(--site-ink); font-size: clamp(18px, 1.4vw, 21px); line-height: 1.44; letter-spacing: -0.018em; }

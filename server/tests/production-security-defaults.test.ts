@@ -34,12 +34,21 @@ afterEach(() => {
 });
 
 describe("CORS default allowlist", () => {
-  it("defaults to the public hostnames only in production: every host the site answers on, old address and new", () => {
-    const everyHost = ["https://tryblueprint.io", "https://www.tryblueprint.io", "https://mechlist.ai", "https://www.mechlist.ai"];
+  it("defaults to the public hostnames only in production: exactly the hosts the site answers on", () => {
+    // A host is listed only once the owner holds its domain (docs/runbooks/move-the-site-address.md, step 1).
+    const everyHost = ["https://tryblueprint.io", "https://www.tryblueprint.io"];
     expect(resolveAllowedOrigins(undefined, "production")).toEqual(everyHost);
     expect(resolveAllowedOrigins(undefined, "production")).toEqual(BRAND.hosts.map((host) => `https://${host}`));
     expect(resolveAllowedOrigins(undefined, "development")).toEqual(expect.arrayContaining(BRAND.hosts.map((host) => `https://${host}`)));
     expect(resolveAllowedOrigins("", "production").some((origin) => origin.includes("localhost"))).toBe(false);
+  });
+  it("allows a second address once it is listed, beside the first, and nothing else", () => {
+    const listed = ["tryblueprint.io", "www.tryblueprint.io", "next-address.example", "www.next-address.example"];
+    expect(resolveAllowedOrigins(undefined, "production", listed)).toEqual(listed.map((host) => `https://${host}`));
+    expect(resolveAllowedOrigins(undefined, "development", listed)).toEqual(expect.arrayContaining(["http://localhost:5000",
+      "https://next-address.example", "https://www.next-address.example"]));
+    expect(resolveAllowedOrigins(undefined, "production")).not.toContain("https://next-address.example");
+    expect(resolveAllowedOrigins(" https://a.example ", "production", listed)).toEqual(["https://a.example"]);
   });
   it("keeps localhost as a development default and honours an explicit list", () => {
     expect(resolveAllowedOrigins(undefined, "development")).toContain("http://localhost:5000");

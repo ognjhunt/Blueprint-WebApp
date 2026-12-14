@@ -1,5 +1,5 @@
 /**
- * A small writer of text-only PDF documents (PDF 1.4), for briefs Mechlist makes from words it already shows on a page
+ * A small writer of text-only PDF documents (PDF 1.4), for briefs Fullshift makes from words it already shows on a page
  * (`companyJobSummary.ts`). No dependency: two of the standard fonts every PDF reader has (Helvetica and Helvetica-Bold,
  * never embedded), in WinAnsi encoding, laid out on US Letter pages with a footer and page numbers, and links as URI
  * annotations. The streams are not compressed, so the text can be read back (`server/tests/helpers/pdfText.ts`).
@@ -296,7 +296,7 @@ export function renderPdf(document: PdfDocument): Buffer {
   const pagesRef = add("");
   const regular = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   const bold = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  const info = add(`<< /Title ${pdfString(document.title)} /Producer (Mechlist) >>`);
+  const info = add(`<< /Title ${pdfString(document.title)} /Producer (Fullshift) >>`);
   const kids: number[] = [];
   pages.forEach((page, index) => {
     const stream = contentStream(page, document.footer, index + 1, pages.length);

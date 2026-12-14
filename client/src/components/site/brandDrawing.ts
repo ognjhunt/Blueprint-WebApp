@@ -12,7 +12,7 @@
  * punched in it and an antenna on its top edge. It may reach a unit past the box: draw it with overflow visible, or in
  * the box widened by one unit each side.
  *
- * Wordmark: 8 drawn letters, 77 units tall with the baseline at 76. In the lockup the wordmark starts 18 units after
+ * Wordmark: 9 drawn letters, 77 units tall with the baseline at 76. In the lockup the wordmark starts 18 units after
  * the mark's box (0.15 of it) and its letters run from 22 to 99 inside it, so a wordmark drawn on its own is 77/120 of
  * the mark's box high, centred on it.
  */
@@ -40,30 +40,31 @@ export const MARK_SHAPES: readonly MarkShape[] = [
 
 /** The wordmark's letters, on a baseline at 76 in a box 77 high. */
 export const WORDMARK_GLYPHS: readonly WordmarkGlyph[] = [
-  { x: 0, d: "M0 76V0H22L42 41L62 0H84V76H65V31L48 64H36L19 31V76Z" },
-  { x: 89, d: "M57 52H17Q18 64 30 64Q38 64 40 59H57Q54 77 29 77Q0 77 0 47Q0 17 29 17Q57 17 57 46ZM17 41H40Q39 30 29 30Q19 30 17 41Z" },
-  { x: 151, d: "M56 40H39Q37 32 29 32Q17 32 17 47Q17 62 29 62Q37 62 39 54H56Q54 77 29 77Q0 77 0 47Q0 17 29 17Q54 17 56 40Z" },
-  { x: 211, d: "M0 76V0H18V25Q23 17 35 17Q54 17 54 40V76H36V43Q36 32 28 32Q18 32 18 44V76Z" },
-  { x: 271, d: "M0 0H18V76H0Z" },
-  { x: 295, d: "M0 18H18V76H0ZM0 0H18V9L14 13H0Z" },
-  { x: 317, d: "M51 36H34Q33 29 25 29Q18 29 18 34Q18 38 30 40Q52 43 52 58Q52 77 26 77Q1 77 0 57H17Q18 65 27 65Q35 65 35 60Q35 56 23 54Q1 51 1 36Q1 17 26 17Q49 17 51 36Z" },
-  { x: 371.4, d: "M7 6L25 2V18H37V32H25V55Q25 62 32 62H37V76H25Q7 76 7 58V32H0V18H7Z" },
+  { x: 0, d: "M0 76V0H57V16H19V31H51V47H19V76Z" },
+  { x: 62, d: "M0 76V18H18V25Q23 17 35 17Q54 17 54 40V76H36V43Q36 32 28 32Q18 32 18 44V76Z", transform: "rotate(180 27 47)" },
+  { x: 121, d: "M0 0H18V76H0Z" },
+  { x: 145, d: "M0 0H18V76H0Z" },
+  { x: 168, d: "M51 36H34Q33 29 25 29Q18 29 18 34Q18 38 30 40Q52 43 52 58Q52 77 26 77Q1 77 0 57H17Q18 65 27 65Q35 65 35 60Q35 56 23 54Q1 51 1 36Q1 17 26 17Q49 17 51 36Z" },
+  { x: 225, d: "M0 76V0H18V25Q23 17 35 17Q54 17 54 40V76H36V43Q36 32 28 32Q18 32 18 44V76Z" },
+  { x: 285, d: "M0 18H18V76H0ZM0 0H18V9L14 13H0Z" },
+  { x: 307, d: "M7 76V32H0V18H7Q7 -2 37 0V14Q25 13 25 18H38V32H25V76Z" },
+  { x: 348, d: "M7 6L25 2V18H37V32H25V55Q25 62 32 62H37V76H25Q7 76 7 58V32H0V18H7Z" },
 ];
-export const WORDMARK_WIDTH = 408.4;
+export const WORDMARK_WIDTH = 385;
 export const WORDMARK_HEIGHT = 77;
 /** How far the letters' ink may reach, from the top of the wordmark's box: past 0 or 77 only for an accent or a descender. */
-export const WORDMARK_INK = { top: 0, bottom: 77 } as const;
+export const WORDMARK_INK = { top: -2, bottom: 77 } as const;
 
 /** The lockup: the mark's box, the gap, then the wordmark, its letters from 22 to 99 of the box. */
 export const LOCKUP_GAP = 18;
 export const LOCKUP_WORDMARK_X = MARK_BOX + LOCKUP_GAP;
 export const LOCKUP_WORDMARK_Y = 22;
-/** The letters end at 546.4; the lockup keeps at least 4 units after them. */
-export const LOCKUP_WIDTH = 551;
+/** The letters end at 523; the lockup keeps at least 4 units after them. */
+export const LOCKUP_WIDTH = 527;
 
 /**
  * The email's logo (server/utils/emailLayout.ts), in CSS pixels: the mark's image is the box widened by one unit each
  * side, 36 px square; the name's image runs on from there to the lockup's end, 36 px high.
  */
 export const EMAIL_LOGO_HEIGHT = 36;
-export const EMAIL_WORDMARK_WIDTH = 127;
+export const EMAIL_WORDMARK_WIDTH = 120;

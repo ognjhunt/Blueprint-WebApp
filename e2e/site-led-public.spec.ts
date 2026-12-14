@@ -80,7 +80,7 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   await expect(header.getByRole("link", { name: "Find jobs" })).toBeHidden();
   await expect(header.getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
   const menuButton = header.getByRole("button", { name: "Open menu" });
-  const brand = await header.getByRole("link", { name: "Mechlist home" }).boundingBox();
+  const brand = await header.getByRole("link", { name: "Fullshift home" }).boundingBox();
   for (const target of [header.getByRole("link", { name: "Post a job", exact: true }), menuButton]) {
     const box = (await target.boundingBox())!;
     expect(Math.abs(box.y + box.height / 2 - (brand!.y + brand!.height / 2))).toBeLessThan(4);

@@ -20,10 +20,10 @@ describe("the page after a follow-up answer", () => {
     expect(main).toContainElement(screen.getByRole("heading", { level: 1, name: "Thanks. We've recorded: Site visit booked or done." }));
     expect(screen.getAllByRole("main")).toHaveLength(1);
     // A way onward: the frame's link home and its navigation.
-    expect(screen.getByRole("link", { name: "Mechlist home" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Fullshift home" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
     const head = screen.getByTestId("helmet");
-    expect(head.querySelector("title")).toHaveTextContent("Thanks | Mechlist");
+    expect(head.querySelector("title")).toHaveTextContent("Thanks | Fullshift");
     expect(head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex,nofollow");
   });
 

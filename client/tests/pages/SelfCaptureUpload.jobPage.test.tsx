@@ -2,7 +2,7 @@
  * The site's own job page, redesigned (owner, 2026-12-01: "we don't need to tell them everything — seems like some of the
  * info should be internal only/private"; "Where are visuals??"; "Overall UI of these screens can be improved/standardized").
  *
- * - Mechlist's counts never reach the page: how many companies the job was sent to, how many opened it, how many answered,
+ * - Fullshift's counts never reach the page: how many companies the job was sent to, how many opened it, how many answered,
  *   and "Posted for approved deployment companies". Every response stays: who will take the job, who will not, and why.
  * - The job's picture sits in its header card beside "Your job": the same `TaskThumbnail` companies see, which for a job
  *   with no video or simulation picture is the line drawing of its kind, labelled as an illustration, never a site photo.
@@ -19,7 +19,7 @@ const TOKEN = "tok-job-page";
 vi.mock("wouter", () => ({ useRoute: () => [true, { token: "tok-job-page" }], useLocation: () => ["/capture-upload/test", vi.fn()] }));
 
 const SHARED = { state: "visible", sharedAtIso: "2026-11-29T10:00:00.000Z" };
-/** Mechlist's own counts, as the server's read may still carry them: none may show. */
+/** Fullshift's own counts, as the server's read may still carry them: none may show. */
 const COUNTED = { sent: { count: 7, firstAtIso: "2026-11-29T10:00:00.000Z" }, views: 5 };
 const declined = { kind: "answered", alias: "O", atIso: "2026-11-29T10:50:00.000Z", state: "declined", reason: "Not in Texas this year.",
   applicant: { name: "Oak Robotics", website: "https://oak.example" } };
@@ -70,7 +70,7 @@ function answerFetch(companies: unknown) {
   });
 }
 
-describe("the site's job page keeps Mechlist's counts to itself (owner, 2026-12-01)", () => {
+describe("the site's job page keeps Fullshift's counts to itself (owner, 2026-12-01)", () => {
   it("a described job with no response yet: the tracker and one short line, no count", async () => {
     vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [], ...COUNTED } }));
     render(<SelfCaptureUpload />);

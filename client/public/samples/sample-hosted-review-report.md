@@ -17,7 +17,7 @@ Example sample only. This is not a customer report, deployment guarantee, safety
 
 - Maya Ortiz, robotics deployment lead
 - Jordan Lee, field operations reviewer
-- Mechlist reviewer, rights and redaction pass
+- Fullshift reviewer, rights and redaction pass
 
 ## Run Evidence
 
@@ -39,7 +39,7 @@ Example sample only. This is not a customer report, deployment guarantee, safety
 
 ## Buyer Decision Notes
 
-- The sample demonstrates how Mechlist presents one public-facing exact site, its capture provenance, and the hosted-review output shape.
+- The sample demonstrates how Fullshift presents one public-facing exact site, its capture provenance, and the hosted-review output shape.
 - The buyer question was whether a grocery-specific hosted review was worth scoping before sending a field team.
 - The sample answer was "yes, hosted review first," while raw-media export and commercial sharing stay review-gated.
 - A real buyer report depends on the listing, available capture files, requested robot setup, and scoped rights/export review.

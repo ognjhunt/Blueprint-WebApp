@@ -3,12 +3,12 @@
  * Move the address the site calls its own (`BRAND.origin` in client/src/data/brand.ts) to a new one, with every literal
  * copy of the old address that has to follow it.
  *
- *   node scripts/brand/move-origin.mjs --to https://mechlist.ai --check   # list what would change; exit 1 if anything would
- *   node scripts/brand/move-origin.mjs --to https://mechlist.ai --write   # change it
+ *   node scripts/brand/move-origin.mjs --to https://fullshift.com --check   # list what would change; exit 1 if anything would
+ *   node scripts/brand/move-origin.mjs --to https://fullshift.com --write   # change it
  *
  * Optional: `--from <origin>` (default: the current `BRAND.origin`), `--root <dir>` (default: this repository).
  *
- * Run it only once the new address serves the site (docs/runbooks/move-to-mechlist-ai.md has the steps before and
+ * Run it only once the new address serves the site (docs/runbooks/move-the-site-address.md has the steps before and
  * after): links in emails, canonical URLs and the deploy check all follow `BRAND.origin`. It changes files only; it
  * makes no network request. The new host must already be in `BRAND.hosts`, so the site answers on it before links
  * point there.
@@ -44,7 +44,7 @@ export const KEEP = [
     why: "Frozen evaluation tasks run against a fixed past commit." },
   { path: /^cors\.json$/,
     why: "The storage bucket's CORS file already lists every host in BRAND.hosts, old and new." },
-  { path: /^docs\/runbooks\/move-to-mechlist-ai\.md$/,
+  { path: /^docs\/runbooks\/move-the-site-address\.md$/,
     why: "The move's own runbook names the old address and the new on purpose." },
   { path: /^scripts\/brand\/move-origin(\.test)?\.(mjs|ts)$|^client\/tests\/lib\/firebaseAuthDomain\.test\.ts$/,
     why: "This command, its test, and the sign-in test name both sides of the move on purpose." },
@@ -144,13 +144,15 @@ export function planMove({ root, to, from, files = trackedFiles(root) }) {
   const fromOrigin = from ?? brand.origin;
   const toUrl = new URL(to);
   if (toUrl.protocol !== "https:" || toUrl.pathname !== "/" || toUrl.search || toUrl.hash || toUrl.port || toUrl.username) {
-    throw new Error(`--to must be an https origin with nothing after the host, like https://mechlist.ai (got ${to}).`);
+    throw new Error(`--to must be an https origin with nothing after the host, like https://fullshift.com (got ${to}).`);
   }
   const toOrigin = toUrl.origin;
   const hosts = readBrandHosts(brand.text);
   if (!hosts.includes(toUrl.hostname)) {
-    throw new Error(`${toUrl.hostname} is not in BRAND.hosts (${hosts.join(", ")}). Add it there and deploy first, so the `
-      + "site answers on it before links point there.");
+    throw new Error(`${toUrl.hostname} is not in BRAND.hosts (${hosts.join(", ")}). First do step 1 of `
+      + "docs/runbooks/move-the-site-address.md: once the owner holds the domain, add its two hosts to BRAND.hosts and "
+      + "its two origins to cors.json, run the checks and deploy, so the site answers on it before links point there. "
+      + "Then run this again.");
   }
   const move = { fromHost: bareHost(fromOrigin), toHost: toUrl.hostname, toOrigin };
   const roleOf = docsRoleLookup(root);
@@ -177,9 +179,9 @@ function parseArgs(argv) {
     else if (arg === "--to") args.to = argv[++i];
     else if (arg === "--from") args.from = argv[++i];
     else if (arg === "--root") args.root = path.resolve(argv[++i]);
-    else throw new Error(`Unknown argument ${arg}. Usage: node scripts/brand/move-origin.mjs --to https://mechlist.ai --check|--write`);
+    else throw new Error(`Unknown argument ${arg}. Usage: node scripts/brand/move-origin.mjs --to https://fullshift.com --check|--write`);
   }
-  if (!args.to || !args.mode) throw new Error("Usage: node scripts/brand/move-origin.mjs --to https://mechlist.ai --check|--write");
+  if (!args.to || !args.mode) throw new Error("Usage: node scripts/brand/move-origin.mjs --to https://fullshift.com --check|--write");
   return args;
 }
 
@@ -200,7 +202,7 @@ function main() {
     + "and BRAND.hosts.");
   if (changes.length) {
     console.log(`\n${verb} ${changes.length} file(s). Then: npm run check, the tests, and the steps after the switch in `
-      + "docs/runbooks/move-to-mechlist-ai.md.");
+      + "docs/runbooks/move-the-site-address.md.");
   }
   if (args.mode === "check" && changes.length) process.exitCode = 1;
 }

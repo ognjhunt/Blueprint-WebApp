@@ -376,7 +376,7 @@ function storedForwardFailureCount(record: Record<string, any>): number {
 const GRANT_REVOKING_CODES: ReadonlySet<string> = new Set(["source_revoked", "website_task_context_not_confirmed",
   "task_brief_missing", "task_context_capture_mismatch", "supplement_not_requested"]);
 /**
- * Mechlist's own configuration or record cannot be read: the grant policy
+ * Fullshift's own configuration or record cannot be read: the grant policy
  * (BLUEPRINT_WEBSITE_SCENE_SPONSORSHIP_JSON) is unset or does not parse in this process, or
  * the job's stored grant is absent. Nothing about the site's rights changed, so nothing is
  * revoked. The same failed read refuses every new grant, reservation and forward, so no new
@@ -420,7 +420,7 @@ async function alertGrantReadIssues(issues: Map<string, Set<string>>, alert: Non
   if (issues.size === 0) return;
   const count = (code: string) => issues.get(code)?.size ?? 0;
   const jobs = (n: number) => `${n} website job${n === 1 ? "" : "s"}`;
-  const lines = [":warning: Mechlist worker: a website job's grant could not be read. Nothing was revoked."];
+  const lines = [":warning: Fullshift worker: a website job's grant could not be read. Nothing was revoked."];
   if (count("website_scene_sponsorship_not_configured")) lines.push(
     `- ${jobs(count("website_scene_sponsorship_not_configured"))}: the grant policy (BLUEPRINT_WEBSITE_SCENE_SPONSORSHIP_JSON) `
     + "is unset or does not parse in this process. Jobs in flight are kept as they are; no new grant, reservation or "
@@ -843,7 +843,7 @@ export async function processSceneIntakeQueue(limit = 10, deps: SceneIntakeQueue
           throw new Error("stored_request_digest_invalid");
         // Why the WebApp itself revokes a website intent. A revocation receipt
         // carries no reason, so only `source_revoked` later reads as the site's
-        // own withdrawal (C-04); any other cause is Mechlist's.
+        // own withdrawal (C-04); any other cause is Fullshift's.
         let sponsorshipRevoked: string | null = null;
         if (record.website_request_id && state === "accepted") {
           try { await loadWebsiteSceneSponsorship(record.website_request_id, false, record.source_session_id); }
@@ -858,7 +858,7 @@ export async function processSceneIntakeQueue(limit = 10, deps: SceneIntakeQueue
                 sponsorshipRevoked = "source_revoked";
               else if (observed?.confirmed) sponsorshipRevoked = code;
               else {
-                // Mechlist's own configuration, never the site's rights: the intent is kept and polled.
+                // Fullshift's own configuration, never the site's rights: the intent is kept and polled.
                 if (observed) changedObservation = observed.value;
                 noteGrantReadIssue(code, record.website_request_id);
               }

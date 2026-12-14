@@ -2,7 +2,7 @@
 Splits Schibsted Grotesk's latin web font into a core file and a rest file.
 
 Every cold page load downloaded the whole latin file (46,752 bytes), in the same window as the page's JavaScript, though
-most of its characters are accented letters and signs that Mechlist's own pages never show. The core file holds ASCII
+most of its characters are accented letters and signs that Fullshift's own pages never show. The core file holds ASCII
 and the few other characters the pages do show (SITE_CHARACTERS below, with where each is shown); the rest file holds
 the remainder of the latin face. client/index.html gives each its own unicode-range, so a page downloads the rest file
 only when it shows one of its characters (a company name with "ü", say).
@@ -48,7 +48,7 @@ LATIN_RANGE = ("U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,
 # All of ASCII, control characters included (the source maps U+000D; the rest are absent from it).
 ASCII = set(range(0x00, 0x80))
 
-# The non-ASCII characters of the latin face that Mechlist's own pages show, found in the user-visible strings of
+# The non-ASCII characters of the latin face that Fullshift's own pages show, found in the user-visible strings of
 # client/src (JSX text, string literals that render, CSS content), the server's page text and the prerendered pages
 # (2026-12-12). Characters that appear only in regular expressions, look-alike tables, parsing tables, PDF tables or
 # comments are not listed: "‘", "•", "£", "€", "ñ", "′" and "″" among them.

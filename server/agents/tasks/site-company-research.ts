@@ -32,7 +32,7 @@ export type SiteCompanyResearchInput = { websiteHost: string; pageText: string }
 export type SiteCompanyResearchOutput = z.infer<typeof siteCompanyResearchOutputSchema>;
 
 export const SITE_COMPANY_RESEARCH_INSTRUCTION = [
-  "You read the home page of one business for Mechlist's own private notes about that business.",
+  "You read the home page of one business for Fullshift's own private notes about that business.",
   "Say only what the page itself says. Never guess, never use what you may know about the business from elsewhere,",
   "and never fill a field the page does not support: \"unknown\" is a good answer.",
   "For each field give \"value\" and \"quote\". The quote is copied word for word from the page text: one phrase or",

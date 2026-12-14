@@ -14,7 +14,7 @@ const sendEmail = vi.hoisted(() => vi.fn());
 vi.mock("../utils/email", () => ({ sendEmail }));
 const router = (await import("../routes/admin-robot-teams")).default;
 
-describe("recording Mechlist's reviewed job decision", () => {
+describe("recording Fullshift's reviewed job decision", () => {
   let server: Server; let base: string;
   beforeEach(async () => {
     state.docs.clear(); sendEmail.mockReset();

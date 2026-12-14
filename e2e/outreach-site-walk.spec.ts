@@ -3,7 +3,7 @@
  * would, desktop and phone, for what the core journey (`site-answer-journey.spec.ts`) does not reach:
  * - the simulation section once a room-only package is delivered, and after the job's window ends (gap 5; fixed
  *   2026-11-27: the page says it is the room with nothing in it set up as a separate object, and stays "ready" after the window ends);
- * - what the withdrawal tells the site about the copy Mechlist keeps;
+ * - what the withdrawal tells the site about the copy Fullshift keeps;
  * - a draft started with no video;
  * - a video over the upload limit (only when the server runs with a small `SELF_CAPTURE_MAX_UPLOAD_BYTES`, passed to
  *   this process as `OUTREACH_SITE_MAX_UPLOAD_BYTES`).

@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
  * An introduction's reply goes to the other side (`outboxSendIdentity`), so its footer must not tell the reader that a
- * reply reaches Mechlist (stress test 2026-11-29, lane J, J-02): a site asking Mechlist something would be writing to
- * the company. Every other outbox email keeps the default line, whose replies do reach Mechlist.
+ * reply reaches Fullshift (stress test 2026-11-29, lane J, J-02): a site asking Fullshift something would be writing to
+ * the company. Every other outbox email keeps the default line, whose replies do reach Fullshift.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -16,12 +16,12 @@ const company = { kind: "introduction_made_company", replyTo: "plant-lead@site-b
 const ordinary = { kind: "site_video_asked", replyTo: null };
 
 describe("the footer's reply line follows where a reply really goes", () => {
-  it("an introduction email does not say a reply reaches Mechlist", () => {
+  it("an introduction email does not say a reply reaches Fullshift", () => {
     for (const entry of [site, company]) {
       expect(outboxSendIdentity(entry).replyTo).toBe(entry.replyTo);
       const html = brandedEmail({ subject: "Meet them", text: "Body.", footerNote: outboxFooterNote(entry) }).html;
       expect(html).not.toContain("Questions? Reply to this email");
-      expect(html).toContain("not to Mechlist");
+      expect(html).toContain("not to Fullshift");
     }
   });
   it("every other email keeps the default line", () => {
