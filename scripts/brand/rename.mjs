@@ -74,7 +74,8 @@ function keptSpans(line) {
   return spans;
 }
 
-const word = new RegExp(`(?<![\\p{L}\\p{N}_])${escape(from)}(?![\\p{L}\\p{N}_])`, "gu");
+// A whole word: no letter, digit or underscore on either side, but the letter of an escape may come before it (`\b`, `\n`).
+const word = new RegExp(`(?:(?<![\\p{L}\\p{N}_])|(?<=\\\\[bnrt]))${escape(from)}(?![\\p{L}\\p{N}_])`, "gu");
 const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 const left = [];
 const kept = new Map();
