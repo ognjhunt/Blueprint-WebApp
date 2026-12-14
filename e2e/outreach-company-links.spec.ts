@@ -174,7 +174,7 @@ test("3. the sign-in link asked for at /sign-in, in a real browser: it signs in 
   await page.locator("#email").fill(A.email);
   // The sign-in page's one box (S2-4, X2-5): the same answer for any address; an approved company's gets its sign-in link.
   await page.getByRole("button", { name: "Email me a link" }).click();
-  await expect(page.getByRole("status")).toContainText("If that address has a Blueprint account, an application or jobs, we've emailed it a link.", { timeout: 15_000 });
+  await expect(page.getByRole("status")).toContainText("If that address has a Blueprint account, an access request or jobs, we've emailed it a link.", { timeout: 15_000 });
   await context.close();
   // The answer goes before the work (the same time for any address), so the row is waited for.
   await expect.poll(async () => (await outboxTo(request, A.email)).some(item => item.kind === "robot_team_sign_in_link"),
