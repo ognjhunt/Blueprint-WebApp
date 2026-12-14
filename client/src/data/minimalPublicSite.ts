@@ -15,7 +15,7 @@ export const minimalMarketingRedirects: Record<string, string> = {
   "/capture-visit": "/post",
   "/site-task": "/post",
   "/robot-intake": "/contact/robot-team",
-  // The capturer network and Mechlist filming visits are retired: sites film their own job.
+  // The capturer network and Fullshift filming visits are retired: sites film their own job.
   "/beta/capturer-guide": "/post",
   // Bare bones (2026-11-11): "Jobs we support" folded into How it works, "About" into the Questions page.
   "/jobs-we-support": "/#how-it-works",

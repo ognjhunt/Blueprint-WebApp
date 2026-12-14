@@ -2,7 +2,7 @@
 /**
  * Sends and responses (package C1): a site's job is sent to every approved deployment company automatically and each
  * company answers on the job's page (staff no longer record a send or an answer by hand, 2026-11-22); the site sees, on its job page and in two emails, only an alias, dates, one of three
- * fixed labels and Mechlist's own sentence. OFFLINE: the real admin routes, the real company response route, the real
+ * fixed labels and Fullshift's own sentence. OFFLINE: the real admin routes, the real company response route, the real
  * owner status read and the real outbox against the fake Firestore; email delivery, Slack and sign-in are fakes.
  *
  * What this pins:
@@ -379,7 +379,7 @@ describe("what the site receives", () => {
   });
 
   // Stress test round 2 (2026-11-24): an application whose company's approval was withdrawn read like any other.
-  it("marks an application the site cannot accept because Mechlist's approval of the company was withdrawn", () => {
+  it("marks an application the site cannot accept because Fullshift's approval of the company was withdrawn", () => {
     const answer = { id: "n", data: { state: "interested", updatedAtIso: "2026-11-12T01:00:00.000Z", inputs: "", recordedBy: "company",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } };
     const project = (status: string, approved: boolean) => projectSiteCompanyActivity({ aliases: { n: "A" }, sends: [], responses: [answer],
@@ -422,7 +422,7 @@ describe("what the site receives", () => {
   });
 });
 
-describe("Mechlist's hold", () => {
+describe("Fullshift's hold", () => {
   it("closes the library card and the response route, flips the site's sentence and holds the emails, until shown again", async () => {
     await sendToCompanies();
     // Stopping needs a reason: it is the staff stop for a privacy or rights problem.
@@ -444,7 +444,7 @@ describe("Mechlist's hold", () => {
     expect(held.sharing.state).toBe("not_visible");
     expect(held.companies.sent).toMatchObject({ count: 2 });
     expect((await panel()).sharing).toMatchObject({ state: "shared_not_visible", reason: "blueprint_hold",
-      words: "Shared, but not visible to companies right now: Mechlist stopped showing it." });
+      words: "Shared, but not visible to companies right now: Fullshift stopped showing it." });
 
     expect(await adminPost("/hold", { held: false })).toMatchObject({ status: 200, body: { hold: { held: false } } });
     expect(jobDoc().operator_listing_hold).toMatchObject({ held: false, by: "admin-1", reason: null });
@@ -643,7 +643,7 @@ describe("the site's email is a durable intent of the activity", () => {
   });
 
   // Stress test lane G, 2026-11-29 (G-1): "To meet them, press Accept" and "answer it on your job page" are untrue once
-  // Mechlist withdraws that company's approval: the site's page then offers neither (`notApprovedNow`, `canAnswer`).
+  // Fullshift withdraws that company's approval: the site's page then offers neither (`notApprovedNow`, `canAnswer`).
   it("an application's or a question's email is cancelled at dispatch once that company's approval is withdrawn; a Not a fit still goes", async () => {
     await sendToCompanies();
     await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });

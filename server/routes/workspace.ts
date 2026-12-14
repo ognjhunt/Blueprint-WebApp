@@ -174,7 +174,7 @@ router.get(
 );
 // Internal integration planning, never the customer runnable configuration registry.
 router.get("/deployment-embodiments", handle(async (_req, res) => {
-  if (!(await resolveAccessContext(res)).isOps) refuse(403, "Robot integration planning is managed by Mechlist.");
+  if (!(await resolveAccessContext(res)).isOps) refuse(403, "Robot integration planning is managed by Fullshift.");
   res.set("Cache-Control", "no-store");
   return res.json(await deploymentCatalogWithDigest());
 }));
@@ -664,7 +664,7 @@ router.post(
       // address it also sends is not kept for a signed-in site's job, which records "/app".
       context: z.object({ arrivalSource: z.unknown().optional() }).optional(),
     }).refine(input => input.captureMode !== "site_visit" || Boolean(input.siteLocation), {
-      path: ["siteLocation"], message: "Add the street address for a Mechlist filming visit.",
+      path: ["siteLocation"], message: "Add the street address for a Fullshift filming visit.",
     }).refine(input => Boolean(input.taskStatement)
       || (input.captureMode === "self_capture" && input.descriptionOnly !== true
         && input.consentAttestation?.granted === true)

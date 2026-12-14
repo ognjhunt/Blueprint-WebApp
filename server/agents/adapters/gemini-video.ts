@@ -35,7 +35,7 @@
  *
  * Sites give us a link and keep custody. That link is fetched here, in the
  * worker, bounded by size and content type, and the bytes are handed to the
- * model through its Files API, deleted there once read, and then dropped. Nothing is copied into Mechlist storage: the
+ * model through its Files API, deleted there once read, and then dropped. Nothing is copied into Fullshift storage: the
  * site revokes by unsharing, exactly as `taskVideoField` promises, and that
  * promise stays true only if we never keep a second copy. The video-only copy
  * made for the upload is a temporary file, deleted when the run ends.

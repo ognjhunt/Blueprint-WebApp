@@ -68,7 +68,7 @@ async function runHealthChecks() {
 
 async function runInboundSmoke(csrfSession) {
   const smokeEmail = process.env.ALPHA_SMOKE_EMAIL || "alpha-smoke@example.com";
-  const smokeCompany = process.env.ALPHA_SMOKE_COMPANY || "Mechlist Alpha Smoke";
+  const smokeCompany = process.env.ALPHA_SMOKE_COMPANY || "Fullshift Alpha Smoke";
   const smokeSiteName = process.env.ALPHA_SMOKE_SITE_NAME || "Alpha Smoke Site";
   const payload = {
     requestId: `alpha-smoke-${crypto.randomUUID()}`,

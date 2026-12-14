@@ -10,7 +10,7 @@
  * - every earlier version of the Terms and the Privacy Policy, kept word for word as people agreed to it (the current
  *   Terms and Privacy Policy say "meet" since 2026-12-01.1 and are read like any other page);
  * - recorded statements, whose words a site or a company agreed to under a version: a new version is the owner's call;
- * - the owner's own pages and Mechlist's internal alerts, which read the records by their names;
+ * - the owner's own pages and Fullshift's internal alerts, which read the records by their names;
  * - lines written to the log, and the instructions given to a model.
  */
 import fs from "node:fs";
@@ -28,7 +28,7 @@ const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
   { file: /^client\/src\/components\/admin\//, why: "the owner's pages" },
   { file: /^client\/src\/pages\/Admin[A-Za-z]*\.tsx$/, why: "the owner's pages" },
   { file: /^server\/utils\/jobConsoleData\.ts$/, why: "the owner's job console" },
-  { file: /^server\/utils\/betaOpsMonitor\.ts$/, why: "Mechlist's internal alerts" },
+  { file: /^server\/utils\/betaOpsMonitor\.ts$/, why: "Fullshift's internal alerts" },
   { file: /^server\/agents\//, why: "instructions to a model" },
   { file: /^client\/src\/lib\/cityDemandMessaging\.ts$/, why: "never shown; a referral \"intro\", not a site and a company meeting" },
 ];

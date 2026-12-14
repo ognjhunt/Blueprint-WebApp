@@ -14,7 +14,7 @@ import {
  * A deployment company's own application page (owner, 2026-12-02), behind the private link emailed to the application's
  * address (`server/utils/applicationReceipt.ts`): where the application stands, in plain words. Checking automatically;
  * waiting for a person since a date; approved, with a fresh set-up link; or not approved on a date, with the note
- * Mechlist wrote for the company if any, and the form to apply again, filled in.
+ * Fullshift wrote for the company if any, and the form to apply again, filled in.
  */
 export default function CompanyApplicationStatus() {
   const { token = "" } = useParams();
@@ -34,7 +34,7 @@ export default function CompanyApplicationStatus() {
     return () => { active = false; };
   }, [token, retry]);
   return <MinimalSiteLayout>
-    <Helmet><title>Your access request | Mechlist</title><meta name="robots" content="noindex,nofollow" /></Helmet>
+    <Helmet><title>Your access request | Fullshift</title><meta name="robots" content="noindex,nofollow" /></Helmet>
     {/* Bench's page box and type (2026-12-11): the title, where the application stands in the lead's size, then its lines. */}
     <div className="bench-page bench-width b-pad application-status" role="region" aria-label={APPLICATION_STATUS_TITLE}>
       <h1>{APPLICATION_STATUS_TITLE}</h1>

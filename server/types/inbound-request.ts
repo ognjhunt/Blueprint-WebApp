@@ -98,7 +98,7 @@ export interface ConsentAttestationRecord {
   /** The exact sentence version the operator agreed to. */
   statement_version: string | null;
   recorded_at_iso: string;
-  /** Only on an internal test job's grant (`internal_test.v1`): Mechlist's own test footage, no person's acceptance. */
+  /** Only on an internal test job's grant (`internal_test.v1`): Fullshift's own test footage, no person's acceptance. */
   basis?: "blueprint_internal_test";
 }
 

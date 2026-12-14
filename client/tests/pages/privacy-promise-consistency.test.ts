@@ -5,7 +5,7 @@
  * The Terms, the Privacy Policy and the site's page for its own agreement say the same thing:
  * - a site's name, address and contact details go to a deployment company only through an introduction the site asked for
  *   (since Terms and Privacy 2026-12-01.1 the pages say "unless you agree to meet it": the same promise);
- * - the video goes without its sound, only to the deployment companies Mechlist approves, only so they can decide
+ * - the video goes without its sound, only to the deployment companies Fullshift approves, only so they can decide
  *   whether they can do the job;
  * - a company's name reaches a site only through an introduction (since Terms and Privacy 2026-11-23.2: with its website,
  *   beside each answer given under the answer line `company-response-2026-11-23`; its contact details only when the site
@@ -108,7 +108,7 @@ describe("the video", () => {
     expect(video).toContain(PROMISES.companyUse);
     expect(annexRow("Sound")).toMatch(/remove the sound before any automated review, before sending footage to an AI or 3D-processing provider and before a deployment company sees it/);
     expect(termsText).toMatch(/We remove its sound before any automated review, before sending footage to an AI or 3D-processing provider, and before a deployment company sees it/);
-    expect(FOOTAGE_UPLOAD_NOTICE).toMatch(/goes to Mechlist and to deployment companies we approve/);
+    expect(FOOTAGE_UPLOAD_NOTICE).toMatch(/goes to Fullshift and to deployment companies we approve/);
     // No sentence on either page says the video stays private or never reaches a company.
     expect(`${termsText}\n${privacyText}`).not.toMatch(/never (?:give your recording to|delivered to) a robot team|video stays private|anonymized job card/i);
   });
@@ -141,9 +141,9 @@ describe("a company's name", () => {
 });
 
 // Terms 2026-11-23.3: a deployment company may give an estimate with its answer. The Terms tell the site, beside how an
-// answer reaches it, that the estimate is the company's own, given before a site visit, not a quote, and that Mechlist
+// answer reaches it, that the estimate is the company's own, given before a site visit, not a quote, and that Fullshift
 // does not check or guarantee it; they tell the company, beside what a site sees of its answer, that the site sees it as
-// an estimate before a site visit, not a quote. Mechlist states no price of its own.
+// an estimate before a site visit, not a quote. Fullshift states no price of its own.
 describe("a company's estimate", () => {
   it("is the company's own, before a site visit and not a quote, in the section for sites and the section for companies", () => {
     const items = (number: string) => termsSections.find(section => section.title.startsWith(number))?.items ?? [];
@@ -154,12 +154,12 @@ describe("a company's estimate", () => {
 });
 
 // Terms 2026-11-23.4: models from public libraries (Google Scanned Objects, NVIDIA SimReady) go into the simulation a
-// deployment company downloads. They stay under their library's license, named in the simulation's README; Mechlist does
-// not own them and the Terms do not restrict them. The sentence sits in section 6 right after what Mechlist owns, in the
+// deployment company downloads. They stay under their library's license, named in the simulation's README; Fullshift does
+// not own them and the Terms do not restrict them. The sentence sits in section 6 right after what Fullshift owns, in the
 // same paragraph, so it reads for everyone and for the section on what a deployment company may do with a job. What a
 // company may do with the rest of a job, and what a site is told about it, stays word for word.
 describe("a model from a public library", () => {
-  it("stays under its library's license, right after what Mechlist owns, and the use promises stay as they were", () => {
+  it("stays under its library's license, right after what Fullshift owns, and the use promises stay as they were", () => {
     const OWNS = "Blueprint owns the Service, our software, and the simulations, their files and the reports we create, subject to the rights these Terms give you, including a site's right to withdraw its job.";
     const ownership = termsSections.find(section => section.title === "6. Ownership")?.paragraphs ?? [];
     expect(ownership).toHaveLength(1);

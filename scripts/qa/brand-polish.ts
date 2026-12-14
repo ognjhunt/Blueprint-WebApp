@@ -311,7 +311,7 @@ This checklist is a repo-owned review template for human or Notion Manager revie
 - [ ] Mobile width keeps titles, callouts, and database cards readable without horizontal scrolling.
 - [ ] Empty states explain the missing source or owner instead of implying completion.
 
-## Mechlist Doctrine And Claims
+## Fullshift Doctrine And Claims
 
 - [ ] The frame's words are used: deployment company, job packet, first look, simulation of your site, early trial, responses.
 - [ ] Every sentence is true today: no price, no promise of a response, and no implication that a company sees a site's video or simulation.
@@ -377,7 +377,7 @@ export function buildBrandPolishReportMarkdown({
   const passedRoutes = routeResults.filter((result) => result.status === "pass").length;
   const passedLinks = linkResults.filter((result) => result.status === "pass").length;
 
-  return `# Mechlist Brand Polish QA Report
+  return `# Fullshift Brand Polish QA Report
 
 Generated: ${generatedAt}
 Base URL: ${baseUrl}

@@ -27,8 +27,8 @@ export const updatePreferencesInputSchema = z.object({
 });
 export type UpdatePreferencesInput = z.infer<typeof updatePreferencesInputSchema>;
 /**
- * v1: one box bundled job emails with Mechlist updates, off unless ticked. v2 (owner, 2026-11-20): job emails are on
- * for every approved deployment company and the one box is Mechlist updates only; Settings holds both switches.
+ * v1: one box bundled job emails with Fullshift updates, off unless ticked. v2 (owner, 2026-11-20): job emails are on
+ * for every approved deployment company and the one box is Fullshift updates only; Settings holds both switches.
  * v3 (launch copy, owner approval in the consent pull request): the sign-up box says the same words as the application's,
  * the new-job fact sits on its own line above it, and the Settings switch reads "Email me about each new job".
  */

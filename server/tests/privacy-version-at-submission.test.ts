@@ -23,7 +23,7 @@ describe("privacy_version_at_submission", () => {
     const writers = [...sources("server"), ...sources("client/src"), ...sources("scripts")]
       .filter((file) => /privacy_version_at_submission\s*:/.test(fs.readFileSync(path.join(ROOT, file), "utf8")));
     // The second writer is deliberate (owner, 2026-11-15): an internal test job has no person, so the route records the
-    // Privacy version in force as Mechlist's own, beside `privacy_version_basis`, into the same one create.
+    // Privacy version in force as Fullshift's own, beside `privacy_version_basis`, into the same one create.
     expect(writers.sort()).toEqual(["server/routes/inbound-request.ts", "server/routes/internal-test-jobs.ts"]);
   });
 

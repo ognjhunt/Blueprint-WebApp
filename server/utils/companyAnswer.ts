@@ -2,7 +2,7 @@
  * A deployment company's answer on a job (package E, E5): the one path that records it. Two doors call it:
  * - the answer route `POST /api/site-worlds/tasks/:taskId/interest`, for a signed-in approved deployment company;
  * - the signed internal route `POST /api/internal/pipeline/test-company/answer` (`internal-test-company.ts`), for
- *   Mechlist's internal test company on an internal test job (owner, 2026-11-25), so an engineering session can answer
+ *   Fullshift's internal test company on an internal test job (owner, 2026-11-25), so an engineering session can answer
  *   for it again and again.
  *
  * Both re-check, inside one transaction, the whole sharing rule (`loadCompanyJobAccess`, with `internalTestCompany` for
@@ -72,7 +72,7 @@ export interface CompanyAnswerInput {
   inputs: string;
   statementVersion: string;
   details?: Record<string, unknown>;
-  /** The caller checked that this is Mechlist's internal test company (`isInternalTestCompanyRow`). */
+  /** The caller checked that this is Fullshift's internal test company (`isInternalTestCompanyRow`). */
   internalTestCompany: boolean;
   /** The answer is the company's "Send my offer" (`sendPilotOffer`): the site's email names the offer's own press (M-02). */
   withOffer?: boolean;

@@ -254,7 +254,7 @@ describe("the owner's decision on the job page", () => {
     expect((await notify(current)).body).toMatchObject({ status: "held", decision: { decision: "held", reason: "wrong_goal" } });
     expect((await status()).body.successThresholds.decision).toMatchObject({ kind: "held", reason: "wrong_goal" });
     expect(JSON.parse(row(INTAKE).owner_success_proposals[0].proposal_json)).toEqual(current);
-    // Mechlist's team is told once, with the reason, through the ops alert path (Slack first).
+    // Fullshift's team is told once, with the reason, through the ops alert path (Slack first).
     expect(row(INTAKE).owner_success_hold_open).toBe(true);
     const alert = vi.fn(async () => ({ sent: true })), email = vi.fn(async () => ({ sent: true }));
     const deps = { store: sharedFakeFirestore as never, alert, email };

@@ -53,7 +53,7 @@ export interface AdminJobListResponse {
 export interface AdminJobStop {
   key: string;
   text: string;
-  /** Whose step it is: the site's, Mechlist's, or nobody's (nothing is left to do). */
+  /** Whose step it is: the site's, Fullshift's, or nobody's (nothing is left to do). */
   whose: "site" | "blueprint" | "none";
   atIso: string | null;
 }
@@ -79,7 +79,7 @@ export interface AdminJobDetail {
   requestId: string;
   job: {
     sentence: string | null;
-    /** The sentence was read from the video by Mechlist, and the site has not confirmed it. */
+    /** The sentence was read from the video by Fullshift, and the site has not confirmed it. */
     drafted: boolean;
     /** The site's name and place, for the admin only; null for a job with no site (an internal test job). */
     site: { name: string | null; place: string | null } | null;

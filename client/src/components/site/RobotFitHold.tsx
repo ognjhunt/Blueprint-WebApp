@@ -45,9 +45,9 @@ export function taskKindLabel(kind: string): string {
 }
 
 /**
- * The robots Mechlist checked, and that none fits: an estimate from the job as rebuilt from its video, never a physical
+ * The robots Fullshift checked, and that none fits: an estimate from the job as rebuilt from its video, never a physical
  * test or a finding that no robot could do it. The per-robot list and the check's reason codes are engineering detail
- * (and name robot software Mechlist no longer runs, owner 2026-11-14), so the site is told only the outcome.
+ * (and name robot software Fullshift no longer runs, owner 2026-11-14), so the site is told only the outcome.
  */
 export function RobotFitHold({ hold }: { hold: RobotFitHoldView }) {
   return <section aria-label="Robots we checked">

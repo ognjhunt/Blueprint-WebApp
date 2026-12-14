@@ -818,7 +818,7 @@ describe("the deployment companies section, with sends, answers and introduction
     const { rerender } = render(page(activity));
     fireEvent.click(within(companies()).getByRole("button", { name: "Accept" }));
     expect(await within(companies()).findByText("We are emailing you and Company A each other's contact details.")).toBeVisible();
-    // The server reads the introduction back, then Mechlist's own email to the company fails (F-03).
+    // The server reads the introduction back, then Fullshift's own email to the company fails (F-03).
     rerender(page({ ...activity, entries: [activity.entries[0], { ...activity.entries[1], canIntroduce: false }] }));
     rerender(page({ ...activity, entries: [activity.entries[0], { ...activity.entries[1], canIntroduce: true, introductionCancelled: true } as never] }));
     expect(within(companies()).getByRole("button", { name: "Accept" })).toBeEnabled();
@@ -943,12 +943,12 @@ describe("the deployment companies section, with sends, answers and introduction
       "ApplicantHow they'd handle itChargesEstimateSimilar jobs doneEarliest startNeeds to confirm",
       "Northwind RoboticsTwo picking arms; we would check the shelf heights.Monthly subscription$12,000 to $18,000 a month6 to 20Within a monthConveyor height.",
       "Company BNot givenNot givenNot givenNot givenNot givenNot given"]);
-    // The Terms: a company's estimate is its own, not a quote, and Mechlist does not check or guarantee it.
-    expect(within(companies()).getByText("Estimates are each company's own, before a site visit. They are not quotes, and Mechlist "
+    // The Terms: a company's estimate is its own, not a quote, and Fullshift does not check or guarantee it.
+    expect(within(companies()).getByText("Estimates are each company's own, before a site visit. They are not quotes, and Fullshift "
       + "does not check or guarantee them. You can accept as many as you like and choose after meeting them.")).toBeVisible();
     // The card says the same, the estimate with its label.
     expect(lines()[0]).toContain("Estimate$12,000 to $18,000 a month The company's own estimate, before a site visit. Not a quote, "
-      + "and Mechlist does not check or guarantee it.");
+      + "and Fullshift does not check or guarantee it.");
     expect(lines()[0]).toContain("A visit must confirmConveyor height.");
   });
 
@@ -1007,11 +1007,11 @@ describe("the deployment companies section, with sends, answers and introduction
     const entries = [{ kind: "answered" as const, alias: "Company A", atIso: "2026-11-13T09:00:00.000Z", state: "interested" as const,
       canIntroduce: false, notApprovedNow: true as const, applicant: { name: "Paused Robotics", website: null } }];
     const { rerender } = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { ...activity, entries } }} />);
-    expect(lines()[0]).toContain("Paused Robotics can't be accepted right now because it isn't approved by Mechlist at the moment.");
+    expect(lines()[0]).toContain("Paused Robotics can't be accepted right now because it isn't approved by Fullshift at the moment.");
     expect(within(companies()).queryByRole("button", { name: "Accept" })).toBeNull();
     rerender(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE,
       companies: { ...activity, entries: [{ ...entries[0], canIntroduce: true, notApprovedNow: undefined }] as never } }} />);
-    expect(lines()[0]).not.toContain("isn't approved by Mechlist");
+    expect(lines()[0]).not.toContain("isn't approved by Fullshift");
     expect(within(companies()).getAllByRole("button", { name: "Accept" })).toHaveLength(1);
   });
 
@@ -1090,7 +1090,7 @@ describe("the deployment companies section, with sends, answers and introduction
       question: { id: "q".repeat(64), text: "How many cartons arrive per minute?", replyByIso: "2999-01-04T10:00:00.000Z" } }] };
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: asking }} />);
     fireEvent.click(within(companies()).getByText("Reply"));
-    expect(within(companies()).getByText("Mechlist shares this reply with Northwind Robotics and keeps your contact details private.")).toBeVisible();
+    expect(within(companies()).getByText("Fullshift shares this reply with Northwind Robotics and keeps your contact details private.")).toBeVisible();
     expect(companies().textContent).not.toContain("Company C");
     fetchMock.mockResolvedValue(response({ answer: "About 12 a minute." }));
     fireEvent.change(within(companies()).getByLabelText("Your reply"), { target: { value: "About 12 a minute." } });

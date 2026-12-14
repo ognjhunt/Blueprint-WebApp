@@ -121,10 +121,10 @@ export interface FitSummaryRow {
   /** The site's answer in words; for the object row, the video reading's name. Null when not stated. */
   value: string | null;
   state: "stated" | "unsure" | "not_stated" | "from_video";
-  /** The site did not answer, and Mechlist's estimate of it is in the object facts below. */
+  /** The site did not answer, and Fullshift's estimate of it is in the object facts below. */
   estimateBelow?: boolean;
   /**
-   * Where a row of the job's brief takes its value from (`jobBriefFitSummary`): the site's answer, Mechlist's estimate
+   * Where a row of the job's brief takes its value from (`jobBriefFitSummary`): the site's answer, Fullshift's estimate
    * from the video reading (said "estimated from the video"), or the site's own sentence. Absent on the catalog's rows.
    */
   source?: "site" | "video_estimate" | "site_sentence";
@@ -132,7 +132,7 @@ export interface FitSummaryRow {
 
 export const NOT_STATED = "Not stated";
 export const NOT_SURE = "Not sure";
-export const ESTIMATE_BELOW = "Mechlist's estimate is below";
+export const ESTIMATE_BELOW = "Fullshift's estimate is below";
 /** The one line under the At a glance rows that names the questions the site skipped. */
 export const NOT_STATED_YET = `${NOT_STATED} yet:`;
 
@@ -143,9 +143,9 @@ export function fitRowValue(row: FitSummaryRow): string {
 
 /**
  * Whether the At a glance rows hold an answer of the site's, stated or "Not sure", so that the job page and the job
- * summary say under them that Mechlist has not checked the site's answers (`SITE_ANSWERS_HINT`). Words quoted from the
+ * summary say under them that Fullshift has not checked the site's answers (`SITE_ANSWERS_HINT`). Words quoted from the
  * site's sentence are marked "(the site's words)" on their own row and are not answers: rows of only those and of
- * Mechlist's estimates carry no such line.
+ * Fullshift's estimates carry no such line.
  */
 export function fitRowsHoldSiteAnswers(rows: readonly FitSummaryRow[]): boolean {
   return rows.some(row => (row.state === "stated" || row.state === "unsure") && row.source !== "site_sentence");
@@ -208,7 +208,7 @@ const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", ...BUSINESS_JOB_F
  * At most three of a job's facts for its Find jobs card (owner, 2026-12-01: "make the card do the work with key facts beside
  * the picture (heaviest item, rate, shifts)"), picked from exactly the At a glance rows its page shows a company
  * (`companyFitSummary`), so a card never says more than the page: only a row the site answered (its quick answer, its
- * choice, or its own words quoted, in quotation marks), never "Not sure", "Not stated" or Mechlist's estimate. The heaviest
+ * choice, or its own words quoted, in quotation marks), never "Not sure", "Not stated" or Fullshift's estimate. The heaviest
  * item, the rate and the hours first, then the page's other answers in its order; then, when the site chose, the kinds of
  * robot it wants (its page's `robots` row). None when the site answered none.
  *
@@ -266,7 +266,7 @@ export function fitRowsHoldPermissionAnswers(rows: readonly FitSummaryRow[]): bo
 
 /**
  * The At a glance rows split as the job page and the job summary show them: each answer and each "Not sure" as a row,
- * and the questions the site skipped named on one line (`NOT_STATED_YET`), unless Mechlist estimated one.
+ * and the questions the site skipped named on one line (`NOT_STATED_YET`), unless Fullshift estimated one.
  */
 export function fitRowsShown(rows: readonly FitSummaryRow[]): { shown: FitSummaryRow[]; skipped: FitSummaryRow[] } {
   const skipped = rows.filter(row => row.state === "not_stated" && !row.estimateBelow);
@@ -438,7 +438,7 @@ export const JOB_PAGE_HEADINGS = {
 /** Said in place of the site's sentence while it cannot be shown. */
 export const SITE_DESCRIPTION_CANT_BE_SHOWN = "The site's description can't be shown right now.";
 /** Under the site's quick answers: they are its own statements. */
-export const SITE_ANSWERS_HINT = "The site's own answers. Mechlist has not checked them.";
+export const SITE_ANSWERS_HINT = "The site's own answers. Fullshift has not checked them.";
 /** Said while the sound-free copy of the site's video is not ready. */
 export const VIDEO_PREPARING = "The video is being prepared.";
 /**
@@ -489,12 +489,12 @@ export function simulationDownloadLabel(sizeBytes?: number | null): string {
  * on the page, and so does the simulation, which has its own download.
  */
 export const JOB_SUMMARY_DOWNLOAD_LABEL = "Download the job summary (PDF)";
-export const JOB_SUMMARY_FOOTER = "From Mechlist. The site's own answers are not checked by Mechlist.";
+export const JOB_SUMMARY_FOOTER = "From Fullshift. The site's own answers are not checked by Fullshift.";
 export const JOB_SUMMARY_UNAVAILABLE = "The job summary could not be downloaded. Try again.";
 
 /**
  * A job's short reference for a file name: the first eight letters or digits of its id after any word prefix
- * ("capture-", "itest-"). The id is Mechlist's own and already in the job page's address, so it names nothing of the site.
+ * ("capture-", "itest-"). The id is Fullshift's own and already in the job page's address, so it names nothing of the site.
  */
 export function shortJobRef(jobId: string): string {
   return jobId.replace(/^[A-Za-z]+[-_]/, "").replace(/[^A-Za-z0-9]/g, "").slice(0, 8).toLowerCase() || "job";

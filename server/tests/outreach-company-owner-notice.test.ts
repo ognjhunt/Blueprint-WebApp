@@ -82,7 +82,7 @@ describe("with no Slack webhook set", () => {
     const rows = ownerRows();
     expect(rows.map(row => row.key)).toEqual([`captureOutbox/ops_access_application:new_application:${id}`]);
     expect(rows[0]).toMatchObject({ kind: "ops_access_application", status: "pending",
-      subject: "Mechlist: a deployment company applied and needs you" });
+      subject: "Fullshift: a deployment company applied and needs you" });
     expectLinkOnly(rows[0], id);
     // One press from the email (owner, 2026-12-02): Approve and Decline, each a link that decides nothing by itself.
     const approve = /Approve with one press:\n(\S+)/.exec(rows[0].body)?.[1] ?? "";
@@ -120,7 +120,7 @@ describe("with no Slack webhook set", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     const rows = ownerRows();
     expect(rows.map(row => row.key)).toEqual([expect.stringMatching(/^captureOutbox\/ops_access_application:waiting_reminder:2026-11-27:[a-f0-9]{16}$/)]);
-    expect(rows[0].subject).toBe("Mechlist: a deployment company application is waiting for you");
+    expect(rows[0].subject).toBe("Fullshift: a deployment company application is waiting for you");
     expect(rows[0].body).toContain("reminder 5 of at most 10");
     expect(rows[0].body).toMatch(/Approve: https:\/\/tryblueprint\.io\/api\/company-application\/decide\//);
     expectLinkOnly(rows[0], id);
@@ -146,7 +146,7 @@ describe("with no Slack webhook set", () => {
     try {
       await apply(APPLICANT);
       await notifyOwnerOfApplication({ email: APPLICANT });
-      expect(ownerRows()[0]).toMatchObject({ to: "owner-inbox@blueprint.test", subject: "Mechlist: a deployment company applied and needs you" });
+      expect(ownerRows()[0]).toMatchObject({ to: "owner-inbox@blueprint.test", subject: "Fullshift: a deployment company applied and needs you" });
     } finally { delete process.env.CONTACT_TO; }
   });
 
@@ -186,7 +186,7 @@ describe("the daily ceiling on the owner's application emails", () => {
     for (const email of emails.slice(0, 9)) expect(byId(email)?.body).not.toContain(OWNER_APPLICATION_EMAIL_LAST_LINES[0]);
     const last = byId(emails[9])!;
     for (const line of OWNER_APPLICATION_EMAIL_LAST_LINES) expect(last.body).toContain(line);
-    expect(last.body).toContain("Mechlist sends at most 10 a day");
+    expect(last.body).toContain("Fullshift sends at most 10 a day");
     expect(last.body.trim().endsWith("https://tryblueprint.io/admin/robot-team-access")).toBe(true);
     expectLinkOnly(last, early.accessRecordId(emails[9]));
     for (const email of emails.slice(10)) expect(byId(email)).toBeUndefined();
@@ -239,7 +239,7 @@ describe("the owner's one press", () => {
     expect(rows).toHaveLength(1);
     const row = state.docs.get(rows[0]) as Record<string, string>;
     expect(row.kind).toBe("robot_team_access_approved");
-    expect(row.subject).toBe("Your company is approved to see jobs on Mechlist");
+    expect(row.subject).toBe("Your company is approved to see jobs on Fullshift");
     expect(row.body).toMatch(/\/signup\/business\?invitation=/);
     expect(row.body).toMatch(/expires in 7 days/);
     expect(row.body).toMatch(/Find jobs:\nhttps:\/\/tryblueprint\.io\/sign-in\?next=%2Fcontact%2Frobot-team\n/);

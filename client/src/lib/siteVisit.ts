@@ -1,12 +1,12 @@
 /**
  * The site visit between meeting and final terms (owner, 2026-12-08: "ok build this version", and "im sure a lot of visit
- * times will be discussed and agreed to on a call/meeting (that happens OFF Mechlist) - if so, then isnt there some
- * friction to 'accept/confirm' the visit time/place back on Mechlist?").
+ * times will be discussed and agreed to on a call/meeting (that happens OFF Fullshift) - if so, then isnt there some
+ * friction to 'accept/confirm' the visit time/place back on Fullshift?").
  *
  * Once a site and a deployment company have agreed to meet on a job, either can get a visit onto the record in three ways,
  * none of them required: the company proposes up to three times and the site picks one (or says none work and suggests up
- * to three, and the company picks one); or either side records a time the two agreed OFF Mechlist, which is confirmed at
- * once and needs nothing from the other side. Mechlist hosts no meeting and keeps no calendar of anyone's availability: it
+ * to three, and the company picks one); or either side records a time the two agreed OFF Fullshift, which is confirmed at
+ * once and needs nothing from the other side. Fullshift hosts no meeting and keeps no calendar of anyone's availability: it
  * records the agreed time, sends both sides a calendar invite, one reminder the day before and one question the day after.
  *
  * Times are stored as UTC instants plus the IANA zone they were entered in (the site's), and shown in that zone. The code
@@ -212,7 +212,7 @@ export interface SiteVisitDetails {
 
 /** What a company sends to propose: up to three start times (UTC) in the zone, with the details. */
 export interface SiteVisitProposal extends SiteVisitDetails { zone: VisitZone; times: string[] }
-/** What either side sends to record a time agreed off Mechlist. */
+/** What either side sends to record a time agreed off Fullshift. */
 export interface SiteVisitAgreed extends Omit<SiteVisitDetails, "lengthMinutes"> { zone: VisitZone; start: string; lengthMinutes: VisitLength }
 
 export type SiteVisitState = "none" | "proposed" | "suggested" | "confirmed" | "cancelled";
@@ -232,7 +232,7 @@ export interface SiteVisitView {
   /** The confirmed start (UTC). */
   start?: string;
   how?: "picked" | "company_picked" | "recorded";
-  /** Who recorded the time agreed off Mechlist. */
+  /** Who recorded the time agreed off Fullshift. */
   recordedBy?: "site" | "company";
   cancelledBy?: "site" | "company";
   didNotHappen?: boolean;
@@ -315,7 +315,7 @@ export function sanitizeVisitProposal(value: unknown): SiteVisitProposal | null 
   return { zone: value.zone, times, lengthMinutes: value.lengthMinutes, ...rest };
 }
 
-/** A time recorded as agreed off Mechlist: zone, start, length, and whatever else the side knows. */
+/** A time recorded as agreed off Fullshift: zone, start, length, and whatever else the side knows. */
 export function sanitizeVisitAgreed(value: unknown): SiteVisitAgreed | null {
   if (!isObject(value) || !only(value, ["zone", "start", "lengthMinutes", "people", "names", "check", "bring"])) return null;
   const start = visitInstant(value.start);

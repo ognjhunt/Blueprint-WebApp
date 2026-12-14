@@ -3,7 +3,7 @@
  * "profile" and decide in a minute; "proof of past work either w/ blueprint or by themselves" and "which robots it uses";
  * "we can use existing successful platform similar UI/UX"). A marketplace profile as people know it from agency, pro and
  * company pages: a header (mark, name, one checked line), a row of plain stats, what they do, the robots they use, their
- * own past work as small cards, what sites marked on Mechlist, and one button.
+ * own past work as small cards, what sites marked on Fullshift, and one button.
  *
  * What is shown, and to whom, is fixed by the offer statement the company published under (`pilotOffers.ts`):
  * - under `deployment-offer-2026-11-28.1`: a site whose job fits sees the name, website, icon and terms; nothing more,
@@ -156,26 +156,26 @@ export function sanitizePastWork(value: unknown, now: Date = new Date()): PastWo
 
 /* ------------------------------------------------------------------ what a page shows */
 
-/** What sites marked on Mechlist for one company, across every job: numbers only, never a job, a place or a date. */
+/** What sites marked on Fullshift for one company, across every job: numbers only, never a job, a place or a date. */
 import { sanitizeDeploymentHistory, type DeploymentStatus } from "./finalTerms";
 import { MIN_ANSWERS_SHOWN, type CountOf } from "./deploymentRecord";
 export interface OnBlueprintCounts { introductions: number; visits: number; deployments: number }
 
 /**
- * A company's record on Mechlist (spec 2026-12-09, "A company's record"): counts and a status per deployment, from what both
- * sides pressed, never checked by Mechlist. Built on the server (`server/utils/companyProfiles.ts`, `companyRecordOf`).
+ * A company's record on Fullshift (spec 2026-12-09, "A company's record"): counts and a status per deployment, from what both
+ * sides pressed, never checked by Fullshift. Built on the server (`server/utils/companyProfiles.ts`, `companyRecordOf`).
  */
 export { DEPLOYMENT_STATUSES, isDeploymentStatus, type DeploymentStatus } from "./finalTerms";
 export const DEPLOYMENT_STATUS_LABELS: Readonly<Record<DeploymentStatus, string>> = { agreed: "Agreed", robots_on_site: "Robots on site",
   doing_the_job: "Doing the job", finished_as_agreed: "Finished as agreed", stopped_early: "Stopped early", stopped: "Stopped" };
 /**
- * `meetings` and `visits` as "On Mechlist" counts them; the rest over the deployments both sides agreed on Mechlist.
+ * `meetings` and `visits` as "On Fullshift" counts them; the rest over the deployments both sides agreed on Fullshift.
  * `typicalDaysToWorking` only once three deployments have it; each `CountOf` only once `MIN_ANSWERS_SHOWN` sites answered.
  */
 export interface CompanyRecord { meetings: number; visits: number; deployments: number; reachedWorking: number; workingPast90: number;
   finishedAsAgreed: number; stoppedEarly: number; typicalDaysToWorking?: number; successRuleMet?: CountOf; wouldWorkAgain?: CountOf }
-export const COMPANY_RECORD_HEADING = "Track record on Mechlist";
-export const COMPANY_RECORD_NOTE = "Mechlist's record of what both sides pressed. Mechlist has not checked how any deployment went.";
+export const COMPANY_RECORD_HEADING = "Track record on Fullshift";
+export const COMPANY_RECORD_NOTE = "Fullshift's record of what both sides pressed. Fullshift has not checked how any deployment went.";
 
 const RECORD_NUMBERS = ["meetings", "visits", "deployments", "reachedWorking", "workingPast90", "finishedAsAgreed", "stoppedEarly"] as const;
 const wholeCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -204,7 +204,7 @@ export interface CompanyProfileView {
   website: string | null;
   /** The approval matched its work email to its website's domain (`companyDomainChecked`). */
   domainChecked: boolean;
-  /** The icon's address on Mechlist, never the company's server; absent: initials. */
+  /** The icon's address on Fullshift, never the company's server; absent: initials. */
   markUrl?: string;
   listed: boolean;
   kinds?: OfferJobType[];
@@ -214,12 +214,12 @@ export interface CompanyProfileView {
   /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
   standsBehind: StandsBehind;
   /**
-   * The company's record on Mechlist (spec 2026-12-09), present only where the server counted it: never on a header-only
+   * The company's record on Fullshift (spec 2026-12-09), present only where the server counted it: never on a header-only
    * profile, nor when its deployments could not be read. A zero in it means "counted, and there were none".
    */
   record?: CompanyRecord;
   onBlueprint?: OnBlueprintCounts;
-  /** Deployments agreed on Mechlist under both statements (owner, 2026-12-08): never anything of the site. */
+  /** Deployments agreed on Fullshift under both statements (owner, 2026-12-08): never anything of the site. */
   deployments?: import("./finalTerms").DeploymentHistory;
 }
 
@@ -231,7 +231,7 @@ export interface CompanyCard {
   kinds: OfferJobType[];
   robots: RobotKind[];
   states: PilotOfferStates;
-  /** Introductions on Mechlist that stand; absent when there are none. */
+  /** Introductions on Fullshift that stand; absent when there are none. */
   introductions?: number;
   /** The company's own standing statements, under a statement in force; `{}` when nothing may be shown (`standsBehind.ts`). */
   standsBehind: StandsBehind;
@@ -265,7 +265,7 @@ export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | nul
   const counts = raw.onBlueprint;
   return { ...base, listed: true, kinds: kindsOf(raw.kinds), states: statesOf(raw.states) ?? "all_us",
     robots: sanitizeOfferRobots(raw.robots), pastWork: sanitizePastWork(raw.pastWork),
-    // Only counts that were sent whole: a missing or malformed "On Mechlist" is left out, never read as zeros (spec 2026-12-09).
+    // Only counts that were sent whole: a missing or malformed "On Fullshift" is left out, never read as zeros (spec 2026-12-09).
     ...(counts && typeof counts === "object" && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
       ? { onBlueprint: { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments } } : {}),
     ...(sanitizeDeploymentHistory(raw.deployments) ? { deployments: sanitizeDeploymentHistory(raw.deployments)! } : {}),
@@ -294,8 +294,8 @@ export function sanitizeCompanyList(value: unknown): CompanyListPage | null {
 /* ------------------------------------------------------------------ the words */
 
 export const COMPANIES_TITLE = "Deployment companies";
-export const COMPANIES_LEAD = "Companies that deploy robots, approved on Mechlist. See what each one does, then post your job.";
-export const COMPANIES_SEO_DESCRIPTION = "Browse robot deployment companies approved on Mechlist: the jobs each one takes, where it "
+export const COMPANIES_LEAD = "Companies that deploy robots, approved on Fullshift. See what each one does, then post your job.";
+export const COMPANIES_SEO_DESCRIPTION = "Browse robot deployment companies approved on Fullshift: the jobs each one takes, where it "
   + "works and the robots it uses.";
 /** With none listed (2026-12-06 redesign): when one appears, as the code lists it (approved, and published under the offer
  * statement that says so: `companyProfiles.ts`). */
@@ -314,7 +314,7 @@ export const FILTER_ANY = "Any";
 export const companiesCount = (total: number) => `${total} ${total === 1 ? "company" : "companies"}`;
 
 /** The header's one checked line: only what the approval checked (`server/utils/companyCheck.ts`). */
-export const APPROVED_LINE = "Approved by Mechlist";
+export const APPROVED_LINE = "Approved by Fullshift";
 export const DOMAIN_CHECKED_LINE = "Work email on this website's domain";
 
 export const STAT_JOBS_LABEL = "Jobs it takes";
@@ -323,19 +323,19 @@ export const STAT_ROBOTS_LABEL = "Robots it uses";
 export const WHAT_THEY_DO_HEADING = "What they do";
 export const ROBOT_MODELS_LABEL = "Models";
 export const THEIR_WORK_HEADING = "Their own work";
-export const THEIR_WORK_CLAIM = "The company's own claim. Mechlist has not checked it.";
+export const THEIR_WORK_CLAIM = "The company's own claim. Fullshift has not checked it.";
 export const THEIR_WORK_NONE = "No past work added yet.";
 export const PAST_WORK_LINK_LABEL = "On their website";
-export const ON_BLUEPRINT_HEADING = "On Mechlist";
-/** Introductions are read from Mechlist's records; visits and deployments are what sites marked (owner-approved, J-20). */
-export const ON_BLUEPRINT_NOTE = "Agreed to meet: from Mechlist's records. Site visits and deployments: as sites marked them.";
-export const ON_BLUEPRINT_NONE = "Not agreed to meet a site on Mechlist yet.";
+export const ON_BLUEPRINT_HEADING = "On Fullshift";
+/** Introductions are read from Fullshift's records; visits and deployments are what sites marked (owner-approved, J-20). */
+export const ON_BLUEPRINT_NOTE = "Agreed to meet: from Fullshift's records. Site visits and deployments: as sites marked them.";
+export const ON_BLUEPRINT_NONE = "Not agreed to meet a site on Fullshift yet.";
 export const introductionsLine = (count: number) => count === 1 ? "Agreed to meet a site on 1 job" : `Agreed to meet sites on ${count} jobs`;
 export const visitsLine = (count: number) => `${count} ${count === 1 ? "site visit" : "site visits"}`;
 export const deploymentsLine = (count: number) => `${count} ${count === 1 ? "deployment" : "deployments"} agreed`;
 /** The list card's one short line, only when there is anything to say. */
-export const cardOnBlueprintLine = (count: number) => count === 1 ? "Agreed to meet a site on 1 Mechlist job" : `Agreed to meet sites on ${count} Mechlist jobs`;
-/** The lines of "On Mechlist", each only when its number is at least one; none at all says so. */
+export const cardOnBlueprintLine = (count: number) => count === 1 ? "Agreed to meet a site on 1 Fullshift job" : `Agreed to meet sites on ${count} Fullshift jobs`;
+/** The lines of "On Fullshift", each only when its number is at least one; none at all says so. */
 export function onBlueprintLines(counts: OnBlueprintCounts): string[] {
   return [counts.introductions > 0 ? introductionsLine(counts.introductions) : null,
     counts.visits > 0 ? visitsLine(counts.visits) : null,

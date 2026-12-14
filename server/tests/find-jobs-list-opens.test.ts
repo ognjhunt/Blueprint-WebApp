@@ -57,7 +57,7 @@ const { posterProven } = await import("../utils/describedJob");
 /**
  * Find jobs and the job page agree (owner, 2026-12-02, "post and done": a job is listed as it is posted, before its
  * poster opens any email, and says "Poster's email not verified yet"). Every job `GET /api/site-worlds/tasks` returns
- * for a viewer opens on `GET /api/site-worlds/jobs/:id` for that same viewer: an approved company, and Mechlist staff,
+ * for a viewer opens on `GET /api/site-worlds/jobs/:id` for that same viewer: an approved company, and Fullshift staff,
  * who the library admits as staff with no company approval of their own.
  */
 const AT = "2026-11-29T10:00:00.000Z";
@@ -85,7 +85,7 @@ function company(tag: string) {
     status: "approved", newJobAlertsOptIn: true, appliedAtIso: "2026-11-01T00:00:00.000Z", decidedAtIso: "2026-11-02T00:00:00.000Z" };
 }
 const NORTH = company("North");
-// Mechlist staff: signed in with a verified email, no `robotTeamAccess` record.
+// Fullshift staff: signed in with a verified email, no `robotTeamAccess` record.
 const STAFF = { email: "ops@blueprint.example" };
 const OUTSIDER = { email: "nobody@elsewhere.example" };
 
@@ -138,7 +138,7 @@ describe("Find jobs and the job page agree", () => {
     expect(posterProven(state.docs.get("inboundRequests/req-b") as Record<string, any>)).toBe(true);
   });
 
-  for (const [who, label] of [[NORTH, "an approved company"], [STAFF, "Mechlist staff"]] as const) {
+  for (const [who, label] of [[NORTH, "an approved company"], [STAFF, "Fullshift staff"]] as const) {
     it(`every job the list returns for ${label} opens on the job page for the same viewer`, async () => {
       const list = await get("/tasks", who);
       expect(list.body.items.map((item: { id: string }) => item.id).sort()).toEqual(["req-a", "req-b"]);

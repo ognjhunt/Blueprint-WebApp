@@ -49,7 +49,7 @@ const admin = (path = "", method = "GET", body?: unknown, extra?: Record<string,
 const owner = (path = "", method = "GET", body?: unknown) => api(`/owner/${token()}${path}`, method, body);
 /**
  * The job's evidence records (`/api/job-workflow`): read-only for the site, evidence questions for staff. The site's
- * planning details and Mechlist's options review were removed on 2026-11-19; a stored `job_marketplace` field is
+ * planning details and Fullshift's options review were removed on 2026-11-19; a stored `job_marketplace` field is
  * neither read nor written.
  */
 describe("job workflow authority and durable decisions", () => {

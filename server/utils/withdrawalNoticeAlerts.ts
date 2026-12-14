@@ -128,7 +128,7 @@ export async function scanUnacknowledgedWithdrawals(options: {
     ? "Not configured: set CAPTURE_LIFECYCLE_PIPELINE_BASE_URL (or CAPTURE_UPLOAD_INTAKE_FORWARD_URL) and "
       + "CAPTURE_UPLOAD_INTAKE_FORWARD_TOKEN on the worker service (blueprint-webapp-worker) in Render. The worker keeps trying every minute."
     : "The worker keeps trying every minute. Check the Pipeline's withdrawal route and the worker logs in Render.";
-  const text = [`:rotating_light: Mechlist: ${title}. Each job has left every company's view; the Pipeline has not been told.`,
+  const text = [`:rotating_light: Fullshift: ${title}. Each job has left every company's view; the Pipeline has not been told.`,
     ...lines, ...more, advice].join("\n");
   logger.error({ event: "website_withdrawal_notice_unacknowledged", waiting: total, newly: fresh.length,
     requestIds: fresh.map(item => item.requestId) }, "Site withdrawals have not reached the Pipeline");

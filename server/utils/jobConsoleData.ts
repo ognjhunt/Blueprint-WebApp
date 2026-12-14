@@ -78,7 +78,7 @@ function sitePageLine(outlook: JobOutlook): string | null {
  * Where the job stands, for staff. The outlook's phase in a short phrase, read with its reason (a hold is not an
  * ending), except where a record says more: the package record says the package is built (said first; if the site's
  * page says otherwise, that line is shown beside it, not hidden), and no video has arrived while the outlook reads
- * "reading". A job waiting on Mechlist (`stops`) says so. Nothing else is worked out here.
+ * "reading". A job waiting on Fullshift (`stops`) says so. Nothing else is worked out here.
  */
 export function standingOf(input: { outlook: JobOutlook | null; packageBuilt: boolean; videoReceived: boolean;
   waitsOnBlueprint: string[] }): { phase: AdminJobRow["phase"]; phrase: string; siteSees: string | null } {
@@ -93,7 +93,7 @@ export function standingOf(input: { outlook: JobOutlook | null; packageBuilt: bo
   else if (outlook.phase === "reading") phrase = input.videoReceived ? ADMIN_PHASE_WORDS.reading : STANDING_NO_VIDEO;
   else if (outlook.phase === "no_test" && outlook.reason && OUTLOOK_HOLDS.has(outlook.reason)) phrase = STANDING_ON_HOLD;
   else phrase = ADMIN_PHASE_WORDS[outlook.phase] ?? STANDING_UNREAD;
-  if (input.waitsOnBlueprint.length) phrase += `; waiting on Mechlist: ${input.waitsOnBlueprint.join(", ")}`;
+  if (input.waitsOnBlueprint.length) phrase += `; waiting on Fullshift: ${input.waitsOnBlueprint.join(", ")}`;
   return { phase: outlook?.phase ?? null, phrase, siteSees };
 }
 
@@ -277,7 +277,7 @@ function withdrawalStop(record: Data): AdminJobStop {
     "Provider copies, delivered packages, launch runs and their evidence, and the archive are not verified removed.",
     ...(projected.legalHold ? ["Cleanup is under a legal hold."] : []),
   ];
-  // No record on the website ever says every copy is gone, so the step stays Mechlist's unless a legal hold stops it.
+  // No record on the website ever says every copy is gone, so the step stays Fullshift's unless a legal hold stops it.
   return { key: "withdrawn", text: `${lead} ${parts.join(" ")}`, atIso, whose: projected.legalHold ? "none" : "blueprint" };
 }
 
@@ -289,7 +289,7 @@ const RIGHTS_STOPS: Readonly<Record<string, { text: string; whose: AdminJobStop[
   older_statement: { text: "The site agreed to an older statement, so the job is not shared until it accepts the current one.", whose: "site" },
 };
 
-/** Money records that stopped spending on the job (`opsWebsiteJobOverBudgetAlerts`), each Mechlist's to look at. */
+/** Money records that stopped spending on the job (`opsWebsiteJobOverBudgetAlerts`), each Fullshift's to look at. */
 const MONEY_STOPS: Readonly<Record<string, string>> = {
   safety_limit: "Spending was refused at this job's safety limit.",
   screening_job_ceiling: "Testing was held back at this job's spending limit.",
@@ -320,7 +320,7 @@ export function accountLimitReason(record: Data, captureId: string, scene: TaskS
     ? preview.reason : null;
 }
 
-/** The stops the job's own record holds: a withdrawal, a rights reason, Mechlist's hold. */
+/** The stops the job's own record holds: a withdrawal, a rights reason, Fullshift's hold. */
 function recordStops(record: Data): AdminJobStop[] {
   if (projectWebsiteCaptureRights(record).consent_revoked) return [withdrawalStop(record)];
   if (isInternalTestJob(record)) return [];
@@ -330,11 +330,11 @@ function recordStops(record: Data): AdminJobStop[] {
   if (rights) stops.push({ key: `rights-${access!.reason}`, text: rights.text, whose: rights.whose, atIso: null });
   const hold = operatorListingHold(record);
   if (hold) stops.push({ key: "blueprint-hold", whose: "blueprint", atIso: hold.atIso,
-    text: `Mechlist stopped showing this job to companies${hold.reason ? `: ${hold.reason}` : "."}` });
+    text: `Fullshift stopped showing this job to companies${hold.reason ? `: ${hold.reason}` : "."}` });
   return stops;
 }
 
-/** What the job waits on Mechlist for, in a word or two each, from its stops. */
+/** What the job waits on Fullshift for, in a word or two each, from its stops. */
 const WAIT_WORDS: Readonly<Record<string, string>> = {
   withdrawn: "withdrawal cleanup", "rights-rights_blocked": "rights review", "rights-rights_needs_review": "rights review",
   "blueprint-hold": "its hold on sharing",

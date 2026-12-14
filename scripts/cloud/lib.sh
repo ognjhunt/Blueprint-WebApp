@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # constants here are read by the scripts that source this file
 #
-# Shared helpers for the Mechlist cloud-session scripts in scripts/cloud/.
+# Shared helpers for the Fullshift cloud-session scripts in scripts/cloud/.
 #
 # setup-environment.sh (root, before Claude starts) and bootstrap.sh (inside
 # the session) run the same idempotent install steps defined here; doctor.sh

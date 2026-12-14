@@ -1,6 +1,6 @@
 /**
- * The qualifying-environment standard: the four conditions Mechlist screens a
- * site on. They are **Mechlist's screening criteria**, a specification of what
+ * The qualifying-environment standard: the four conditions Fullshift screens a
+ * site on. They are **Fullshift's screening criteria**, a specification of what
  * we test, not a discovered law of robotics; they carry no evidence grade
  * because they are not a claim about the world. They are our own standard, and
  * we are accountable for them.
@@ -12,7 +12,7 @@ export interface QualifyingCondition {
   id: string;
   /** Short name, used as a matrix column header. */
   name: string;
-  /** The question Mechlist actually asks about the site. */
+  /** The question Fullshift actually asks about the site. */
   test: string;
   /** What goes wrong when the condition does not hold. */
   failure: string;

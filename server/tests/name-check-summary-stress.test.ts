@@ -452,8 +452,8 @@ describe("what each pass reads", () => {
   });
 
   it.each([
-    // A poster's proof no longer holds a listing (owner, 2026-12-02: "post and done"); Mechlist's own hold does.
-    ["held by Mechlist", () => patchJob({ operator_listing_hold: { held: true, atIso: AT, by: "uid-ops", reason: "check" } })],
+    // A poster's proof no longer holds a listing (owner, 2026-12-02: "post and done"); Fullshift's own hold does.
+    ["held by Fullshift", () => patchJob({ operator_listing_hold: { held: true, atIso: AT, by: "uid-ops", reason: "check" } })],
     ["outside the United States", () => patchJob({ request: { ...jobDoc().request, capture_region: "eu" } })],
     ["withdrawn", () => patchJob({ capture_withdrawal: { withdrawn_at_iso: AT } })],
     ["consent revoked", () => patchJob({ request: { ...jobDoc().request, consent_attestation: { granted: true, revoked_at_iso: AT } } })],
@@ -533,7 +533,7 @@ describe("the summary picker scripted to misbehave: the code keeps the summary o
   });
 
   // F-5: plain code can check that every word is the text's, not which role each phrase has. A swapped from and to (or
-  // an item and a place swapped) is kept and shown under "Summary by Mechlist, from the site's words".
+  // an item and a place swapped) is kept and shown under "Summary by Fullshift, from the site's words".
   it("F-5 as it stands: swapped from and to, and an item swapped with a place, are kept", async () => {
     script.picker = () => ({ action: "Stack", item: "sealed cartons", from: "pallet", to: "conveyor" });
     await page(); await settled();

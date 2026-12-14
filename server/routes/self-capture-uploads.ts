@@ -343,7 +343,7 @@ async function writeLegacyHeldMarker(requestId: string, sceneId: string, capture
 /* ------------------------------------------------------------ app bundles */
 
 /**
- * The Mechlist app and App Clip upload a Raw Contract V3.2 bundle through the
+ * The Fullshift app and App Clip upload a Raw Contract V3.2 bundle through the
  * same link. The sequence lives in `siteCaptureBundleService`; this wires it to
  * the real request, rights, brief, privacy screen and storage.
  */
@@ -524,7 +524,7 @@ async function respondCaptureUploadStatus(req: Request, res: Response, recoverLe
     // upload, even while the privacy review is holding scene processing.
     const uploadStatus = await describeBrowserUpload(payload, authorization.allowed);
 
-    // What the Mechlist app needs to record a bundle for this link: the
+    // What the Fullshift app needs to record a bundle for this link: the
     // server-issued ids, the rights binding, and whether something is already
     // stored. Additive; the browser page ignores it. Absent when storage cannot be
     // read, which the app treats as "try again", never as "nothing stored".
@@ -575,7 +575,7 @@ router.get("/:token", (req, res) => respondCaptureUploadStatus(req, res, true));
 
 /**
  * An owner can authorize future footage after describing the job, and an older job can take the current statement.
- * Recording statement v4 (2026-11-12) says the job is shared with the deployment companies Mechlist approves, so
+ * Recording statement v4 (2026-11-12) says the job is shared with the deployment companies Fullshift approves, so
  * accepting it here writes the listing record (`server/utils/jobSharedListing.ts`): for a job started without a video,
  * and for a job under an older statement, whose older grant v4 replaces and keeps as a record. No upload, processing,
  * fee or old-receipt consent is authorized by this write.
@@ -596,7 +596,7 @@ router.post("/:token/recording-consent", async (req: Request, res: Response) => 
       const ref = dbAdmin!.collection("inboundRequests").doc(payload.requestId);
       const snap = await tx.get(ref), record = snap.data();
       if (!snap.exists || !record) return "missing";
-      // An internal test job's grant is Mechlist's own (`internal_test.v1`); no statement on its page replaces it.
+      // An internal test job's grant is Fullshift's own (`internal_test.v1`); no statement on its page replaces it.
       if (isInternalTestJob(record)) return "internal_test_job";
       // Outside the approved region nothing is recorded: no grant, no listing record (finding A-02).
       if (jobOutsideApprovedRegion(record)) return "outside_region";
@@ -1282,7 +1282,7 @@ router.post("/:token/parts/complete", requireAppCheck("upload_parts_complete"), 
 /* ------------------------------------------------------------ internal test footage */
 
 /**
- * An internal test job's video (`internal-test-jobs.ts`): Mechlist's own test footage, already in the bucket under
+ * An internal test job's video (`internal-test-jobs.ts`): Fullshift's own test footage, already in the bucket under
  * `internal-test-footage/<id>/` (its size and header checked by the route first), copied on the server into the capture's canonical path and finished exactly as
  * composed parts are (`parts/complete` above): the live upload authorization, the same canonical-write reservation
  * and absence precondition, the same probe of the stored bytes, the same storage combine into

@@ -11,7 +11,7 @@ const base = { briefDrafted: true, briefConfirmed: true, stage: null,
   hasStoredCapture: true, disposition: "qualified" as const, claimed: true };
 
 describe("current source-bound preparation projection", () => {
-  it("a retryable processing failure remains Mechlist's issue before confirmation", () => {
+  it("a retryable processing failure remains Fullshift's issue before confirmation", () => {
     const status = projectTaskStatus({...base, briefConfirmed: false,
       preparationStatus: {state: "failed_retryable", correlationId: reference}} as never);
     expect(status).toMatchObject({decision: "processing_failure", operatorAction: null,
@@ -31,7 +31,7 @@ describe("current source-bound preparation projection", () => {
     expect(status.headline).not.toMatch(/recording|needs more information|Reference|bp-prep/);
     expect(status.headline).not.toContain("our team has been told");
     expect(status.headline).not.toContain("we are preparing it");
-    // Mechlist owns preparation and recovery; confirmation does not repair it.
+    // Fullshift owns preparation and recovery; confirmation does not repair it.
     expect(status.operatorAction).toBeNull();
     const confirmed = projectTaskStatus({ ...base, preparationStatus: { state, correlationId: reference } } as never);
     expect(confirmed.headline).toBe(status.headline);
@@ -75,7 +75,7 @@ describe("current source-bound preparation projection", () => {
       expect(status.operatorAction).toBeNull();
     }
   });
-  // Mechlist runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
+  // Fullshift runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
   it.each([
     { teams: 1, queued: 0, running: 0, reported: 1, noResult: 0 },
     { teams: 1, queued: 0, running: 0, reported: 0, noResult: 1 },
@@ -229,7 +229,7 @@ describe("preparation that waits on capacity or ends for good (beta L3/L6)", () 
 
 describe("optional brief confirmation alongside v2 preparation states", () => {
   const unconfirmed = { ...base, briefConfirmed: false };
-  it("waiting for capacity, like preparing, remains Mechlist's work", () => {
+  it("waiting for capacity, like preparing, remains Fullshift's work", () => {
     const status = projectTaskStatus({ ...unconfirmed,
       preparationStatus: { state: "capacity_delayed", correlationId: reference } } as never);
     expect(status.decision).toBe("assessing");

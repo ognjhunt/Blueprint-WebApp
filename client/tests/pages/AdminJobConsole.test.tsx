@@ -189,7 +189,7 @@ describe("a job's page", () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/admin/jobs/job-a") return json(held ? { ...siteJob, stops: [...siteJob.stops,
-        { key: "blueprint-hold", text: "Mechlist stopped showing this job to companies.", whose: "blueprint", atIso: null }] } : siteJob);
+        { key: "blueprint-hold", text: "Fullshift stopped showing this job to companies.", whose: "blueprint", atIso: null }] } : siteJob);
       if (url === "/api/admin/jobs/job-a/companies" && !init?.method) return json(panel);
       if (url === "/api/admin/jobs/job-a/companies/hold") { held = true; return json({ hold: { held: true } }); }
       return json({ error: "unexpected" }, 500);
@@ -206,7 +206,7 @@ describe("a job's page", () => {
     fireEvent.change(await within(tool).findByLabelText(/^Why/), { target: { value: "Checking the summary" } });
     fireEvent.click(await within(tool).findByRole("button", { name: "Stop showing this job to companies" }));
     await waitFor(() => expect(reads()).toBe(before + 1));
-    expect(await screen.findByText(/Mechlist stopped showing this job to companies\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Fullshift stopped showing this job to companies\./)).toBeInTheDocument();
   });
 
   it("has no recommendation form, open gates, coverage, public card, ops notice or claim warning", async () => {

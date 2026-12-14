@@ -3,7 +3,7 @@ import { VALIDATED_LABEL, type ValidatedAnswer, VALIDATED_VIDEO_WORDS, EMAIL_VER
 
 /**
  * The "Validated" line (owner-approved, 2026-11-30): what makes the job real, one short line that wraps on a phone. The
- * one thing Mechlist checked (the poster's email) carries a check once verified ("Poster's email not verified yet"
+ * one thing Fullshift checked (the poster's email) carries a check once verified ("Poster's email not verified yet"
  * carries none, owner 2026-12-02); every other part is the site's own answer or the job's
  * own fact, said as plainly as its page says it (`client/src/lib/jobValidated.ts`). Nothing when the server sent no facts.
  * `omitVideo`: where a label beside it already says "Video" (a Find jobs card), the line leaves it out, so it is said once.

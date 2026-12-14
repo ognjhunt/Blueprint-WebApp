@@ -1,4 +1,4 @@
-/** Read-only preview for a separately approved Mechlist-funded development site.
+/** Read-only preview for a separately approved Fullshift-funded development site.
  * node --import tsx scripts/preview-website-development-site-test.ts <request-id>
  * Set the printed exact digest list in BLUEPRINT_WEBSITE_DEVELOPMENT_TEST_SITE_TASK_DIGESTS
  * on both website surfaces only after the owner has authorized that request's

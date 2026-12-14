@@ -5,9 +5,9 @@
  * ## The window
  *
  * A job belongs to the UTC day it was shared with companies, and the window is the last 7 or 30 UTC days, today
- * included. Shared: Mechlist's automatic send of the job to every approved deployment company
+ * included. Shared: Fullshift's automatic send of the job to every approved deployment company
  * (`company_auto_send.sentAtIso`, `jobAutoSend.ts`, written once, the moment the job first became listed). An internal
- * test job is never sent that way; it is shared when it is sent to Mechlist's internal test company (its standing
+ * test job is never sent that way; it is shared when it is sent to Fullshift's internal test company (its standing
  * `companySends` row), and is left out unless the switch includes it. A company's workspace evaluation is not a site
  * job and is never counted.
  *
@@ -427,7 +427,7 @@ async function sharedJobsSince(reads: Reads, sinceIso: string, nowIso: string, i
   const shared = await mapLimit(tests.docs, READ_CONCURRENCY, async doc => {
     const record = doc.data() ?? {};
     if (!isSiteJobRecord(record) || !isInternalTestJob(record)) return null;
-    // Shared with Mechlist's internal test company: its standing send (`sendJobToInternalTestCompany`).
+    // Shared with Fullshift's internal test company: its standing send (`sendJobToInternalTestCompany`).
     const sends = await records(reads, store.collection(JOBS).doc(doc.id).collection(COMPANY_SENDS_COLLECTION).select("sentAtIso", "voidedAtIso"));
     const at = sends.map(send => send.data).filter(send => !text(send.voidedAtIso))
       .map(send => instant(send.sentAtIso)).filter((value): value is string => Boolean(value)).sort()[0] ?? null;

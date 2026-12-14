@@ -5,7 +5,7 @@
  * job is not withdrawn. Nothing gates final terms on a visit. Three ways, none required:
  * - the company proposes up to three times (`proposeVisit`); the site picks one (`pickVisitTime`) or says none work and
  *   suggests up to three (`suggestVisitTimes`); the company then picks one of those (`pickSuggestedTime`) or proposes again;
- * - either side records a time agreed OFF Mechlist (`recordAgreedVisit`): confirmed at once, the other side presses nothing
+ * - either side records a time agreed OFF Fullshift (`recordAgreedVisit`): confirmed at once, the other side presses nothing
  *   and is emailed the confirmation with a "Wrong? Change it" link;
  * - either side changes or cancels a confirmed visit (`cancelVisit`; "Change time" is a new proposal or a new record).
  *
@@ -16,7 +16,7 @@
  * question the day after run from `siteVisitWaits/{job}__{company}` by the ops monitor's sweep (`sweepSiteVisitWaits`, as the
  * application reminders do); the outbox checks again at dispatch (`siteVisitEmailIsCurrent`). The site's rules for visitors
  * are one field on the job (`site_visit_rules`), read only here, shown to a company only once it met the site (whether or not a visit
- * is planned, since visits can be arranged off Mechlist). No email states an amount; none says "pilot".
+ * is planned, since visits can be arranged off Fullshift). No email states an amount; none says "pilot".
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import admin from "../../client/src/lib/firebaseAdmin";
@@ -195,7 +195,7 @@ export function visitDetailLines(details: SiteVisitDetails): string[] {
 /**
  * The email about a visit to one side. `proposed` goes to the site ("<Company> wants to visit. Pick a time."), `suggested`
  * to the company; `confirmed`, `changed` and `cancelled` to both, with the calendar invite attached. When the other side
- * recorded a time agreed off Mechlist, the email has a "Wrong? Change it" link to the reader's page. No amount.
+ * recorded a time agreed off Fullshift, the email has a "Wrong? Change it" link to the reader's page. No amount.
  */
 export function siteVisitEmail(input: { to: VisitSide; event: VisitEvent; otherName: string; jobUrl: string; zone: VisitZone;
   length: VisitLength; times?: readonly string[]; start?: string; details?: SiteVisitDetails; actor?: VisitSide; recordedByOther?: boolean }):
@@ -220,7 +220,7 @@ export function siteVisitEmail(input: { to: VisitSide; event: VisitEvent; otherN
   const changed = input.event === "changed";
   const recorded = input.recordedByOther === true;
   return { subject: `Site visit ${changed ? "changed" : "confirmed"}: ${when}`,
-    body: `${visitLine(when)}\n\n${recorded ? `${input.to === "site" ? other : "The site"} recorded this time as agreed with you outside Mechlist.`
+    body: `${visitLine(when)}\n\n${recorded ? `${input.to === "site" ? other : "The site"} recorded this time as agreed with you outside Fullshift.`
       : input.actor === input.to && input.actor !== undefined ? "You recorded this time." : changed ? "The time changed." : "The time is confirmed."}`
       + `\n\n${details.length ? `${details.join("\n")}\n\n` : ""}A calendar invite is attached.`
       + `${recorded ? `\n\nWrong? Change it:\n${input.jobUrl}` : ""}${link}` };
@@ -413,7 +413,7 @@ export function suggestVisitTimes(input: { requestId: string; companyId: string;
   });
 }
 
-/** Either side records a time the two agreed outside Mechlist: confirmed at once; the other side presses nothing. */
+/** Either side records a time the two agreed outside Fullshift: confirmed at once; the other side presses nothing. */
 export function recordAgreedVisit(input: { requestId: string; companyId: string; side: VisitSide; agreed: unknown; now?: () => Date }): Promise<VisitResult> {
   const agreed = sanitizeVisitAgreed(input.agreed);
   if (!agreed) return Promise.resolve({ ok: false, reason: "invalid" });
@@ -497,7 +497,7 @@ export async function companySiteVisitFor(requestId: string, companyId: string, 
   const jobRef = store.collection("inboundRequests").doc(requestId);
   const [intro, job] = await Promise.all([jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId).get().then(s => s.data()), jobRef.get().then(s => s.data())]);
   if (!intro || typeof intro.cancelledAtIso === "string" || !job) return {};
-  // The rules come beside the visit for any company that met the site, visit or none: visits can be arranged off Mechlist.
+  // The rules come beside the visit for any company that met the site, visit or none: visits can be arranged off Fullshift.
   const rules = visitRulesOf(job);
   return { siteVisit: { visit: siteVisitViewOf(storedVisitOf(intro), "company", { zone: await jobVisitZone(job), rules, nowMs }), rules } };
 }

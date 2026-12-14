@@ -113,7 +113,7 @@ describe("the owner's one press from email", () => {
     expect(record()).toMatchObject({ status: "approved", decidedBy: early.OWNER_EMAIL_LINK_DECIDED_BY, decisionNote: null });
     const rows = outbox();
     expect(rows.map(row => row.kind)).toEqual(["robot_team_access_approved"]);
-    expect(rows[0]).toMatchObject({ to: EMAIL, subject: "Your company is approved to see jobs on Mechlist" });
+    expect(rows[0]).toMatchObject({ to: EMAIL, subject: "Your company is approved to see jobs on Fullshift" });
     expect(rows[0].body).toMatch(/\/signup\/business\?invitation=/);
     // Pressed again, or the other link: refused in plain words, and nothing more is sent.
     for (const url of [approve, decline]) {
@@ -199,7 +199,7 @@ describe("the receipt", () => {
     const { applicationStatusEmail } = await import("../utils/applicationReceipt");
     const email = applicationStatusEmail({ name: "Ada Lovelace" }, "https://tryblueprint.io/partners/application/t.s", "applied");
     expect(APPLICATION_STATUS_EMAIL_KIND).toBe("robot_team_application_status");
-    expect(email.subject).toBe("Your request for access to jobs on Mechlist");
+    expect(email.subject).toBe("Your request for access to jobs on Fullshift");
     expect(email.body).toContain("Hi Ada,");
     expect(email.body).toContain("See where it stands:\nhttps://tryblueprint.io/partners/application/t.s");
     expect(email.body).not.toMatch(/approved|declined|pilot|\$\d/i);

@@ -45,7 +45,7 @@ const { submitInboundRequest } = await import("../routes/inbound-request");
 const { sendEmail } = await import("../utils/email");
 const { inviteeDecision, inviteeDecisionForToken, parseInviteeAllowlist } = await import("../utils/inviteeAllowlist");
 
-const NOT_INVITED = "Mechlist is taking jobs from invited sites only for now, and this email is not on the list.";
+const NOT_INVITED = "Fullshift is taking jobs from invited sites only for now, and this email is not on the list.";
 
 function site(requestId: string, email: string) {
   return {

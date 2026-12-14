@@ -232,7 +232,7 @@ export default function Login() {
 
   return (
     <AuthLayout path="/sign-in">
-      <SEO title="Sign in | Mechlist" description="Sign in to your Mechlist account." canonical="/sign-in" noIndex />
+      <SEO title="Sign in | Fullshift" description="Sign in to your Fullshift account." canonical="/sign-in" noIndex />
       <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
       <h1>Sign in</h1>
       {/* Bench's line (2026-12-11), true of the one box below: a company's address gets its sign-in link, a site's its jobs. */}
@@ -281,7 +281,7 @@ export default function Login() {
       {isCompanyJob
         ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Get access to jobs</a></p>
         : <>
-          <p className="auth-account-link">New to Mechlist? <a href="/post?source=sign-in">Post a job</a></p>
+          <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Post a job</a></p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}
           <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();
             emailField.current?.scrollIntoView?.({ block: "center" }); emailField.current?.focus(); }}>{LOST_JOB_LINK_TO_THE_BOX}</a></p>

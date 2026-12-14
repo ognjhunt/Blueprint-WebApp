@@ -93,8 +93,8 @@ export const LINK_SIGN_IN_LINE = "The link in your email signs you in once.";
 export const TERMS_HEADING = "Agree to the Terms to see this job";
 export const LOAD_FAILED_HEADING = "This job could not be loaded";
 /** The page's own tab title and description (owner-approved, stress test J-23): never the home page's, written for sites. */
-export const COMPANY_JOB_SEO_TITLE = "Job | Mechlist";
-export const COMPANY_JOB_SEO_DESCRIPTION = "One job a site posted on Mechlist. Approved deployment companies see the site's description and answers, and can apply.";
+export const COMPANY_JOB_SEO_TITLE = "Job | Fullshift";
+export const COMPANY_JOB_SEO_DESCRIPTION = "One job a site posted on Fullshift. Approved deployment companies see the site's description and answers, and can apply.";
 /** A declined company opening a job: why it cannot see it, and where to write (stress test, 2026-11-24). */
 export const DECLINED_COMPANY_LINE = "Only approved deployment companies can see jobs, and we cannot offer your company access yet. "
   + "We will email you if that changes, and you can reach us at";
@@ -396,7 +396,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       <p><a className="company-job-text-link" href={backHref}>Back to jobs</a></p></div>;
   if (state === "missing" && access?.status === "none") return <div className="bare-screen company-job"><h1>This job is not available</h1>
     <p>Only approved deployment companies can see jobs. <a href={companyApplicationHref(jobId)}>Get access to jobs</a></p></div>;
-  // A company Mechlist did not approve: said as that, in the words of its application page (`RobotTeamEarlyAccess`).
+  // A company Fullshift did not approve: said as that, in the words of its application page (`RobotTeamEarlyAccess`).
   if (state === "missing" && access?.status === "declined") return <div className="bare-screen company-job"><h1>This job is not available</h1>
     <p>{DECLINED_COMPANY_LINE} <a href={`mailto:${DECLINED_COMPANY_CONTACT}`}>{DECLINED_COMPANY_CONTACT}</a>.</p></div>;
   if (state === "missing") return <div className="bare-screen company-job"><h1>This job is not available</h1>
@@ -441,7 +441,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {/* Terms agreed: the deployment record leads the job (spec 2026-12-09, "The deployment record"). */}
     {user && deploymentAgreed && page.finalTerms && <CompanyDeploymentRecord user={user} jobId={page.id} data={page.finalTerms}
       onChanged={refreshTickets} />}
-    {/* The job in one standard shape, Mechlist's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
+    {/* The job in one standard shape, Fullshift's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
     {isJobSummaryFields(page.summaryLine) && page.sentence && <SummaryLine fields={page.summaryLine} label={SUMMARY_LINE_LABEL} />}
     {(page.aboutSite.length > 0 || (page.siteAgreed ?? 0) > 0) && <ul className="company-job-about" aria-label="About the site">
       {page.aboutSite.map(line => <li key={line}>{line}</li>)}
@@ -717,7 +717,7 @@ function PilotRequestBanner({ user, page, onChanged }: { user: User; page: Compa
 /**
  * The site's answers as fields a company scans like a load post. Each answer and each "Not sure" is a row; the questions
  * the site skipped are named on one line under them, not given a row each (owner, 2026-11-25: five "Not stated" rows).
- * A skipped question Mechlist estimated keeps its row, pointing at the estimate.
+ * A skipped question Fullshift estimated keeps its row, pointing at the estimate.
  */
 function FitSummary({ rows }: { rows: FitSummaryRow[] }) {
   if (rows.length === 0) return <p>{NOT_STATED}.</p>;
@@ -950,7 +950,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       if (response.ok) { setMine({ state: answer, inputs, details: sent, updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version,
         ...(mine?.siteSeenAtIso ? { siteSeenAtIso: mine.siteSeenAtIso } : {}) });
         writeNoteDraft(jobId, ""); }
-    } catch { setMessage("We could not reach Mechlist. Check your connection and try again."); }
+    } catch { setMessage("We could not reach Fullshift. Check your connection and try again."); }
     finally { setSaving(false); }
   }
   const introduction = page.introduction;

@@ -28,7 +28,7 @@ describe("the one company application", () => {
       .toEqual(["name", "email", "company", "website"]);
     // A notice, not a tick: no box, and no sentence saying that applying agrees to anything.
     expect(form.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(form.textContent).not.toMatch(/By applying|agree|Mechlist updates/i);
+    expect(form.textContent).not.toMatch(/By applying|agree|Fullshift updates/i);
     // The website is shown and required: the approver's one automatic sign that the company is real.
     expect(screen.getByLabelText("Company website")).toBeVisible();
     expect(screen.getByLabelText("Company website")).toBeRequired();

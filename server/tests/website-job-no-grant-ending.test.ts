@@ -5,7 +5,7 @@
  * check, job-page reader and projection, and the real ops page scan. Only the email provider, field
  * decryption and the saved-recording read are stubbed.
  *
- * Pins, for a wait on the site and a wait on Mechlist: the clock starts the first time the sweep
+ * Pins, for a wait on the site and a wait on Fullshift: the clock starts the first time the sweep
  * sees the job (never at its creation); not yet due is quiet; due ends once, with one email; running
  * the sweep again sends nothing more; an already-ended job is untouched; a withdrawn job sends
  * nothing; the ops page comes once, well before the ending; and a scan that read a full page reports
@@ -104,7 +104,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe.each([
   ["the site (no recording received)", "site" as const, false, JOB_NO_GRANT_SITE_ENDING_MESSAGE],
-  ["Mechlist (recording saved, no grant issued)", "blueprint" as const, true, JOB_NO_GRANT_BLUEPRINT_ENDING_MESSAGE],
+  ["Fullshift (recording saved, no grant issued)", "blueprint" as const, true, JOB_NO_GRANT_BLUEPRINT_ENDING_MESSAGE],
 ])("a job with no grant waiting on %s", (_name, waitingOn, received, message) => {
   beforeEach(() => { recording.received = received; });
 
@@ -122,7 +122,7 @@ describe.each([
       expect(await sweepAt(seconds)).toEqual({ examined: 1, ended: 0, failed: 0 });
     }
     expect(job()).not.toHaveProperty("website_job_no_grant_ending");
-    // A wait on the site gets its one reminder a day in (owner, 2026-11-20); a wait on Mechlist asks the site nothing.
+    // A wait on the site gets its one reminder a day in (owner, 2026-11-20); a wait on Fullshift asks the site nothing.
     expect(outbox().map(([, row]) => row.kind)).toEqual(waitingOn === "site" ? ["site_action_needed"] : []);
     expect((await page()).decision).not.toBe("ended");
 
@@ -172,7 +172,7 @@ describe("a week for the site, with one reminder (owner, 2026-11-20)", () => {
     expect(await sweepAt(7 * DAY)).toEqual({ examined: 1, ended: 1, failed: 0 });
   });
 
-  it("starts a wait on Mechlist at a grant's window", async () => {
+  it("starts a wait on Fullshift at a grant's window", async () => {
     // Two days: the seeded job was created a day ago, so a one-day window would already have run out (no backfill).
     grantWindow.seconds = 2 * DAY;
     recording.received = true;
@@ -190,7 +190,7 @@ describe("a week for the site, with one reminder (owner, 2026-11-20)", () => {
     expect(await sweepAt(7 * DAY)).toEqual({ examined: 1, ended: 1, failed: 0 });
   });
 
-  it("keeps a wait on Mechlist at the window it started with", async () => {
+  it("keeps a wait on Fullshift at the window it started with", async () => {
     recording.received = true;
     seedJob();
     await sweepAt(0);
@@ -392,7 +392,7 @@ describe("a job the site sent with its description only", () => {
 describe("a job ended for want of the site's step", () => {
   const ending = (waitingOn: "site" | "blueprint") => sealWebsiteJobNoGrantEnding({ request_id: "job-one", waiting_on: waitingOn,
     waiting_since_epoch: NOW / 1000 - WINDOW, ended_at_epoch: NOW / 1000, recorded_at_iso: new Date(NOW).toISOString(), notice: "none_emails_retired" });
-  it("is not shown to companies, as its page says it ended; a wait on Mechlist holds only the simulation and stays listed", () => {
+  it("is not shown to companies, as its page says it ended; a wait on Fullshift holds only the simulation and stays listed", () => {
     const listed = { requestId: "job-one", ...sharedJobFields("job-one") };
     expect(teamJobAccess(listed)).toMatchObject({ listed: true });
     expect(teamJobAccess({ ...listed, website_job_no_grant_ending: ending("site") })).toMatchObject({ listed: false, reason: "job_ended" });
@@ -400,8 +400,8 @@ describe("a job ended for want of the site's step", () => {
   });
 });
 
-describe("the wait moving from the site to Mechlist", () => {
-  it("restarts the clock when the recording arrives, so Mechlist gets the whole window", async () => {
+describe("the wait moving from the site to Fullshift", () => {
+  it("restarts the clock when the recording arrives, so Fullshift gets the whole window", async () => {
     seedJob();
     await sweepAt(0);
     recording.received = true;
@@ -436,7 +436,7 @@ describe("the wait moving from the site to Mechlist", () => {
 describe("no backfill: a job that had already waited a window when the sweep first saw it", () => {
   it.each([
     ["created more than a window ago", { createdAt: new Date(NOW - (WINDOW + 1) * 1000).toISOString() }, "none_waited_before_this_change", false],
-    ["created more than a window ago, waiting on Mechlist", { createdAt: { _seconds: NOW / 1000 - 30 * DAY } }, "none_waited_before_this_change", true],
+    ["created more than a window ago, waiting on Fullshift", { createdAt: { _seconds: NOW / 1000 - 30 * DAY } }, "none_waited_before_this_change", true],
     ["with no readable creation time", { createdAt: "SERVER_TIMESTAMP" }, "none_age_unknown", true],
   ])("is ended at first sight with no email and no page: %s", async (_name, changes, notice, received) => {
     recording.received = received;

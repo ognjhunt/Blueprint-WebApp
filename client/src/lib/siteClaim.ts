@@ -97,7 +97,7 @@ export function friendlyAuthError(error: unknown, fallback: string): string {
   if (code === "auth/weak-password") return `Choose a password of ${MIN_PASSWORD_LENGTH} characters or more.`;
   if (code && AUTH_ERROR_MESSAGES[code]) return AUTH_ERROR_MESSAGES[code];
   if (code?.startsWith("auth/")) return fallback;
-  if (error instanceof TypeError) return "We could not reach Mechlist. Check your connection and try again.";
+  if (error instanceof TypeError) return "We could not reach Fullshift. Check your connection and try again.";
   if (error instanceof Error && error.message && !/firebase|auth\/|\(|\bError\b/i.test(error.message)) {
     return error.message;
   }

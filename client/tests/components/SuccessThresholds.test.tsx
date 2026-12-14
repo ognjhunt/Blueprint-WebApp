@@ -27,8 +27,8 @@ describe("SuccessThresholds", () => {
     expect(screen.getByRole("heading", { name: "How success is judged" })).toBeTruthy();
     expect(screen.getByText(/a circle 30 cm across/)).toBeTruthy();
     expect(screen.getByText(/Nothing was measured at your site/)).toBeTruthy();
-    // The goals are the success rule companies get with the simulation; Mechlist tests no robot against them.
-    // Owner, 2026-12-01: what the rule is and who gets it, not how Mechlist set it.
+    // The goals are the success rule companies get with the simulation; Fullshift tests no robot against them.
+    // Owner, 2026-12-01: what the rule is and who gets it, not how Fullshift set it.
     expect(screen.getByText(/^What counts as done in the simulation of your site\. Deployment companies get it with the simulation\./)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/standard settings/);
     expect(document.body.textContent).not.toMatch(/robot it tests|scores robot/i);
@@ -36,7 +36,7 @@ describe("SuccessThresholds", () => {
     // Nothing to edit: no number inputs, and the technical values stay folded.
     expect(screen.queryByRole("spinbutton")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.getByText("All values Mechlist checks").closest("details")?.open).toBe(false);
+    expect(screen.getByText("All values Fullshift checks").closest("details")?.open).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Use these goals" }));
     await waitFor(() => expect(onDecided).toHaveBeenCalled());
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/api/site-task-brief/tok/success-thresholds");

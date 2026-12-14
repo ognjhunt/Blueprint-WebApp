@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The site's answer, end to end, in one process: a site sends an email, a
- * country and a video with no typed task and no sharing chosen; Mechlist reads
+ * country and a video with no typed task and no sharing chosen; Fullshift reads
  * the video; the private job page shows which robot most likely fits; the site
  * is emailed once; it states a number, asks for a deployment company, and
  * finally withdraws recording permission.

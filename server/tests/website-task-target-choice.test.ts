@@ -373,7 +373,7 @@ describe("a place answer and an object answer", () => {
     expect(currentTaskTargetChoiceAnswer(both as never, { state: "preparing", question: place })).toBe("other_candidate");
     expect(currentPlaceAnswer(both as never, { state: "preparing", question: null })).toBe("other_candidate");
     const status = projectTaskStatus({ ...page, targetChoiceAnswer: "other_candidate" } as never);
-    expect(status).toMatchObject({ headline: "Mechlist is updating this job for the corrected object using your saved video.", resultSuperseded: true });
+    expect(status).toMatchObject({ headline: "Fullshift is updating this job for the corrected object using your saved video.", resultSuperseded: true });
     // Both bind the preparation as the Pipeline's own digest does.
     expect(taskTargetSelection(both).correctionsDigest).toBe(crossRuntimeDigest({ corrections: [{ target_id: "target-1",
       question_digest: question.question_digest, candidate_id: OTHER }], destination_place: { target_id: "destination.place",

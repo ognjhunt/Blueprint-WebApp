@@ -116,7 +116,7 @@ describe("supplementary evidence and owner clarification", () => {
     await expect(issueCaptureSupplement(parent)).rejects.toThrow("website_capture_binding_source_mismatch");
     expect(read(`captureUploadSessions/${parent.captureId}`)).toEqual(originalSource);
   });
-  // Owner, 2026-11-28 and 2026-11-14: pages say "deployment", never "pilot", and Mechlist runs no robot software, so an
+  // Owner, 2026-11-28 and 2026-11-14: pages say "deployment", never "pilot", and Fullshift runs no robot software, so an
   // older job's questions say neither "pilot willingness" nor "robot evaluation" (stress test 2026-11-29, J-15).
   it("asks an older job's open questions plainly, with no pilot and no robot evaluation", async () => {
     put("siteTaskBriefs/req", { summary: "Pack cartons" }); put("inboundRequests/req", {

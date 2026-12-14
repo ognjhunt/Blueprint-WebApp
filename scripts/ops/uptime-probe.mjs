@@ -94,7 +94,7 @@ export function uptimeAlertText({ baseUrl, failures, runUrl }) {
   const detail = failures
     .map((failure) => `${failure.path}=HTTP_${failure.status}${failure.meaning ? ` (${failure.meaning})` : ""}`)
     .join(", ");
-  return [`:rotating_light: Mechlist uptime probe failed for ${baseUrl}: ${detail}`, runUrl].filter(Boolean).join("\n");
+  return [`:rotating_light: Fullshift uptime probe failed for ${baseUrl}: ${detail}`, runUrl].filter(Boolean).join("\n");
 }
 
 export async function main(env = process.env, fetchImpl = fetch) {

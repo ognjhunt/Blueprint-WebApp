@@ -376,7 +376,7 @@ export function taskBriefUnclear(scope: { supported?: unknown; reason?: unknown 
 }
 
 /**
- * The task Mechlist's simulation actually scored, from the Pipeline's task
+ * The task Fullshift's simulation actually scored, from the Pipeline's task
  * kind or strategy, in the site's terms. Null when the kind is missing or
  * unknown, so a card never guesses what was tested.
  */

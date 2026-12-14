@@ -47,7 +47,7 @@ describe("where a site's job stands with deployment companies", () => {
   });
 
   it.each([
-    ["held by Mechlist (the operator hold)", { operator_listing_hold: { held: true, atIso: AT, by: "admin-1" } }],
+    ["held by Fullshift (the operator hold)", { operator_listing_hold: { held: true, atIso: AT, by: "admin-1" } }],
     ["under a rights hold", { evaluation_readiness: { rights_review_status: "needs_review" } }],
     ["closed by the site", { website_run_closures: { "walkthrough-1": { closed_at_iso: AT } } }],
   ])("is shared but not visible when %s", (_, extra) => {
@@ -92,7 +92,7 @@ describe("where a site's job stands with deployment companies", () => {
     expect(teamJobAccess(after).listed).toBe(true);
   });
 
-  it("stays listed when Mechlist's own work window ends its authority, and closes for a revoked source (G-01)", () => {
+  it("stays listed when Fullshift's own work window ends its authority, and closes for a revoked source (G-01)", () => {
     expect(teamJobAccess(shared(), { preparationState: "authority_ended" })).toMatchObject({ listed: true });
     const revoked = shared();
     revoked.request = { ...revoked.request, consent_attestation: { ...grant("2026-11-12.v4"), granted: false } };

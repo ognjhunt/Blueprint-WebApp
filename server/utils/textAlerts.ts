@@ -7,7 +7,7 @@
  * Nothing here is shown, stored or sent unless BOTH hold: Twilio is configured (`isSmsConfigured`) and
  * `BLUEPRINT_TEXT_ALERTS=on`. With either off the routes answer 404, the status read carries no `textAlerts`, no page
  * shows a phone field, the producers queue no text and the pump sends none. The owner turns it on after the Privacy
- * Policy says Mechlist texts and a sender is registered.
+ * Policy says Fullshift texts and a sender is registered.
  *
  * ## A phone number is a contact detail
  *
@@ -57,7 +57,7 @@ const CODES_PER_HOUR = 3;
 const CODES_PER_DAY = 5;
 /** Every text to one number in a UTC day, of any kind, codes included: the ceiling above the per-kind caps. */
 export const TEXTS_PER_NUMBER_PER_DAY = 12;
-/** Every text Mechlist sends in a UTC day, to anyone: the account's ceiling. */
+/** Every text Fullshift sends in a UTC day, to anyone: the account's ceiling. */
 export const TEXTS_PER_DAY = 300;
 
 /* ------------------------------------------------------------------ the switch */

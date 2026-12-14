@@ -4,7 +4,7 @@ import { JOB_DRAWING_LABELS, jobDrawingFor, type JobDrawingKind } from "@/lib/jo
 export { jobIllustrationKind, type JobIllustrationKind } from "@/lib/jobDrawings";
 
 /*
- * Coloured as the Mechlist concept screen's illustration (2026-12-14): a peach ground (`--site-action-pale`), an ink line
+ * Coloured as the Fullshift concept screen's illustration (2026-12-14): a peach ground (`--site-action-pale`), an ink line
  * (`--site-ink`), cream bodies (`--site-panel`) and the orange (`--site-accent`) for the one bold shape. One clean line
  * drawing per kind of job
  * (`JOB_DRAWING_KINDS`; owner, 2026-12-01: "add more drawings for common kinds"), each with one bold shape that still

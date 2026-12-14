@@ -80,7 +80,7 @@ export interface AnswerEvidence {
   scope: "model" | "family";
   /** The family the source names, in its own words, when `scope` is "family"; otherwise null. */
   family: string | null;
-  /** Mechlist's one-sentence paraphrase. */
+  /** Fullshift's one-sentence paraphrase. */
   summary: string;
   /** Word for word from the source. */
   quote: string;
@@ -255,7 +255,7 @@ export interface SiteAnswer {
    */
   sharing: JobSharing;
   /**
-   * The approved deployment companies Mechlist sent the job to and what each answered, by alias only
+   * The approved deployment companies Fullshift sent the job to and what each answered, by alias only
    * (`server/utils/jobCompanies.ts`, `projectSiteCompanyActivity`). Only on the owner's status read; absent elsewhere.
    */
   companies?: SiteCompanyActivity;
@@ -270,7 +270,7 @@ export interface SiteAnswer {
 export type JobSharingState = "not_shared" | "preparing" | "visible" | "not_visible";
 export interface JobSharing {
   state: JobSharingState;
-  /** The current video reached Mechlist, whether or not the company copy is ready. */
+  /** The current video reached Fullshift, whether or not the company copy is ready. */
   videoReceived?: boolean;
   /** When the site accepted the statement that shares the job. */
   sharedAtIso: string | null;

@@ -96,7 +96,7 @@ describe("the words", () => {
   it("are the brief's", () => {
     expect(COMPANY_STATEMENTS_STATEMENT).toBe("By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them.");
     expect(STANDS_BEHIND_HEADING).toBe("Insurance, safety, repairs and cameras");
-    expect(STANDS_BEHIND_NOTE).toBe("The company's own statements. Mechlist has not checked them.");
+    expect(STANDS_BEHIND_NOTE).toBe("The company's own statements. Fullshift has not checked them.");
     expect(STANDS_BEHIND_NUDGE).toBe("Sites see 'Not stated' for insurance, safety, repairs and cameras until you fill them in.");
   });
 });

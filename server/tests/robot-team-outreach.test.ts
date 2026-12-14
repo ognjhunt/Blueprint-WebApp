@@ -106,7 +106,7 @@ describe("who may read and write the outreach log", () => {
 describe("what a change may say", () => {
   it("refuses unknown fields, bad dates, unknown channels or answers and message text, with field errors", async () => {
     for (const body of [{ contactedOn: "1 Dec" }, { contactedOn: "2026-02-30" }, { channel: "carrier pigeon" }, { answer: "maybe" },
-      { messageVersion: "Hello, I work on Mechlist and" }, { note: "free text" }, { nextStep: "x".repeat(201) }, { doNotContact: "yes" }]) {
+      { messageVersion: "Hello, I work on Fullshift and" }, { note: "free text" }, { nextStep: "x".repeat(201) }, { doNotContact: "yes" }]) {
       const response = await post("/team-a/outreach", body);
       expect(response.status, JSON.stringify(body)).toBe(400);
       expect((await response.json()).code).toBe("outreach_invalid");

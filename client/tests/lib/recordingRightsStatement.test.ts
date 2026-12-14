@@ -92,8 +92,8 @@ describe("recording-rights statement", () => {
     expect(terms).toContain("When you send a video, you confirm that you are authorized to record the site "
       + "and to let Blueprint use the recording as these Terms describe.");
     expect(terms).toContain("may process the recording and derived frames to draft the job description and build the simulation.");
-    // Since Terms 2026-11-19.1 (owner: the early trial dropped) the Terms no longer say Mechlist runs robot software in
-    // the simulation. The v2 sentence, which lets Mechlist "run candidate robot policies in it", is a permission a site
+    // Since Terms 2026-11-19.1 (owner: the early trial dropped) the Terms no longer say Fullshift runs robot software in
+    // the simulation. The v2 sentence, which lets Fullshift "run candidate robot policies in it", is a permission a site
     // gave, kept word for word for the records made under it; it is shown only by the long start form, which is off.
     expect(terms).not.toMatch(/early trial|robot software/i);
     expect(START_FORM_SHORT_CONSENT).toBe(true);

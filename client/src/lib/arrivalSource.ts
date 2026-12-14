@@ -1,6 +1,6 @@
 /**
  * Where a job or a company application came from: the small record kept with each (owner's goal, 2026-12-06: as large
- * a share as possible of robot deployments start on Mechlist, which needs to know what brings people in).
+ * a share as possible of robot deployments start on Fullshift, which needs to know what brings people in).
  *
  * It holds at most five values, all from outside and all checked here: the `ref` of the address the person arrived on,
  * its `utm_source`, `utm_medium` and `utm_campaign`, and the host name of the website that sent them (never the
@@ -8,7 +8,7 @@
  *
  * By default nothing is written to the browser and no referrer is read (`arrivalSourceTabStorageOn`): the tags come
  * from the address of the page the person posts or applies on, from the page it was loaded on (in memory), or from a
- * link on Mechlist's own site, which carries `ref` and `utm_*` to the next page (`carryArrivalTagsOnLinks`). With the
+ * link on Fullshift's own site, which carries `ref` and `utm_*` to the next page (`carryArrivalTagsOnLinks`). With the
  * switch on, the record also waits in this tab's sessionStorage between arriving and posting, with the referring host.
  * Server and browser both clean it (`cleanArrivalSource`, `allowedArrivalSource`).
  */
@@ -155,7 +155,7 @@ export function currentArrivalSource(on = arrivalSourceTabStorageOn()): ArrivalS
   return arrivalSourceFrom(window.location.search, document.referrer, window.location.hostname);
 }
 
-/** A link on Mechlist's own site with this page's `ref` and `utm_*` added, where the link has none of its own. */
+/** A link on Fullshift's own site with this page's `ref` and `utm_*` added, where the link has none of its own. */
 export function withArrivalTags(href: string, origin: string, source: ArrivalSource | null): string {
   if (!source) return href;
   let url: URL;
@@ -171,7 +171,7 @@ export function withArrivalTags(href: string, origin: string, source: ArrivalSou
 }
 
 /**
- * So a tag survives a move to another page with the tab storage off: a press on a link to one of Mechlist's own pages
+ * So a tag survives a move to another page with the tab storage off: a press on a link to one of Fullshift's own pages
  * carries this page's `ref` and `utm_*` in the address it opens (the query string only). Installed once (`main.tsx`).
  */
 export function carryArrivalTagsOnLinks(): void {

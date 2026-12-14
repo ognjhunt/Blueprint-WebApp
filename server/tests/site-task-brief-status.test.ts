@@ -814,7 +814,7 @@ describe("GET /api/site-task-brief/:token/status", () => {
 
     const { body } = await status();
 
-    // Mechlist runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
+    // Fullshift runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
     expect(body.status).toMatchObject({ decision: "assessing", headline: "The simulation of your site is ready. Nothing is needed from you." });
     expect(body.status.headline).not.toMatch(/screening|results|evaluation/i);
     expect(body.claimUrl).toMatch(/\/claim\/.+/);

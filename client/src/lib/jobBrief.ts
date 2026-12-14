@@ -2,14 +2,14 @@
  * The job brief: the "At a glance" rows chosen for one job (owner, 2026-11-25: "shouldnt this section be more
  * adaptive/custom to the job? many of these seem hard-coded and not specific to this job").
  *
- * A small text model reads what Mechlist already holds about the job (the site's sentence and success rule, the video
+ * A small text model reads what Fullshift already holds about the job (the site's sentence and success rule, the video
  * reading's kind, object, other items and which estimates it made, the site's quick answers and the catalog of quick
  * questions) and names three to six facts that most decide whether a deployment company can do THIS job, each with the
  * one place its value comes from (`server/agents/tasks/job-brief.ts`, `server/utils/jobBrief.ts`). It never writes a
  * value. Every value a company reads is written by the code here, from evidence on the job record:
  *
  * - `site_answer`: the site's answer to a catalog quick question, in the catalog's own words (`jobFactLabel`);
- * - `video_estimate`: Mechlist's estimate from the video reading, formatted from its stored numbers and marked
+ * - `video_estimate`: Fullshift's estimate from the video reading, formatted from its stored numbers and marked
  *   "estimated from the video";
  * - `site_sentence`: a few words quoted from the site's own sentence, shown only while they still are in it and are not
  *   all or nearly all of it (the page shows the whole sentence just above);
@@ -557,7 +557,7 @@ export interface JobBriefCompanyInputs {
   estimates: JobBriefEstimates | null;
   /** The site's sentence as it is stored now, for the quotes. */
   sentence: string;
-  /** The catalog questions whose Mechlist estimate the packet facts show (`packetFactsForCompany`). */
+  /** The catalog questions whose Fullshift estimate the packet facts show (`packetFactsForCompany`). */
   estimated?: ReadonlySet<JobFactKey>;
   /** Whether screened words may be shown: a label, a quote or a choice. */
   shown: (words: string) => boolean;

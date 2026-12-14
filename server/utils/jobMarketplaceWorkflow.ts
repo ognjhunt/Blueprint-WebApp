@@ -1,5 +1,5 @@
 /**
- * The error the job-evidence routes answer with. The site's planning details and Mechlist's options review that this
+ * The error the job-evidence routes answer with. The site's planning details and Fullshift's options review that this
  * module once projected were removed on 2026-11-19: a stored `job_marketplace` field is left as it is and never read.
  */
 export class JobMarketplaceError extends Error {

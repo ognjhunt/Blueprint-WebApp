@@ -49,7 +49,7 @@ export default function YourJobs() {
     } catch { setOpenFailed(jobId); setOpening(null); }
   }
   return <MinimalSiteLayout>
-    <Helmet><title>Your jobs | Mechlist</title><meta name="robots" content="noindex,nofollow" /></Helmet>
+    <Helmet><title>Your jobs | Fullshift</title><meta name="robots" content="noindex,nofollow" /></Helmet>
     <div className="bare-page"><div className="bare-screen your-jobs" role="region" aria-label={YOUR_JOBS_TITLE}>
       <div className="your-jobs-head">
         <h1>{YOUR_JOBS_TITLE}</h1>

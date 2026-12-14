@@ -170,7 +170,7 @@ function pipelineUrl() {
 export async function forwardJobEvidence(payload: Record<string, unknown>, suffix = "", method = "POST") {
   const endpoint = pipelineUrl();
   const token = process.env.TASK_EVALUATION_RUN_FORWARD_TOKEN?.trim() || process.env.ROBOT_EVAL_JOB_REQUEST_FORWARD_TOKEN?.trim();
-  if (!endpoint || !token) return { ok: false as const, reason: "Pipeline evidence service is not configured. The question is saved; Mechlist can continue the options assessment using available evidence." };
+  if (!endpoint || !token) return { ok: false as const, reason: "Pipeline evidence service is not configured. The question is saved; Fullshift can continue the options assessment using available evidence." };
   const body = method === "GET" ? "" : JSON.stringify(payload);
   const timestamp = new Date().toISOString(); const nonce = randomUUID(); const clientId = process.env.TASK_EVALUATION_RUN_FORWARD_CLIENT_ID?.trim() || process.env.ROBOT_EVAL_JOB_REQUEST_FORWARD_CLIENT_ID?.trim() || "blueprint-webapp";
   const signature = createHmac("sha256", token).update(`${timestamp}.${clientId}.${nonce}.${body}`).digest("hex");

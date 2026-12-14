@@ -257,7 +257,7 @@ describe("GET /api/admin/jobs/:requestId", () => {
     table("siteTaskBriefs").set("job-a", { summary: "Stack cartons onto the pallet.", confirmedAtIso: "2026-10-02T01:00:00.000Z" });
     table("captureUploadSessions").set("walkthrough-job-a", { browser_stored_upload: { completed_at_iso: "2026-10-02T02:00:00.000Z" } });
     outlooks.byId.set("job-a", { phase: "no_test", reason: "window_expired", sentence: "The time for this job ran out." });
-    companies.panel = { sharing: { state: "shared_not_visible", words: "Shared, but not visible to companies right now: Mechlist stopped showing it.", reason: "blueprint_hold" },
+    companies.panel = { sharing: { state: "shared_not_visible", words: "Shared, but not visible to companies right now: Fullshift stopped showing it.", reason: "blueprint_hold" },
       autoSend: { sentAtIso: "2026-10-03T00:00:00.000Z", count: 3 }, sends: [],
       responses: [{ companyId: "c1", company: "North Robotics", alias: "A", state: "interested", inputs: "x", updatedAtIso: "2026-10-04T00:00:00.000Z", recordedBy: "company" }],
       introductions: [] };
@@ -268,10 +268,10 @@ describe("GET /api/admin/jobs/:requestId", () => {
     expect(Object.keys(body).sort()).toEqual(["cost", "events", "job", "requestId", "scenePreviewViewUrl", "simulationPackage", "simulationPackageUrl", "standing", "stops"]);
     expect(body.scenePreviewViewUrl).toBeNull();
     expect(body.job).toEqual({ sentence: "Stack cartons onto the pallet.", drafted: false, site: { name: "Site job-a", place: "Austin, TX" }, internalTest: null });
-    expect(body.standing).toEqual({ phase: "no_test", phrase: "Ended; waiting on Mechlist: its hold on sharing", siteSees: "The time for this job ran out.",
-      companies: "Shared, but not visible to companies right now: Mechlist stopped showing it.", pipeline: null });
+    expect(body.standing).toEqual({ phase: "no_test", phrase: "Ended; waiting on Fullshift: its hold on sharing", siteSees: "The time for this job ran out.",
+      companies: "Shared, but not visible to companies right now: Fullshift stopped showing it.", pipeline: null });
     expect(body.stops).toEqual([{ key: "blueprint-hold", whose: "blueprint", atIso: "2026-10-05T00:00:00.000Z",
-      text: "Mechlist stopped showing this job to companies: Checking" }]);
+      text: "Fullshift stopped showing this job to companies: Checking" }]);
     expect(body.events.map((event: Row) => event.text)).toEqual(["Job received", "Video received",
       "Shared with 3 approved deployment companies", "North Robotics applied"]);
     expect(body.simulationPackageUrl).toBeNull();
@@ -307,7 +307,7 @@ describe("GET /api/admin/jobs/:requestId", () => {
     ]);
     expect(body.events.map((event: Row) => event.text)).toContain("Permission withdrawn by the site");
     expect(body.standing.companies).toBeNull();
-    expect(body.standing.phrase).toBe("Building the simulation; waiting on Mechlist: withdrawal cleanup, budget");
+    expect(body.standing.phrase).toBe("Building the simulation; waiting on Fullshift: withdrawal cleanup, budget");
   });
 
   // A review of PR #1437: words held at a limit on checking them are said on the admin page, naming which limit.

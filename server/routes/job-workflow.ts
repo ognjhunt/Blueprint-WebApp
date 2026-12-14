@@ -1,6 +1,6 @@
 /**
  * The job's evidence records, separate from Pipeline-owned evaluation: the early trial's results on the site's own
- * link, and the evidence questions Mechlist asks the Pipeline. The site's planning details and Mechlist's options
+ * link, and the evidence questions Fullshift asks the Pipeline. The site's planning details and Fullshift's options
  * review were removed on 2026-11-19; a stored `job_marketplace` field is neither read nor written.
  */
 import { Router, type Request, type Response } from "express";
@@ -75,7 +75,7 @@ ownerRouter.get("/owner/:token/evidence/:publicationDigest", handle(async (req, 
   const scopeCurrent = projection.current && currentEvidence?.current === true && currentEvidence.testbedDigest === publication.testbed_digest;
   const applicability = scopeCurrent ? "Current agreed brief and evidence scope." : "Historical evidence: the current brief, task or source configuration differs, or current applicability could not be established. Review applicability before relying on this result.";
   const safe = (value: string) => value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]!));
-  return res.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Evidence for your job | Mechlist</title><body><main><h1>${safe(projection.question)}</h1><p><strong>${safe(applicability)}</strong></p><p>${safe(projection.state.replace(/_/g, " "))}: ${safe(projection.summary)}</p>${projection.claims.map(claim => `<p>${safe(claim.claimId)}: ${safe(claim.verdict)} — ${safe(claim.rationale)}</p>`).join("")}<h2>Limits</h2>${projection.limitations.map(limit => `<p>${safe(limit)}</p>`).join("")}<h2>Next action</h2><p>${safe(projection.nextAction)}</p><p>Publication: ${safe(publication.publication_digest)}</p><p>Brief: ${safe(publication.brief_digest)}</p>${projection.decisionDigest ? `<p>Decision: ${safe(projection.decisionDigest)}</p>` : ""}<p>This is the exact recorded result for its original scope. It does not authorize physical work.</p></main></body></html>`);
+  return res.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Evidence for your job | Fullshift</title><body><main><h1>${safe(projection.question)}</h1><p><strong>${safe(applicability)}</strong></p><p>${safe(projection.state.replace(/_/g, " "))}: ${safe(projection.summary)}</p>${projection.claims.map(claim => `<p>${safe(claim.claimId)}: ${safe(claim.verdict)} — ${safe(claim.rationale)}</p>`).join("")}<h2>Limits</h2>${projection.limitations.map(limit => `<p>${safe(limit)}</p>`).join("")}<h2>Next action</h2><p>${safe(projection.nextAction)}</p><p>Publication: ${safe(publication.publication_digest)}</p><p>Brief: ${safe(publication.brief_digest)}</p>${projection.decisionDigest ? `<p>Decision: ${safe(projection.decisionDigest)}</p>` : ""}<p>This is the exact recorded result for its original scope. It does not authorize physical work.</p></main></body></html>`);
 }));
 router.use(ownerRouter);
 router.use("/admin/:requestId", verifyFirebaseToken, requireAdminRole, (req, res, next) => {

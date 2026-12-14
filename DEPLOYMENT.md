@@ -1,8 +1,8 @@
-# Mechlist Deployment
+# Fullshift Deployment
 
 ## Build and Runtime
 
-Mechlist uses a single build pipeline:
+Fullshift uses a single build pipeline:
 
 ```bash
 npm ci

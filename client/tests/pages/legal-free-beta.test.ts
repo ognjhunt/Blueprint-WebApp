@@ -1,6 +1,6 @@
 /**
  * The legal pages state the free beta the founder set on 2026-10-13: nothing
- * Mechlist does is charged, Mechlist recommends one team whose evaluation
+ * Fullshift does is charged, Fullshift recommends one team whose evaluation
  * passed, and the physical pilot is agreed between the site and the team.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -104,7 +104,7 @@ describe("terms for the free beta", () => {
     // effective at once; earlier acceptances keep counting. Owner, 2026-11-23: "yes build it this way" (Terms 2026-11-23.3:
     // an estimate a company gives with its answer is its own, before a site visit, not a quote), effective at once; the
     // Privacy Policy keeps 2026-11-23.2 and earlier acceptances keep counting. Owner, 2026-11-23: one sentence approved
-    // (Terms 2026-11-23.4: a model in a simulation from a public library stays under that library's license; Mechlist
+    // (Terms 2026-11-23.4: a model in a simulation from a public library stays under that library's license; Fullshift
     // does not own it and the Terms do not restrict it), effective at once; it only loosens, the Privacy Policy keeps
     // 2026-11-23.2 and earlier acceptances keep counting. Owner, 2026-11-25: "approve terms" (Terms and Privacy 2026-11-25.2:
     // our first look stays with the site, and a company answers Apply, Not a fit or Need more details), effective at once;
@@ -114,7 +114,7 @@ describe("terms for the free beta", () => {
     // Owner, 2026-12-01: "go with recs" (Terms and Privacy 2026-12-01.1: pages say "meet", never "introduction", and the
     // Privacy Policy names reading the public website of the company a site's work email names): effective at once, and
     // earlier acceptances keep counting, as for 2026-11-25.2 and 2026-11-29.1. Owner, 2026-12-01: "i approve" (Terms
-    // 2026-12-01.2: the company section's money line says "Mechlist does not charge companies today, and no price has been
+    // 2026-12-01.2: the company section's money line says "Fullshift does not charge companies today, and no price has been
     // set." in place of the billable-event sentence): effective at once, the Privacy Policy keeps 2026-12-01.1, and earlier
     // acceptances keep counting. Owner, 2026-12-08: "yes update the terms too" (Terms 2026-12-08.1: the site section says
     // "Free for sites and for deployment companies." in place of "Free for sites."): effective at once, the Privacy Policy
@@ -169,22 +169,22 @@ describe("terms for the free beta", () => {
     expect(items("3.")).not.toContain("Free for sites.");
     // Owner, 2026-11-29 ("Say billable, no price"): the company's money line named the record and said no price is set.
     // Since 2026-12-01.1 it said "agree to meet" for an introduction (owner, 2026-12-01), the same event. Since Terms
-    // 2026-12-01.2 (owner, 2026-12-01: "i approve") it says only that Mechlist does not charge companies today and that
+    // 2026-12-01.2 (owner, 2026-12-01: "i approve") it says only that Fullshift does not charge companies today and that
     // no price has been set: the billable-event sentence was internal.
     expect(items("4.")).toContain("Blueprint does not charge companies today, and no price has been set.");
     expect(terms).not.toMatch(/billable/i);
     // The money sentence stays word for word (owner, 2026-11-12).
     expect(terms).toContain("Blueprint charges no fee for and takes no percentage of any pilot or deployment. If the site goes ahead, the site and the deployment company agree the physical pilot's dates, scope and any price directly, and the deployment company or its integrator contracts for the physical work.");
     expect(terms).not.toMatch(/\$2,500|\$99\b|invoices the site|No pilot, no fee/);
-    // Terms 2026-11-23.3: an estimate a company gives is its own and not a quote; Mechlist states no price of its own.
+    // Terms 2026-11-23.3: an estimate a company gives is its own and not a quote; Fullshift states no price of its own.
     expect(terms).toContain("An estimate a deployment company gives with its answer is its own, given before a site visit. It is not a quote, and Blueprint does not check or guarantee it.");
     expect(terms).not.toMatch(/refund your fee/i);
   });
 
-  // Owner: the early trial dropped on 2026-11-14 (Terms 2026-11-19.1): the Terms no longer say Mechlist runs one.
+  // Owner: the early trial dropped on 2026-11-14 (Terms 2026-11-19.1): the Terms no longer say Fullshift runs one.
   it("says nothing of an early trial and keeps the pilot between the site and the deployment company", () => {
     expect(`${terms}${privacy}`).not.toMatch(/early trial|openly available robot software/i);
-    // Terms 2026-11-21.1 (launch copy): a company may test its own robot in the downloaded simulation; Mechlist tests none.
+    // Terms 2026-11-21.1 (launch copy): a company may test its own robot in the downloaded simulation; Fullshift tests none.
     expect(terms).toMatch(/Blueprint does not test any robot in the simulation\. Once the simulation can be downloaded, a deployment company may test its own robot in it, using its own tools\./);
     expect(terms).not.toMatch(/Deployment companies do not run their own software/);
     expect(terms).toMatch(/site and the deployment company agree the physical pilot/);
@@ -194,7 +194,7 @@ describe("terms for the free beta", () => {
   });
 
   it("no longer offers filming visits, and keeps Delaware governing law", () => {
-    // Owner, 2026-11-11: Mechlist filming visits are retired. Owner, 2026-11-21: no outside site ever had one, so the
+    // Owner, 2026-11-11: Fullshift filming visits are retired. Owner, 2026-11-21: no outside site ever had one, so the
     // section on earlier visits leaves too (Terms 2026-11-21.1).
     expect(termsSections.find((section) => /filming visits/i.test(section.title))).toBeUndefined();
     expect(terms).not.toMatch(/filming visit|films jobs in person/i);

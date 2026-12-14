@@ -120,7 +120,7 @@ describe("step 6: the Applicants section's first line, by the server's sharing s
     ["preparing, video in", { state: "preparing" as const, sharedAtIso: null, videoReceived: true }, "Video received. We're preparing your job for posting."],
     ["preparing, no video", { state: "preparing" as const, sharedAtIso: null, videoReceived: false }, "Not posted yet."],
     ["preparing, video unknown", { state: "preparing" as const, sharedAtIso: null }, PREPARING_TO_SHARE_LINE],
-    ["held (Mechlist, rights, closed, ended)", { state: "not_visible" as const, sharedAtIso: VISIBLE.sharedAtIso }, NOT_VISIBLE_LINE],
+    ["held (Fullshift, rights, closed, ended)", { state: "not_visible" as const, sharedAtIso: VISIBLE.sharedAtIso }, NOT_VISIBLE_LINE],
     ["older statement", { state: "not_shared" as const, sharedAtIso: null, olderStatement: true }, OLDER_JOB_LINES],
     ["never shared", { state: "not_shared" as const, sharedAtIso: null }, NOT_SHARED_YET],
   ])("%s", (_name, sharing, line) => {

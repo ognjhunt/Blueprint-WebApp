@@ -8,7 +8,7 @@ const ports = vi.hoisted(() => ({ get: null as any, post: null as any, record: v
   verify: vi.fn((token: string) => null as null | { email: string; scope: string }) }));
 vi.mock("express", () => ({ Router: () => ({ get: (_path: string, handler: any) => { ports.get = handler; }, post: (_path: string, handler: any) => { ports.post = handler; } }) }));
 vi.mock("../utils/email-suppression", () => ({ recordEmailSuppression: ports.record,
-  OPTIONAL_UPDATES_EMAILS: "new-job emails and Mechlist updates", verifyUnsubscribeToken: ports.verify }));
+  OPTIONAL_UPDATES_EMAILS: "new-job emails and Fullshift updates", verifyUnsubscribeToken: ports.verify }));
 import "../routes/email-preferences";
 const response = () => { const res: any = { status: vi.fn(() => res), json: vi.fn(() => res), type: vi.fn(() => res), set: vi.fn(() => res), send: vi.fn(() => res) }; return res; };
 beforeEach(() => {
@@ -58,7 +58,7 @@ describe("explicit public email opt-out", () => {
       const page = response();
       await ports.get({ method: "GET", query: { email: "victim@business.co", scope }, accepts: () => "html" }, page);
       expect(page.status).toHaveBeenCalledWith(400); expect(ports.record).not.toHaveBeenCalled();
-      expect(page.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Mechlist email, or write to hello@tryblueprint.io."));
+      expect(page.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@tryblueprint.io."));
       expect(page.send.mock.calls[0][0]).not.toContain("victim@business.co");
     });
   // Launch copy (e-032 to e-035, f-104 to f-106): the page names the emails the link stops, never a scope's internal name,
@@ -66,24 +66,24 @@ describe("explicit public email opt-out", () => {
   it("names what the new-job email's link stops, and says it is done in the same words", async () => {
     const get = response(); await ports.get({ method: "GET", query: { token: "sealed-ok" }, accepts: () => "html" }, get);
     const page = get.send.mock.calls[0][0];
-    expect(page).toContain("<h1>Unsubscribe from new-job emails and Mechlist updates?</h1><p>We'll stop sending them to ops@business.co.</p>");
+    expect(page).toContain("<h1>Unsubscribe from new-job emails and Fullshift updates?</h1><p>We'll stop sending them to ops@business.co.</p>");
     expect(page).toContain('value="unsubscribe">Unsubscribe</button>');
     expect(page).not.toMatch(/optional updates|opt-out|Confirm the preference/i);
     const post = response();
     await ports.post({ method: "POST", query: {}, body: { token: "sealed-ok", confirmation: "unsubscribe" }, accepts: () => "html" }, post);
     expect(post.type).toHaveBeenCalledWith("html");
-    expect(post.send).toHaveBeenCalledWith(expect.stringContaining("<h1>You're unsubscribed. We won't send you new-job emails or Mechlist updates.</h1>"));
+    expect(post.send).toHaveBeenCalledWith(expect.stringContaining("<h1>You're unsubscribed. We won't send you new-job emails or Fullshift updates.</h1>"));
   });
   it.each(["all", "growth_campaign", "lifecycle"])("names a %s link plainly, by no internal name", async scope => {
     const res = response(); await ports.get({ method: "GET", query: { token: `sealed-${scope}` }, accepts: () => "html" }, res);
     const page = res.send.mock.calls[0][0], shown = page.slice(page.indexOf("<main>"), page.indexOf("<form"));
-    expect(shown).toBe("<main><h1>Stop these emails from Mechlist?</h1><p>We'll stop sending this kind of email to ops@business.co. Nothing has changed yet.</p>\n      ");
+    expect(shown).toBe("<main><h1>Stop these emails from Fullshift?</h1><p>We'll stop sending this kind of email to ops@business.co. Nothing has changed yet.</p>\n      ");
     expect(shown).not.toContain(scope.replace("_", " "));
   });
   it("answers a browser with a page, not JSON, when the link is incomplete, changed or cannot be saved", async () => {
     const incomplete = response(); await ports.get({ method: "GET", query: {}, accepts: () => "html" }, incomplete);
     expect(incomplete.status).toHaveBeenCalledWith(400); expect(incomplete.json).not.toHaveBeenCalled();
-    expect(incomplete.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Mechlist email, or write to hello@tryblueprint.io."));
+    expect(incomplete.send).toHaveBeenCalledWith(expect.stringContaining("This unsubscribe link is incomplete. Use the link in your latest Fullshift email, or write to hello@tryblueprint.io."));
     const changed = response();
     await ports.post({ method: "POST", query: { token: "sealed-lifecycle" }, body: { token: "sealed-all", confirmation: "unsubscribe" }, accepts: () => "html" }, changed);
     expect(changed.status).toHaveBeenCalledWith(400); expect(changed.json).not.toHaveBeenCalled();

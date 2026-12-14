@@ -147,7 +147,7 @@ test("I-deleted: a genuine link to a deleted job reaches nothing and recreates n
   test.setTimeout(300_000);
   const job = await postJob(request, { email: `site-i-33-${stamp}@example.test` });
   const owner = await proveFromEmail(request, job.requestId);
-  // Mechlist deletes the job's records (retention): its link stays genuinely signed.
+  // Fullshift deletes the job's records (retention): its link stays genuinely signed.
   for (const docPath of [`inboundRequests/${job.requestId}`, `siteTaskBriefs/${job.requestId}`, `siteTaskFollowups/${job.requestId}`])
     await emulatorDelete(request, docPath);
   const never = mintJobToken(`capture-never-${stamp}`);

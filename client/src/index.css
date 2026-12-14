@@ -198,7 +198,7 @@
     --bp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* The site's look (Mechlist, 2026-12-14; the layout is still "Bench", 2026-12-11): everything a site or a company
+  /* The site's look (Fullshift, 2026-12-14; the layout is still "Bench", 2026-12-11): everything a site or a company
      sees. The scoped sets (--ms-*, --pp-*, --bare-*, --ws-* and the rest) point here. A white page and ink text; filled
      buttons, the closing band and selected outlines in ink (--site-action); quiet tiles on paper (--site-panel); the
      chosen state in peach (--site-action-pale) with ink text. The orange (--site-accent) is about 3:1 on white: it is for

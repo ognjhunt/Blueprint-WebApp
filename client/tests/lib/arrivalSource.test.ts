@@ -70,7 +70,7 @@ describe("where a job or an application came from", () => {
     expect(allowedArrivalSource({ ref: "a", referrerHost: "news.example" }, true)).toEqual({ ref: "a", referrerHost: "news.example" });
   });
 
-  it("carries ref and utm tags on links to Mechlist's own pages, and nowhere else", () => {
+  it("carries ref and utm tags on links to Fullshift's own pages, and nowhere else", () => {
     const origin = "https://tryblueprint.io", tags = { ref: "meetup", utmSource: "news", referrerHost: "news.example" };
     expect(withArrivalTags("/contact/site-operator", origin, tags)).toBe("https://tryblueprint.io/contact/site-operator?ref=meetup&utm_source=news");
     expect(withArrivalTags("/jobs#partner-application", origin, { ref: "x" })).toBe("https://tryblueprint.io/jobs?ref=x#partner-application");
@@ -84,7 +84,7 @@ describe("where a job or an application came from", () => {
   it("with the switch on, holds the tag in this tab from arriving to posting: through other pages, a reload and a sign-in", () => {
     land("/?ref=meetup&utm_campaign=dec", "https://news.example/item?id=9");
     expect(JSON.parse(sessionStorage.getItem(ARRIVAL_SOURCE_STORAGE_KEY)!)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });
-    // A page reached from Mechlist's own, or a sign-in page's return, carries no tag and keeps it.
+    // A page reached from Fullshift's own, or a sign-in page's return, carries no tag and keeps it.
     land("/sign-in", "http://localhost:3000/");
     land("/app", "");
     expect(currentArrivalSource(true)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });

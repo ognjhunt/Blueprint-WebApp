@@ -3,7 +3,7 @@
  *
  * A site's job page reads its status every few seconds while it is open. Some of what that read needs is the same for
  * every job and every page (the approved companies, the published deployment offers), and read for each view it grows
- * with every company Mechlist approves. Here it is read once: readers that ask at the same moment wait on the same read,
+ * with every company Fullshift approves. Here it is read once: readers that ask at the same moment wait on the same read,
  * and its answer is kept for `keptMs`, then read again. A read that fails is not kept. The process that changes what was
  * read forgets it at once (`forget`), so its own pages show the change on their next read.
  *

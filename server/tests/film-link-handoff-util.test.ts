@@ -74,18 +74,18 @@ describe("sending composes a film-scoped link and reports honestly", () => {
     const { text, html } = sendEmailMock.mock.calls[0][0] as { text: string; html: string };
     expect(text).toContain(result.filmUrl);
     // Replies go where every other email to a site sends them (journey audit, 2026-11-20), not to ops@, and it comes
-    // from the same address, in the same layout (e-021): a stranger's first email from Mechlist should not look like spam.
+    // from the same address, in the same layout (e-021): a stranger's first email from Fullshift should not look like spam.
     expect(sendEmailMock.mock.calls[0][0]).toMatchObject({ replyTo: "hello@tryblueprint.io", fromEmail: "hello@tryblueprint.io",
       fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName });
     expect(text).toContain("\n\n--\nBlueprint Robotics, Inc.");
     expect(html).toContain(">Film the job</a>");
     expect(text).toContain(`\n\nFilm the job:\n${result.filmUrl}\n\n`);
     // Says what opens: the browser recorder, on every phone. No capture app is in use (owner, 2026-11-11), so
-    // nothing promises a Mechlist camera that the link never opens. The length is the start form's own words.
+    // nothing promises a Fullshift camera that the link never opens. The length is the start form's own words.
     expect(text).toContain("Open this link on your phone. The recorder opens in your browser, and no account is needed. "
       + "One full round of the job, about 30 seconds, is enough.");
     expect(text).not.toMatch(/actual cycle|Confirming the job details/);
-    expect(text).not.toMatch(/iPhone|Mechlist camera|App Clip/i);
+    expect(text).not.toMatch(/iPhone|Fullshift camera|App Clip/i);
     expect(text).not.toMatch(/no app|app to install|app needed/i);
     // How to film the job, in the job page's own words: an arc around it, not a walk straight past.
     expect(text).toContain("\n\nWalk slowly in a half circle around where the job happens, keeping it in view.\n\n");
@@ -99,9 +99,9 @@ describe("sending composes a film-scoped link and reports honestly", () => {
     await sendFilmLinkHandoff({ requestId: "req-1", channel: "email", to: "maria@floor.example", taskSummary: summary });
     const { text } = sendEmailMock.mock.calls[0][0] as { text: string };
     const named = text.split("\n\n")[0];
-    expect(named).toMatch(/^Someone has asked you to film a job for "Stack each carton onto the pallet\. Each one is about 16 by 12 by 10 inches\. More detail\. .*…"\. Mechlist turns/);
+    expect(named).toMatch(/^Someone has asked you to film a job for "Stack each carton onto the pallet\. Each one is about 16 by 12 by 10 inches\. More detail\. .*…"\. Fullshift turns/);
     // The first 117 characters and an ellipsis.
-    expect(named.match(/for "(.*)"\. Mechlist/)![1]).toHaveLength(118);
+    expect(named.match(/for "(.*)"\. Fullshift/)![1]).toHaveLength(118);
   });
 
   it("refuses a bad email or number before sending", async () => {

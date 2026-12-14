@@ -6,10 +6,10 @@ export function passwordResetEmail(resetLink: string) {
   if (url.protocol !== "https:" || url.username || url.password
     || url.searchParams.get("mode") !== "resetPassword" || !url.searchParams.get("oobCode"))
     throw new Error("password_reset_link_invalid");
-  const subject = "Reset your Mechlist password";
+  const subject = "Reset your Fullshift password";
   return { subject, ...brandedEmail({ subject, text: [
     emailGreeting(), "",
-    "Use this link to choose a new password for your Mechlist account.", "",
+    "Use this link to choose a new password for your Fullshift account.", "",
     `Reset password:\n${url.toString()}`, "",
     "If you didn’t ask to reset your password, you can ignore this email. Your password will stay the same.", "",
     EMAIL_SIGN_OFF,

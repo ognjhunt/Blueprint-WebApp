@@ -3,7 +3,7 @@
  * email as an attachment: `METHOD:REQUEST` with a stable UID per visit and a SEQUENCE that rises with each change, and
  * `METHOD:CANCEL` (same UID, higher SEQUENCE) when the visit is cancelled. It holds the time, length, the site's address
  * (both sides have it after meeting), the arrival line and rules, who is coming and what they will check. Times are written
- * in UTC. Mechlist keeps no calendar of anyone's availability and syncs no calendar: the file is the whole of it.
+ * in UTC. Fullshift keeps no calendar of anyone's availability and syncs no calendar: the file is the whole of it.
  */
 import { createHash } from "node:crypto";
 
@@ -56,7 +56,7 @@ export function buildVisitInvite(input: VisitInviteInput): string {
     `DTEND:${stamp(end)}`, `SUMMARY:${escapeText(input.summary)}`,
     ...(input.location ? [`LOCATION:${escapeText(input.location)}`] : []),
     ...(input.lines.length ? [`DESCRIPTION:${escapeText(input.lines.join("\n"))}`] : []),
-    `ORGANIZER;CN=Mechlist:mailto:${ORGANIZER}`,
+    `ORGANIZER;CN=Fullshift:mailto:${ORGANIZER}`,
     `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${input.attendee.replace(/[\r\n<>]/g, "")}`,
     `STATUS:${input.method === "CANCEL" ? "CANCELLED" : "CONFIRMED"}`, "TRANSP:OPAQUE", "END:VEVENT", "END:VCALENDAR"];
   return `${lines.map(fold).join("\r\n")}\r\n`;

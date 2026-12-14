@@ -52,7 +52,7 @@ const SITE = { name: "ZEBRAPLANT Foods", address: "77 QUOKKA Lane, Austin", emai
 const PLANTED = ["harbor fresh", "Dana", "door code 4821"];
 /** What the scripted name check also finds in one test: a spelled-out address no pattern can know. */
 const alsoPlanted: string[] = [];
-const SHELL = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>Mechlist | Post a job for robots.</title>
+const SHELL = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>Fullshift | Post a job for robots.</title>
 <meta name="description" content="Describe one repetitive job." /><meta property="og:title" content="old" /><meta name="robots" content="index, follow" /></head>
 <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`;
 
@@ -298,7 +298,7 @@ describe("what a page shows", () => {
 
   it("adds the open jobs after the Find jobs page's own markup on /jobs, and leaves its title alone", async () => {
     const html = await (await get("/jobs?robot=humanoid")).text();
-    expect(html).toContain("<title>Mechlist | Post a job for robots.</title>");
+    expect(html).toContain("<title>Fullshift | Post a job for robots.</title>");
     expect(html).toContain('id="open-jobs-static"');
     expect(html).toContain(`href="/jobs/${slug()}"`);
     expect(html.indexOf('id="open-jobs-static"')).toBeGreaterThan(html.indexOf('<div id="root"></div>'));

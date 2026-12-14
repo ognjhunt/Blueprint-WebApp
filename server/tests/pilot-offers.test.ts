@@ -1445,7 +1445,7 @@ const listTag = async (record: { email: string }) =>
   (await call("GET", "/api/site-worlds/tasks", undefined, signIn(record))).body.items[0]?.offerState;
 const companyRow = (record: { email: string }, attempt = 0) => ({ kind: gate.INTRODUCTION_COMPANY_KIND, requestId: ID,
   idempotencyKey: gate.introductionCompanyKey(ID, sha(record.email), attempt) });
-/** Mechlist's email to the company definitely failed: the gate cancels the introduction, `company_email_failed` (retryable). */
+/** Fullshift's email to the company definitely failed: the gate cancels the introduction, `company_email_failed` (retryable). */
 async function companyEmailFailed(record: { email: string }) {
   await sharedFakeFirestore.runTransaction(async tx => {
     const end = await gate.companyIntroductionEmailEnd(companyRow(record), tx as never);
@@ -1971,7 +1971,7 @@ describe("the introduction's words, by how it was made", () => {
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, answerAtIso: answered.atIso }, await siteBrowser())).status).toBe(200);
     const { company, site } = rows();
     expect(company.subject).toBe("A site accepted your application");
-    expect(company.body).toContain("You applied to a job on Mechlist, and the site accepted your application. Here are its details:");
+    expect(company.body).toContain("You applied to a job on Fullshift, and the site accepted your application. Here are its details:");
     expect(site.body.split("\n")[0]).toBe("North Robotics applied to your job, and you accepted them.");
     await expectOneIntroduction();
     expect(await introducedEntry()).not.toHaveProperty("introductionPath");
@@ -1983,7 +1983,7 @@ describe("the introduction's words, by how it was made", () => {
     expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
     const { company, site } = rows();
     expect(company.subject).toBe("You agreed to meet a site that asked for your offer");
-    expect(company.body).toContain("A site asked for your deployment offer on Mechlist, and you confirmed. Here are its details:");
+    expect(company.body).toContain("A site asked for your deployment offer on Fullshift, and you confirmed. Here are its details:");
     expect(company.body).not.toMatch(/accepted your application/);
     expect(site.body.split("\n")[0]).toBe("You asked North Robotics for their deployment offer, and they confirmed.");
     expect(site.body).not.toMatch(/applied to your job|you accepted/);
@@ -1998,7 +1998,7 @@ describe("the introduction's words, by how it was made", () => {
     expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
     const { company, site } = rows();
     expect(company.subject).toBe("A site agreed to meet about your deployment offer");
-    expect(company.body).toContain("You sent your deployment offer to a job on Mechlist, and the site agreed to meet. Here are its details:");
+    expect(company.body).toContain("You sent your deployment offer to a job on Fullshift, and the site agreed to meet. Here are its details:");
     expect(site.body.split("\n")[0]).toBe("North Robotics sent you their deployment offer, and you agreed to meet.");
     await expectOneIntroduction();
     expect((await introducedEntry()).introductionPath).toBe("sent");
@@ -2009,7 +2009,7 @@ describe("the introduction's words, by how it was made", () => {
     expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
     const { company, site } = rows();
     expect(company.subject).toBe("You agreed to meet a site that asked for your offer");
-    expect(company.body).toContain("A site asked for your deployment offer on Mechlist, and you had already agreed to meet when a site asks. Here are its details:");
+    expect(company.body).toContain("A site asked for your deployment offer on Fullshift, and you had already agreed to meet when a site asks. Here are its details:");
     expect(site.body.split("\n")[0]).toBe("You asked North Robotics for their deployment offer, and they had already agreed to meet when a site asks.");
     expect(site.body).not.toMatch(/applied to your job|you accepted/);
     await expectOneIntroduction();

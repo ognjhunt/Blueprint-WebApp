@@ -11,10 +11,10 @@
  *   state, and a figure a sentence says is not charged is still a figure;
  * - a rate ("per month", "/mo", "per introduction") is always a finding;
  * - a payment element (checkout, card details, billing, invoice, subscription plan, Stripe, pricing) and the words
- *   fee and price are findings unless the sentence negates them within a few words before ("There is no Mechlist
+ *   fee and price are findings unless the sentence negates them within a few words before ("There is no Fullshift
  *   fee, invoice or payment step").
  *
- * A third party's figure (a cited market number, the site's own budget, a liability cap) is not Mechlist's price,
+ * A third party's figure (a cited market number, the site's own budget, a liability cap) is not Fullshift's price,
  * but it still trips the detector: each guard allows it by name, with the reason, never by a looser pattern here.
  */
 
@@ -66,7 +66,7 @@ export function priceFindings(text: string): string[] {
   return findings;
 }
 
-/** Words of an API payload key that would carry a price, a charge, a payment or Mechlist's own costs. */
+/** Words of an API payload key that would carry a price, a charge, a payment or Fullshift's own costs. */
 const PRICE_KEY_WORDS = new Set(["price", "prices", "priced", "pricing", "fee", "fees", "amount", "charge", "charged",
   "charges", "invoice", "invoices", "billing", "billable", "checkout", "subscription", "payment", "payments", "stripe",
   "currency", "usd", "cost", "costs", "spend", "balance", "topup"]);

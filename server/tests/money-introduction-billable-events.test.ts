@@ -193,7 +193,7 @@ describe("each introduction is one billable event, recorded only after the site'
     for (const planted of SITE_PLANTED) expect(raw).not.toContain(planted.toLowerCase());
   });
 
-  // Owner decision 2026-11-19 ("One cap at $40"): the job's spending cap governs what Mechlist spends building the
+  // Owner decision 2026-11-19 ("One cap at $40"): the job's spending cap governs what Fullshift spends building the
   // packet, never the introduction. A job past its cap, its scene ended at the cap, still records the same one event.
   it("records the same one event for a job that reached its spending cap", async () => {
     const job = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
@@ -265,7 +265,7 @@ describe("each introduction is one billable event, recorded only after the site'
     expect(before[0]).toMatchObject({ status: "void" });
   });
 
-  it("lets the site press again after Mechlist's own email failed: a new event for the new attempt, the void one kept", async () => {
+  it("lets the site press again after Fullshift's own email failed: a new event for the new attempt, the void one kept", async () => {
     expect((await press("A")).status).toBe(200);
     const companyId = sha(NORTH.email);
     // As the outbox ends it when the company's email definitely failed (`companyIntroductionEmailEnd`).
@@ -483,7 +483,7 @@ describe("the site is never charged", () => {
       payloads.push([`${record.company}'s library`, (await companyRead(record, "/api/site-worlds/tasks")).body]);
     }
     // The one price-shaped key allowed: whether the pilot figure the site itself typed is its offer or its target budget
-    // (`taskListingDetails.ts`). It is the site's own number for its deal with a company, never a Mechlist price.
+    // (`taskListingDetails.ts`). It is the site's own number for its deal with a company, never a Fullshift price.
     const SITES_OWN_PILOT_FIGURE = /\.pilotPriceStatus$/;
     for (const [label, payload] of payloads) {
       expect(payloadPriceFindings(payload).filter(finding => !SITES_OWN_PILOT_FIGURE.test(finding)), label).toEqual([]);
@@ -506,7 +506,7 @@ describe("only the site's own route reaches the billable event (source)", () => 
     // an ordinary Apply under the company's response line; `requestIntroduction` re-checks everything as for Accept.
     expect(calling(/\brequestIntroduction\s*\(/)).toEqual(["server/routes/internal-test-company.ts",
       "server/routes/site-task-brief.ts", "server/utils/jobIntroductions.ts", "server/utils/pilotOffers.ts"]);
-    // The internal route (owner, 2026-11-25) presses Accept for Mechlist's internal test company only, and only after it
+    // The internal route (owner, 2026-11-25) presses Accept for Fullshift's internal test company only, and only after it
     // has refused every job that is not an internal test job: its introduction's event is a test event, never billable
     // (`buildIntroductionBillableEvent` with `test` for an internal test job).
     const route = fs.readFileSync(path.join(ROOT, "server/routes/internal-test-company.ts"), "utf8");

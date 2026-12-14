@@ -9,6 +9,36 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-14: Mechlist becomes Fullshift (owner)
+
+The owner, later the same day, with research on how deployment companies use
+the phrase "full shift" for the difference between a demonstration and a robot
+that is commercially useful: "ok - changing name again - this time maybe for
+good - fullshift". A record of this piece of work, not a new set of rules.
+
+What was done: one command, `node scripts/brand/set-brand.mjs --name
+Fullshift`, and nothing by hand. It set the name in
+`client/src/data/brand.ts` (Mechlist joins Blueprint in `previousNames`, so
+code that recognises our own name in what people write still knows both),
+rewrote 1,444 uses in 476 files, redrew the wordmark from the identity sheet's
+letters, and gave the link-preview card and the email logo new dated
+filenames. The symbol is unchanged (`stub-eyes-antenna`), and so are the
+browser-tab and app icons, which carry no name; their addresses did not
+change.
+
+What was left as it was:
+
+- **The address.** The site still calls `https://tryblueprint.io` its own, and
+  `BRAND.hosts` still lists mechlist.ai beside it. The owner has not said which
+  domain Fullshift will use; the move is the same command and runbook as
+  before, with the new domain.
+- **Terms, privacy pages, agreed statements and text messages** still say
+  Blueprint, as in the entry below.
+- **The research's other ideas** (a line under the name, product names such as
+  a fleet, labs, pay or index product) were not added: the owner asked for the
+  name. The home page already leads with "Post a job for robots.", which is
+  the robotics descriptor the research asks for.
+
 ## 2026-12-14: Blueprint becomes Mechlist (owner)
 
 The owner, with an identity sheet of four candidate brands: "i'm officially

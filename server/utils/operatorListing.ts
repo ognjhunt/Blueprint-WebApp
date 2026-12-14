@@ -7,8 +7,8 @@ import type { InboundRequest } from "../types/inbound-request";
  * (`site-worlds.ts`) and `teamJobAccess` honor it, and pilot projection already did.
  * It is a listing control, deliberately narrower than a takedown — consent
  * and rights stay authoritative through their own gates whether or not this
- * flag is set. Mechlist's own preparation and screening of the job never
- * read it: hiding the card from partners does not stop Mechlist's run.
+ * flag is set. Fullshift's own preparation and screening of the job never
+ * read it: hiding the card from partners does not stop Fullshift's run.
  */
 export function operatorListingPaused(
   request: InboundRequest | Record<string, unknown> | null | undefined,
@@ -22,7 +22,7 @@ export function operatorListingPaused(
 }
 
 /**
- * Mechlist's own hold: the operator stopped showing the job to companies from the job console ("Stop showing this
+ * Fullshift's own hold: the operator stopped showing the job to companies from the job console ("Stop showing this
  * job to companies", package C1). `teamJobAccess` reads it, so the library card, the response route and the site's
  * own sentence ("not visible right now") all follow it. Null when the job is not held.
  */

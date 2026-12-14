@@ -117,7 +117,7 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
     );
   }
 
-  // An approved technology partner, or Mechlist's internal test company: no site's job is shown to it, and it has
+  // An approved technology partner, or Fullshift's internal test company: no site's job is shown to it, and it has
   // nothing to apply for (C-7).
   if (access?.notDeploymentCompany) return <div className="ms-task-empty"><p>{DEPLOYMENT_COMPANIES_ONLY_LINE}</p></div>;
 

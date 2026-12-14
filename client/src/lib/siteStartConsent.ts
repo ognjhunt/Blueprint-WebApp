@@ -60,7 +60,7 @@ export const SITE_START_CONSENT_DESCRIBED_V7 =
 /**
  * The same line with one sentence more (owner, 2026-12-08: public pages per job, with identity removed): the line under
  * "Post my job" from now on for a site in the United States, recorded as description authority `2026-12-08.v10`. The added
- * sentence is what lets Mechlist list the job on its public jobs page (`publicJobPages.ts`); only a job posted or agreed
+ * sentence is what lets Fullshift list the job on its public jobs page (`publicJobPages.ts`); only a job posted or agreed
  * under this version gets a public page. v7 stays valid as the record of what earlier sites agreed to: such a job is shared
  * with approved companies as before and has no public page.
  */

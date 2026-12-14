@@ -76,7 +76,7 @@ export const INTERNAL_TEST_SIMULATION_REQUEST_ROW = "blueprint_internal_test";
 
 /**
  * How long the job's grant must still run for a request to be recorded and pushed: the room the build is given before
- * the grant ends. Mechlist's choice, for the owner to review: no record says how long a build takes, and a build that
+ * the grant ends. Fullshift's choice, for the owner to review: no record says how long a build takes, and a build that
  * meets the grant's end ends the job (`consent_expired`), so it is set well inside the seven-day window.
  */
 export const SIMULATION_BUILD_MIN_REMAINING_SECONDS = 3 * 86400;
@@ -262,7 +262,7 @@ export type AskForSimulationResult =
 
 /**
  * A company's press on a job's page. The caller checked the company as the answer route does (approved, not a
- * technology partner, current Terms; or Mechlist's internal test company on an internal test job); the transaction
+ * technology partner, current Terms; or Fullshift's internal test company on an internal test job); the transaction
  * checks it again with the whole sharing rule (`loadCompanyJobAccess`), so a withdrawn or unlisted job is refused.
  * Idempotent: a second press by the same company writes nothing.
  */

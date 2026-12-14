@@ -80,7 +80,7 @@ export function storedCompanySimulation(session: Record<string, any> | undefined
 }
 
 /**
- * The package Mechlist's own staff may download from the admin job console: the stored reference of the job's current
+ * The package Fullshift's own staff may download from the admin job console: the stored reference of the job's current
  * capture, for any job that has one, internal test jobs included. Not the company rule (no listing, no approval), but
  * the site's withdrawal still closes it, as it closes every company read.
  */
@@ -93,7 +93,7 @@ export function adminCompanySimulation(record: Record<string, any> | undefined, 
 /**
  * Accept the Pipeline's reference (contract section 1), mirroring the company clip: ids and capture binding match, the
  * digest verifies, the site's grant stands and its recorded statement shares the job (the website keeps no record of
- * a Mechlist-owned capture, so that basis alone is not enough here); idempotent on revision and digest; never older.
+ * a Fullshift-owned capture, so that basis alone is not enough here); idempotent on revision and digest; never older.
  */
 export async function recordWebsiteCompanySimulation(requestId: string, sceneId: string, captureId: string,
   record: WebsiteCompanySimulation) {

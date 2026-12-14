@@ -149,7 +149,7 @@ export async function recordBetaOpsFailureSignal(signal: BetaOpsFailureSignal) {
   if (!alreadyOpen) {
     await sendSlackMessage(
       [
-        `:rotating_light: Mechlist beta ops alert: ${humanizeWorkerKey(signal.kind)}`,
+        `:rotating_light: Fullshift beta ops alert: ${humanizeWorkerKey(signal.kind)}`,
         `- Scope: ${scopeId}`,
         `- Severity: ${signal.severity || "critical"}`,
         `- Count: ${eventCount}/${threshold}`,
@@ -169,7 +169,7 @@ export async function maybeAlertOnWorkerStatusTransition(params: WorkerAlertPara
     workerFailureAlertState.set(params.workerKey, "failed");
     await sendSlackMessage(
       [
-        `:rotating_light: Mechlist worker failure: ${humanizeWorkerKey(params.workerKey)}`,
+        `:rotating_light: Fullshift worker failure: ${humanizeWorkerKey(params.workerKey)}`,
         `- Run: #${params.runNumber}`,
         `- Interval: ${params.intervalMs} ms`,
         `- Batch: ${params.batchSize}`,
@@ -189,7 +189,7 @@ export async function maybeAlertOnWorkerStatusTransition(params: WorkerAlertPara
     workerFailureAlertState.set(params.workerKey, "recovered");
     await sendSlackMessage(
       [
-        `:white_check_mark: Mechlist worker recovered: ${humanizeWorkerKey(params.workerKey)}`,
+        `:white_check_mark: Fullshift worker recovered: ${humanizeWorkerKey(params.workerKey)}`,
         `- Run: #${params.runNumber}`,
         params.processedCount !== undefined && params.processedCount !== null
           ? `- Processed: ${params.processedCount}`
@@ -214,7 +214,7 @@ export async function maybeAlertOnLaunchReadinessTransition(
     if (snapshot.status === "not_ready") {
       await sendSlackMessage(
         [
-          ":rotating_light: Mechlist launch readiness is NOT ready after boot",
+          ":rotating_light: Fullshift launch readiness is NOT ready after boot",
           ...snapshot.blockers.slice(0, 8).map((blocker) => `- ${blocker}`),
         ].join("\n"),
       );
@@ -232,7 +232,7 @@ export async function maybeAlertOnLaunchReadinessTransition(
   if (previousStatus === "ready" && snapshot.status === "not_ready") {
     await sendSlackMessage(
       [
-        ":rotating_light: Mechlist launch readiness regressed",
+        ":rotating_light: Fullshift launch readiness regressed",
         ...snapshot.blockers.slice(0, 8).map((blocker) => `- ${blocker}`),
       ].join("\n"),
     );
@@ -241,7 +241,7 @@ export async function maybeAlertOnLaunchReadinessTransition(
 
   if (previousStatus === "not_ready" && snapshot.status === "ready") {
     await sendSlackMessage(
-      ":white_check_mark: Mechlist launch readiness recovered. `/health/ready` is reporting ready again.",
+      ":white_check_mark: Fullshift launch readiness recovered. `/health/ready` is reporting ready again.",
     );
   }
 }

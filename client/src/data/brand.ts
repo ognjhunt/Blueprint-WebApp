@@ -12,9 +12,9 @@
  * were approved with (see `client/tests/legalPages.pinned.test.ts` and `client/tests/recordedStatements.guard.test.ts`).
  */
 export const BRAND = {
-  name: "Mechlist",
+  name: "Fullshift",
   /** Names the product had before. A page that is frozen under an old name still passes it in its title. */
-  previousNames: ["Blueprint"],
+  previousNames: ["Mechlist", "Blueprint"],
   /**
    * The logo's symbol: an id in scripts/brand/symbols.json (the twelve of the owner's identity sheet and seven variations
    * of the Stub). Choices the owner has liked, 2026-12-14: `stub`, `hard-hat`, `stub-eyes-antenna`. Change it with
@@ -30,10 +30,10 @@ export const BRAND = {
   /** Every host the site answers on, old and new. */
   hosts: ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
-  shareImagePath: "/brand/og-card-2026-12-14b.png",
+  shareImagePath: "/brand/og-card-2026-12-14c.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
-  emailMarkPath: "/brand/email-mark-2026-12-14b.png",
-  emailWordmarkPath: "/brand/email-wordmark-2026-12-14b.png",
+  emailMarkPath: "/brand/email-mark-2026-12-14c.png",
+  emailWordmarkPath: "/brand/email-wordmark-2026-12-14c.png",
   /**
    * The identity's colours, for what cannot read the site's CSS tokens (emails, pages the server writes as a string).
    * The site itself reads the `--site-*` tokens in `client/src/index.css`.

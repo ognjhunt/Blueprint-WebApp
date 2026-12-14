@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * What one read of the site's job page costs in Firestore reads, against how many deployment companies Mechlist has
+ * What one read of the site's job page costs in Firestore reads, against how many deployment companies Fullshift has
  * approved (the efficiency audit of 2026-12-02, finding E2). The page reads its status every few seconds while it is
- * open, so a read that grows with the approved companies grows with every company Mechlist approves, on every open
+ * open, so a read that grows with the approved companies grows with every company Fullshift approves, on every open
  * page. This pins that it does not: with 1, 50 or 500 approved companies, all sent the job and all with a published
  * offer, the same job with the same answers and offers costs the same reads.
  *
@@ -73,7 +73,7 @@ const SITE_EMAIL = "owner@site-reads.example";
  * published offer: 244 reads with 50 approved companies, 2,044 with 500. A change that adds a read here says so by
  * changing this number; one that grows with the companies fails the 50-against-500 check whatever this says.
  */
-// 46 from 2026-12-08: one query of the deployments agreed on Mechlist for each of the five cards the page shows (two applicants, three offers), however many companies are approved.
+// 46 from 2026-12-08: one query of the deployments agreed on Fullshift for each of the five cards the page shows (two applicants, three offers), however many companies are approved.
 const STATUS_READS_BESIDE_SENDS = 46;
 const sha = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 

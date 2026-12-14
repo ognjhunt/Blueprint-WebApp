@@ -16,7 +16,7 @@ authorizations. Each `website_atlas_authorization.v1` row binds `request_id`,
 `provider_retention`, `maximum_cost_usd`, `maximum_requests`,
 `expires_at_epoch`, and `claim_scope: development_only`.
 
-The signer must be the retained Mechlist sponsor. The terms reference is for
+The signer must be the retained Fullshift sponsor. The terms reference is for
 Atlas's beta, including its account retention/training settings; it cannot be
 inherited from Marble. The owner must actually accept disclosure of this source.
 Never infer that consent from an API key. Consent revocation and changed source
@@ -82,7 +82,7 @@ articulation, or physical evidence.
 ## Automatic consented previews (owner exception 2026-10-22)
 
 The repo owner approved automatic Atlas 3D previews of website uploads as
-Mechlist-paid spend within a Mechlist-internal per-capture allowance (see
+Fullshift-paid spend within a Fullshift-internal per-capture allowance (see
 `AGENTS.md`). The owner chose accuracy over cost: the allowance is a high safety
 ceiling against runaway spend (planned $25, schema maximum $100), never a limit
 on how many frames or views a preview uses. It is a side lane: the native/Marble sponsorship, its assessment

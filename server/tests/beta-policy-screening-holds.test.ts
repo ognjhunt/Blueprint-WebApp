@@ -3,7 +3,7 @@
  * A job held at the scene stage, by name: the Pipeline's hold is bound to the
  * scene intake and the job, read by the job page as the simulation's hold,
  * told to the site once and to our team once, and silenced by a release.
- * Campaign records of Mechlist's retired early trial stay stored and never
+ * Campaign records of Fullshift's retired early trial stay stored and never
  * speak: the scene's own outcome, a blocked hold, or the published simulation
  * package does. Real ingest, outbox and ops scan over the shared Firestore
  * fake; the email and Slack transports are spies.
@@ -68,7 +68,7 @@ beforeEach(() => {
 });
 
 describe("a website evaluation held before any campaign started", () => {
-  it("stores the account's monthly spend limit as a wait on Mechlist, never a setup problem, and sends no email", async () => {
+  it("stores the account's monthly spend limit as a wait on Fullshift, never a setup problem, and sends no email", async () => {
     await ingestBetaPolicyScreeningHold(parseBetaPolicyScreeningHold(sealHold({ reason_code: "team_scene_packet_blocked",
       detail_code: "account_monthly_spend_limit_reached" }))!);
     expect(holdRun()).toMatchObject({ state: "blocked", screening_outcome: "awaiting_spend_approval" });

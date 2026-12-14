@@ -40,7 +40,7 @@ const retained = path.join(output, "runs", runId);
 const fixture = path.resolve("output/reliability-program/journeys-fixture.mp4");
 const cases = [
   ["UI-001", "phone_desktop"], ["UI-002", "phone_mobile"],
-  // UI-003 and UI-004 were the Mechlist filming-visit journeys, retired 2026-11-11.
+  // UI-003 and UI-004 were the Fullshift filming-visit journeys, retired 2026-11-11.
   ["UI-005", "phone_non_us"], ["UI-006", "upload_clear_desktop"], ["UI-007", "upload_clear_mobile"],
   ["UI-008", "upload_privacy_held"], ["UI-009", "upload_privacy_unknown"], ["UI-010", "upload_manifest_retry"],
   ["UI-011", "upload_storage_unavailable"], ["UI-012", "missing_email"], ["UI-013", "unknown_country"],

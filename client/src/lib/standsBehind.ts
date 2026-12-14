@@ -3,7 +3,7 @@
  * general liability insurance and to when, who does the risk assessment, what it does if a robot stops, whether anyone
  * operates the robot from off site and what happens to camera footage. Each is a fixed choice with its own sentence,
  * stated once with its own press (`company-statements-2026-12-09.1`) on the company's own record, never on an offer, and
- * shown as the company's own statement, unchecked by Mechlist. Nothing here is required; a part left out reads "Not
+ * shown as the company's own statement, unchecked by Fullshift. Nothing here is required; a part left out reads "Not
  * stated". Read by the client and the server.
  */
 import { ifItStopsText, sanitizeIfItStops, type IfItStops } from "./ifItStops";
@@ -72,7 +72,7 @@ export function shownStandsBehind(stored: unknown, nowMs: number): StandsBehind 
 
 export const NOT_STATED = "Not stated";
 export const STANDS_BEHIND_HEADING = "Insurance, safety, repairs and cameras";
-export const STANDS_BEHIND_NOTE = "The company's own statements. Mechlist has not checked them.";
+export const STANDS_BEHIND_NOTE = "The company's own statements. Fullshift has not checked them.";
 export const STANDS_BEHIND_NUDGE = "Sites see 'Not stated' for insurance, safety, repairs and cameras until you fill them in.";
 
 /** The five rows' labels, in their order. */

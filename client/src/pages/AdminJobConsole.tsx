@@ -43,7 +43,7 @@ const usd = (value: number) => value.toLocaleString("en-US", { style: "currency"
 
 const WHOSE: Readonly<Record<AdminJobStop["whose"], string>> = {
   site: "The site's step.",
-  blueprint: "Mechlist's step.",
+  blueprint: "Fullshift's step.",
   none: "Nothing is left to do.",
 };
 

@@ -1,13 +1,13 @@
 // @vitest-environment node
 /**
  * A received, authorized recording continues without a required brief
- * confirmation. The job page and receipt email agree that Mechlist owns the
+ * confirmation. The job page and receipt email agree that Fullshift owns the
  * work. Optional correction does not ask a filmed site to film again. These
  * fixtures claim the job to exercise the existing authorized upload route;
  * guest result notices still open the private job without an account step.
  *
  * Team-library access retains its confirmed-brief boundary (`teamJobAccess` →
- * `isRunnableTask`); automatic Mechlist evaluation uses source-bound authority.
+ * `isRunnableTask`); automatic Fullshift evaluation uses source-bound authority.
  *
  * Nothing here is a hand-built job record. The job starts from the real
  * `POST /api/inbound-request` handler with the exact body the public start form
@@ -239,7 +239,7 @@ describe("a site that sends its footage before confirming its brief", () => {
     await sendFootage(token);
     const { teamJobAccess } = await import("../utils/teamJobAccess");
     // Team-library access retains its existing brief agreement requirement.
-    // The automatic Mechlist job evaluation has separate source-bound admission.
+    // The automatic Fullshift job evaluation has separate source-bound admission.
     expect(teamJobAccess(doc(`inboundRequests/${jobId}`)).evaluationAvailable).toBe(false);
 
     const { status, captureReceived } = await jobStatus(token);
@@ -422,7 +422,7 @@ describe("a site that will film on its phone and types no task", () => {
  * Owner decision 2026-11-07, "Confirm at upload": consent means the site agreed
  * to this exact task, and it is captured once. The start form requires the task
  * in the site's words and one box; submitting it is the confirmation. Anything
- * Mechlist infers later is a disclosed proposal that never un-confirms the
+ * Fullshift infers later is a disclosed proposal that never un-confirms the
  * brief or replaces the site's words. Only a change to the task itself needs
  * the site's click again. A submission without the box keeps the old flow.
  */
@@ -554,7 +554,7 @@ describe("a site that confirms its task when it submits it", () => {
     expect(record(requestId).briefReviewPending).toBe(true);
   });
 
-  it("is never un-confirmed, nor its words replaced, by anything Mechlist reads later", async () => {
+  it("is never un-confirmed, nor its words replaced, by anything Fullshift reads later", async () => {
     const { mergeBriefProposals, nameUnnamedTask } = await import("../utils/siteTaskBrief");
     const { humanDecisionDigest } = await import("../utils/human-reply-admission");
     const { recoverCaptureReviews } = await import("../utils/captureReviewRecovery");

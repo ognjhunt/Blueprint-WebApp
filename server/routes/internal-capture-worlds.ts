@@ -389,7 +389,7 @@ const sponsoredSceneRequest = z.object({
     accepted_by: z.string(), accepted_at_epoch: z.number().finite().positive() }).strict(),
 }).strict();
 
-// The Pipeline credential, current site consent and configured Mechlist cap
+// The Pipeline credential, current site consent and configured Fullshift cap
 // authorize preparation. No robot-team payment or site account is required.
 for (const operation of ["atlas-configuration", "preparation-spend", "preparation-settlement"] as const) router.post(
   `/owned-captures/:captureId/${operation}`, createPipelineSyncRateLimiter(), guard,

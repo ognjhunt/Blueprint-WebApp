@@ -1,5 +1,5 @@
 /**
- * Outcome questions after an introduction (PACKAGE_E E8). No person at Mechlist is in the loop.
+ * Outcome questions after an introduction (PACKAGE_E E8). No person at Fullshift is in the loop.
  *
  * Fourteen, 45 and 90 days after a site asked for an introduction, each side gets one email, unless final terms are
  * agreed or that side recorded something since the previous date (`outcomeQuestionDayApplies`): "How did
@@ -21,7 +21,7 @@
  * the marks its job page shows (`progress.visitAtIso`, `progress.pilotAtIso`), and its page marks are recorded as its
  * answers (`markIntroductionProgress`), so an answer given in either place shows in the other.
  *
- * An internal test job (owner, 2026-11-25) is asked only about its introduction to Mechlist's internal test company,
+ * An internal test job (owner, 2026-11-25) is asked only about its introduction to Fullshift's internal test company,
  * and only at the internal test inbox (both sides of that introduction are that inbox); the signed internal route can
  * ask a date's question at once (`queueInternalTestOutcomeQuestions`), so an engineering session need not wait 14 days.
  *
@@ -485,7 +485,7 @@ export async function outcomeLinkAsksEnding(payload: { r: string; c: string; sta
 
 export type InternalTestOutcomeQuestionsResult =
   | { ok: true; queued: string[];
-      /** Each side's answer links, as its email carries them: the pair is Mechlist's own, at the internal test inbox. */
+      /** Each side's answer links, as its email carries them: the pair is Fullshift's own, at the internal test inbox. */
       answers: Partial<Record<OutcomeSide, Array<{ state: OutcomeState; label: string; url: string }>>> }
   | { ok: false; reason: "store_unavailable" | "no_test_company" | "not_found" | "not_a_test_job" | "not_introduced" | "closed" };
 

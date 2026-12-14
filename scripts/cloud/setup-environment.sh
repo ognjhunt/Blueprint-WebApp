@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Setup script for the claude.ai cloud environment that runs Mechlist scenes.
+# Setup script for the claude.ai cloud environment that runs Fullshift scenes.
 #
 #   bash <Blueprint-WebApp clone>/scripts/cloud/setup-environment.sh
 #

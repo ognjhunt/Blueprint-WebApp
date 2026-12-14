@@ -8,8 +8,8 @@ const ZEROS = { meetings: 0, visits: 0, deployments: 0, reachedWorking: 0, worki
 
 describe("a company's record, as a page reads it", () => {
   it("pins the words", () => {
-    expect(COMPANY_RECORD_HEADING).toBe("Track record on Mechlist");
-    expect(COMPANY_RECORD_NOTE).toBe("Mechlist's record of what both sides pressed. Mechlist has not checked how any deployment went.");
+    expect(COMPANY_RECORD_HEADING).toBe("Track record on Fullshift");
+    expect(COMPANY_RECORD_NOTE).toBe("Fullshift's record of what both sides pressed. Fullshift has not checked how any deployment went.");
     expect(DEPLOYMENT_STATUS_LABELS).toEqual({ agreed: "Agreed", robots_on_site: "Robots on site", doing_the_job: "Doing the job",
       finished_as_agreed: "Finished as agreed", stopped_early: "Stopped early", stopped: "Stopped" });
   });

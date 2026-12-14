@@ -50,7 +50,7 @@ export interface RobotTeamAccessApplication {
   robot?: string | null;
   workWanted?: string | null;
   region?: string | null;
-  /** The application's old "Mechlist updates" box, on records before 2026-11-23 only. */
+  /** The application's old "Fullshift updates" box, on records before 2026-11-23 only. */
   optionalUpdates?: boolean;
   /** Where the company arrived from, cleaned (`arrivalSource.ts`); counted by source in the owner's numbers. */
   arrivalSource?: ArrivalSource;
@@ -134,12 +134,12 @@ export interface LibraryAccess {
   emailVerified: boolean;
   /** True when the viewer may see site tasks. */
   allowed: boolean;
-  /** Mechlist staff (admin/ops), who also see records no team is shown. */
+  /** Fullshift staff (admin/ops), who also see records no team is shown. */
   staff: boolean;
   /** An approved deployment company that must accept the current Terms and Privacy Policy before it sees any job. */
   termsRequired?: boolean;
   /**
-   * An approved account that is not a deployment company: a technology partner, or Mechlist's internal test company.
+   * An approved account that is not a deployment company: a technology partner, or Fullshift's internal test company.
    * It sees no site's job; its pages say jobs are shown to approved deployment companies, not "Apply" (C-7).
    */
   notDeploymentCompany?: true;
@@ -148,7 +148,7 @@ export interface LibraryAccess {
 
 export const EARLY_ACCESS_REQUIRED = {
   error:
-    "Mechlist is in early access for robot teams. Site tasks are shown to approved teams only; register interest for manual review when a real task fits.",
+    "Fullshift is in early access for robot teams. Site tasks are shown to approved teams only; register interest for manual review when a real task fits.",
   code: "early_access_required",
   get apply() {
     return `${appOrigin()}/contact/robot-team`;
@@ -526,7 +526,7 @@ export async function resolveViewerAccess(viewer: ViewerIdentity): Promise<Libra
     logger.warn({ error }, "Could not read robot-team access; treating as not approved");
   }
   const status = record?.status ?? "none";
-  // Mechlist's internal test company (`internalTestCompany.ts`), or any record carrying its marker: no library of real
+  // Fullshift's internal test company (`internalTestCompany.ts`), or any record carrying its marker: no library of real
   // jobs, no team bound, no Terms prompt. The test company opens an internal test job's own page only, where the job page
   // route checks the company itself (`loadCompanyJobPage`).
   if (hasInternalTestCompanyMarker(record)) return { status, signedIn, emailVerified, allowed: false, staff,

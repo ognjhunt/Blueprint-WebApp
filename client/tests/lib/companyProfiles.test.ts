@@ -67,7 +67,7 @@ describe("a company's own words", () => {
 });
 
 describe("what the pages show", () => {
-  it("says On Mechlist only for numbers of one or more", () => {
+  it("says On Fullshift only for numbers of one or more", () => {
     expect(onBlueprintLines({ introductions: 0, visits: 0, deployments: 0 })).toEqual([]);
     expect(onBlueprintLines({ introductions: 2, visits: 0, deployments: 1 })).toEqual(["Agreed to meet sites on 2 jobs", "1 deployment agreed"]);
   });
@@ -85,8 +85,8 @@ describe("what the pages show", () => {
       ?.companies[0].states).toBe("not_stated");
   });
 
-  // Never a zero that was not counted (spec 2026-12-09): a missing or malformed "On Mechlist" is left out, not read as zeros.
-  it("leaves out \"On Mechlist\" unless all three counts are whole numbers of zero or more", () => {
+  // Never a zero that was not counted (spec 2026-12-09): a missing or malformed "On Fullshift" is left out, not read as zeros.
+  it("leaves out \"On Fullshift\" unless all three counts are whole numbers of zero or more", () => {
     const listed = { name: "N", listed: true };
     for (const onBlueprint of [undefined, "3", { introductions: 1, visits: -1, deployments: 0 }, { introductions: 1, visits: "2", deployments: 0 },
       { introductions: 1.5, visits: 0, deployments: 0 }, { introductions: 1, visits: 0 }]) {

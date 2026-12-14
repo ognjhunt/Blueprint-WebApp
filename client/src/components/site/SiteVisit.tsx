@@ -100,7 +100,7 @@ export function ConfirmedVisit({ view, company }: { view: SiteVisitView; company
       {bring && <li>What they will bring: {bring}</li>}
       {rules.map(line => <li key={line}>{line}</li>)}
     </ul>
-    {view.recordedBy && <p className="ms-field-hint">Recorded by {view.recordedBy === "site" ? "the site" : company}, as agreed off Mechlist.</p>}
+    {view.recordedBy && <p className="ms-field-hint">Recorded by {view.recordedBy === "site" ? "the site" : company}, as agreed off Fullshift.</p>}
   </div>;
 }
 
@@ -109,7 +109,7 @@ type Mode = "propose" | "record" | "suggest" | null;
 /**
  * The visit between meeting and final terms, for either side (owner, 2026-12-08). `reader` is the side looking; `press`
  * sends a step on that side's route. Nothing here is required: the three ways are propose, pick, or record a time agreed
- * off Mechlist, which takes one entry by one side.
+ * off Fullshift, which takes one entry by one side.
  */
 export function VisitPanel({ reader, view, company, press, check, onChanged }: { reader: "site" | "company"; view: SiteVisitView; company: string;
   press: VisitPress; check: string; onChanged?: () => void }) {

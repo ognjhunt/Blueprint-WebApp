@@ -23,7 +23,7 @@ export type CompanyWebsiteCheckInput = { websiteHost: string; pageText: string }
 export type CompanyWebsiteCheckOutput = z.infer<typeof companyWebsiteCheckOutputSchema>;
 
 export const COMPANY_WEBSITE_CHECK_INSTRUCTION = [
-  "You check one company's own website for Mechlist, which shares robot job packets only with companies that deploy robots.",
+  "You check one company's own website for Fullshift, which shares robot job packets only with companies that deploy robots.",
   "Answer deploys_robots \"yes\" only when the page itself says the company installs, integrates, operates, rents or sells robots",
   "(robot arms, mobile robots, robotic cells or automation built on robots) for other businesses' work: integrators, robot makers",
   "that deploy their robots at customers, robots-as-a-service providers. Answer \"no\" when the page shows a different business.",

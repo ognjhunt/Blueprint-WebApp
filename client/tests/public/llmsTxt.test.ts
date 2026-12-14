@@ -13,7 +13,7 @@ describe("llms.txt says what the pages say", () => {
   // (`server/utils/describedJob.ts`). The sitemap lists /companies; llms.txt did not.
   it.each(["client/public/llms.txt", "client/public/llms-full.txt"])("%s names where jobs are posted from and the companies page", file => {
     const text = fs.readFileSync(path.join(ROOT, file), "utf8");
-    expect(text).toContain("Mechlist posts jobs from sites in the United States.");
+    expect(text).toContain("Fullshift posts jobs from sites in the United States.");
     expect(text).toContain("](https://tryblueprint.io/companies)");
   });
 

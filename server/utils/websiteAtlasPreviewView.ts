@@ -1,7 +1,7 @@
 /**
  * View-only access to a site's 3D preview.
  *
- * Owner decision 2026-10-29: Mechlist owns the reconstruction. A site views it in the
+ * Owner decision 2026-10-29: Fullshift owns the reconstruction. A site views it in the
  * vendored SuperSplat Viewer (client/public/splat-viewer) and is never offered the file.
  * The viewer fetches the splat once from a short-lived, owner-ticketed, same-origin route;
  * that ticket is domain-separated from the retired download ticket.

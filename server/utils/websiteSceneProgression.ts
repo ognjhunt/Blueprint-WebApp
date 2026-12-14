@@ -121,7 +121,7 @@ export async function readWebsiteTargetScope(requestId: string, captureId: strin
 /**
  * The scene-stage hold that speaks for a scene in this team: a stored hold record
  * (`betaPolicyScreeningHold`) that is blocked with a hold outcome. A released,
- * cancelled or closed hold says nothing. Campaign records of Mechlist's
+ * cancelled or closed hold says nothing. Campaign records of Fullshift's
  * retired early trial (`run_kind: beta_policy_screening`) stay stored for
  * withdrawal and the job ceiling, and are not read here.
  */

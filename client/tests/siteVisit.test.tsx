@@ -80,7 +80,7 @@ describe("the site's card", () => {
     expect(JSON.parse(String(init.body))).toEqual({ alias: "A", start: "2027-01-06T16:00:00.000Z" });
   });
 
-  it("records a time agreed off Mechlist with one entry", async () => {
+  it("records a time agreed off Fullshift with one entry", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<SiteVisitCard token="tok" alias="A" company="North Robotics" view={{ state: "none", zone: "America/Chicago", rev: 0 }} />);

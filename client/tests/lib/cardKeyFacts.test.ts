@@ -38,7 +38,7 @@ describe("cardKeyFacts", () => {
     expect(cardKeyFacts(fitSummary({ weight: "unsure", hours: "unsure" }, "Transport", null))).toEqual([]);
   });
 
-  it("reads a brief's rows by their labels, quotes the site's words, and never shows Mechlist's estimate or a long value", () => {
+  it("reads a brief's rows by their labels, quotes the site's words, and never shows Fullshift's estimate or a long value", () => {
     const rows: FitSummaryRow[] = [
       { key: "object", label: "Object", value: "carton", state: "from_video" },
       { key: "brief:carton_weight", label: "Carton weight", value: "About 8 to 11 kg", state: "from_video", source: "video_estimate" },

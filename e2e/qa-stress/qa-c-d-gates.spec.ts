@@ -1,7 +1,7 @@
 /**
  * Lane C, case 5 and 6 (stress test of 2026-11-29): the companies that may not see jobs, on a listed described job and a
- * listed video job: one that applied and waits, one Mechlist declined, an approved one that has not accepted the
- * current Terms, a technology partner, Mechlist's internal test company (which sees no real job), and a visitor who is
+ * listed video job: one that applied and waits, one Fullshift declined, an approved one that has not accepted the
+ * current Terms, a technology partner, Fullshift's internal test company (which sees no real job), and a visitor who is
  * not signed in. Each on Find jobs (API and page), the job page by its direct address, the job summary PDF, "Ask for a
  * video", the answer route and the deployment offer's press. Nothing of the job may reach any of them.
  *

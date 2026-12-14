@@ -56,7 +56,7 @@ const SHELL = [
   "    <script type=\"module\" crossorigin src=\"/assets/index-abc123.js\"></script>",
   "    <link rel=\"modulepreload\" crossorigin href=\"/assets/vendor-react-abc123.js\">",
   "    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-abc123.css\">",
-  "  <title>Mechlist</title>",
+  "  <title>Fullshift</title>",
   "</head>",
   "  <body><div id=\"root\"></div></body>",
   "</html>",

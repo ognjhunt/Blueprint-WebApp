@@ -318,7 +318,7 @@ export function TaskBriefReview(props: {
         beforeRecording: body.beforeRecording ?? [],
       };
     } catch {
-      setState({ status: "failed", message: "We could not reach Mechlist. Please try again shortly." });
+      setState({ status: "failed", message: "We could not reach Fullshift. Please try again shortly." });
       return;
     }
 

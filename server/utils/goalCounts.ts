@@ -1,10 +1,10 @@
 /**
- * Counts for the owner's goal (2026-12-06: as large a share as possible of robot deployments start on Mechlist): where
+ * Counts for the owner's goal (2026-12-06: as large a share as possible of robot deployments start on Fullshift): where
  * jobs and companies came from, approved companies that have not got in yet, how long a shared job waits for its first
  * answer, and how far each introduction went. Pure functions over records already read; `scripts/ops/outreach-counts.ts`
  * prints them and the staff job page shows the one that fits its line (`approvedNotYetIn`, `ownerTotals.ts`).
  *
- * Counts, states and dates only: never a name, an email, an address or anyone's own words. A source tag is Mechlist's
+ * Counts, states and dates only: never a name, an email, an address or anyone's own words. A source tag is Fullshift's
  * own campaign label or a website's host name, cleaned when it was stored and cleaned again here (`arrivalSource.ts`).
  */
 import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";

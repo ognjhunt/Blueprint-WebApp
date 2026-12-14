@@ -17,7 +17,7 @@ import type { RobotEmbodiment } from "../../client/src/types/robotEmbodiment";
  * Two populations live here with very different trust. A team that applied
  * through `/contact/robot-team` told us their own numbers. A team we want to
  * approach has numbers we read off a press release. Third-party deployments
- * are never implied to be Mechlist customers or Mechlist-prepared work, and
+ * are never implied to be Fullshift customers or Fullshift-prepared work, and
  * every public figure carries a primary source and an evidence grade
  * (`server/tests/robot-team-seed.test.ts`, `client/tests/data/publicFigures.test.ts`). A registry that blurs "they told us" with "we
  * inferred" will eventually put a fabricated capability in an outbound email.
@@ -32,7 +32,7 @@ import type { RobotEmbodiment } from "../../client/src/types/robotEmbodiment";
  *
  * Ordered by how much weight a claim can carry:
  *
- * - `measured`      — Mechlist ran the evaluation. Beats anything claimed.
+ * - `measured`      — Fullshift ran the evaluation. Beats anything claimed.
  * - `self_reported` — the team's own intake answer. Theirs to stand behind.
  * - `published`     — a primary source we can cite: a third party stated it in a
  *                     named public document, reproducible by opening the link.
@@ -97,7 +97,7 @@ export type RobotCapabilityField = keyof RobotCapability;
  *
  * `prospect` is the one to be careful with: it means we researched them and
  * they have not agreed to anything. Nothing about a prospect may be described
- * to a site as a Mechlist relationship.
+ * to a site as a Fullshift relationship.
  *
  * `engaged` is the only status that means supply, and it is earned, not set:
  * a team is `engaged` only while its `supplyAgreement` records all three
@@ -165,7 +165,7 @@ export interface RobotTeamRecord {
    */
   canonicalTeamId?: string | null;
   /**
-   * The verified Mechlist account this team belongs to. Planning works
+   * The verified Fullshift account this team belongs to. Planning works
    * without one; funding, switching spend on and confirming runs do not.
    * Written once by `bindTeamToAccount` and never moved.
    */

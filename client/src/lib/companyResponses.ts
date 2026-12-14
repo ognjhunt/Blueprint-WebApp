@@ -6,9 +6,9 @@
  * ("Company A", "Company B", in the order each company first appeared on that job), a date, one of the fixed labels
  * and why: the company's own words about its answer (2026-11-20), with every name, email, phone number, web address
  * and link of the company's taken out first (`removeIdentifyingDetails`, `jobCompanies.ts`). Only words given under
- * the current line ("The site is told your answer"), or recorded by Mechlist from the company's email since the staff
+ * the current line ("The site is told your answer"), or recorded by Fullshift from the company's email since the staff
  * form says the site reads them, are shown; words given under the older line ("not your company's name or your words")
- * never are. No note of Mechlist's (a note could name the company). The types below are the whole of what the site's
+ * never are. No note of Fullshift's (a note could name the company). The types below are the whole of what the site's
  * job page receives about companies; nothing else is added to them.
  *
  * Since 2026-11-23 (owner: a company applies, the site sees its applicants and accepts): an answer given under the
@@ -53,7 +53,7 @@ export const SITE_CLARIFICATION_LIMIT = 600;
 /**
  * What an application tells the site at a glance (owner, 2026-11-23, from the research on what sites decide on: proof
  * from similar jobs, how a company charges, and no cost surprises): how the company charges, an optional estimate range
- * in US dollars before a site visit (never a quote, and never a price of Mechlist's), how many similar jobs it has done,
+ * in US dollars before a site visit (never a quote, and never a price of Fullshift's), how many similar jobs it has done,
  * and what a visit must confirm. Every field is optional: a company that will not give a number before a visit still
  * applies.
  */
@@ -75,7 +75,7 @@ export const SIMILAR_JOBS_LABELS: Readonly<Record<SimilarJobs, string>> = {
 /**
  * The largest estimate a site reads, by how the company charges (stress test round 2, 2026-11-24: "$41,555,501.99 an hour"
  * carried a phone number, 415 555 0199, to the site before Accept). Generous for one site's one recurring job, and no
- * figure of Mechlist's: a ceiling on what the form takes.
+ * figure of Fullshift's: a ceiling on what the form takes.
  */
 export const ESTIMATE_MAX_USD_BY_CHARGE: Readonly<Record<Exclude<ChargeModel, "undecided">, number>> = {
   purchase: 10_000_000, subscription: 1_000_000, per_hour: 10_000, per_task: 10_000,
@@ -89,13 +89,13 @@ const PHONE_LENGTH_DIGITS = 7;
 export const VISIT_NOTE_LIMIT = 300;
 /** Beside every estimate the site reads, and under the company's estimate fields. */
 export const ESTIMATE_LABEL = "Estimate before a site visit. Not a quote.";
-export const ESTIMATES_NOT_CHECKED = "Estimates are each company's own, before a site visit. They are not quotes, and Mechlist does not check or guarantee them.";
+export const ESTIMATES_NOT_CHECKED = "Estimates are each company's own, before a site visit. They are not quotes, and Fullshift does not check or guarantee them.";
 /**
- * Beside one company's estimate on the site's page (a company's figure is its own, not a quote, and Mechlist
+ * Beside one company's estimate on the site's page (a company's figure is its own, not a quote, and Fullshift
  * does not check or guarantee it; the Terms say the same of an applicant's estimate). `ESTIMATE_LABEL` stays the
  * company's own form's hint about the estimate it gives.
  */
-export const SITE_ESTIMATE_LABEL = "The company's own estimate, before a site visit. Not a quote, and Mechlist does not check or guarantee it.";
+export const SITE_ESTIMATE_LABEL = "The company's own estimate, before a site visit. Not a quote, and Fullshift does not check or guarantee it.";
 export interface ApplicationEstimate { lowUsd: number; highUsd: number }
 /** The estimate an application gave when the site pressed Accept, recorded on the introduction. */
 export interface AcceptedEstimate { chargeModel: Exclude<ChargeModel, "undecided">; estimate: ApplicationEstimate }
@@ -211,7 +211,7 @@ export function companyResponseNeedsNote(state: CompanyResponseState): boolean {
 
 /**
  * Design 2026-12-14, "A proposed approach": on the company's own form an Apply says in a few words how it would handle the
- * job, as a "Need more details" says what it needs. Only the form: a published offer sent with one press, and Mechlist's
+ * job, as a "Need more details" says what it needs. Only the form: a published offer sent with one press, and Fullshift's
  * own automatic answers, carry no words (the offer is the proposal), and an application stored before keeps its place.
  */
 export function companyFormAnswerNeedsWords(state: CompanyResponseState): boolean {
@@ -355,7 +355,7 @@ export type SiteCompanyEntry =
       /** The site may press "Accept" for this company now. */
       canIntroduce?: boolean;
       /**
-       * The company applied, but Mechlist's approval of it was withdrawn since, so it cannot be accepted now (stress test
+       * The company applied, but Fullshift's approval of it was withdrawn since, so it cannot be accepted now (stress test
        * round 2, 2026-11-24: the card said "Applied" with no Accept and no reason). Said with `companyNotApprovedNow`.
        */
       notApprovedNow?: true;
@@ -382,7 +382,7 @@ export type SiteCompanyEntry =
       deploymentMarks?: import("./finalTerms").DeploymentMark[];
       /** The site visit with this company (owner, 2026-12-08; `siteVisit.ts`), once they met. */
       siteVisit?: import("./siteVisit").SiteVisitView;
-      /** How many deployments this company has agreed on Mechlist, and where its public page is (absent for none). */
+      /** How many deployments this company has agreed on Fullshift, and where its public page is (absent for none). */
       deployments?: import("./finalTerms").DeploymentsAgreed };
 
 /** What the site's job page receives about companies. */
@@ -424,9 +424,9 @@ export function elapsedSince(start: string | null | undefined, end: string | nul
 export const NO_RESPONSES_YET = "No responses yet.";
 /** Under an answer: the company's words, as the server gives them (its identity already taken out). */
 export const companyReason = (reason: string) => `In their words: “${reason}”`;
-/** Under an application whose company is not approved by Mechlist now (`notApprovedNow`). */
+/** Under an application whose company is not approved by Fullshift now (`notApprovedNow`). */
 export const companyNotApprovedNow = (name: string) =>
-  `${name} can't be accepted right now because it isn't approved by Mechlist at the moment.`;
+  `${name} can't be accepted right now because it isn't approved by Fullshift at the moment.`;
 /** Under an answer that is not a yes and carries no words the site may read: said plainly, nothing invented. */
 export const NO_REASON_SHOWN = "No reason shared.";
 /**

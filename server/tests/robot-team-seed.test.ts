@@ -2,7 +2,7 @@
  * The seed file's own discipline, enforced.
  *
  * These are real companies that have agreed to nothing. A third party cited as
- * evidence is never implied to be a Mechlist customer, and a public figure
+ * evidence is never implied to be a Fullshift customer, and a public figure
  * without a source does not ship. A comment
  * saying so is a hope; this is the check.
  */
@@ -41,7 +41,7 @@ describe("seeded prospects", () => {
   });
 
   it("never claims a measured or self-reported figure from public research", () => {
-    // measured means Mechlist ran it. self_reported means the team told us.
+    // measured means Fullshift ran it. self_reported means the team told us.
     // Neither can come from reading a web page.
     for (const team of robotTeamSeed) {
       for (const figure of team.figures) {
@@ -104,7 +104,7 @@ describe("the seed through the matcher", () => {
       seededCandidates().map((candidate) => matchRobotTeam(site, candidate)),
     );
     // Nothing researched can be counted in an email. A confirmed match needs a
-    // team to tell us or Mechlist to measure it.
+    // team to tell us or Fullshift to measure it.
     expect(summary.matched).toHaveLength(0);
     expect(summary.provisional.length + summary.ruledOut.length).toBe(robotTeamSeed.length);
   });
