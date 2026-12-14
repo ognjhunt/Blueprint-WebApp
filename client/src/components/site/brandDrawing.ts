@@ -29,9 +29,11 @@ export type MarkShape =
 /**
  * One letter: its x offset in the wordmark and its path, with its own transform after that offset if it has one. A
  * letter with `stroke` is drawn from the font's outline: filled nonzero and stroked that wide in the fill's colour,
- * round joins. Every other letter is filled evenodd.
+ * round joins. Every other letter is filled evenodd. `accent`, if the letter has one (the dot of an i or a j), is a part
+ * of it drawn the same way in the accent colour, not the letters' colour.
  */
-export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly transform?: string; readonly stroke?: number };
+export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly transform?: string; readonly stroke?: number;
+  readonly accent?: string };
 
 export const MARK_BOX = 120;
 /** The symbol, in its 120 by 120 box. */
@@ -61,7 +63,7 @@ export const WORDMARK_GLYPHS: readonly WordmarkGlyph[] = [
   { x: 146, d: "M0 0H18V76H0Z" },
   { x: 168.5, d: "M51 36H34Q33 29 25 29Q18 29 18 34Q18 38 30 40Q52 43 52 58Q52 77 26 77Q1 77 0 57H17Q18 65 27 65Q35 65 35 60Q35 56 23 54Q1 51 1 36Q1 17 26 17Q49 17 51 36Z" },
   { x: 225, d: "M0 76V0H18V25Q23 17 35 17Q54 17 54 40V76H36V43Q36 32 28 32Q18 32 18 44V76Z" },
-  { x: 285, d: "M0 18H18V76H0ZM0 0H18V9L14 13H0Z" },
+  { x: 285, d: "M0 18H18V76H0Z", accent: "M0 0H18V9L14 13H0Z" },
   { x: 307, d: "M7 76V32H0V18H7Q7 -2 37 0V14Q25 13 25 18H38V32H25V76Z" },
   { x: 348, d: "M7 6L25 2V18H37V32H25V55Q25 62 32 62H37V76H25Q7 76 7 58V32H0V18H7Z" },
 ];

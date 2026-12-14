@@ -16,7 +16,7 @@
  * (else 1); the letters from x = 120 + its `lockupGap` (else 18) on y = 22; between two letters the gap in `kern` for
  * that pair, or 5; each letter advances by its width; the lockup is ceil(x + 4) wide. The browser tab's icons draw the
  * symbol's `small` drawing (else its markup); the app icon draws it in `appIconFill` at `appIconScale` (else ink at 0.74)
- * on the orange square.
+ * on the orange square. A letter's `accent` part (the dot of an i or a j) is drawn in the accent wherever the name is.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -114,10 +114,10 @@ function matrixOf(transform = "") {
 
 /**
  * How far a letter's ink can reach above and below its box: every point of its path, control points included (so a
- * little generous), through its transform and widened by half its stroke. The letter table's paths use only absolute
- * M, L, H, V, Q and Z.
+ * little generous), through its transform and widened by half its stroke; the accent part, if the letter has one,
+ * counts as ink too. The letter table's paths use only absolute M, L, H, V, Q and Z.
  */
-function inkExtent(glyph) {
+export function inkExtent(glyph) {
   if (!glyph.d) return { top: 0, bottom: 0 };
   const m = matrixOf(glyph.transform);
   const pad = glyph.stroke ? (glyph.stroke / 2) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) : 0;
@@ -126,7 +126,7 @@ function inkExtent(glyph) {
   let x = 0;
   let y = 0;
   const take = (px, py) => { const ty = m[1] * px + m[3] * py + m[5]; top = Math.min(top, ty - pad); bottom = Math.max(bottom, ty + pad); };
-  for (const [, command, list] of glyph.d.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+  for (const [, command, list] of `${glyph.d}${glyph.accent ?? ""}`.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
     const v = list.trim() ? list.trim().split(/[\s,]+/).map(Number) : [];
     if (command === "M" || command === "L" || command === "Q") for (let i = 0; i < v.length; i += 2) { [x, y] = [v[i], v[i + 1]]; take(x, y); }
     else if (command === "H") for (const value of v) { x = value; take(x, y); }
@@ -134,6 +134,14 @@ function inkExtent(glyph) {
     else if (command !== "Z") throw new Error(`Unexpected path command ${command} in the letter table.`);
   }
   return { top, bottom };
+}
+
+/** The drawn letters of a name, as the drawing file holds them: x, path, and the letter's transform, stroke and accent part. */
+export function wordmarkGlyphs(name) {
+  return layoutWordmark(name).letters.filter(({ char }) => GLYPHS.chars[char].d).map(({ char, x }) => {
+    const { d, transform, stroke, accent } = GLYPHS.chars[char];
+    return Object.fromEntries(Object.entries({ x, d, transform, stroke, accent }).filter(([, value]) => value !== undefined));
+  });
 }
 
 /** One element of a symbol's markup, as the drawing file holds it. Paths are filled evenodd. */
@@ -226,11 +234,11 @@ export function drawingSource({ name, mark }) {
   const wordmarkX = MARK_BOX + lockupGap;
   const lockupWidth = Math.ceil(wordmarkX + width + 4);
   const emailWordmarkWidth = Math.round(((lockupWidth - MARK_BOX - 1) * EMAIL_LOGO_HEIGHT) / (MARK_BOX + 2));
-  const glyphLines = letters.filter(({ char }) => GLYPHS.chars[char].d).map(({ char, x }) => {
-    const glyph = GLYPHS.chars[char];
-    const parts = [`x: ${x}`, `d: ${JSON.stringify(glyph.d)}`];
+  const glyphLines = wordmarkGlyphs(name).map((glyph) => {
+    const parts = [`x: ${glyph.x}`, `d: ${JSON.stringify(glyph.d)}`];
     if (glyph.transform) parts.push(`transform: ${JSON.stringify(glyph.transform)}`);
     if (glyph.stroke) parts.push(`stroke: ${glyph.stroke}`);
+    if (glyph.accent) parts.push(`accent: ${JSON.stringify(glyph.accent)}`);
     return `  { ${parts.join(", ")} },`;
   });
   return `/**
@@ -265,9 +273,11 @@ export type MarkShape =
 /**
  * One letter: its x offset in the wordmark and its path, with its own transform after that offset if it has one. A
  * letter with \`stroke\` is drawn from the font's outline: filled nonzero and stroked that wide in the fill's colour,
- * round joins. Every other letter is filled evenodd.
+ * round joins. Every other letter is filled evenodd. \`accent\`, if the letter has one (the dot of an i or a j), is a part
+ * of it drawn the same way in the accent colour, not the letters' colour.
  */
-export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly transform?: string; readonly stroke?: number };
+export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly transform?: string; readonly stroke?: number;
+  readonly accent?: string };
 
 export const MARK_BOX = ${MARK_BOX};
 /** The symbol, in its ${MARK_BOX} by ${MARK_BOX} box. */

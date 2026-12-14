@@ -14,7 +14,7 @@
  *
  * Writes:
  *   client/public/brand/mark.svg              the symbol in the accent, its primary drawing unscaled
- *   client/public/brand/wordmark.svg          the drawn name in ink
+ *   client/public/brand/wordmark.svg          the drawn name in ink, the dot of an i or a j in the accent
  *   client/public/favicon.svg                 the symbol's small drawing in the accent (the browser tab)
  *   client/public/favicon-32.png, favicon.ico the same at 32 px, and at 16, 32 and 48 px in one icon file
  *   client/public/apple-touch-icon.png        the app icon, 180 px: the symbol in its app-icon colour (ink or white) at its
@@ -77,9 +77,12 @@ function shapeMarkup(shape, fill) {
 const symbol = (fill, shapes = MARK_SHAPES) => shapes.map((shape) => shapeMarkup(shape, fill)).join("");
 /** The symbol as the lockup draws it in its box: at its lockup scale, about the box's centre. */
 const lockupMark = (fill) => (LOCKUP_MARK_TRANSFORM ? `<g transform="${LOCKUP_MARK_TRANSFORM}">${symbol(fill)}</g>` : symbol(fill));
-/** One letter: evenodd, or a font outline thickened by a stroke in the fill's colour. */
-const letter = (glyph, fill) => `<path transform="translate(${glyph.x} 0)${glyph.transform ? ` ${glyph.transform}` : ""}"`
-  + (glyph.stroke ? ` stroke="${fill}" stroke-width="${glyph.stroke}" stroke-linejoin="round"` : ` fill-rule="evenodd"`) + ` d="${glyph.d}"/>`;
+/** One letter: evenodd, or a font outline thickened by a stroke in the fill's colour; its accent part (the dot of an i
+ * or a j) the same way in the accent. */
+const letterPath = (glyph, d, fill, own) => `<path transform="translate(${glyph.x} 0)${glyph.transform ? ` ${glyph.transform}` : ""}"`
+  + (own ? ` fill="${fill}"` : "")
+  + (glyph.stroke ? ` stroke="${fill}" stroke-width="${glyph.stroke}" stroke-linejoin="round"` : ` fill-rule="evenodd"`) + ` d="${d}"/>`;
+const letter = (glyph, fill) => letterPath(glyph, glyph.d, fill, false) + (glyph.accent ? letterPath(glyph, glyph.accent, accent, true) : "");
 const glyphs = (fill, x = 0, y = 0) => `<g fill="${fill}" transform="translate(${x} ${y})">`
   + WORDMARK_GLYPHS.map((glyph) => letter(glyph, fill)).join("") + "</g>";
 const label = `role="img" aria-label="${escapeAttribute(BRAND.name)}"`;

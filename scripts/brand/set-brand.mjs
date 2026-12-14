@@ -5,6 +5,9 @@
  *   node scripts/brand/set-brand.mjs --name Runlist                  a new name
  *   node scripts/brand/set-brand.mjs --mark hard-hat                 a new symbol (an id in symbols.json beside this file)
  *   node scripts/brand/set-brand.mjs --name Runlist --mark hard-hat  both
+ *   node scripts/brand/set-brand.mjs --redate                        neither: new dated image names and a redraw, after a
+ *                                                                    change to the letters, a symbol or the renderer that
+ *                                                                    changes the share card or the email images
  *
  * Before it changes anything it refuses, and says why, a name the letter table (glyphs.json) cannot draw or the rename
  * cannot find again, and a symbol the sheet does not have. Then it:
@@ -31,10 +34,11 @@ const args = process.argv.slice(2);
 const option = (flag) => { const at = args.indexOf(flag); return at >= 0 ? args[at + 1] : undefined; };
 const newName = option("--name");
 const newMark = option("--mark");
+const redate = args.includes("--redate");
 const known = new Set(["--name", "--mark"]);
-const stray = args.filter((arg, index) => !known.has(arg) && !known.has(args[index - 1]));
-if ((newName === undefined && newMark === undefined) || stray.length || args.some((arg, i) => known.has(arg) && (args[i + 1] === undefined || known.has(args[i + 1])))) {
-  console.error("Usage: node scripts/brand/set-brand.mjs [--name <NewName>] [--mark <symbol id>]");
+const stray = args.filter((arg, index) => !known.has(arg) && !known.has(args[index - 1]) && arg !== "--redate");
+if ((newName === undefined && newMark === undefined && !redate) || stray.length || args.some((arg, i) => known.has(arg) && (args[i + 1] === undefined || known.has(args[i + 1]) || args[i + 1] === "--redate"))) {
+  console.error("Usage: node scripts/brand/set-brand.mjs [--name <NewName>] [--mark <symbol id>] [--redate]");
   console.error(`Symbols: ${Object.keys(SYMBOLS).join(", ")}`);
   process.exit(2);
 }
@@ -58,7 +62,7 @@ if (problems.length) {
 }
 const nameChanges = name !== before.name;
 const markChanges = mark !== before.mark;
-if (!nameChanges && !markChanges) {
+if (!nameChanges && !markChanges && !redate) {
   console.log(`The brand is already "${name}" with the symbol ${mark}. Nothing to do.`);
   process.exit(0);
 }
@@ -112,7 +116,7 @@ while (Object.entries(images).some(([key, stem]) => dated(stem) === BRAND[key] |
 const moves = Object.entries(images).map(([key, stem]) => ({ key, from: BRAND[key], to: dated(stem) }));
 for (const { key, from, to } of moves) setField(new RegExp(`^(  ${key}: )"${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}",$`, "m"), `$1"${to}",`, `\`${key}\``);
 fs.writeFileSync(brandPath, brandSource);
-console.log(`${BRAND_FILE}: ${[nameChanges && `name "${before.name}" -> "${name}"`, markChanges && `mark ${before.mark} -> ${mark}`].filter(Boolean).join(", ")}; `
+console.log(`${BRAND_FILE}: ${[nameChanges && `name "${before.name}" -> "${name}"`, markChanges && `mark ${before.mark} -> ${mark}`].filter(Boolean).join(", ") || "name and mark as they were"}; `
   + `images ${moves.map(({ to }) => to).join(", ")}.`);
 
 // Every other place that spells an image path out (with or without its leading slash), except what the keep rules hold.

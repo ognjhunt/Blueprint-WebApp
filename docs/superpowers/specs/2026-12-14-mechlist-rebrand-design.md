@@ -171,6 +171,15 @@ Worker bee's values: scale 0.96 and a gap of 12 in the lockup, white at 0.684
 on the app icon. The Worker bee, First pick, Day & night and the Stubs stay in
 `symbols.json` as options.
 
+The owner also sent the logo as an animation, "Twin puts the dot on the i",
+and chose it for the header with an orange dot. Since the animation ends with
+the dot on the "i" in orange, the still logo's dot is orange everywhere: in
+`glyphs.json` the dots of "i" and "j" are a separate `accent` part of the
+letter, drawn in the accent in the header, `brand/wordmark.svg`, the email
+images and the share card. Those images got new dated names through
+`set-brand.mjs --redate`, which re-dates and redraws without a change of name
+or symbol.
+
 **Legal and consent text beside the new name.** A page under the Mechlist name
 still shows a consent line that says Blueprint, and the footer names Blueprint
 Robotics, Inc. That is accurate, and it is the owner's to change.
