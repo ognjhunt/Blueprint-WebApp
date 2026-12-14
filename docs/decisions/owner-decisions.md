@@ -75,6 +75,15 @@ What stayed as it was:
   plans, network details, insurance, a required video, an exact budget, the
   number or model of robots), and no review timeline yet.
 
+Two layout faults showed up in screenshots of these pages. Both were already
+on `main`. The owner: "keep both fixes in this PR".
+
+- A chosen answer on the question screens after posting was white on a pale
+  background. It now shows as a filled radio card.
+- The card with "Agree to meet" was squeezed at desktop width: four selectors
+  in `job-page.css` could never match an offer card. The button now sits
+  beside the card's first lines.
+
 Every new sentence of wording on a page or in an email is the agent's draft,
 reported to the owner.
 
