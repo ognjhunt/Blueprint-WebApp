@@ -193,7 +193,8 @@ export function companyFiltersOf(query: Record<string, unknown>): CompanyFilters
 
 const matches = (card: CompanyCard, filters: CompanyFilters) => (!filters.kind || card.kinds.includes(filters.kind))
   && (!filters.robot || card.robots.includes(filters.robot))
-  && (!filters.state || card.states === "all_us" || card.states.includes(filters.state));
+  // A company whose offers do not say where they work ("not_stated") is not listed under a state it never named.
+  && (!filters.state || card.states === "all_us" || (Array.isArray(card.states) && card.states.includes(filters.state)));
 
 /** One page of the public list, filtered (`/api/public/companies`). The cards are read at most once a minute. */
 export async function listPublicCompanies(filters: CompanyFilters, page: number): Promise<CompanyListPage> {

@@ -160,10 +160,11 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await page.setViewportSize({ width: 1440, height: 1400 });
   await robotStep.scrollIntoViewIfNeeded();
   await robotStep.screenshot({ path: path.join(SHOTS, "offer-robots-section-1440.png") });
-  // The other ways, opened: the robots' rates stay chosen until another way is picked.
+  // The other ways, opened: none picked yet (first-yes design, 2026-12-14), so the rates typed on the cards are the price.
   const charge = form.locator("details#charge-another-way");
   await charge.locator("summary").click();
-  await expect(charge.getByRole("radio", { name: "Use my robots' rates above" })).toBeChecked();
+  await expect(charge.getByRole("radio", { name: "Use my robots' rates above" })).not.toBeChecked();
+  await expect(charge.getByRole("radio", { checked: true })).toHaveCount(0);
   await charge.screenshot({ path: path.join(SHOTS, "offer-robots-charge-another-way-1440.png") });
   await page.setViewportSize({ width: 390, height: 2600 });
   await charge.scrollIntoViewIfNeeded();

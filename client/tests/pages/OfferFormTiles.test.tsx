@@ -300,7 +300,10 @@ describe("the preview", () => {
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
     const preview = within(form).getByRole("region", { name: OFFER_PREVIEW_TITLE });
     expect(within(preview).getByRole("heading", { name: "North Robotics" })).toBeVisible();
-    expect(within(preview).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("Cost to youFree");
+    // Nothing assumed (first-yes design, 2026-12-14): each unstated term reads as a site reads it, never Free.
+    expect(within(preview).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent(
+      "First stageTo be discussedCost to youDetermined after reviewing the jobEarliest startTo be confirmedAfter thatNot decided yet");
+    expect(within(preview).getByText("Where it works: Unspecified.")).toBeVisible();
     fireEvent.click(within(form).getByRole("button", { name: "Add a robot" }));
     const card = within(within(form).getByRole("group", { name: "Your robots" })).getAllByRole("listitem")[0];
     const name = within(card).getByRole("combobox", { name: "Robot name" });
@@ -311,6 +314,74 @@ describe("the preview", () => {
     const robots = within(preview).getByRole("list", { name: "Robots" });
     expect(robots).toHaveTextContent("DigitAgility Robotics · Humanoid$120 a day");
     expect(within(preview).getByText(COMPANY_OWN_FIGURE)).toBeVisible();
+  });
+});
+
+describe("an offer's unstated terms (first-yes design, 2026-12-14)", () => {
+  const terms = () => within(within(screen.getByRole("region", { name: OFFER_PREVIEW_TITLE })).getByRole("group", { name: "North Robotics's terms" }));
+  const company = { name: "North Robotics", website: "https://north.example" };
+
+  it("starts a new offer with nothing assumed, and the preview reads each term once the company states it", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [], company }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    expect(within(form).getByRole("spinbutton", { name: "First stage, in weeks" })).toHaveValue(null);
+    expect(within(form).getByRole("combobox", { name: "Earliest start" })).toHaveValue("");
+    expect(within(form).getByRole("option", { name: "Not chosen" })).toBeInTheDocument();
+    expect(within(form).getByRole("checkbox", { name: "Every US state" })).not.toBeChecked();
+    expect(within(form).getByRole("checkbox", { name: "Texas" })).not.toBeChecked();
+    for (const way of within(within(form).getByRole("group", { name: "What the site pays for the first stage" })).getAllByRole("radio"))
+      expect(way).not.toBeChecked();
+    fireEvent.change(within(form).getByRole("spinbutton", { name: "First stage, in weeks" }), { target: { value: "6" } });
+    fireEvent.change(within(form).getByRole("combobox", { name: "Earliest start" }), { target: { value: "within_month" } });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Texas" }));
+    fireEvent.click(within(form).getByRole("radio", { name: "Nothing" }));
+    expect(terms().getByText("6 weeks")).toBeVisible();
+    expect(terms().getByText("Within a month")).toBeVisible();
+    expect(terms().getByText("Free")).toBeVisible();
+    expect(screen.queryByText("Where it works: Unspecified.")).toBeNull();
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Palletizing" }));
+    fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => answer({ ok: true,
+      offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }));
+    fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved()).toMatchObject({ limits: { states: ["TX"] }, terms: { weeks: 6, sitePays: { kind: "nothing" }, earliestStart: "within_month" } });
+  });
+
+  it("saves and publishes an offer with every term left unstated", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [], company }))
+      .mockImplementationOnce(async (_url: string, init: RequestInit) => answer({ ok: true,
+        offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Palletizing" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    const sent = saved();
+    expect(sent.limits.states).toBe("not_stated");
+    expect(sent.terms).toEqual({ sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" });
+  });
+
+  it("shows what was stored when editing: Nothing picked, not stated as no pick, and no state ticked", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1), statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }], company }));
+    render(<PilotOfferSettings />);
+    let form = await screen.findByRole("form", { name: "Your deployment offer" });
+    expect(within(form).getByRole("radio", { name: "Nothing" })).toBeChecked();
+    expect(within(form).getByRole("checkbox", { name: "Every US state" })).toBeChecked();
+    expect(within(form).getByRole("spinbutton", { name: "First stage, in weeks" })).toHaveValue(4);
+    expect(terms().getByText("Free")).toBeVisible();
+    cleanup();
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { limits: { maxKg: null, maxSide: null, minHours: null, states: "not_stated" },
+      terms: { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" } }), statement,
+      offers: [{ index: 1, published: true, kinds: ["palletizing"] }], company }));
+    render(<PilotOfferSettings />);
+    form = await screen.findByRole("form", { name: "Your deployment offer" });
+    for (const way of within(within(form).getByRole("group", { name: "What the site pays for the first stage" })).getAllByRole("radio"))
+      expect(way).not.toBeChecked();
+    expect(within(form).getByRole("checkbox", { name: "Every US state" })).not.toBeChecked();
+    expect(within(form).getByRole("spinbutton", { name: "First stage, in weeks" })).toHaveValue(null);
+    expect(within(form).getByRole("combobox", { name: "Earliest start" })).toHaveValue("");
+    expect(terms().getByText("Determined after reviewing the job")).toBeVisible();
   });
 });
 

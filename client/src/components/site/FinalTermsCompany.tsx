@@ -18,19 +18,22 @@ import { DeploymentMarks, FinalTermsFacts, VersionStatus } from "@/components/si
 import { IfItStopsFields } from "@/components/site/IfItStopsFields";
 
 type PaysChoice = "nothing" | PilotPayKind | "by_robot";
+/** Not chosen yet (first-yes design, 2026-12-14): the form no longer starts on Nothing; the company chooses before it sends. */
+export const FINAL_TERMS_PAYS_CHOOSE = "Choose one";
 const PAYS_CHOICE_LABELS: Readonly<Record<PaysChoice, string>> = { nothing: "Nothing", once: "An amount, once", monthly: "An amount, monthly",
   per_item: "An amount, per item", by_robot: "Rates per robot, from your deployment offer" };
 
 /** The form's fields as typed, turned into terms, or null with what is wrong (`FINAL_TERMS_INVALID`). */
 export interface FinalTermsDraft {
   startDate: string; lengthKind: "dates" | "weeks"; endDate: string; weeks: string; count: string; which: string; work: string; successRule: string;
-  provides: SiteProvides[]; pays: PaysChoice; low: string; high: string; setUp: string; afterPilot: ChargeModel; contractUrl: string; note: string;
+  provides: SiteProvides[]; pays: PaysChoice | ""; low: string; high: string; setUp: string; afterPilot: ChargeModel; contractUrl: string; note: string;
   /** Only the parts chosen; optional. */
   ifItStops?: IfItStops;
 }
 
 export function finalTermsFromDraft(draft: FinalTermsDraft, ownFleet: CompanyFinalTerms["ownFleet"]): FinalTerms | null {
   let sitePays: PilotSitePays;
+  if (!draft.pays) return null;
   const setUpTyped = draft.pays === "nothing" || !draft.setUp.trim() ? null : typedEstimate("purchase", draft.setUp, draft.setUp);
   if (setUpTyped === "invalid" || (setUpTyped && !isEstimateAmount(setUpTyped.lowUsd, SET_UP_AS))) return null;
   const setUp = setUpTyped ? { setUp: setUpTyped.lowUsd } : {};
@@ -91,9 +94,9 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
     return { startDate: base?.startDate ?? "", lengthKind: base?.weeks !== undefined ? "weeks" : "dates", endDate: base?.endDate ?? "",
       weeks: base?.weeks !== undefined ? String(base.weeks) : "", count: base ? String(base.robots.count) : "1",
       which: base?.robots.which ?? data.ownFleet[0]?.name ?? "", work: base?.work ?? title, successRule: base?.successRule ?? successRule,
-      provides: base?.siteProvides ?? [], pays: pays ? pays.kind : "nothing",
+      provides: base?.siteProvides ?? [], pays: pays && pays.kind !== "after_review" ? pays.kind : "",
       low: pays && "low" in pays ? String(pays.low) : "", high: pays && "high" in pays ? String(pays.high) : "",
-      setUp: pays && pays.kind !== "nothing" && pays.setUp !== undefined ? String(pays.setUp) : "",
+      setUp: pays && "setUp" in pays && pays.setUp !== undefined ? String(pays.setUp) : "",
       afterPilot: base?.afterPilot ?? "undecided", contractUrl: base?.contractUrl ?? "", note: base?.note ?? "",
       // Terms sent keep their own "If it stops"; with none sent yet, the form starts from the company's own statement.
       ...(base ? base.ifItStops ? { ifItStops: base.ifItStops } : {} : data.ifItStopsDefault ? { ifItStops: data.ifItStopsDefault } : {}) };
@@ -154,16 +157,17 @@ export function FinalTermsCompanySection({ user, jobId, title, successRule, data
           onChange={event => set("provides", event.target.checked ? [...draft.provides, item] : draft.provides.filter(other => other !== item))} />{SITE_PROVIDES_LABELS[item]}</label>)}
       </fieldset>
       <fieldset><legend>Site pays</legend>
-        <label>Your figure<select value={draft.pays} onChange={event => set("pays", event.target.value as PaysChoice)}>
+        <label>Your figure<select required value={draft.pays} onChange={event => set("pays", event.target.value as PaysChoice | "")}>
+          <option value="" disabled>{FINAL_TERMS_PAYS_CHOOSE}</option>
           {(["nothing", ...PILOT_PAY_KINDS, ...(pricedFleet ? ["by_robot"] : [])] as PaysChoice[]).map(choice =>
             <option key={choice} value={choice}>{PAYS_CHOICE_LABELS[choice]}</option>)}</select></label>
-        {draft.pays !== "nothing" && draft.pays !== "by_robot" && <div className="final-terms-row">
+        {draft.pays && draft.pays !== "nothing" && draft.pays !== "by_robot" && <div className="final-terms-row">
           <label>From, in US dollars<input type="text" inputMode="decimal" value={draft.low} onChange={event => set("low", event.target.value)} /></label>
           <label>To, in US dollars<input type="text" inputMode="decimal" value={draft.high} onChange={event => set("high", event.target.value)} /></label>
           <span className="ms-field-hint">{PILOT_PAY_UNITS[draft.pays]}</span></div>}
-        {draft.pays !== "nothing" && <label>One-time set-up, in US dollars (optional)<input type="text" inputMode="decimal" value={draft.setUp}
+        {draft.pays && draft.pays !== "nothing" && <label>One-time set-up, in US dollars (optional)<input type="text" inputMode="decimal" value={draft.setUp}
           onChange={event => set("setUp", event.target.value)} /></label>}
-        {draft.pays !== "nothing" && <p className="ms-field-hint">Your own figure, paid directly to you, not through Blueprint.</p>}
+        {draft.pays && draft.pays !== "nothing" && <p className="ms-field-hint">Your own figure, paid directly to you, not through Blueprint.</p>}
       </fieldset>
       <label>After the first stage<select value={draft.afterPilot} onChange={event => set("afterPilot", event.target.value as ChargeModel)}>
         {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}</select></label>

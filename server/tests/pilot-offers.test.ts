@@ -2041,6 +2041,8 @@ describe("what the site pays and the offer's robots (an option for the owner, 20
     monthly: "4776b9d3044ed509a32d7efa4e8feb28ee1e55dba7a0397497fb63f9b017abfd",
     nothing: "86548e467483eadf01b5c47952c4ab4276b51b147e5a7f62f8fc037f7bcf6918",
   };
+  // An offer with every term it may leave unstated left so (first-yes design, 2026-12-14), computed once and pinned.
+  const UNSTATED_REVISION = "e8c9bf8080987213926ef00fd88158231b4b0de470f5c1fc344b89dbdc961941";
   afterEach(() => setAutoIntroduceOfferedForTests(true));
 
   it("saves the robots with their own rates, a per-item range in cents, and a set-up, and reads them back in one key order", async () => {
@@ -2114,6 +2116,36 @@ describe("what the site pays and the offer's robots (an option for the owner, 20
     expect(JSON.stringify(request.offerSnapshot.terms.sitePays)).toBe('{"kind":"once","low":5000,"high":8000}');
     expect((await companyPage(NORTH)).pilotRequest.terms.sitePays).toEqual(OFFER.terms.sitePays);
     expect((await sitePilot())!.offers[0].revision).toBe(BEFORE.once);
+  });
+
+  // First-yes design, 2026-12-14: a new offer may leave where, the weeks, the earliest start and what the site pays unstated.
+  // Its stored shape and revision are its own and stable; the site reads each term as not stated, never Free.
+  it("saves an offer with its terms unstated, in one stored shape under a stable revision, and reads it as not stated", async () => {
+    const UNSTATED = { ...OFFER, limits: { ...OFFER.limits, states: "not_stated" },
+      terms: { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" } };
+    const saved = await putOffer(NORTH, UNSTATED);
+    expect(saved.status, saved.raw).toBe(200);
+    expect(saved.body.offer.revision).toBe(UNSTATED_REVISION);
+    expect(JSON.stringify({ limits: state.docs.get(offerKey(NORTH))!.limits, terms: state.docs.get(offerKey(NORTH))!.terms }))
+      .toBe('{"limits":{"maxKg":25,"maxSide":null,"minHours":null,"states":"not_stated"},'
+        + '"terms":{"sitePays":{"kind":"after_review"},"siteProvides":[],"afterPilot":"undecided"}}');
+    // Saved again, the same revision; the site's card shows it under it, with the place left open, never ruled out.
+    expect((await putOffer(NORTH, UNSTATED)).body.offer.revision).toBe(UNSTATED_REVISION);
+    const [card] = (await sitePilot())!.offers;
+    expect(card.revision).toBe(UNSTATED_REVISION);
+    expect(card.unknown).toContain("region");
+    expect(card.offer.terms).toEqual(UNSTATED.terms);
+    // The site asks and the company confirms: its Apply carries no earliest start it never stated.
+    expect((await requestPilot(card.offerRef)).status).toBe(200);
+    const confirmed = await confirm(NORTH);
+    expect(confirmed.status, confirmed.raw).toBe(200);
+    const details = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)!.details;
+    expect(details).toEqual({ chargeModel: "undecided" });
+    // Not stated is its own value: nothing beside it, and weeks out of range still refused.
+    for (const bad of [withPays({ kind: "after_review", setUp: 100 }), { ...UNSTATED, terms: { ...UNSTATED.terms, weeks: 0 } },
+      { ...UNSTATED, limits: { ...UNSTATED.limits, states: "somewhere" } }]) {
+      expect((await putOffer(NORTH, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
   });
 
   it("treats a change of any robot's rate, minimum, name or way of working, and of the set-up, as a change of terms", async () => {
