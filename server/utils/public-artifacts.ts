@@ -1,4 +1,5 @@
 import path from "node:path";
+import { BRAND } from "../../client/src/data/brand";
 
 export type SitemapRoute = {
   changefreq: "weekly" | "monthly" | "yearly";
@@ -6,7 +7,7 @@ export type SitemapRoute = {
   priority: number;
 };
 
-export const sitemapBaseUrl = "https://tryblueprint.io";
+export const sitemapBaseUrl = BRAND.origin;
 
 const staticSitemapRoutes: SitemapRoute[] = [
   { path: "/", changefreq: "weekly", priority: 1.0 },

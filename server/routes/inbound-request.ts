@@ -46,6 +46,7 @@ import { isLocalLaunchSmokeProfile } from "../utils/launch-readiness";
 import { admitIntake, admitIntakeMessage, intakeMessageSuppression, intakeRefusal } from "../utils/betaAbuseCaps";
 import { newPosterEmailCode, POSTER_EMAIL_CODES_FIELD, posterEmailCodeEntry } from "../utils/posterEmailCode";
 import { inviteeDecision } from "../utils/inviteeAllowlist";
+import { BRAND } from "../../client/src/data/brand";
 import {
   COMMERCIAL_REQUEST_PATH_LABELS,
   COMMERCIAL_REQUEST_PATHS,
@@ -1052,11 +1053,11 @@ export function requestConfirmationText(params: { firstName: string; buyerType: 
   const greeting = params.firstName ? `Hi ${params.firstName},` : "Hi,";
   const body = params.buyerType === "site_operator"
     ? "Thanks for telling us about your site and its job. We have your request."
-    : "Thanks for getting in touch. Deployment companies request access to the jobs sites send:\nhttps://tryblueprint.io/jobs";
+    : `Thanks for getting in touch. Deployment companies request access to the jobs sites send:\n${BRAND.origin}/jobs`;
   return [
     greeting,
     body,
-    "How it works:\nhttps://tryblueprint.io/how-it-works",
+    `How it works:\n${BRAND.origin}/how-it-works`,
     EMAIL_SIGN_OFF,
   ].join("\n\n");
 }

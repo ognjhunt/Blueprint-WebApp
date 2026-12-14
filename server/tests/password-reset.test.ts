@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { csrfCookieHandler, csrfProtection } from "../middleware/csrf";
 import { COMPANY } from "../../client/src/data/company";
+import { BRAND } from "../../client/src/data/brand";
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), send: vi.fn(), warn: vi.fn() }));
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ authAdmin: { generatePasswordResetLink: mocks.generate } }));
 vi.mock("../utils/email", () => ({ sendEmail: mocks.send }));
@@ -31,8 +32,8 @@ describe("branded password recovery", () => {
   it("generates a Firebase reset credential and sends the shared Blueprint template through Resend", async () => {
     const response = await request({ email: " Owner@Example.com " });
     expect(response.status).toBe(202); expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(mocks.generate).toHaveBeenCalledWith("owner@example.com", { url: `${COMPANY.website}/sign-in`, handleCodeInApp: false });
-    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com", fromEmail: COMPANY.emails.hello, fromName: COMPANY.shortName, replyTo: COMPANY.emails.support, subject: "Reset your Blueprint password", html: expect.stringContaining("Reset password") }));
+    expect(mocks.generate).toHaveBeenCalledWith("owner@example.com", { url: `${BRAND.origin}/sign-in`, handleCodeInApp: false });
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com", fromEmail: COMPANY.emails.hello, fromName: BRAND.name, replyTo: COMPANY.emails.support, subject: "Reset your Blueprint password", html: expect.stringContaining("Reset password") }));
     expect(await response.text()).not.toContain("private-reset-code");
   });
   it("uses the same public confirmation for existing, absent, and undeliverable accounts", async () => {

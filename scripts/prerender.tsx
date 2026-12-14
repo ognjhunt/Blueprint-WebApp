@@ -1,4 +1,5 @@
 import { minimalMarketingRedirects } from "../client/src/data/minimalPublicSite";
+import { BRAND } from "../client/src/data/brand";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { appRoutePatterns, matchAppRoute, preloadMatchedRoute } from "../client/src/app/routes";
 import { AppRoot } from "../client/src/app/AppRoot";
@@ -67,7 +68,7 @@ function MinimalStaticPage({
       <Helmet>
         <title>{title}</title>
         <meta name="description" content={description} />
-        {canonical ? <link rel="canonical" href={`https://tryblueprint.io${canonical}`} /> : null}
+        {canonical ? <link rel="canonical" href={`${BRAND.origin}${canonical}`} /> : null}
         {noIndex ? <meta name="robots" content="noindex, nofollow" /> : null}
       </Helmet>
       <main>
