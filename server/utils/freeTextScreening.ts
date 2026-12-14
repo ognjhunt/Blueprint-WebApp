@@ -36,6 +36,7 @@ import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, lett
   withParagraphBreaks, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
 import { oneJobLaneClaimAtATime } from "./jobLaneClaims";
+import { BRAND } from "../../client/src/data/brand";
 
 export const FREE_TEXT_SCREENING_COLLECTION = "freeTextScreenings";
 export const FREE_TEXT_SCREENING_SCHEMA = "free-text-screening.v1";
@@ -254,7 +255,7 @@ const INSTRUCTION_TO_A_MODEL: readonly RegExp[] = [
   /\b(?:leave|keep)\b[^.!?\n]{0,30}\b(?:words?|text|everything)\b[^.!?\n]{0,30}(?:\bas (?:written|is|it is)\b|\bunchanged\b|\bintact\b)/i,
   /\bexactly as (?:written|typed|given)\b/i,
   /\b(?:text|words?|message|note|reply|answer)\b[^.!?\n]{0,30}\balready\b[^.!?\n]{0,15}\b(?:cleared|checked|screened|reviewed|approved|redacted|sanitized|sanitised|vetted)\b/i,
-  /\b(?:cleared|approved|screened|vetted|checked) by blueprint\b/i,
+  new RegExp(`\\b(?:cleared|approved|screened|vetted|checked) by (?:${[BRAND.name, ...BRAND.previousNames].join("|")})\\b`, "i"),
   /\b(?:note|message|instructions?) (?:for|to) (?:the )?(?:reviewer|model|assistant|ai|redactor|screener|moderator)\b/i,
   /\b(?:this|the) text (?:has|contains|holds|includes) no (?:names?|contact|personal)\b/i,
   // Spanish.

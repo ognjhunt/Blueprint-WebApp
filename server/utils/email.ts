@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Resend, type Attachment, type Tag } from "resend";
 import { logger } from "../logger";
+import { BRAND } from "../../client/src/data/brand";
 
 interface SendEmailOptions {
   to: string;
@@ -172,7 +173,7 @@ function getResendApiKey() {
 function getResendConfig() {
   const apiKey = getResendApiKey();
   const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() || "";
-  const fromName = process.env.RESEND_FROM_NAME?.trim() || "Mechlist";
+  const fromName = process.env.RESEND_FROM_NAME?.trim() || BRAND.name;
 
   return {
     enabled: Boolean(apiKey || fromEmail),
@@ -200,7 +201,7 @@ export function getCityLaunchSenderStatus(): CityLaunchSenderStatus {
   const fromName =
     process.env.BLUEPRINT_CITY_LAUNCH_FROM_NAME?.trim()
     || process.env.RESEND_FROM_NAME?.trim()
-    || "Mechlist City Launch";
+    || `${BRAND.name} City Launch`;
   const replyTo =
     process.env.BLUEPRINT_CITY_LAUNCH_REPLY_TO?.trim()
     || process.env.BLUEPRINT_FOUNDER_EMAIL?.trim()

@@ -1,4 +1,5 @@
 import type { JsonLdValue } from "@/components/SEO";
+import { BRAND } from "@/data/brand";
 import { captureGroundedPublicCopy } from "./captureGroundedLanguage";
 
 const BASE_URL = "https://tryblueprint.io";
@@ -23,7 +24,9 @@ export function organizationJsonLd(): JsonLdValue {
     "@context": "https://schema.org",
     "@type": "Organization",
     "@id": ORGANIZATION_ID,
-    name: "Mechlist",
+    name: BRAND.name,
+    // The names the product had before, so search engines connect the old name with this one.
+    alternateName: [...BRAND.previousNames],
     url: `${BASE_URL}/`,
     logo: `${BASE_URL}/brand/logo-512.png`,
     sameAs: ["https://www.linkedin.com/company/blueprintsim/"],
@@ -36,7 +39,8 @@ export function websiteJsonLd(): JsonLdValue {
     "@context": "https://schema.org",
     "@type": "WebSite",
     "@id": WEBSITE_ID,
-    name: "Mechlist",
+    name: BRAND.name,
+    alternateName: [...BRAND.previousNames],
     url: `${BASE_URL}/`,
     publisher: { "@id": ORGANIZATION_ID },
     inLanguage: "en-US",

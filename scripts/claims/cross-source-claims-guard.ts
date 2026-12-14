@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { BRAND } from "../../client/src/data/brand";
 import { pathToFileURL } from "node:url";
 
 export type ClaimType =
@@ -307,7 +308,7 @@ const STALE_FRAME_PATTERNS = [
   /\bcapture-first\b/i,
   /\bsite-world-first\b/i,
   /\bruns the candidate robot policies\b/i,
-  /\bBlueprint takes no cut\b/i,
+  new RegExp(`\\b(?:${[BRAND.name, ...BRAND.previousNames].join("|")}) takes no cut\\b`, "i"),
 ];
 const STALE_FRAME_NEGATION = /\b(not|never|no longer|replaced|replaces|retired|superseded|history|historical|instead of|before 2026-11-12)\b/i;
 

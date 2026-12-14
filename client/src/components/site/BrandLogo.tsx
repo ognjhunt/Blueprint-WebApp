@@ -4,8 +4,10 @@
  * background it came about 0.4 s later, after its own request (phone audit, 2026-12-09). Bench (2026-12-11): the beam is
  * the site's amber and the lines take the text colour, as the reference draws them.
  */
+import { BRAND } from "@/data/brand";
+
 export function BrandLogo() {
-  return <a className="ms-brand" href="/" aria-label="Blueprint home">
+  return <a className="ms-brand" href="/" aria-label={`${BRAND.name} home`}>
     <svg className="ms-brand-mark" viewBox="8 8.5 84 84" aria-hidden="true" focusable="false">
       <rect x="8" y="15" width="84" height="13" fill="var(--site-amber)" />
       <defs><clipPath id="bp-brand-mark-clip"><rect x="0" y="28" width="100" height="58" /></clipPath></defs>
