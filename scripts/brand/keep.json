@@ -1,0 +1,216 @@
+{
+  "files": [
+    {
+      "glob": "scripts/brand/**",
+      "why": "this tool and its rules name the old name on purpose"
+    },
+    {
+      "glob": "client/src/data/brand.ts",
+      "why": "the brand module records the previous names"
+    },
+    {
+      "glob": "client/src/data/company.ts",
+      "why": "the legal entity, which does not change with the brand"
+    },
+    {
+      "glob": "client/src/lib/legalAcceptance.ts",
+      "why": "dated notes on each Terms and Privacy version, quoting the Terms, where the party is Blueprint"
+    },
+    {
+      "glob": "client/tests/legalPages.pinned.test.ts",
+      "why": "pins the legal pages' words"
+    },
+    {
+      "glob": "client/tests/recordedStatements.guard.test.ts",
+      "why": "pins wording people agreed to"
+    },
+    {
+      "glob": "client/tests/finalTerms.pinned.test.ts",
+      "why": "pins wording people agreed to"
+    },
+    {
+      "glob": "contracts/**",
+      "why": "mirrors of the Pipeline repository, compared byte for byte"
+    },
+    {
+      "glob": "research_notes/**",
+      "why": "dated research: history keeps its words"
+    },
+    {
+      "glob": "reports/**",
+      "why": "dated reports: history keeps its words"
+    },
+    {
+      "glob": "scripts/agent-text-eval/**",
+      "why": "a pre-registered experiment: its texts are the record"
+    },
+    {
+      "glob": "server/tests/fixtures/**",
+      "why": "recorded and shared test data, kept as recorded"
+    },
+    {
+      "glob": "**/*.css",
+      "why": "styles belong to the visual identity work, not the name"
+    },
+    {
+      "glob": "client/public/brand/",
+      "why": "logo files belong to the visual identity work"
+    },
+    {
+      "glob": "**/*.svg",
+      "why": "drawn images belong to the visual identity work"
+    },
+    {
+      "glob": "**/*.webmanifest",
+      "why": "app icons and names belong to the visual identity work"
+    },
+    {
+      "glob": "server/utils/emailLayout.ts",
+      "why": "the email layout belongs to the visual identity work"
+    },
+    {
+      "glob": "server/tests/email-layout.test.ts",
+      "why": "the email layout belongs to the visual identity work"
+    },
+    {
+      "glob": "client/src/components/site/BrandLogo.tsx",
+      "why": "the logo belongs to the visual identity work; its label reads BRAND.name"
+    }
+  ],
+  "phrases": [
+    {
+      "text": "let Blueprint use the recording",
+      "why": "recorded statement: recording rights 2026-11-02.v2"
+    },
+    {
+      "text": "I want Blueprint to evaluate",
+      "why": "recorded statement: task confirmation 2026-11-07.v1"
+    },
+    {
+      "text": "list your job on Blueprint's public jobs page",
+      "why": "recorded statement: start form 2026-12-08.v10"
+    },
+    {
+      "text": "share this job description with Blueprint on behalf of the site",
+      "why": "recorded statement: description authority 2026-10-06.v1"
+    },
+    {
+      "text": "\"and Blueprint does not check or guarantee them.\"",
+      "why": "recorded statement: deployment offer 2026-11-28.1"
+    },
+    {
+      "text": "They are not a quote, and Blueprint does not check or guarantee them.",
+      "why": "recorded statement: deployment offer 2026-11-28.2 and 2026-12-01.3"
+    },
+    {
+      "text": "We list your company on Blueprint for anyone to see",
+      "why": "recorded statement: deployment offer 2026-11-28.2 and 2026-12-01.3"
+    },
+    {
+      "text": "not a quote; Blueprint does not check them.",
+      "why": "recorded statement: deployment offer 2026-12-01.4"
+    },
+    {
+      "text": "Blueprint will text this number",
+      "why": "recorded statement: text alerts consent"
+    },
+    {
+      "text": "Blueprint is not a party to them, does not check or guarantee",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "If the site agrees, Blueprint records it, and your Blueprint page may list this",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "'s Blueprint page may list this deployment",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "agreed through Blueprint, never with whom",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "through Blueprint, never with whom",
+      "why": "recorded statement: final terms"
+    },
+    {
+      "text": "not through Blueprint.",
+      "why": "recorded statement: the final terms' figure label"
+    },
+    {
+      "text": "as your own statement. Blueprint does not check them.",
+      "why": "recorded statement: company statements 2026-12-09.1"
+    },
+    {
+      "text": "with deployment companies Blueprint has approved. \"",
+      "why": "recorded statement: job card answer public-task-card-with-answer-v1"
+    },
+    {
+      "text": "Blueprint news and updates",
+      "why": "recorded statement: the optional-updates box, optional-updates-v1 to v3"
+    },
+    {
+      "text": "I authorize Blueprint to send selected frames",
+      "why": "recorded statement: development test consent 2026-09-24.v1"
+    },
+    {
+      "text": "Blueprint pays the bounded provider cost",
+      "why": "recorded statement: development test consent 2026-09-24.v1"
+    },
+    {
+      "text": "Blueprint code: ",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: a deployment company applied",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: a deployment offer fits",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: a site asked for your deployment offer",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: your job link",
+      "why": "text message body: the text-alert consent and the carrier registration name Blueprint"
+    },
+    {
+      "text": "Blueprint: you've been asked to film a job${clause}. Blueprint turns the video into a job packet for robot",
+      "why": "text message body: the carrier registration names Blueprint"
+    }
+  ],
+  "patterns": [
+    {
+      "regex": "Blueprint Robotics",
+      "why": "the legal entity, Blueprint Robotics, Inc."
+    },
+    {
+      "regex": "Blueprint-WebApp",
+      "why": "the repository and Render service name"
+    },
+    {
+      "regex": "[Xx]-Blueprint-[A-Za-z-]+",
+      "why": "an HTTP header name, which the Pipeline sends and checks"
+    },
+    {
+      "regex": "Blueprint-public-page-reader",
+      "why": "the user agent the public page reader sends"
+    },
+    {
+      "regex": "-//Blueprint//",
+      "why": "the calendar product identifier"
+    },
+    {
+      "regex": "Render Blueprint|Blueprint-synced|Blueprint is synced",
+      "why": "Render's own feature, a Render Blueprint"
+    },
+    {
+      "regex": "Blueprint( |%20)scene( |%20)runs",
+      "why": "the name of the cloud environment"
+    }
+  ]
+}
