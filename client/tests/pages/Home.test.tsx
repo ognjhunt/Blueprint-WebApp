@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
 import { siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS } from "@/lib/exampleClips";
-import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
+import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_STARTERS } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { TYPING_ERASE_MS, TYPING_GAP_MS, TYPING_HOLD_MS, TYPING_PREFIX, TYPING_REDUCED_SWAP_MS, TYPING_TYPE_MS } from "@/lib/useTypingPlaceholder";
@@ -17,6 +17,8 @@ describe("Site-led homepage", () => {
   it("says the outcome and offers the site's button and the company's way in", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Post a job for robots.");
+    // The line under the headline (first-yes design, 13): what the site gets back, in the site's terms.
+    expect(HOME_SUB_LINE).toBe("Describe one repetitive job. See which companies are interested and what they can offer.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only "Post a job" link left is the closing band's.
     expect(screen.getByRole("button", { name: "Continue" }).closest(".pp-hero")).not.toBeNull();
@@ -35,6 +37,13 @@ describe("Site-led homepage", () => {
     // No price, no invented test result, no model or product names.
     expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI software|how sure|confidence|%|pilot|vendor|integrator|\bOEM\b/i);
     expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
+  });
+
+  // The description search engines read keeps its sentence (first-yes design, 13, agent's call): it names "companies
+  // that deploy AI robots", which the new line under the headline does not. `client/index.html` says the same.
+  it("keeps the search description's sentence as it was", () => {
+    expect(HOME_SEO_DESCRIPTION).toBe("Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer. "
+      + "See responses and choose who to meet. Free for everyone.");
   });
 
   const box = () => screen.getByRole("textbox", { name: "Describe the job" }) as HTMLTextAreaElement;
