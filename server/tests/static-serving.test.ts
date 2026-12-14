@@ -24,6 +24,7 @@ async function createStaticServer(routePatterns?: string[] | null) {
   await fs.writeFile(path.join(root, "assets", "index-abc123.js"), "export {};", "utf8");
   await fs.writeFile(path.join(root, "assets", "dm-sans-latin-wght-normal-Xz1IZZA0.woff2"), "wOF2", "utf8");
   await fs.writeFile(path.join(root, "brand", "mark.svg"), "<svg/>", "utf8");
+  await fs.writeFile(path.join(root, "favicon.ico"), "ICO", "utf8");
   await fs.writeFile(path.join(root, "version.json"), '{"git_sha":"x"}', "utf8");
   await fs.writeFile(
     path.join(root, "pricing", "index.html"),
@@ -370,6 +371,11 @@ describe("serveStatic", () => {
     }
     expect((await fetch(`${baseUrl}/version.json`)).headers.get("cache-control")).toBe("no-cache");
     expect((await fetch(`${baseUrl}/brand/mark.svg`)).headers.get("cache-control")).toBe("public, max-age=3600");
+    // An icon linked with its content version: the query names no other file and keeps the hour.
+    const icon = await fetch(`${baseUrl}/favicon.ico?v=80e81ceb`);
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(Buffer.from(await icon.arrayBuffer()).toString("utf8")).toBe("ICO");
     // A chunk this instance lacks may exist on the next one mid-deploy.
     expect((await fetch(`${baseUrl}/assets/gone-abc123.js`)).headers.get("cache-control")).toBe("no-store");
   });
