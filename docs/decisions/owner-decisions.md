@@ -9,6 +9,67 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-14: Blueprint becomes Mechlist (owner)
+
+The owner, with an identity sheet of four candidate brands: "i'm officially
+changing the name of the project/brand/website from Blueprint (old) to Mechlist
+(new - chance we change it again soon) … i like everything about mechlist
+OUTSIDE of the icon/logo … keep everything about mechlist including the color
+scehem, etc. please implement this in full - i will also be changing the
+website to mechlist.ai". The owner first asked for that sheet's Shiftmill rotor
+as the icon, then sent a second sheet of twelve symbols the same day: "lets use
+this branding/icon symbols instead of shiftmill - keep mechlist the name though
+- stub (#1) being the main icon that shows up everywhere". A record of this
+piece of work, not a new set of rules. The design, with each choice the owner
+did not make, is `docs/superpowers/specs/2026-12-14-mechlist-rebrand-design.md`.
+
+What was built:
+
+- **The name.** Every sentence a person reads names the product Mechlist:
+  pages, emails and their From name, page titles, the files crawlers read, the
+  prompts that write text for people. `client/src/data/brand.ts` holds the
+  name; `node scripts/brand/rename.mjs` rewrites the sentences that spell it
+  out and is the tool for the next rename. Its keep rules
+  (`scripts/brand/keep.json`) say what it leaves and why.
+- **The logo.** The Stub, a tilted job ticket with two punches, in orange
+  beside the drawn Mechlist wordmark, inline in the header
+  (`BrandLogo.tsx`, from `brandDrawing.ts`). The browser-tab icon is the Stub
+  alone; the app icon is the Stub in ink on an orange tile.
+  `node scripts/brand/render-assets.mjs` draws every image file from that one
+  geometry. The link-preview card and the email logo have dated filenames;
+  emails already sent keep the old logo.
+- **The colours.** Ink `#181A19`, paper `#F8F6EE`, orange `#FF572E`, peach
+  `#FDC6AA`, deep orange `#B5310B`, used as the sheet's concept screens use
+  them: a white page, ink text and ink buttons, paper panels, peach for the
+  chosen answer, orange only in the logo, the home headline's full stop and
+  small marks (it is about 3:1 on white, so it is never text). Corners are
+  5 px. The `--site-*` tokens are named by role now (`--site-action`,
+  `--site-link`, `--site-accent` and their relatives), since "green" and
+  "amber" no longer described them. The drawings, the emails and the four
+  pages the server writes as a string follow the same palette. This replaces
+  the Bench colours below; Bench's layout and drawings stand.
+- **The address.** `BRAND.origin` is the one place the site's address is
+  written, and the app answers on mechlist.ai as well as tryblueprint.io. The
+  address the site calls its own has NOT moved: a link in an email has to open,
+  and the owner has not yet said mechlist.ai serves the site. The move is
+  `node scripts/brand/move-origin.mjs --to https://mechlist.ai --write` and the
+  steps in `docs/runbooks/move-to-mechlist-ai.md`.
+
+What was left as it was, and is the owner's to change:
+
+- **Terms, privacy pages and every statement a person agreed to** still say
+  Blueprint, which the Terms define as Blueprint Robotics, Inc. So does the
+  optional-updates tickbox, while the email footer beside it says "Mechlist
+  updates". Versions that say Mechlist need wording the owner approves.
+- **Text messages** still begin "Blueprint:". The consent to be texted names
+  Blueprint, and the carrier registration is under that name.
+- **The company.** Blueprint Robotics, Inc., its postal address and its
+  `@tryblueprint.io` mailboxes are unchanged.
+- **The typeface** (agent's call). The sheet sets Mechlist in Inter; the site
+  stays on Schibsted Grotesk. A swap would move line breaks on every page.
+- **Internal names** nobody sees: `BLUEPRINT_*` settings, headers, storage
+  keys, the hosting and database project names, the repository names.
+
 ## 2026-12-14: the "first yes" recommendations (owner)
 
 The owner had an outside review compare two pieces of research on how
