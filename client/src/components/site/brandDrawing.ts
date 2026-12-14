@@ -8,8 +8,9 @@
  * The header's inline logo (`BrandLogo`) draws from it, and `scripts/brand/render-assets.mjs` writes every logo file,
  * icon and email image from it.
  *
- * Symbol: Stub (`stub`), drawn in a 120 by 120 box. Two punches in a job ticket give it a face. It may reach a unit
- * past the box: draw it with overflow visible, or in the box widened by one unit each side.
+ * Symbol: Stub, bigger eyes and antenna (`stub-eyes-antenna`), drawn in a 120 by 120 box. A job ticket with two eyes
+ * punched in it and an antenna on its top edge. It may reach a unit past the box: draw it with overflow visible, or in
+ * the box widened by one unit each side.
  *
  * Wordmark: 8 drawn letters, 77 units tall with the baseline at 76. In the lockup the wordmark starts 18 units after
  * the mark's box (0.15 of it) and its letters run from 22 to 99 inside it, so a wordmark drawn on its own is 77/120 of
@@ -34,7 +35,7 @@ export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly t
 export const MARK_BOX = 120;
 /** The symbol, in its 120 by 120 box. */
 export const MARK_SHAPES: readonly MarkShape[] = [
-  { tag: "path", transform: "rotate(-12 60 60)", d: "M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M45 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z M75 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z" },
+  { tag: "g", transform: "rotate(-12 60 60)", children: [{ tag: "path", d: "M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M42 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z M78 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z" }, { tag: "rect", x: 57, y: 8, width: 6, height: 16 }, { tag: "circle", cx: 60, cy: 8, r: 7 }] },
 ];
 
 /** The wordmark's letters, on a baseline at 76 in a box 77 high. */

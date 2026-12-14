@@ -20,7 +20,7 @@ export const BRAND = {
    * of the Stub). Choices the owner has liked, 2026-12-14: `stub`, `hard-hat`, `stub-eyes-antenna`. Change it with
    * set-brand.mjs; `scripts/brand/drawing.mjs` draws it into `brandDrawing.ts`.
    */
-  mark: "stub",
+  mark: "stub-eyes-antenna",
   /**
    * The one address the site calls its own: canonical URLs, the sitemap, links in emails. The site is moving to
    * `https://mechlist.ai`; this stays on the old address until the owner says the new one serves the site, because a
@@ -30,10 +30,10 @@ export const BRAND = {
   /** Every host the site answers on, old and new. */
   hosts: ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
-  shareImagePath: "/brand/og-card-2026-12-14.png",
+  shareImagePath: "/brand/og-card-2026-12-14b.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
-  emailMarkPath: "/brand/email-mark-2026-12-14.png",
-  emailWordmarkPath: "/brand/email-wordmark-2026-12-14.png",
+  emailMarkPath: "/brand/email-mark-2026-12-14b.png",
+  emailWordmarkPath: "/brand/email-wordmark-2026-12-14b.png",
   /**
    * The identity's colours, for what cannot read the site's CSS tokens (emails, pages the server writes as a string).
    * The site itself reads the `--site-*` tokens in `client/src/index.css`.
