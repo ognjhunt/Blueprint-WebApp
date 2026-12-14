@@ -120,7 +120,9 @@ function loadRoutePreloads(distPath: string): Record<string, string[]> | null {
  *   repeat visit asked again for each script and stylesheet (19 requests on
  *   the home page) just to hear "not modified".
  * - Images, icons and media in `public` keep their names across deploys, so
- *   they are kept for an hour only.
+ *   they are kept for an hour only. The site icons are linked with a content
+ *   version in a query (`/favicon.ico?v=...`, scripts/brand/render-assets.mjs),
+ *   for browsers that keep icons by address; the rule reads the path only.
  * - Everything else (HTML, version.json, robots.txt, llms.txt) is always
  *   revalidated: `no-cache` still lets the browser keep it and get a cheap
  *   304. HTML names the hashed files, and the deploy workflow polls
