@@ -107,13 +107,13 @@ test("the Terms and the previous Terms say a company's estimate is its own, befo
   await expect(article).not.toContainText("not a quote");
 });
 
-// Terms 2026-11-23.4 (owner, 2026-11-23): one sentence in section 6, Ownership, right after what Mechlist owns: a model
+// Terms 2026-11-23.4 (owner, 2026-11-23): one sentence in section 6, Ownership, right after what Blueprint owns: a model
 // in a simulation that comes from a public library stays under that library's license. The Terms before it (2026-11-23.3)
 // say nothing of it, and the Privacy Policy does not change. Since 2026-11-29.1 the previous Terms were 2026-11-25.2,
 // since 2026-12-01.1 they were 2026-11-29.1, since Terms 2026-12-01.2 they were 2026-12-01.1, since Terms 2026-12-08.1 they
 // were 2026-12-01.2, and since 2026-12-09.1 they are 2026-12-08.1; each says the same.
 test("the Terms and the previous Terms say a library model in a simulation stays under its own license; the Privacy Policy does not", async ({ page }) => {
-  const LIBRARY = "A model in a simulation that comes from a public library stays under that library's license, named in the simulation's README: Mechlist does not own it, and these Terms do not restrict it.";
+  const LIBRARY = "A model in a simulation that comes from a public library stays under that library's license, named in the simulation's README: Blueprint does not own it, and these Terms do not restrict it.";
   const OWNS = `subject to the rights these Terms give you, including a site's right to withdraw its job. ${LIBRARY} If you send us feedback`;
   const article = page.locator("article");
   await page.goto("/terms");
@@ -187,7 +187,7 @@ test("the Terms and Privacy Policy share no first look and offer no tested answe
 // and when, deployment offers, company pages, and the automated steps on people's words. The previous pages (2026-11-25.2)
 // kept what they said. Since 2026-12-01.1 the 2026-11-29.1 pages are the previous ones, and the current pages say the same
 // of what is live, in the words of 2026-12-01.1. Since Terms 2026-12-01.2 the previous Terms are 2026-12-01.1, and the
-// company section's money line says only that Mechlist does not charge companies today and that no price has been set.
+// company section's money line says only that Blueprint does not charge companies today and that no price has been set.
 test("the Terms and Privacy Policy say what is live, as the previous versions do", async ({ page }) => {
   const SHARING = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
   const NO_VIDEO = "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.";
@@ -222,7 +222,7 @@ test("the Terms and Privacy Policy say what is live, as the previous versions do
 
 // Terms and Privacy 2026-12-01.1 (owner, 2026-12-01: "go with recs"): pages say "meet", never "introduction", with the
 // same meaning, and the Privacy Policy names reading the public website of the company a site's work email names, kept
-// private to Mechlist. The previous pages (2026-11-29.1) keep their words. Since Terms 2026-12-01.2 the previous Terms
+// private to Blueprint. The previous pages (2026-11-29.1) keep their words. Since Terms 2026-12-01.2 the previous Terms
 // are 2026-12-01.1, which say "meet" too; the previous Privacy Policy was still 2026-11-29.1. Since 2026-12-09.1 the
 // previous Privacy Policy is 2026-12-01.1, which says "meet" and names the site's company website too.
 test("the Terms and Privacy Policy say meet, never introduction, and the Privacy Policy names reading a site's company website", async ({ page }) => {
@@ -244,10 +244,10 @@ test("the Terms and Privacy Policy say meet, never introduction, and the Privacy
   await expect(article).toContainText("We keep a record of each time a site and a company agree to meet.");
   await expect(article).toContainText("After agreeing to meet");
   await expect(article).toContainText("What we collect from public sources: when a site gives us a work email, we read the public website at that email's domain and keep a short private note of what it says about the business: its name, industry, what it makes or does, its rough size and the places it names.");
-  await expect(article).toContainText("to read the public website of the company a site's work email names, to check that the site is an operating business and to inform our own work, keeping what we note private to Mechlist: we never show it to a deployment company;");
+  await expect(article).toContainText("to read the public website of the company a site's work email names, to check that the site is an operating business and to inform our own work, keeping what we note private to Blueprint: we never show it to a deployment company;");
   await expect(article.locator("dd", { hasText: "reading a deployment company's website when it applies" }))
     .toContainText("reading the public website of the company a site's work email names, drafting replies");
-  await expect(article).toContainText("and the public website of the company a site’s work email names, for Mechlist’s own notes.");
+  await expect(article).toContainText("and the public website of the company a site’s work email names, for Blueprint’s own notes.");
   await page.goto("/privacy/previous");
   await expect(article).toContainText("Previous version, effective December 1, 2026");
   await expect(article).toContainText("We keep a record of each time a site and a company agree to meet.");
@@ -256,11 +256,11 @@ test("the Terms and Privacy Policy say meet, never introduction, and the Privacy
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-// Terms 2026-12-01.2 (owner, 2026-12-01: "i approve"): the company section's money line says only that Mechlist does not
+// Terms 2026-12-01.2 (owner, 2026-12-01: "i approve"): the company section's money line says only that Blueprint does not
 // charge companies today and that no price has been set; the billable-event sentence was internal. Terms 2026-12-08.1
 // and 2026-12-09.1 keep that line, the Terms before 2026-12-01.2 (2026-12-01.1) keep the billable-event sentence, and the
 // Privacy Policy does not change it.
-test("the Terms say Mechlist does not charge companies today; the previous Terms keep that line; the Privacy Policy does not change", async ({ page }) => {
+test("the Terms say Blueprint does not charge companies today; the previous Terms keep that line; the Privacy Policy does not change", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const NO_CHARGE = "Blueprint does not charge companies today, and no price has been set.";
   const article = page.locator("article");
@@ -315,13 +315,13 @@ test("the Terms say the service is free for sites and for deployment companies; 
 
 // Terms and Privacy 2026-12-09.1 (owner, 2026-12-09: "go ahead and implement it in FULL"; cut before it went live to what
 // is built, owner, 2026-12-09: "yes park those and finish the deployment record screens"): a company's page shows its
-// record and what it states about itself, and a deployment agreed on Mechlist is followed up on the job's page. The pages
+// record and what it states about itself, and a deployment agreed on Blueprint is followed up on the job's page. The pages
 // name no site's record and no AI agent. The previous pages (Terms 2026-12-08.1, Privacy 2026-12-01.1) keep their words.
 test("the 2026-12-09.1 Terms and Privacy Policy follow a deployment and show a company's record; they name no site's record or AI agent", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const DEPLOYMENT = "When they agree a deployment on Mechlist, each of them can mark how it is going and report a problem on the job's page";
-  const COMPANY_RECORD = "with your record on Mechlist: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed";
-  const PARKED = /agent key|AI agent|first looks at|suggest(ed)? answers|likely answers|we remind the side|four pages|your record on Mechlist, without/i;
+  const DEPLOYMENT = "When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page";
+  const COMPANY_RECORD = "with your record on Blueprint: the number of jobs on which you agreed to meet a site, the site visits and deployments that followed";
+  const PARKED = /agent key|AI agent|first looks at|suggest(ed)? answers|likely answers|we remind the side|four pages|your record on Blueprint, without/i;
   const article = page.locator("article");
   await page.goto("/terms");
   await expect(article).toContainText("Version 2026-12-09.1.");

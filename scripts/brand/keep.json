@@ -79,6 +79,10 @@
     {
       "glob": ".gitignore",
       "why": "file names, not copy"
+    },
+    {
+      "glob": "e2e/privacy-pages.spec.ts",
+      "why": "reads only the frozen Terms and Privacy pages, quoting their sentences"
     }
   ],
   "phrases": [
