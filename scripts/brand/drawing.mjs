@@ -2,7 +2,7 @@
 /**
  * Writes the logo's geometry, `client/src/components/site/brandDrawing.ts`, from the brand module: the letters of
  * `BRAND.name` and the symbol `BRAND.mark` (client/src/data/brand.ts), taken from the identity sheet's letter table
- * (`glyphs.json`) and its twelve symbols (`symbols.json`) beside this file. Those two files stay here, out of the
+ * (`glyphs.json`) and the symbols (`symbols.json`: the sheet's twelve and seven variations of the Stub) beside this file. Those two files stay here, out of the
  * client: the site ships only the letters and the symbol it draws.
  *
  *   node scripts/brand/drawing.mjs           write brandDrawing.ts for the current BRAND.name and BRAND.mark
@@ -52,7 +52,7 @@ export function nameProblem(name) {
   return undefined;
 }
 
-/** Why a symbol id is not one of the sheet's twelve, or undefined if it is. */
+/** Why a symbol id is not one in symbols.json, or undefined if it is. */
 export function markProblem(mark) {
   if (Object.hasOwn(SYMBOLS, mark)) return undefined;
   return `there is no symbol ${JSON.stringify(mark)} in scripts/brand/symbols.json; the symbols are ${Object.keys(SYMBOLS).join(", ")}`;

@@ -16,8 +16,9 @@ export const BRAND = {
   /** Names the product had before. A page that is frozen under an old name still passes it in its title. */
   previousNames: ["Blueprint"],
   /**
-   * The logo's symbol: an id in scripts/brand/symbols.json, the twelve symbols of the owner's identity sheet. The Stub
-   * (owner, 2026-12-14); the owner also likes `hard-hat`. `scripts/brand/drawing.mjs` draws it into `brandDrawing.ts`.
+   * The logo's symbol: an id in scripts/brand/symbols.json (the twelve of the owner's identity sheet and seven variations
+   * of the Stub). Choices the owner has liked, 2026-12-14: `stub`, `hard-hat`, `stub-eyes-antenna`. Change it with
+   * set-brand.mjs; `scripts/brand/drawing.mjs` draws it into `brandDrawing.ts`.
    */
   mark: "stub",
   /**

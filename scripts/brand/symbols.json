@@ -1,5 +1,5 @@
 {
- "about": "The twelve symbols of the owner's identity sheet (2026-12-14), each drawn in a 120 by 120 box; fill inherits. BRAND.mark in client/src/data/brand.ts names one by its id. Read by scripts/brand/drawing.mjs; never shipped to the browser.",
+ "about": "The symbols a mark can be, each drawn in a 120 by 120 box; fill inherits. The first twelve (stub to orbit) are the owner's identity sheet (2026-12-14); the seven after them (stub-eyes to stub-tear-antenna) are variations of the Stub drawn on 2026-12-14 at the owner's request. BRAND.mark in client/src/data/brand.ts names one by its id. Read by scripts/brand/drawing.mjs; never shipped to the browser.",
  "symbols": {
   "stub": {
    "name": "Stub",
@@ -60,6 +60,41 @@
    "name": "Orbit",
    "note": "Two shifts wrap around one task.",
    "markup": "<g transform=\"rotate(-27 60 60)\"><g transform=\"rotate(0 60 60)\"><path fill-rule=\"evenodd\" d=\"M4 55Q4 17 44 17H76Q116 17 116 55H91Q91 39 74 39H46Q29 39 29 55Z\"/></g><g transform=\"rotate(180 60 60)\"><path fill-rule=\"evenodd\" d=\"M4 55Q4 17 44 17H76Q116 17 116 55H91Q91 39 74 39H46Q29 39 29 55Z\"/></g><circle cx=\"60\" cy=\"60\" r=\"13\"/></g>"
+  },
+  "stub-eyes": {
+   "name": "Stub, bigger eyes",
+   "note": "The Stub with wider punches set further apart.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M42 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z M78 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z\"/></g>"
+  },
+  "stub-antenna": {
+   "name": "Stub, antenna",
+   "note": "The Stub with an antenna on its top edge.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M45 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z M75 43a7 7 0 0 1 7 7v20a7 7 0 0 1 -14 0v-20a7 7 0 0 1 7 -7Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  },
+  "stub-eyes-antenna": {
+   "name": "Stub, bigger eyes and antenna",
+   "note": "A job ticket with two eyes punched in it and an antenna on its top edge.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M42 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z M78 44a9.5 9.5 0 0 1 9.5 9.5v13a9.5 9.5 0 0 1 -19 0v-13a9.5 9.5 0 0 1 9.5 -9.5Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  },
+  "stub-mouth": {
+   "name": "Stub, speaker mouth",
+   "note": "The Stub with its eyes higher and four small punches under them.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M45 35a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M75 35a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M41.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M51.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M61.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M71.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z\"/></g>"
+  },
+  "stub-mouth-antenna": {
+   "name": "Stub, speaker mouth and antenna",
+   "note": "The Stub with bigger eyes, four small punches under them and an antenna.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V46A14 14 0 0 0 114 74V89Q114 98 105 98H15Q6 98 6 89V74A14 14 0 0 0 6 46V31Q6 22 15 22Z M42 34a9 9 0 0 1 9 9v9a9 9 0 0 1 -18 0v-9a9 9 0 0 1 9 -9Z M78 34a9 9 0 0 1 9 9v9a9 9 0 0 1 -18 0v-9a9 9 0 0 1 9 -9Z M41.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M51.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M61.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z M71.7 80a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
+  },
+  "stub-tear": {
+   "name": "Stub, tear line",
+   "note": "The Stub with its side notches lower and a perforation between them.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V64A10 10 0 0 0 114 84V89Q114 98 105 98H15Q6 98 6 89V84A10 10 0 0 0 6 64V31Q6 22 15 22Z M45 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M75 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M23.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M31.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M40.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M48.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M57.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M65.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M74.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M82.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M91.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z\"/></g>"
+  },
+  "stub-tear-antenna": {
+   "name": "Stub, tear line and antenna",
+   "note": "The Stub with a tear line and an antenna.",
+   "markup": "<g transform=\"rotate(-12 60 60)\"><path fill-rule=\"evenodd\" d=\"M15 22H105Q114 22 114 31V64A10 10 0 0 0 114 84V89Q114 98 105 98H15Q6 98 6 89V84A10 10 0 0 0 6 64V31Q6 22 15 22Z M45 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M75 33a7 7 0 0 1 7 7v13a7 7 0 0 1 -14 0v-13a7 7 0 0 1 7 -7Z M23.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M31.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M40.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M48.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M57.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M65.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M74.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M82.9 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z M91.4 74a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z\"/><rect x=\"57\" y=\"8\" width=\"6\" height=\"16\"/><circle cx=\"60\" cy=\"8\" r=\"7\"/></g>"
   }
  }
 }
