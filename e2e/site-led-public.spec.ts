@@ -48,10 +48,10 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await expect(intro.getByRole("link", { name: "Get access to jobs", exact: true })).toHaveAttribute("href", "#partner-application");
   await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
   await expect(intro.getByRole("link", { name: "See example jobs" })).toHaveAttribute("href", "#sample-job");
-  // Owner, 2026-12-10: six computer-made example jobs (clip plus made-up details) replaced the five real sample jobs, in the section the old links land on.
+  // Owner, 2026-12-10: computer-made example jobs (clip plus made-up details) replaced the five real sample jobs, in the section the old links land on; the packing job leads (2026-12-14).
   const examples = page.locator("#sample-job");
   await expect(examples.getByRole("heading", { name: "Example jobs", level: 2 })).toBeAttached();
-  await expect(examples.getByRole("tab")).toHaveText(["Pharmacy pickups", "Night restock", "Supply carts", "Café drinks", "Patch cords", "Tomato harvest"]);
+  await expect(examples.getByRole("tab")).toHaveText(["Order packing", "Pharmacy pickups", "Night restock", "Supply carts", "Café drinks", "Patch cords", "Tomato harvest"]);
   // Bench (2026-12-11): each is said to be made up, and its clip to be computer-made, not a real site.
   await expect(examples).toContainText("These are made up to show what you can learn from a job packet.");
   await expect(examples).toContainText("Computer-made, not a real site");

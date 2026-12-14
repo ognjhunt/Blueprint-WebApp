@@ -61,13 +61,42 @@ export const SEE_EXAMPLE_JOBS = "See example jobs";
 export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
 
 /**
- * The six example jobs on the Find jobs page (`SampleJob.tsx`; owner, 2026-12-10: the computer-made clips replaced the
+ * The seven example jobs on the Find jobs page (`SampleJob.tsx`; owner, 2026-12-10: the computer-made clips replaced the
  * five real deployments, and "writing made up details is fine"). Each is made up, worded the way a site would post it, and
  * keyed to its clip (`exampleClips.ts`, same slug and title). No source: none of them has one. Never a site's job on
  * Blueprint, and said so on every one (`SAMPLE_JOB.notLive`).
+ *
+ * The first leads (first-yes design, 2026-12-14, 8): a full packet, in the labels an approved company reads on a real job
+ * (`JOB_FACT_SHORT_LABELS` in `jobFacts.ts`, the funding answer in its own choice's words), what a visit needs to confirm,
+ * and the three answers a company can give, shown but pressing nothing. Only it has `packet` and `visitConfirms`.
  */
-export type SampleJobEntry = { slug: string; tab: string; title: string; sentence: string; done: string; facts: readonly string[] };
+export type SampleJobEntry = {
+  slug: string; tab: string; title: string; sentence: string; done: string; facts: readonly string[];
+  /** The site's answers, as label and value. */
+  packet?: readonly { label: string; value: string }[];
+  /** What a site visit needs to confirm. */
+  visitConfirms?: string;
+};
 export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
+  {
+    slug: "pack-orders", tab: "Order packing", title: "Pack orders into cartons",
+    sentence: "We pack personal care orders at the packing station in our fulfilment centre in Texas. Each order comes down the conveyor in a tote. The items go into a carton, the carton is sealed, and the shipping label goes on before it goes back on the conveyor.",
+    done: "Every order has the right items, is sealed, and has the right shipping label on it.",
+    facts: ["Fulfilment centre in Texas", "Personal care orders", "Conveyor, label printer and packing station"],
+    packet: [
+      { label: "Times an hour", value: "180 orders" },
+      { label: "Hours a week", value: "40–80" },
+      { label: "People on the job", value: "2" },
+      { label: "Weight", value: "Up to 3 lb" },
+      { label: "Items per order", value: "1–4" },
+      { label: "When", value: "Within three months" },
+      { label: "Approval", value: "Yes, approved" },
+      { label: "Video", value: "On file" },
+      { label: "Where else", value: "Other locations we operate" },
+      { label: "How many others", value: "4" },
+    ],
+    visitConfirms: "Whether the conveyor, label printer and packing station that are there now can be used as they are.",
+  },
   {
     slug: "pharmacy", tab: "Pharmacy pickups", title: "Pick a medicine box for a pickup order",
     sentence: "We make up pickup orders in the back room of our pharmacy. Each order is one or a few boxed medicines from the shelf bays, some of them on the top shelf. Each box goes into the customer's open paper bag on the packing bench.",

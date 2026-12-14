@@ -21,7 +21,7 @@ const PAGE_STEPS = HOW_COMPANY_STEPS.map((step, index) => index === 0 ? { key: s
  * intro: the title, the lead (its second sentence, `VISIT_WORTH_IT_LINE`, left out on a phone), "Get access to jobs", "See
  * example jobs" and "Already approved? Sign in" (friction audit C-4); the one list of open jobs directly under it (owner, 2026-12-10: no
  * Live jobs box, no Open now counts); "How it works" beside the one application (owner, 2026-12-08: the form above the
- * example jobs); the example jobs (six computer-made clips with made-up details; owner, 2026-12-10), with one quiet line
+ * example jobs); the example jobs (computer-made clips with made-up details; owner, 2026-12-10; the packing job leads, 2026-12-14), with one quiet line
  * when no job is live; then what else a live job shows and how a company answers. The header's "Find jobs" lands here.
  */
 export default function Partners() {
