@@ -34,7 +34,9 @@ export type WorkspaceTask = {
 };
 export type WorkspaceSnapshot = {
   role: WorkspaceRole;
-  profile: { name: string; organization: string; email: string; updatePreferences?: UpdatePreferences | null };
+  /** `jobPreferences`: a deployment company's own (`jobPreferences.ts`), null when none are saved; absent for a site. */
+  profile: { name: string; organization: string; email: string; updatePreferences?: UpdatePreferences | null;
+    jobPreferences?: import("../lib/jobPreferences").JobPreferences | null };
   tasks: WorkspaceTask[];
 };
 

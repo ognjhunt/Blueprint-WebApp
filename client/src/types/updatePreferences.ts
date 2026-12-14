@@ -17,9 +17,11 @@ export const updatePreferencesInputSchema = z.object({
   /**
    * Which new jobs a deployment company is emailed about (owner-approved, 2026-11-30; finding C-18): every new job (the
    * default, as before), or only jobs that fit its published deployment offer on paper (`pilotOfferFit.ts`). A company
-   * with no published offer gets every job, and is told why. Absent: every new job.
+   * with no published offer gets every job, and is told why. Absent: every new job. `fits_preferences` (the "first yes"
+   * design, 2026-12-14): only jobs that match the company's job preferences (`jobPreferences.ts`), chosen for it when it
+   * saves them from Find jobs; with none saved it gets every job, and is told why.
    */
-  jobEmailJobs: z.enum(["every", "fits_offer"]).optional(),
+  jobEmailJobs: z.enum(["every", "fits_offer", "fits_preferences"]).optional(),
   /** One email a day listing the day's new jobs instead of one email per job (`server/utils/jobDigest.ts`). Absent: off. */
   jobEmailDigest: z.boolean().optional(),
 });

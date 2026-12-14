@@ -53,14 +53,15 @@ export function companyWantsJobEmails(record: { preferencesAccountUid?: string |
 /**
  * Which new jobs, and how (owner-approved, 2026-11-30; finding C-18): only a choice saved in Settings counts, as for
  * `companyWantsJobEmails`. `jobs`: every new job (the default) or only jobs that fit the company's published deployment
- * offer on paper; `digest`: one email a day listing the day's new jobs (`jobDigest.ts`) instead of one per job.
+ * offer on paper, or (2026-12-14) only jobs that match its job preferences (`jobPreferences.ts`); `digest`: one email a day
+ * listing the day's new jobs (`jobDigest.ts`) instead of one per job.
  */
-export type JobEmailChoice = { jobs: 'every' | 'fits_offer'; digest: boolean };
+export type JobEmailChoice = { jobs: 'every' | 'fits_offer' | 'fits_preferences'; digest: boolean };
 export function companyJobEmailChoice(record: { preferencesAccountUid?: string | null; updatePreferences?: unknown },
   userPreferences?: unknown): JobEmailChoice {
   const saved = savedUpdatePreferences(record.preferencesAccountUid ? userPreferences : record.updatePreferences);
   if (saved?.source !== 'settings') return { jobs: 'every', digest: false };
-  return { jobs: saved.jobEmailJobs === 'fits_offer' ? 'fits_offer' : 'every', digest: saved.jobEmailDigest === true };
+  return { jobs: saved.jobEmailJobs ?? 'every', digest: saved.jobEmailDigest === true };
 }
 
 /** The suppression scopes that stop an optional job email. */

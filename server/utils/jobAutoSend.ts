@@ -13,7 +13,8 @@
  * - queues the new-job email (kind `robot_team_new_task`) to each of those companies that has not turned job emails
  *   off and is not suppressed (`companyWantsJobEmails`, owner 2026-11-20); the dispatch gate (`jobAlertIsCurrent`) re-checks listing, approval, preference and suppression;
  *   by the company's choice in Settings (owner-approved, 2026-11-30; finding C-18, `companyJobEmailChoice`), only a job that
- *   fits one of its published deployment offers on paper (every job while it has none, and its email says why), and held
+ *   fits one of its published deployment offers on paper (every job while it has none, and its email says why), or only a
+ *   job that matches its job preferences (2026-12-14, `jobPreferences.ts`; every job while it has none saved), and held
  *   for its one email a day instead (`jobDigest.ts`);
  * The site gets no email of its own here: its job link email already said where the job goes (to approved deployment
  *   companies once posted), and how to stop (ledger AL38, 2026-11-23).
@@ -49,6 +50,8 @@ import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, new
   suppressedForJobAlerts } from "./newJobAlerts";
 import { companyPublishedOffers, PILOT_OFFERS_COLLECTION, pilotFitJobOf } from "./pilotOffers";
 import { anyOfferFits } from "./companyOffers";
+import { jobMatchesPreferences, type PreferenceJob } from "../../client/src/lib/jobPreferences";
+import { preferenceJobOf, statedJobPreferencesOf } from "./jobPreferences";
 import { holdForDigest, readDigestHold, type DigestHold } from "./jobDigest";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./request-review-auth";
@@ -112,7 +115,7 @@ type Check = { schemaVersion: 1; nextAtMs: number; checkedAtMs: number; checks: 
 type PlannedEmail = { id: string; email: string; revision: string | null; scope: NewJobEmailScope; digest: DigestHold | null };
 /** What one call of the send carries from its claim to its turns: the job's lines, read once, as one email reads them. */
 type SendRun = { requestId: string; jobRef: FirebaseFirestore.DocumentReference; rowsAtIso: string; title: string;
-  kind: string; country: string | null; often: string[]; fitJob: Awaited<ReturnType<typeof pilotFitJobOf>>;
+  kind: string; country: string | null; often: string[]; fitJob: Awaited<ReturnType<typeof pilotFitJobOf>>; preferenceJob: PreferenceJob;
   sweep: boolean; now: () => Date; sentence: string | null; summary: JobSummaryFields | null; posterEmailVerified: boolean | null };
 type Turn = { next: string } | { done: { count: number; emailed: number; sentAtIso: string } }
   | { stopped: "not_listed" | "already_sent" | "no_companies" };
@@ -150,15 +153,19 @@ function scheduleCheck(tx: FirebaseFirestore.Transaction, ref: FirebaseFirestore
 /**
  * One company's new-job email, read in the turn's transaction: none when its address is unusable, it turned job emails
  * off, it is suppressed, or it chose only jobs that fit its offer and this one fits none of its published offers (with no
- * published offer it gets every job, and its email says why); held for its digest of the day when it chose one email a
- * day (owner-approved, 2026-11-30; finding C-18). Reads only.
+ * published offer it gets every job, and its email says why), or (2026-12-14) it chose only jobs that match its job
+ * preferences and this one does not (with none saved it gets every job, and its email says why); held for its digest of
+ * the day when it chose one email a day (owner-approved, 2026-11-30; finding C-18). Reads only.
  */
 async function plannedEmail(tx: FirebaseFirestore.Transaction, store: FirebaseFirestore.Firestore,
-  company: { id: string; data: RobotTeamAccessRecord }, fitJob: SendRun["fitJob"], atIso: string): Promise<PlannedEmail | null> {
+  company: { id: string; data: RobotTeamAccessRecord }, run: Pick<SendRun, "fitJob" | "preferenceJob">,
+  atIso: string): Promise<PlannedEmail | null> {
+  const { fitJob } = run;
   const email = String(company.data.email ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
-  const user = company.data.preferencesAccountUid
-    ? (await tx.get(store.collection("users").doc(company.data.preferencesAccountUid))).data()?.updatePreferences : undefined;
+  const account = company.data.preferencesAccountUid
+    ? (await tx.get(store.collection("users").doc(company.data.preferencesAccountUid))).data() : undefined;
+  const user = account?.updatePreferences;
   if (!companyWantsJobEmails(company.data, user)) return null;
   const suppression = (await tx.get(store.collection("email_suppressions").doc(email))).data();
   if (suppressedForJobAlerts(suppression)) return null;
@@ -171,6 +178,12 @@ async function plannedEmail(tx: FirebaseFirestore.Transaction, store: FirebaseFi
       company.id, company.data as unknown as Record<string, any>);
     if (offers.length && !anyOfferFits(offers, fitJob)) return null;
     scope = offers.length ? "fits" : "fits_no_offer";
+  }
+  // Only jobs that match its job preferences, read from its own account record: none saved, every job, and its email says why.
+  if (choice.jobs === "fits_preferences") {
+    const preferences = statedJobPreferencesOf(account);
+    if (preferences && !jobMatchesPreferences(preferences, run.preferenceJob)) return null;
+    scope = preferences ? "matches_preferences" : "no_preferences";
   }
   const digest = choice.digest ? await readDigestHold(tx, company.id, atIso) : null;
   return { id: company.id, email, revision: typeof company.data.decidedAtIso === "string" ? company.data.decidedAtIso : null,
@@ -207,7 +220,7 @@ async function sendTurn(store: FirebaseFirestore.Firestore, run: SendRun, reache
       .filter(companyRowMaySeeJobs);
     // Reads first: each company's saved preference and suppression, its own offer when it chose only jobs that fit it, and
     // its digest of the day (the day of this turn) when it chose one email a day.
-    const emailed = (await Promise.all(companies.map(company => plannedEmail(tx, store, company, run.fitJob, at.toISOString()))))
+    const emailed = (await Promise.all(companies.map(company => plannedEmail(tx, store, company, run, at.toISOString()))))
       .filter((company): company is PlannedEmail => company !== null);
     for (const company of companies) {
       tx.set(run.jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
@@ -218,7 +231,7 @@ async function sendTurn(store: FirebaseFirestore.Firestore, run: SendRun, reache
       // email would carry; the digest goes once the day is over.
       if (company.digest) {
         holdForDigest(tx, company.digest, { jobId: run.requestId, kind: run.kind, country: run.country, title: run.title,
-          facts: run.often }, company.scope === "fits");
+          facts: run.often }, company.scope === "fits", company.scope === "matches_preferences");
         continue;
       }
       const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(companyJobUrl(run.requestId), run.requestId, company),
@@ -325,7 +338,7 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       nextAtMs: at.getTime() + AUTO_SEND_CHECK_STEPS_MS[0], checkedAtMs: at.getTime(), checks: checkOf(record)?.checks ?? 0,
       reason: "sending" } satisfies Check }, { merge: true });
     return { run: { requestId, jobRef, rowsAtIso: atIso, title, kind: access.details.taskFamily, country,
-      often: card ? [] : rateInWords(readJobFacts(record)), fitJob, sweep, now,
+      often: card ? [] : rateInWords(readJobFacts(record)), fitJob, preferenceJob: preferenceJobOf(record, fitJob), sweep, now,
       // The job's first lines and chips (the screened words), and whether its poster's email is verified, as the job's card and
       // page say it (owner, 2026-12-02; `jobValidated.ts`), the same for every company's email of this send.
       sentence: words?.sentence ?? null, summary: words?.summary ?? null,

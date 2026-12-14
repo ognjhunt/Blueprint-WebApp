@@ -1,6 +1,8 @@
 import { taskListingSchema, listingConsentVersion } from "../utils/taskListingDetails";
 import { updatePreferencesInputSchema } from "../../client/src/types/updatePreferences";
 import { buildUpdatePreferences, savedUpdatePreferences, bindVerifiedPreferenceAccount, effectiveUpdatePreferences } from "../utils/updatePreferences";
+import { jobPreferencesInputSchema, savedJobPreferences } from "../../client/src/lib/jobPreferences";
+import { JOB_PREFERENCES_ASK_CLOSED_FIELD, JOB_PREFERENCES_FIELD } from "../utils/jobPreferences";
 import { logger } from "../logger";
 import {
   Router,
@@ -480,6 +482,8 @@ router.get(
         ) || text(caller.user.name),
       email: caller.email,
       updatePreferences: effectiveUpdatePreferences(savedUpdatePreferences(caller.user.updatePreferences)),
+      // A deployment company's own job preferences (`jobPreferences.ts`): read only by its own account, here for Settings.
+      ...(caller.role === "robot_team" ? { jobPreferences: savedJobPreferences(caller.user[JOB_PREFERENCES_FIELD]) } : {}),
     };
     return res.json({ role: caller.role, profile, tasks });
   }),
@@ -697,6 +701,48 @@ router.patch("/update-preferences", handle(async (req, res) => {
     const contact = await tx.get(contactRef);
     tx.update(userRef, { updatePreferences: preferences });
     if (contact.exists) tx.update(contactRef, { preferencesAccountUid: caller.uid, newJobAlertsOptIn: preferences.newJobAlerts });
+  });
+  return res.json({ ok: true });
+}));
+/**
+ * A deployment company's job preferences (the "first yes" design, section 4, 2026-12-14), on its own account record beside
+ * its email choices: saved from Find jobs' card (`from: "find_jobs"`) or from Settings, or cleared (`preferences: null`).
+ * Saved from the card, they also choose "Only jobs that match my job preferences" for its new-job emails, keeping its
+ * other email choices as Settings shows them; Settings leaves the email choice to the company. Any save or clear closes
+ * the card for good.
+ */
+const jobPreferencesSaveSchema = z.object({ preferences: jobPreferencesInputSchema.nullable(), from: z.enum(["find_jobs", "settings"]) }).strict();
+router.put("/job-preferences", handle(async (req, res) => {
+  requireRole(res, "robot_team");
+  const caller = identity(res);
+  if (!caller.verified) refuse(403, "Verify your email first, then save your job preferences.");
+  const input = jobPreferencesSaveSchema.parse(req.body);
+  const atIso = new Date().toISOString();
+  const userRef = db!.collection("users").doc(caller.uid);
+  await db!.runTransaction(async tx => {
+    const contactRef = db!.collection("robotTeamAccess").doc(accessRecordId(caller.email));
+    const [user, contact] = [await tx.get(userRef), await tx.get(contactRef)];
+    const stored = object(user.data());
+    const emails = input.from === "find_jobs" && input.preferences
+      ? buildUpdatePreferences({ ...(effectiveUpdatePreferences(savedUpdatePreferences(stored.updatePreferences))
+        ?? { newsletter: false, newJobAlerts: true }), jobEmailJobs: "fits_preferences" }, "settings")
+      : null;
+    tx.update(userRef, { [JOB_PREFERENCES_FIELD]: input.preferences ? { ...input.preferences, updatedAtIso: atIso } : null,
+      ...(typeof stored[JOB_PREFERENCES_ASK_CLOSED_FIELD] === "string" ? {} : { [JOB_PREFERENCES_ASK_CLOSED_FIELD]: atIso }),
+      ...(emails ? { updatePreferences: emails } : {}) });
+    // As a save in Settings binds it: the company's record reads this account's email choices from now on.
+    if (emails && contact.exists) tx.update(contactRef, { preferencesAccountUid: caller.uid, newJobAlertsOptIn: emails.newJobAlerts });
+  });
+  return res.json({ ok: true, message: input.preferences ? "Job preferences saved." : "Job preferences cleared." });
+}));
+/** Skip on Find jobs' card: closes it for good, nothing else. */
+router.post("/job-preferences/skip", handle(async (_req, res) => {
+  requireRole(res, "robot_team");
+  const userRef = db!.collection("users").doc(identity(res).uid);
+  await db!.runTransaction(async tx => {
+    const stored = object((await tx.get(userRef)).data());
+    if (typeof stored[JOB_PREFERENCES_ASK_CLOSED_FIELD] !== "string")
+      tx.update(userRef, { [JOB_PREFERENCES_ASK_CLOSED_FIELD]: new Date().toISOString() });
   });
   return res.json({ ok: true });
 }));
