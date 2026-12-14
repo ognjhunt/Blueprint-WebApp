@@ -5,6 +5,9 @@
  *   node scripts/brand/set-brand.mjs --name Runlist                  a new name
  *   node scripts/brand/set-brand.mjs --mark hard-hat                 a new symbol (an id in symbols.json beside this file)
  *   node scripts/brand/set-brand.mjs --name Runlist --mark hard-hat  both
+ *   node scripts/brand/set-brand.mjs --redate                        neither: new dated image names and a redraw, after a
+ *                                                                    change to the letters, a symbol or the renderer that
+ *                                                                    changes the share card or the email images
  *
  * Before it changes anything it refuses, and says why, a name the letter table (glyphs.json) cannot draw or the rename
  * cannot find again, and a symbol the sheet does not have. Then it:
@@ -14,9 +17,10 @@
  *      files stay, for pages and emails already sent;
  *   3. renames the product in copy, static files, guides and tests (`rename.mjs --from <old> --to <new> --write`, then
  *      `--check`), keeping what keep.json and keep-rules.mjs hold back;
- *   4. redraws the logo (`drawing.mjs` writes client/src/components/site/brandDrawing.ts) and every image file
+ *   4. redraws the logo (`drawing.mjs` writes client/src/components/site/brandDrawing.ts, and brandMotion.ts, the home
+ *      header's animation, which is drawn for one name and symbol and is off for any other) and every image file
  *      (`render-assets.mjs`);
- *   5. lists what it did not touch and who has to.
+ *   5. lists what it did not touch and who has to, and says so when the change switched the header's animation off.
  * Local only: it reads and writes files in this checkout and renders in the Playwright Chromium already installed.
  * Review the diff, run the checks, and commit.
  */
@@ -24,6 +28,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { SYMBOLS, currentBrand, markProblem, nameProblem, root } from "./drawing.mjs";
+import { motionProblem } from "./motion.mjs";
 import { loadKeepRules } from "./keep-rules.mjs";
 
 const BRAND_FILE = "client/src/data/brand.ts";
@@ -31,10 +36,11 @@ const args = process.argv.slice(2);
 const option = (flag) => { const at = args.indexOf(flag); return at >= 0 ? args[at + 1] : undefined; };
 const newName = option("--name");
 const newMark = option("--mark");
+const redate = args.includes("--redate");
 const known = new Set(["--name", "--mark"]);
-const stray = args.filter((arg, index) => !known.has(arg) && !known.has(args[index - 1]));
-if ((newName === undefined && newMark === undefined) || stray.length || args.some((arg, i) => known.has(arg) && (args[i + 1] === undefined || known.has(args[i + 1])))) {
-  console.error("Usage: node scripts/brand/set-brand.mjs [--name <NewName>] [--mark <symbol id>]");
+const stray = args.filter((arg, index) => !known.has(arg) && !known.has(args[index - 1]) && arg !== "--redate");
+if ((newName === undefined && newMark === undefined && !redate) || stray.length || args.some((arg, i) => known.has(arg) && (args[i + 1] === undefined || known.has(args[i + 1]) || args[i + 1] === "--redate"))) {
+  console.error("Usage: node scripts/brand/set-brand.mjs [--name <NewName>] [--mark <symbol id>] [--redate]");
   console.error(`Symbols: ${Object.keys(SYMBOLS).join(", ")}`);
   process.exit(2);
 }
@@ -58,7 +64,7 @@ if (problems.length) {
 }
 const nameChanges = name !== before.name;
 const markChanges = mark !== before.mark;
-if (!nameChanges && !markChanges) {
+if (!nameChanges && !markChanges && !redate) {
   console.log(`The brand is already "${name}" with the symbol ${mark}. Nothing to do.`);
   process.exit(0);
 }
@@ -112,7 +118,7 @@ while (Object.entries(images).some(([key, stem]) => dated(stem) === BRAND[key] |
 const moves = Object.entries(images).map(([key, stem]) => ({ key, from: BRAND[key], to: dated(stem) }));
 for (const { key, from, to } of moves) setField(new RegExp(`^(  ${key}: )"${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}",$`, "m"), `$1"${to}",`, `\`${key}\``);
 fs.writeFileSync(brandPath, brandSource);
-console.log(`${BRAND_FILE}: ${[nameChanges && `name "${before.name}" -> "${name}"`, markChanges && `mark ${before.mark} -> ${mark}`].filter(Boolean).join(", ")}; `
+console.log(`${BRAND_FILE}: ${[nameChanges && `name "${before.name}" -> "${name}"`, markChanges && `mark ${before.mark} -> ${mark}`].filter(Boolean).join(", ") || "name and mark as they were"}; `
   + `images ${moves.map(({ to }) => to).join(", ")}.`);
 
 // Every other place that spells an image path out (with or without its leading slash), except what the keep rules hold.
@@ -203,6 +209,10 @@ const forName = [
     + "be in scripts/brand/keep.json before a rename; if a pinned test fails after this, put that text back and add it there.",
 ];
 const left = [review, ...(nameChanges ? forName : [forMark])];
+// The header's animation is drawn for one name and symbol (scripts/brand/motion.json): say when this change turned it off.
+const motionOff = !motionProblem(before) && motionProblem({ name, mark });
+if (motionOff) left.push(`The home page's header animation is off now (client/src/components/site/brandMotion.ts holds none): ${motionOff}. `
+  + "The still logo is unchanged by this; an animation for the new name or symbol is a new drawing (motion.json), not a setting.");
 if (nameChanges && keptSummary.length) left.push(`The rename kept the old name where the keep rules say (rename.mjs --kept lists each place): ${keptSummary.join("; ")}.`);
 left.push(...otherCase);
 

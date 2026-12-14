@@ -6,8 +6,12 @@
  * from the Fullshift symbol sheet) beside this file. Those two files stay here, out of the client: the site ships only
  * the letters and the symbol it draws.
  *
- *   node scripts/brand/drawing.mjs           write brandDrawing.ts for the current BRAND.name and BRAND.mark
- *   node scripts/brand/drawing.mjs --check   exit 1 if brandDrawing.ts is not what this script writes
+ *   node scripts/brand/drawing.mjs           write brandDrawing.ts for the current BRAND.name and BRAND.mark, and
+ *                                            brandMotion.ts beside it
+ *   node scripts/brand/drawing.mjs --check   exit 1 if either file is not what this script writes
+ *
+ * `brandMotion.ts` is the home header's animation (`motion.mjs`, from `motion.json`): drawn for one name and symbol, so
+ * for any other it holds none (`MOTION = null`) and says why in its comment.
  *
  * `set-brand.mjs` runs it when the name or the symbol changes; run it on its own after changing glyphs.json or
  * symbols.json, then `node scripts/brand/render-assets.mjs` for the image files.
@@ -16,11 +20,13 @@
  * (else 1); the letters from x = 120 + its `lockupGap` (else 18) on y = 22; between two letters the gap in `kern` for
  * that pair, or 5; each letter advances by its width; the lockup is ceil(x + 4) wide. The browser tab's icons draw the
  * symbol's `small` drawing (else its markup); the app icon draws it in `appIconFill` at `appIconScale` (else ink at 0.74)
- * on the orange square.
+ * on the orange square. A letter's `accent` part (the dot of an i or a j) is drawn in the accent wherever the name is.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// motion.mjs uses this module's helpers only inside its functions, so the two can import each other.
+import { MOTION_FILE, motionProblem, motionSource } from "./motion.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.resolve(here, "../..");
@@ -29,7 +35,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(path.join(here, file), "ut
 export const GLYPHS = readJson("glyphs.json");
 export const SYMBOLS = readJson("symbols.json").symbols;
 
-const MARK_BOX = 120;
+export const MARK_BOX = 120;
 /** What a symbol without its own values gets: the identity sheet's lockup and app icon. */
 const SYMBOL_DEFAULTS = { lockupScale: 1, lockupGap: 18, appIconFill: "ink", appIconScale: 0.74 };
 const SYMBOL_FIELDS = ["name", "note", "markup", "small", ...Object.keys(SYMBOL_DEFAULTS)];
@@ -78,6 +84,12 @@ export function symbolProblem(symbol) {
   return undefined;
 }
 
+/** A symbol's lockup and app-icon values, its own or the defaults. */
+export function symbolValues(mark) {
+  const { lockupScale, lockupGap, appIconFill, appIconScale } = { ...SYMBOL_DEFAULTS, ...SYMBOLS[mark] };
+  return { lockupScale, lockupGap, appIconFill, appIconScale };
+}
+
 /** The name's letters placed by the sheet's rule: each letter's x from the start of the wordmark, and the width. */
 export function layoutWordmark(name) {
   const problem = nameProblem(name);
@@ -93,7 +105,7 @@ export function layoutWordmark(name) {
 }
 
 /** The affine matrix [a, b, c, d, e, f] of an SVG transform list made of translate, scale and rotate. */
-function matrixOf(transform = "") {
+export function matrixOf(transform = "") {
   let m = [1, 0, 0, 1, 0, 0];
   const times = (n) => { m = [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
     m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]]; };
@@ -114,10 +126,10 @@ function matrixOf(transform = "") {
 
 /**
  * How far a letter's ink can reach above and below its box: every point of its path, control points included (so a
- * little generous), through its transform and widened by half its stroke. The letter table's paths use only absolute
- * M, L, H, V, Q and Z.
+ * little generous), through its transform and widened by half its stroke; the accent part, if the letter has one,
+ * counts as ink too. The letter table's paths use only absolute M, L, H, V, Q and Z.
  */
-function inkExtent(glyph) {
+export function inkExtent(glyph) {
   if (!glyph.d) return { top: 0, bottom: 0 };
   const m = matrixOf(glyph.transform);
   const pad = glyph.stroke ? (glyph.stroke / 2) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) : 0;
@@ -126,7 +138,7 @@ function inkExtent(glyph) {
   let x = 0;
   let y = 0;
   const take = (px, py) => { const ty = m[1] * px + m[3] * py + m[5]; top = Math.min(top, ty - pad); bottom = Math.max(bottom, ty + pad); };
-  for (const [, command, list] of glyph.d.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+  for (const [, command, list] of `${glyph.d}${glyph.accent ?? ""}`.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
     const v = list.trim() ? list.trim().split(/[\s,]+/).map(Number) : [];
     if (command === "M" || command === "L" || command === "Q") for (let i = 0; i < v.length; i += 2) { [x, y] = [v[i], v[i + 1]]; take(x, y); }
     else if (command === "H") for (const value of v) { x = value; take(x, y); }
@@ -134,6 +146,14 @@ function inkExtent(glyph) {
     else if (command !== "Z") throw new Error(`Unexpected path command ${command} in the letter table.`);
   }
   return { top, bottom };
+}
+
+/** The drawn letters of a name, as the drawing file holds them: x, path, and the letter's transform, stroke and accent part. */
+export function wordmarkGlyphs(name) {
+  return layoutWordmark(name).letters.filter(({ char }) => GLYPHS.chars[char].d).map(({ char, x }) => {
+    const { d, transform, stroke, accent } = GLYPHS.chars[char];
+    return Object.fromEntries(Object.entries({ x, d, transform, stroke, accent }).filter(([, value]) => value !== undefined));
+  });
 }
 
 /** One element of a symbol's markup, as the drawing file holds it. Paths are filled evenodd. */
@@ -209,7 +229,7 @@ export function drawingSource({ name, mark }) {
   const symbol = SYMBOLS[mark];
   const symbolIssue = symbolProblem(symbol);
   if (symbolIssue) throw new Error(`The symbol ${mark} in scripts/brand/symbols.json: ${symbolIssue}.`);
-  const { lockupScale, lockupGap, appIconFill, appIconScale } = { ...SYMBOL_DEFAULTS, ...symbol };
+  const { lockupScale, lockupGap, appIconFill, appIconScale } = symbolValues(mark);
   const shapes = parseSymbol(symbol.markup);
   const smallShapes = symbol.small === undefined ? undefined : parseSymbol(symbol.small);
   const shift = round(MARK_BOX / 2 - (MARK_BOX / 2) * lockupScale);
@@ -226,11 +246,11 @@ export function drawingSource({ name, mark }) {
   const wordmarkX = MARK_BOX + lockupGap;
   const lockupWidth = Math.ceil(wordmarkX + width + 4);
   const emailWordmarkWidth = Math.round(((lockupWidth - MARK_BOX - 1) * EMAIL_LOGO_HEIGHT) / (MARK_BOX + 2));
-  const glyphLines = letters.filter(({ char }) => GLYPHS.chars[char].d).map(({ char, x }) => {
-    const glyph = GLYPHS.chars[char];
-    const parts = [`x: ${x}`, `d: ${JSON.stringify(glyph.d)}`];
+  const glyphLines = wordmarkGlyphs(name).map((glyph) => {
+    const parts = [`x: ${glyph.x}`, `d: ${JSON.stringify(glyph.d)}`];
     if (glyph.transform) parts.push(`transform: ${JSON.stringify(glyph.transform)}`);
     if (glyph.stroke) parts.push(`stroke: ${glyph.stroke}`);
+    if (glyph.accent) parts.push(`accent: ${JSON.stringify(glyph.accent)}`);
     return `  { ${parts.join(", ")} },`;
   });
   return `/**
@@ -265,9 +285,11 @@ export type MarkShape =
 /**
  * One letter: its x offset in the wordmark and its path, with its own transform after that offset if it has one. A
  * letter with \`stroke\` is drawn from the font's outline: filled nonzero and stroked that wide in the fill's colour,
- * round joins. Every other letter is filled evenodd.
+ * round joins. Every other letter is filled evenodd. \`accent\`, if the letter has one (the dot of an i or a j), is a part
+ * of it drawn the same way in the accent colour, not the letters' colour.
  */
-export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly transform?: string; readonly stroke?: number };
+export type WordmarkGlyph = { readonly x: number; readonly d: string; readonly transform?: string; readonly stroke?: number;
+  readonly accent?: string };
 
 export const MARK_BOX = ${MARK_BOX};
 /** The symbol, in its ${MARK_BOX} by ${MARK_BOX} box. */
@@ -327,13 +349,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`client/src/data/brand.ts: ${problem}.`);
     process.exit(1);
   }
-  const source = drawingSource(brand);
-  const file = path.join(root, DRAWING_FILE);
+  const files = [[DRAWING_FILE, drawingSource(brand)], [MOTION_FILE, motionSource(brand)]];
   if (process.argv.includes("--check")) {
-    const same = fs.existsSync(file) && fs.readFileSync(file, "utf8") === source;
-    console.log(same ? `${DRAWING_FILE} is what drawing.mjs writes.` : `${DRAWING_FILE} is not what drawing.mjs writes: run node scripts/brand/drawing.mjs.`);
-    process.exit(same ? 0 : 1);
+    const stale = files.filter(([file, source]) => !fs.existsSync(path.join(root, file)) || fs.readFileSync(path.join(root, file), "utf8") !== source);
+    for (const [file] of files) {
+      const same = !stale.some(([other]) => other === file);
+      console.log(same ? `${file} is what drawing.mjs writes.` : `${file} is not what drawing.mjs writes: run node scripts/brand/drawing.mjs.`);
+    }
+    process.exit(stale.length ? 1 : 0);
   }
-  fs.writeFileSync(file, source);
+  for (const [file, source] of files) fs.writeFileSync(path.join(root, file), source);
   console.log(`Wrote ${DRAWING_FILE}: "${brand.name}" with the symbol ${brand.mark}.`);
+  const off = motionProblem(brand);
+  console.log(off ? `Wrote ${MOTION_FILE}: no animation (${off}).` : `Wrote ${MOTION_FILE}: the header's animation for "${brand.name}".`);
 }

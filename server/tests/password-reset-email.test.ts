@@ -7,7 +7,7 @@ describe("password reset email", () => {
     const email = passwordResetEmail(link);
     expect(email.subject).toBe("Reset your Fullshift password");
     expect(email.text).toContain(link);
-    expect(email.html).toContain('/brand/email-mark-2026-12-14e.png');
+    expect(email.html).toContain('/brand/email-mark-2026-12-14f.png');
     expect(email.html).toContain('>Reset password</a>');
     expect(email.html).toContain('mode=resetPassword&amp;oobCode=fixture-only');
     expect(email.html).toContain('6801 Burnet Rd, Austin');

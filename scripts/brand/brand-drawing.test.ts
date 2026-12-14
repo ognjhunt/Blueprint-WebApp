@@ -10,7 +10,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BRAND } from "../../client/src/data/brand";
 import { DRAWING_FILE, GLYPHS, SYMBOLS, drawingSource, layoutWordmark, markProblem, nameProblem, parseSymbol,
-  symbolProblem } from "./drawing.mjs";
+  symbolProblem, inkExtent, wordmarkGlyphs } from "./drawing.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
@@ -77,6 +77,41 @@ describe("the sheet's lockup rule", () => {
     const clasp = parseSymbol(SYMBOLS.clasp.markup);
     expect(clasp).toHaveLength(1);
     expect(clasp[0]).toMatchObject({ tag: "g", transform: "translate(10 10) scale(0.8333) rotate(-35 60 60)" });
+  });
+});
+
+describe("the dot drawn in the accent", () => {
+  type Glyph = { x: number; d: string; accent?: string };
+  it("splits the dot of i and j into the accent part, keeping each letter's advance, drawing and ink", () => {
+    expect(GLYPHS.chars.i.advance).toBe(18);
+    expect(GLYPHS.chars.j.advance).toBe(31.979);
+    expect(GLYPHS.chars.i.d + GLYPHS.chars.i.accent).toBe("M0 18H18V76H0ZM0 0H18V9L14 13H0Z");
+    expect(GLYPHS.chars.i.accent).toBe("M0 0H18V9L14 13H0Z");
+    expect(GLYPHS.chars.j.accent).toMatch(/^M139 573Q.*Z$/);
+    expect(GLYPHS.chars.j.d).toMatch(/^M-29 -220V.*Z$/);
+    expect(GLYPHS.chars.j.d).not.toContain("M139");
+    for (const char of ["i", "j"]) {
+      const glyph = GLYPHS.chars[char];
+      expect(inkExtent(glyph), char).toEqual(inkExtent({ ...glyph, accent: undefined, d: glyph.d + glyph.accent }));
+    }
+    expect(inkExtent(GLYPHS.chars.j).bottom).toBeGreaterThan(77);
+    expect(Object.entries(GLYPHS.chars).filter(([, glyph]) => (glyph as { accent?: string }).accent).map(([char]) => char)).toEqual(["i", "j"]);
+  });
+
+  it("gives Fullshift one accent part, the dot of its i, at x 285 and from 0 to 13 of the wordmark", () => {
+    const accents = (wordmarkGlyphs("Fullshift") as Glyph[]).filter((glyph) => glyph.accent);
+    expect(accents).toHaveLength(1);
+    expect(accents[0].x).toBe(285);
+    expect(inkExtent({ d: accents[0].accent })).toEqual({ top: 0, bottom: 13 });
+    expect(drawingSource({ name: "Fullshift", mark: "twin" })).toContain('{ x: 285, d: "M0 18H18V76H0Z", accent: "M0 0H18V9L14 13H0Z" },');
+  });
+
+  it("gives Mechlist its dot without moving a letter, and a name without i or j none", () => {
+    const mechlist = wordmarkGlyphs("Mechlist") as Glyph[];
+    expect(mechlist.map((glyph) => glyph.x)).toEqual([0, 89, 151, 211, 271, 295, 317, 371.4]);
+    expect(mechlist.filter((glyph) => glyph.accent).map((glyph) => glyph.x)).toEqual([295]);
+    expect((wordmarkGlyphs("Runway 2") as Glyph[]).some((glyph) => glyph.accent)).toBe(false);
+    expect((wordmarkGlyphs("Jiggy Bots") as Glyph[]).filter((glyph) => glyph.accent)).toHaveLength(1);
   });
 });
 

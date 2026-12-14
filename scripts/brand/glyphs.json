@@ -1,5 +1,5 @@
 {
- "about": "The letter table of the owner's identity sheet (2026-12-14). Each character: its advance width, its drawing as one path (d) in a box 77 high with the baseline at 76, an optional transform, and, for letters drawn from the font's outline, the width of the stroke that thickens them (filled nonzero; the others are filled evenodd). kern: the gap between two letters where it is not the default gap. Read by scripts/brand/drawing.mjs; never shipped to the browser.",
+ "about": "The letter table of the owner's identity sheet (2026-12-14). Each character: its advance width, its drawing as one path (d) in a box 77 high with the baseline at 76, an optional transform, and, for letters drawn from the font's outline, the width of the stroke that thickens them (filled nonzero; the others are filled evenodd). A letter may also have an accent: a part drawn in the accent colour with the letter's own transform and stroke. The dots of i and j are theirs (2026-12-14: the owner's animation ends with an orange dot on the i, so the still logo's dot is orange too). kern: the gap between two letters where it is not the default gap. Read by scripts/brand/drawing.mjs; never shipped to the browser.",
  "letterHeight": 77,
  "gap": 5,
  "chars": {
@@ -101,13 +101,15 @@
   },
   "i": {
    "advance": 18,
-   "d": "M0 18H18V76H0ZM0 0H18V9L14 13H0Z"
+   "d": "M0 18H18V76H0Z",
+   "accent": "M0 0H18V9L14 13H0Z"
   },
   "j": {
    "advance": 31.979,
    "transform": "translate(4.95,74.25) scale(0.113,-0.113)",
    "stroke": 32,
-   "d": "M-29 -220V-105H12Q44 -105 57.5 -92.0Q71 -79 71 -50V504H206V-49Q206 -111 184.5 -148.5Q163 -186 124.0 -203.0Q85 -220 32 -220ZM139 573Q102 573 79.0 594.5Q56 616 56 649Q56 682 79.0 703.5Q102 725 139 725Q176 725 199.0 703.5Q222 682 222 649Q222 616 199.0 594.5Q176 573 139 573Z"
+   "d": "M-29 -220V-105H12Q44 -105 57.5 -92.0Q71 -79 71 -50V504H206V-49Q206 -111 184.5 -148.5Q163 -186 124.0 -203.0Q85 -220 32 -220Z",
+   "accent": "M139 573Q102 573 79.0 594.5Q56 616 56 649Q56 682 79.0 703.5Q102 725 139 725Q176 725 199.0 703.5Q222 682 222 649Q222 616 199.0 594.5Q176 573 139 573Z"
   },
   "k": {
    "advance": 55,

@@ -9,6 +9,53 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-14: the logo's animation in the home page's header, and an orange dot on the "i" (owner)
+
+The owner, with Twin chosen as the mark, sent the logo as an animation: the
+bee lifts off, puts out a gripper, picks up the dot of the "i", carries it
+over the name, sets it on the "i" and flies home. First drawn with the Worker
+bee ("i also really like this animation (lets just create it with the twin
+body) - but can we use this"), then the same file with Twin in it. Four places
+for it were offered side by side: the header logo on the home page, once a
+visit; a success moment, such as right after a job is posted; the loading
+screen; off the site only. The owner: "yes open the PR and deploy twin, header
+animation with orange dot", and later "merge and deploy once everything is
+ready". A record of this piece of work, not a new set of rules.
+
+What was done:
+
+- The dot of the "i" is in the accent in the still logo everywhere: the
+  header, `brand/wordmark.svg`, the email logo and the share card. The
+  animation ends with an orange dot, so the still logo matches it. The letter
+  table (`scripts/brand/glyphs.json`) gives "i" and "j" an accent part; any
+  name with one gets its dot the same way.
+- The home page's header plays the animation once a visit (once a browser
+  tab), about a second after the page has settled. Never when the device asks
+  for reduced motion, never while the tab is hidden, and not on any other
+  page or in the app and staff headers. The still logo is drawn exactly as
+  before; the animation is a layer over it, loaded on its own only when it is
+  about to play, and its first and last frames are the still logo.
+- The motion is the owner's file as data (`scripts/brand/motion.json`): the
+  timing, the path across the name, the wing beats, the blink and the gripper
+  are theirs.
+
+Decided here, not by the owner:
+
+- The flight is lower and the bee smaller in the air than in the owner's
+  file. There the bee flies a full bee-height above the letters; the header
+  has about half that before the top of the window, which would cut the bee
+  off. In the header the dot is carried just clear of the letters' tops and
+  the bee shrinks as it climbs, so that it stays inside the header row at
+  every width (2 px clear of its top edge at least).
+- The animation belongs to this name and this mark: it ends on the "i" of
+  "Fullshift" and moves Twin's parts. With any other name or mark
+  (`set-brand.mjs`) the header shows the still logo and the tool says the
+  animation is off; nothing else needs doing.
+- It runs for the owner's 5.6 seconds and cannot be paused. It plays once and
+  honours reduced motion. Playing it in 5.0 seconds instead is one number in
+  `scripts/brand/motion.json`, if a stricter reading of the accessibility
+  guidance on automatic motion is wanted.
+
 ## 2026-12-14: Twin, the bee with a robot's head, becomes the mark (owner)
 
 The owner, an hour after the Worker bee went live, with a picture of three

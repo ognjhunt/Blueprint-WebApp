@@ -35,10 +35,10 @@ export const BRAND = {
    */
   hosts: ["tryblueprint.io", "www.tryblueprint.io"],
   /** The link-preview image, under a dated name so a preview service fetches the new one (set-brand.mjs dates it). */
-  shareImagePath: "/brand/og-card-2026-12-14e.png",
+  shareImagePath: "/brand/og-card-2026-12-14f.png",
   /** The logo as mail clients fetch it, under dated names for the same reason. */
-  emailMarkPath: "/brand/email-mark-2026-12-14e.png",
-  emailWordmarkPath: "/brand/email-wordmark-2026-12-14e.png",
+  emailMarkPath: "/brand/email-mark-2026-12-14f.png",
+  emailWordmarkPath: "/brand/email-wordmark-2026-12-14f.png",
   /**
    * The identity's colours, for what cannot read the site's CSS tokens (emails, pages the server writes as a string).
    * The site itself reads the `--site-*` tokens in `client/src/index.css`.
