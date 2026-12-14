@@ -7,6 +7,7 @@
  * region, with someone actually named) and the channel rules.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CUSTOMER_JOB_EMAIL_IDENTITY } from "../utils/emailLayout";
 
 const sendEmailMock = vi.fn(async () => ({ sent: true, provider: "resend" as const, messageId: "e1" }));
 const sendSmsMock = vi.fn(async () => ({ sent: false, provider: null, messageId: null, reason: "not_configured" as const }));
@@ -75,7 +76,7 @@ describe("sending composes a film-scoped link and reports honestly", () => {
     // Replies go where every other email to a site sends them (journey audit, 2026-11-20), not to ops@, and it comes
     // from the same address, in the same layout (e-021): a stranger's first email from Mechlist should not look like spam.
     expect(sendEmailMock.mock.calls[0][0]).toMatchObject({ replyTo: "hello@tryblueprint.io", fromEmail: "hello@tryblueprint.io",
-      fromName: "Mechlist" });
+      fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName });
     expect(text).toContain("\n\n--\nBlueprint Robotics, Inc.");
     expect(html).toContain(">Film the job</a>");
     expect(text).toContain(`\n\nFilm the job:\n${result.filmUrl}\n\n`);

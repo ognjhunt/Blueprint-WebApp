@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sharedFakeFirestore as db, sharedFakeFirestoreState } from "./helpers/fake-firestore";
+import { CUSTOMER_JOB_EMAIL_IDENTITY } from "../utils/emailLayout";
 
 const sendEmailMock = vi.fn();
 const noticeAuth = vi.hoisted(() => ({ getUser: vi.fn() }));
@@ -74,7 +75,7 @@ describe("account notices use authoritative account eligibility", () => {
     await deliverOutbox(); await deliverOutbox();
     // The reviewed preview, plus the provider idempotency key of this row.
     expect(sendEmailMock).toHaveBeenCalledExactlyOnceWith({ ...preview, idempotencyKey: providerIdempotencyKey(queued.idempotencyKey) });
-    expect(preview).toMatchObject({ fromEmail: "hello@tryblueprint.io", fromName: "Mechlist", replyTo: "hello@tryblueprint.io" });
+    expect(preview).toMatchObject({ fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" });
     expect(preview.html).toContain('src="https://tryblueprint.io/brand/email-mark.png"');
     // Sent, the row holds no address or message; asking again for the same notice still finds it, not a conflict.
     expect(await enqueueAccountNotice(notice, recipient())).toMatchObject({ enqueued: false, status: "sent" });
@@ -184,7 +185,7 @@ describe("delivery sends what is pending, once", () => {
     await enqueueOutbox(entry());
     await deliverOutbox();
     const runtime = { revision: "a".repeat(40), serviceId: "srv-production", instanceId: "srv-production-instance" };
-    const requestedSender = { fromEmail: "hello@tryblueprint.io", fromName: "Mechlist", replyTo: "hello@tryblueprint.io" };
+    const requestedSender = { fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" };
     expect(sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received")).toMatchObject({ deliveryRuntime: runtime, requestedSender });
     const receipts = [...sharedFakeFirestoreState.docs.entries()].filter(([key]) => key.includes("/deliveryReceipts/"));
     expect(receipts).toHaveLength(1);
@@ -218,7 +219,7 @@ describe("delivery sends what is pending, once", () => {
     expect(summary.sent).toBe(1);
     expect(sendEmailMock).toHaveBeenCalledOnce();
     expect(sendEmailMock).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "ops@acme.example", subject: "s", fromEmail: "hello@tryblueprint.io", fromName: "Mechlist", replyTo: "hello@tryblueprint.io" }),
+      expect.objectContaining({ to: "ops@acme.example", subject: "s", fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" }),
     );
     // Every message leaves in the branded layout, text and HTML alike.
     const sent = sendEmailMock.mock.calls[0][0];
@@ -245,7 +246,7 @@ describe("delivery sends what is pending, once", () => {
     // A reply to "Meet {company}" or to the site's introduction reaches the other side, whose address the body already gives.
     for (const kind of ["introduction_made_company", "introduction_made_site"]) {
       expect(outboxSendIdentity({ kind, replyTo: "ops@north.example" }))
-        .toEqual({ fromEmail: "hello@tryblueprint.io", fromName: "Mechlist", replyTo: "ops@north.example" });
+        .toEqual({ fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "ops@north.example" });
       for (const replyTo of [null, undefined, "", "not an address"]) {
         expect(outboxSendIdentity({ kind, replyTo }).replyTo, `${kind} with ${String(replyTo)}`).toBe("hello@tryblueprint.io");
       }

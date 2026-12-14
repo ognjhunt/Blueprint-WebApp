@@ -3,6 +3,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import zlib from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
+import { BRAND } from "../src/data/brand";
 
 function currentSitemapDate() {
   const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;
@@ -82,11 +83,11 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-14.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-10b.png"');
+    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-14.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });
@@ -446,6 +447,16 @@ describe("build output", () => {
     expect(browserJavaScript).toContain("Describe one repetitive job. See which companies are interested and what they can offer.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
+  });
+
+  // The Terms and Privacy pages are frozen and still pass a title ending in the name they were written under; the built
+  // title ends in the current name (`pageTitle` in client/src/components/SEO.tsx).
+  it("titles the frozen Terms and Privacy pages with the current name", () => {
+    for (const route of ["terms/index.html", "privacy/index.html"]) {
+      const html = fs.readFileSync(distPath(route), "utf8");
+      expect(html, route).toMatch(new RegExp(`<title[^>]*>[^<]* \\| ${BRAND.name}</title>`));
+      for (const name of BRAND.previousNames) expect(html, route).not.toMatch(new RegExp(`<title[^>]*>[^<]*${name}[^<]*</title>`));
+    }
   });
 
   // Spec 10: the list of deployment companies, prerendered in the shared shell with a plain title and description, and
