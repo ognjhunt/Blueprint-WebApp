@@ -1,7 +1,7 @@
 /**
  * A website job's success thresholds, confirmed by the job's owner on the job page.
  *
- * Blueprint builds each website job with its standard success thresholds (for
+ * Mechlist builds each website job with its standard success thresholds (for
  * example: the object ends inside the goal area, is never dropped, the robot
  * pushes on it with no more than 100 N). They stay a proposal until the job's
  * owner confirms them, and the Pipeline scores no robot against an unconfirmed
@@ -21,7 +21,7 @@
  * digest and needs a new decision.
  *
  * A hold is flagged on the intake (`owner_success_hold_open`) so the beta ops
- * monitor alerts Blueprint's team with the reason
+ * monitor alerts Mechlist's team with the reason
  * (`websitePreparationOpsAlerts.scanHeldOwnerSuccessThresholds`).
  *
  * Only privacy and rights stop it: a withdrawn capture or revoked consent is
@@ -251,7 +251,7 @@ function otherValue(label: string, value: unknown): OwnerSuccessRow {
 export type OwnerSuccessRow = { label: string; value: string };
 
 /**
- * The thresholds in plain words: each one Blueprint knows how to say, then every
+ * The thresholds in plain words: each one Mechlist knows how to say, then every
  * other value exactly as the Pipeline sent it, nested ones included. Nothing is
  * left out or changed.
  */

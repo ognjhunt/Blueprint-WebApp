@@ -15,7 +15,7 @@
  *   the month, both statement versions and the proven poster's keys, so a company's public page and a site's count can be
  *   read with one query each, never anything of the site's words (`deploymentHistoryOf`, `siteAgreedCount`).
  *
- * No money moves through Blueprint: no payment record is written, no figure is emailed, no price is Blueprint's.
+ * No money moves through Mechlist: no payment record is written, no figure is emailed, no price is Mechlist's.
  */
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -75,7 +75,7 @@ export type SiteTermsAnswer = "agreed" | "change" | "declined";
 export function finalTermsCompanyEmail(input: { answer: SiteTermsAnswer; jobUrl: string; note?: string | null;
   reason?: NotGoingAheadReason | null }): { subject: string; body: string } {
   const [subject, line] = input.answer === "agreed"
-    ? ["The site agreed to your final terms", "The site agreed to your final terms. Blueprint recorded it."]
+    ? ["The site agreed to your final terms", "The site agreed to your final terms. Mechlist recorded it."]
     : input.answer === "change"
       ? ["The site asked for a change to your final terms", "The site asked for a change to your final terms."
         // On the label's own line, white space collapsed, in quotes: never its own paragraph, so never a button.
@@ -452,7 +452,7 @@ const TYPICAL_DAYS_MIN = 3;
 export type DeploymentCounts = Omit<CompanyRecord, "meetings" | "visits">;
 
 /**
- * A company's deployments agreed on Blueprint, for its public page: only those agreed under both listing statements, never
+ * A company's deployments agreed on Mechlist, for its public page: only those agreed under both listing statements, never
  * a test one or one whose meeting was cancelled. Per deployment: the kind of job, length, robots, the month agreed, the
  * latest mark with whose it is, its status and, under a stopped one, what each side recorded. Never the site. With them,
  * the counts of the company's record over the same deployments; `again` leaves here only inside a count of at least
@@ -485,7 +485,7 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
     if (firstWorking) {
       reachedWorking += 1;
       const workingMs = Date.parse(firstWorking.atIso), agreedMs = Date.parse(String(row.data.agreedAtIso));
-      // Only days on Blueprint: from the later of the agreement and the first "Doing the job" of the current run.
+      // Only days on Mechlist: from the later of the agreement and the first "Doing the job" of the current run.
       const runWorking = currentRunOf(marks).find(mark => mark.state === "robot_working");
       const sinceMs = Math.max(runWorking ? Date.parse(runWorking.atIso) : NaN, Number.isFinite(agreedMs) ? agreedMs : -Infinity);
       if (status === "doing_the_job" && Number.isFinite(sinceMs) && sinceMs <= nowMs - WORKING_PAST_MS) workingPast90 += 1;
@@ -519,12 +519,12 @@ export async function companyDeploymentsOf(companyId: string, nowMs = Date.now()
   return { history: { count: live.length, items }, counts };
 }
 
-/** A company's deployments agreed on Blueprint for its public page (`companyDeploymentsOf`). */
+/** A company's deployments agreed on Mechlist for its public page (`companyDeploymentsOf`). */
 export async function deploymentHistoryOf(companyId: string): Promise<DeploymentHistory> {
   return (await companyDeploymentsOf(companyId)).history;
 }
 
-/** How many deployments agreed on Blueprint a company has (for a site's card). */
+/** How many deployments agreed on Mechlist a company has (for a site's card). */
 export async function deploymentCountOf(companyId: string): Promise<number> {
   return (await listableAgreements(requireDb().collection(DEPLOYMENT_AGREEMENTS_COLLECTION).where("companyId", "==", companyId))).length;
 }
@@ -554,7 +554,7 @@ export async function deploymentsAgreedFor(companyId: string): Promise<Deploymen
 }
 
 /**
- * The site's applicant rows with "<n> deployments agreed on Blueprint" on each row whose company's name the page shows
+ * The site's applicant rows with "<n> deployments agreed on Mechlist" on each row whose company's name the page shows
  * (`applicant` or `company`), so a link to its public page names nobody the page does not already name. Offer cards are
  * annotated where they are built (`siteOffersFor`). Never throws: a count that cannot be read is left off.
  */

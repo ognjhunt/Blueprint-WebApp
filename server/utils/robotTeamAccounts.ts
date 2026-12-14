@@ -1,14 +1,14 @@
 /**
- * Which Blueprint account a robot team belongs to.
+ * Which Mechlist account a robot team belongs to.
  *
  * ## Why paying needs an account
  *
  * Planning is open: a team (or its agent) can register, see the sites its
  * checkpoint would run against and the price, and never talk to anyone. Paying
  * and running are not. Before money moves we need to know who our customer is,
- * so a team is bound to a verified Blueprint account once, by a person, and
+ * so a team is bound to a verified Mechlist account once, by a person, and
  * from then on its agent can spend inside the team's policy without anybody at
- * Blueprint in the loop. The autonomy goal was always about Blueprint's people,
+ * Mechlist in the loop. The autonomy goal was always about Mechlist's people,
  * not about the team never signing up.
  *
  * ## How a team gets bound
@@ -37,7 +37,7 @@ export class TeamAccountError extends Error {
 /** Refusal body for an agent route that needs an account-bound team. */
 export const TEAM_ACCOUNT_REQUIRED = {
   error:
-    "Connect this team to its approved, verified Blueprint account before it runs anything. Create the "
+    "Connect this team to its approved, verified Mechlist account before it runs anything. Create the "
     + "account from the invitation link in your approval email (a new link: /contact/robot-team), then "
     + "connect the team from your workspace or email hello@tryblueprint.io for a key.",
   code: "team_account_required",
@@ -78,7 +78,7 @@ export async function bindTeamToAccount(teamId: string, holder: AccountHolder): 
     const team = snapshot.data() as RobotTeamRecord;
     if (team.accountUid && team.accountUid !== holder.uid) {
       throw new TeamAccountError(
-        "This team is already connected to another Blueprint account.",
+        "This team is already connected to another Mechlist account.",
         409,
         "team_account_taken",
       );

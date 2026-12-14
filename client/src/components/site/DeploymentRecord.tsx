@@ -19,7 +19,7 @@ import "./jobListStyles";
 /**
  * The deployment record (spec 2026-12-09, "The deployment record"), once a site and a company agreed final terms: it leads the
  * company's entry on the site's job page and the job on the company's page. Each kind of content wears its own block
- * (`RecordBlocks.tsx`): where it stands and what has happened are Blueprint's record, an open problem is an alert, the next
+ * (`RecordBlocks.tsx`): where it stands and what has happened are Mechlist's record, an open problem is an alert, the next
  * press is the action, the agreed terms are a sheet. One primary button at a time: the end question while it is open,
  * else the open problem report's Send, else the next mark. Nothing here is required: the note and the end question are
  * optional and block nothing else.

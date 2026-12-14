@@ -45,7 +45,7 @@ export const PILOT_FORM_SET_UP_INVALID = "Enter the one-time set-up in US dollar
 export const PILOT_FORM_SET_UP_LABEL = "One-time set-up, in US dollars (optional)";
 /**
  * "Your robots" (an option for the owner, 2026-12-06: "we dont need to reinvent the wheel here - just copy the ui/ux of how
- * robowork does it"): RoboWork's "Robot Fleet" step in Blueprint's own words. A card per robot, up to five, none needed:
+ * robowork does it"): RoboWork's "Robot Fleet" step in Mechlist's own words. A card per robot, up to five, none needed:
  * its name with suggestions, its maker and kind when typed, its rates, its minimum booking and how it works. The robots'
  * rates are the offer's price unless the company charges another way, under one closed fold beneath the cards.
  */
@@ -91,7 +91,7 @@ export const PILOT_FORM_KINDS_REQUIRED = "Choose at least one kind of job you ta
 export const JOB_KINDS_LEGEND = "Jobs you take";
 export const JOB_KINDS_HINT = "Choose at least one.";
 export const PAST_WORK_LEGEND = "Past work (optional)";
-export const PAST_WORK_HINT = "Jobs you have done, on Blueprint or on your own. Say what the job was, not who it was for. Sites see it as your own claim.";
+export const PAST_WORK_HINT = "Jobs you have done, on Mechlist or on your own. Say what the job was, not who it was for. Sites see it as your own claim.";
 export const ADD_PAST_WORK_LABEL = "Add past work";
 export const REMOVE_LABEL = "Remove";
 export const PAST_WORK_LINE_LABEL = "What you did, in one line";
@@ -287,7 +287,7 @@ export function pricingOf(draft: Draft, lenient = false): { sitePays: PilotSiteP
  * under it while it is on, word for word. Saving a changed offer while it is on asks beside Publish, checked, whether to
  * keep agreeing (`KEEP_AGREEING_LABEL`), so the switch never stops silently.
  */
-export const PILOT_OFFER_SEO_TITLE = "Your deployment offer | Blueprint";
+export const PILOT_OFFER_SEO_TITLE = "Your deployment offer | Mechlist";
 export const PILOT_OFFER_SEO_DESCRIPTION = "Your company's deployment offers, up to three: the kinds of job each takes, where it works and its own terms. A site whose job fits one sees it on its job page.";
 
 export default function PilotOfferSettings() {

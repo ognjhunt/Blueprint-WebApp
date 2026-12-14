@@ -89,7 +89,7 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         const already = (await tx.get(outboxRef)).exists;
         const question = questionOnReply(reply);
         // "Answer it on your job page" is true only while the asking company may still act on the job (the page shows no
-        // box to answer once Blueprint withdrew its approval; stress test lane G, 2026-11-29).
+        // box to answer once Mechlist withdrew its approval; stress test lane G, 2026-11-29).
         const asking = await companyMayStillAsk(tx, record, window.companyId);
         const open = Boolean(record) && access.listed && question?.id === window.questionId && !clarificationOnReply(reply, window.questionId)
           && asking;

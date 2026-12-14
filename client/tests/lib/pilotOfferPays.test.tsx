@@ -128,7 +128,7 @@ describe("the words of what the site pays", () => {
       label: "Cost to you", value: "Determined after reviewing the job" });
   });
 
-  it("states no price of Blueprint's: the words are the company's figure, and the labels name no fee or price", () => {
+  it("states no price of Mechlist's: the words are the company's figure, and the labels name no fee or price", () => {
     for (const line of ["per item", "One-time set-up", PAYS_BY_ROBOT, "Minimum 5 days", "With an operator on site", "On its own",
       "Remote help when stuck", "Operated remotely", "an hour", "a day", "a week", "a month"]) expect(priceFindings(line)).toEqual([]);
   });

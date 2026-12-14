@@ -1,8 +1,8 @@
-# Blueprint Deployment
+# Mechlist Deployment
 
 ## Build and Runtime
 
-Blueprint uses a single build pipeline:
+Mechlist uses a single build pipeline:
 
 ```bash
 npm ci

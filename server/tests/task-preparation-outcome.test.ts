@@ -114,7 +114,7 @@ describe("source-bound preparation closeout", () => {
     expect(outcome.scope).toBe("This is an estimate. It does not mean no robot could do the job.");
     expect(outcome.evidence[0].digest).toBe(sha);
   });
-  // Blueprint runs no robot software (owner, 2026-11-14): only the reach cause is said; the others name the robots checked.
+  // Mechlist runs no robot software (owner, 2026-11-14): only the reach cause is said; the others name the robots checked.
   it.each([
     ["reach", "None of the 5 robots we checked fits this job. The main reason: the spot where the object is picked up or put down is farther than their arms can reach."],
     ["task_kind", "None of the 5 robots we checked fits this job."],
@@ -153,7 +153,7 @@ describe("source-bound preparation closeout", () => {
     expect(outcome!.evidence[0].digest).toBe(receipt.preview_digest);
     expect(projectTaskStatus({...base, preparationOutcome: outcome}).decision).toBe("insufficient_evidence");
   });
-  it("asks Blueprint to use already saved source views without asking for another upload", () => {
+  it("asks Mechlist to use already saved source views without asking for another upload", () => {
     const receipt = atlas("needs_input", "atlas_recorded_source_views_must_be_recovered_before_generation");
     const outcome = projectAtlasPreparationOutcome(current(receipt));
     expect(outcome).toMatchObject({category: "processing_failure", actionOwner: "blueprint"});

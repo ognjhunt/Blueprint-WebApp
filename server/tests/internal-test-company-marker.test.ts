@@ -43,8 +43,8 @@ const code = () => [...sources("server"), ...sources("client/src"), ...sources("
 const INBOX = "internal-test-inbox@example.com";
 const SETTING = "BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL";
 const MARKER = { created_at_iso: "2026-11-25T12:00:00.000Z", created_by: "pipeline_sync_signature" };
-const testCompany = (extra: Record<string, unknown> = {}) => ({ name: "Blueprint internal test company", email: INBOX,
-  company: "Blueprint internal test company", website: null, partnerRole: "deployment", source: "invite", status: "approved",
+const testCompany = (extra: Record<string, unknown> = {}) => ({ name: "Mechlist internal test company", email: INBOX,
+  company: "Mechlist internal test company", website: null, partnerRole: "deployment", source: "invite", status: "approved",
   decidedAtIso: "2026-11-25T12:00:00.000Z", decidedBy: "pipeline_sync_signature", [INTERNAL_TEST_COMPANY_FIELD]: MARKER, ...extra });
 const realCompany = (extra: Record<string, unknown> = {}) => ({ email: "contact@north.example.com", company: "North Robotics",
   partnerRole: "deployment", status: "approved", termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: "uid-north", ...extra });
@@ -194,7 +194,7 @@ describe("the one job predicate, for the internal test company", () => {
       [{}, { companyVideoReady: false }, "video_required"],
     ];
     for (const [patch, context, reason] of stops) expect(pair(testJob(patch), context).reason, reason).toBe(reason);
-    // The job ended for want of the site's step closes it; Blueprint's own work window ending does not (G-01), as for a
+    // The job ended for want of the site's step closes it; Mechlist's own work window ending does not (G-01), as for a
     // site's job.
     const ending = sealWebsiteJobNoGrantEnding({ request_id: ID, waiting_on: "site", waiting_since_epoch: 1_794_000_000,
       ended_at_epoch: 1_794_100_000, recorded_at_iso: "2026-11-25T12:00:00.000Z", notice: "none_emails_retired" });

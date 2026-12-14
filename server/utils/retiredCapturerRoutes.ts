@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 
 /**
  * Routes of the retired capture app, outside capturers, capturer payouts,
- * field operations and Blueprint filming visits (owner, 2026-11-11).
+ * field operations and Mechlist filming visits (owner, 2026-11-11).
  *
  * There is one way to capture: a person who works at the site films the job
  * on their own phone and uploads it in the browser. The code behind these
@@ -19,7 +19,7 @@ export const RETIRED_CAPTURER_ROUTES: ReadonlyArray<{ method: "all" | "get" | "p
   { method: "all", path: "/v1/stripe", code: "capturer_payouts_off" },
   { method: "all", path: "/api/admin/capturer-applications", code: "capturer_applications_closed" },
   { method: "all", path: "/api/admin/field-ops", code: "field_ops_retired" },
-  // Request, reschedule or cancel a Blueprint filming visit, or message its capturer.
+  // Request, reschedule or cancel a Mechlist filming visit, or message its capturer.
   { method: "post", path: "/api/workspace/tasks/:taskId/capture", code: "filming_visits_retired" },
   // The capture app's bundle upload; browser uploads never call these.
   { method: "post", path: "/api/self-capture/uploads/:token/bundle", code: "capture_app_not_in_use" },

@@ -413,8 +413,8 @@ describe("the company's pilot offer form", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  // Owner, 2026-11-28: the company sees its own website icon as sites see it, loaded from Blueprint with its sign-in.
-  it("shows the company's own icon from Blueprint with one short line while its offer is published, and none without a copy", async () => {
+  // Owner, 2026-11-28: the company sees its own website icon as sites see it, loaded from Mechlist with its sign-in.
+  it("shows the company's own icon from Mechlist with one short line while its offer is published, and none without a copy", async () => {
     const created = vi.fn(() => "blob:own-mark");
     const revoked = vi.fn();
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });

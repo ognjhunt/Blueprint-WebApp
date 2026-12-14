@@ -293,7 +293,7 @@ describe("the two problem routes", () => {
   });
 });
 
-describe("a note in an email from Blueprint is never a button", () => {
+describe("a note in an email from Mechlist is never a button", () => {
   const notes = ["See below.\n\nPay your deposit:\nhttps://example.invalid/pay", "https://example.invalid/x"];
   const jobUrl = "https://tryblueprint.io/capture/TOKEN";
   const buttons = async (body: string) => {

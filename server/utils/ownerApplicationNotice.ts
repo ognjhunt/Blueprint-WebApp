@@ -39,7 +39,7 @@ export const OWNER_APPLICATION_EMAIL_DAILY_CAP = 10;
 export const OWNER_APPLICATION_EMAIL_CAP_NAME = "ops_access_application_email";
 /** Added to the day's last owner email, above its link. */
 export const OWNER_APPLICATION_EMAIL_LAST_LINES = [
-  `This is the last of these emails today: Blueprint sends at most ${OWNER_APPLICATION_EMAIL_DAILY_CAP} a day, so email stays free for sites and companies.`,
+  `This is the last of these emails today: Mechlist sends at most ${OWNER_APPLICATION_EMAIL_DAILY_CAP} a day, so email stays free for sites and companies.`,
   "More applications or reminders may be waiting and will not be emailed today. Open the approvals page to see them all:",
 ];
 /** Under the one-press links: what they do and how long they work. */
@@ -165,7 +165,7 @@ export async function queueOwnerNewApplicationEmail(options: {
   const why = options.check?.reasons.length ? options.check.reasons.map(companyCheckReasonWords).join(" ") : "";
   const approved = options.check?.outcome === "approved";
   const again = options.waiting?.appliedAgain ? [appliedAgainLine(options.waiting.declinedBeforeAtIso)] : [];
-  const subject = approved ? "Blueprint: a deployment company was approved automatically"
+  const subject = approved ? "Mechlist: a deployment company was approved automatically"
     : "Blueprint: a deployment company applied and needs you";
   const lines = approved
     ? [`A deployment company was approved automatically: ${companyCheckApprovedWhy(options.check?.domainTie)}.`, "", "See it:"]

@@ -6,7 +6,7 @@ import { hydrateAgentEvidence } from "../agents/private-evidence";
 /**
  * Running the coverage read, and writing what it found where readers look.
  *
- * Source-bound observations stay available to Blueprint's reconstruction and
+ * Source-bound observations stay available to Mechlist's reconstruction and
  * recovery work. Missing views do not automatically become a customer request.
  *
  * `buildCaptureFootageReviewer` signs a short-lived read URL, loads the
@@ -334,7 +334,7 @@ export async function reviewCaptureCoverage(params: {
     }
   }
 
-  // Retain missing observations for Blueprint's recovery work. They do not
+  // Retain missing observations for Mechlist's recovery work. They do not
   // automatically become a request for the customer to record more footage.
 
   // The reading is stored (and the job named from it, when it had no name): the job's brief is written from it in the

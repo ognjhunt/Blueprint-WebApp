@@ -4,7 +4,7 @@
  * The canvas is the surface behind everything React renders: it shows during a
  * route transition (while the next route's lazy chunk is in flight and the
  * Suspense fallback has replaced the page shell), during overscroll, and below
- * a document shorter than the viewport. Every Blueprint shell paints its own
+ * a document shorter than the viewport. Every Mechlist shell paints its own
  * ground (`.minimal-site`, `.auth-shell`, `.workspace-shell`, `.bare`, `.staff`),
  * but those live *inside* the Suspense boundary, so none of them is mounted
  * during the gap. The canvas has to know the surface on its own.

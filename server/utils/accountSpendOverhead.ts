@@ -18,7 +18,7 @@
  * where that is a timestamp or an ISO string. Most stored runs lost their `created_at` (an empty map, 2026-11-20),
  * so it alone found none of November's 47 priced runs. A finished run with no recorded cost is counted as such,
  * never as zero; a record whose accounting is incomplete makes the month incomplete. No price is stated to anyone;
- * these are Blueprint's own costs.
+ * these are Mechlist's own costs.
  */
 
 export const ACCOUNT_SPEND_OVERHEAD_SCHEMA = "blueprint.account_spend_overhead.v1";

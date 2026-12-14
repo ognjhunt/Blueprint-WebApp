@@ -9,7 +9,7 @@
  *
  * Closed choices and numbers only, so nothing here needs screening for names. Every key avoids the words the payload
  * price guard reads (`scripts/qa/price-statements.ts`): `sitePays`, `low`, `high`, `afterPilot`. A company's figure is
- * its own, shown as "not a quote"; Blueprint states no price of its own anywhere.
+ * its own, shown as "not a quote"; Mechlist states no price of its own anywhere.
  */
 import {
   CHARGE_MODEL_LABELS, CHARGE_MODELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, isApplicationEstimate, isEstimateAmount,
@@ -32,7 +32,7 @@ export const PILOT_OFFER_STATEMENT = "When a site's job fits this offer on paper
   + "asks, we do that without asking you again. These terms are your own, given before a site visit. They are not a quote, "
   + "and Blueprint does not check or guarantee them.";
 /**
- * The second version (spec 10, 2026-11-28; approved by the owner on 2026-11-29): the company is also listed on Blueprint for
+ * The second version (spec 10, 2026-11-28; approved by the owner on 2026-11-29): the company is also listed on Mechlist for
  * anyone to see, with the robots it uses and the past work it enters (`companyProfiles.ts`). Its terms stay for a site
  * whose job fits. The offer form shows and records this one from now on; an offer under `.1` keeps what `.1` says and
  * nothing more (no listing, no robots, no past work) until its company saves again under this one.
@@ -144,7 +144,7 @@ export const SITE_PROVIDES_LABELS: Readonly<Record<SiteProvides, string>> = {
   sample_items: "Sample items", loading_access: "Access for loading and unloading",
 };
 
-/** The largest item an offer takes, as the site's own size answer codes (no figure Blueprint made up). */
+/** The largest item an offer takes, as the site's own size answer codes (no figure Mechlist made up). */
 export const PILOT_SIZE_LIMITS = ["under_30cm", "30_60cm", "over_60cm"] as const;
 export type PilotSizeLimit = (typeof PILOT_SIZE_LIMITS)[number];
 export const PILOT_SIZE_LIMIT_LABELS: Readonly<Record<PilotSizeLimit, string>> = {
@@ -203,7 +203,7 @@ export const PILOT_MAX_KG_MAX = 100_000;
  * just copy the ui/ux of how robowork does it"): robots with their own rates, as RoboWork's "Robot Fleet" step lists them,
  * and the other ways kept beside them. `setUp`, a one-time set-up amount, goes with any way but nothing. Each new key is
  * kept only when set, so an offer saved before reads and hashes as it did. All of it is the company's own, never a price
- * of Blueprint's.
+ * of Mechlist's.
  */
 export const PILOT_PAY_KINDS = ["once", "monthly", "per_item"] as const;
 export type PilotPayKind = (typeof PILOT_PAY_KINDS)[number];
@@ -438,7 +438,7 @@ export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us.";
 export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.";
 /** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
-export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
+export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Mechlist does not check or guarantee it.";
 
 /** The site's press on an offer that fits (owner, 2026-12-01: "Request this deployment" until then). */
 export const REQUEST_PILOT_LABEL = "Ask to meet";
@@ -651,7 +651,7 @@ export interface SitePilotOffer {
   /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
   introducesAtOnce?: true;
   /**
-   * How fast the company usually answers a site's "Ask to meet", from Blueprint's records of the last 90 days
+   * How fast the company usually answers a site's "Ask to meet", from Mechlist's records of the last 90 days
    * (`companyAnswerSpeed.ts`): a label only, never a figure. Absent when the records earn none.
    */
   answersWithin?: AnswerSpeed;
@@ -662,10 +662,10 @@ export interface SitePilotOffer {
    */
   notAFit?: { reason?: string };
   request?: SitePilotRequest;
-  /** How many deployments this company has agreed on Blueprint (owner, 2026-12-08), and where its public page is. */
+  /** How many deployments this company has agreed on Mechlist (owner, 2026-12-08), and where its public page is. */
   deployments?: import("./finalTerms").DeploymentsAgreed;
   /**
-   * Blueprint holds a clean copy of the company's own website icon and serves it for this offer on this job
+   * Mechlist holds a clean copy of the company's own website icon and serves it for this offer on this job
    * (`companyMarkUrl`): only its digest, so a changed icon is not served from the browser's cache.
    */
   mark?: { digest: string };
@@ -677,7 +677,7 @@ export interface SitePilotOffer {
 }
 
 /**
- * Where the site's page loads a company's icon: Blueprint's own route for this job's link and this offer's opaque
+ * Where the site's page loads a company's icon: Mechlist's own route for this job's link and this offer's opaque
  * reference, never the company's server and never its id.
  */
 export function companyMarkUrl(token: string, offerRef: string, digest: string): string {
@@ -809,7 +809,7 @@ export const PILOT_OFFER_FORM_LEAD = "Publish up to three offers, one per kind o
 export const PILOT_OFFER_PUBLISHED = "Your deployment offer is published.";
 export const PILOT_OFFER_PAUSED = "Your deployment offer is paused. No site sees it.";
 export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";
-/** Under the form's header, while Blueprint holds a copy of the company's website icon and its offer is published. */
+/** Under the form's header, while Mechlist holds a copy of the company's website icon and its offer is published. */
 export const PILOT_OFFER_MARK_LINE = "Sites see this icon from your website beside your offer.";
 export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
 /**
@@ -993,7 +993,7 @@ export function pilotRequestAboutLine(title: string | null | undefined, kinds: r
   const parts = [...(job ? [`Job: ${job}.`] : []), ...(kinds.length ? [`Your offer: ${offerKindsInWords(kinds)}.`] : [])];
   return parts.length ? parts.join(" ") : null;
 }
-export const PILOT_REQUEST_EMAIL_BODY = "A site asked for the deployment offer you publish on Blueprint. Open the job to confirm, ask a "
+export const PILOT_REQUEST_EMAIL_BODY = "A site asked for the deployment offer you publish on Mechlist. Open the job to confirm, ask a "
   + "question or say it is not a fit. The terms are on the job's page.";
 export const PILOT_REQUEST_EMAIL_LINE = "You get this email because you published a deployment offer. You can pause your offer in Settings.";
 /**

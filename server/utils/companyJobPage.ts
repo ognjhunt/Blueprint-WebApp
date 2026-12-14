@@ -69,7 +69,7 @@ export async function companyStillApproved(companyId: string, tx?: FirebaseFires
 
 /**
  * Who reads a job page or its media: an approved deployment company under the current Terms (`companyMaySeeJobs`), or
- * Blueprint's own internal test company (`internalTestCompany.ts`), which is shown internal test jobs only: its reads pass
+ * Mechlist's own internal test company (`internalTestCompany.ts`), which is shown internal test jobs only: its reads pass
  * `internalTestCompany` to `loadCompanyJobAccess`, which closes every real job to it.
  */
 export async function companyReaderOf(companyId: string, tx?: FirebaseFirestore.Transaction):
@@ -100,7 +100,7 @@ export async function companyMediaRefusal(requestId: string, captureId: string, 
   media: "clip" | "other" = "other"): Promise<null | "terms_acceptance_required" | "unavailable"> {
   if (!db || !/^[a-f0-9]{64}$/.test(companyId)) return "unavailable";
   const company = (await db.collection("robotTeamAccess").doc(companyId).get()).data();
-  // Blueprint's own internal test company: an internal test job's media only, and no Terms asked of it.
+  // Mechlist's own internal test company: an internal test job's media only, and no Terms asked of it.
   const internalTestCompany = isInternalTestCompanyRow(companyId, company);
   if (!internalTestCompany && company?.status === "approved" && company.partnerRole !== "technology"
     && !hasInternalTestCompanyMarker(company) && !companyMaySeeJobs(company)) return "terms_acceptance_required";
@@ -222,9 +222,9 @@ const SITE_QUESTION: Readonly<Record<(typeof PACKET_FACT_QUESTIONS)[number], Job
  * them: not by the site's known identity (`identifyingDetailsRemoved`) and not by the model pass over free text, which
  * judges a name the record does not hold (owner, 2026-11-27) (`server/utils/freeTextScreening.ts`, the site's words and budget). A text any of
  * them would change is left out whole rather than shown with a gap; until the model pass has succeeded for the exact
- * text nothing is shown (it fails closed). Blueprint's own name is read by the model pass as "the company", a phrase it
- * leaves alone, so "Blueprint's estimate" is never taken for a business that may name the site; "Blueprint" followed
- * by another capitalised word ("Blueprint Bakery") is read as written.
+ * text nothing is shown (it fails closed). Mechlist's own name is read by the model pass as "the company", a phrase it
+ * leaves alone, so "Mechlist's estimate" is never taken for a business that may name the site; "Mechlist" followed
+ * by another capitalised word ("Mechlist Bakery") is read as written.
  */
 const OUR_NAME = /\bBlueprint\b(?![^\S\n]*\p{Lu})/gu;
 const asScreened = (text: string) => text.replace(OUR_NAME, "the company");
@@ -250,12 +250,12 @@ function modelPassKeeps(lines: readonly string[], screenings: Screenings): Scree
 }
 
 /**
- * The Pipeline's packet facts as a company reads them. Blueprint's estimate of a question the site answered on its job
+ * The Pipeline's packet facts as a company reads them. Mechlist's estimate of a question the site answered on its job
  * page is left out (the site's own answer is shown; "Not sure" answers nothing). The object's name, the place's label,
  * the material and the basis of an estimate are a model's reading of the site's video and sentence, written into
- * Blueprint's own lines, so every line is read as words that may echo the site's (`deterministicPassesKeep`,
+ * Mechlist's own lines, so every line is read as words that may echo the site's (`deterministicPassesKeep`,
  * `modelPassKeeps`): a line any pass would change is left out whole. Until the model pass over the lines has succeeded,
- * none is shown and `pending` says so. `estimated` names the site's questions that a line Blueprint shows does answer,
+ * none is shown and `pending` says so. `estimated` names the site's questions that a line Mechlist shows does answer,
  * so the fit summary can point to it.
  */
 export function packetFactsForCompany(facts: PacketFacts | null, answers: Partial<JobFacts> | null,
@@ -499,8 +499,8 @@ export async function companyIntroductionOf(requestId: string, companyId: string
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
 export async function loadCompanyJobPage(requestId: string, viewer: { companyId: string; staff?: boolean }): Promise<CompanyJobPage | null> {
   if (!db) throw new Error("company_job_store_unavailable");
-  // The viewer must still be an approved deployment company, whatever the library gate decided, or Blueprint's internal
-  // test company, which reads an internal test job only (`companyReaderOf`). Blueprint staff are admitted to the library
+  // The viewer must still be an approved deployment company, whatever the library gate decided, or Mechlist's internal
+  // test company, which reads an internal test job only (`companyReaderOf`). Mechlist staff are admitted to the library
   // list as staff (`resolveViewerAccess`), with no company approval of their own, so the page admits them the same way:
   // every job the list shows opens (staff read every listed job; the sharing rule below still applies to it).
   const reader = viewer.staff === true ? { approved: true, internalTestCompany: false } : await companyReaderOf(viewer.companyId);

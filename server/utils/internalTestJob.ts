@@ -1,6 +1,6 @@
 /**
  * Internal test jobs: whole jobs that engineering sessions start through the signed internal route
- * (`server/routes/internal-test-jobs.ts`) from Blueprint's own test footage, to test many kinds of job end to end.
+ * (`server/routes/internal-test-jobs.ts`) from Mechlist's own test footage, to test many kinds of job end to end.
  *
  * The condition they exist under (owner, 2026-11-15; planner): a test job stays internal. It is never listed or
  * shown to a deployment company, and nothing about it is sent to anyone.
@@ -13,12 +13,12 @@
  *   sharing list, so the job is not shared even without the marker check. Only a grant the internal route builds
  *   (with `basis: blueprint_internal_test`) is accepted under that version; no form can send that basis.
  * - It has no contact address, so every notice addressed to the site finds no one, and the outbox checks the marker
- *   before every send. Blueprint's own ops notices about it are internal and go as for any job.
- * - The one exception (owner, 2026-11-25): Blueprint's own internal test company (`internalTestCompany.ts`) is shown
+ *   before every send. Mechlist's own ops notices about it are internal and go as for any job.
+ * - The one exception (owner, 2026-11-25): Mechlist's own internal test company (`internalTestCompany.ts`) is shown
  *   test jobs, and only test jobs, so the company side can be tested end to end. Its emails, and the site-side emails of
  *   a test job, go to the one configured internal test inbox and to no one else; every other row is still cancelled.
  *
- * No person accepted anything for a test job: its footage is Blueprint's own test material.
+ * No person accepted anything for a test job: its footage is Mechlist's own test material.
  */
 import type { ConsentAttestationRecord, InboundRequest } from "../types/inbound-request";
 
@@ -27,7 +27,7 @@ export const INTERNAL_TEST_FIELD = "internal_test" as const;
 /** The recording grant version of a test job. Not a statement anyone is shown; never offered on a form. */
 export const INTERNAL_TEST_RECORDING_STATEMENT_VERSION = "internal_test.v1";
 
-/** What the grant and the Privacy version of a test job rest on: Blueprint's own decision for its own test. */
+/** What the grant and the Privacy version of a test job rest on: Mechlist's own decision for its own test. */
 export const INTERNAL_TEST_BASIS = "blueprint_internal_test" as const;
 
 /** `res.locals` key the internal route sets before it calls the start form's own handler. Server code only. */

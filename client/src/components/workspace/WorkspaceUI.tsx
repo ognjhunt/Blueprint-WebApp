@@ -62,7 +62,7 @@ export function Frame({
       contentClassName={contentClassName}
     >
       <Helmet>
-        <title>{title} · Blueprint</title>
+        <title>{title} · Mechlist</title>
         <meta name="robots" content="noindex" />
       </Helmet>
       <div className={held ? `${width} bare-site-held` : width}>

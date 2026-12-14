@@ -2,7 +2,7 @@ import { Handshake } from "lucide-react";
 import { deploymentsAgreedCount, type DeploymentsAgreed } from "@/lib/finalTerms";
 
 /**
- * "<n> deployments agreed on Blueprint", with a link to the company's public page when it has one; nothing for none. Its
+ * "<n> deployments agreed on Mechlist", with a link to the company's public page when it has one; nothing for none. Its
  * own module: every company's card on the site's job page draws it, and the final terms around it (`FinalTerms.tsx`) are
  * downloaded only once the page shows them.
  */

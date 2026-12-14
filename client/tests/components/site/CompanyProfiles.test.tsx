@@ -43,24 +43,24 @@ describe("the company's page for a site whose job fits", () => {
     const dialog = await screen.findByRole("dialog", { name: "North Robotics" });
     expect(fetchMock.mock.calls[0][0]).toBe(`/api/site-task-brief/tok/offer-profiles/${REF}`);
     await within(dialog).findByRole("heading", { name: "Their own work" });
-    expect(dialog).toHaveTextContent("Approved by Blueprint");
+    expect(dialog).toHaveTextContent("Approved by Mechlist");
     expect(dialog).toHaveTextContent("Work email on this website's domain");
     expect(within(dialog).getByRole("list", { name: "Jobs it takes" })).toHaveTextContent("PalletizingPick and placeUnloading+1");
     expect(dialog).toHaveTextContent("Texas and Oklahoma");
     expect(within(dialog).getByRole("list", { name: "Robots it uses" })).toHaveTextContent("Fixed robot armArm on a mobile base");
     expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("$5,000 to $8,000");
     expect(dialog).toHaveTextContent("Company's figure, not a quote");
-    expect(dialog).toHaveTextContent("The company's own claim. Blueprint has not checked it.");
-    // Spec 2026-12-09: with no record from the server, the track record shows the three numbers "On Blueprint" counted.
-    expect(within(dialog).getByRole("region", { name: "Track record on Blueprint" }))
+    expect(dialog).toHaveTextContent("The company's own claim. Mechlist has not checked it.");
+    // Spec 2026-12-09: with no record from the server, the track record shows the three numbers "On Mechlist" counted.
+    expect(within(dialog).getByRole("region", { name: "Track record on Mechlist" }))
       .toHaveTextContent("3Meetings agreed0Site visits1Deployments agreed");
     // Stress test 2026-11-29 (H-27): the next step inside the dialog is a group, not a complementary landmark (axe
     // landmark-complementary-is-top-level); the public page keeps its aside.
     expect(within(dialog).queryByRole("complementary")).toBeNull();
     expect(within(dialog).getByRole("group", { name: "Next step" })).toBeInTheDocument();
-    // Stress test 2026-11-29 (J-20; owner-approved words): the introductions are Blueprint's own records, not sites' marks.
-    expect(dialog).toHaveTextContent("Agreed to meet: from Blueprint's records. Site visits and deployments: as sites marked them.");
-    expect(dialog).not.toHaveTextContent("Counted by Blueprint from what sites marked.");
+    // Stress test 2026-11-29 (J-20; owner-approved words): the introductions are Mechlist's own records, not sites' marks.
+    expect(dialog).toHaveTextContent("Agreed to meet: from Mechlist's records. Site visits and deployments: as sites marked them.");
+    expect(dialog).not.toHaveTextContent("Counted by Mechlist from what sites marked.");
     expect(dialog.textContent).not.toMatch(/pilot|verified|certified/i);
     for (const icon of dialog.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     const press = within(dialog).getByRole("button", { name: "Ask to meet" });
@@ -82,25 +82,25 @@ describe("the company's page for a site whose job fits", () => {
     act(() => { openCompanyProfile(REF); });
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull());
-    expect(dialog).toHaveTextContent("Approved by Blueprint");
+    expect(dialog).toHaveTextContent("Approved by Mechlist");
     expect(dialog).not.toHaveTextContent("Work email");
     expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toBeVisible();
-    for (const heading of ["What they do", "Their own work", "On Blueprint"]) expect(within(dialog).queryByRole("heading", { name: heading })).toBeNull();
+    for (const heading of ["What they do", "Their own work", "On Mechlist"]) expect(within(dialog).queryByRole("heading", { name: heading })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Ask to meet" })).toBeVisible();
   });
 
   // Stress test 2026-11-29, lane E: the page covers the section's own line, so a company's figure read there must say
-  // itself that Blueprint does not check it ("not a quote, and Blueprint does not check or guarantee it").
-  it("says under the company's terms that the offer is its own and Blueprint does not check it", async () => {
+  // itself that Mechlist does not check it ("not a quote, and Mechlist does not check or guarantee it").
+  it("says under the company's terms that the offer is its own and Mechlist does not check it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
     act(() => { openCompanyProfile(REF); });
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("heading", { name: "Their own work" });
     expect(dialog).toHaveTextContent("Company's figure, not a quote");
-    // The one sentence the site's offer cards carry (not a quote; Blueprint does not check or guarantee it).
+    // The one sentence the site's offer cards carry (not a quote; Mechlist does not check or guarantee it).
     expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
-    expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
+    expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Mechlist does not check or guarantee it.");
   });
 
   // The offer's robots (an option for the owner, 2026-12-06: "just copy the ui/ux of how robowork does it"): each with its
@@ -216,7 +216,7 @@ describe("the list of companies", () => {
     expect(north).toHaveAttribute("href", `/companies/c-${"1".repeat(20)}`);
     expect(north).toHaveTextContent("PalletizingPick and placeUnloading+2");
     expect(north).toHaveTextContent("Every US state");
-    expect(north).toHaveTextContent("Agreed to meet sites on 4 Blueprint jobs");
+    expect(north).toHaveTextContent("Agreed to meet sites on 4 Mechlist jobs");
     expect(cedar).toHaveTextContent("Ohio, Michigan +2");
     expect(cedar).not.toHaveTextContent("Agreed to meet");
     expect(screen.getByRole("status")).toHaveTextContent("2 companies");

@@ -1,7 +1,7 @@
 /**
  * The "Your jobs" email for an address typed on the sign-in page (stress test S-3, owner-approved 2026-11-30). A site that
  * lost both its tab and its emails had no way back but to write to a person. Now it types its email in the page's one box,
- * "Email me a link" (`emailMeALink.ts`; S2-4 and X2-5, owner-approved 2026-11-30), and Blueprint sends that address the
+ * "Email me a link" (`emailMeALink.ts`; S2-4 and X2-5, owner-approved 2026-11-30), and Mechlist sends that address the
  * existing "Your jobs" email (`posterJobsToken.ts`: one line and the sealed link to the list of the address's jobs, each
  * with its own fresh private link), only to that address, never to the asker's browser.
  *

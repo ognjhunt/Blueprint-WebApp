@@ -62,7 +62,7 @@ function checkedGrant<T extends { expires_at_epoch: number; provider_terms_refer
   if (value.expires_at_epoch <= input.now) throw new Error("website_atlas_consent_expired");
   if (!input.termsDigest || input.termsDigest !== value.provider_terms_reference)
     throw new Error("provider_terms_not_configured_or_changed");
-  // No planner terms configured: Blueprint's own setup. A grant with no planner disclosure, or one given under planner
+  // No planner terms configured: Mechlist's own setup. A grant with no planner disclosure, or one given under planner
   // terms that have changed since, does not cover planning: a rights refusal.
   if (input.planning && !input.plannerTermsDigest) throw new Error(WEBSITE_ATLAS_CONSENT_UNCONFIGURED);
   if (input.planning && (!value.planner || value.planner.provider_terms_reference !== input.plannerTermsDigest))
@@ -71,7 +71,7 @@ function checkedGrant<T extends { expires_at_epoch: number; provider_terms_refer
 }
 
 /**
- * A state of the Atlas grant that is Blueprint's own setup, never the site's to fix (round 2, 2026-11-24): no grant
+ * A state of the Atlas grant that is Mechlist's own setup, never the site's to fix (round 2, 2026-11-24): no grant
  * policy or planner terms configured, duplicate operator rows, a reservation asked before any grant exists, or an
  * upload record or job missing what a grant is made from. The site has no control that gives permission, so none of
  * these is said to the site as waiting for it. The rights refusals keep their codes: a recording whose consent does not
@@ -105,7 +105,7 @@ export function websiteAtlasAuthorization(input: EnvRowMatch & GrantChecks) {
 }
 
 /** Owner exception 2026-10-22: automatic, consented previews within a
- * Blueprint-internal allowance. Unset or invalid configures no automatic grant,
+ * Mechlist-internal allowance. Unset or invalid configures no automatic grant,
  * and neither creates nor honours a stored one; nothing else reads it. The owner
  * chose accuracy over cost: the cap is a high safety ceiling against runaway spend,
  * never a limit on preview quality, so the schema admits up to $100 per capture. */
@@ -184,7 +184,7 @@ export function websiteAtlasAutomaticLane(input: EnvRowMatch) {
   try { return matchingAuthorizations(input).length === 0; } catch { return false; }
 }
 
-/** The owner a grant must name: the retained Blueprint sponsor for an explicit env
+/** The owner a grant must name: the retained Mechlist sponsor for an explicit env
  * row (docs/atlas-beta-integration.md), the site account for an automatic grant. */
 export function websiteAtlasGrantOwner(record: Record<string, any>, grant: { accepted_by: string; grant_basis?: string }) {
   const owner = grant.grant_basis === "automatic_consented_preview"
@@ -195,7 +195,7 @@ export function websiteAtlasGrantOwner(record: Record<string, any>, grant: { acc
 /**
  * One resolution for atlas-configuration and Atlas reservations: an exact env row,
  * else the stored automatic grant, else (configuration only, first writer wins) a
- * new grant derived from the upload's own consent and the Blueprint policy.
+ * new grant derived from the upload's own consent and the Mechlist policy.
  * Terms and expiry are checked exactly as for env rows. The caller writes `created`
  * in the same transaction that read `record`, and checks the owner and rights.
  */
@@ -206,7 +206,7 @@ export async function resolveWebsiteAtlasGrant(input: EnvRowMatch & GrantChecks 
   create?: boolean;
 }) {
   const rows = matchingAuthorizations(input);
-  // Two operator rows for one capture, or no grant policy configured: Blueprint's setup (`WEBSITE_ATLAS_CONSENT_UNCONFIGURED`).
+  // Two operator rows for one capture, or no grant policy configured: Mechlist's setup (`WEBSITE_ATLAS_CONSENT_UNCONFIGURED`).
   if (rows.length > 1) throw new Error(WEBSITE_ATLAS_CONSENT_UNCONFIGURED);
   if (rows.length === 1) return { grant: checkedGrant(rows[0], input), created: null };
   const policy = websiteAtlasGrantPolicy();
@@ -219,7 +219,7 @@ export async function resolveWebsiteAtlasGrant(input: EnvRowMatch & GrantChecks 
     const parsed = storedGrant.safeParse(stored);
     if (!parsed.success || parsed.data.request_id !== input.requestId || parsed.data.capture_id !== input.captureId)
       throw new Error("website_atlas_authorization_invalid");
-    // The upload record no longer names its object: Blueprint's record, not the site's.
+    // The upload record no longer names its object: Mechlist's record, not the site's.
     if (!identity) throw new Error(WEBSITE_ATLAS_CONSENT_UNCONFIGURED);
     // The first configuration call pinned the Pipeline digest and the uploaded object: another video is not covered.
     if (parsed.data.source_video_digest !== input.sourceVideoDigest || digest(identity) !== digest(parsed.data.source_video_identity))
@@ -230,7 +230,7 @@ export async function resolveWebsiteAtlasGrant(input: EnvRowMatch & GrantChecks 
   if (!input.captureRights.derived_scene_generation_allowed || input.captureRights.consent_revoked)
     throw new Error("website_atlas_source_consent_required");
   const owner = websiteCaptureOwnerUid(input.record);
-  // A reservation before any grant exists, or a request or record missing what a grant is made from: Blueprint's.
+  // A reservation before any grant exists, or a request or record missing what a grant is made from: Mechlist's.
   if (!input.create || !input.sourceVideoDigest || !identity || typeof owner !== "string" || !owner.trim())
     throw new Error(WEBSITE_ATLAS_CONSENT_UNCONFIGURED);
   if (!input.termsDigest) throw new Error("provider_terms_not_configured_or_changed");

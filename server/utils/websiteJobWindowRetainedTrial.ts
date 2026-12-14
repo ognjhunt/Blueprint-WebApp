@@ -1,7 +1,7 @@
 /**
  * Protects old jobs from a late window ending; not a status.
  *
- * Before Blueprint's early trial was retired (2026-11-14), a finished trial campaign that reached an estimate or a
+ * Before Mechlist's early trial was retired (2026-11-14), a finished trial campaign that reached an estimate or a
  * hold stood above a recorded window ending (`resultOutranksWindowEnding`, through the scene progression), so the
  * window sweep never ended that job and never sent its ending email. Those windows closed long ago. The page, the
  * outlook and every email no longer read campaign records; only the sweep's three decisions (end the job, send its

@@ -1,5 +1,5 @@
 /**
- * Blueprint's first look on a shared job, for approved deployment companies.
+ * Mechlist's first look on a shared job, for approved deployment companies.
  *
  * Composed at read time from `loadSiteAnswer`: the headline, the job family, the sizes, weights and distances the
  * answer rests on, the pick and the runner-up (names, verdict, two published figures and the cited evidence), how sure

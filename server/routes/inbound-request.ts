@@ -1072,7 +1072,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
 
   try {
     let payload = req.body as InboundRequestPayload;
-    // Set only by the signed internal test-job route (`internal-test-jobs.ts`), never from a request body: a Blueprint
+    // Set only by the signed internal test-job route (`internal-test-jobs.ts`), never from a request body: a Mechlist
     // test job made through this same path, with its marker, its own grant and no person, no address and no message.
     const internalTest = res.locals[INTERNAL_TEST_INTAKE_LOCAL] as InternalTestIntake | undefined;
 
@@ -2126,7 +2126,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
       queue_label: routing.queueLabel,
       // Ops are told a test job is one, by its label.
       request_path_label: internalTest ? `Internal test job "${internalTest.recordFields.internal_test?.label ?? ""}"`
-        : COMMERCIAL_REQUEST_PATH_LABELS[commercialRequestPath] || "Blueprint request",
+        : COMMERCIAL_REQUEST_PATH_LABELS[commercialRequestPath] || "Mechlist request",
     };
     try {
       await createInboundRequestWithReceipt(db, requestRef, { ...encryptedInboundRequest,

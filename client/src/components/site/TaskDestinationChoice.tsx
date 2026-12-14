@@ -12,7 +12,7 @@ export type { PlaceKind, TaskDestinationChoiceView } from "@/lib/taskDestination
  */
 export const placeName = (index: number) => `Place ${String.fromCharCode(65 + index)}`;
 export const OUR_GUESS = " (our guess)";
-/** The question, about the simulation (Blueprint tests no robot): the guess, named by its letter on the picture. */
+/** The question, about the simulation (Mechlist tests no robot): the guess, named by its letter on the picture. */
 export const DESTINATION_SENTENCE = (object: string, place: string) =>
   `In the simulation, the ${object} goes from where it starts to ${place}. Is that right?`;
 // The Pipeline draws A (the guess) in green and B to D in blue, each with its letter; the start in orange.

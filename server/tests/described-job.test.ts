@@ -717,7 +717,7 @@ describe("Ask for a video from a page opened before the video arrived", () => {
   });
 
   it("is still told the job is not open on a job companies cannot see", async () => {
-    // Blueprint stopped showing it (a poster's proof no longer holds a listing, owner 2026-12-02).
+    // Mechlist stopped showing it (a poster's proof no longer holds a listing, owner 2026-12-02).
     patchJob({ operator_listing_hold: { held: true, atIso: AT, by: "uid-ops", reason: "check" } });
     expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "This job is not open for that any more." } });
   });
@@ -962,7 +962,7 @@ describe("the job link email with its 6-digit code", () => {
   it("is sent again by Email me a code under its own subject, with the fresh code first", () => {
     const again = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
       captureUrl: URL, companiesCanSee: true, described: { proven: true }, posterCode: "654321", eventId: "again-2026-12-02T10:00" });
-    expect(again.subject).toBe("Your code for your Blueprint job");
+    expect(again.subject).toBe("Your code for your Mechlist job");
     expect(again.body.startsWith("Your code: 654 321.")).toBe(true);
   });
 

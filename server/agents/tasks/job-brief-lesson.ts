@@ -13,7 +13,7 @@ import type { JobBriefLessonReason } from "../../../client/src/lib/jobBriefLesso
  * job asks the site those things up front.").
  *
  * Text only, on the small tier at low effort (`provider-config.ts`), like the job brief. It reads only the company's
- * words about its answer after the deterministic pass took out what Blueprint holds of the company's identity and of the
+ * words about its answer after the deterministic pass took out what Mechlist holds of the company's identity and of the
  * site's (`server/utils/jobBriefLessons.ts`), the kind of job the video reading gave, and the topics already known for
  * that kind (the catalog's quick questions and earlier lessons). No name, no sentence of the site's, no video.
  *
@@ -33,7 +33,7 @@ export type JobBriefLessonInput = {
   kind: ReaderJobKind;
   /** The company's answer: "Need more details" (its words are its question) or "Not a fit" (its words say why). */
   answer: "need_more_details" | "not_a_fit";
-  /** The company's words after the deterministic pass took out what Blueprint holds of its identity and the site's. */
+  /** The company's words after the deterministic pass took out what Mechlist holds of its identity and the site's. */
   words: string;
   /** For "Need more details": the topics already known for this kind of job, the catalog's quick questions first. */
   topics: Array<{ topic: string; question: string }>;
@@ -41,7 +41,7 @@ export type JobBriefLessonInput = {
   reasons: Array<{ reason: JobBriefLessonReason; means: string }>;
 };
 
-export const JOB_BRIEF_LESSON_INSTRUCTION = `You turn one robot deployment company's answer on a robot job into a lesson for the next job of the same kind. Blueprint shares jobs with deployment companies. A company that answers "Need more details" asks the site something; a company that answers "Not a fit" says why. Blueprint keeps a short lesson from each, so that the next job of this kind asks the site those things up front. A lesson is about the kind of job, never about this site, this job or this company.
+export const JOB_BRIEF_LESSON_INSTRUCTION = `You turn one robot deployment company's answer on a robot job into a lesson for the next job of the same kind. Mechlist shares jobs with deployment companies. A company that answers "Need more details" asks the site something; a company that answers "Not a fit" says why. Mechlist keeps a short lesson from each, so that the next job of this kind asks the site those things up front. A lesson is about the kind of job, never about this site, this job or this company.
 
 When answer is "need_more_details", return job_brief_lesson as { "topic": ..., "question": ... }:
 - question: one short plain question, at most ${JOB_BRIEF_QUESTION_MAX} characters and ending with a question mark, that any site could answer about its own job of this kind ("How often is the item moved?", "Does the item arrive in the same position each time?"). Name things generically ("the item", "the load", "the machine", "the work area"), never this job's own object, place, site or company. Sentence case: capitalise only the first word. No figure, no number.

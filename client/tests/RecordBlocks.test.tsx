@@ -12,11 +12,11 @@ import { DEPLOYMENT_STATUSES, DEPLOYMENT_STATUS_LABELS } from "@/lib/companyProf
 
 describe("the block types", () => {
   it("the identity band carries the title as a heading, its lines and its badges as text", () => {
-    render(<IdentityBand title="Example Robotics Co." lines={<span>example.test</span>} badges={["Approved by Blueprint"]}>
+    render(<IdentityBand title="Example Robotics Co." lines={<span>example.test</span>} badges={["Approved by Mechlist"]}>
       <p>Every US state</p></IdentityBand>);
     expect(screen.getByRole("heading", { level: 1, name: "Example Robotics Co." })).toBeInTheDocument();
     expect(screen.getByText("example.test")).toBeInTheDocument();
-    expect(screen.getByRole("list")).toHaveTextContent("Approved by Blueprint");
+    expect(screen.getByRole("list")).toHaveTextContent("Approved by Mechlist");
     expect(screen.getByText("Every US state")).toBeInTheDocument();
   });
 
@@ -24,7 +24,7 @@ describe("the block types", () => {
     render(<HowToRead />);
     const legend = screen.getByRole("list", { name: "How to read this page" });
     expect(legend.querySelectorAll("li")).toHaveLength(5);
-    for (const tag of ["Recorded on Blueprint", "Their own statement", "Terms", "Next step", "Problem reported"]) expect(legend).toHaveTextContent(tag);
+    for (const tag of ["Recorded on Mechlist", "Their own statement", "Terms", "Next step", "Problem reported"]) expect(legend).toHaveTextContent(tag);
   });
 
   it("the legend can name only the block types a page shows", () => {
@@ -35,15 +35,15 @@ describe("the block types", () => {
   });
 
   it("a section heading has its title and one-line subtitle", () => {
-    render(<SectionHeading title="Track record on Blueprint" subtitle="What Blueprint recorded." />);
-    expect(screen.getByRole("heading", { name: "Track record on Blueprint" })).toBeInTheDocument();
-    expect(screen.getByText("What Blueprint recorded.")).toBeInTheDocument();
+    render(<SectionHeading title="Track record on Mechlist" subtitle="What Mechlist recorded." />);
+    expect(screen.getByRole("heading", { name: "Track record on Mechlist" })).toBeInTheDocument();
+    expect(screen.getByText("What Mechlist recorded.")).toBeInTheDocument();
   });
 
-  it("the record panel carries the seal \"Recorded on Blueprint\" and its note", () => {
-    render(<RecordPanel note="Blueprint's record."><RecordNumber value="14" label="Meetings agreed" /></RecordPanel>);
-    expect(screen.getByText("Recorded on Blueprint")).toBeInTheDocument();
-    expect(screen.getByText("Blueprint's record.")).toBeInTheDocument();
+  it("the record panel carries the seal \"Recorded on Mechlist\" and its note", () => {
+    render(<RecordPanel note="Mechlist's record."><RecordNumber value="14" label="Meetings agreed" /></RecordPanel>);
+    expect(screen.getByText("Recorded on Mechlist")).toBeInTheDocument();
+    expect(screen.getByText("Mechlist's record.")).toBeInTheDocument();
     expect(screen.getByText("14")).toBeInTheDocument();
     expect(screen.getByText("Meetings agreed")).toBeInTheDocument();
   });
@@ -62,9 +62,9 @@ describe("the block types", () => {
   });
 
   it("an own-statement card carries the tag \"Their own statement\" and its note", () => {
-    render(<OwnStatementCard note="Blueprint has not checked them."><p>Says it is insured.</p></OwnStatementCard>);
+    render(<OwnStatementCard note="Mechlist has not checked them."><p>Says it is insured.</p></OwnStatementCard>);
     expect(screen.getByText("Their own statement")).toBeInTheDocument();
-    expect(screen.getByText("Blueprint has not checked them.")).toBeInTheDocument();
+    expect(screen.getByText("Mechlist has not checked them.")).toBeInTheDocument();
     expect(screen.getByText("Says it is insured.")).toBeInTheDocument();
   });
 

@@ -114,7 +114,7 @@ export async function scanAgingAccountDeletionRequests(options: {
         : `${one ? "reaches" : "reach"} the ${ACCOUNT_DELETION_PROMISE_DAYS}-day promise within ${ACCOUNT_DELETION_PROMISE_DAYS - ACCOUNT_DELETION_WARNING_DAYS} days`);
     const lines = fresh.slice(0, 10).map(item => `- ${item.id}: ${item.status}, ${item.ageDays} days since it was made`);
     const more = fresh.length > 10 ? [`- …and ${fresh.length - 10} more`] : [];
-    const text = [`${level === "overdue" ? ":rotating_light:" : ":warning:"} Blueprint: ${title}.`, ...lines, ...more,
+    const text = [`${level === "overdue" ? ":rotating_light:" : ":warning:"} Mechlist: ${title}.`, ...lines, ...more,
       `Open ${appBaseUrl()}/admin/jobs, "Account and data deletion requests", and follow docs/runbooks/account-data-deletion.md. `
         + "\"Start privacy review\" deletes nothing; the deletion is done by hand. If it is already done, keep its completion record "
         + "(runbook step 7). This notice comes once for each request at 25 and at 30 days."].join("\n");

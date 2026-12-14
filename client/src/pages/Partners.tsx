@@ -34,7 +34,7 @@ export default function Partners() {
     if (hash === "#sample-job" || hash === "#partner-application") document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "start" });
   }, []);
   return <>
-    <SEO title={`${PARTNERS_PAGE_NAME} | Blueprint`} description={PARTNERS_SEO_DESCRIPTION} canonical={FIND_JOBS_PATH} />
+    <SEO title={`${PARTNERS_PAGE_NAME} | Mechlist`} description={PARTNERS_SEO_DESCRIPTION} canonical={FIND_JOBS_PATH} />
     <div className="find-jobs bench-page">
       <section className="fj-intro" aria-labelledby="find-jobs-title">
         <div className="fj-pitch">

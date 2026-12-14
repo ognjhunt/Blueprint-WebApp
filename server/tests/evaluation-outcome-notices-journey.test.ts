@@ -122,7 +122,7 @@ async function jobStatus(token: string) {
 }
 
 describe("when every evaluation of a job has finished without a pass", () => {
-  // Blueprint runs no robot software in the simulation (owner, 2026-11-14): older run records read as a ready simulation.
+  // Mechlist runs no robot software in the simulation (owner, 2026-11-14): older run records read as a ready simulation.
   it("says on the job page that the simulation is ready, never an evaluation result, and emails nothing", async () => {
     const { jobId, token } = await startJob();
     recordRun(jobId, "run-diagnostic-1", "diagnostic");

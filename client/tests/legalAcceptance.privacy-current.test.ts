@@ -36,7 +36,7 @@ const DECIDE = "The Privacy Policy version changed. Decide in EARLIER_PRIVACY_VE
 // owner, 2026-12-01: "go with recs") asks nobody again: 2026-11-29.1 and every version that counted before it still count.
 // Terms 2026-12-01.2 (the company section's money line; owner, 2026-12-01: "i approve") leaves the Privacy Policy at
 // 2026-12-01.1: the same Privacy versions count beside it as beside Terms 2026-12-01.1, and so does Terms 2026-12-08.1.
-// Privacy 2026-12-09.1 (what is kept about a deployment followed on Blueprint, a company's record and statements, agent
+// Privacy 2026-12-09.1 (what is kept about a deployment followed on Mechlist, a company's record and statements, agent
 // keys, the AI speed-ups and the reminders; owner, 2026-12-09) asks nobody again: 2026-12-01.1 and every version that
 // counted before it still count.
 describe("Privacy versions that still count beside the current Terms", () => {

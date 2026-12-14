@@ -133,7 +133,7 @@ export function JobCompaniesConsole({ requestId, currentUser, onChanged }: {
               {row.company ?? row.email ?? row.companyId}{row.alias ? ` (Company ${row.alias} to the site)` : ""}:{" "}
               <strong>{row.state ? COMPANY_RESPONSE_LABELS[row.state] : "An answer this page cannot read"}</strong>
               {row.inputs ? <span className="bare-helper"> “{row.inputs}”</span> : null}
-              <span className="bare-helper"> {dateLabel(row.updatedAtIso)}, {row.recordedBy === "operator" ? "recorded by Blueprint from an email"
+              <span className="bare-helper"> {dateLabel(row.updatedAtIso)}, {row.recordedBy === "operator" ? "recorded by Mechlist from an email"
                 : row.recordedBy === "company" ? "answered on the job's page" : "answered before sites could see answers; never shown to the site"}.</span>
             </li>)}
           </ul>}

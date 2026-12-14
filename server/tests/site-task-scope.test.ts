@@ -2,7 +2,7 @@
 /**
  * How the brief's text is read for kind and shape, and that no reading of either holds or refuses a job.
  *
- * The screen names the two kinds Blueprint's native evaluators score (a rigid pick-and-place onto a spot on its
+ * The screen names the two kinds Mechlist's native evaluators score (a rigid pick-and-place onto a spot on its
  * destination surface, or opening one door or drawer) and otherwise a hint of the job's kind, counted as demand.
  * Every job is accepted and goes ahead the same, whatever the screen reads, a job of several steps included (owner:
  * "accept every job then determine what is needed from there"). The one thing asked of the site is its job's own
@@ -339,7 +339,7 @@ describe("a job we cannot score", () => {
       screening: { teams: 1, queued: 1, running: 0, reported: 0, noResult: 0 },
       site_task_next_update_iso: null,
     }));
-    // Blueprint runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
+    // Mechlist runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
     expect(status.decision).toBe("assessing");
     expect(status.headline).toBe("The simulation of your site is ready. Nothing is needed from you.");
     expect(status.operatorAction).toBeNull();

@@ -5,7 +5,7 @@
  *
  * The capture page invited a site to film and said "a city is plenty", and
  * `decideCaptureDispatch` was documented as dispatching self-capture
- * "anywhere". The privacy policy says something else: Blueprint's external beta
+ * "anywhere". The privacy policy says something else: Mechlist's external beta
  * "is scoped to US testers and US capture sites unless a written review
  * approves a different region", and non-US participation "require[s] signed
  * transfer terms, such as a DPA, SCCs or equivalent transfer mechanism, and

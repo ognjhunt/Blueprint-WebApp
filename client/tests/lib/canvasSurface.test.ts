@@ -72,7 +72,7 @@ function renderedSurface(route: ParsedRoute): "light" | "dark" | null {
 }
 
 describe("canvasSurfaceFor", () => {
-  it("puts the public site, auth, the workspace and the staff console on Blueprint paper", () => {
+  it("puts the public site, auth, the workspace and the staff console on Mechlist paper", () => {
     for (const pathname of [
       "/",
       "/contact/site-operator",

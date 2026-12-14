@@ -22,7 +22,7 @@ export const APPLICATION_APPROVED = "Approved: set up your account.";
 export const APPLICATION_SET_UP = "Set up your account";
 export const APPLICATION_SIGN_IN_LEAD = "Already set up?";
 export const APPLICATION_SIGN_IN_HREF = "/sign-in?next=%2Fcontact%2Frobot-team";
-export const APPLICATION_NOTE_LEAD = "A note from Blueprint:";
+export const APPLICATION_NOTE_LEAD = "A note from Mechlist:";
 export const APPLY_AGAIN = "Request access again";
 export const APPLICATION_LINK_ENDED = "This link has expired or does not work.";
 export const APPLICATION_LINK_ENDED_NEXT = "To get a new one, enter your email at the top of the sign-in page.";
@@ -34,7 +34,7 @@ export function applicationDay(iso: string | null | undefined): string {
   return Number.isFinite(at) ? new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "an unknown date";
 }
 
-export const applicationWaitingLine = (appliedAtIso: string) => `Waiting for a person at Blueprint since ${applicationDay(appliedAtIso)}.`;
+export const applicationWaitingLine = (appliedAtIso: string) => `Waiting for a person at Mechlist since ${applicationDay(appliedAtIso)}.`;
 export const applicationDeclinedLine = (decidedAtIso: string | null) => `Not approved on ${applicationDay(decidedAtIso)}.`;
 
 /** The server's answer, read as the page needs it; null for anything else. */

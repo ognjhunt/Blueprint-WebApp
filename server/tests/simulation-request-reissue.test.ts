@@ -6,7 +6,7 @@
  *
  * Against the fake Firestore with the real company route, the real request code and the real grant issuing code (a real
  * grant, issued by `loadWebsiteSceneSponsorship` as the Pipeline's hand-off does). Faked as in
- * `simulation-on-request.test.ts`: sign-in, the sharing rule's read and Blueprint's internal test company's id.
+ * `simulation-on-request.test.ts`: sign-in, the sharing rule's read and Mechlist's internal test company's id.
  *
  * What this pins: the re-issue and what it writes, in one transaction; every guard refusing with the existing sentence and
  * writing nothing; today's path byte for byte while the grant covers a build; the job's cap and its paid-request count
@@ -247,9 +247,9 @@ describe("each guard refuses with the existing sentence and writes nothing", () 
     expect(snapshot()).toEqual(before);
   });
 
-  // Owner, 2026-12-02 (remove friction): a refusal that protects no money, rights or privacy goes. Blueprint's internal
+  // Owner, 2026-12-02 (remove friction): a refusal that protects no money, rights or privacy goes. Mechlist's internal
   // test company asks on an internal test job as any company does, and the same issuing code re-issues its grant.
-  it("an internal test job: Blueprint's internal test company's press re-issues its grant as any company's does", async () => {
+  it("an internal test job: Mechlist's internal test company's press re-issues its grant as any company's does", async () => {
     const tester = seedCompany("tester", { fixture_internal_test_company: true });
     const old = await seedJob(8, { internal_test: { label: "fixture" } });
     expect(S.simulationRequestState(jobDoc(), ID, NOW / 1000)).toBe("can_ask");

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Blueprint's first look on a shared job, as approved deployment companies open it (2026-11-12: sharing is the
+ * Mechlist's first look on a shared job, as approved deployment companies open it (2026-11-12: sharing is the
  * service). It goes with every job listed under `job-shared-2026-11-12`; a card under an older statement is not listed
  * at all; never for a viewer the library refuses, and never with the site's identity or words.
  * OFFLINE: the real library routes and composer against the fake Firestore.

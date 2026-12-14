@@ -888,7 +888,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const cleared = await clearSiteCaptureRecoveryForAccount(leavingAccount).catch(() => false);
         if (!cleared) {
           throw Object.assign(new Error(
-            "Signed out, but saved recovery details could not be cleared. Clear this browser's Blueprint site data.",
+            "Signed out, but saved recovery details could not be cleared. Clear this browser's Mechlist site data.",
           ), { code: "auth/recovery-cleanup-incomplete" });
         }
       }
@@ -926,7 +926,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       case "auth/popup-blocked":
         return "This browser blocked Google sign-in.";
       case "auth/network-request-failed":
-        return "We could not reach Blueprint. Check your connection and try again.";
+        return "We could not reach Mechlist. Check your connection and try again.";
       case ACCESS_DENIED_CODE:
       case "permission-denied":
         return ACCOUNT_NOT_OPENED;

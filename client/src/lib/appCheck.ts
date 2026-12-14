@@ -2,7 +2,7 @@ import type { AppCheck } from "firebase/app-check";
 import { getFirebaseAppCheckSiteKey } from "./client-env";
 
 /**
- * Firebase App Check for the anonymous requests that cost Blueprint money:
+ * Firebase App Check for the anonymous requests that cost Mechlist money:
  * starting a job and uploading its footage.
  *
  * Off unless `VITE_FIREBASE_APPCHECK_SITE_KEY` is set at build time. When it

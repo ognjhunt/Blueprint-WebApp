@@ -3,7 +3,7 @@
  * Confirming a brief tells the site what our screen decided, and tells ops
  * when a call is needed.
  *
- * Blueprint builds a scene only for a `qualified` site. A site that needs a
+ * Mechlist builds a scene only for a `qualified` site. A site that needs a
  * call must hear that (not "we are preparing your scene"), and ops must hear
  * it too, because the scene waits on the call they record.
  */

@@ -13,6 +13,6 @@ describe("sign-in errors", () => {
 
   it("keeps a plain message and explains a network failure", () => {
     expect(friendlyAuthError(new Error("That team key is not valid any more."), "fallback")).toBe("That team key is not valid any more.");
-    expect(friendlyAuthError(new TypeError("Failed to fetch"), "fallback")).toMatch(/could not reach Blueprint/);
+    expect(friendlyAuthError(new TypeError("Failed to fetch"), "fallback")).toMatch(/could not reach Mechlist/);
   });
 });

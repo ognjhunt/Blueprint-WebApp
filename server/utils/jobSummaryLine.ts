@@ -1,7 +1,7 @@
 /**
  * The job's summary line (owner, 2026-11-29; `client/src/lib/jobSummaryLine.ts`): four phrases picked out of the site's
  * sentence by the `job_summary_line` lane, kept only when plain code finds every word in that sentence
- * (`checkJobSummaryFields`), and shown as four chips, labelled as Blueprint's, beside the site's own words.
+ * (`checkJobSummaryFields`), and shown as four chips, labelled as Mechlist's, beside the site's own words.
  *
  * Privacy (a hard stop). The lane reads only the sentence exactly as a deployment company already reads it: after the
  * name check succeeded for that exact text (`siteSentenceForCompany`), or, for a described job with the name check off,

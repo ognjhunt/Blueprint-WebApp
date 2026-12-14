@@ -9,7 +9,7 @@
  * - it lasts 30 days.
  *
  * Revocation (the rule): a list link is refused once it has expired, or when it was issued at or before the poster's
- * `sitePosterLists/{posterKey}.revokedBeforeIso` (Blueprint sets that field to revoke every list link of that address
+ * `sitePosterLists/{posterKey}.revokedBeforeIso` (Mechlist sets that field to revoke every list link of that address
  * at once, for example when a site says a link reached the wrong person). A new press then sends a new link. The jobs it
  * lists are read again on every request, so a withdrawn job leaves the list at once.
  */
@@ -69,8 +69,8 @@ export async function verifyPosterJobsToken(token: string): Promise<{ posterKey:
 }
 
 /** The "Your jobs" email: one line and the list link, no job detail (`/:token/your-jobs`, and "Email me links to my jobs"). */
-export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
-export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
+export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Mechlist";
+export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Mechlist. It opens them without a password for 30 days, so please don't forward it.";
 
 /** The list page's address for a poster key. */
 export function posterJobsUrlFor(posterKey: string): string {

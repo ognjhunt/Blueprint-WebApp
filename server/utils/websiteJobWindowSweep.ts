@@ -25,11 +25,11 @@
  * first sees it (or whose stored times cannot be read) is ended then, with no email and no page. Only
  * website jobs count (`isWebsiteJobRecord` and a task brief); nothing is written for any other request. A wait on
  * the site runs a week (`WEBSITE_JOB_SITE_WAIT_SECONDS`, owner 2026-11-20), with one reminder a day in
- * (`siteActionNeeded.ts`); a wait on Blueprint runs as long as a grant's window would (`websiteJobWindowSeconds`).
+ * (`siteActionNeeded.ts`); a wait on Mechlist runs as long as a grant's window would (`websiteJobWindowSeconds`).
  * A job waiting on the site (no finished recording, or a held job's one step) then ends with the truth: we did not
  * receive what was needed. A legacy v5 description draft and a described job (v7, owner 2026-11-29) with a usable brief
  * are exempt (`descriptionOnlyJobComplete`): nothing ends them for lacking a video.
- * A job waiting on Blueprint (the site did its part, no grant came) ends held (the ops monitor's page for that
+ * A job waiting on Mechlist (the site did its part, no grant came) ends held (the ops monitor's page for that
  * wait was retired 2026-11-22). A job whose grant arrives later is the window sweep's again.
  */
 import { LIVE_RUN_GRACE_SECONDS } from "./jobOutlook";
@@ -216,7 +216,7 @@ export type JobNoGrantSweepResult =
   | "owner_closed"
   | "result_recorded"
   | "outcome_told"
-  /** The pass saw this wait for the first time (or the wait moved from the site to Blueprint): its clock starts now. */
+  /** The pass saw this wait for the first time (or the wait moved from the site to Mechlist): its clock starts now. */
   | "clock_started"
   /** The clock has not run as long as a grant's window would. */
   | "waiting"
@@ -286,7 +286,7 @@ export const KEPT_ON_FILE_OWED_FIELD = "kept_on_file_answer_owed_at_iso";
 
 /**
  * Whose step the job waits on, read as the job pages read it: the site's until a finished recording
- * is saved, or while its brief gives no sentence about the job; Blueprint's after that.
+ * is saved, or while its brief gives no sentence about the job; Mechlist's after that.
  * Throws when the recording's status cannot be read, so no job is ended on a guess.
  */
 async function noGrantWaitingOn(requestId: string, record: Record<string, any>): Promise<WebsiteJobNoGrantWait> {
@@ -298,18 +298,18 @@ async function noGrantWaitingOn(requestId: string, record: Record<string, any>):
 }
 
 const sameClock = (a: WebsiteJobNoGrantClock | null, b: WebsiteJobNoGrantClock | null) => JSON.stringify(a) === JSON.stringify(b);
-/** When the ops monitor pages a wait on Blueprint: the existing stuck bound, and never later than half the window. */
+/** When the ops monitor pages a wait on Mechlist: the existing stuck bound, and never later than half the window. */
 const noGrantPageDueMs = (clock: WebsiteJobNoGrantClock) =>
   clock.since_epoch * 1000 + Math.min(stuckAlertMs(), clock.window_seconds * 500);
 
 /**
  * Keeps the clock of one job that never received a grant, and ends the job once the clock has run: a week for a wait
- * on the site, a grant's window for a wait on Blueprint. `observed` is the job record when the caller has just read it.
+ * on the site, a grant's window for a wait on Mechlist. `observed` is the job record when the caller has just read it.
  *
  * A job whose active capture's video was too large for frame extraction (`websiteLargeVideoBlock.ts`)
  * gets no hand-off, so no grant will come for that video. The pass records the new-video ask for it
  * (`WEBSITE_LARGE_VIDEO_ASK_FIELD`), which the job page shows, and counts the wait as the site's: the site's own clock bounds it, with no page. A replacement recording that
- * becomes active is another capture, so the ask stops speaking for the job and the wait is Blueprint's
+ * becomes active is another capture, so the ask stops speaking for the job and the wait is Mechlist's
  * again, from the replacement.
  */
 export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now(),

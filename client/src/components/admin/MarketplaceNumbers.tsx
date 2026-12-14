@@ -22,7 +22,7 @@ export const DEFINITIONS = {
   firstResponse: "From the site's video arriving to the first answer any company gave, over the shared jobs that have one.",
   firstApply: "From the site's video arriving to the first Apply (or Tested it: can do), over the shared jobs that have one.",
   jobsWithApply: "Of the jobs shared with companies in this window, the share that got at least one Apply.",
-  applicationsIntroduced: "Of the applications on those jobs, the share the site accepted and Blueprint introduced (the company was sent the site's details).",
+  applicationsIntroduced: "Of the applications on those jobs, the share the site accepted and Mechlist introduced (the company was sent the site's details).",
   answers: "Each company's current answer on those jobs.",
   outcomes: "On the introductions made: the site's own marks for a visit and an agreed deployment, and each answer either side gave to \"How did it go?\".",
   toFirstVisit: "From the job's posting to the first site visit the site marked, over the jobs that have one.",

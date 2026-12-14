@@ -5,7 +5,7 @@
  * Every figure here is `published`: a third party stated it in a named public
  * paper, reproducible by opening the source link. Each source was opened on `retrievedOn`, its exact title read
  * from the page, and the sentence that carries the figure is quoted beside it.
- * Nothing here is a Blueprint estimate, and none of it is a claim about a
+ * Nothing here is a Mechlist estimate, and none of it is a claim about a
  * particular site: the conditions travel with the figures, always.
  *
  * Consequence for anyone editing this file: a figure with no confirmed source

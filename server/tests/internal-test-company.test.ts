@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The internal test company (owner, 2026-11-25): ONE company Blueprint keeps to test the company side end to end on its
+ * The internal test company (owner, 2026-11-25): ONE company Mechlist keeps to test the company side end to end on its
  * own internal test jobs (`server/utils/internalTestCompany.ts`, `server/routes/internal-test-company.ts`).
  *
  * The real routes and modules against the fake Firestore and the fake bucket: the signed internal routes, the start form's
@@ -13,7 +13,7 @@
  *   real company's record;
  * - the pair works end to end: sent to the test company, its page (signed in with the inbox's account) and media, its
  *   answer through the website and through the internal route, the site's page offering Accept for it alone, the
- *   introduction with Blueprint's own test site details, every email to the configured inbox and to no one else, and the
+ *   introduction with Mechlist's own test site details, every email to the configured inbox and to no one else, and the
  *   billable event a test event;
  * - a real company still cannot reach a test job on any of these surfaces, and the test company cannot reach a real job;
  * - the outbox delivers a test job's row only to the configured inbox, only of a kind the pair uses, and none with the
@@ -34,7 +34,7 @@ import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJ
 /** The configured inbox in these tests (the real one is a server setting, never in the repository). */
 const INBOX = "internal-test-inbox@example.com";
 const SETTING = "BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL";
-/** Where Blueprint's own ops notices go in these tests (`CONTACT_TO`, `INTAKE_OWNER_EMAIL`). */
+/** Where Mechlist's own ops notices go in these tests (`CONTACT_TO`, `INTAKE_OWNER_EMAIL`). */
 const OPS = "ops-inbox@example.com";
 
 const seams = vi.hoisted(() => ({
@@ -90,7 +90,7 @@ const rows = (jobId: string) => [...state.docs.entries()]
     && (value as { requestId?: string }).requestId === jobId)
   .map(([key, value]) => ({ key: key.slice("captureOutbox/".length), ...(value as Record<string, any>) }));
 /**
- * Every email sent but Blueprint's own ops notices (a test job's creation tells ops, as a site's does). A site's emails
+ * Every email sent but Mechlist's own ops notices (a test job's creation tells ops, as a site's does). A site's emails
  * carry the job only inside its signed link, so this is every email of a test that drives one test job.
  */
 const outwardEmails = () => seams.sendEmail.mock.calls.map(([message]) => message).filter(message => message.to !== OPS);
@@ -286,9 +286,9 @@ describe("the internal test company's record (POST /api/internal/pipeline/test-c
 
   it("is made once from the setting, and a second call keeps its decision and its marker", async () => {
     const first = await ensureTestCompany();
-    expect(first).toEqual({ status: 201, body: { ok: true, created: true, company_id: TEST_COMPANY_ID, company: "Blueprint internal test company" } });
+    expect(first).toEqual({ status: 201, body: { ok: true, created: true, company_id: TEST_COMPANY_ID, company: "Mechlist internal test company" } });
     const record = doc(`robotTeamAccess/${TEST_COMPANY_ID}`);
-    expect(record).toMatchObject({ email: INBOX, status: "approved", partnerRole: "deployment", company: "Blueprint internal test company",
+    expect(record).toMatchObject({ email: INBOX, status: "approved", partnerRole: "deployment", company: "Mechlist internal test company",
       source: "invite", decidedBy: "pipeline_sync_signature",
       internal_test_company: { created_by: "pipeline_sync_signature", created_at_iso: expect.any(String) } });
     const { isInternalTestCompany } = await import("../utils/internalTestCompany");
@@ -347,12 +347,12 @@ describe("the internal test company on an internal test job, end to end", () => 
     const website = await answerOnWebsite(INBOX, jobId);
     expect(website.status, JSON.stringify(website.body)).toBe(200);
     expect(doc(`inboundRequests/${jobId}/robotTeamInterest/${TEST_COMPANY_ID}`)).toMatchObject({ state: "interested",
-      recordedBy: "company", email: INBOX, company: "Blueprint internal test company" });
+      recordedBy: "company", email: INBOX, company: "Mechlist internal test company" });
     expect(doc(`inboundRequests/${jobId}`).company_aliases).toEqual({ [TEST_COMPANY_ID]: "A" });
 
     // An engineering session answers for it through the signed route, the same path.
     const internal = await signedPost("/api/internal/pipeline/test-company/answer", { job_id: jobId, state: "interested",
-      inputs: "Blueprint's own test answer, from the internal route." });
+      inputs: "Mechlist's own test answer, from the internal route." });
     expect(internal).toEqual({ status: 200, body: { ok: true, job_id: jobId, state: "interested" } });
     const answer = doc(`inboundRequests/${jobId}/robotTeamInterest/${TEST_COMPANY_ID}`);
     expect(answer).toMatchObject({ submittedBy: "blueprint_internal_test", recordedBy: "company", state: "interested" });
@@ -368,7 +368,7 @@ describe("the internal test company on an internal test job, end to end", () => 
     expect(status.sharing.noCompanyCanSee).toBeUndefined();
     const entry = status.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
     expect(entry).toMatchObject({ alias: "Company A", state: "interested", canIntroduce: true,
-      applicant: { name: "Blueprint internal test company" } });
+      applicant: { name: "Mechlist internal test company" } });
     const accept = await fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
       headers: { "content-type": "application/json", ...csrf },
       body: JSON.stringify({ alias: "Company A", statementVersion: status.companies.introductionStatementVersion, answerAtIso: entry.atIso }) });
@@ -384,14 +384,14 @@ describe("the internal test company on an internal test job, end to end", () => 
     expect(doc(eventPath)).toMatchObject({ status: "test_no_charge", madeAtIso: expect.any(String) });
     const { isMadeBillableEvent } = await import("../utils/billableEvents");
     expect(isMadeBillableEvent(doc(eventPath))).toBe(false);
-    // The company was given Blueprint's own test site, never a real site's details.
-    const introduced = emailsTo(INBOX).find(message => String(message.text).includes("Blueprint internal test site"));
+    // The company was given Mechlist's own test site, never a real site's details.
+    const introduced = emailsTo(INBOX).find(message => String(message.text).includes("Mechlist internal test site"));
     expect(introduced).toBeTruthy();
     expect(JSON.stringify(outwardEmails())).not.toContain(SITE_EMAIL);
 
     // The site's page now shows the company it met.
     const after = (await siteStatus(token)).companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
-    expect(after).toMatchObject({ introducedAtIso: expect.any(String), company: { name: "Blueprint internal test company", email: INBOX } });
+    expect(after).toMatchObject({ introducedAtIso: expect.any(String), company: { name: "Mechlist internal test company", email: INBOX } });
 
     // Every email about the test job went to the configured inbox, and the real company was sent nothing.
     // The new-job email, the site's notice of the answer, and both introduction emails.
@@ -408,7 +408,7 @@ describe("the internal test company on an internal test job, end to end", () => 
     expect(await signedPost("/api/internal/pipeline/test-company/accept", { job_id: jobId }))
       .toMatchObject({ status: 409, body: { code: "internal_test_company_not_answered" } });
     expect((await signedPost("/api/internal/pipeline/test-company/answer", { job_id: jobId, state: "interested",
-      inputs: "Blueprint's own test answer, from the internal route." })).status).toBe(200);
+      inputs: "Mechlist's own test answer, from the internal route." })).status).toBe(200);
     const accepted = await signedPost("/api/internal/pipeline/test-company/accept", { job_id: jobId });
     expect(accepted, JSON.stringify(accepted.body)).toMatchObject({ status: 200,
       body: { ok: true, job_id: jobId, introduced_at_iso: expect.any(String) } });
@@ -429,7 +429,7 @@ describe("the internal test company on an internal test job, end to end", () => 
     const { jobId, publishSimulation } = await createTestJob({ simulation: false });
     expect((await signedPost("/api/internal/pipeline/test-company/send", { job_id: jobId })).status).toBe(200);
     expect((await signedPost("/api/internal/pipeline/test-company/answer", { job_id: jobId, state: "interested",
-      inputs: "Blueprint's own test answer, from the internal route." })).status).toBe(200);
+      inputs: "Mechlist's own test answer, from the internal route." })).status).toBe(200);
     // A real company's view forged onto the test job: it is never a recipient.
     state.docs.set(`inboundRequests/${jobId}/companyViews/${NORTH_ID}`, { openedAtIso: "2026-11-25T10:00:00.000Z" });
     await deliver();
@@ -453,7 +453,7 @@ describe("the internal test company on an internal test job, end to end", () => 
     expect(await signedPost("/api/internal/pipeline/test-company/outcome-questions", { job_id: jobId }))
       .toMatchObject({ status: 409, body: { code: "internal_test_company_not_introduced" } });
     expect((await signedPost("/api/internal/pipeline/test-company/answer", { job_id: jobId, state: "interested",
-      inputs: "Blueprint's own test answer, from the internal route." })).status).toBe(200);
+      inputs: "Mechlist's own test answer, from the internal route." })).status).toBe(200);
     expect((await signedPost("/api/internal/pipeline/test-company/accept", { job_id: jobId })).status).toBe(200);
     await deliver();
     const eventPath = `billableEvents/introduction-${jobId}-${TEST_COMPANY_ID}`;
@@ -473,7 +473,7 @@ describe("the internal test company on an internal test job, end to end", () => 
     await deliver();
     expect(rows(jobId).filter(row => row.kind === "job_outcome_question").map(row => row.status)).toEqual(["sent", "sent"]);
     expect(outwardEmails().map(message => [message.to, message.subject]).sort()).toEqual([
-      [INBOX, "How did it go with Blueprint internal test company?"], [INBOX, "How did it go with Blueprint internal test site?"]]);
+      [INBOX, "How did it go with Mechlist internal test company?"], [INBOX, "How did it go with Mechlist internal test site?"]]);
 
     // The company presses "Not going ahead", then a reason, on its confirm page: one answer, recorded on the introduction.
     const link = (asked.body.answers.company as Array<{ state: string; url: string }>).find(item => item.state === "not_going_ahead")!;
@@ -558,7 +558,7 @@ describe("the test company's page, read through the signed route (POST /api/inte
     expect((await ensureTestCompany()).status).toBe(201);
     const { jobId } = await createTestJob();
     expect((await signedPost("/api/internal/pipeline/test-company/answer", { job_id: jobId, state: "interested",
-      inputs: "Blueprint's own test answer, from the internal route." })).status).toBe(200);
+      inputs: "Mechlist's own test answer, from the internal route." })).status).toBe(200);
     const read = await signedPost(PAGE, { job_id: jobId });
     expect(read.status, JSON.stringify(read.body)).toBe(200);
     const raw = JSON.stringify(read.body);

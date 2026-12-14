@@ -5,8 +5,8 @@
  *
  * Once a site and a deployment company have agreed to meet on a job, the company can send its final terms from its job
  * page; the site agrees, asks for a change or says it is not going ahead; once agreed, either side marks the deployment
- * as running. Every figure is the company's own, typed once; money goes between the two sides, never through Blueprint,
- * and Blueprint states no price of its own. The terms reuse the deployment offer's own shapes (`pilotOffers.ts`): what
+ * as running. Every figure is the company's own, typed once; money goes between the two sides, never through Mechlist,
+ * and Mechlist states no price of its own. The terms reuse the deployment offer's own shapes (`pilotOffers.ts`): what
  * the site pays (`sitePays`), what it provides, and what comes after the first stage. Keys avoid the words the payload
  * price guard reads (`scripts/qa/price-statements.ts`).
  *
@@ -319,11 +319,11 @@ export const FINAL_TERMS_FAILED = "That could not be saved just now. Try again s
 export const FINAL_TERMS_INVALID = "Check the terms: dates, number of robots (1 to 50), the work and the success rule are needed, "
   + "and an amount must be typed as a number.";
 export const FINAL_TERMS_MARK_HEADING = "How the deployment is going";
-export const DEPLOYMENTS_AGREED_HEADING = "Deployments agreed on Blueprint";
-export const DEPLOYMENTS_RECORD_NOTE = "Blueprint's record of what both sides pressed. Blueprint has not checked how any deployment went.";
-export const DEPLOYMENTS_NONE = "No deployment agreed on Blueprint yet.";
-export const deploymentsAgreedCount = (count: number) => `${count} ${count === 1 ? "deployment" : "deployments"} agreed on Blueprint`;
-export const siteAgreedCount = (count: number) => `This site has agreed ${count} ${count === 1 ? "deployment" : "deployments"} through Blueprint`;
+export const DEPLOYMENTS_AGREED_HEADING = "Deployments agreed on Mechlist";
+export const DEPLOYMENTS_RECORD_NOTE = "Mechlist's record of what both sides pressed. Mechlist has not checked how any deployment went.";
+export const DEPLOYMENTS_NONE = "No deployment agreed on Mechlist yet.";
+export const deploymentsAgreedCount = (count: number) => `${count} ${count === 1 ? "deployment" : "deployments"} agreed on Mechlist`;
+export const siteAgreedCount = (count: number) => `This site has agreed ${count} ${count === 1 ? "deployment" : "deployments"} through Mechlist`;
 
 export function finalTermsDate(value: string): string {
   const date = new Date(value);
@@ -367,7 +367,7 @@ export const DEPLOYMENT_STATUSES = ["agreed", "robots_on_site", "doing_the_job",
 export type DeploymentStatus = (typeof DEPLOYMENT_STATUSES)[number];
 export const isDeploymentStatus = (value: unknown): value is DeploymentStatus => (DEPLOYMENT_STATUSES as readonly unknown[]).includes(value);
 
-/** One deployment agreed on Blueprint, as a company's public page lists it: never anything of the site. */
+/** One deployment agreed on Mechlist, as a company's public page lists it: never anything of the site. */
 export interface DeploymentHistoryItem {
   kind: OfferJobType | null;
   weeks: number;
@@ -415,7 +415,7 @@ export function sanitizeDeploymentHistory(value: unknown): DeploymentHistory | n
 /** What a site's card says of a company: how many, and where its public page is when it has one. */
 export interface DeploymentsAgreed { count: number; companyPath: string | null }
 
-/** A cheap shape check for a card's count: at least one, and a public page path only of the form Blueprint makes. */
+/** A cheap shape check for a card's count: at least one, and a public page path only of the form Mechlist makes. */
 export function sanitizeDeploymentsAgreed(value: unknown): DeploymentsAgreed | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;

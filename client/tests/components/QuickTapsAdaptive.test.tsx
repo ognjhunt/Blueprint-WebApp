@@ -368,7 +368,7 @@ describe("what counts as done, last after posting", () => {
   });
 
   it("says the server's own words when a deployment agreement holds the job's scope, and stays", async () => {
-    const locked = "A deployment agreement is recorded. Agree scope changes with Blueprint and the deployment company before changing this brief.";
+    const locked = "A deployment agreement is recorded. Agree scope changes with Mechlist and the deployment company before changing this brief.";
     confirmRoute({ status: 409, body: { code: "pilot_scope_locked", error: locked } });
     const onDone = vi.fn();
     render(<QuickTaps token="tok" taskFamily={undefined} facts={answered} openTo={OPEN} successRule={ASK} onDone={onDone} />);

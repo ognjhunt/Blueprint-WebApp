@@ -5,9 +5,9 @@
  * Who is shown, and what:
  * - Listed (`/companies`, `/companies/:slug`, `isListable`): a company whose offer is published under the statement that
  *   lists it (`.2`, `.3` or `.4`, `pilotOfferStatementLists`), that may offer now (`companyMayOffer`:
- *   approved, a deployment company, the current Terms, never Blueprint's internal test company), with a name a site may
+ *   approved, a deployment company, the current Terms, never Mechlist's internal test company), with a name a site may
  *   read (`offerCompanyShownToSite`). Its name, website, icon, the jobs it takes, where it works, its robots, its own
- *   past work and what sites marked on Blueprint. Never its terms, never a contact detail, never its id.
+ *   past work and what sites marked on Mechlist. Never its terms, never a contact detail, never its id.
  * - For a site whose job fits (`siteOfferProfile`): the same, beside the offer's terms as the card shows them, for an
  *   offer the job's page shows right now; a company under `.1` has its header only, as `.1` says.
  *
@@ -17,7 +17,7 @@
  * (`pastWorkChecked`, E-3): a line stored before that check, or one it could not read, is shown to nobody until the
  * company's next save clears it. No read here ever starts a pass.
  *
- * "On Blueprint" (`onBlueprintCounts`): a bounded read, not a counter document. The billable event of each introduction
+ * "On Mechlist" (`onBlueprintCounts`): a bounded read, not a counter document. The billable event of each introduction
  * (`billableEvents.ts`) is already written, voided and marked made in the very transactions that make, cancel and send
  * an introduction; reading it cannot drift from them, where a counter would need a write in each of those five paths
  * (the outbox's dispatch among them). One equality query on `companyId` (the automatic single-field index), at most
@@ -124,8 +124,8 @@ export async function onBlueprintCounts(companyId: string): Promise<OnBlueprintC
 }
 
 /**
- * A listed company's record on Blueprint (spec 2026-12-09, "A company's record"), with the two blocks its page carried
- * before, unchanged: "On Blueprint" (`onBlueprintCounts`, which gives the meetings and visits) and the deployments agreed
+ * A listed company's record on Mechlist (spec 2026-12-09, "A company's record"), with the two blocks its page carried
+ * before, unchanged: "On Mechlist" (`onBlueprintCounts`, which gives the meetings and visits) and the deployments agreed
  * (`companyDeploymentsOf`, which gives the rest from the same deployments its list shows, so a status never disagrees with
  * the count). A record is present only where it was counted: when the deployments cannot be read, the page lists none, as
  * before, and carries no record, so no count is ever a guess.
@@ -140,7 +140,7 @@ export async function companyRecordOf(companyId: string, nowMs = Date.now()): Pr
     record: { meetings: onBlueprint.introductions, visits: onBlueprint.visits, ...read.counts } };
 }
 
-/** The address of a listed company's icon on Blueprint, when a clean copy for its website's host is stored. */
+/** The address of a listed company's icon on Mechlist, when a clean copy for its website's host is stored. */
 async function publicMarkUrl(companyId: string, company: Data | undefined, slug: string): Promise<{ markUrl: string } | {}> {
   try {
     const { companyOwnMark } = await import("./companyMark");

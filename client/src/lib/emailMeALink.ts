@@ -10,7 +10,7 @@
 export const YOUR_EMAIL_LABEL = "Your email";
 export const EMAIL_ME_A_LINK_LABEL = "Email me a link";
 /** The one answer, for every address: it never says whether an address is a company's, has jobs or exists. */
-export const EMAIL_ME_A_LINK_ANSWER = "If that address has a Blueprint account, an access request or jobs, we've emailed it a link. Check your inbox.";
+export const EMAIL_ME_A_LINK_ANSWER = "If that address has a Mechlist account, an access request or jobs, we've emailed it a link. Check your inbox.";
 /** At the bottom of the page, for a site that scrolled down looking for its lost link: a quiet line to the one box. */
 export const LOST_JOB_LINK_LEAD = "Lost your job link?";
 export const LOST_JOB_LINK_TO_THE_BOX = "Enter your email at the top";

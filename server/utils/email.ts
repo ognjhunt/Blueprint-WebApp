@@ -172,7 +172,7 @@ function getResendApiKey() {
 function getResendConfig() {
   const apiKey = getResendApiKey();
   const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() || "";
-  const fromName = process.env.RESEND_FROM_NAME?.trim() || "Blueprint";
+  const fromName = process.env.RESEND_FROM_NAME?.trim() || "Mechlist";
 
   return {
     enabled: Boolean(apiKey || fromEmail),
@@ -200,7 +200,7 @@ export function getCityLaunchSenderStatus(): CityLaunchSenderStatus {
   const fromName =
     process.env.BLUEPRINT_CITY_LAUNCH_FROM_NAME?.trim()
     || process.env.RESEND_FROM_NAME?.trim()
-    || "Blueprint City Launch";
+    || "Mechlist City Launch";
   const replyTo =
     process.env.BLUEPRINT_CITY_LAUNCH_REPLY_TO?.trim()
     || process.env.BLUEPRINT_FOUNDER_EMAIL?.trim()
@@ -305,7 +305,7 @@ function reportResendQuotaExhausted(reason: string) {
     .then(({ sendRateLimitedOpsAlert }) => sendRateLimitedOpsAlert(
       "resend_quota_exhausted",
       [
-        ":rotating_light: Blueprint email: Resend send quota exhausted",
+        ":rotating_light: Mechlist email: Resend send quota exhausted",
         `- Reason: ${reason}`,
         "- Customer and ops email is failing until the quota resets. Upgrade the Resend plan (docs/runbooks/resend-email.md).",
       ].join("\n"),

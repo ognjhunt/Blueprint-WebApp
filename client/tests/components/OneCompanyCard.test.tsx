@@ -76,7 +76,7 @@ describe("one card per company on the site's job page", () => {
     expect(tiles).toEqual([["First stage", "4 weeks"], ["Cost to you", "Free"], ["Earliest start", "Within a month"], ["After that", "Not decided yet"]]);
     expect(card).not.toHaveTextContent("Charges");
     expect(within(card).getAllByText("Within a month")).toHaveLength(1);
-    expect(within(card).getByText("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.")).toBeVisible();
+    expect(within(card).getByText("Each offer is the company's own, made before a site visit. Mechlist does not check or guarantee it.")).toBeVisible();
     // One button, the offer's, under the sentence that says what pressing it shares.
     expect(presses(card)).toEqual([ACCEPT_OFFER_LABEL]);
     expect(within(card).getByRole("button", { name: ACCEPT_OFFER_LABEL }))
@@ -193,7 +193,7 @@ describe("one card per company on the site's job page", () => {
   it("offers no press in the card of a company whose approval was withdrawn", () => {
     page(activity({ ...cobalt, canIntroduce: false, notApprovedNow: true }), pilot(sentOffer));
     const [card] = cardOf("Cobalt Robotics");
-    expect(card).toHaveTextContent("Cobalt Robotics can't be accepted right now because it isn't approved by Blueprint at the moment.");
+    expect(card).toHaveTextContent("Cobalt Robotics can't be accepted right now because it isn't approved by Mechlist at the moment.");
     expect(presses(card)).toEqual([]);
   });
 });

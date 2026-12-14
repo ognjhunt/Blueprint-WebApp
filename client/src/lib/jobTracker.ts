@@ -2,9 +2,9 @@
  * Where a site's job stands, as a shipment tracker shows a load (owner, 2026-11-23, after Uber Freight's shipment
  * timeline): six steps in order, each done, current or still to come, with one line of what is true now.
  *
- * Posted → companies looking → responses → introduced → visit → pilot. The first four come from what Blueprint
+ * Posted → companies looking → responses → introduced → visit → pilot. The first four come from what Mechlist
  * records (the sharing state, the companies that opened the job, their answers, the introductions); a visit and a pilot
- * happen outside Blueprint, so only the site's own mark under an introduced company says one did. Nothing is guessed:
+ * happen outside Mechlist, so only the site's own mark under an introduced company says one did. Nothing is guessed:
  * a step with nothing on record is still to come.
  */
 import type { JobSharing } from "./siteAnswer";

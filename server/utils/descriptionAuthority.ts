@@ -11,7 +11,7 @@ export function hasCurrentDescriptionAuthority(value: unknown, now = Date.now())
     && !grant.revoked_at_iso && !grant.withdrawn_at_iso;
 }
 
-/** A job whose site is in a known country Blueprint cannot take a video from yet (finding A-02). */
+/** A job whose site is in a known country Mechlist cannot take a video from yet (finding A-02). */
 export function jobOutsideApprovedRegion(record: Record<string, any> | undefined): boolean {
   const region = record?.request?.capture_region;
   return isCaptureRegion(region) && !isApprovedCaptureRegion(region);

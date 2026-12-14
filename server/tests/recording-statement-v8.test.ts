@@ -49,7 +49,7 @@ describe("recording statement v8 shares exactly as v6", () => {
     ["listed", {}, {}],
     ["withdrawn", { consent_revoked: true, capture_withdrawal: { state: "uploads_stopped_cleanup_pending" } }, {}],
     ["withdrawn on its grant", {}, { consent_attestation: grant(V8, { withdrawn_at_iso: AT }) }],
-    ["held by Blueprint", { operator_listing_hold: { held: true, atIso: AT, by: "admin-1" } }, {}],
+    ["held by Mechlist", { operator_listing_hold: { held: true, atIso: AT, by: "admin-1" } }, {}],
     ["closed by the site", { website_run_closures: { "walkthrough-1": { closed_at_iso: AT } } }, {}],
     ["without its listing record", { public_task_listing: undefined }, {}],
     ["an internal test job", { internal_test: { label: "fixture", footage_id: "f-1" } }, {}],

@@ -1,7 +1,7 @@
 /**
  * A deployment company's own website icon as its mark (owner, 2026-11-28: each offer card "should have at least a
- * thumbnail"; the offer statement says a site sees "your company's name, your website and its icon"). Blueprint's server
- * fetches the icon, cleans it to a small PNG, stores it and serves it from Blueprint. A site's browser never calls a
+ * thumbnail"; the offer statement says a site sees "your company's name, your website and its icon"). Mechlist's server
+ * fetches the icon, cleans it to a small PNG, stores it and serves it from Mechlist. A site's browser never calls a
  * company's server, and the initials stay (`CompanyMark`) whenever anything is missing or fails.
  *
  * - Found: the company's website on its approved record (`robotTeamAccess`, the same website a site is shown), its home
