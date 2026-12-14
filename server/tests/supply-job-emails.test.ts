@@ -176,8 +176,8 @@ describe("the daily digest instead of one email per job", () => {
     expect(rows).toHaveLength(1);
     const [row] = rows;
     expect(row.kind).toBe("robot_team_new_task");
-    expect(row.subject).toBe("New jobs on Blueprint: 2 on November 29");
-    expect(row.body).toContain("Sites posted 2 new jobs on Blueprint on November 29.");
+    expect(row.subject).toBe("New jobs on Mechlist: 2 on November 29");
+    expect(row.body).toContain("Sites posted 2 new jobs on Mechlist on November 29.");
     expect(row.body).toContain("You get one email a day listing the day's new jobs.");
     expect(row.body).toMatch(/Unsubscribe from .*: http/);
     // Each job with its own one-use link to that job, never the site's name or place.
@@ -212,7 +212,7 @@ describe("the daily digest instead of one email per job", () => {
       { ...(state.docs.get(`inboundRequests/${id}`) as Record<string, any>), capture_withdrawal: { withdrawn_at_iso: "2026-11-30T00:10:00.000Z" } });
     withdraw("req-two");
     const now = await jobDigestNow(queued as never);
-    expect(now?.subject).toBe("New jobs on Blueprint: 1 on November 29");
+    expect(now?.subject).toBe("New jobs on Mechlist: 1 on November 29");
     expect(now?.body).toMatch(/\/jobs\/req-one\?link=/);
     expect(now?.body).not.toContain("req-two");
     expect(now?.extra).toMatchObject({ jobAlert: { jobIds: ["req-one"], digest: true } });
@@ -237,7 +237,7 @@ describe("the daily digest instead of one email per job", () => {
     const { sweepJobDigests } = await import("../utils/jobDigest");
     await sweepJobDigests(day("2026-11-30T00:05:00.000Z"));
     const [row] = to(DIGEST);
-    expect(row.subject).toBe("New jobs on Blueprint: 27 on November 29");
+    expect(row.subject).toBe("New jobs on Mechlist: 27 on November 29");
     expect(row.body.match(/Open the job:/g)).toHaveLength(25);
     expect(row.body).toContain("And 2 more on Find jobs:");
     expect(row.body).toMatch(/sign-in\?next=%2Fcontact%2Frobot-team&link=/);

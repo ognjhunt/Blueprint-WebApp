@@ -9,6 +9,83 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-14: Blueprint becomes Mechlist (owner)
+
+The owner, with an identity sheet of four candidate brands: "i'm officially
+changing the name of the project/brand/website from Blueprint (old) to Mechlist
+(new - chance we change it again soon) … i like everything about mechlist
+OUTSIDE of the icon/logo … keep everything about mechlist including the color
+scehem, etc. please implement this in full - i will also be changing the
+website to mechlist.ai". The owner first asked for that sheet's Shiftmill rotor
+as the icon, then sent a second sheet of twelve symbols the same day: "lets use
+this branding/icon symbols instead of shiftmill - keep mechlist the name though
+- stub (#1) being the main icon that shows up everywhere". Then: "Mechlist
+might change so whatever we do - make it so we can change the name of the
+startup very easily everywhere - still i want to keep all the branding here - i
+really like #1 and #7". And, with the Stub on the site: "this 'stub' logo looks
+a bit TOO close to just a ticket, not a robot (robot eyes) - can i see a few
+different variations that make it just a BIT (not too much change) more obvious
+that its kinda both?"; shown seven, "lets go C for now" (bigger eyes and an
+antenna). A record of this piece of work, not a new set of rules. The design, with each choice the owner
+did not make, is `docs/superpowers/specs/2026-12-14-mechlist-rebrand-design.md`.
+
+What was built:
+
+- **The name.** Every sentence a person reads names the product Mechlist:
+  pages, emails and their From name, page titles, the files crawlers read, the
+  prompts that write text for people. `client/src/data/brand.ts` holds the
+  name and the symbol's id.
+- **The next change is one command.**
+  `node scripts/brand/set-brand.mjs --name <Name>` changes the name,
+  `--mark <symbol id>` the symbol. It rewrites the sentences that spell the
+  name out (`rename.mjs`; its keep rules in `scripts/brand/keep.json` say what
+  it leaves and why), redraws the logo and every image, and lists what it
+  leaves for a person. The logo is drawn from the sheet's own letters
+  (`scripts/brand/glyphs.json`) and symbols (`scripts/brand/symbols.json`), so
+  the branding stays under any name.
+- **The logo.** The Stub, a tilted job ticket with two eyes punched in it and
+  an antenna on its top edge (the owner's "C"; symbol id `stub-eyes-antenna`),
+  in orange beside the drawn Mechlist wordmark, inline in the header
+  (`BrandLogo.tsx`, from `brandDrawing.ts`). The browser-tab icon is the Stub
+  alone; the app icon is the Stub in ink on an orange tile. The sheet's own
+  Stub (`stub`), the other six variations and the Hard hat (`hard-hat`, the
+  owner's #7) are one `--mark` away; the Hard hat is not placed anywhere. The
+  link-preview card and the email logo have dated filenames; emails already
+  sent keep the old logo.
+- **The colours.** Ink `#181A19`, paper `#F8F6EE`, orange `#FF572E`, peach
+  `#FDC6AA`, deep orange `#B5310B`, used as the sheet's concept screens use
+  them: ink text and ink buttons, paper panels, peach for the chosen answer,
+  orange only in the logo, the home headline's full stop and small marks (it
+  is about 3:1 on white, so it is never text). Corners are 5 px. The page's
+  ground stays the earlier `#fffefa`: it was first made white, and the owner,
+  on seeing it, said "we dont need to make the background of the site white -
+  we can keep it what it was". The `--site-*` tokens are named by role now (`--site-action`,
+  `--site-link`, `--site-accent` and their relatives), since "green" and
+  "amber" no longer described them. The drawings, the emails and the four
+  pages the server writes as a string follow the same palette. This replaces
+  the Bench colours below; Bench's layout and drawings stand.
+- **The address.** `BRAND.origin` is the one place the site's address is
+  written, and the app answers on mechlist.ai as well as tryblueprint.io. The
+  address the site calls its own has NOT moved: a link in an email has to open,
+  and the owner has not yet said mechlist.ai serves the site. The move is
+  `node scripts/brand/move-origin.mjs --to https://mechlist.ai --write` and the
+  steps in `docs/runbooks/move-to-mechlist-ai.md`.
+
+What was left as it was, and is the owner's to change:
+
+- **Terms, privacy pages and every statement a person agreed to** still say
+  Blueprint, which the Terms define as Blueprint Robotics, Inc. So does the
+  optional-updates tickbox, while the email footer beside it says "Mechlist
+  updates". Versions that say Mechlist need wording the owner approves.
+- **Text messages** still begin "Blueprint:". The consent to be texted names
+  Blueprint, and the carrier registration is under that name.
+- **The company.** Blueprint Robotics, Inc., its postal address and its
+  `@tryblueprint.io` mailboxes are unchanged.
+- **The typeface** (agent's call). The sheet sets Mechlist in Inter; the site
+  stays on Schibsted Grotesk. A swap would move line breaks on every page.
+- **Internal names** nobody sees: `BLUEPRINT_*` settings, headers, storage
+  keys, the hosting and database project names, the repository names.
+
 ## 2026-12-14: the "first yes" recommendations (owner)
 
 The owner had an outside review compare two pieces of research on how

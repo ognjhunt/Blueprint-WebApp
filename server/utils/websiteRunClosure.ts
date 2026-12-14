@@ -74,7 +74,7 @@ export function projectWebsiteRunClosure(record: Record<string, any> | undefined
   return { category: "insufficient_evidence", basis: "missing_evidence", title: "Run closed with a conservative abstention",
     reason: "The owner chose to close this run without making a new robot decision. This closure does not establish the scene's robot feasibility.",
     scope: "Owner-directed closure of this capture run. No new robot incompatibility, policy score or physical validation is established by closing it; earlier evidence remains retained.",
-    nextStep: "Blueprint will keep this run closed and block new processing and paid work. A new explicit instruction is required to resume. Your recording and retained evidence stay saved.",
+    nextStep: "Mechlist will keep this run closed and block new processing and paid work. A new explicit instruction is required to resume. Your recording and retained evidence stay saved.",
     actionOwner: "blueprint", reference: `bp-close-${closure.closure_digest.slice(7, 23)}`,
     evidence: [{ label: "Owner closure decision", digest: closure.closure_digest }] };
 }

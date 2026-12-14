@@ -132,7 +132,7 @@ test("a company signs in from the gated job page and Back does not show a sign-i
   await expect(gate.locator("#password")).toHaveCount(0);
   await anon.close();
 
-  // A company Blueprint declined: why it cannot see the job, and where to write.
+  // A company Mechlist declined: why it cannot see the job, and where to write.
   const declined = companyFor(stamp, "X", 13);
   await applyAndApprove(request, declined, false);
   await decide(request, declined.email, "declined");
@@ -167,7 +167,7 @@ test("the site's applicants: the reply names the company, the comparison leaves 
   await expect(compare.getByRole("row")).toHaveCount(4);
   // The reply box names the company as the site reads it, never an alias it does not see.
   await entry(c.name).getByText("Reply", { exact: true }).click();
-  await expect(entry(c.name).locator("form p.bare-helper")).toHaveText(`Blueprint shares this reply with ${c.name} and keeps your contact details private.`);
+  await expect(entry(c.name).locator("form p.bare-helper")).toHaveText(`Mechlist shares this reply with ${c.name} and keeps your contact details private.`);
 
   // A accepted, then declined before its email went: its introduction is cancelled and it can no longer be accepted.
   await entry(a.name).getByRole("button", { name: "Accept" }).click();

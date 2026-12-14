@@ -118,7 +118,7 @@ type Loaded = { record: Record<string, any>; brief: Record<string, any> | undefi
   /** An older job listed as its card only (`olderJobCard.ts`): its title is the category title, and nothing is started. */
   card: boolean };
 
-/** The job as a company may read it (an internal test job as Blueprint's internal test company does), or null. */
+/** The job as a company may read it (an internal test job as Mechlist's internal test company does), or null. */
 async function loadForTitle(requestId: string): Promise<Loaded | null> {
   if (!db || !JOB_ID.test(requestId)) return null;
   const [{ loadCompanyJobAccess }, { knownSiteIdentity }, { describedJobModelScreening }, { isInternalTestJob }] = await Promise.all([

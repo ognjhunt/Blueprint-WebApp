@@ -223,7 +223,7 @@ export const jobEstimatesField = z.any().optional().transform((value): SiteVideo
 
 /** How to estimate the job, for any reader that watches the site's footage. */
 export const JOB_ESTIMATES_INSTRUCTIONS = `Estimating the job (job_estimates):
-Blueprint never asks the site to measure anything, so estimate what a robot would need to know from what the footage shows. These are educated estimates and are always shown as estimates. They never change any other field of your answer.
+Mechlist never asks the site to measure anything, so estimate what a robot would need to know from what the footage shows. These are educated estimates and are always shown as estimates. They never change any other field of your answer.
 - Size things against standardized references in frame, whatever kind of site it is: a doorway (about 2 m tall), a work surface (about 0.75 to 0.9 m high), a stair riser (about 0.18 m), a floor or ceiling tile, a standard pallet (1.2 m by 1.0 m).
 - object: the main item the job handles, in a few words; null when the job handles nothing (a robot only goes somewhere). object_largest_side_m: its largest side, in metres.
 - object_mass_kg_low and object_mass_kg_high: a plausible weight range from its size, its material, how full it looks and how it is lifted (one hand or two, the effort it takes).
@@ -361,7 +361,7 @@ export const siteVideoEvidenceTask: StructuredTaskDefinition<
   },
   build_prompt(input) {
     return buildCacheFriendlyPrompt({
-      instructions: `You are reading footage of a job at a site that has asked Blueprint whether a robot could do it.
+      instructions: `You are reading footage of a job at a site that has asked Mechlist whether a robot could do it.
 Use "job" in operator-facing explanations for the work the site wants automated. Retain "task" for precise robot actions and technical conditions; never rename schema keys or alter quotations from the operator.
 
 Report only what the footage shows. Output JSON only. No markdown.

@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: vi.fn(async () => ({})) }));
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); vi.stubEnv("VITE_SENTRY_DSN", "https://public@example.invalid/1"); vi.stubEnv("MODE", "production"); vi.stubGlobal("fetch", vi.fn(async () => new Response("{}"))); });
-it("sends a scrubbed error to Blueprint's own error log only, even with a Sentry DSN set", async () => {
+it("sends a scrubbed error to Mechlist's own error log only, even with a Sentry DSN set", async () => {
   window.history.replaceState({}, "", "/capture-upload/private-link?access=private-query#private-fragment");
   const { errorTracking } = await import("@/lib/errorTracking");
   errorTracking.captureException(new Error(`Failed ${window.location.href}`), { extra: { token: "private-token" } });

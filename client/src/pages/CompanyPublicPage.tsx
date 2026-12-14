@@ -30,10 +30,10 @@ export default function CompanyPublicPage({ params }: { params?: { slug?: string
     return () => { active = false; };
   }, [slug]);
   const loaded = profile && typeof profile === "object" ? profile : null;
-  const description = loaded ? `${loaded.name} on Blueprint: ${(loaded.kinds ?? []).map(jobKindLabel).join(", ").toLowerCase()}, in `
-    + `${statesShort(loaded.states ?? "all_us")}.` : "A deployment company on Blueprint.";
+  const description = loaded ? `${loaded.name} on Mechlist: ${(loaded.kinds ?? []).map(jobKindLabel).join(", ").toLowerCase()}, in `
+    + `${statesShort(loaded.states ?? "all_us")}.` : "A deployment company on Mechlist.";
   return <>
-    <SEO title={loaded ? `${loaded.name} | Blueprint` : "Deployment company | Blueprint"} description={description}
+    <SEO title={loaded ? `${loaded.name} | Mechlist` : "Deployment company | Mechlist"} description={description}
       canonical={COMPANY_SLUG.test(slug) ? companyPagePath(slug) : undefined} noIndex={profile === "missing"} />
     {/* Bench's page box and way back (2026-12-11); the company's own page under it as everywhere it is shown. */}
     <div className="cd-page cp-page bench-page bench-width b-pad">

@@ -53,7 +53,7 @@ it("keeps a ready visual reconstruction current when native status and advisory 
     actionOwner: "site", evidence: [] } as const;
   expect(projectTaskStatus({ ...input, preparationStatus: { state: "awaiting_inputs", correlationId: null,
     outcome: { ...ownerStep, evidence: [] } } })).toMatchObject({ decision: "insufficient_evidence", operatorAction: ownerStep.nextStep });
-  // Blueprint runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
+  // Mechlist runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
   expect(projectTaskStatus({ ...input, screening: { teams: 1, queued: 0, running: 0, reported: 1, noResult: 0 } }).headline).toBe(READY);
 });
 
@@ -93,7 +93,7 @@ describe("a persisted preview preparation failure", () => {
     expect(projected.stage).toBeNull();
     expect(projected.operatorAction).toBeNull();
   });
-  it("preserves withdrawal and assigns an internal failure to Blueprint before brief and disposition gates", () => {
+  it("preserves withdrawal and assigns an internal failure to Mechlist before brief and disposition gates", () => {
     expect(projectTaskStatus({ ...failed(), consentRevoked: true }).headline).toMatch(/withdrawn/i);
     // Fixing our processing problem is not delegated to the site's confirmation.
     const unconfirmed = projectTaskStatus({ ...failed(), briefConfirmed: false });
@@ -134,7 +134,7 @@ describe("the decision ladder", () => {
     expect(status.operatorAction).toMatch(/confirm it/i);
   });
 
-  it("keeps reconstruction with Blueprint after footage arrives, including when coverage or the draft is incomplete", () => {
+  it("keeps reconstruction with Mechlist after footage arrives, including when coverage or the draft is incomplete", () => {
     for (const progress of [{}, { coversScene: false, missingViews: ["infeed"], supplementWouldFinish: true },
       { scenePreviewReady: true }, { preparationStatus: { state: "preparing", correlationId: null } }] as const) {
       const status = projectTaskStatus(base({ briefDrafted: true, hasStoredCapture: true, ...progress }));
@@ -303,7 +303,7 @@ describe("pulling inputs off a stored request", () => {
   });
 });
 
-// Blueprint runs no robot software in the simulation (owner, 2026-11-14). A run record only ever existed against a built,
+// Mechlist runs no robot software in the simulation (owner, 2026-11-14). A run record only ever existed against a built,
 // runnable simulation, so an older one reads as that, never as an evaluation, a screening or a result.
 describe("older run records", () => {
   const assessed = { briefDrafted: true, briefConfirmed: true, coversScene: true as const };
@@ -359,7 +359,7 @@ describe("what a waiting job is waiting on", () => {
   it("says the job is posted for approved deployment companies while none has started", () => {
     const status = projectTaskStatus({ ...ready, ...taskStatusInputFrom({ briefDrafted: true, stage: null, jobAccess: open }), screening: none });
     expect(status.decision).toBe("awaiting_teams");
-    // Blueprint tests no robots and no policies (owner, 2026-11-14), and the companies are "deployment companies".
+    // Mechlist tests no robots and no policies (owner, 2026-11-14), and the companies are "deployment companies".
     expect(status.headline).toBe("Your job is posted for approved deployment companies. Nothing is needed from you.");
     expect(status.headline).not.toMatch(/robot teams?|partners|evaluat|tests robots/i);
     expect(projectTaskStatus({ ...ready, openForEvaluations: true, screening: { ...none, teams: 1, queued: 1 } }).headline).toBe(READY);
@@ -377,7 +377,7 @@ describe("what a waiting job is waiting on", () => {
 });
 
 describe("a confirmed site our screen has not cleared", () => {
-  // Blueprint builds a scene only for `qualified`, so these must never read as
+  // Mechlist builds a scene only for `qualified`, so these must never read as
   // "we are preparing it", however complete the footage looks.
   it("says no scene is coming for not_now, and what the operator can do", () => {
     const status = projectTaskStatus(
@@ -473,7 +473,7 @@ describe("a video that arrived before the job's account", () => {
       screening: { queued: 1, running: 0, reported: 0, noResult: 0 } as never })).decision).not.toBe("footage_before_account");
   });
 
-  it("asks for the job's sentence only, never its kind, while keeping legacy-source recovery with Blueprint", () => {
+  it("asks for the job's sentence only, never its kind, while keeping legacy-source recovery with Mechlist", () => {
     const arrived = { briefDrafted: true, hasStoredCapture: true, footageBeforeAccount: true } as const;
     expect(projectTaskStatus(base({ ...arrived, briefConfirmed: true, briefUnclear: true })).decision).toBe("describe_job");
     expect(projectTaskStatus(base({ ...arrived, briefConfirmed: false })).decision).toBe("footage_before_account");

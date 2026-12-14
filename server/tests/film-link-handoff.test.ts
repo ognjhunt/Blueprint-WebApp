@@ -163,7 +163,7 @@ describe("the relay is bounded", () => {
   });
 
   // Stress test 2026-11-29 (lane I): the page's send reached any address with no daily cap, so a stranger who posted a job
-  // could have Blueprint email one address 25 times per job. The intake's own film-link handoff to the same unverified
+  // could have Mechlist email one address 25 times per job. The intake's own film-link handoff to the same unverified
   // kind of address takes the daily message caps (`admitIntakeMessage`); each send here now counts against them too.
   // Lead's review 2026-11-30 (the I-4/B-3 driver): an address's daily count includes the emails of its own jobs, so a refusal
   // here told anyone holding a job link that another address had posted jobs today. Held back by the per-address cap, the

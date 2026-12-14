@@ -1,4 +1,5 @@
 import { minimalMarketingRedirects } from "../client/src/data/minimalPublicSite";
+import { BRAND } from "../client/src/data/brand";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
 import { appRoutePatterns, matchAppRoute, preloadMatchedRoute } from "../client/src/app/routes";
 import { AppRoot } from "../client/src/app/AppRoot";
@@ -67,11 +68,11 @@ function MinimalStaticPage({
       <Helmet>
         <title>{title}</title>
         <meta name="description" content={description} />
-        {canonical ? <link rel="canonical" href={`https://tryblueprint.io${canonical}`} /> : null}
+        {canonical ? <link rel="canonical" href={`${BRAND.origin}${canonical}`} /> : null}
         {noIndex ? <meta name="robots" content="noindex, nofollow" /> : null}
       </Helmet>
       <main>
-        <a href="/">Blueprint</a>
+        <a href="/">Mechlist</a>
         <h1>{heading}</h1>
         <p>{body}</p>
         <a href={primaryHref}>{primaryLabel}</a>
@@ -82,10 +83,10 @@ function MinimalStaticPage({
 
 const PrerenderFallbackSummary = () => (
   <MinimalStaticPage
-    title="Blueprint"
-    description="Blueprint exact-site robot evaluation route."
-    heading="Blueprint"
-    body="This route loads the matching Blueprint surface after the app boots."
+    title="Mechlist"
+    description="Mechlist exact-site robot evaluation route."
+    heading="Mechlist"
+    body="This route loads the matching Mechlist surface after the app boots."
     primaryHref="/"
     primaryLabel="Go home"
     noIndex
@@ -360,7 +361,7 @@ async function main() {
   // than the ~39KB home document on first load. createRoot (not hydration) renders
   // the real surface on boot, so the shell content is purely transient.
   const shellHtml = rootPattern.test(template)
-    ? template.replace("</head>", "<title>Blueprint</title>\n</head>")
+    ? template.replace("</head>", "<title>Mechlist</title>\n</head>")
     : template;
   await fs.promises.writeFile(
     path.join(distPath, "app-shell.html"),

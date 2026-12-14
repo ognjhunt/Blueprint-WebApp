@@ -733,11 +733,11 @@ const PREPARING_REASONS = new Set<string>(["no_job_sentence", "not_listed", "vid
  * record (`jobSharedListing.ts`):
  * - `visible`: the one predicate that decides what an approved company can see (`teamJobAccess`) lists it;
  * - `preparing`: consented for sharing, with a job description or company video still needed;
- * - `not_visible`: shared, but held (Blueprint's hold, a rights hold, the site closed it);
+ * - `not_visible`: shared, but held (Mechlist's hold, a rights hold, the site closed it);
  * - `not_shared`: never shared. `olderStatement` says the site agreed to an older statement and its page offers v4.
  * The date is when the site accepted the statement that shares the job.
  *
- * An internal test job, with `internalTestCompany` and the whole rule read for Blueprint's internal test company
+ * An internal test job, with `internalTestCompany` and the whole rule read for Mechlist's internal test company
  * (`internalTestCompany.ts`, owner 2026-11-25): where it stands with that company, the only one it is shown to, dated from
  * the test job's creation. Without that option a test job is never shared, as before.
  */
@@ -755,7 +755,7 @@ export function jobSharingOf(request: Record<string, any>,
       && hasCurrentRecordingConsent(request.request.consent_attestation) && !projectWebsiteCaptureRights(request).consent_revoked;
     // An older job listed as its card only (owner, 2026-12-02; `olderJobCard.ts`): in front of companies as that card. Its
     // page still offers the current statement when it holds an older recording grant, which shares the job in full (never
-    // in a country Blueprint takes no video from, where the statement cannot be taken).
+    // in a country Mechlist takes no video from, where the statement cannot be taken).
     const access = wholeAccess ?? teamJobAccess(request);
     if (access.listed && access.reason === "job_card_only") {
       const listing = isRecord(request.public_task_listing) ? request.public_task_listing : {};

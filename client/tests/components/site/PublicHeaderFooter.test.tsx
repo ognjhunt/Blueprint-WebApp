@@ -81,7 +81,7 @@ describe("Header", () => {
     const links = document.querySelector(".bare-site-links");
     // Nothing of the account before it is known, and not a visitor's links either.
     expect(links).toBeEmptyDOMElement();
-    expect(header.getAllByRole("link").map(link => link.getAttribute("aria-label"))).toEqual(["Blueprint home"]);
+    expect(header.getAllByRole("link").map(link => link.getAttribute("aria-label"))).toEqual(["Mechlist home"]);
     expect(header.queryByRole("button", { name: "Open menu" })).toBeNull();
     // The sign-in answers; the account's record is still being read.
     authStateMock.currentUser = { uid: "account-uid" };

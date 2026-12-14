@@ -571,7 +571,7 @@ export function evaluateStructuredIntake(input: StructuredIntakeInput): Structur
         : "Request buyer access";
   const secondaryCta =
     calendarDisposition === "not_needed_yet"
-      ? "Talk to Blueprint after intake"
+      ? "Talk to Mechlist after intake"
       : "Book a scoping call";
   const ownerLane =
     input.buyerType === "site_operator"

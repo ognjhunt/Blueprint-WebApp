@@ -9,7 +9,9 @@ import {
   currentArrivalSource,
   rememberArrivalSource,
   withArrivalTags,
+  OWN_HOSTS,
 } from "@/lib/arrivalSource";
+import { BRAND } from "@/data/brand";
 
 /** Load a page at this address with this referrer, as the browser would. */
 function land(pathAndQuery: string, referrer = "", on = true) {
@@ -41,6 +43,12 @@ describe("where a job or an application came from", () => {
     expect(cleanArrivalSource({ referrerHost: "https://evil.example/path" })).toBeNull();
     expect(cleanArrivalSource({ referrerHost: "Mail.Google.COM" })).toEqual({ referrerHost: "mail.google.com" });
     expect(cleanArrivalSource({ referrerHost: "tryblueprint.io" })).toBeNull();
+    // Every host the site answers on, old address and new, is the site's own.
+    for (const host of ["tryblueprint.io", "www.tryblueprint.io", "mechlist.ai", "www.mechlist.ai", ...BRAND.hosts]) {
+      expect(OWN_HOSTS.has(host), host).toBe(true);
+      expect(cleanArrivalSource({ referrerHost: host }), host).toBeNull();
+    }
+    expect(arrivalSourceFrom("", "https://tryblueprint.io/jobs", "mechlist.ai")).toBeNull();
     expect(cleanArrivalSource({ ref: "ok", name: "Someone", email: "a@b.example" })).toEqual({ ref: "ok" });
     for (const value of [null, undefined, "ref=x", 7, ["ref"]]) expect(cleanArrivalSource(value)).toBeNull();
   });
@@ -62,7 +70,7 @@ describe("where a job or an application came from", () => {
     expect(allowedArrivalSource({ ref: "a", referrerHost: "news.example" }, true)).toEqual({ ref: "a", referrerHost: "news.example" });
   });
 
-  it("carries ref and utm tags on links to Blueprint's own pages, and nowhere else", () => {
+  it("carries ref and utm tags on links to Mechlist's own pages, and nowhere else", () => {
     const origin = "https://tryblueprint.io", tags = { ref: "meetup", utmSource: "news", referrerHost: "news.example" };
     expect(withArrivalTags("/contact/site-operator", origin, tags)).toBe("https://tryblueprint.io/contact/site-operator?ref=meetup&utm_source=news");
     expect(withArrivalTags("/jobs#partner-application", origin, { ref: "x" })).toBe("https://tryblueprint.io/jobs?ref=x#partner-application");
@@ -76,7 +84,7 @@ describe("where a job or an application came from", () => {
   it("with the switch on, holds the tag in this tab from arriving to posting: through other pages, a reload and a sign-in", () => {
     land("/?ref=meetup&utm_campaign=dec", "https://news.example/item?id=9");
     expect(JSON.parse(sessionStorage.getItem(ARRIVAL_SOURCE_STORAGE_KEY)!)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });
-    // A page reached from Blueprint's own, or a sign-in page's return, carries no tag and keeps it.
+    // A page reached from Mechlist's own, or a sign-in page's return, carries no tag and keeps it.
     land("/sign-in", "http://localhost:3000/");
     land("/app", "");
     expect(currentArrivalSource(true)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });

@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * "View the simulation of the site" on the admin job console (owner, 2026-11-17: a link to look at a job's splat,
- * Blueprint's internal test jobs included). OFFLINE: the site's real routes (`registerRoutes`, so the console's real
+ * Mechlist's internal test jobs included). OFFLINE: the site's real routes (`registerRoutes`, so the console's real
  * mount and gate and the real viewer route) against the fake Firestore; Firebase sign-in and the Pipeline's signed read
  * are fakes.
  *
@@ -232,7 +232,7 @@ describe("an admin opens a job's scene preview from the job console", () => {
     expect(shape(await view(company))).toEqual(UNAVAILABLE);
   });
 
-  it("operator hold and an older statement do not stop staff: looking at what Blueprint holds is not sharing", async () => {
+  it("operator hold and an older statement do not stop staff: looking at what Mechlist holds is not sharing", async () => {
     storePreview();
     patchJob({ operator_listing_hold: { held: true, atIso: "2026-11-17T00:00:00.000Z", by: "uid-ops", byEmail: "ops@tryblueprint.io", reason: "check" } });
     expect((await view(await mintedUrl())).status).toBe(200);

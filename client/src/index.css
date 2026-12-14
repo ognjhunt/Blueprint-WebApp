@@ -51,29 +51,29 @@
        site's light look (--site-* below). Still read by the body and link
        colour, ::selection and .tile-grid. */
     --background: 48 100% 99%; /* --site-paper #fffefa */
-    --foreground: 148 26% 11%; /* --site-ink #15241c */
+    --foreground: 150 4% 10%; /* --site-ink #181a19 */
     --card: 0 0% 100%;
-    --card-foreground: 148 26% 11%;
+    --card-foreground: 150 4% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 148 26% 11%;
-    --primary: 161 55% 16%; /* --site-green #123e30 */
+    --popover-foreground: 150 4% 10%;
+    --primary: 150 4% 10%; /* --site-action #181a19 */
     --primary-foreground: 0 0% 100%;
-    --secondary: 108 19% 95%; /* --site-panel #f0f4ef */
-    --secondary-foreground: 148 26% 11%;
-    --muted: 108 19% 95%;
-    --muted-foreground: 146 13% 33%; /* --site-muted #495e52 */
-    --accent: 45 90% 88%; /* --site-amber-pale #fcefc7 */
-    --accent-foreground: 148 26% 11%;
-    --destructive: 10 79% 34%; /* --site-danger #992812 */
+    --secondary: 48 42% 95%; /* --site-panel #f8f6ee */
+    --secondary-foreground: 150 4% 10%;
+    --muted: 48 42% 95%;
+    --muted-foreground: 105 2% 36%; /* --site-muted #5b5e5a */
+    --accent: 21 95% 93%; /* --site-accent-pale #fee7db */
+    --accent-foreground: 150 4% 10%;
+    --destructive: 353 92% 34%; /* --site-danger #a8071a */
     --destructive-foreground: 0 0% 100%;
-    --border: 114 11% 82%; /* --site-line #ccd5cb */
-    --input: 131 7% 48%; /* --site-control #738476 */
-    --ring: 161 55% 16%;
+    --border: 45 15% 85%; /* --site-line #dedbd2 */
+    --input: 150 4% 10%; /* --site-control #181a19 */
+    --ring: 150 4% 10%;
     --radius: 0rem;
-    --heading: 148 26% 11%;
+    --heading: 150 4% 10%;
 
     /* ============================================================
-       Blueprint — Layer 1: raw brand scales
+       Legacy layer 1: raw scales from the earlier look (no page reads them)
        ============================================================ */
     /* Brand core */
     --brand-ink: #101318;
@@ -143,7 +143,7 @@
     --bp-slate-100: #e7e2d6;
 
     /* ============================================================
-       Blueprint — Layer 2: semantic aliases (consume these)
+       Legacy layer 2: aliases of the scales above (no page reads them)
        ============================================================ */
     /* Text */
     --text-strong: var(--bp-ink-900);
@@ -198,29 +198,34 @@
     --bp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* The site's look ("Bench", 2026-12-11): everything a site or a company sees. The scoped sets (--ms-*, --pp-*,
-     --bare-*, --ws-* and the rest) point here. */
+  /* The site's look (Mechlist, 2026-12-14; the layout is still "Bench", 2026-12-11): everything a site or a company
+     sees. The scoped sets (--ms-*, --pp-*, --bare-*, --ws-* and the rest) point here. A white page and ink text; filled
+     buttons, the closing band and selected outlines in ink (--site-action); quiet tiles on paper (--site-panel); the
+     chosen state in peach (--site-action-pale) with ink text. The orange (--site-accent) is about 3:1 on white: it is for
+     the logo and small marks, never for text or thin lines that must be read, and never under white text. */
   :root {
     --site-paper: #fffefa;
     --site-sheet: #ffffff;
-    --site-panel: #f0f4ef;
-    --site-panel-strong: #e4ebe3;
-    --site-shade: #ceddcc;
-    --site-ink: #15241c;
-    --site-muted: #495e52;
-    --site-green: #123e30;
-    --site-green-hover: #08271e;
-    --site-green-mid: #2e6a4e;
-    --site-green-pale: #e1ebe4;
-    --site-amber: #eeaa22;
-    --site-amber-pale: #fcefc7;
-    --site-line: #ccd5cb;
-    --site-control: #738476;
-    --site-danger: #992812;
-    --site-danger-pale: #faeae7;
+    --site-panel: #f8f6ee;
+    --site-panel-strong: #efece1;
+    --site-shade: #e3decf;
+    --site-ink: #181a19;
+    --site-muted: #5b5e5a; /* 6.6:1 on white, 6.1:1 on --site-panel; not for text on peach */
+    --site-action: #181a19;
+    --site-action-hover: #3a3d3b;
+    --site-link: #181a19;
+    --site-link-hover: #b5310b;
+    --site-action-mid: #b5310b; /* small icons beside a term */
+    --site-action-pale: #fdc6aa;
+    --site-accent: #ff572e;
+    --site-accent-pale: #fee7db;
+    --site-line: #dedbd2;
+    --site-control: #181a19;
+    --site-danger: #a8071a;
+    --site-danger-pale: #fce8e6;
     --site-focus: #6531c9;
-    --site-radius: 9px;
-    --site-radius-tag: 4px;
+    --site-radius: 5px;
+    --site-radius-tag: 3px;
     --site-track: -0.055em;
     --site-page: 1160px;
     --site-gutter: clamp(22px, 5.6vw, 92px);
@@ -242,7 +247,7 @@
      ============================================================ */
   html {
     --canvas-ground: #fffefa; /* --site-paper */
-    --canvas-ink: #15241c; /* --site-ink */
+    --canvas-ink: #181a19; /* --site-ink */
     background-color: var(--canvas-ground);
     color-scheme: light;
   }
@@ -315,8 +320,11 @@
 
 /* Bench's drawn icons (`BenchArt.tsx`): a line icon at 20 px, a task drawing at 32 px, the assembly plate full width. */
 .bench-ic { width: 20px; height: 20px; flex: none; vertical-align: middle; }
-.bench-task { width: 32px; height: 32px; flex: none; vertical-align: middle; color: var(--site-green); }
-.bench-plate { display: block; width: 100%; height: auto; color: var(--site-green); }
+.bench-task { width: 32px; height: 32px; flex: none; vertical-align: middle; color: var(--site-action); }
+/* The plate as the concept screen colours its drawing: ink lines, cream faces, sand sides and orange on the cartons' tape,
+   on the peach ground its holder paints. */
+.bench-plate { --plate-sheet: var(--site-panel); --plate-shade: var(--site-shade); --plate-accent: var(--site-accent);
+  display: block; width: 100%; height: auto; color: var(--site-ink); }
 
 .brand-focus-frame::before,
 .brand-focus-frame::after {
@@ -363,7 +371,7 @@
 }
 
 /* ============================================================
-   Blueprint brand motifs (new). Existing .evidence-rule,
+   Legacy brand motifs. Existing .evidence-rule,
    .brand-focus-frame, .fade-up helpers above are kept intact.
    ============================================================ */
 

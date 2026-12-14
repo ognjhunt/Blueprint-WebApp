@@ -1,12 +1,12 @@
 /**
- * Sound never leaves Blueprint with site footage.
+ * Sound never leaves Mechlist with site footage.
  *
  * Phone footage of a workplace records whatever people nearby say, and nothing
  * the Service does needs it. So before video bytes go to any model or 3D
  * provider, the file is remuxed without its audio track (`-map 0:v -c copy
  * -an`: no re-encoding, so frames and timestamps are exactly the uploaded
  * ones), the result is read back and must hold video streams and nothing else,
- * and only that copy may be sent. The original upload stays in Blueprint
+ * and only that copy may be sent. The original upload stays in Mechlist
  * storage as received.
  *
  * Fail closed: if ffmpeg cannot be found, cannot remux the file, or the result

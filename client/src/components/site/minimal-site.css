@@ -2,7 +2,7 @@
   --ms-paper: var(--site-paper);
   --ms-ink: var(--site-ink);
   --ms-muted: var(--site-muted);
-  --ms-green: var(--site-green);
+  --ms-action: var(--site-action); --ms-link: var(--site-link);
   --ms-rule: var(--site-line);
   color-scheme: light;
 }
@@ -15,25 +15,28 @@
 }
 .minimal-site h1, .minimal-site h2, .minimal-site h3 { font-family: inherit; color: inherit; font-weight: 700; }
 .minimal-site a { color: inherit; }
-.ws-library a { color: var(--ms-green); text-decoration: underline; text-underline-offset: 3px; }
+.ws-library a { color: var(--ms-link); text-decoration: underline; text-underline-offset: 3px; }
 .minimal-site .ms-button, .minimal-site .ms-skip { color: var(--site-paper); }
 .minimal-site a, .minimal-site button { -webkit-tap-highlight-color: transparent; }
 .ms-container { width: min(100% - 116px, 1420px); margin-inline: auto; }
-.ms-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--site-ink); }
-.ms-wordmark { display: block; height: 19px; width: auto; aspect-ratio: 425.4 / 50.09; flex-shrink: 0; }
-.ms-brand-mark { display: block; flex-shrink: 0; width: 34px; height: 34px; }
+/* The logo, sized from one height: the mark's box (--brand-h). The name is 77/120 of it and starts 0.15 of it after the
+   box, as the logo is drawn (`brandDrawing.ts`); its width follows from its own proportions, which `BrandLogo` sets with
+   the name. The mark reaches a hair past its box at the sides: overflow visible. */
+.ms-brand { --brand-h: 36px; display: inline-flex; align-items: center; gap: calc(var(--brand-h) * 0.15); color: var(--site-ink); }
+.ms-wordmark { display: block; height: calc(var(--brand-h) * 77 / 120); width: auto; flex-shrink: 0; }
+.ms-brand-mark { display: block; flex-shrink: 0; width: var(--brand-h); height: var(--brand-h); overflow: visible; }
 .ms-back { transition: color 160ms ease; }
 .ms-back:hover { color: var(--site-ink); }
-.ms-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding: 12px 24px; background: var(--ms-green); color: var(--site-paper); border: 1.5px solid var(--ms-green); border-radius: var(--site-radius); font-size: 16px; font-weight: 600; line-height: 1.3; transition: background 180ms ease; }
-.ms-button:hover { background: var(--site-green-hover); }
+.ms-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding: 12px 24px; background: var(--ms-action); color: var(--site-paper); border: 1.5px solid var(--ms-action); border-radius: var(--site-radius); font-size: 16px; font-weight: 600; line-height: 1.3; transition: background 180ms ease; }
+.ms-button:hover { background: var(--site-action-hover); }
 /* A button busy saving is aria-disabled, not disabled, so it keeps the keyboard (`busyButton`): it looks the same. */
 .ms-button:disabled, .ms-button[aria-disabled="true"] { cursor: wait; opacity: .65; transform: none; }
 .ms-button-large { min-height: 52px; padding: 12px 28px; font-size: 17px; }
 .ms-mobile-nav { display: none; }
-.ms-skip { position: absolute; top: 0; left: 24px; z-index: 100; padding: 12px; background: var(--ms-green); color: var(--ms-paper); transform: translateY(-120%); }
+.ms-skip { position: absolute; top: 0; left: 24px; z-index: 100; padding: 12px; background: var(--ms-action); color: var(--ms-paper); transform: translateY(-120%); }
 .ms-skip:focus { transform: translateY(0); }
 .ms-eyebrow { font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--ms-muted); }
-.robot-scene { position: relative; width: 100%; color: var(--ms-green); }
+.robot-scene { position: relative; width: 100%; color: var(--ms-link); }
 .robot-scene svg { display: block; width: 100%; height: auto; }
 .robot-scene-pause { position: absolute; top: 0; right: 0; background: var(--ms-paper); }
 .ms-beta-access { scroll-margin-top: 24px; }
@@ -64,11 +67,11 @@
 .ms-intake-questions ul { list-style: disc; padding-left: 22px; }
 .ms-intake-questions textarea { width: 100%; min-height: 120px; resize: vertical; }
 .ms-intake-questions .ms-button { justify-self: start; }
-.ms-intake-confirmation:has(.ms-intake-questions) .ms-intake-job-link { background: transparent; border: 0; color: var(--ms-green); text-decoration: underline; text-underline-offset: 4px; padding: 0; width: auto; justify-content: flex-start; }
+.ms-intake-confirmation:has(.ms-intake-questions) .ms-intake-job-link { background: transparent; border: 0; color: var(--ms-link); text-decoration: underline; text-underline-offset: 4px; padding: 0; width: auto; justify-content: flex-start; }
 .ms-intake-account-links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .ms-intake-return-fields { display: none; }
 .ms-intake-confirmation details { padding-block: 8px; overflow-wrap: anywhere; }
-.ms-intake-confirmation summary { cursor: pointer; color: var(--ms-green); font-size: 14px; }
+.ms-intake-confirmation summary { cursor: pointer; color: var(--ms-link); font-size: 14px; }
 .ms-intake-assessment ul { list-style: disc; padding-left: 22px; }
 .ms-intake-assessment h3 { font-size: 18px; font-weight: 700; margin-block: 16px 8px; }
 .ms-intake-account {
@@ -79,7 +82,7 @@
   gap: 10px;
 }
 .ms-intake-confirmation .ms-text-link {
-  color: var(--ms-green);
+  color: var(--ms-link);
   text-decoration: underline;
   text-underline-offset: 4px;
   font-size: 14px;
@@ -102,7 +105,7 @@
 .ms-form-note-link { display: inline-flex; align-items: center; min-height: 24px; }
 .ms-error { color: var(--site-danger); font-size: 14px; line-height: 1.6; }
 .ms-success { align-self: start; padding: 48px 0; margin-top: 24px; }
-.ms-success > svg { color: var(--ms-green); }
+.ms-success > svg { color: var(--ms-link); }
 .ms-success h2 { margin-top: 24px; font-size: clamp(30px, 3vw, 42px); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; }
 .ms-success p { margin-top: 16px; max-width: 44ch; color: var(--ms-muted); font-size: 18px; line-height: 1.5; }
 .ms-success a { margin-top: 30px; }
@@ -115,7 +118,7 @@
 .ms-legal th { font-weight: 600; background: var(--site-panel); }
 .ms-legal section { margin-top: 48px; }
 .ms-legal ul { list-style: disc; padding-left: 20px; }
-.ms-legal a { color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; }
+.ms-legal a { color: var(--site-link); text-decoration: underline; text-underline-offset: 4px; }
 .ms-legal .ms-inline-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .ms-legal table { border-collapse: collapse; width: 100%; }
 .ms-legal td, .ms-legal th { padding: 12px 10px; border-bottom: 1.5px solid var(--site-line); vertical-align: top; text-align: left; }
@@ -125,9 +128,7 @@
 }
 @media (max-width: 700px) {
   .ms-container { width: calc(100% - 40px); }
-  .ms-brand { gap: 13px; }
-  .ms-brand-mark { width: 28px; height: 28px; }
-  .ms-wordmark { height: 16px; }
+  .ms-brand { --brand-h: 30px; }
   .ms-mobile-nav { position: absolute; top: 72px; left: -20px; right: -20px; padding: 22px 20px 26px; background: var(--ms-paper); border-bottom: 1.5px solid var(--ms-rule); display: flex; flex-direction: column; gap: 8px; }
   .ms-mobile-nav > a { min-height: 44px; display: flex; align-items: center; }
   .ms-desktop-break { display: none; }
@@ -158,11 +159,11 @@
 /* Bench's `p + .actions`: the buttons sit a little further off the words. */
 .ms-not-found-lead + .ms-not-found-actions { margin-top: 14px; }
 .ms-not-found .ms-button { min-height: 52px; padding: 13px 24px; border-width: 1px; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -0.012em; }
-.ms-not-found-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-green); font-weight: 700; text-decoration: underline;
+.ms-not-found-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-link); font-weight: 700; text-decoration: underline;
   text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.minimal-site .ms-not-found-link { color: var(--site-green); }
-.ms-not-found-link:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
-.ms-not-found-art { display: grid; place-items: center; padding: 20px 32px; background: var(--site-panel); }
+.minimal-site .ms-not-found-link { color: var(--site-link); }
+.ms-not-found-link:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
+.ms-not-found-art { display: grid; place-items: center; padding: 20px 32px; background: var(--site-action-pale); }
 .ms-not-found-art .bench-plate { max-width: 378px; justify-self: center; }
 @media (max-width: 960px) { .ms-not-found-art { padding: 12px; } }
 @media (max-width: 800px) {
@@ -181,29 +182,29 @@
 .site-dialog h2 { margin: 0; font-family: inherit; font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: var(--site-track); text-wrap: balance; }
 .site-dialog p { margin: 0; }
 /* A link in the words is a 44 px target, as Bench's links are (it makes its line that tall). */
-.site-dialog p a { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-green); font-weight: 700; text-decoration: underline;
+.site-dialog p a { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-link); font-weight: 700; text-decoration: underline;
   text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.site-dialog p a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.site-dialog p a:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 .site-dialog-body { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
 /* Bench's `p + .btn`: a button after the words sits a little further off. */
 .site-dialog-body p + .site-button-alt { margin-top: 14px; }
 /* An icon button (Bench's `.iconbtn`): 44 px square, the pale ground on hover. */
 .site-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 3px;
   background: none; color: inherit; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease), color var(--site-speed); }
-.site-iconbtn:hover { background: var(--site-panel); color: var(--site-green); }
-/* A link as a row of a list (Bench's `.rowlink`): bold green, a rule under it. */
-.site-rowlink { display: inline-flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; border-bottom: 1px solid var(--site-line); color: var(--site-green);
+.site-iconbtn:hover { background: var(--site-panel); color: var(--site-link); }
+/* A link as a row of a list (Bench's `.rowlink`): bold ink, a rule under it. */
+.site-rowlink { display: inline-flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; border-bottom: 1px solid var(--site-line); color: var(--site-link);
   font-size: 16px; font-weight: 700; text-decoration: none; }
-.minimal-site .site-rowlink, .site-dialog .site-rowlink { color: var(--site-green); }
+.minimal-site .site-rowlink, .site-dialog .site-rowlink { color: var(--site-link); }
 /* "Sign out" in the menu is a button drawn as the rows above it. */
 button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--site-line); background: none; font: inherit; font-size: 16px;
   font-weight: 700; text-align: left; cursor: pointer; }
-.site-rowlink:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.site-rowlink:hover { color: var(--site-link-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 /* The outlined button (Bench's `.btn.alt`), where a panel closes. */
 .site-button-alt { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-control);
-  border-radius: var(--site-radius); background: transparent; color: var(--site-green); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.25;
+  border-radius: var(--site-radius); background: transparent; color: var(--site-link); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.25;
   letter-spacing: -0.012em; text-decoration: none; cursor: pointer; transition: background-color var(--site-speed) var(--site-ease), border-color var(--site-speed); }
-.site-button-alt:hover { border-color: var(--site-green); background: var(--site-panel); }
+.site-button-alt:hover { border-color: var(--site-action); background: var(--site-panel); }
 .site-button-alt:active { transform: translateY(1px); }
 .ms-task-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin-block: 16px 24px; }
 .ms-task-facts dt { color: var(--ms-muted); font-size: 14px; }
@@ -216,7 +217,7 @@ button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid
 .ms-choice legend { font-size: 15px; font-weight: 600; margin-bottom: 4px; padding: 0; }
 .ms-choice .ms-check-row { font-weight: 400; font-size: 15px; align-items: center; }
 .ms-choice .ms-check-row input { margin-top: 0; }
-.ms-form input[type="radio"], .ms-form input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 20px; padding: 0; accent-color: var(--ms-green); }
+.ms-form input[type="radio"], .ms-form input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 20px; padding: 0; accent-color: var(--ms-action); }
 .ms-task-empty { padding-block: 20px; }
 .ms-early-access-account { margin-top: 25px; }
 .ms-capture-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 20px; }
@@ -233,7 +234,7 @@ button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid
 /* A job's drawing wherever it is shown on its own (`JobDrawing` in `TaskThumbnail.tsx`): Find jobs, Your jobs, a company's
    home. */
 .job-drawing { display: block; width: 100%; height: auto; border-radius: var(--site-radius); }
-.ms-pilot-art { display: block; width: 100%; max-width: 440px; margin-top: 36px; color: var(--ms-green); }
+.ms-pilot-art { display: block; width: 100%; max-width: 440px; margin-top: 36px; color: var(--ms-link); }
 .ms-pilot-art-scene { animation: ms-pilot-in 420ms ease both; }
 @media (prefers-reduced-motion: reduce) { .ms-pilot-art-scene { animation: none; } }
 @keyframes ms-pilot-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -242,7 +243,7 @@ button.site-rowlink { margin: 0; padding: 0; border: 0; border-bottom: 1px solid
   .ms-pilot-art { margin-top: 24px; }
 }
 /* Terms and Privacy update notice (LegalVersionNotes.tsx), on the public site and the workspace. */
-.legal-update-banner { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 16px; background: var(--site-amber-pale); color: var(--site-ink); font-family: var(--site-font); font-size: 15px; line-height: 1.5; }
+.legal-update-banner { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 16px; background: var(--site-accent-pale); color: var(--site-ink); font-family: var(--site-font); font-size: 15px; line-height: 1.5; }
 .legal-update-banner p { margin: 0; max-width: 120ch; }
 .legal-update-banner a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .legal-update-banner button { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-block: -8px; padding: 0; background: none; border: 0; border-radius: var(--site-radius); color: inherit; cursor: pointer; }

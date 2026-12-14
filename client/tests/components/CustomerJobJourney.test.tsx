@@ -48,7 +48,7 @@ const { createCaptureUploadToken } = await import("../../../server/utils/capture
 const { accessRecordId } = await import("../../../server/utils/robotTeamEarlyAccess");
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it("joins the existing job, bounded review, sharing under v4 and Blueprint's reviewed decision", async () => {
+it("joins the existing job, bounded review, sharing under v4 and Mechlist's reviewed decision", async () => {
   state.docs.clear();
   state.docs.set("inboundRequests/req-1", { requestId: "req-1", contact: { firstName: "Dana", email: "owner@example.test" },
     request: { buyerType: "site_operator", capture_mode: "self_capture", taskStatement: "Move cartons onto a pallet" },
@@ -83,7 +83,7 @@ it("joins the existing job, bounded review, sharing under v4 and Blueprint's rev
     expect(job().workspace_task?.pilotIntent).toBeUndefined();
     expect(job().public_task_listing).toBeUndefined();
     const clarification = await (await request(`/api/site-task-brief/${token}/clarification`)).json();
-    // Each open question is the question alone: no "robot evaluation" Blueprint no longer runs, no "pilot" (J-15).
+    // Each open question is the question alone: no "robot evaluation" Mechlist no longer runs, no "pilot" (J-15).
     expect(clarification.questions.join(" ")).toMatch(/When would you want a robot actually running here\?/);
     expect(clarification.questions.join(" ")).not.toMatch(/pilot|robot evaluation/i);
     review.unmount();
@@ -103,7 +103,7 @@ it("joins the existing job, bounded review, sharing under v4 and Blueprint's rev
     expect(draft).not.toHaveProperty("recommendation");
     const decision = { sourceDigest: draft.decisionSourceDigest, recommendation: "Investigate an isolated carton-handling pilot with the admitted team",
       why: "The observed transfer is technically plausible; weight and guarding remain unverified", decisiveUncertainty: "Actual carton weight is not established by the video",
-      nextAction: "Blueprint will obtain the team’s scope and written quote before any physical commitment", question: null };
+      nextAction: "Mechlist will obtain the team’s scope and written quote before any physical commitment", question: null };
     expect((await request("/api/admin/robot-teams/recommendations/req-1/decision", decision)).status).toBe(200);
     expect((await request("/api/admin/robot-teams/recommendations/req-1/decision", decision)).status).toBe(200);
     expect(job().customer_decision).toMatchObject({ recommendation: decision.recommendation, nextAction: decision.nextAction });

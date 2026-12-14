@@ -652,12 +652,12 @@ describe("how a stopped deployment ended, answered by email", () => {
 describe("the internal test company's introduction on an internal test job (owner, 2026-11-25)", () => {
   const INBOX = "internal-test-inbox@example.com";
   const TEST_COMPANY = createHash("sha256").update(INBOX).digest("hex");
-  const testCompanyRecord = { email: INBOX, status: "approved", partnerRole: "deployment", company: "Blueprint internal test company",
+  const testCompanyRecord = { email: INBOX, status: "approved", partnerRole: "deployment", company: "Mechlist internal test company",
     internal_test_company: { created_at_iso: "2026-11-25T00:00:00.000Z", created_by: "pipeline_sync_signature" } };
   const testJob = { internal_test: { label: "rigid pick", footage_id: "f1", created_by: "pipeline_sync_signature",
     created_at_iso: "2026-11-25T00:00:00.000Z" } };
-  const testSides = { siteShared: { name: "Blueprint internal test site", email: INBOX },
-    companyShared: { company: "Blueprint internal test company", contactName: "Blueprint internal test company", email: INBOX } };
+  const testSides = { siteShared: { name: "Mechlist internal test site", email: INBOX },
+    companyShared: { company: "Mechlist internal test company", contactName: "Mechlist internal test company", email: INBOX } };
   beforeEach(() => {
     vi.stubEnv("BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL", INBOX);
     sharedFakeFirestoreState.docs.set(`robotTeamAccess/${TEST_COMPANY}`, testCompanyRecord);
@@ -667,7 +667,7 @@ describe("the internal test company's introduction on an internal test job (owne
     seedJob("req-t", testJob); seedIntro("req-t", TEST_COMPANY, testSides);
     // A real company forged onto the test job is never asked about; a side whose address is not the inbox is not asked.
     seedIntro("req-t", "co-real");
-    seedJob("req-u", testJob); seedIntro("req-u", TEST_COMPANY, { ...testSides, siteShared: { name: "Blueprint internal test site",
+    seedJob("req-u", testJob); seedIntro("req-u", TEST_COMPANY, { ...testSides, siteShared: { name: "Mechlist internal test site",
       email: PLANT.siteEmail } });
     expect((await sweepOutcomeQuestions({ now: at(14) })).queued).toBe(3);
     expect(outbox().map(row => [row.id, row.to]).sort()).toEqual([

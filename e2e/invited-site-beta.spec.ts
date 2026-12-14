@@ -6,7 +6,7 @@ const initialJobWorkflow = () => ({
   requirements: { purchaseReadiness: "unsure", jobFrequency: null, requiredOutput: null,
     installationBudget: null, ongoingBudget: null, currentProcessCost: null, targetStartDate: null },
   briefAgreed: false, optionsAssessed: false, reviewRequired: false,
-  nextAction: "Review the job brief with Blueprint.", actionOwner: "site",
+  nextAction: "Review the job brief with Mechlist.", actionOwner: "site",
   review: null,
 });
 
@@ -26,7 +26,7 @@ for (const width of [390, 1440]) {
     let withdrawn = false;
     let pilotIntent = { pilotConsideration: "subject_to_review", deploymentPath: "multiple_sites" };
     const review = { disposition: "options_identified", summary: "A fixed arm can do the scoped carton transfer in simulation.",
-      nextAction: "Blueprint is checking which deployment company can deliver it.", reviewedAtIso: "2026-10-21T00:00:00Z", scopeRevision: "b".repeat(64) };
+      nextAction: "Mechlist is checking which deployment company can deliver it.", reviewedAtIso: "2026-10-21T00:00:00Z", scopeRevision: "b".repeat(64) };
     const jobWorkflow = () => ({
       ...initialJobWorkflow(), briefAgreed: confirmed, optionsAssessed,
       stage: optionsAssessed ? "options_assessed" : confirmed ? "brief_agreed" : "job_submitted",
@@ -154,7 +154,7 @@ for (const width of [390, 1440]) {
     expect(posts.filter(entry => entry.path.endsWith("/processing-retry"))).toHaveLength(1);
     await expect(page.getByText("Video received; physical performance remains uncertain", { exact: true })).toBeVisible();
 
-    // Blueprint's written options review was removed (2026-11-19): even one the server still sent is not shown, and the
+    // Mechlist's written options review was removed (2026-11-19): even one the server still sent is not shown, and the
     // site is never offered a proposal, booking, outcome or planning-details form.
     optionsAssessed = true;
     await page.reload();

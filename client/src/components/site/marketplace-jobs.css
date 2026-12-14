@@ -1,4 +1,4 @@
-/* Product surfaces use the public site's paper and green, with quiet borders for controls and records. */
+/* Product surfaces use the public site's paper and ink, with quiet borders for controls and records. */
 .bare-screen.opportunities-page,
 .bare-screen.company-job-ready {
   max-width: 1040px;
@@ -76,7 +76,7 @@
   position: relative; flex: none; min-height: 44px; padding-inline: 14px; border-radius: var(--site-radius); border-color: var(--site-control);
   white-space: nowrap; font-family: inherit; font-size: 14px; font-weight: 500; gap: 6px; cursor: pointer;
 }
-.opportunities-ready:has(input:checked) { color: var(--site-green); background: var(--site-green-pale); border-color: var(--site-green); }
+.opportunities-ready:has(input:checked) { color: var(--site-link); background: var(--site-action-pale); border-color: var(--site-action); }
 .opportunities-ready input { /* The real checkbox stays, covering the chip, invisible: Space toggles it. */ position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .opportunities-ready:has(input:focus-visible), .opportunities-ready:focus-visible { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
 .opportunities-tick { display: none; flex: none; }
@@ -200,7 +200,7 @@
   white-space: nowrap;
 }
 .opportunity-labels > span svg, .opportunity-labels > button svg { display: block; flex: none; }
-.opportunity-labels > .dj-video-tag { color: var(--site-green); background: var(--site-green-pale); }
+.opportunity-labels > .dj-video-tag { color: var(--site-link); background: var(--site-action-pale); }
 .opportunity-labels > .dj-video-tag-none { color: var(--site-ink); background: var(--site-panel-strong); }
 
 .site-company-response-title span {
@@ -215,7 +215,7 @@
 }
 
 .opportunity-labels .opportunity-label-ready,
-.site-company-response-title .opportunity-label-ready { color: var(--site-green); background: var(--site-green-pale); }
+.site-company-response-title .opportunity-label-ready { color: var(--site-link); background: var(--site-action-pale); }
 
 .bare-screen .opportunity-first-look { margin-top: 8px; font-size: 14px; color: var(--ms-muted); }
 
@@ -245,7 +245,7 @@
   border-radius: var(--site-radius);
 }
 
-.opportunities-empty svg { color: var(--ms-green); }
+.opportunities-empty svg { color: var(--ms-link); }
 .opportunities-empty h2 { margin: 10px 0 4px; font-size: 22px; font-weight: 700; }
 .opportunities-empty p { color: var(--ms-muted); }
 
@@ -255,7 +255,7 @@
   align-items: center;
   gap: 7px;
   min-height: 44px;
-  color: var(--ms-green);
+  color: var(--ms-link);
   font-size: 14px;
   font-weight: 600;
 }
@@ -310,7 +310,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .company-job-description { white-space: pre-line; overflow-wrap: anywhere; }
 .company-job-description-folded { display: -webkit-box; -webkit-line-clamp: 6; line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .company-job-description-toggle { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; padding: 0; border: 0;
-  background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--site-green); text-decoration: underline;
+  background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--site-link); text-decoration: underline;
   text-underline-offset: 4px; cursor: pointer; }
 .company-job-ready video { max-height: min(54vh, 340px); border-radius: var(--site-radius); }
 .company-job-ready #your-response { background: var(--site-panel); border-color: var(--site-panel); }
@@ -383,14 +383,14 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 /* Introduced (C-2, 2026-11-30): the line first, then what the company sent where the form was. */
 .company-response-status { margin: 4px 0 2px; }
 .company-response-tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--site-radius-tag); background: var(--site-panel-strong); color: var(--site-ink); font-weight: 600; }
-.company-response-introduced { padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-green-pale); color: var(--ms-green); font-weight: 600; }
+.company-response-introduced { padding: 10px 12px; border-radius: var(--site-radius); background: var(--site-action-pale); color: var(--ms-link); font-weight: 600; }
 .company-response-introduced .company-response-tag { padding: 0; background: none; color: inherit; }
 .company-response-sent { margin-top: 14px; }
 .company-response-sent h3 { margin: 0; font-size: 15px; }
 .company-question details, .company-reply-optional > label { margin-top: 8px; }
 .company-question summary, .company-reply-optional summary { cursor: pointer; }
 .company-question form { margin-top: 8px; }
-.company-job-success { margin-block: 12px; padding: 12px 14px; border-radius: var(--site-radius); background: var(--site-green-pale); }
+.company-job-success { margin-block: 12px; padding: 12px 14px; border-radius: var(--site-radius); background: var(--site-action-pale); }
 .company-job-success h3 { margin: 0 0 3px; font-size: 14px; }
 .bare-screen ul.site-job-company-entries { display: grid; gap: 10px; padding: 0; list-style: none; }
 .site-job-company-entries > li {
@@ -418,8 +418,8 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 
 .site-job-company-entries .bare-action .bare-helper { margin-top: 6px; max-width: 58ch; }
 /* The quick questions sit in the job page's one card (`job-page.css`). */
-/* The heading is the frame, the question is the thing to read: small and green over large and dark. */
-.site-job-facts .site-job-facts-heading { margin: 0 0 10px; color: var(--site-green); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+/* The heading is the frame, the question is the thing to read: small and ink over large and dark. */
+.site-job-facts .site-job-facts-heading { margin: 0 0 10px; color: var(--site-link); font-size: 15px; font-weight: 600; letter-spacing: 0; }
 .site-job-facts .site-job-fact-question { margin: 0 0 12px; color: var(--ms-ink); font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
 .site-job-facts .site-job-fact-hint { margin: -6px 0 12px; }
 .site-job-fact-choices { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -438,14 +438,14 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .site-job-fact-choice:hover { border-color: var(--site-ink); background: var(--site-panel); }
-.site-job-fact-choice[aria-pressed="true"] { border-color: var(--site-green); background: var(--site-green-pale); color: var(--site-green); font-weight: 600; }
+.site-job-fact-choice[aria-pressed="true"] { border-color: var(--site-action); background: var(--site-action-pale); color: var(--site-link); font-weight: 600; }
 .site-job-fact-choice[aria-disabled="true"] { cursor: progress; }
 .site-job-fact-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .site-job-fact-progress { display: inline-flex; align-items: center; gap: 10px; }
 .site-job-fact-progress .ms-field-hint { margin: 0; }
 .site-job-fact-bar { display: inline-block; width: 72px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--site-panel-strong); }
-.site-job-fact-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--ms-green); }
-.site-job-facts .ms-inline-link { padding: 0; border: 0; background: none; color: var(--ms-green); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.site-job-fact-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--ms-action); }
+.site-job-facts .ms-inline-link { padding: 0; border: 0; background: none; color: var(--ms-link); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .site-job-facts .site-job-fact-skip { min-height: 44px; padding: 0 4px; color: var(--ms-muted); font-size: 14px; }
 .site-job-facts .site-job-fact-skip:hover { color: var(--ms-ink); }
 .ms-form.ms-job-number { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
@@ -477,7 +477,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 /* The Find jobs page's example jobs (`SampleJob.tsx`) are styled with the page, in `partners.css` (the Bench look, 2026-12-11). */
 
 /* Where the site's job stands, as a shipment tracker shows a load: one row of six steps on a wide screen, a column on a
-   phone. Done steps are filled green, the current one is ringed, the rest are quiet. */
+   phone. Done steps are filled ink, the current one is ringed, the rest are quiet. */
 .bare-screen ol.site-job-tracker {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -498,7 +498,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   background: var(--site-line);
 }
 .site-job-tracker > li:last-child::before { display: none; }
-.site-job-tracker > li.site-job-tracker-done::before { background: var(--ms-green); }
+.site-job-tracker > li.site-job-tracker-done::before { background: var(--ms-action); }
 .site-job-tracker-dot {
   position: absolute;
   top: 0;
@@ -509,8 +509,8 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   border-radius: 50%;
   background: var(--site-paper);
 }
-.site-job-tracker-done .site-job-tracker-dot { border-color: var(--ms-green); background: var(--ms-green); }
-.site-job-tracker-current .site-job-tracker-dot { border-color: var(--ms-green); outline: 3px solid var(--site-green-pale); }
+.site-job-tracker-done .site-job-tracker-dot { border-color: var(--ms-action); background: var(--ms-action); }
+.site-job-tracker-current .site-job-tracker-dot { border-color: var(--ms-action); outline: 3px solid var(--site-action-pale); }
 .site-job-tracker-label { font-size: 13px; font-weight: 600; letter-spacing: 0; overflow-wrap: break-word; }
 .site-job-tracker-upcoming .site-job-tracker-label { color: var(--ms-muted); font-weight: 500; }
 .site-job-tracker-detail { font-size: 13px; line-height: 1.35; color: var(--site-ink); overflow-wrap: anywhere; }
@@ -555,7 +555,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 /* How a company would handle the job: three lines here, as a long sentence on a card; its card below shows it whole. */
 .site-compare-approach { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .site-estimate-label { font-size: 13px; }
-.site-compare-accepted { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--site-green); }
+.site-compare-accepted { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--site-link); }
 .site-estimate-changed { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--site-ink); }
 /* Stacked cards under the phone breakpoint (stress test, 2026-11-24: at 375 px the table was 520 px wide in a scroll box).
    The table keeps its roles in the markup, so it is still read as a table. */
@@ -581,7 +581,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .company-job-link-ask .ms-button { justify-self: start; }
 .company-job-link-ask p { margin: 0; }
 .company-job-gate-other { margin: 6px 0; color: var(--ms-muted); }
-.company-job-gate-other a { color: var(--ms-green); text-decoration: underline; text-underline-offset: 3px; }
+.company-job-gate-other a { color: var(--ms-link); text-decoration: underline; text-underline-offset: 3px; }
 .company-job-gate-apply { margin-top: 28px; padding-top: 20px; border-top: 1.5px solid var(--site-line); }
 .company-job-gate-apply h2 { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
 
@@ -592,26 +592,26 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-status, .bare-screen .pilot-status { display: flex; align-items: flex-start; gap: 7px; margin: 12px 0 0; color: var(--site-ink); font-size: 14px;
   font-weight: 500; line-height: 1.35; }
 .pilot-status svg { flex: none; margin-top: 2px; color: var(--site-muted); }
-.pilot-status-confirmed svg { color: var(--site-green-mid); }
+.pilot-status-confirmed svg { color: var(--site-action); }
 .pilot-status-declined svg, .pilot-status-refused svg { color: var(--site-danger); }
 .pilot-status-offered svg { color: var(--site-ink); }
 /* The company's offer on a job card (owner, 2026-11-28): a small tag with an icon. */
-.opportunity-labels .opportunity-label-offer { color: var(--site-ink); background: var(--site-amber-pale); }
-.opportunity-labels .opportunity-label-offer-introduced { color: var(--site-green); background: var(--site-green-pale); }
+.opportunity-labels .opportunity-label-offer { color: var(--site-ink); background: var(--site-accent-pale); }
+.opportunity-labels .opportunity-label-offer-introduced { color: var(--site-link); background: var(--site-action-pale); }
 .opportunity-label-offer svg { flex: none; }
 /* What the company did on the job (C-13, 2026-11-30): its own answer reads quieter than an introduction. */
-.opportunity-labels .opportunity-label-offer-applied { color: var(--site-green); background: var(--site-green-pale); }
+.opportunity-labels .opportunity-label-offer-applied { color: var(--site-link); background: var(--site-action-pale); }
 .opportunity-labels .opportunity-label-offer-not_a_fit { color: var(--site-ink); background: var(--site-panel-strong); }
 .pilot-sheet { display: grid; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1.5px solid var(--site-line); }
 .pilot-sheet > summary { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 700; cursor: pointer;
   list-style: none; }
 .pilot-sheet > summary::-webkit-details-marker { display: none; }
-.pilot-sheet > summary svg { flex: none; color: var(--site-green-mid); }
+.pilot-sheet > summary svg { flex: none; color: var(--site-action-mid); }
 .pilot-sheet .pilot-sheet-chevron { transition: transform .15s ease; }
 .pilot-sheet[open] .pilot-sheet-chevron { transform: rotate(180deg); }
 .pilot-sheet:not([open]) { gap: 0; }
 /* The first look's "Why" (owner, 2026-11-28): one headline sentence; what it rests on folded under it. */
-.site-first-look-why > summary { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--site-green-mid); font-size: 14px; font-weight: 600;
+.site-first-look-why > summary { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--site-link); font-size: 14px; font-weight: 600;
   cursor: pointer; list-style: none; }
 .site-first-look-why > summary::-webkit-details-marker { display: none; }
 .site-first-look-why-chevron { flex: none; transition: transform .15s ease; }
@@ -633,7 +633,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   background: var(--site-paper);
 }
 .company-pilot-request h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
-.company-pilot-request h2 svg { flex: none; color: var(--site-green-mid); }
+.company-pilot-request h2 svg { flex: none; color: var(--site-action-mid); }
 .company-pilot-request .pilot-terms, .company-pilot-request .pilot-status, .company-pilot-request p { margin: 0; }
 .company-pilot-request > .ms-field-hint { color: var(--ms-muted); font-size: 13px; }
 .company-pilot-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
@@ -666,9 +666,9 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-term { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pilot-term dd { order: -1; margin: 0; color: var(--site-ink); font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
 .pilot-term dt { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--site-muted); font-size: 13px; font-weight: 500; line-height: 1.3; }
-.pilot-term dt svg { flex: none; color: var(--site-green-mid); }
-/* Cost stands out: "Free" as a small filled green tag; a company's dollar figure as the boldest text, its note smallest. */
-.pilot-free-tag { display: inline-block; padding: 1px 9px; border-radius: var(--site-radius-tag); background: var(--site-green-pale); color: var(--site-green); font-size: 14px;
+.pilot-term dt svg { flex: none; color: var(--site-action-mid); }
+/* Cost stands out: "Free" as a small filled ink tag; a company's dollar figure as the boldest text, its note smallest. */
+.pilot-free-tag { display: inline-block; padding: 1px 9px; border-radius: var(--site-radius-tag); background: var(--site-action-pale); color: var(--site-link); font-size: 14px;
   font-weight: 600; line-height: 1.5; }
 .pilot-term-figure dd { font-weight: 700; letter-spacing: -.01em; }
 /* What goes with a company's figure (a minimum of hours, a set-up amount): its own lines, lighter than the figure. */
@@ -678,13 +678,13 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-terms-extra { display: grid; gap: 10px; }
 /* "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): the company's own term, one plain line. */
 .pilot-term-rate { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--site-ink); font-size: 14px; font-weight: 600; line-height: 1.35; }
-.pilot-term-rate svg { flex: none; color: var(--site-green-mid); }
+.pilot-term-rate svg { flex: none; color: var(--site-action-mid); }
 .pilot-provides { display: grid; justify-items: start; gap: 6px; }
 .pilot-provides-label { color: var(--site-muted); font-size: 13px; font-weight: 500; }
 .pilot-provides ul, .bare-screen .pilot-provides ul { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .pilot-provides li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--site-radius-tag); background: var(--site-panel-strong);
   color: var(--site-ink); font-size: 13px; line-height: 1.3; }
-.pilot-provides li svg { flex: none; color: var(--site-green-mid); }
+.pilot-provides li svg { flex: none; color: var(--site-action-mid); }
 /* The offer's robots (an option for the owner, 2026-12-06, after RoboWork's "Robot Fleet"): one row each, a small drawing,
    the name over what it is, the rates on one line, the minimum and how it works as small tags; hairlines between rows. */
 .pilot-fleet { display: grid; gap: 6px; }
@@ -731,7 +731,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
    cards (picture at the left, the title, the kind and place), three to a row on a wide screen, one on a phone. */
 .company-site-jobs { margin-top: 18px; padding: clamp(14px, 2.4vw, 22px); border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); }
 .company-site-jobs h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
-.company-site-jobs h2 svg { flex: none; color: var(--ms-green); }
+.company-site-jobs h2 svg { flex: none; color: var(--ms-link); }
 .company-site-jobs-list > li { list-style: none; }
 .company-site-jobs-split { margin: 4px 0 0 26px; color: var(--ms-muted); font-size: 14px; }
 .bare-screen ul.company-site-jobs-list, .company-site-jobs-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
@@ -745,18 +745,18 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .company-site-job-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--ms-muted); font-size: 13px; }
 .company-site-job-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .company-site-job-meta svg { flex: none; }
-a.company-site-jobs-all { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 8px; color: var(--ms-green);
+a.company-site-jobs-all { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 8px; color: var(--ms-link);
   font-weight: 600; text-decoration: none; }
 a.company-site-jobs-all:hover { text-decoration: underline; }
 @media (max-width: 900px) { .bare-screen ul.company-site-jobs-list, .company-site-jobs-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .bare-screen ul.company-site-jobs-list, .company-site-jobs-list { grid-template-columns: minmax(0, 1fr); } }
 
 /* Find jobs: the chip that shows a site's other jobs, and the filter it sets. */
-.opportunity-labels > .opportunity-label-site { color: var(--site-ink); background: var(--site-amber-pale); }
+.opportunity-labels > .opportunity-label-site { color: var(--site-ink); background: var(--site-accent-pale); }
 .opportunity-labels > button.opportunity-label-site { cursor: pointer; }
-.opportunity-labels button.opportunity-label-site:hover { background: var(--site-amber-pale); text-decoration: underline; }
+.opportunity-labels button.opportunity-label-site:hover { background: var(--site-accent-pale); text-decoration: underline; }
 .opportunity-label-site svg { flex: none; }
-.opportunities-filters button.opportunities-site-filter { color: var(--ms-green); background: var(--site-green-pale); border-color: var(--site-ink); font: inherit;
+.opportunities-filters button.opportunities-site-filter { color: var(--ms-link); background: var(--site-action-pale); border-color: var(--site-ink); font: inherit;
   font-size: 14px; white-space: nowrap; }
 
 /* The site's own job page: "Your jobs ›" sits just under the page's links. */
@@ -783,10 +783,10 @@ a.company-site-jobs-all:hover { text-decoration: underline; }
 .your-jobs-meta > span:not(.your-jobs-status) { display: inline-flex; align-items: center; gap: 4px; }
 .your-jobs-status { display: inline-block; padding: 2px 9px; border-radius: var(--site-radius-tag); color: var(--site-ink); background: var(--site-panel-strong); font-size: 13px;
   font-weight: 600; line-height: 1.6; }
-.your-jobs-status-needs_video { color: var(--site-ink); background: var(--site-amber-pale); }
-.your-jobs-status-posted { color: var(--site-green); background: var(--site-green-pale); }
+.your-jobs-status-needs_video { color: var(--site-ink); background: var(--site-accent-pale); }
+.your-jobs-status-posted { color: var(--site-link); background: var(--site-action-pale); }
 .your-jobs-status-responses { color: var(--site-ink); background: var(--site-panel-strong); }
-.your-jobs-status-introductions { color: var(--site-paper); background: var(--site-green); }
+.your-jobs-status-introductions { color: var(--site-paper); background: var(--site-action); }
 button.your-jobs-open { font: inherit; cursor: pointer; }
 button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 @media (max-width: 560px) {
@@ -810,5 +810,5 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 .job-validated li { display: inline-flex; align-items: center; gap: 4px; }
 /* The dot trails its part, so a part that wraps starts its line, never a dot. */
 .job-validated li:not(:last-child)::after { content: "·"; margin: 0 7px; }
-.job-validated svg { flex: none; color: var(--site-green); }
+.job-validated svg { flex: none; color: var(--site-link); }
 .company-job .job-validated { font-size: 14px; }

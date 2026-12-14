@@ -9,18 +9,18 @@ const router = Router();
 // is not public).
 const definitions = [
   {
-    term: "Blueprint",
+    term: "Mechlist",
     definition: captureGroundedPublicCopy.productSummary,
   },
   {
     term: "Site sign-up",
     definition:
-      "Sign-up is open for sites: anyone at a site in the United States can post a job with an email, a description of the job and where it is; approved companies see it once the site opens the link we email. A video is optional. Deployment companies request access, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
+      "Sign-up is open for sites: anyone at a site in the United States can post a job with an email, a description of the job and where it is; approved companies see it once the site opens the link we email. A video is optional. Deployment companies request access, and Mechlist approves each company before it sees jobs. Any work is agreed between the site and the company.",
   },
   {
     term: "Job packet",
     definition:
-      `Blueprint's one service for a site. The job packet gives the site's description of one recurring job and what counts as done when known. ${FIRST_LOOK_WHEN_READY} It includes the site's answers, any video the site added without sound, and a simulation when a deployment company asks for one on a job with a video. Blueprint sends it automatically to the deployment companies it has approved.`,
+      `Mechlist's one service for a site. The job packet gives the site's description of one recurring job and what counts as done when known. ${FIRST_LOOK_WHEN_READY} It includes the site's answers, any video the site added without sound, and a simulation when a deployment company asks for one on a job with a video. Mechlist sends it automatically to the deployment companies it has approved.`,
   },
 ];
 
@@ -46,12 +46,12 @@ const pages = [
     path: "/privacy",
     title: "Privacy",
     // The legal pages' own descriptions (`Privacy.tsx`, `Terms.tsx`).
-    description: `How ${COMPANY.legalName} collects, uses and protects information on tryblueprint.io and in the Blueprint service.`,
+    description: `How ${COMPANY.legalName} collects, uses and protects information on tryblueprint.io and in the Mechlist service.`,
   },
   {
     path: "/terms",
     title: "Terms",
-    description: `The terms for using Blueprint, from ${COMPANY.legalName}.`,
+    description: `The terms for using Mechlist, from ${COMPANY.legalName}.`,
   },
 ];
 

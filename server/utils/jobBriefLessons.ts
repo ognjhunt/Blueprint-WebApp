@@ -10,7 +10,7 @@
  *
  * What it reads: the company's own words about its answer (for "Need more details" its question, for "Not a fit" its
  * note), only when the company gave them on its job page under a current line, after the deterministic pass took out
- * what Blueprint holds of the company's identity (`siteReasonOf`) and then of the site's (`siteWordsDeterministic`); the
+ * what Mechlist holds of the company's identity (`siteReasonOf`) and then of the site's (`siteWordsDeterministic`); the
  * kind of job the video reading gave, or for a job with no video reading the kind its job brief read from the site's
  * description (owner, 2026-11-30: "Let jobs without a video feed the learning loop too"; `sentenceReading` in
  * `client/src/lib/jobBrief.ts`); and the topics already kept for that kind. A job with no kind either way teaches nothing.
@@ -120,7 +120,7 @@ export function companyWordsForLesson(answer: Data, company: Data | null | undef
 const wordsOf = (text: string) => text.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
 
 /**
- * Whether a lesson's words hold nothing of either side's identity: no word of four or more letters of anything Blueprint
+ * Whether a lesson's words hold nothing of either side's identity: no word of four or more letters of anything Mechlist
  * holds of the site or the company (a name, a person, an address, an email or a website, in any case: stricter than the
  * pass a reader's words get, since a lesson is generic and has no reason to hold any), no contact detail, and both
  * identity passes (the company's, then the site's) leave it unchanged. A lesson that fails is dropped, never rewritten.

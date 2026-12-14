@@ -33,7 +33,7 @@ describe("the site's emails", () => {
     expect((await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" })).enqueued).toBe(true);
     expect((await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" })).enqueued).toBe(false);
     const row = sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as Record<string, string>;
-    expect(row).toMatchObject({ to: "owner@example.com", kind: "task_received", subject: "Your Blueprint job link" });
+    expect(row).toMatchObject({ to: "owner@example.com", kind: "task_received", subject: "Your Mechlist job link" });
     // A video is optional (owner, 2026-11-29): this job (a video job's statement, no video yet) is not told one is required.
     expect(row.body).toMatch(/^Your job link is ready\.\n\nUse the link to add your video or check your upload\./);
     expect(row.body).toMatch(/\/capture-upload\//);
@@ -73,7 +73,7 @@ describe("the site's emails", () => {
   // The job link email says what "Your job is posted" said, so that email is no longer sent (ledger AL38).
   it("says in the job link email where the job goes once the video is in, what is never shared and how to stop", () => {
     const message = buildTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received", to: "owner@example.com" });
-    expect(message).toMatchObject({ kind: "task_received", subject: "Your Blueprint job link" });
+    expect(message).toMatchObject({ kind: "task_received", subject: "Your Mechlist job link" });
     // Changed on purpose 2026-11-27 (outreach audit D6): with whether a company is approved not read, the words are true
     // either way; the enqueue path reads it and says which (task-received-video-in.test.ts, outreach-site-journey-proof).
     expect(SHARING_AND_HOW_TO_STOP).toBe("Once your video is in, your job goes to the deployment companies we have approved. "

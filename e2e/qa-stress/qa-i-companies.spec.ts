@@ -34,7 +34,7 @@ test("I-slugs: a company page opens only by its own slug, only while it is liste
   await publish(request, backToOne, offer(PILOT_OFFER_CURRENT_STATEMENT_VERSION));
   const oneSlug = (await slugOf(request, backToOne.companyId))!;
   const resaved = await publish(request, backToOne, offer(PILOT_OFFER_STATEMENT_VERSION));
-  // Listed, then declined by Blueprint.
+  // Listed, then declined by Mechlist.
   const declined = await approvedCompany(request, companyI("declined", stamp, 12));
   await publish(request, declined, offer(PILOT_OFFER_CURRENT_STATEMENT_VERSION));
   const declinedSlug = (await slugOf(request, declined.companyId))!;
@@ -80,7 +80,7 @@ test("I-ssrf: the icon fetch never reaches a private or loopback website", async
   for (const [i, website] of [`https://127.0.0.1:${port}`, "https://169.254.169.254", "https://localhost", "https://10.0.0.1"].entries()) {
     const company = companyI(`ssrf${i}`, stamp, 20 + i);
     const shaped = { ...company, website };
-    // Applied with a private website, approved by Blueprint's staff (the owner's press), then published.
+    // Applied with a private website, approved by Mechlist's staff (the owner's press), then published.
     const applied = await request.post(`${ORIGIN}/api/robot-team-access/apply`, { headers: { ...await csrf(request), "X-Forwarded-For": company.ip },
       data: { name: company.contact, email: company.email, company: company.name, website } });
     if (applied.status() !== 202) { results[website] = { applied: applied.status(), body: await applied.text() }; continue; }

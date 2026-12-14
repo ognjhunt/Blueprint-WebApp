@@ -304,7 +304,7 @@ export const robotSpecFields: readonly RobotSpecField[] = [
  * form.
  *
  * "What would you need to see before committing an engineer-week" is a direct
- * specification of what a Blueprint data package has to contain. Every answer
+ * specification of what a Mechlist data package has to contain. Every answer
  * is a robot team telling us what our product should be, in their words, before
  * we have built the wrong thing.
  */

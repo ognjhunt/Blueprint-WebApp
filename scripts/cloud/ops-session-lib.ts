@@ -7,8 +7,9 @@
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { BRAND } from "../../client/src/data/brand";
 
-export const OPS_SITE_ORIGIN = "https://tryblueprint.io";
+export const OPS_SITE_ORIGIN = BRAND.origin;
 export const FIREBASE_APP_NAME = "[DEFAULT]";
 // Firebase JS SDK v9+ indexedDBLocalPersistence layout.
 export const FIREBASE_IDB_DATABASE = "firebaseLocalStorageDb";

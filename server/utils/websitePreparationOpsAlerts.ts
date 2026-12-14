@@ -130,7 +130,7 @@ async function report(claims: ClaimedAlert[], deps: AlertDeps, key: string, titl
   for (let offset = 0; offset < claims.length; offset += 10) {
     const batch = await current(claims.slice(offset, offset + 10), "check");
     if (!batch.length) continue;
-    const message = (rows: ClaimedAlert[]) => [`:rotating_light: Blueprint: ${title}`, ...rows.map(row => row.line)].join("\n");
+    const message = (rows: ClaimedAlert[]) => [`:rotating_light: Mechlist: ${title}`, ...rows.map(row => row.line)].join("\n");
     logger.error({ event: key, count: batch.length }, title);
     const slack = await bounded(() => (deps.alert || sendRateLimitedOpsAlert)(`${key}:${batch[0].id}`, message(batch)));
     if (slack && typeof slack === "object" && "sent" in slack && slack.sent === true) {
@@ -357,7 +357,7 @@ export async function scanEndedWebsiteSceneIntakes(deps: AlertDeps = {}): Promis
 
 /**
  * A site owner said their job's success thresholds are wrong: the job holds,
- * and Blueprint's team is told once per hold, with its reason, through the same
+ * and Mechlist's team is told once per hold, with its reason, through the same
  * recoverable delivery (Slack first, ops email as fallback). A hold the owner
  * has since replaced with a confirmation, a new proposal, or withdrawn consent
  * is never sent.

@@ -80,7 +80,7 @@ export function buildUnsubscribeUrl(params: {
 }
 
 /** What an unsubscribe stops, in the reader's words. Only `optional_updates` is linked from an email today. */
-export const OPTIONAL_UPDATES_EMAILS = "new-job emails and Blueprint updates";
+export const OPTIONAL_UPDATES_EMAILS = "new-job emails and Mechlist updates";
 
 /** The emails a scope's unsubscribe stops, as a reader would name them; a scope no email links to is "these emails". */
 function unsubscribeScopeWords(scope: unknown): string {

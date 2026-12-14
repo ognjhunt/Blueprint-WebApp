@@ -47,7 +47,7 @@ import { JobChapter, JobFold, JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE,
 /**
  * The page an operator or filmer opens from a private job link.
  *
- * Video comes first; Blueprint drafts the job description from it. A film-only
+ * Video comes first; Mechlist drafts the job description from it. A film-only
  * colleague link opens the recorder without carrying brief-confirmation rights.
  *
  * It says nothing about the site, the buyer, or the request. The API behind it
@@ -384,7 +384,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   /**
    * The drafted brief, when there is one to confirm.
    *
-   * Blueprint drafts this from the recording. After the video is received,
+   * Mechlist drafts this from the recording. After the video is received,
    * the owner reviews it before the job proceeds to evaluation.
    */
   const [brief, setBrief] = useState<DraftedBrief | null>(null);
@@ -439,7 +439,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/recording-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
         // The version of the exact sentence shown above the button (a sharing statement: the job is shared with the
-        // deployment companies Blueprint approves, so the server writes the listing record with it when it has none).
+        // deployment companies Mechlist approves, so the server writes the listing record with it when it has none).
         body: JSON.stringify({ granted: true, statementVersion: addVideoStatement.version }),
       });
       const result = await response.json().catch(() => null);
@@ -488,9 +488,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const [outlookReadAt, setOutlookReadAt] = useState<number | null>(null);
   const [outlookKept, setOutlookKept] = useState(false);
   const lastOutlookReadAt = useRef<number | null>(null);
-  // An unreadable poll must not turn a known Blueprint stop into a site action.
+  // An unreadable poll must not turn a known Mechlist stop into a site action.
   const [blueprintActionPending, setBlueprintActionPending] = useState(false);
-  // A hold with no step scheduled: nothing is said to be with Blueprint or the site.
+  // A hold with no step scheduled: nothing is said to be with Mechlist or the site.
   const [heldWithoutStep, setHeldWithoutStep] = useState(false);
   const currentStatus = useRef(status);
   currentStatus.current = status;
@@ -893,7 +893,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     && (link.holdReason === "site_account_required" || link.holdReason === "footage_before_account");
 
   // Older status writers can still project optional corrections as a next
-  // step. A received, authorized source stays with Blueprint; real holds and
+  // step. A received, authorized source stays with Mechlist; real holds and
   // bounded outcomes keep their own visible explanation.
   const optionalCorrectionHint = saved && link.status === "valid" && !status?.outcome
     && (status?.decision === "confirm_brief" || status?.decision === "add_views");
@@ -912,7 +912,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // What the simulation of the site showed about the answer's robot (its reach in the scene), for the details screen.
   const robotFit = status?.robotFit ?? null;
   const answerPick = answer?.state === "ready" ? answer.pick : null;
-  // Blueprint runs no robot software in the simulation (the early trial was dropped on 2026-11-14), so the page reads no
+  // Mechlist runs no robot software in the simulation (the early trial was dropped on 2026-11-14), so the page reads no
   // run: the details say only what the scene showed about the pick's reach.
   const robotCheck = useMemo(() => robotCheckOf(robotFit, answerPick), [robotFit, answerPick]);
   // Under an answer (still reading, or settled) the status card keeps only what the site still has to do or know: a step of its
@@ -1010,9 +1010,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The site's brief, on its owner link. Owner decision 2026-11-07: a site
   // confirms its task when it submits it, and a job from before that still
   // needs its one click, so that click is reachable in every state of this
-  // page: before filming, after it, while processing and during a Blueprint
-  // stop. It is never "optional": it is the step that lets Blueprint run the
-  // job. A confirmed brief stays read-only while Blueprint's own step is open.
+  // page: before filming, after it, while processing and during a Mechlist
+  // stop. It is never "optional": it is the step that lets Mechlist run the
+  // job. A confirmed brief stays read-only while Mechlist's own step is open.
   const onBriefConfirmed = (confirmed: DraftedBrief) => { setBrief(confirmed); setBriefConfirmed(true); setEditingBrief(false); };
   // A job posted from its description (owner, 2026-11-29), with or without a video since: "Change my job description" is
   // the one box its page uses to reword the sentence, with "Save", and never asks a name (owner, 2026-11-30; S-4). Its
@@ -1236,7 +1236,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       ...(sceneViewUrl ? [{ key: "scene", label: VIEW_SIMULATION_LABEL, href: sceneViewUrl }] : []),
       ...(processingSection ? [{ key: "processing", label: "Processing status", body: processingSection }] : []),
       ...(advisory ? [{ key: "advisory", label: "Earlier video notes", body: advisory }] : []),
-      { key: "contact", label: "Contact Blueprint about this job", href: "mailto:hello@tryblueprint.io" },
+      { key: "contact", label: "Contact Mechlist about this job", href: "mailto:hello@tryblueprint.io" },
       ...(withdrawal && !answer ? [{ key: "stop", label: stopLabel, body: withdrawal }] : []),
     ]} />
     {videoUpdateError && <BareNotice role="alert">{videoUpdateError}</BareNotice>}
@@ -1441,7 +1441,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           )}
           {link.holdReason === "site_account_required" && scope !== "owner" ? (
             <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>
-              The job's owner needs to save it to their Blueprint account before the video can be sent.
+              The job's owner needs to save it to their Mechlist account before the video can be sent.
               Ask them to open their job link; this link takes the video once they have.
             </p>
           ) : accountHold ? (
@@ -1510,7 +1510,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           )}
           {freshLink === "sent" && (
             <p role="status">
-              If this is a Blueprint job link, a new one is on its way to the email address used for that job.
+              If this is a Mechlist job link, a new one is on its way to the email address used for that job.
             </p>
           )}
           {freshLink === "failed" && (
@@ -1642,7 +1642,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                 {...busyButton(upload.status === "uploading")}
                 onClick={() => { if (upload.status !== "uploading") inputRef.current?.click(); }}
                 style={cameraLeads ? undefined : {
-                  background: "var(--ms-green)",
+                  background: "var(--ms-action)",
                   color: "var(--ms-paper)",
                   border: "none",
                   padding: "14px 24px",
@@ -1671,7 +1671,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                       style={{
                         width: `${upload.percent}%`,
                         height: "100%",
-                        background: "var(--ms-green)",
+                        background: "var(--ms-action)",
                         transition: "width 200ms ease",
                       }}
                     />
@@ -1730,7 +1730,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const videoPage = answer ? <div className="dj-page jp-page jp-video-page" data-testid="video-job">
     <JobHeader title={jobSentence?.trim() || brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""} drawing={status?.jobDrawing ?? null}
       meta={jobMeta(answer.sharing)} heading={link.status === "invalid" ? "This link doesn't work anymore" : YOUR_JOB_TITLE}>
-      {/* The site's own sentence as typed, its punctuation kept (stress test A-20); Blueprint's own reading ends in a full stop.
+      {/* The site's own sentence as typed, its punctuation kept (stress test A-20); Mechlist's own reading ends in a full stop.
           The sentence once (owner-approved, H-25): where companies read it, in the job packet, it is shown there only. */}
       {jobSentence && !companiesReadSentenceShown && <p className="bare-job">{answer.job.drafted ? "We read your job as: " : ""}“{answer.job.drafted
         ? `${jobSentence.trim().replace(/[.!?]+$/, "")}.` : jobSentence.trim()}”</p>}
@@ -1786,7 +1786,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     <MinimalSiteLayout companiesLink={false}>
       <div className="ms-capture-body jp-frame">
         <Helmet>
-        <title>Your job | Blueprint</title>
+        <title>Your job | Mechlist</title>
         <meta name="robots" content="noindex,nofollow" />
       </Helmet>
 
@@ -1818,7 +1818,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           {/* Withdrawn: only what is true now, the withdrawal's own words in small type, and what still does something. */}
           <h1>Your job</h1>
           <div className="bare-group bare-withdrawn">{withdrawal}</div>
-          <BareLinks links={[{ key: "contact", label: "Contact Blueprint about this job", href: "mailto:hello@tryblueprint.io" }]} />
+          <BareLinks links={[{ key: "contact", label: "Contact Mechlist about this job", href: "mailto:hello@tryblueprint.io" }]} />
         </> : answer ? videoPage : <>
       {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
       <h1 tabIndex={-1}>

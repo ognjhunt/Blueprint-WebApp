@@ -27,7 +27,7 @@ Use a Resend API key restricted to **sending access** and, when rotated, to
 `~/.blueprint-secrets/resend_api_key` with a `0700` parent directory and `0600`
 file; store the deployment copy only in Render's secret environment as
 `RESEND_API_KEY`. Set `RESEND_FROM_EMAIL=noreply@tryblueprint.io` and
-`RESEND_FROM_NAME=Blueprint`. Callers may select another sender on the same
+`RESEND_FROM_NAME=Mechlist`. Callers may select another sender on the same
 verified domain when a replyable flow requires it. Set `replyTo` to the real
 human-monitored inbox for conversations; never route replies to `noreply@`.
 Local development automatically reads the protected key file when no environment
@@ -101,7 +101,7 @@ not an automated outbound transport.
   The exact `main` CI run `35893255893` passed check, build, tests, e2e,
   and Firebase rules. The CI-gated Render run `35894105989` succeeded, and
   `https://tryblueprint.io/version.json` reported that exact SHA.
-- A controlled message from `Blueprint <noreply@tryblueprint.io>` to the owner
+- A controlled message from `Mechlist <noreply@tryblueprint.io>` to the owner
   was accepted as Resend email `01a0cf45-438d-72c8-a4af-0749515658ab` and
   showed **Delivered**. The signed `email.sent` and `email.delivered` webhook
   records for that email ID each received HTTP 202 with `{ "ok": true }` from

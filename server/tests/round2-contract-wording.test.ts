@@ -5,7 +5,7 @@
  * - `atlas_insufficient_sharp_static_views` is a new-video ask; `atlas_scale_review_unresolved` no longer is.
  * - The account's monthly spend check (`account_monthly_spend_*`, scene wait `account_limit_wait`) is a money wait.
  * - A stop the Pipeline runs again by itself is titled as still being worked on.
- * - Blueprint's own setup and a rights refusal never ask the site for permission it has no control to give.
+ * - Mechlist's own setup and a rights refusal never ask the site for permission it has no control to give.
  * - The retries-spent outcome's category is known; every Atlas reason with no words is alerted.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -126,7 +126,7 @@ describe("a stop the Pipeline runs again by itself is titled as still being work
 });
 
 describe("nothing asks the site for permission it has no control to give", () => {
-  it("Blueprint's own setup is said as ours; a rights refusal as not covered", () => {
+  it("Mechlist's own setup is said as ours; a rights refusal as not covered", () => {
     for (const reason of ["website_atlas_consent_unconfigured", "website_scene_grant_policy_unconfigured", "provider_terms_not_configured_or_changed",
       "website_atlas_reservation_summary_too_large", "website_atlas_accounting_response_too_large",
       // Round 3: the scene planner's review refused by the part that failed; the old combined code too.

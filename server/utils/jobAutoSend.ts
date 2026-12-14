@@ -140,7 +140,7 @@ const furtherOf = (a: string | null, b: string | null) => !a ? b : !b ? a : a > 
 /**
  * In the caller's transaction, after its reads: when the sweep looks at this job again, for a job not sent yet that is
  * shared under the current listing record (the jobs the sweep walks). From the sweep, one step further than last time;
- * from anything else (the site's proof, its words, its statement, its video, Blueprint showing it again), the first step.
+ * from anything else (the site's proof, its words, its statement, its video, Mechlist showing it again), the first step.
  */
 function scheduleCheck(tx: FirebaseFirestore.Transaction, ref: FirebaseFirestore.DocumentReference, record: Data, reason: string,
   atMs: number, sweep: boolean) {
@@ -367,7 +367,7 @@ export type InternalTestSendResult =
     | "already_sent"; closedReason?: string | null };
 
 /**
- * Send one internal test job to Blueprint's internal test company (owner, 2026-11-25; `internalTestCompany.ts`), as the
+ * Send one internal test job to Mechlist's internal test company (owner, 2026-11-25; `internalTestCompany.ts`), as the
  * automatic send does for one company: its `companySends` row (`system-<companyId>`) and its new-job email to the
  * internal test inbox, in one transaction, once. Only for the pair: the job must be an internal test job listed for that
  * company (`loadCompanyJobAccess` with `internalTestCompany`). The automatic send never sends a test job; this is called

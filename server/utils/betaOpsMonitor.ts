@@ -160,9 +160,9 @@ export async function scanOutboxBacklog(options: ConditionAlertDeps & {
   await reportCondition("capture_outbox_backlog", {
     active: alerting,
     subject: "Customer email is backing up in the outbox",
-    message: `Blueprint: customer email is backing up in the outbox: ${waiting} waiting${resending}, the oldest for ${oldest} `
+    message: `Mechlist: customer email is backing up in the outbox: ${waiting} waiting${resending}, the oldest for ${oldest} `
       + `(alerts at ${maxPending} waiting or ${Math.round(maxAgeMs / 60_000)} min). Check the web service logs for the outbox pump, and Resend.`,
-    recovered: "Blueprint: the customer email outbox is moving again.",
+    recovered: "Mechlist: the customer email outbox is moving again.",
   }, options);
   return { ...health, alerting };
 }
@@ -190,10 +190,10 @@ export async function checkWorkerHeartbeat(options: ConditionAlertDeps & {
   await reportCondition("worker_heartbeat_stale", {
     active: reading.status !== "fresh",
     subject: "Background worker has stopped reporting",
-    message: `Blueprint: the background worker (blueprint-webapp-worker) has stopped reporting: ${last} `
+    message: `Mechlist: the background worker (blueprint-webapp-worker) has stopped reporting: ${last} `
       + `(stale after ${Math.round(reading.staleAfterMs / 60_000)} min). Evaluation launch forwarding, recording `
       + "withdrawals and deletions, and the other worker lanes are not running. Check the worker in Render.",
-    recovered: "Blueprint: the background worker is reporting again.",
+    recovered: "Mechlist: the background worker is reporting again.",
   }, options);
   // While the worker beats, each loop must also finish a pass now and then: one loop can hang or keep failing alone.
   if (reading.status === "fresh") {
@@ -208,10 +208,10 @@ export async function checkWorkerHeartbeat(options: ConditionAlertDeps & {
       await reportCondition(`worker_loop_stale:${loop}`, {
         active: loopReading.status !== "fresh",
         subject: `Worker loop ${WORKER_LOOP_LABELS[loop]} has stopped finishing`,
-        message: `Blueprint: the worker loop for ${WORKER_LOOP_LABELS[loop]} has stopped finishing passes: ${lastPass} `
+        message: `Mechlist: the worker loop for ${WORKER_LOOP_LABELS[loop]} has stopped finishing passes: ${lastPass} `
           + `(overdue after ${Math.round(loopReading.staleAfterMs / 60_000)} min) while the worker itself still reports. `
           + "Check the worker logs in Render for that loop.",
-        recovered: `Blueprint: the worker loop for ${WORKER_LOOP_LABELS[loop]} is finishing passes again.`,
+        recovered: `Mechlist: the worker loop for ${WORKER_LOOP_LABELS[loop]} is finishing passes again.`,
       }, options);
     }
   }
@@ -292,7 +292,7 @@ async function alertOutboxRowsOnce(store: OutboxStore, docs: OutboxDoc[], kind: 
   });
   const more = fresh.length > 10 ? [`- …and ${fresh.length - 10} more`] : [];
   const title = kind.title(fresh.length);
-  const text = [`:rotating_light: Blueprint: ${title}`, ...lines, ...more, ...(kind.advice ? [kind.advice] : [])].join("\n");
+  const text = [`:rotating_light: Mechlist: ${title}`, ...lines, ...more, ...(kind.advice ? [kind.advice] : [])].join("\n");
   const alert = options.alert || sendRateLimitedOpsAlert;
   // A distinct key per batch: each newly reported set is news, and the marker
   // collection already guarantees an entry is only ever reported once.

@@ -1,7 +1,7 @@
 import { SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "./siteStartConsent";
 
 /**
- * The recording-rights sentence a site attests before Blueprint takes its
+ * The recording-rights sentence a site attests before Mechlist takes its
  * video, quoted verbatim where it is attested: next to the Start button when a
  * job starts with footage (SiteCaptureStart), and as the recording-permission
  * checkbox label on the private job link (SelfCaptureUpload).
@@ -39,7 +39,7 @@ export const RECORDING_RIGHTS_STATEMENT_SHORT = SITE_START_CONSENT_WITH_VIDEO;
 /**
  * Sharing is the service (owner, 2026-11-12): the one sentence a site agrees to with its video, on the start form and,
  * for a job started without a video or under an older statement, on the job's page. It says the job is shared with
- * the deployment companies Blueprint has approved; accepting it is the only switch (`server/utils/jobSharedListing.ts`
+ * the deployment companies Mechlist has approved; accepting it is the only switch (`server/utils/jobSharedListing.ts`
  * writes the listing record). One text, one version, every surface. NOTE: the Pipeline's owner read
  * (`capture_original_owner_observer.py`) must list this version before the website records it.
  */

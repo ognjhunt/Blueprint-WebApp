@@ -8,7 +8,7 @@ PlayCanvas's open-source, view-only Gaussian splat viewer, used to show a site i
 - `index.js` sha256: `818a439821fbd9a3e36c885318cba164452db023b6187c676cd5d8b6cd73b30b`
 - Copied unchanged from the package's `public/`: `index.js`, `index.css`.
 - `settings.json`: the package's own `defaultSettings()`, checked with `validateSettings(…, { limits: true })`.
-- `index.html` and `boot.js` are Blueprint's: the page has no inline script (the site CSP
+- `index.html` and `boot.js` are Mechlist's: the page has no inline script (the site CSP
   allows none), and `boot.js` loads content only from `/api/website-atlas-preview-views/`.
   The viewer itself never checks a response's status (a failed request reads as a bad PLY
   header and leaves a black scene), so `boot.js` shows the site a plain message instead.

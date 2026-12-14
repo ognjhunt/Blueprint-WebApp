@@ -31,7 +31,7 @@ export const DOMAIN_TIE_WORDS: Readonly<Record<DomainTie, string>> = {
   website_names_email_domain: "The website's home page names the work email's domain (a link or an address).",
   website_redirects_to_email_domain: "The website sends visitors to the work email's domain.",
   email_domain_redirects_to_website: "The work email's domain sends visitors to the website.",
-  reference_list: "The work email and the website are at the domain of a company on Blueprint's reference list of AI-robot deployment companies.",
+  reference_list: "The work email and the website are at the domain of a company on Mechlist's reference list of AI-robot deployment companies.",
 };
 
 /** The tie the rule approves on: every tie but the one only the email domain's owner controls. */

@@ -6,7 +6,7 @@ import { FIND_JOBS, FIND_JOBS_PATH } from "@/lib/publicCopy";
 /** An address the site does not have (Bench's "missing" screen, 2026-12-11): the title, a line, home and Find jobs, the plate. */
 export default function NotFound() {
   return <MinimalSiteLayout>
-    <SEO title="Page not found | Blueprint" description="This page could not be found. Go back to Blueprint to start a job or request access as a deployment company." noIndex />
+    <SEO title="Page not found | Mechlist" description="This page could not be found. Go back to Mechlist to start a job or request access as a deployment company." noIndex />
     <div className="ms-not-found">
       <section className="ms-not-found-intro" aria-labelledby="not-found-title">
         <div className="ms-not-found-copy">

@@ -5,11 +5,11 @@
  * step.
  *
  * The frame is the owner's (2026-11-12; 2026-11-29): a site posts a job by describing it, and a video is optional;
- * Blueprint turns it into a job packet (the site's sentence for the job and its answers, a first look on paper at which
+ * Mechlist turns it into a job packet (the site's sentence for the job and its answers, a first look on paper at which
  * robots could fit, any video the site adds, and a simulation of the site, built when a deployment company asks for one
  * on a job with a video: owner, 2026-11-28). Sharing is
  * the service (owner, 2026-11-12): a job posted under the current statement is shared, with any video without sound and
- * any simulation, with the deployment companies Blueprint approves; a site's name, address and
+ * any simulation, with the deployment companies Mechlist approves; a site's name, address and
  * contact details go to a company only through an introduction the site asks for. No price is stated anywhere: "Free
  * for sites" and "Nothing is charged today" are the only money sentences.
  */
@@ -19,7 +19,7 @@ import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 export const HOME_TITLE = "Post a job for robots.";
 /**
  * The sub-line (2026-12-06 redesign): who the page is for and what happens, in one sentence. Since 2026-12-14 (first-yes
- * design, 13) it says what the site gets back: which companies are interested and what they can offer. Blueprint tests no
+ * design, 13) it says what the site gets back: which companies are interested and what they can offer. Mechlist tests no
  * robot, it lists the job.
  */
 export const HOME_SUB_LINE = "Describe one repetitive job. See which companies are interested and what they can offer.";
@@ -27,7 +27,7 @@ export const HOME_SUB_LINE = "Describe one repetitive job. See which companies a
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
  * own labels so they cannot drift (launch copy, 2026-11-20). The form offers no tested answer (owner, 2026-11-25), so no
- * page names one. No page says Blueprint tests anything: Blueprint runs no company's robot software.
+ * page names one. No page says Mechlist tests anything: Mechlist runs no company's robot software.
  */
 export const EVERYDAY_ANSWERS = `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}`;
 /**
@@ -65,7 +65,7 @@ export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
  * The seven example jobs on the Find jobs page (`SampleJob.tsx`; owner, 2026-12-10: the computer-made clips replaced the
  * five real deployments, and "writing made up details is fine"). Each is made up, worded the way a site would post it, and
  * keyed to its clip (`exampleClips.ts`, same slug and title). No source: none of them has one. Never a site's job on
- * Blueprint, and said so on every one (`SAMPLE_JOB.notLive`).
+ * Mechlist, and said so on every one (`SAMPLE_JOB.notLive`).
  *
  * The first leads (first-yes design, 2026-12-14, 8): a full packet, in the labels an approved company reads on a real job
  * (`JOB_FACT_SHORT_LABELS` in `jobFacts.ts`, the funding answer in its own choice's words), what a visit needs to confirm,
@@ -190,7 +190,7 @@ export const TRUST_CARDS = [
   { key: "private", title: "Your identity stays private",
     line: "Your name, street address and contact details go only to companies you agree to meet." },
   { key: "approved", title: "Every company is approved",
-    line: "A company sees the full job only after Blueprint approves it and it accepts the Terms." },
+    line: "A company sees the full job only after Mechlist approves it and it accepts the Terms." },
   { key: "free", title: "Free for sites and for deployment companies.",
     line: "No account needed to post." },
 ] as const;
@@ -215,10 +215,10 @@ export const HOW_COMPANY_APPLY = "Request access";
 export const COMPANY_APPLICATION_PATH = "/jobs#partner-application";
 export const HOW_VIDEO_ASIDE = "Add a video any time.";
 
-/** The Questions page's "Jobs" row: Blueprint takes every job (owner, 2026-11-17), so the line says what kind of job to post. */
+/** The Questions page's "Jobs" row: Mechlist takes every job (owner, 2026-11-17), so the line says what kind of job to post. */
 export const JOBS_THAT_FIT = "Any job someone does over and over, like moving boxes, loading a cart or sorting items.";
 
-export const HOME_SEO_TITLE = `Blueprint | ${HOME_TITLE}`;
+export const HOME_SEO_TITLE = `Mechlist | ${HOME_TITLE}`;
 // The description search engines read keeps the sentence the line under the headline had until 2026-12-14 (first-yes
 // design, 13): it names "companies that deploy AI robots", which the new line does not. `client/index.html` says the same.
 export const HOME_SEO_DESCRIPTION = "Describe one repetitive job. Companies that deploy AI robots can apply or send you their offer. "
@@ -230,7 +230,7 @@ export const HOME_SEO_DESCRIPTION = "Describe one repetitive job. Companies that
  */
 export const EXAMPLE_TAG = "Example job";
 export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_EVERYONE}`;
-export const QUESTIONS_SEO_DESCRIPTION = "What Blueprint costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
+export const QUESTIONS_SEO_DESCRIPTION = "What Mechlist costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
 export const START_SEO_DESCRIPTION = "Describe what repeats in your own words, answer a few taps, and post it. A video is optional. Free for everyone.";
 export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: get access to real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";

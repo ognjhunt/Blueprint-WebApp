@@ -7,11 +7,12 @@
  * Structured data is schema.org `Demand` with `itemOffered` a `Service`, and a `BreadcrumbList`: never `JobPosting`, which
  * is for hiring people, and these are requests for a robot deployment.
  */
+import { BRAND } from "../../client/src/data/brand";
 import { jobDescriptionParts } from "../../client/src/lib/jobDescriptionParts";
 import { OPEN_JOBS_DATA_ID, jobListSnippet, openJobsCountLine, postedAgoInLine, robotsInLine } from "../../client/src/lib/publicJobs";
 import { postedAgo, queryPublicJobs, type PublicJob, type PublicJobIndex, type PublicJobsPage, type PublicJobsQuery } from "./publicJobPages";
 
-export const PUBLIC_BASE_URL = "https://tryblueprint.io";
+export const PUBLIC_BASE_URL = BRAND.origin;
 export const APPLY_TO_SEE_LABEL = "Get access to see the full job";
 export const JOB_GONE_HEADING = "This job is no longer open";
 export const JOB_GONE_LINE = "The site that posted it has filled it, closed it or taken it down.";
@@ -55,7 +56,7 @@ export function jobDescription(job: PublicJob): string {
 }
 
 export function jobPageTitle(job: PublicJob): string {
-  return `${job.title} | ${job.stateName} | Blueprint`;
+  return `${job.title} | ${job.stateName} | ${BRAND.name}`;
 }
 
 /** The site's labelled answers under its words, as a list: the label is never part of the words above it. */
@@ -86,7 +87,7 @@ export function moreJobsHtml(index: PublicJobIndex, job: PublicJob): string {
 /** The first paint's page box, in Bench's look (owner, 2026-12-11): the app's page width between its gutters, its padding under
  *  the header, its type and ink; the values after each token are Bench's own, for a document without the app's styles. */
 const PAGE_STYLE = "width:min(calc(100% - 2 * var(--site-gutter,clamp(22px,5.6vw,92px))),var(--site-page,1160px));margin:0 auto;padding:52px 0 100px;"
-  + "font-family:var(--site-font,'Schibsted Grotesk','Helvetica Neue',sans-serif);font-size:16px;color:var(--site-ink,#15241c);line-height:1.5";
+  + "font-family:var(--site-font,'Schibsted Grotesk','Helvetica Neue',sans-serif);font-size:16px;color:var(--site-ink,#181A19);line-height:1.5";
 /** The open jobs list without scripts, after the page: the same box with Bench's list padding. */
 const LIST_STYLE = PAGE_STYLE.replace("padding:52px 0 100px", "padding:36px 0 40px");
 
@@ -94,7 +95,7 @@ const LIST_STYLE = PAGE_STYLE.replace("padding:52px 0 100px", "padding:36px 0 40
 export function jobPageBodyHtml(job: PublicJob, index: PublicJobIndex, nowMs = Date.now()): string {
   const words = jobDescriptionParts(job.summary);
   return `<main data-public-job-page="${escapeHtml(job.slug)}" style="${PAGE_STYLE}">`
-    + `<nav aria-label="Breadcrumb"><a href="/">Blueprint</a> / <a href="/jobs">Jobs</a> / <span>${escapeHtml(job.title)}</span></nav>`
+    + `<nav aria-label="Breadcrumb"><a href="/">${escapeHtml(BRAND.name)}</a> / <a href="/jobs">Jobs</a> / <span>${escapeHtml(job.title)}</span></nav>`
     + `<article><h1>${escapeHtml(job.title)}</h1>`
     + `<p>${escapeHtml(robotsInLine(job.robotLabel))}, ${escapeHtml(job.stateName)}, <time datetime="${escapeHtml(job.postedOn)}">${escapeHtml(postedAgoInLine(postedAgo(job.postedAtIso, nowMs)))}</time></p>`
     + `<h2>The job</h2>${paragraphs(words.words).map(part => `<p>${escapeHtml(part)}</p>`).join("")}${jobDetailsHtml(words.details)}`
@@ -119,7 +120,7 @@ export function jobLd(job: PublicJob) {
       url: `${PUBLIC_BASE_URL}${jobPath(job)}`, availabilityStarts: job.postedOn, areaServed: area,
       itemOffered: { "@type": "Service", name: job.title, serviceType: job.jobKind, areaServed: area,
         description: `${job.robotLabel}. ${job.summary.replace(/\s+/g, " ").slice(0, 300)}` } },
-    breadcrumbLd([{ name: "Blueprint", path: "/" }, { name: "Jobs", path: "/jobs" }, { name: job.title, path: jobPath(job) }]),
+    breadcrumbLd([{ name: BRAND.name, path: "/" }, { name: "Jobs", path: "/jobs" }, { name: job.title, path: jobPath(job) }]),
   ];
 }
 
@@ -141,14 +142,14 @@ export function jobPage(job: PublicJob, index: PublicJobIndex, nowMs = Date.now(
 }
 
 export function gonePage(): PublicPage {
-  return { status: 410, title: `${JOB_GONE_HEADING} | Blueprint`, description: `${JOB_GONE_HEADING}. ${JOB_GONE_LINE}`, canonical: null, noindex: true, jsonLd: [],
+  return { status: 410, title: `${JOB_GONE_HEADING} | ${BRAND.name}`, description: `${JOB_GONE_HEADING}. ${JOB_GONE_LINE}`, canonical: null, noindex: true, jsonLd: [],
     placement: "root",
     bodyHtml: `<main data-public-job-gone style="${PAGE_STYLE}">`
       + `<h1>${JOB_GONE_HEADING}</h1><p>${JOB_GONE_LINE}</p><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
 }
 
 export function notFoundJobPage(): PublicPage {
-  return { status: 404, title: "Job not found | Blueprint", description: "This job page does not exist.", canonical: null, noindex: true, jsonLd: [],
+  return { status: 404, title: `Job not found | ${BRAND.name}`, description: "This job page does not exist.", canonical: null, noindex: true, jsonLd: [],
     placement: "root",
     bodyHtml: `<main data-public-job-missing style="${PAGE_STYLE}">`
       + `<h1>We could not find that job</h1><p><a href="/jobs">${OPEN_JOBS_LINK_LABEL}</a></p></main>` };
@@ -182,7 +183,7 @@ export function jobsListSectionHtml(page: PublicJobsPage, nowMs = Date.now(), mo
 }
 
 export function jobsListLd(page: PublicJobsPage) {
-  return [breadcrumbLd([{ name: "Blueprint", path: "/" }, { name: "Jobs", path: "/jobs" }]),
+  return [breadcrumbLd([{ name: BRAND.name, path: "/" }, { name: "Jobs", path: "/jobs" }]),
     { "@context": "https://schema.org", "@type": "ItemList", itemListElement: page.jobs.map((job, at) => ({ "@type": "ListItem", position: at + 1,
       url: `${PUBLIC_BASE_URL}${jobPath(job)}`, name: job.title })) }];
 }
@@ -235,11 +236,11 @@ export function headTagsFor(page: PublicPage): string {
   return [`<title>${title}</title>`, `<meta name="description" content="${description}" />`,
     `<meta name="robots" content="${page.noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large, max-snippet:-1"}" />`,
     ...(page.canonical ? [`<link rel="canonical" href="${escapeHtml(page.canonical)}" />`, `<meta property="og:url" content="${escapeHtml(page.canonical)}" />`] : []),
-    `<meta property="og:type" content="website" />`, `<meta property="og:site_name" content="Blueprint" />`,
+    `<meta property="og:type" content="website" />`, `<meta property="og:site_name" content="${escapeHtml(BRAND.name)}" />`,
     `<meta property="og:title" content="${title}" />`, `<meta property="og:description" content="${description}" />`,
-    `<meta property="og:image" content="${PUBLIC_BASE_URL}/brand/og-card-2026-12-10b.png" />`,
+    `<meta property="og:image" content="${PUBLIC_BASE_URL}${BRAND.shareImagePath}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`, `<meta name="twitter:title" content="${title}" />`,
-    `<meta name="twitter:description" content="${description}" />`, `<meta name="twitter:image" content="${PUBLIC_BASE_URL}/brand/og-card-2026-12-10b.png" />`,
+    `<meta name="twitter:description" content="${description}" />`, `<meta name="twitter:image" content="${PUBLIC_BASE_URL}${BRAND.shareImagePath}" />`,
     ...page.jsonLd.map(item => `<script type="application/ld+json">${jsonForScript(item)}</script>`)].join("\n    ");
 }
 

@@ -2,7 +2,7 @@
  * The sentence a site reads under "Find a deployment company for this job",
  * and the version id its choice is recorded under. One click on that button is
  * the site's explicit choice to share what this sentence says: the anonymised
- * job card AND Blueprint's answer for the job.
+ * job card AND Mechlist's answer for the job.
  *
  * The job page renders the sentence from this constant (`SiteAnswer.tsx`), and
  * `POST /api/site-task-brief/:token/introduction-request` stores both on
@@ -15,7 +15,7 @@
  * Changing a word means a new version, added to the set below.
  *
  * v2 (2026-11-11) says v1 in plainer words, with the same four facts: what is shared (a summary of the job and
- * this answer), that it does not say who the site is, who receives it (companies Blueprint has approved, the
+ * this answer), that it does not say who the site is, who receives it (companies Mechlist has approved, the
  * ones the button asks to set the robot up), and what stays private (the video, address and contacts). A choice
  * recorded under v1 still shares the answer.
  *

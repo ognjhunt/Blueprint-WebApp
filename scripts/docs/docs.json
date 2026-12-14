@@ -42,6 +42,7 @@
       "why": "holds dated incident notes that name files since removed"
     },
     "docs/runbooks/cloud-scene-runs.md": "runbook",
+    "docs/runbooks/move-to-mechlist-ai.md": "runbook",
     "docs/runbooks/resend-email.md": "runbook",
     "docs/security/third-party-data-inventory-2026-10-19.md": "record",
     "docs/strategy/friction-review-2026-12/README.md": "record",
@@ -49,6 +50,7 @@
     "docs/superpowers/plans/2026-12-09-deployment-record-and-profiles.md": "design",
     "docs/superpowers/specs/2026-12-09-deployment-record-and-profiles-design.md": "design",
     "docs/superpowers/specs/2026-12-14-first-yes-recommendations-design.md": "design",
+    "docs/superpowers/specs/2026-12-14-mechlist-rebrand-design.md": "design",
     "e2e/fixtures/synthetic-transport.md": "fixture",
     "reports/Agent swarms versus hiring.md": "record",
     "research_notes/": "record",

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { BRAND } from "../../client/src/data/brand";
 
 describe("Firebase Storage configuration", () => {
   it("registers non-empty Firebase Storage rules", () => {
@@ -28,12 +29,8 @@ describe("Firebase Storage configuration", () => {
 
     expect(cors).toHaveLength(1);
     expect(cors[0].origin).not.toContain("*");
-    expect(cors[0].origin).toEqual(
-      expect.arrayContaining([
-        "https://tryblueprint.io",
-        "https://www.tryblueprint.io",
-      ]),
-    );
+    // Every host the site answers on, old address and new (`BRAND.hosts`).
+    expect(cors[0].origin).toEqual(expect.arrayContaining(BRAND.hosts.map((host) => `https://${host}`)));
     expect(cors[0].method).not.toContain("OPTIONS");
   });
 });

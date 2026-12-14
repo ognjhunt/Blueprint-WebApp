@@ -23,7 +23,7 @@ import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_S
 import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 /** The share box the start form had until 2026-11-12: sharing is now the service, said in the line under the button. */
-const SHARE_LABEL = "Also share an anonymised summary of this job with robot companies Blueprint has approved (optional)";
+const SHARE_LABEL = "Also share an anonymised summary of this job with robot companies Mechlist has approved (optional)";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import { readFileSync } from "node:fs";
@@ -1099,7 +1099,7 @@ it("has no video field and no film-it-next path: three fields and one button", a
   expect(screen.getAllByRole("button", { name: /Post my job|Save my job|Send video/ }).map(button => button.textContent)).toEqual(["Post my job"]);
 });
 
-// Owner direction 2026-11-11: a site sends an email and a video; Blueprint drafts the job
+// Owner direction 2026-11-11: a site sends an email and a video; Mechlist drafts the job
 // description from the video. Owner, 2026-12-01: pressing the button under the one line confirms the description, recorded
 // under that line's version (v7 under "Post my job").
 it("asks for the sentence on the first screen, required, and sends it as the confirmation", async () => {
@@ -1538,7 +1538,7 @@ it("says it will email the private job link when no job link comes back", async 
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
   // A job is posted from its description and a video is optional (owner, 2026-11-29): the email is the job's private
-  // link ("Your Blueprint job link"), not a link to film (stress test 2026-11-29, lane J).
+  // link ("Your Mechlist job link"), not a link to film (stress test 2026-11-29, lane J).
   expect(screen.getByText("We'll email your private job link to owner@example.test.")).toBeInTheDocument();
   expect(screen.queryByText(/film or upload your video/)).toBeNull();
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
@@ -1589,13 +1589,13 @@ it("asks for the job, the place and the email, and sets the consent in one line 
   });
 });
 
-it("offers no Blueprint filming visit and sends self-capture (visits retired 2026-11-11)", async () => {
+it("offers no Mechlist filming visit and sends self-capture (visits retired 2026-11-11)", async () => {
   const [method, captureMode] = ["phone", "self_capture"];
   signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: null } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
   expect(document.querySelector("#start-method-visit")).toBeNull();
-  expect(screen.queryByText(/Have Blueprint film it|Austin metro only|sending someone to film/i)).toBeNull();
+  expect(screen.queryByText(/Have Mechlist film it|Austin metro only|sending someone to film/i)).toBeNull();
   { const toMethod = document.querySelector(`#start-method-${method}`); if (toMethod) fireEvent.click(toMethod); }
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
@@ -2460,7 +2460,7 @@ describe("with the one-line consent switched off", () => {
     expect(block).toHaveTextContent("“I am authorized to share this job description with Blueprint on behalf of the site.”");
     if (withVideo) {
       expect(block).toHaveTextContent(`“${RECORDING_RIGHTS_STATEMENT}”`);
-      expect(block).toHaveTextContent("Only upload a video you may share. People in it must know it goes to Blueprint and to deployment companies we approve. Avoid conversations: we remove the sound.");
+      expect(block).toHaveTextContent("Only upload a video you may share. People in it must know it goes to Mechlist and to deployment companies we approve. Avoid conversations: we remove the sound.");
     } else {
       expect(block).not.toHaveTextContent(RECORDING_RIGHTS_STATEMENT);
     }

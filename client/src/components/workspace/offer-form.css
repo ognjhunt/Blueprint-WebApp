@@ -15,11 +15,11 @@
 .cw .of-company-text span { color: var(--site-muted); font-size: 14px; overflow-wrap: anywhere; }
 .cw .of-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 2px 8px; border-radius: var(--site-radius-tag); background: var(--site-panel);
   color: var(--site-ink); font-size: 14px; font-weight: 700; line-height: 1.5; }
-.cw .of-status-on { background: var(--site-green-pale); color: var(--site-green); }
+.cw .of-status-on { background: var(--site-action-pale); color: var(--site-link); }
 .cw .of-page-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; }
 .cw .of-note { max-width: 68ch; }
 /* The nudge to add a booking link, on a published offer with none: Bench's tinted line with a rule on its left. */
-.cw .of-nudge { padding: 18px; border-left: 3px solid var(--site-green); background: var(--site-panel); font-size: 15px; line-height: 1.5; }
+.cw .of-nudge { padding: 18px; border-left: 3px solid var(--site-accent); background: var(--site-panel); font-size: 15px; line-height: 1.5; }
 .cw .of-nudge a { white-space: nowrap; }
 
 /* The company's offers, a card each with its job's icon. */
@@ -42,12 +42,12 @@
 .cw .of-tile-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .cw .of-tile { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--site-control); border-radius: var(--site-radius);
   background: var(--site-sheet); cursor: pointer; }
-.cw .of-tile:hover { border-color: var(--site-green); }
-.cw .of-tile input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-green); }
+.cw .of-tile:hover { border-color: var(--site-action); }
+.cw .of-tile input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-action); }
 .cw .of-tile-picture { display: inline-flex; flex: none; }
 .cw .of-tile-picture .bench-task { width: 28px; height: 28px; }
 .cw .of-tile-label { font-size: 16px; font-weight: 400; line-height: 1.3; }
-.cw .of-tile:has(input:checked) { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); }
+.cw .of-tile:has(input:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale); }
 .cw .of-tile:has(input:focus-visible) { outline: 3px solid var(--site-focus); outline-offset: 4px; box-shadow: 0 0 0 4px var(--site-sheet); }
 .cw .of-tile input:focus-visible { outline: none !important; box-shadow: none; }
 
@@ -89,8 +89,8 @@
 .cw .of-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .cw .of-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--site-control); border-radius: var(--site-radius);
   background: var(--site-sheet); color: var(--site-ink); font: inherit; font-size: 15px; font-weight: 400; line-height: 1.25; cursor: pointer; }
-.cw .of-chip:hover { border-color: var(--site-green); }
-.cw .of-chip[aria-pressed="true"] { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); color: var(--site-green); font-weight: 700; }
+.cw .of-chip:hover { border-color: var(--site-action); }
+.cw .of-chip[aria-pressed="true"] { outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale); color: var(--site-link); font-weight: 700; }
 .cw .of-chip[aria-pressed="true"]::before { content: ""; width: 10px; height: 6px; margin-top: -3px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor;
   transform: rotate(-45deg); }
 .cw .of-add-robot { justify-self: start; }
@@ -98,7 +98,7 @@
 /* "Charge another way" and "More about your offer": Bench's folds, the title and its hint on the left, a plus on the right. */
 .cw details.of-charge, .cw .ws-offer-more.of-more { border-block: 1px solid var(--site-line); }
 .cw .of-charge > summary, .cw .ws-offer-more.of-more > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 14px;
-  min-height: 56px; padding: 9px 0; color: var(--site-green); list-style: none; cursor: pointer; }
+  min-height: 56px; padding: 9px 0; color: var(--site-link); list-style: none; cursor: pointer; }
 .cw .of-charge > summary::-webkit-details-marker, .cw .of-more > summary::-webkit-details-marker { display: none; }
 .cw .of-charge > summary::after, .cw .ws-offer-more.of-more > summary::after { content: "+"; grid-column: 2; grid-row: 1 / span 2; font-size: 24px; font-weight: 400; line-height: 1; }
 .cw .of-charge[open] > summary::after, .cw .ws-offer-more.of-more[open] > summary::after { content: "\2212"; }
@@ -112,9 +112,9 @@
 .cw .ws-pilot-offer fieldset.of-choices > legend:not(.of-visually-hidden) { width: 100%; }
 .cw .ws-pilot-offer .of-choice { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; font-weight: 400; line-height: 1.3; cursor: pointer; }
-.cw .of-choice:hover { border-color: var(--site-green); }
-.cw .of-choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-green); }
-.cw .of-choice:has(input:checked) { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); }
+.cw .of-choice:hover { border-color: var(--site-action); }
+.cw .of-choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-action); }
+.cw .of-choice:has(input:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale); }
 .cw .ws-pilot-offer .of-amounts { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
 .cw .of-charge-fields > .ws-note { margin: 0; }
 .cw .of-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -137,7 +137,7 @@
 
 .cw .of-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .cw .of-keep-agreeing { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; }
-.cw .of-keep-agreeing input { width: 20px; height: 20px; accent-color: var(--site-green); }
+.cw .of-keep-agreeing input { width: 20px; height: 20px; accent-color: var(--site-action); }
 .cw .of-statement { max-width: 72ch; line-height: 1.62; }
 .cw .of-message { font-weight: 700; }
 

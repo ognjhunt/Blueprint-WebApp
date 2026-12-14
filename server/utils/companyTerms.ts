@@ -85,7 +85,7 @@ export function isApprovedDeploymentCompanyRecord(record: AccessLike): boolean {
 
 /**
  * Who may act on THIS job, for a path that holds the job and the company (introductions, clarifications, their emails):
- * the pair (Blueprint's internal test company AND an internal test job, `internalTestCompany.ts`), or the one predicate
+ * the pair (Mechlist's internal test company AND an internal test job, `internalTestCompany.ts`), or the one predicate
  * `companyMaySeeJobs`. Such a path reads the job's access with `internalTestPairAccessOptions` (`internalTestCompany.ts`),
  * so a company that passes here is still refused a job closed to it: a real company an internal test job, the test company
  * every real job.

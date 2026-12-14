@@ -75,9 +75,9 @@ function taskClause(summary: string | null | undefined): string {
 /** The film-link email: what the link is for, how to film, and the link as its one button. */
 export function filmLinkHandoffEmail(params: { filmUrl: string; taskSummary?: string | null }): { subject: string; text: string } {
   return {
-    subject: "You've been asked to film a job for Blueprint",
+    subject: "You've been asked to film a job for Mechlist",
     text:
-      `Someone has asked you to film a job${taskClause(params.taskSummary)}. Blueprint turns the video into a job packet. We share it, ` +
+      `Someone has asked you to film a job${taskClause(params.taskSummary)}. Mechlist turns the video into a job packet. We share it, ` +
       `without sound, with robot deployment companies we've approved, so they can decide if they can do the job.\n\n` +
       // No capture app is in use (owner, 2026-11-11): the link opens the browser recorder on every phone. The length is
       // the start form's own words ("One full round of the job, about 30 seconds").

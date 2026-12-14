@@ -84,7 +84,7 @@ router.post(
     }
 
     const creatorRef = db.collection("creatorCaptures").doc(status.capture_id);
-    // A site that filmed itself with the Blueprint app has no creator
+    // A site that filmed itself with the Mechlist app has no creator
     // registration. Its upload identity is recorded on its own capture session
     // (`siteCaptureUploadIdentity`), and only a session carrying that bundle
     // record is eligible here.

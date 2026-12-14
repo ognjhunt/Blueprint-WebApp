@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sharedFakeFirestore as db, sharedFakeFirestoreState } from "./helpers/fake-firestore";
+import { CUSTOMER_JOB_EMAIL_IDENTITY } from "../utils/emailLayout";
 
 const sendEmailMock = vi.fn();
 const noticeAuth = vi.hoisted(() => ({ getUser: vi.fn() }));
@@ -58,7 +59,7 @@ function entry(overrides: Record<string, unknown> = {}) {
 }
 
 describe("account notices use authoritative account eligibility", () => {
-  const notice = { noticeId: "example-policy-v1", subject: "Blueprint account update", body: "Hi,\n\nRead the update:\nhttps://tryblueprint.io/terms\n\n— The Blueprint team",
+  const notice = { noticeId: "example-policy-v1", subject: "Mechlist account update", body: "Hi,\n\nRead the update:\nhttps://tryblueprint.io/terms\n\n— The Mechlist team",
     eligibility: { audience: { kind: "existing_accounts" as const, createdBefore: "2026-10-14T00:00:00Z" },
       reason: "Service change for existing account holders", evidenceRef: "synthetic:reviewed-policy", emailVerification: "not_required" as const, includeDisabledAccounts: false, exclusions: [] } };
   const account = { uid: "account-1", email: "ACCOUNT@example.invalid", emailVerified: false, disabled: false, metadata: { creationTime: "2025-01-01T00:00:00Z" } };
@@ -74,8 +75,8 @@ describe("account notices use authoritative account eligibility", () => {
     await deliverOutbox(); await deliverOutbox();
     // The reviewed preview, plus the provider idempotency key of this row.
     expect(sendEmailMock).toHaveBeenCalledExactlyOnceWith({ ...preview, idempotencyKey: providerIdempotencyKey(queued.idempotencyKey) });
-    expect(preview).toMatchObject({ fromEmail: "hello@tryblueprint.io", fromName: "Blueprint", replyTo: "hello@tryblueprint.io" });
-    expect(preview.html).toContain('src="https://tryblueprint.io/brand/email-mark.png"');
+    expect(preview).toMatchObject({ fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" });
+    expect(preview.html).toContain('src="https://tryblueprint.io/brand/email-mark-2026-12-14b.png"');
     // Sent, the row holds no address or message; asking again for the same notice still finds it, not a conflict.
     expect(await enqueueAccountNotice(notice, recipient())).toMatchObject({ enqueued: false, status: "sent" });
     // A changed subject or body under the same sent notice id is still a conflict, through the kept message digest.
@@ -184,7 +185,7 @@ describe("delivery sends what is pending, once", () => {
     await enqueueOutbox(entry());
     await deliverOutbox();
     const runtime = { revision: "a".repeat(40), serviceId: "srv-production", instanceId: "srv-production-instance" };
-    const requestedSender = { fromEmail: "hello@tryblueprint.io", fromName: "Blueprint", replyTo: "hello@tryblueprint.io" };
+    const requestedSender = { fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" };
     expect(sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received")).toMatchObject({ deliveryRuntime: runtime, requestedSender });
     const receipts = [...sharedFakeFirestoreState.docs.entries()].filter(([key]) => key.includes("/deliveryReceipts/"));
     expect(receipts).toHaveLength(1);
@@ -218,7 +219,7 @@ describe("delivery sends what is pending, once", () => {
     expect(summary.sent).toBe(1);
     expect(sendEmailMock).toHaveBeenCalledOnce();
     expect(sendEmailMock).toHaveBeenCalledWith(
-      expect.objectContaining({ to: "ops@acme.example", subject: "s", fromEmail: "hello@tryblueprint.io", fromName: "Blueprint", replyTo: "hello@tryblueprint.io" }),
+      expect.objectContaining({ to: "ops@acme.example", subject: "s", fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "hello@tryblueprint.io" }),
     );
     // Every message leaves in the branded layout, text and HTML alike.
     const sent = sendEmailMock.mock.calls[0][0];
@@ -241,31 +242,31 @@ describe("delivery sends what is pending, once", () => {
     expect(outboxRecipientMatches(row, "someone@else.example")).toBe(false);
   });
 
-  it("sends an introduction email with the other side as Reply-To, and every other message with Blueprint's", () => {
+  it("sends an introduction email with the other side as Reply-To, and every other message with Mechlist's", () => {
     // A reply to "Meet {company}" or to the site's introduction reaches the other side, whose address the body already gives.
     for (const kind of ["introduction_made_company", "introduction_made_site"]) {
       expect(outboxSendIdentity({ kind, replyTo: "ops@north.example" }))
-        .toEqual({ fromEmail: "hello@tryblueprint.io", fromName: "Blueprint", replyTo: "ops@north.example" });
+        .toEqual({ fromEmail: "hello@tryblueprint.io", fromName: CUSTOMER_JOB_EMAIL_IDENTITY.fromName, replyTo: "ops@north.example" });
       for (const replyTo of [null, undefined, "", "not an address"]) {
         expect(outboxSendIdentity({ kind, replyTo }).replyTo, `${kind} with ${String(replyTo)}`).toBe("hello@tryblueprint.io");
       }
     }
-    // A stored Reply-To on any other kind is not used: those replies come to Blueprint.
+    // A stored Reply-To on any other kind is not used: those replies come to Mechlist.
     expect(outboxSendIdentity({ kind: "task_received", replyTo: "ops@tryblueprint.io" }).replyTo).toBe("hello@tryblueprint.io");
   });
 
   // Stress test lane G, 2026-11-29 (G-2): the HTML footer said "Questions? Reply to this email or write to hello@" under an
-  // introduction email, whose reply goes to the other side: a question for Blueprint reached the company (or the site).
-  it("does not tell the reader of an introduction email that a reply reaches Blueprint; every other email still says so", async () => {
+  // introduction email, whose reply goes to the other side: a question for Mechlist reached the company (or the site).
+  it("does not tell the reader of an introduction email that a reply reaches Mechlist; every other email still says so", async () => {
     const { outboxEmailParts } = await import("../utils/captureOutbox");
     for (const kind of ["introduction_made_company", "introduction_made_site"]) {
       const { html, text } = outboxEmailParts({ kind, replyTo: "ops@north.example", subject: "Meet North", body: "Email: ops@north.example" });
       expect(html, kind).not.toMatch(/Questions\? Reply to this email/i);
       // The company's email's reply goes to the site, the site's to the company, each in the pages' "meet" words (owner, 2026-12-01).
-      expect(html, kind).toContain(`A reply to this email goes to the ${kind === "introduction_made_site" ? "company" : "site"} you agreed to meet, not to Blueprint. Questions for Blueprint: write to hello@tryblueprint.io.`);
+      expect(html, kind).toContain(`A reply to this email goes to the ${kind === "introduction_made_site" ? "company" : "site"} you agreed to meet, not to Mechlist. Questions for Mechlist: write to hello@tryblueprint.io.`);
       expect(text, kind).not.toMatch(/Reply to this email/i);
     }
-    // An introduction row without a usable other-side address replies to Blueprint, and says so as every other email does.
+    // An introduction row without a usable other-side address replies to Mechlist, and says so as every other email does.
     expect(outboxEmailParts({ kind: "introduction_made_site", replyTo: null, subject: "s", body: "b" }).html)
       .toContain("Questions? Reply to this email or write to hello@tryblueprint.io.");
     expect(outboxEmailParts({ kind: "task_received", replyTo: null, subject: "s", body: "b" }).html)

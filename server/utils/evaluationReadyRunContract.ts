@@ -8,6 +8,7 @@ import { canonicalArtifactDigest } from "./taskCandidateContract";
 import { taskEvaluationPolicyRunResultProjectionSchema } from "./taskEvaluationRunContract";
 import { jobManagedEvidenceBindingSchema } from "./jobManagedEvidenceBinding";
 import { appOrigin } from "./appOrigin";
+import { BRAND } from "../../client/src/data/brand";
 
 export const FRANKA_DROID_EMBODIMENT_ID = "franka_panda_robotiq_2f85_v1" as const;
 export const CANONICAL_POLICY_CANDIDATE_IDS = [
@@ -852,12 +853,12 @@ export function evaluationResultWebsiteUrl(recordId: string) {
     if (
       origin.protocol !== "https:"
       && !(process.env.NODE_ENV !== "production" && origin.hostname === "localhost")
-    ) return `https://tryblueprint.io${path}`;
+    ) return `${BRAND.origin}${path}`;
     origin.pathname = path;
     origin.search = "";
     origin.hash = "";
     return origin.toString();
   } catch {
-    return `https://tryblueprint.io${path}`;
+    return `${BRAND.origin}${path}`;
   }
 }

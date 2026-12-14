@@ -3,7 +3,7 @@
 The current frame is the shared block of `PLATFORM_CONTEXT.md` (owner
 direction 2026-11-12): the job packet is the unit of the product. The
 simulation of the site is how a job becomes testable without a visit; it is a
-means, not the product. Blueprint runs no robot software in the simulation
+means, not the product. Mechlist runs no robot software in the simulation
 (owner, 2026-11-14). Where the block
 below says otherwise, the frame is right. Earlier owner directions (2026-10-21,
 2026-10-28) are history in git.

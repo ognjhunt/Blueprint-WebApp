@@ -2,11 +2,12 @@
 /**
  * G-7 (stress test lane G, owner 2026-11-30): every link the server generates reads the app's origin one way
  * (`appOrigin`): VITE_PUBLIC_APP_URL first (DEPLOYMENT.md: the canonical public origin for generated links), then
- * APP_URL, then https://tryblueprint.io. Before, the approval, open-jobs and sign-in-link emails, Find jobs' apply link,
+ * APP_URL, then `BRAND.origin` (the address the site calls its own). Before, the approval, open-jobs and sign-in-link emails, Find jobs' apply link,
  * the ops links and the site's claim link read APP_URL only (or first), so with both set to different origins one reader
  * got links on two. The emails themselves are read in `email-kinds-audit.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BRAND } from "../../client/src/data/brand";
 
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, default: null, authAdmin: null, storageAdmin: null }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -28,6 +29,7 @@ describe("the app's origin in every generated link (G-7)", () => {
     vi.stubEnv("VITE_PUBLIC_APP_URL", " ");
     expect(appOrigin()).toBe(OTHER);
     vi.stubEnv("APP_URL", "");
+    expect(appOrigin()).toBe(BRAND.origin);
     expect(appOrigin()).toBe("https://tryblueprint.io");
   });
 

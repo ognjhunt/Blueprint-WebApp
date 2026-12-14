@@ -18,7 +18,7 @@ export default function PostJob() {
   useEffect(() => schedulePostLoadIdleTask(() => void loadCaptureLiveStatus()), []);
   return (
     <>
-      <SEO title={`${POST_JOB} | Blueprint`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
+      <SEO title={`${POST_JOB} | Mechlist`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
       <div className="bare-page dj-post-page">
         <SiteCaptureStart />
       </div>

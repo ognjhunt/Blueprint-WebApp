@@ -1,5 +1,5 @@
 /**
- * The internal test company (owner, 2026-11-25): ONE company record Blueprint keeps so it can test the company side
+ * The internal test company (owner, 2026-11-25): ONE company record Mechlist keeps so it can test the company side
  * end to end on its own internal test jobs (`internalTestJob.ts`).
  *
  * The condition it exists under:
@@ -23,7 +23,7 @@
  * - Every surface opens a job to it only for the pair (the test company AND an internal test job), through
  *   `teamJobAccess`'s `internalTestCompany` flag, which closes every real job (`internal_test_company`).
  *
- * The test company is Blueprint's own, never an outside company, so the pair does not ask it for the Terms acceptance an
+ * The test company is Mechlist's own, never an outside company, so the pair does not ask it for the Terms acceptance an
  * outside company gives before it sees a job.
  */
 import { createHash } from "node:crypto";
@@ -35,10 +35,10 @@ export const INTERNAL_TEST_COMPANY_FIELD = "internal_test_company" as const;
 export const INTERNAL_TEST_COMPANY_EMAIL_SETTING = "BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL";
 
 /** The test company's name on its record, as the pair's emails and the site's page name it. */
-export const INTERNAL_TEST_COMPANY_NAME = "Blueprint internal test company";
+export const INTERNAL_TEST_COMPANY_NAME = "Mechlist internal test company";
 
 /** What the test company is given as the site's name in a test introduction: never any real site's details. */
-export const INTERNAL_TEST_SITE_NAME = "Blueprint internal test site";
+export const INTERNAL_TEST_SITE_NAME = "Mechlist internal test site";
 
 /** Who an answer the internal route records on the test company's behalf was submitted by. */
 export const INTERNAL_TEST_ANSWER_SUBMITTER = "blueprint_internal_test";

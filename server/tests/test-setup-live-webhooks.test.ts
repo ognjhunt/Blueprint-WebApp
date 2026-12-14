@@ -2,7 +2,7 @@
 /**
  * No unit test posts to a live webhook (stress test, 2026-11-29). The Claude app's shell holds real SLACK_*_WEBHOOK_URL
  * values, and `server/utils/slack.ts` posts with the global fetch, so before this a test that set off an ops alert
- * without mocking could reach Blueprint's real Slack channel, and a test that counted a stubbed fetch's calls counted the
+ * without mocking could reach Mechlist's real Slack channel, and a test that counted a stubbed fetch's calls counted the
  * alert (the scene intake's "rejects changed family context" case). `client/tests/setup.ts` now clears them before every
  * test file (`clearLiveWebhooks`), unless BLUEPRINT_TEST_ALLOW_LIVE_WEBHOOKS=1 keeps the shell's on purpose.
  *

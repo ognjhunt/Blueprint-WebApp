@@ -263,8 +263,8 @@ export function projectManagedJobEvidence(
       && currentSourceFingerprint !== null && run.job_source_fingerprint === currentSourceFingerprint,
     resultDigest: null, summary: `Policy run status: ${String(run.state || "unavailable")}. No accepted scientific result is attached.`,
     nextAction: ["blocked", "failed", "cancelled"].includes(run.state)
-      ? "Blueprint can inspect the recorded runtime limitation and choose the next useful action. No retry is automatic."
-      : "Blueprint can inspect the existing run status before deciding whether any further evidence is needed.",
+      ? "Mechlist can inspect the recorded runtime limitation and choose the next useful action. No retry is automatic."
+      : "Mechlist can inspect the existing run status before deciding whether any further evidence is needed.",
     limitations: ["A prepared or running setup does not prove task performance or physical delivery."],
     href: `#managed-evidence-${encodeURIComponent(runId)}`,
   };
@@ -337,7 +337,7 @@ export async function loadManagedJobEvidence(jobId: string, currentBriefDigest: 
   const selectionSession = sourceSession ?? (await store.collection('captureUploadSessions')
     .doc(job.data()?.active_capture_id || `walkthrough-${jobId}`).get()).data();
   const uncorrectedSelectionApplies = taskTargetSelectionApplies(selectionSession);
-  // Blueprint's own early trial is no longer shown to anyone: its runs stay stored until deleted, and are skipped here.
+  // Mechlist's own early trial is no longer shown to anyone: its runs stay stored until deleted, and are skipped here.
   const rows = await Promise.all(documents.filter(document => document.data().run_kind !== "beta_policy_screening").map(async document => {
     const run = document.data();
     const result = typeof run.result_record_id === "string"

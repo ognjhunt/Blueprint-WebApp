@@ -32,7 +32,7 @@ const acceptance = (terms: string, privacy: string) => ({ ...buildLegalAcceptanc
 // build it this way") asks nothing new either, since an estimate reaches a site under the answer line it was given
 // under (`company-response-2026-11-23.2`), not under the Terms: 2026-11-23.2 and every version that counted before it
 // still count, and nobody is asked again. Terms 2026-11-23.4 (a model in a simulation from a public library stays under
-// that library's license; Blueprint does not own it and the Terms do not restrict it; owner, 2026-11-23) only loosens
+// that library's license; Mechlist does not own it and the Terms do not restrict it; owner, 2026-11-23) only loosens
 // restrictions and asks nothing new: 2026-11-23.3 and every version that counted before it still count, and nobody is
 // asked again. Terms 2026-11-25.2 (our first look stays with the site; a company answers Apply, Not a fit or Need more
 // details, and a stored "Tested it: can do" can still be accepted; owner, 2026-11-25: "approve terms") only narrows and
@@ -49,7 +49,7 @@ const acceptance = (terms: string, privacy: string) => ({ ...buildLegalAcceptanc
 // Terms 2026-12-08.1 ("Free for sites and for deployment companies." in place of "Free for sites."; owner, 2026-12-08:
 // "yes update the terms too") asks nothing new either: 2026-12-01.2 and every version that counted before it still count.
 // The Privacy Policy keeps 2026-12-01.1.
-// Terms 2026-12-09.1 (a site's record, a company's record and statements, a deployment followed on Blueprint, the AI
+// Terms 2026-12-09.1 (a site's record, a company's record and statements, a deployment followed on Mechlist, the AI
 // speed-ups and an agent key; owner, 2026-12-09) change nothing a company may do with a job (`COMPANY_USE_SENTENCE` stays
 // word for word), and everything new shown about a company rests on a press it makes afterwards: 2026-12-08.1 and every
 // version that counted before it still count, and nobody is asked again.

@@ -172,7 +172,7 @@ describe("effective expiry readers", () => {
       ...job.website_scene_sponsorship_execution_window, expires_at_epoch: RAW + 30 * 86400 } }, current)).toBeUndefined();
   });
 
-  it("WP-14 says until when Blueprint can keep working on the job: its grant, its one extension, or no date", async () => {
+  it("WP-14 says until when Mechlist can keep working on the job: its grant, its one extension, or no date", async () => {
     await send(notice());
     const { websiteJobWorkWindow } = await import("../utils/websiteSceneSponsorship");
     const job = row("inboundRequests/job-one"), before = RAW - 60;

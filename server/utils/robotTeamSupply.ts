@@ -65,14 +65,14 @@ export const LEGACY_DROID_SUPPLY_INTERFACE_ID = "droid_franka_panda_robotiq_2f85
 export const SUPPORTED_SUPPLY_INTERFACES = [
   { interfaceId: TEAM_DREAM_HTTPS_INTERFACE, label: "Dream API on the team's configured dual arms", robotEmbodimentRequired: true },
   { interfaceId: TEAM_ROBOT_HTTPS_INTERFACE, label: "Team's own robot of any form", robotEmbodimentRequired: true },
-  { interfaceId: TEAM_CANDIDATE_HTTPS_INTERFACE, label: "Blueprint's DROID Franka", robotEmbodimentRequired: false },
+  { interfaceId: TEAM_CANDIDATE_HTTPS_INTERFACE, label: "Mechlist's DROID Franka", robotEmbodimentRequired: false },
   { interfaceId: LEGACY_DROID_SUPPLY_INTERFACE_ID, label: "DROID Franka (legacy agreement identifier)", robotEmbodimentRequired: false },
 ] as const;
 export const SUPPORTED_SUPPLY_INTERFACE_IDS: readonly string[] = SUPPORTED_SUPPLY_INTERFACES.map(row => row.interfaceId);
 
 /** How each agreement is described to an operator, in plain words. */
 export const SUPPLY_AGREEMENT_TERM_LABELS: Record<SupplyAgreementTerm, string> = {
-  supportedInterface: "Runs a policy on the recorded interface and robot setup (own robot of any form, or Blueprint's DROID Franka)",
+  supportedInterface: "Runs a policy on the recorded interface and robot setup (own robot of any form, or Mechlist's DROID Franka)",
   freeEvaluation: "Accepts a free evaluation on a real site job",
   pilotIfPassed: "Takes the physical pilot if its evaluation passes",
 };

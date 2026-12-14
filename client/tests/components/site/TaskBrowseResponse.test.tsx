@@ -4,7 +4,7 @@ import type { TaskBrowseCard } from "@/types/taskBrowse";
 
 /**
  * A deployment company's library (package E, E3): each job's row links to the job's own page, where the company watches
- * the video and answers. The row itself carries no form. The address Blueprint emails a company is the job's page.
+ * the video and answers. The row itself carries no form. The address Mechlist emails a company is the job's page.
  */
 const auth = vi.hoisted(() => ({ currentUser: { uid: "u1", email: "team@example.test" } as null | { uid: string; email: string } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth }));

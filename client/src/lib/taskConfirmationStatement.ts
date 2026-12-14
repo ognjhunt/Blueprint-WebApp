@@ -36,7 +36,7 @@ export const TASK_CONFIRMATION_LINE_VERSIONS: readonly TaskConfirmationVersion[]
 export const TASK_CONFIRMATION_VERSION: TaskConfirmationVersion = DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION;
 /**
  * The last confirmation with a line of its own ("Typing it confirms: …", until 2026-12-01). A form loaded before then
- * still sends it, and Blueprint's internal test jobs, which no site posts and which carry no line, record it.
+ * still sends it, and Mechlist's internal test jobs, which no site posts and which carry no line, record it.
  */
 export const TASK_CONFIRMATION_OWN_LINE_VERSION: TaskConfirmationVersion = "2026-11-21.v2";
 

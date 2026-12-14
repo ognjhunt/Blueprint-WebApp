@@ -65,7 +65,7 @@ const rows = (jobId: string) => [...state.docs.entries()]
     && (value as { requestId?: string }).requestId === jobId)
   .map(([key, value]) => ({ key: key.slice("captureOutbox/".length), ...(value as Record<string, any>) }));
 const kinds = (jobId: string) => rows(jobId).map(row => row.kind).sort();
-/** Messages that leave Blueprint: every email not to Blueprint's own ops address. */
+/** Messages that leave Mechlist: every email not to Mechlist's own ops address. */
 const outwardMentioning = (jobId: string) => seams.sendEmail.mock.calls
   .filter(([message]) => message.to !== "ops@tryblueprint.io" && JSON.stringify(message).includes(jobId));
 const opsEmailsMentioning = (jobId: string) => seams.sendEmail.mock.calls
@@ -131,7 +131,7 @@ function mp4(): Buffer {
   return Buffer.concat([header, Buffer.from("internal-test-footage-bytes")]);
 }
 
-/** Blueprint's own test footage, kept under its prefix (the Pipeline half puts it there). */
+/** Mechlist's own test footage, kept under its prefix (the Pipeline half puts it there). */
 async function seedFootage(footageId: string, extension = "mp4", body = mp4()) {
   await sharedUploadBucket.bucket.file(`internal-test-footage/${footageId}/walkthrough.${extension}`).save(body, { resumable: false });
 }
@@ -427,7 +427,7 @@ describe("the door (W4)", () => {
 
 /* ----------------------------------------------------------------- W5: nothing is sent */
 
-describe("nothing about a test job leaves Blueprint (W5)", () => {
+describe("nothing about a test job leaves Mechlist (W5)", () => {
   it("creation, the video, every lifecycle notice and dispatch: no outward message for the test job, ops told as for a site", async () => {
     const created = await createTestJob();
     const site = await startSiteJob();
@@ -442,7 +442,7 @@ describe("nothing about a test job leaves Blueprint (W5)", () => {
     await driveLifecycle(created.job_id);
     await driveLifecycle(site.jobId);
     await new Promise(resolve => setTimeout(resolve, 50));
-    // Outward: nothing queued in the outbox, nothing sent to anyone outside Blueprint.
+    // Outward: nothing queued in the outbox, nothing sent to anyone outside Mechlist.
     expect(kinds(created.job_id)).toEqual([]);
     expect(outwardMentioning(created.job_id)).toEqual([]);
     // Internal: ops hear about the test job as about a site's, and the new-request notice says it is a test, by its label.
@@ -458,7 +458,7 @@ describe("nothing about a test job leaves Blueprint (W5)", () => {
     expect(rows(site.jobId).every(row => row.status === "sent")).toBe(true);
     const toSite = seams.sendEmail.mock.calls.filter(([message]) => message.to === `${site.jobId}@example.test`)
       .map(([message]) => String(message.subject));
-    expect(toSite).toEqual(["Your Blueprint job link"]);
+    expect(toSite).toEqual(["Your Mechlist job link"]);
     expect(seams.sendEmail.mock.calls.some(([message]) => message.to === "ops@tryblueprint.io")).toBe(true);
     expect(slackMentioning(site.jobId).map(text => text.slice(0, 80))).toEqual(expect.arrayContaining([
       expect.stringContaining("New request"), expect.stringContaining("Pipeline code")]));
@@ -507,7 +507,7 @@ describe("nothing about a test job leaves Blueprint (W5)", () => {
 /* ----------------------------------------------------------------- W6, W7 */
 
 describe("the Privacy version and the money (W6, W7)", () => {
-  it("records the Privacy version in force as Blueprint's own, once, and no person's acceptance", async () => {
+  it("records the Privacy version in force as Mechlist's own, once, and no person's acceptance", async () => {
     const { PRIVACY_VERSION } = await import("../../client/src/lib/legalAcceptance");
     const created = await createTestJob();
     const record = doc(`inboundRequests/${created.job_id}`);

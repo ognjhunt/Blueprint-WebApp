@@ -4,6 +4,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { authAdmin } from "../../client/src/lib/firebaseAdmin";
 import { COMPANY } from "../../client/src/data/company";
+import { BRAND } from "../../client/src/data/brand";
 import { createRateLimitRedisStore } from "../utils/rate-limit-redis";
 import { sendEmail } from "../utils/email";
 import { passwordResetEmail } from "../utils/passwordResetEmail";
@@ -25,10 +26,10 @@ router.post("/", async (req, res) => {
   try {
     if (!authAdmin) throw new Error("password_reset_unavailable");
     const link = await authAdmin.generatePasswordResetLink(input.data.email, {
-      url: `${COMPANY.website}/sign-in`, handleCodeInApp: false,
+      url: `${BRAND.origin}/sign-in`, handleCodeInApp: false,
     });
     const result = await sendEmail({ to: input.data.email, ...passwordResetEmail(link),
-      fromEmail: COMPANY.emails.hello, fromName: COMPANY.shortName, replyTo: COMPANY.emails.support });
+      fromEmail: COMPANY.emails.hello, fromName: BRAND.name, replyTo: COMPANY.emails.support });
     if (!result.sent) throw new Error("password_reset_delivery_unconfirmed");
   } catch (error) {
     // Neither an account's existence nor its one-time reset credential belongs

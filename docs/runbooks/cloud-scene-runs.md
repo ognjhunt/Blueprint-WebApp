@@ -182,7 +182,7 @@ Pipeline's face blur on frames sent to World Labs
 (`BlueprintCapturePipeline/src/blueprint_pipeline/atlas_privacy_screen.py`).
 Owner, 2026-11-17: that face blur stops for a job started under Privacy
 `2026-11-17.1` (the grant's `privacy_policy_version`); a job started under an
-earlier version, or with none recorded, is still blurred. Blueprint relies on
+earlier version, or with none recorded, is still blurred. Mechlist relies on
 the site's consent.
 
 A capture recorded before that commit can still carry

@@ -18,7 +18,7 @@ const record = { request: { consent_attestation: { statement_version: "2026-11-0
   accepted: true, granted: true } } };
 const rights = projectWebsiteCaptureRights(record);
 
-/** A navigation job drafted from the site's own description: Blueprint proposed the task shape from it. */
+/** A navigation job drafted from the site's own description: Mechlist proposed the task shape from it. */
 function drafted(): SiteTaskBriefRecord {
   return { ...draftBrief({ requestId: "synthetic-aisle", summary: "Walk down the aisle to its far end without touching the shelves.",
     proposed: [{ fieldId: "taskShape", value: "single", basis: "description", reading: "One walk, one goal." }] }),

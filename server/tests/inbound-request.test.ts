@@ -235,7 +235,7 @@ function buildRobotTeamPayload(requestId: string, email: string) {
     commercialRequestPath: "world_model",
     siteName: "",
     siteLocation: "",
-    taskStatement: "Can Blueprint show a proof path for pallet putaway in a warehouse?",
+    taskStatement: "Can Mechlist show a proof path for pallet putaway in a warehouse?",
     targetSiteType: "Warehouse pallet putaway",
     proofPathPreference: "adjacent_site_acceptable",
     realSiteRobotEvalFit: {

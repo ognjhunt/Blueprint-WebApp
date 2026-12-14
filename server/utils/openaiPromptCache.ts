@@ -267,7 +267,7 @@ export function cachePolicyEvidence(policy: PromptCachePolicy) {
 }
 
 export function stableAgentDeveloperPrefix(taskKind: string) {
-  return `Blueprint managed-agent prompt contract webapp-openai-v1.
+  return `Mechlist managed-agent prompt contract webapp-openai-v1.
 Capability: ${taskKind}.
 
 Authority boundaries:

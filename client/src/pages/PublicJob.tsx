@@ -11,9 +11,10 @@ import { JobDescriptionDetails } from "@/components/site/JobDescriptionDetails";
 import { AssemblyPlate, LineIcon } from "@/components/site/BenchArt";
 import { jobDescriptionParts } from "@/lib/jobDescriptionParts";
 import "@/components/site/jobPageStyles";
+import { BRAND } from "@/data/brand";
 const CompanyJob = lazy(() => import("./CompanyJob"));
 
-const BASE_URL = "https://tryblueprint.io";
+const BASE_URL = BRAND.origin;
 
 /**
  * A job's public page (owner, 2026-12-08), at the same address the server renders for crawlers (`routes/public-job-pages.ts`):

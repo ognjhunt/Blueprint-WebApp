@@ -1,10 +1,10 @@
 /**
  * Introductions (package E, E6): the site presses "Introduce us" beside a company that answered Interested, and both
- * sides are emailed each other's details. No person at Blueprint is in the loop.
+ * sides are emailed each other's details. No person at Mechlist is in the loop.
  *
  * `requestIntroduction` is one transaction that re-checks everything (the whole sharing rule, the company's approval as
  * a deployment company under the current Terms, a standing Interested answer the company itself gave under the current
- * line `company-response-2026-11-12` or Blueprint recorded from its email: `answerConsentsToIntroduction`), and
+ * line `company-response-2026-11-12` or Mechlist recorded from its email: `answerConsentsToIntroduction`), and
  * writes, all or nothing (one introduction per company; no limit per job: owner,
  * 2026-11-12, "if they want to talk to 1 that should be fine if they want to go through the steps with 8 that should be
  * fine"):
@@ -97,7 +97,7 @@ const typedName = (value: string) => value && value.toLowerCase() !== "there" &&
 
 /**
  * The site's details as the one chosen company is given them. For an internal test job (`internalTestCompany.ts`), never
- * any real site's details: Blueprint's own test site, with the internal test inbox as its address.
+ * any real site's details: Mechlist's own test site, with the internal test inbox as its address.
  */
 async function siteDetailsOf(record: Record<string, any>, decrypt: (value: unknown) => Promise<string>): Promise<IntroductionSiteDetails> {
   if (isInternalTestJob(record))
@@ -181,7 +181,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
   const jobRef = store.collection("inboundRequests").doc(input.requestId);
   const { companyJobTitleFor } = await import("./companyJobTitle");
   return store.runTransaction(async (tx): Promise<IntroductionResult> => {
-    // An internal test job is read for Blueprint's internal test company when that is the company asked for, the one
+    // An internal test job is read for Mechlist's internal test company when that is the company asked for, the one
     // company it may introduce (`internalTestCompany.ts`); every other job and company exactly as before.
     const stored = (await tx.get(jobRef)).data() ?? null;
     const asked = letter && stored ? Object.entries(storedAliases(stored)).find(([, value]) => value === letter)?.[0] : undefined;
@@ -198,7 +198,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
       await tx.get(jobRef.collection(INTRODUCTIONS_COLLECTION).limit(INTRODUCTION_READ_LIMIT)),
       // The company's booking link is a contact detail: read only here, where its contact details are given.
       await tx.get(store.collection("pilotOffers").doc(companyId))];
-    // One introduction per company per job. One cancelled at dispatch (G3) is not made again, except when Blueprint's
+    // One introduction per company per job. One cancelled at dispatch (G3) is not made again, except when Mechlist's
     // own email to the company failed or was never sent, or the company changed its answer before its email went
     // (`RETRYABLE_CANCEL_REASONS`): then the site may press again (for a changed answer, once the company applied again,
     // checked below), and the new attempt has its own emails' keys and its own billable event; the earlier stays void.
@@ -300,7 +300,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
 
 /**
  * After an introduction, the site says how it went (owner, 2026-11-23: the site's job reads like a shipment tracker,
- * posted → companies looking → responses → introduced → visit → pilot). Blueprint cannot see a visit or a pilot, so
+ * posted → companies looking → responses → introduced → visit → pilot). Mechlist cannot see a visit or a pilot, so
  * only the site's own press records one: the date it pressed, or none again when it takes the press back. Only on an
  * introduction that went ahead (made, not cancelled), for a job that is still the site's own (not withdrawn).
  */

@@ -3,9 +3,17 @@
  * Every customer email leaves in one branded layout, built from the plain-text
  * template, and never greets anyone as "there" or points at a dead page.
  */
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { brandedEmail, emailGreeting, finePrint, textToEmailHtml, withTextFooter } from "../utils/emailLayout";
+import { BRAND } from "../../client/src/data/brand";
+import { EMAIL_WORDMARK_WIDTH } from "../../client/src/components/site/brandDrawing";
+import { CUSTOMER_JOB_EMAIL_IDENTITY, EMAIL_SIGN_OFF, brandedEmail, emailGreeting, finePrint, textToEmailHtml, withTextFooter } from "../utils/emailLayout";
+
+const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/public");
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 describe("the branded email layout", () => {
   it("turns a labelled link into a button and escapes template text", () => {
@@ -31,8 +39,8 @@ describe("the branded email layout", () => {
 
   it("keeps the private link and security wording intact in both parts", () => {
     const url = `https://tryblueprint.io/capture-upload/${"signed-token_".repeat(35)}?role=owner&version=1`;
-    const text = `It opens your site's job without a password, so please don't forward it.\n\nOpen your job:\n${url}\n\n— The Blueprint team`;
-    const message = brandedEmail({ subject: "Your Blueprint job", text });
+    const text = `It opens your site's job without a password, so please don't forward it.\n\nOpen your job:\n${url}\n\n— The Mechlist team`;
+    const message = brandedEmail({ subject: "Your Mechlist job", text });
     expect(message.text).toBe(withTextFooter(text));
     expect(message.html).toContain("without a password, so please don&#39;t forward it.");
     // The visible fallback and button lead to the exact same owner-scoped URL.
@@ -51,8 +59,8 @@ describe("the branded email layout", () => {
   // e-008: a footer the template carries (the new-job email's commercial footer) stays in the text part only.
   it("keeps a template's own text footer out of the HTML part", () => {
     const text = "A site has posted a new job.\n\n--\nBlueprint Robotics, Inc. · 6801 Burnet Rd, Austin, TX 78757\n"
-      + "Privacy: https://tryblueprint.io/privacy\nUnsubscribe from new-job emails and Blueprint updates: https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co";
-    const message = brandedEmail({ subject: "New job on Blueprint", text, unsubscribeUrl: "https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co" });
+      + "Privacy: https://tryblueprint.io/privacy\nUnsubscribe from new-job emails and Mechlist updates: https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co";
+    const message = brandedEmail({ subject: "New job on Mechlist", text, unsubscribeUrl: "https://tryblueprint.io/api/growth/email/unsubscribe?email=a%40b.co" });
     expect(message.text).toBe(text);
     expect(message.html).toContain("A site has posted a new job.");
     expect(message.html).not.toMatch(/Privacy: |Unsubscribe from |a%40b\.co<\/a>/);
@@ -77,12 +85,34 @@ describe("the branded email layout", () => {
   it("keeps sender identity and message readable independently of the logo", () => {
     const message = brandedEmail({ subject: "We received your walkthrough", text: "Your walkthrough arrived safely." });
     const withoutImages = message.html.replace(/<img\b[^>]*>/g, "");
-    // The wordmark is a PNG (Gmail shows no SVG) drawn at 2x; blocked images fall back to its alt text, and the text part names Blueprint.
-    expect(message.html).toMatch(/class="email-wordmark"[^>]*><img src="https:\/\/tryblueprint\.io\/brand\/email-wordmark\.png" alt="Blueprint" width="184" height="35"/);
+    // The name is a PNG (Gmail shows no SVG) drawn at 2x; blocked images fall back to its alt text, the product's name. The
+    // text part names the company behind it.
+    expect(message.html).toMatch(new RegExp(`class="email-wordmark"[^>]*><img src="${escapeRegExp(BRAND.origin + BRAND.emailWordmarkPath)}" alt="${BRAND.name}" width="${EMAIL_WORDMARK_WIDTH}" height="36"`));
     expect(message.text).toContain("Blueprint Robotics, Inc.");
     expect(withoutImages).toContain("Your walkthrough arrived safely.");
     expect(withoutImages).toContain("6801 Burnet Rd, Austin, TX 78757");
-    expect(message.html).toContain('src="https://tryblueprint.io/brand/email-mark.png" alt="" width="35" height="35"');
+    expect(message.html).toContain(`src="${BRAND.origin}${BRAND.emailMarkPath}" alt="" width="36" height="36"`);
+    // Every image the email asks for is a file the site serves.
+    for (const [, src] of message.html.matchAll(/<img src="([^"]+)"/g))
+      expect(existsSync(path.join(publicDir, src.slice(BRAND.origin.length))), src).toBe(true);
+  });
+
+  it("is in the brand's colours: an ink button with light text on a white card, on the paper ground", () => {
+    const html = brandedEmail({ subject: "s", text: "Open your job:\nhttps://tryblueprint.io/capture-upload/abc" }).html;
+    expect(html).toContain(`bgcolor="${BRAND.colors.ink}" style="background:${BRAND.colors.ink};`);
+    expect(html).toMatch(/class="email-button-link"[^>]*color:#ffffff;/);
+    expect(html).toContain(`<body class="email-background" style="margin:0;padding:0;background:${BRAND.colors.paper};`);
+    expect(html).toContain('class="email-card" bgcolor="#ffffff"');
+    // The orange is for the logo, never for words: it is about 3:1 on white.
+    expect(html.toLowerCase()).not.toContain(BRAND.colors.accent.toLowerCase());
+    // Dark mail clients: the button turns paper with ink words, links peach.
+    expect(html).toContain(`.email-button-link { background:${BRAND.colors.paper} !important; border-color:${BRAND.colors.paper} !important; color:${BRAND.colors.ink} !important; }`);
+    expect(html).toContain(`.email-link { color:${BRAND.colors.mid} !important; }`);
+  });
+
+  it("signs off as the product and sends from its name", () => {
+    expect(EMAIL_SIGN_OFF).toBe(`— The ${BRAND.name} team`);
+    expect(CUSTOMER_JOB_EMAIL_IDENTITY.fromName).toBe(BRAND.name);
   });
 
   it("never greets anyone by a placeholder", () => {

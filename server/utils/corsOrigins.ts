@@ -1,4 +1,7 @@
-export const PRODUCTION_DEFAULT_ORIGINS = ["https://tryblueprint.io", "https://www.tryblueprint.io"] as const;
+import { BRAND } from "../../client/src/data/brand";
+
+/** Every host the site answers on (`BRAND.hosts`, old address and new), as an https origin. */
+export const PRODUCTION_DEFAULT_ORIGINS: readonly string[] = BRAND.hosts.map((host) => `https://${host}`);
 export const DEVELOPMENT_DEFAULT_ORIGINS = [
   "http://localhost:5000",
   "http://localhost:3000",

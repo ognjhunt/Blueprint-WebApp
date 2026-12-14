@@ -61,7 +61,7 @@ export async function answerCompanyQuestion(input: { jobId: string; alias: strin
   const store = db;
   let known: KnownSiteIdentity | null = null;
   const saved = await store.runTransaction(async tx => {
-    // An internal test job is read for Blueprint's internal test company when that is the company asked about
+    // An internal test job is read for Mechlist's internal test company when that is the company asked about
     // (`internalTestCompany.ts`); every other job and company exactly as before.
     const stored = (await tx.get(store.collection("inboundRequests").doc(input.jobId))).data() ?? null;
     const asked = stored ? Object.entries(storedAliases(stored)).find(([, letter]) => letter === input.alias)?.[0] : undefined;
@@ -151,7 +151,7 @@ async function clarificationNoticeStands(tx: FirebaseFirestore.Transaction, jobI
     tx.get(store.collection("inboundRequests").doc(jobId).collection(COMPANY_RESPONSES_COLLECTION).doc(companyId)),
     tx.get(store.collection("email_suppressions").doc(email)),
   ]);
-  // Blueprint's internal test company (`internalTestCompany.ts`): its job read closes every real job to it.
+  // Mechlist's internal test company (`internalTestCompany.ts`): its job read closes every real job to it.
   const internalTestCompany = isInternalTestCompanyRow(companyId, company.data());
   const { record, access } = await loadCompanyJobAccess(jobId, undefined, tx, internalTestCompany ? { internalTestCompany } : undefined);
   const reply = replySnap.data(), question = questionOnReply(reply);

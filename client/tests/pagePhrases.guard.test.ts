@@ -1,7 +1,7 @@
 /**
  * Three things pages and emails never say (docs/decisions/owner-decisions.md: 2026-11-14, 2026-11-28, 2026-11-29):
- * - an offer of Blueprint's own test of robot software, or of the "early trial": the owner dropped it on 2026-11-14 and
- *   Blueprint runs no robot software in the simulation. A sentence that says the early trial stopped, finished or is no
+ * - an offer of Mechlist's own test of robot software, or of the "early trial": the owner dropped it on 2026-11-14 and
+ *   Mechlist runs no robot software in the simulation. A sentence that says the early trial stopped, finished or is no
  *   longer run (for an older job that had one) is a report, not an offer, and is let through;
  * - that a video is required to post a job: a video is optional since 2026-11-29. "No video is needed" is let through;
  * - that a simulation is built for every job, or built with no condition: it is built when a deployment company asks
@@ -31,14 +31,14 @@ const onRequest = (sentence: string) => /\b(asks?|asked|asking|requests?|request
 export const RULES: ReadonlyArray<Rule> = [
   {
     name: "early trial",
-    says: "Blueprint dropped the early trial on 2026-11-14 and runs no robot software; say only that an older job's trial stopped",
+    says: "Mechlist dropped the early trial on 2026-11-14 and runs no robot software; say only that an older job's trial stopped",
     test: sentence => /\bearly[- ]trials?\b/i.test(sentence)
       && !/\b(stopped|finished|ended|did not|didn['’]t|no longer|retired|dropped|was|were)\b/i.test(sentence),
   },
   {
-    name: "Blueprint tests robot software",
-    says: "Blueprint runs no robot software in the simulation; a company tests the simulation in its own tools",
-    test: sentence => /\b(we|Blueprint|you)\s+(can|will|could|would|may)\s+(run|test|try|evaluate|score)\b[^.;]{0,40}\b(robots?|polic(y|ies)|software|controllers?|checkpoints?)\b/i.test(sentence)
+    name: "Mechlist tests robot software",
+    says: "Mechlist runs no robot software in the simulation; a company tests the simulation in its own tools",
+    test: sentence => /\b(we|Mechlist|you)\s+(can|will|could|would|may)\s+(run|test|try|evaluate|score)\b[^.;]{0,40}\b(robots?|polic(y|ies)|software|controllers?|checkpoints?)\b/i.test(sentence)
       || /\blets? you\s+(run|test|try)\s+(your\s+)?(robots?|polic(y|ies)|software)\b/i.test(sentence),
   },
   {
@@ -59,7 +59,7 @@ export const RULES: ReadonlyArray<Rule> = [
     says: "a simulation is built when a deployment company asks for one and the job has a video; say so where it is named",
     test: sentence => !onRequest(sentence) && (
       /\b(every|each|all)\s+(posted\s+)?jobs?\b[^.;]{0,40}\bsimulations?\b|\bsimulations?\b[^.;]{0,40}\b(for|of)\s+(every|each|all)\s+(posted\s+)?jobs?\b/i.test(sentence)
-      || /\b(we|Blueprint)\s+(will\s+)?(build|builds|make|makes|create|creates)\s+(a|the|your)\s+simulation\b/i.test(sentence)),
+      || /\b(we|Mechlist)\s+(will\s+)?(build|builds|make|makes|create|creates)\s+(a|the|your)\s+simulation\b/i.test(sentence)),
   },
 ];
 
@@ -72,7 +72,7 @@ const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
   { file: /^client\/src\/pages\/Admin[A-Za-z]*\.tsx$/, why: "the owner's pages" },
   { file: /^server\/routes\/admin[-A-Za-z]*\.ts$/, why: "the owner's routes" },
   { file: /^server\/utils\/jobConsoleData\.ts$/, why: "the owner's job console" },
-  { file: /^server\/utils\/betaOpsMonitor\.ts$/, why: "Blueprint's internal alerts" },
+  { file: /^server\/utils\/betaOpsMonitor\.ts$/, why: "Mechlist's internal alerts" },
   { file: /^server\/agents\//, why: "instructions to a model" },
   { file: /^client\/src\/data\/aiRobotReferenceList\.ts$/, why: "the owner's AI-robot reference list, read by the owner only" },
 ];
@@ -91,7 +91,7 @@ const KNOWN_TODAY: ReadonlyArray<{ file: string; rule: string; sentence: string 
   // The job link email's middle for a row queued before 2026-11-29 (`videoAskedBefore`), still read when it goes.
   { file: "server/utils/taskLifecycleNotifications.ts", rule: "video required", sentence: "A video is required to post your job." },
   // The structured job brief's next step once a scene is ready, shown on the brief review (`TaskBriefReview.tsx`).
-  { file: "client/src/lib/siteTaskReadiness.ts", rule: "Blueprint tests robot software", sentence: "Blueprint can run candidate robots and policies against this scene." },
+  { file: "client/src/lib/siteTaskReadiness.ts", rule: "Mechlist tests robot software", sentence: "Mechlist can run candidate robots and policies against this scene." },
 ];
 
 type Finding = { file: string; line: number; rule: string; sentence: string };
@@ -162,7 +162,7 @@ describe("pages and emails offer no early trial, never require a video and never
   it("catches each rule in a page string, an email string and JSX text, and says what to do", () => {
     const planted: Record<string, string[]> = {
       "early trial": ["Try our early trial with your robot.", "Join the early-trial list."],
-      "Blueprint tests robot software": ["Blueprint can test your robot's software in the simulation.", "We will run your policy against the scene.", "This lets you test your robots before a visit."],
+      "Mechlist tests robot software": ["Mechlist can test your robot's software in the simulation.", "We will run your policy against the scene.", "This lets you test your robots before a visit."],
       "video required": ["A video is required to post your job.", "You must upload a video of the work area.", "Recording the job is the next step.", "Start your job by filming the work area.", "Send the required video."],
       "a simulation for every job": ["Every job gets a simulation of the site.", "We build a simulation of your site.", "A simulation for every posted job."],
     };
@@ -184,11 +184,11 @@ describe("pages and emails offer no early trial, never require a video and never
     for (const sentence of [
       "Our early trial stopped before it finished. We no longer run it.",
       "Early trial (retired)",
-      "Blueprint runs no robot software in the simulation; a company can test the downloaded simulation in its own tools.",
+      "Mechlist runs no robot software in the simulation; a company can test the downloaded simulation in its own tools.",
       "Blueprint does not test any robot in the simulation.",
       "No video is needed to post a job.",
       "A video is optional.",
-      "Blueprint builds a simulation of the site from the video when a deployment company asks for one and the job has a video.",
+      "Mechlist builds a simulation of the site from the video when a deployment company asks for one and the job has a video.",
       "You get this email once for each job whose simulation you asked for.",
     ]) expect(pagePhraseFindings("client/src/components/site/Probe.tsx", `const s = ${JSON.stringify(sentence)};`), sentence).toEqual([]);
   });

@@ -1,5 +1,5 @@
 /**
- * "A deployment offer fits your job" (Part 2, owner 2026-11-28). A site hears from Blueprint rarely and only about
+ * "A deployment offer fits your job" (Part 2, owner 2026-11-28). A site hears from Mechlist rarely and only about
  * something it can act on (`taskLifecycleNotifications.ts`): so ONE email per job, ever, the first time at least one
  * deployment offer fits it and the site has not already acted on offers. It names no company, holds no figure and no
  * count (a count can be stale by the time it is read). After it, a company that wants the site's attention sends its

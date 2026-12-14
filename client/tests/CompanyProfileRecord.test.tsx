@@ -27,7 +27,7 @@ const ALL_STATED = { insurance: { validTo: "2099-06" }, riskAssessment: "own_sta
 
 const profileOf = (raw: Record<string, unknown>): CompanyProfileView => sanitizeCompanyProfile(raw)!;
 const show = (profile: CompanyProfileView) => render(<CompanyProfile profile={profile} action={<a href="/post">Post a job</a>} />);
-const recordSection = () => screen.getByRole("region", { name: "Track record on Blueprint" });
+const recordSection = () => screen.getByRole("region", { name: "Track record on Mechlist" });
 /** The value shown beside a number's label (a status chip may carry the same words; only a number's own label counts). */
 const valueOf = (record: HTMLElement, label: string) =>
   within(record).getAllByText(label).map(node => node.closest(".rb-number")).find(Boolean)?.querySelector(".rb-value") ?? null;
@@ -42,13 +42,13 @@ describe("the company's record on its page", () => {
       expect(valueOf(record, label), label).toHaveTextContent(value);
     }
     expect(record).toHaveTextContent("Typically working 12 days after terms are agreed");
-    expect(record).toHaveTextContent("Recorded on Blueprint");
-    expect(record).toHaveTextContent("What Blueprint recorded from what this company and sites pressed.");
-    expect(record).toHaveTextContent("Blueprint's record of what both sides pressed. Blueprint has not checked how any deployment went.");
+    expect(record).toHaveTextContent("Recorded on Mechlist");
+    expect(record).toHaveTextContent("What Mechlist recorded from what this company and sites pressed.");
+    expect(record).toHaveTextContent("Mechlist's record of what both sides pressed. Mechlist has not checked how any deployment went.");
     expect(record).not.toHaveTextContent(PENDING);
   });
 
-  it("a profile with no record (today's payload) shows the three numbers from \"On Blueprint\" and none of the new ones", () => {
+  it("a profile with no record (today's payload) shows the three numbers from \"On Mechlist\" and none of the new ones", () => {
     show(profileOf({ ...BASE, standsBehind: {} }));
     const record = recordSection();
     for (const [value, label] of [["14", "Meetings agreed"], ["9", "Site visits"], ["2", "Deployments agreed"]]) {
@@ -61,13 +61,13 @@ describe("the company's record on its page", () => {
     expect(record).not.toHaveTextContent("undefined");
   });
 
-  it("a listed profile with no record and no \"On Blueprint\" (or a malformed one) shows no track record and no zero", () => {
+  it("a listed profile with no record and no \"On Mechlist\" (or a malformed one) shows no track record and no zero", () => {
     const { onBlueprint: _omit, ...withoutCounts } = BASE;
     void _omit;
     for (const raw of [withoutCounts, { ...withoutCounts, onBlueprint: "3" }, { ...withoutCounts, onBlueprint: { introductions: -1, visits: 0, deployments: 0 } }]) {
       const { container, unmount } = show(profileOf({ ...raw, standsBehind: {} }));
-      expect(screen.queryByRole("region", { name: "Track record on Blueprint" })).toBeNull();
-      expect(screen.queryByText("Recorded on Blueprint", { selector: ".rb-seal" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Track record on Mechlist" })).toBeNull();
+      expect(screen.queryByText("Recorded on Mechlist", { selector: ".rb-seal" })).toBeNull();
       expect(container.querySelector(".rb-value")).toBeNull();
       expect(container.textContent).not.toMatch(/\b0\b/);
       unmount();
@@ -83,7 +83,7 @@ describe("the company's record on its page", () => {
     expect(valueOf(section, "Meetings agreed")).toHaveTextContent("14");
     expect(valueOf(section, "Stopped early")).toHaveTextContent("1");
     expect(valueOf(section, "Success rule met")).toHaveTextContent("4 of 5");
-    expect(within(section).getByRole("list", { name: "Deployments agreed on Blueprint" }).querySelectorAll(":scope > li")).toHaveLength(3);
+    expect(within(section).getByRole("list", { name: "Deployments agreed on Mechlist" }).querySelectorAll(":scope > li")).toHaveLength(3);
   });
 
   it("a record of zeros shows the zeros, and \"Shown once 3 sites have answered.\" under each of the two counts", () => {
@@ -101,7 +101,7 @@ describe("the company's record on its page", () => {
 
   it("each deployment keeps its line and gets its status; a stopped-early one shows both recorded lines", () => {
     show(profileOf({ ...BASE, record: FULL_RECORD, deployments: DEPLOYMENTS, standsBehind: {} }));
-    const items = within(recordSection()).getByRole("list", { name: "Deployments agreed on Blueprint" }).querySelectorAll(":scope > li");
+    const items = within(recordSection()).getByRole("list", { name: "Deployments agreed on Mechlist" }).querySelectorAll(":scope > li");
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent("Doing the job");
     expect(items[0]).toHaveTextContent("October 2026");
@@ -118,7 +118,7 @@ describe("the company's record on its page", () => {
     expect(within(section).getAllByText("Not stated")).toHaveLength(5);
     expect(section).toHaveTextContent("Their own statement");
     expect(section).toHaveTextContent("What this company says about itself.");
-    expect(section).toHaveTextContent("The company's own statements. Blueprint has not checked them.");
+    expect(section).toHaveTextContent("The company's own statements. Mechlist has not checked them.");
   });
 
   it("the statements a company made are shown as its own, in the five rows", () => {
@@ -131,14 +131,14 @@ describe("the company's record on its page", () => {
   it("keeps the band's facts, the robots and the past work with its own-claim note", () => {
     show(profileOf({ ...BASE, standsBehind: {} }));
     expect(screen.getByRole("heading", { level: 1, name: "Example Robotics Co." })).toBeInTheDocument();
-    expect(screen.getByText("Approved by Blueprint")).toBeInTheDocument();
+    expect(screen.getByText("Approved by Mechlist")).toBeInTheDocument();
     expect(screen.getByText("Work email on this website's domain")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Jobs it takes" })).toHaveTextContent("Palletizing");
     expect(screen.getByText("Ohio and Michigan")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Robots it uses" })).toBeInTheDocument();
     const work = screen.getByRole("region", { name: "Their own work" });
     expect(work).toHaveTextContent("Their own statement");
-    expect(work).toHaveTextContent("The company's own claim. Blueprint has not checked it.");
+    expect(work).toHaveTextContent("The company's own claim. Mechlist has not checked it.");
     expect(work).toHaveTextContent("Stacked cartons at a plant, two shifts.");
   });
 

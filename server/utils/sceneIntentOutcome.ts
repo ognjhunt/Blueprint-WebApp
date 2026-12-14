@@ -18,7 +18,7 @@
  * Doctrine (owner-approved): only privacy, rights and money are hard stops.
  * `held` (terminal) is a capability limit: we can't simulate this kind of job
  * yet. `withdrawn` (terminal) is rights or consent ending. `setup_repair` waits
- * while Blueprint can still fix it, and ends only when the execution window
+ * while Mechlist can still fix it, and ends only when the execution window
  * expired or a non-extendable allowance ran out. `spending_cap_reached`
  * (terminal, owner decision 2026-11-19) is the job's one spending cap: no further
  * paid call starts and the job keeps what it has; nothing waits for an owner.
@@ -138,7 +138,7 @@ export const sceneOutcomeMessage = (kind: TerminalSceneOutcomeKind) => `${ENDING
 /**
  * The waits the Pipeline names `awaiting_site`, said as only what is true (round 2, 2026-11-24). The site has no control
  * that confirms permission, and its description is drafted on our side from what it sent, so neither asks the site for
- * anything: the Pipeline's Blueprint-side states now have codes of their own (`website_atlas_consent_unconfigured`,
+ * anything: the Pipeline's Mechlist-side states now have codes of their own (`website_atlas_consent_unconfigured`,
  * `website_scene_grant_policy_unconfigured`), and what remains here is the permission on record not covering a step
  * (a rights refusal) or a description record we do not have yet.
  */
@@ -146,7 +146,7 @@ const SITE_WAITS: Readonly<Record<string, string>> = {
   site_consent_required: "Building the simulation of your site is paused: the permission on record for your video does not cover this step.",
   task_brief_required: `Building the simulation of your site is waiting on our side for your job's description. ${NOTHING_NEEDED}`,
 };
-const SITE_ANSWER = "Reply to any Blueprint email about this job, or write to hello@tryblueprint.io with your job link.";
+const SITE_ANSWER = "Reply to any Mechlist email about this job, or write to hello@tryblueprint.io with your job link.";
 /** The account's monthly spending limit holds the job's paid work (`ACCOUNT_LIMIT_WAIT_SENTENCES`): a money wait. */
 export const SCENE_ACCOUNT_LIMIT_WAIT_REASON = ACCOUNT_LIMIT_WAIT_REASON;
 const ACCOUNT_LIMIT_WAIT_HEADLINE = `${ACCOUNT_LIMIT_WAIT_SENTENCES.reason} ${ACCOUNT_LIMIT_WAIT_SENTENCES.nextStep}`;

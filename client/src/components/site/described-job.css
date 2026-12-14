@@ -17,15 +17,15 @@
 .dj-progress-dot:empty::before { content: attr(data-n); }
 .dj-progress-dot .bench-ic { width: 16px; height: 16px; stroke-width: 2.5; }
 .dj-progress-label { display: block; }
-.dj-progress li.dj-progress-now, .dj-progress li.dj-progress-done { color: var(--site-green); font-weight: 700; }
-.dj-progress-now .dj-progress-dot, .dj-progress-done .dj-progress-dot { border-color: var(--site-green); background: var(--site-green); color: #fff; }
+.dj-progress li.dj-progress-now, .dj-progress li.dj-progress-done { color: var(--site-link); font-weight: 700; }
+.dj-progress-now .dj-progress-dot, .dj-progress-done .dj-progress-dot { border-color: var(--site-action); background: var(--site-action); color: #fff; }
 .dj-progress-now .dj-progress-dot { box-shadow: 0 0 0 4px var(--site-panel); }
-.dj-progress li.dj-progress-done::after { background: var(--site-green); }
+.dj-progress li.dj-progress-done::after { background: var(--site-action); }
 
-/* Bench's privacy panel (`.privacy`): a lock, a bold line and what it means, on the panel tone with a green rule. */
-.bench-privacy { display: flex; align-items: flex-start; gap: 12px; padding: 18px; border-left: 3px solid var(--site-green);
+/* Bench's privacy panel (`.privacy`): a lock, a bold line and what it means, on the panel tone with a ink rule. */
+.bench-privacy { display: flex; align-items: flex-start; gap: 12px; padding: 18px; border-left: 3px solid var(--site-accent);
   background: var(--site-panel); color: var(--site-ink); font-size: 15px; line-height: 1.5; }
-.bench-privacy > .bench-ic { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--site-green); }
+.bench-privacy > .bench-ic { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--site-link); }
 .bench-privacy b { font-weight: 700; }
 .bench-privacy p { margin: 4px 0 0; color: var(--site-muted); }
 
@@ -39,8 +39,8 @@
   font-size: 16px; line-height: 1.5; color: var(--site-ink); }
 .dj-post-side { position: sticky; top: 28px; min-width: 0; }
 .dj-post .bare-back { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-bottom: 22px; font-size: 15px; font-weight: 700;
-  line-height: 1.5; color: var(--site-green); text-decoration: none; }
-.dj-post .bare-back:hover { color: var(--site-green-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  line-height: 1.5; color: var(--site-link); text-decoration: none; }
+.dj-post .bare-back:hover { color: var(--site-link-hover); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .dj-post .bare-back .bench-ic { width: 20px; height: 20px; }
 .bare-screen.dj-post h1 { max-width: 22ch; margin: 0; font-size: clamp(42px, 4.6vw, 70px); font-weight: 700; line-height: 1.04;
   letter-spacing: -.055em; text-wrap: balance; }
@@ -56,7 +56,7 @@
 .dj-post .bare-field > .bare-helper { margin-top: 7px; font-size: 14px; line-height: 1.5; color: var(--site-muted); }
 .dj-post .bare-input, .dj-post .bare-textarea, .dj-post .bare-field input[role="combobox"] { min-height: 0; padding: 13px 15px;
   border: 1px solid var(--site-control); border-radius: var(--site-radius); background: var(--site-sheet); font-size: 16px; line-height: 1.45; color: var(--site-ink); }
-.dj-post .bare-input:focus, .dj-post .bare-textarea:focus, .dj-post .bare-field input[role="combobox"]:focus { border-color: var(--site-green); }
+.dj-post .bare-input:focus, .dj-post .bare-textarea:focus, .dj-post .bare-field input[role="combobox"]:focus { border-color: var(--site-action); }
 .dj-post .bare-input[aria-invalid="true"], .dj-post .bare-textarea[aria-invalid="true"], .dj-post .bare-field input[role="combobox"][aria-invalid="true"] {
   border: 2px solid var(--site-danger); }
 .dj-post .bare-input::placeholder, .dj-post .bare-textarea::placeholder, .dj-post input[role="combobox"]::placeholder { color: var(--site-muted); opacity: 1; }
@@ -67,13 +67,13 @@
 .dj-post .bare-field > .job-example-chips { margin-top: 15px; }
 .dj-describe-count { margin-top: 7px; text-align: right; }
 /* "What helps" and "Add details" (Bench's accordion rows, 2026-12-11): a full-width row each, a 1 px rule above and
-   below, the title in bold green and "+" at its right ("−" when open). They open in place; closed, their fields are
+   below, the title in bold ink and "+" at its right ("−" when open). They open in place; closed, their fields are
    still sent, so a restored answer is never lost. */
 .dj-describe-links { margin-top: 21px; }
 .dj-describe-more, .dj-post .bare-consent .bare-disclosure { border-block: 1px solid var(--site-line); }
 .dj-describe-more + .dj-describe-more { border-top: 0; }
 .dj-describe-more > summary, .dj-post .bare-consent .bare-disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  min-height: 56px; padding: 9px 0; list-style: none; cursor: pointer; color: var(--site-green); font-size: 16px; font-weight: 700; line-height: 1.5;
+  min-height: 56px; padding: 9px 0; list-style: none; cursor: pointer; color: var(--site-link); font-size: 16px; font-weight: 700; line-height: 1.5;
   text-decoration: none; }
 .dj-describe-more > summary:hover, .dj-post .bare-consent .bare-disclosure > summary:hover { text-decoration: underline; text-underline-offset: 4px; }
 .dj-describe-more > summary::-webkit-details-marker, .dj-post .bare-consent .bare-disclosure > summary::-webkit-details-marker { display: none; }
@@ -89,7 +89,7 @@
 /* The worked example reads as an example (owner, 2026-12-07): a small caption, then the words quoted on the panel tone. */
 .dj-describe-more-body .dj-describe-example { margin: 14px 0 0; }
 .dj-describe-example figcaption { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--site-ink); }
-.dj-describe-example blockquote { margin: 0; padding: 14px 16px; border-left: 3px solid var(--site-green); border-radius: 0;
+.dj-describe-example blockquote { margin: 0; padding: 14px 16px; border-left: 3px solid var(--site-accent); border-radius: 0;
   background: var(--site-panel); color: var(--site-ink); font-size: 15px; line-height: 1.5; white-space: pre-line; }
 .dj-reveal > .bare-field + *, .dj-reveal > * + * { margin-top: 16px; }
 /* The four optional details under the box, once it has text (owner, 2026-12-07): labelled fields of their own. */
@@ -101,7 +101,7 @@
 /* The kind the four questions are for, one quiet line with "Change" (owner, 2026-12-07). */
 .dj-details > .dj-details-kind { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--site-muted); }
 .dj-details-kind strong { font-weight: 700; color: var(--site-ink); }
-.dj-details-kind button { flex: none; min-height: 44px; padding: 0 2px; border: 0; background: none; font: inherit; font-weight: 700; color: var(--site-green);
+.dj-details-kind button { flex: none; min-height: 44px; padding: 0 2px; border: 0; background: none; font: inherit; font-weight: 700; color: var(--site-link);
   text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .dj-details-kind label { display: block; margin-bottom: 4px; }
 .dj-details-kind select.bare-select { width: auto; min-height: 44px; max-width: 100%; padding: 6px 36px 6px 12px; border: 1px solid var(--site-control);
@@ -111,14 +111,14 @@
 .dj-details .bare-textarea-grows { min-height: 0; }
 /* One line tall on a wide screen, growing as the site types; two lines on a phone, where a hint is longer than a line. */
 @media (max-width: 640px) { .dj-post .dj-details .bare-textarea-grows { min-height: 74.4px; } }
-/* "Use my location" on the address label's row, at its right (Bench `.addr .link`): a green underlined link with the
+/* "Use my location" on the address label's row, at its right (Bench `.addr .link`): a ink underlined link with the
    pin. Only while it reads "Use my location"; its longer words, once pressed, stay under the box. */
 .dj-address { position: relative; }
 .location-actions { margin-top: 8px; }
 .dj-start .location-actions > .location-use[data-idle] { position: absolute; top: -43px; right: 0; display: inline-flex; align-items: center; gap: 7px;
-  min-height: 44px; padding: 0 !important; color: var(--site-green); font-size: 14px !important; font-weight: 700 !important; line-height: 1.5 !important;
+  min-height: 44px; padding: 0 !important; color: var(--site-link); font-size: 14px !important; font-weight: 700 !important; line-height: 1.5 !important;
   text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-.dj-start .location-actions > .location-use[data-idle]:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.dj-start .location-actions > .location-use[data-idle]:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 .dj-start .location-actions > .location-use .bench-ic { width: 20px; height: 20px; }
 .dj-start .location-actions:has(> .location-use[data-idle]):not(:has(> :not(.location-use):not(:empty))) { margin-top: 0; }
 .dj-region-status > .bare-notice { margin-top: 8px; }
@@ -126,14 +126,14 @@
 /* "Post my job": Bench's full-width filled button; the recorded line under it word for word, its two links bold, then
    "What you're agreeing to" as an accordion row. */
 .dj-post .dj-submit .bare-action > * + * { margin-top: 21px; }
-.dj-post .dj-submit .bare-button { min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-green); border-radius: var(--site-radius);
-  background: var(--site-green); color: #fff; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -.012em; }
-.dj-post .dj-submit .bare-button:hover { border-color: var(--site-green-hover); background: var(--site-green-hover); }
+.dj-post .dj-submit .bare-button { min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-action); border-radius: var(--site-radius);
+  background: var(--site-action); color: #fff; font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -.012em; }
+.dj-post .dj-submit .bare-button:hover { border-color: var(--site-action-hover); background: var(--site-action-hover); }
 .dj-post .bare-consent { font-size: 14px; line-height: 1.73; color: var(--site-muted); }
 .dj-post .bare-consent [data-consent-line] { max-width: 68ch; }
-.dj-post .bare-consent a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; vertical-align: middle; color: var(--site-green);
+.dj-post .bare-consent a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; vertical-align: middle; color: var(--site-link);
   font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-.dj-post .bare-consent a:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.dj-post .bare-consent a:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 .bench-agreement-links { white-space: nowrap; }
 .dj-post .bare-consent .bare-disclosure { margin-top: 21px; }
 .dj-post .bare-consent .bare-disclosure-body { font-size: 16px; line-height: 1.5; color: var(--site-ink); }
@@ -151,7 +151,7 @@
 .dj-jobsintro-text { display: flex; flex-direction: column; align-items: flex-start; gap: 21px; min-width: 0; }
 .dj-jobsintro-text > * { margin: 0; }
 .dj-lead { max-width: 47ch; font-size: clamp(18px, 1.45vw, 22px); line-height: 1.44; letter-spacing: -.018em; color: var(--site-muted); }
-.dj-diagram { display: grid; place-items: center; padding: 20px 32px; background: var(--site-panel); color: var(--site-green); }
+.dj-diagram { display: grid; place-items: center; padding: 20px 32px; background: var(--site-action-pale); color: var(--site-ink); }
 .dj-diagram .bench-plate { display: block; width: 100%; max-width: 378px; justify-self: center; }
 @media (max-width: 1179px) { .bare-page.dj-post-page { --dj-gutter: 4.5vw; --dj-gap: 4vw; } }
 @media (max-width: 960px) {
@@ -219,13 +219,13 @@
 
 /* The quick taps (Bench `taps`, 2026-12-11): Bench's narrow column, one stack 21 px apart: the steps, a thin bar and its
    count with "Skip for now", the question as the heading, why it is asked in small type, then the answers as Bench's radio
-   cards: white, a 1 px edge, a circle at the left, the one being saved outlined in green on the panel tone. A tap saves
+   cards: white, a 1 px edge, a circle at the left, the one being saved outlined in ink on the panel tone. A tap saves
    the answer and moves on (ours); Bench's "Next" is only on the business screen, where the rows wait for it. */
 .dj-taps, .dj-posted { display: flex; flex-direction: column; gap: 21px; font-size: 16px; line-height: 1.5; color: var(--site-ink); }
 .dj-taps > *, .dj-posted > * { margin-block: 0; }
 .dj-taps .dj-progress, .dj-posted .dj-progress { margin: 0; }
-.dj-taps-bar { height: 4px; margin: 0; border-radius: 2px; background: var(--site-panel); overflow: hidden; }
-.dj-taps-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--site-green); transition: width 220ms ease; }
+.dj-taps-bar { height: 4px; margin: 0; border-radius: 2px; background: var(--site-line); overflow: hidden; }
+.dj-taps-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--site-action); transition: width 220ms ease; }
 .dj-taps .jp-taps-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: -13px; }
 .dj-taps-count { margin: 0; font-size: 14px; font-weight: 400; line-height: 1.5; color: var(--site-muted); }
 .dj-taps-head { display: flex; flex-direction: column; gap: 10px; margin: 0; }
@@ -242,7 +242,7 @@
 .dj-we-read-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .dj-we-read-fact { font-size: 15px; font-weight: 700; color: var(--site-ink); overflow-wrap: anywhere; }
 .dj-we-read-change { flex: none; min-height: 44px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700;
-  color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  color: var(--site-link); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .dj-we-read-quote { display: block; margin-top: 2px; font-size: 14px; color: var(--site-muted); overflow-wrap: anywhere; }
 .dj-we-read-edit { margin-top: 8px; }
 .dj-we-read-question { margin: 0; font-size: 15px; font-weight: 700; }
@@ -258,25 +258,25 @@
 /* The circle of a radio card, drawn: filled once the answer is chosen or being saved. */
 .dj-chips .dj-chip::before, .dj-we-read-choices .dj-chip::before { content: ""; flex: none; width: 20px; height: 20px; border: 1px solid var(--site-control);
   border-radius: 50%; background: var(--site-sheet); box-sizing: border-box; }
-.dj-chip:hover { border-color: var(--site-green); }
-.dj-chip:focus-visible { border-color: var(--site-green); }
-.dj-chip[aria-busy="true"], .dj-chip[aria-pressed="true"] { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); }
+.dj-chip:hover { border-color: var(--site-action); }
+.dj-chip:focus-visible { border-color: var(--site-action); }
+.dj-chip[aria-busy="true"], .dj-chip[aria-pressed="true"] { outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale); }
 .dj-chips .dj-chip[aria-busy="true"]::before, .dj-chips .dj-chip[aria-pressed="true"]::before,
-.dj-we-read-choices .dj-chip[aria-pressed="true"]::before { border: 6px solid var(--site-green); }
+.dj-we-read-choices .dj-chip[aria-pressed="true"]::before { border: 6px solid var(--site-action); }
 .dj-chip-quiet { color: var(--site-ink); }
-.dj-chip-solid { justify-content: center; border-color: var(--site-green); background: var(--site-green); color: #fff; font-weight: 700; text-align: center; }
-.dj-chip-solid:hover { border-color: var(--site-green-hover); background: var(--site-green-hover); }
+.dj-chip-solid { justify-content: center; border-color: var(--site-action); background: var(--site-action); color: #fff; font-weight: 700; text-align: center; }
+.dj-chip-solid:hover { border-color: var(--site-action-hover); background: var(--site-action-hover); }
 .dj-chips .dj-chip-solid::before { display: none; }
 .dj-taps-number { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .dj-taps-number input, .dj-taps-number select { min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); font: inherit; font-size: 16px; line-height: 1.45; background: var(--site-sheet); max-width: 100%; box-sizing: border-box; }
-.dj-taps-number input:focus, .dj-taps-number select:focus { border-color: var(--site-green); }
+.dj-taps-number input:focus, .dj-taps-number select:focus { border-color: var(--site-action); }
 .dj-taps-number input { width: 160px; }
 .dj-taps-number .dj-chip-solid { min-height: 52px; padding: 13px 24px; }
-/* "Skip for now" and the other quiet presses: Bench's link, bold green and underlined, 44 px tall. */
+/* "Skip for now" and the other quiet presses: Bench's link, bold ink and underlined, 44 px tall. */
 .dj-skip { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit;
-  font-size: 16px; font-weight: 700; color: var(--site-green); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; cursor: pointer; }
-.dj-skip:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+  font-size: 16px; font-weight: 700; color: var(--site-link); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; cursor: pointer; }
+.dj-skip:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 .dj-taps .jp-taps-row .dj-skip { align-self: center; }
 .dj-error { margin: 0; color: var(--site-danger); font-size: 15px; font-weight: 700; }
 .dj-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -290,24 +290,24 @@
 .dj-posted-privacy .bench-privacy-plain { margin: 0; }
 .dj-posted-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .dj-posted .dj-posted-actions .bare-button, .dj-posted .bare-button.dj-wide { width: auto; min-width: 0; max-width: none; margin: 0; padding: 13px 24px;
-  border: 1px solid var(--site-green); border-radius: var(--site-radius); font-size: 16px; font-weight: 700; letter-spacing: -.012em; }
+  border: 1px solid var(--site-action); border-radius: var(--site-radius); font-size: 16px; font-weight: 700; letter-spacing: -.012em; }
 .dj-wide { width: 100%; max-width: 420px; }
 
 /* The job page: status, mail line, "Add a video" */
 .dj-status { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .dj-status .bare-button { margin-top: 4px; }
 .dj-chip-status { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: var(--site-radius-tag); font-size: 14px; font-weight: 600; }
-.dj-chip-live { background: var(--site-green-pale); color: var(--site-green); }
-.dj-chip-wait { background: var(--site-amber-pale); color: var(--site-ink); }
-.dj-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--site-green-mid); }
+.dj-chip-live { background: var(--site-action-pale); color: var(--site-link); }
+.dj-chip-wait { background: var(--site-accent-pale); color: var(--site-ink); }
+.dj-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--site-accent); }
 .dj-status-line { margin: 0; font-size: 16px; }
 /* The parts of a held description that hold it, quoted (the describe box's probes, 2026-11-30). */
 .dj-held-at { margin: 10px 0 0; text-align: left; }
 .dj-held-at-label { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .dj-held-at ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.dj-held-at li { border-left: 3px solid var(--site-amber); padding: 2px 0 2px 10px; font-size: 15px; overflow-wrap: anywhere; }
+.dj-held-at li { border-left: 3px solid var(--site-accent); padding: 2px 0 2px 10px; font-size: 15px; overflow-wrap: anywhere; }
 .dj-mail { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 16px; line-height: 1.4; }
-.dj-mail svg { flex: 0 0 auto; margin-top: 2px; color: var(--site-amber); }
+.dj-mail svg { flex: 0 0 auto; margin-top: 2px; color: var(--site-accent); }
 /* The address the link went to, "Send it again" and "Wrong address? Change it" (S-1) */
 .dj-mail-to { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; }
 .dj-mail-to .dj-status-line { overflow-wrap: anywhere; }
@@ -332,11 +332,11 @@
 .dj-video-card { margin-top: 32px; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px 14px; align-items: start;
   padding: 18px; border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); }
 .dj-video-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: var(--site-radius);
-  background: var(--site-panel); color: var(--site-green); }
+  background: var(--site-panel); color: var(--site-link); }
 .dj-video-body h2 { margin: 2px 0 0; font-size: 20px; font-weight: 700; }
 .dj-video-body p { margin: 4px 0 0; font-size: 15px; color: var(--site-muted); }
 .dj-video-body .dj-video-asked { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: var(--site-radius-tag);
-  background: var(--site-amber-pale); color: var(--site-ink); font-weight: 600; font-size: 14px; }
+  background: var(--site-accent-pale); color: var(--site-ink); font-weight: 600; font-size: 14px; }
 .dj-video-button { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px;
   border: 1.5px solid var(--site-ink); border-radius: var(--site-radius); background: var(--site-paper); color: var(--site-ink); font: inherit;
   font-size: 17px; font-weight: 600; cursor: pointer; }
@@ -351,18 +351,18 @@
 .dj-novideo strong { font-size: 17px; color: var(--site-ink); }
 .dj-novideo p { margin: 0; font-size: 14px; }
 .dj-novideo button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: var(--site-radius);
-  border: 0; background: var(--site-green); color: var(--site-paper); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+  border: 0; background: var(--site-action); color: var(--site-paper); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .dj-novideo button:disabled { opacity: .65; cursor: wait; }
-.dj-novideo .dj-asked { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--site-green); }
+.dj-novideo .dj-asked { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--site-link); }
 
 /* Find jobs: the video label and the filter */
 .dj-video-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--site-radius-tag); font-size: 14px; font-weight: 600;
-  background: var(--site-green-pale); color: var(--site-green); }
+  background: var(--site-action-pale); color: var(--site-link); }
 .dj-video-tag-none { background: var(--site-panel-strong); color: var(--site-ink); }
 
 /* Home: the small aside under the three steps */
 .bare-home .bare-home-aside { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 0; padding: 4px 10px; border-radius: var(--site-radius-tag);
-  background: var(--site-green-pale); color: var(--site-green); font-size: 14px; font-weight: 600; }
+  background: var(--site-action-pale); color: var(--site-link); font-size: 14px; font-weight: 600; }
 
 /* The 6-digit code from the job's link email (S-2), in Bench's proof look (2026-12-11): asked for where it is needed, beside
    the refused press (no screen of its own): what it is for in body type, the field's label 16 px bold, the field and its
@@ -373,7 +373,7 @@
 .proof-code-row input { flex: 1 1 180px; min-width: 0; min-height: 52px; padding: 13px 15px; border: 1px solid var(--site-control);
   border-radius: var(--site-radius); font: inherit; font-size: 18px; letter-spacing: 4px; background: var(--site-sheet); color: var(--site-ink);
   box-sizing: border-box; transition: border-color var(--site-speed) var(--site-ease); }
-.proof-code-row input:hover { border-color: var(--site-green); }
+.proof-code-row input:hover { border-color: var(--site-action); }
 .proof-code-row input[aria-invalid="true"] { border-color: var(--site-danger); }
 .proof-code-row .bare-button { flex: 0 0 auto; width: auto; min-height: 52px; margin-top: 0; }
 .proof-refusal { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 16px; }
@@ -394,8 +394,8 @@
 .dj-open-to { min-width: 0; margin: 0; padding: 0; border: 0; }
 .dj-open-to .dj-chips { margin-top: 13px; }
 .dj-open-to .dj-chip::before { display: none; }
-.dj-open-to .dj-chip input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-green); }
-.dj-open-to .dj-chip:has(input:checked) { outline: 2px solid var(--site-green); outline-offset: -2px; background: var(--site-panel); }
+.dj-open-to .dj-chip input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--site-action); }
+.dj-open-to .dj-chip:has(input:checked) { outline: 2px solid var(--site-action); outline-offset: -2px; background: var(--site-action-pale); }
 /* What counts as done (design 2026-12-14): one box and Save, last after posting and as its own block on the job page. */
 .dj-success-rule { display: flex; flex-direction: column; gap: 13px; min-width: 0; margin: 0; }
 .dj-success-rule .dj-taps-next { align-self: flex-start; width: auto; min-height: 52px; padding: 13px 24px; font-size: 16px; }

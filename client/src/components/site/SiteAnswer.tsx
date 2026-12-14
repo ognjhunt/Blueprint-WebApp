@@ -146,7 +146,7 @@ export const SHARED_LINE = "Posted for approved deployment companies";
 /** Listed, but no approved deployment company can see jobs yet: the page does not say posted (finding L1-N1). */
 export const NO_COMPANY_CAN_SEE_LINE = "Your job is ready for deployment companies, but no approved company can see it yet.";
 export const PREPARING_TO_SHARE_LINE = "Companies will see your job once the video and job details are ready.";
-/** Shared, but not in front of companies right now: Blueprint's hold, a rights hold, or the site closed it. */
+/** Shared, but not in front of companies right now: Mechlist's hold, a rights hold, or the site closed it. */
 export const NOT_VISIBLE_LINE = "Your job is not visible to companies right now.";
 /** An older job (agreed to a statement before 2026-11-12): one line, then the v4 sentence and its button (PACKAGE_D D1.3, 17:15Z). */
 export const OLDER_JOB_LINES = "Not shared yet.";
@@ -424,7 +424,7 @@ function shortDate(value: string): string {
  *
  * Each step shows its label, and its date or short count once done; what is true now is one line under the tracker, not
  * wrapped text under a step (owner, 2026-12-01). With no response yet that line is only "No responses yet." (the same
- * sentence as the home page's example job): how many companies the job went to and how many opened it are Blueprint's,
+ * sentence as the home page's example job): how many companies the job went to and how many opened it are Mechlist's,
  * not the site's (owner, 2026-12-01: "we don't need to tell them everything").
  */
 export function JobTracker({ sharing, activity, part = "both" }: { sharing: JobSharing; activity: SiteCompanyActivity | undefined;
@@ -455,7 +455,7 @@ export function JobTracker({ sharing, activity, part = "both" }: { sharing: JobS
 }
 
 /**
- * After an introduction, the site says how it went: a visit happened, a pilot was agreed. Blueprint cannot see either,
+ * After an introduction, the site says how it went: a visit happened, a pilot was agreed. Mechlist cannot see either,
  * so only this press records one, with the date it was pressed; "Undo" takes it back.
  */
 function IntroductionProgress({ token, entry, onChanged }: { token: string; entry: AnsweredEntry; onChanged?: () => void }) {
@@ -581,7 +581,7 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
       <form className="ms-form" onSubmit={submit}>
         <label>Your reply<textarea rows={2} minLength={2} maxLength={SITE_CLARIFICATION_LIMIT} required value={answer}
           onChange={event => setAnswer(event.target.value)} /></label>
-        <p className="bare-helper">Blueprint shares this reply with {name} and keeps your contact details private.</p>
+        <p className="bare-helper">Mechlist shares this reply with {name} and keeps your contact details private.</p>
         <button type="submit" className="ms-button" disabled={busy}>{busy ? "Saving…" : "Send reply"}</button>
         {error && <p role="alert">{error}</p>}
       </form>
@@ -729,7 +729,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
         && <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>}
       {!entry.company && entry.introductionCancelled === true
         && <p className="bare-helper">{INTRODUCTION_CANCELLED}</p>}
-      {/* Applied, and Blueprint's approval of the company was withdrawn since: why there is no Accept, said plainly. */}
+      {/* Applied, and Mechlist's approval of the company was withdrawn since: why there is no Accept, said plainly. */}
       {!entry.company && entry.notApprovedNow === true && entry.canIntroduce !== true
         && <p className="bare-helper" role="status">{companyNotApprovedNow(shownName(entry))}</p>}
     </>;

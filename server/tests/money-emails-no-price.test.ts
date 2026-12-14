@@ -132,7 +132,7 @@ describe("no price in any email to a site or a deployment company", () => {
 
   it("does not read a link's opaque token as words, and still reads everything around it", () => {
     // The sentence that failed this file on an unrelated change (CI, 2026-11-30): ciphertext spelling "-usd8".
-    const footer = "Unsubscribe from new-job emails and Blueprint updates: https://tryblueprint.io/api/growth/email/"
+    const footer = "Unsubscribe from new-job emails and Mechlist updates: https://tryblueprint.io/api/growth/email/"
       + "unsubscribe?token=sHdiCLeBgd-HpdYnjwUfo4kDX8wgEgJGxJq_kfDuTn2-usd8InCwtX8sOOAEMQkfK3o7WqjU4TmD46cfip9zMu";
     expect(priceFindings(footer)).toEqual([]);
     expect(priceFindings("Open your job: https://tryblueprint.io/jobs/req-1?link=Skc7W_im-ETFMrUnRh21cJ6Sl3FB36R-aud1belJCX&next=1")).toEqual([]);

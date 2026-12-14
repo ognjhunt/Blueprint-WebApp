@@ -59,10 +59,10 @@ const decisionSchema = z.object({ sourceDigest: z.string().regex(/^[a-f0-9]{64}$
   question: z.object({ text: z.string().trim().min(8).max(1000), reason: z.string().trim().min(8).max(1000) }).strict().nullable().default(null),
 }).strict();
 
-/** Blueprint's reviewed decision for the site, recorded against the current evidence. */
+/** Mechlist's reviewed decision for the site, recorded against the current evidence. */
 router.post("/recommendations/:requestId/decision", async (req, res) => {
   const parsed = decisionSchema.safeParse(req.body), actor = String(res.locals.firebaseUser?.uid ?? "").trim();
-  if (!parsed.success || !actor) return res.status(400).json({ error: "A named reviewer must record the recommendation, why, decisive uncertainty and Blueprint's next action against the current evidence." });
+  if (!parsed.success || !actor) return res.status(400).json({ error: "A named reviewer must record the recommendation, why, decisive uncertainty and Mechlist's next action against the current evidence." });
   if (!db) return res.status(503).json({ error: "Store unavailable" });
   const requestId = String(req.params.requestId), input = parsed.data;
   try {
@@ -79,7 +79,7 @@ router.post("/recommendations/:requestId/decision", async (req, res) => {
           why: input.why, decisiveUncertainty: input.decisiveUncertainty, nextAction: input.nextAction, question: input.question })) return;
       tx.update(ref, { customer_decision: { schemaVersion: "site_job_decision.v1", ...input,
         reviewedBy: actor, reviewedAtIso: new Date().toISOString() }, customerAnswerReviewRequired: false,
-        customerAnswerNextOwner: "Blueprint", customerAnswerNextAction: input.nextAction });
+        customerAnswerNextOwner: "Mechlist", customerAnswerNextAction: input.nextAction });
     });
     return res.json({ ok: true });
   } catch { return res.status(409).json({ error: "The job or assessment changed. Reload the current evidence before recording the decision." }); }

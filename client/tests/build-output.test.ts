@@ -3,6 +3,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import zlib from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
+import { BRAND } from "../src/data/brand";
 
 function currentSitemapDate() {
   const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;
@@ -82,11 +83,11 @@ describe("build output", () => {
     for (const file of ["capture/index.html", "capture-app/index.html", "capture-app/launch-access/index.html", "signup/capturer/index.html"]) {
       expect(fs.existsSync(distPath(file))).toBe(false);
     }
-    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "brand/mark.svg", "brand/logo-512.png", "brand/og-card-2026-12-14b.png", "brand/og-card-2026-12-10b.png", "brand/og-card-2026-12-10.png", "brand/og-default.png"]) {
       expect(fs.existsSync(distPath(file))).toBe(true);
     }
     const home = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-10b.png"');
+    expect(home).toContain('content="https://tryblueprint.io/brand/og-card-2026-12-14b.png"');
     expect(home).not.toContain("blueprint-og-hosted-review");
     expect(home).not.toMatch(/og:image" content="[^"]+\.webp"/);
   });
@@ -302,7 +303,7 @@ describe("build output", () => {
     expect(llms).toContain("## Public pages");
     expect(llms).toContain("- [Post a job (sites)](https://tryblueprint.io/post)");
     expect(llms).toContain("- [Find jobs (deployment companies): get access to jobs](https://tryblueprint.io/jobs)");
-    expect(llms).toContain("Deployment companies request access at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs.");
+    expect(llms).toContain("Deployment companies request access at https://tryblueprint.io/jobs. Mechlist approves each company before it sees jobs.");
     // Internal style notes and the retired run name are not published (launch copy, 2026-11-20).
     for (const text of [llms, llmsFull]) expect(text).not.toMatch(/Evidence boundary|Task Evaluation Run|Pipeline|abstention/);
     // The agent API and its section went on 2026-11-12: nothing in the published text points an agent at it.
@@ -310,24 +311,24 @@ describe("build output", () => {
     expect(llmsFull).toContain("A simulation is a bounded estimate and never certifies physical performance or safety.");
     // Sharing is the service (2026-11-12): the job packet goes to approved companies; contact details only by introduction.
     for (const text of [llms, llmsFull]) {
-      expect(text).toContain("Blueprint adds a first look at which robots could fit when there is enough detail,");
+      expect(text).toContain("Mechlist adds a first look at which robots could fit when there is enough detail,");
       // The simulation is built when a deployment company asks for it, and a company can publish a deployment offer (owner, 2026-11-28).
       // A video is optional (owner, 2026-11-29): the packet holds any video the site added.
       expect(text).toContain("The job packet gives the site's description and what counts as done when known. The packet includes any video the site added, without sound, and a simulation when a deployment company asks for one.");
       expect(text).not.toMatch(/required video|films one job/);
-      expect(text).toContain("A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it; when the company confirms, they have agreed to meet, and Blueprint emails each side the other's contact details.");
+      expect(text).toContain("A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it; when the company confirms, they have agreed to meet, and Mechlist emails each side the other's contact details.");
       expect(text).not.toMatch(/pilot offer/i);
       expect(text).not.toMatch(/simulation when it is ready|while the simulation is being built/);
     }
     expect(llmsFull).not.toMatch(/early trial/i);
     // The answers the company form offers, as the site sees them, and what agreeing to meet gives each side (review, 2026-11-12).
-    expect(llmsFull).toContain("Blueprint sends each job automatically to the deployment companies it has approved.");
-    expect(llmsFull).toContain("A company answers \"Apply\", \"Not a fit\" or \"Need more details\". Blueprint can't promise any will say yes.");
+    expect(llmsFull).toContain("Mechlist sends each job automatically to the deployment companies it has approved.");
+    expect(llmsFull).toContain("A company answers \"Apply\", \"Not a fit\" or \"Need more details\". Mechlist can't promise any will say yes.");
     // No company can give a tested answer (owner, 2026-11-25), and the first look is the site's own: companies are not promised one.
     for (const text of [llms, llmsFull]) {
       expect(text).not.toMatch(/Tested it/);
       // A video is optional (owner, 2026-11-29): what is shared names the answers and the place, and any video.
-      expect(text).toContain("Blueprint shares the description, the answers, the city and state, and any video and simulation with the deployment companies it approves");
+      expect(text).toContain("Mechlist shares the description, the answers, the city and state, and any video and simulation with the deployment companies it approves");
     }
     expect(llmsFull).not.toMatch(/so they can test it/);
     expect(llmsFull).toContain("Once a site and a company agree to meet, the company gets the site's name, address and contact details, and the site gets the company's name and contact details.");
@@ -448,12 +449,22 @@ describe("build output", () => {
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });
 
+  // The Terms and Privacy pages are frozen and still pass a title ending in the name they were written under; the built
+  // title ends in the current name (`pageTitle` in client/src/components/SEO.tsx).
+  it("titles the frozen Terms and Privacy pages with the current name", () => {
+    for (const route of ["terms/index.html", "privacy/index.html"]) {
+      const html = fs.readFileSync(distPath(route), "utf8");
+      expect(html, route).toMatch(new RegExp(`<title[^>]*>[^<]* \\| ${BRAND.name}</title>`));
+      for (const name of BRAND.previousNames) expect(html, route).not.toMatch(new RegExp(`<title[^>]*>[^<]*${name}[^<]*</title>`));
+    }
+  });
+
   // Spec 10: the list of deployment companies, prerendered in the shared shell with a plain title and description, and
   // no company's terms or contact detail in what ships for it.
   it("prerenders the list of deployment companies with its own title and description", () => {
     const html = fs.readFileSync(distPath("companies/index.html"), "utf8");
-    expect(html).toMatch(/<title[^>]*>Deployment companies \| Blueprint<\/title>/);
-    expect(html).toContain("Browse robot deployment companies approved on Blueprint");
+    expect(html).toMatch(/<title[^>]*>Deployment companies \| Mechlist<\/title>/);
+    expect(html).toContain("Browse robot deployment companies approved on Mechlist");
     expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
     expect(html).toContain('class="minimal-site"');
     expect(html).not.toMatch(/\bpilot\b/i);

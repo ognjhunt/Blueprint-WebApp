@@ -5,7 +5,7 @@
  *
  * - `GET /api/public/companies?kind=&robot=&state=&page=`: one page of cards, filtered.
  * - `GET /api/public/companies/:slug`: one company's page; 404 for any other slug.
- * - `GET /api/public/companies/:slug/mark?v=<digest>`: its icon as Blueprint stores it; a bare 404 otherwise.
+ * - `GET /api/public/companies/:slug/mark?v=<digest>`: its icon as Mechlist stores it; a bare 404 otherwise.
  */
 import { Router, type Request, type Response } from "express";
 import { logger } from "../logger";

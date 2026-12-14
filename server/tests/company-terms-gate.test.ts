@@ -407,7 +407,7 @@ describe("the estimate Terms ask no approved company to agree again", () => {
 
 describe("the library-model Terms ask no approved company to agree again", () => {
   // Owner, 2026-11-23: Terms 2026-11-23.4 add one sentence: a model in a simulation that comes from a public library stays
-  // under that library's license, named in the simulation's README; Blueprint does not own it, and the Terms do not
+  // under that library's license, named in the simulation's README; Mechlist does not own it, and the Terms do not
   // restrict it. The Privacy Policy keeps 2026-11-23.2. It only loosens what a company may do with a job, so every
   // acceptance that let a company see jobs before still does, and nothing is asked again.
   const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
@@ -489,7 +489,7 @@ describe("the 2026-12-01.1 Terms and Privacy ask no approved company to agree ag
 });
 
 describe("the 2026-12-01.2 Terms ask no approved company to agree again", () => {
-  // Owner, 2026-12-01 ("i approve"): Terms 2026-12-01.2 say "Blueprint does not charge companies today, and no price has
+  // Owner, 2026-12-01 ("i approve"): Terms 2026-12-01.2 say "Mechlist does not charge companies today, and no price has
   // been set." in place of the billable-event sentence, and change nothing else; the Privacy Policy keeps 2026-12-01.1.
   // They do not change what a company may do with a job and ask nothing again (`LEGAL_VERSIONS_THAT_ASK_AGAIN` is empty),
   // so every acceptance that let a company see jobs before still does.
@@ -534,7 +534,7 @@ describe("the 2026-12-08.1 Terms ask no approved company to agree again", () => 
 
 describe("the 2026-12-09.1 Terms and Privacy ask no approved company to agree again", () => {
   // Owner, 2026-12-09: Terms and Privacy 2026-12-09.1 carry the words for a site's record, a company's record and its own
-  // statements, and a deployment followed on Blueprint. They change nothing a company may
+  // statements, and a deployment followed on Mechlist. They change nothing a company may
   // do with a job (`COMPANY_USE_SENTENCE` stays word for word), and everything new shown about a company rests on a press
   // it makes afterwards, so `LEGAL_VERSIONS_THAT_ASK_AGAIN` stays empty and every acceptance that let a company see jobs
   // before still does.
@@ -864,7 +864,7 @@ describe("one commit point: the company's email first, then the site's, which th
     expect(order()).not.toContain("site");
     const activity = await loadSiteCompanyActivity(ID);
     const a = activity.entries.find(entry => entry.kind === "answered" && entry.alias === "Company A") as Record<string, any>;
-    // Cancelled because Blueprint's own email failed or never went: the site may press Introduce us again (F-03).
+    // Cancelled because Mechlist's own email failed or never went: the site may press Introduce us again (F-03).
     expect(a).toMatchObject({ introductionCancelled: true,
       canIntroduce: reason === "company_email_failed" || reason === "company_email_not_sent" });
     expect(a).not.toHaveProperty("company");

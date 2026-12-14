@@ -11,7 +11,7 @@
  * - `simulation_ready`: the simulation of the site is ready, and no ending recorded: the scene is ready, or the job's
  *   simulation package is delivered to the website (`storedCompanySimulation`, the same stored fact that gives an
  *   approved deployment company "Download the simulation"), a room package without the job's object included. There is no "testing" or "result"
- *   phase: Blueprint runs no robot software in the simulation (dropped 2026-11-14; ledger AL29).
+ *   phase: Mechlist runs no robot software in the simulation (dropped 2026-11-14; ledger AL29).
  * - `no_test`: an ending is recorded and no result exists; the paper check is the answer, with `sentence`.
  * - `ended_by_site`: the site withdrew recording permission or closed the run; never building, never an answer email.
  *
@@ -290,7 +290,7 @@ async function decideJobOutlook(requestId: string, known: JobOutlookKnownReads |
       .then(window => window.endedAtEpoch ?? null).catch(() => null),
     readAwaitsSiteSentence(),
   ]);
-  // Blueprint's own early trial is no longer read (2026-11-14): no run of it starts, ends or holds a job's outlook.
+  // Mechlist's own early trial is no longer read (2026-11-14): no run of it starts, ends or holds a job's outlook.
   const proof: SimulationProof | null = null;
   const runStoppedByWindow = false;
   const resultUnknown = false;

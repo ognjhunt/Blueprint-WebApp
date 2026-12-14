@@ -14,8 +14,8 @@
   box-sizing: border-box; border-radius: var(--site-radius); border: 1px solid var(--site-line); background: var(--site-panel); color: var(--site-ink); font-size: 15px;
   font-weight: 700; line-height: 1.25; }
 .summary-line-chip span { min-width: 0; overflow-wrap: anywhere; }
-.summary-line-chip svg { flex: 0 0 auto; color: var(--site-green); }
-.summary-line-chip-action { background: var(--site-green); border-color: var(--site-green); color: var(--site-paper); }
+.summary-line-chip svg { flex: 0 0 auto; color: var(--site-link); }
+.summary-line-chip-action { background: var(--site-action); border-color: var(--site-action); color: var(--site-paper); }
 .summary-line-chip-action svg { color: var(--site-shade); }
 .summary-line-chip-from, .summary-line-chip-to { background: var(--site-sheet); }
 .summary-line-arrow { display: inline-flex; align-items: center; color: var(--site-muted); }
@@ -25,8 +25,8 @@
 .summary-line-compact .summary-line-chips, .summary-line-compact .summary-line-chips > li { gap: 6px; }
 /* The site's page: the remove press under the chips, small and plain. */
 .summary-line-remove { display: inline-flex; align-items: center; gap: 4px; margin: 8px 0 0; padding: 0; min-height: 44px; border: 0;
-  background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--site-green); text-decoration: underline; text-decoration-thickness: 1px;
+  background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--site-link); text-decoration: underline; text-decoration-thickness: 1px;
   text-underline-offset: 4px; cursor: pointer; }
-.summary-line-remove:hover { color: var(--site-green-hover); text-decoration-thickness: 2px; }
+.summary-line-remove:hover { color: var(--site-link-hover); text-decoration-thickness: 2px; }
 .summary-line-remove:disabled { opacity: .6; cursor: wait; }
 .summary-line-note { margin: 8px 0 0; font-size: 14px; color: var(--site-muted); }

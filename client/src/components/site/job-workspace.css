@@ -11,7 +11,7 @@
 .site-answer-robot { border: 1.5px solid var(--site-line); border-radius: var(--site-radius); background: var(--site-paper); padding: 18px; margin: 16px 0; }
 .site-answer-robot .ms-field-hint, .site-answer-runner-up .ms-field-hint { margin: 0 0 8px; }
 .site-answer .job-eyebrow { margin: 0 0 4px; font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--site-ink); }
-.site-answer-verdict { margin: 0; font-weight: 600; color: var(--site-green); }
+.site-answer-verdict { margin: 0; font-weight: 600; color: var(--site-link); }
 .site-answer-specs { margin: 12px 0 0; }
 .site-answer .ms-text-link { display: inline; font-size: inherit; text-decoration: underline; }
 .site-answer-evidence { border-top: 1px solid var(--site-line); padding-top: 10px; margin-top: 10px; }
@@ -32,8 +32,8 @@
 .site-proof-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--site-line); }
 .site-answer-proof li.site-proof-row + li { margin-top: 0; }
 .site-proof-name { flex: 1 1 12rem; }
-.site-proof-best .site-proof-name strong { color: var(--site-green); }
-.site-proof-mark { font-size: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--site-green); background: var(--site-green-pale); border-radius: var(--site-radius-tag); padding: 1px 8px; }
+.site-proof-best .site-proof-name strong { color: var(--site-link); }
+.site-proof-mark { font-size: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--site-link); background: var(--site-action-pale); border-radius: var(--site-radius-tag); padding: 1px 8px; }
 .site-answer-proof .site-proof-notes, .site-answer-proof .site-proof-sources { margin: 4px 0 10px; }
 .site-answer-proof .site-proof-for-job { margin: 12px 0 0; font-weight: 600; }
 .site-answer-next .site-answer-consent { margin: 10px 0 0; }
@@ -48,12 +48,12 @@
 .site-answer ul.site-answer-reasons { margin: 0 0 4px; padding: 0; list-style: none; }
 .site-answer-reason { display: flex; gap: 8px; padding: 2px 0; font-size: 15px; line-height: 1.5; }
 .site-answer li.site-answer-reason + li { margin-top: 0; }
-.site-answer-mark { flex: 0 0 16px; font-weight: 700; color: var(--site-green); }
+.site-answer-mark { flex: 0 0 16px; font-weight: 700; color: var(--site-link); }
 .site-answer-reason-open .site-answer-mark, .site-answer-reason-none .site-answer-mark, .site-answer-reason-info .site-answer-mark { color: var(--site-muted); }
 .site-answer .site-answer-basis { margin: 0 0 10px; font-size: 14px; }
 /* Lines that change what the answer means: a rule and a tint, and the words themselves say it. */
 .site-answer ul.site-answer-notices { margin: 8px 0 12px; padding: 0; list-style: none; }
-.site-answer-notices li, .site-answer .site-answer-notice { margin: 0 0 6px; padding: 8px 10px; border-radius: var(--site-radius); background: var(--site-amber-pale); color: var(--site-ink); font-size: 15px; line-height: 1.5; }
+.site-answer-notices li, .site-answer .site-answer-notice { margin: 0 0 6px; padding: 8px 10px; border-radius: var(--site-radius); background: var(--site-accent-pale); color: var(--site-ink); font-size: 15px; line-height: 1.5; }
 .site-answer .site-answer-next { margin: 14px 0 0; }
 .site-answer .site-answer-primary { width: 100%; min-height: 48px; font-size: 15px; }
 .site-answer-quiet-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; color: var(--site-ink); text-decoration: underline; cursor: pointer; }

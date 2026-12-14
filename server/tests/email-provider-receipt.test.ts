@@ -132,7 +132,7 @@ describe("email provider receipts", () => {
     const [url, request] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.resend.com/emails");
     expect(JSON.parse(String(request.body))).toMatchObject({
-      from: "Blueprint <noreply@tryblueprint.io>",
+      from: "Mechlist <noreply@tryblueprint.io>",
       to: "team@example.com",
       reply_to: "hello@tryblueprint.io",
       tags: [

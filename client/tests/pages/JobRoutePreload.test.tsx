@@ -35,7 +35,7 @@ vi.mock("@/pages/PublicJob", () => {
   return { default: () => "public job page" };
 });
 
-// A company's job: Blueprint's capture id (`capture-<uuid>`). A public job reference: `j-<32 hex>` (PUBLIC_JOB_SLUG).
+// A company's job: Mechlist's capture id (`capture-<uuid>`). A public job reference: `j-<32 hex>` (PUBLIC_JOB_SLUG).
 // A malformed one, which JobRoute would give to CompanyJob but the server answers with its own "no such job" page.
 const COMPANY_JOB_PATH = "/jobs/capture-6f0c2a1e-3b7d-4c55-9e21-8a4d0b6c1f99";
 const PUBLIC_JOB_PATH = "/jobs/j-0123456789abcdef0123456789abcdef";

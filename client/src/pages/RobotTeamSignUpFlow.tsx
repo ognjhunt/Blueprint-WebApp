@@ -51,7 +51,7 @@ export default function RobotTeamSignUpFlow() {
   }
 
   async function finish(user: User) {
-    if (!invitation || user.email?.trim().toLowerCase() !== invitation.email) throw new Error("Sign in with the email address on your Blueprint invitation.");
+    if (!invitation || user.email?.trim().toLowerCase() !== invitation.email) throw new Error("Sign in with the email address on your Mechlist invitation.");
     account.current = user;
     // The versions this page shows: the one press records the company's agreement too (`workspace.ts` setup).
     await workspaceRequest(user, "/setup", "POST", { name: name.trim(), organization: organization.trim(), workspaceType: invitation.workspaceType,
@@ -95,7 +95,7 @@ export default function RobotTeamSignUpFlow() {
     try {
       const firebase = await import("@/lib/firebase");
       const user = await firebase.signInWithGoogle();
-      if (user.email?.trim().toLowerCase() !== invitation.email) throw new Error("Sign in with the email address on your Blueprint invitation.");
+      if (user.email?.trim().toLowerCase() !== invitation.email) throw new Error("Sign in with the email address on your Mechlist invitation.");
       window.location.assign(authReturnPath(invitation.returnTo) ?? "/contact/robot-team");
     } catch (failure: any) {
       setError(friendlyAuthError(failure, "We could not sign you in. Please try again."));
@@ -105,7 +105,7 @@ export default function RobotTeamSignUpFlow() {
     && <button className="auth-primary" type="button" disabled={busy} onClick={() => void newLink()}>Email me a new link</button>;
   return <>
     <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
-    <SEO noIndex title={`${invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"} | Blueprint`} description="Accounts for deployment companies Blueprint has approved." canonical="/signup/business" />
+    <SEO noIndex title={`${invitation?.accountExists ? "Your account is ready" : invitation ? "Create your account" : "Access by invitation"} | Mechlist`} description="Accounts for deployment companies Mechlist has approved." canonical="/signup/business" />
     {/* Measured 2026-12-12: while the invitation was checked the page showed its heading, the "Already have an account?"
         line and the footer; the checked page then arrived above the line and pushed it and the footer down (0.1956 on a
         phone, 0.0705 on a laptop). Now, opened with an invitation, the page holds a screen's height from its first render

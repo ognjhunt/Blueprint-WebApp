@@ -11,7 +11,7 @@
  * joining words; no phrase may hold "[removed]", a number the text does not hold, or anything the deterministic pass
  * would take out. Anything else and there is no summary: it fails closed, and silently. So the summary holds only words
  * a company can already read in the site's own sentence, put in four labelled slots; nothing is made up and no name can
- * appear. It is always labelled as Blueprint's, always shown beside the site's own words, never in their place, and the
+ * appear. It is always labelled as Mechlist's, always shown beside the site's own words, never in their place, and the
  * site sees it on its own page and can remove it with one press.
  *
  * Each chip must also read as a short label for its slot (owner, 2026-12-01: "some of the icons on the cards seem 'off'
@@ -31,9 +31,9 @@ export interface JobSummaryFields {
 }
 
 /** The label over the chips on a company's job page, its card and the PDF. */
-export const SUMMARY_LINE_LABEL = "Summary by Blueprint, from the site's words";
+export const SUMMARY_LINE_LABEL = "Summary by Mechlist, from the site's words";
 /** The label over the chips on the site's own page, under "What companies read". */
-export const SUMMARY_LINE_SITE_LABEL = "Blueprint's summary";
+export const SUMMARY_LINE_SITE_LABEL = "Mechlist's summary";
 /** The site's one press: removes the summary for this exact sentence, for every company at once. */
 export const SUMMARY_LINE_REMOVE = "Wrong? Remove it";
 export const SUMMARY_LINE_REMOVED = "Removed. Companies see your own words only.";

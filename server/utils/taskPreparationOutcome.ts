@@ -43,7 +43,7 @@ const unknownReasonOutcome = z.object({ reason: z.string().regex(/^[a-z][a-z0-9_
 /** Preparation status v3–v5 keep this vocabulary, and accept a reason they do not know. */
 export const preparationOutcomeSchema = z.union([z.discriminatedUnion("reason", [carryPathRejected, taskEvidenceIncomplete]),
   unknownReasonOutcome]);
-/** v6 adds the early robot fit hold (Pipeline #3336): no robot Blueprint runs fits the task in this room,
+/** v6 adds the early robot fit hold (Pipeline #3336): no robot Mechlist runs fits the task in this room,
  * decided before any spend. Its evidence is the precheck's digest. */
 export const preparationOutcomeV6Schema = z.union([z.discriminatedUnion("reason", [carryPathRejected, taskEvidenceIncomplete,
   z.object({ reason: z.literal("robot_fit_none"), category,
@@ -66,7 +66,7 @@ export const TASK_NOT_NAMED_REASON = "website_task_not_named";
 export const pipelineAsksForSentence = (value: { outcome?: { reason?: unknown } | null; state?: unknown; reason?: unknown } | null | undefined) =>
   value?.outcome?.reason === TASK_NOT_NAMED_REASON || (value?.state === "needs_input" && value.reason === TASK_NOT_NAMED_REASON);
 /**
- * Part 6 (Pipeline `website_preparation_outcome`, 2026-11-12): two endings that used to say "Blueprint will review",
+ * Part 6 (Pipeline `website_preparation_outcome`, 2026-11-12): two endings that used to say "Mechlist will review",
  * which nothing did. `website_preparation_not_possible`: this release cannot prepare the job, for the `cause` it
  * names (a blocker code), and it is looked at again when a release changes that step. `website_preparation_retries_spent`:
  * a step kept failing after its timed retries; it runs again on each new release.
@@ -94,7 +94,7 @@ export const ROBOT_FIT_HOLD_PREFIX = "website_robot_fit_none:";
 /**
  * The precheck's hold cause in plain words: why none of the robots fits. Never more than the precheck says. Only the
  * reach cause is said: the other causes (`task_kind`, `gpu_memory`, `no_candidate_available`) describe running robot
- * software, which Blueprint no longer does (owner, 2026-11-14), so with them the reason names only the robots checked.
+ * software, which Mechlist no longer does (owner, 2026-11-14), so with them the reason names only the robots checked.
  */
 const ROBOT_FIT_HOLD_CAUSES: Record<string, string> = {
   reach: "the spot where the object is picked up or put down is farther than their arms can reach.",
@@ -259,7 +259,7 @@ export const isProcessingRetrying = (outcome: Pick<TaskOutcome, "title"> | null 
  * The account's monthly spending limit holds new paid work (round 2, 2026-11-24): a scene outcome `account_limit_wait`,
  * or an Atlas preview whose reason is the account's monthly spend check (`account_monthly_spend_*`: the limit reached,
  * the month's spend journal or report unreadable or stale, no limit configured, ...). Each refuses new spend until the
- * check passes again, and the job resumes by itself; nothing is the site's to do. Money is Blueprint's control, never
+ * check passes again, and the job resumes by itself; nothing is the site's to do. Money is Mechlist's control, never
  * a step for the site, and staff see it as a money stop on the job's admin page (`jobConsoleData`). Only the paid work on
  * the simulation waits: the job stays in front of companies, so the words never say the job is paused (outreach audit
  * D8, 2026-11-27).
@@ -497,7 +497,7 @@ export function unknownOutcome(evidenceDigest: string): TaskOutcome {
 
 /**
  * The new-video ask for a video too large to process (`websiteLargeVideoBlock.ts`): frame extraction
- * refused it before reading it, so nothing in Blueprint started. Same title and card as every new-video
+ * refused it before reading it, so nothing in Mechlist started. Same title and card as every new-video
  * ask; the site sends the new video into the same job. The limit is not named: it is set where the
  * video is processed and is not known here.
  */
@@ -519,7 +519,7 @@ const GEOMETRY_REASONS = new Set(["atlas_preserved_completion_no_exportable_geom
 
 /**
  * The Pipeline's early task hold (`website_early_task_hold.py`): right after its review of the job, before
- * any scene is bought, it holds a job Blueprint cannot simulate yet. Each reason's one held sentence, said the
+ * any scene is bought, it holds a job Mechlist cannot simulate yet. Each reason's one held sentence, said the
  * same way on the job page and in the email. None is a question the site can answer: an operation-coverage
  * question the site could answer is never held here (the Pipeline asks it instead), so this hold is a step
  * no simulation covers yet. None is a finding that a robot could not do the job.
@@ -558,17 +558,17 @@ export const AUTHORITY_ENDED_SENTENCE = "This job has ended because we no longer
 /**
  * A job the WebApp's own window sweep ended (`websiteJobWindowSweep`): its work window ran out with no
  * result, hold or withdrawal on record. It is true however the job got there (the Pipeline went quiet, a
- * stage refused, a wait never cleared): Blueprint did not finish in the time it was authorized, the
+ * stage refused, a wait never cleared): Mechlist did not finish in the time it was authorized, the
  * Pipeline starts nothing more for a job past its window, and the job stays listed for deployment companies. It
  * promises no follow-up, because nothing schedules one. The job page and the one email both say exactly this.
  */
 export const JOB_WINDOW_UNFINISHED_SENTENCE = "It was not finished, and no more work will run on this job.";
 // No "start a new job": a window ending keeps the job listed for deployment companies (`teamJobAccess`).
 export const JOB_WINDOW_ENDING_MESSAGE = `${JOB_WINDOW_ENDED_SENTENCE} ${JOB_WINDOW_UNFINISHED_SENTENCE} ${ANSWER_STAYS_ON_JOB_PAGE}`;
-/** The subject when the simulation stopped (the window ran out, or Blueprint never started it). */
+/** The subject when the simulation stopped (the window ran out, or Mechlist never started it). */
 export const JOB_WINDOW_ENDING_SUBJECT = "The simulation of your site has stopped";
 /** The subject when the site never sent what was needed to start: the job itself ended, as before. */
-export const JOB_NO_GRANT_SITE_ENDING_SUBJECT = "Your Blueprint job has ended";
+export const JOB_NO_GRANT_SITE_ENDING_SUBJECT = "Your Mechlist job has ended";
 
 /**
  * A job that never received a grant, ended by the same sweep once it waited as long as a grant's
@@ -576,7 +576,7 @@ export const JOB_NO_GRANT_SITE_ENDING_SUBJECT = "Your Blueprint job has ended";
  * promises no follow-up. The job page and the one email (subject `JOB_WINDOW_ENDING_SUBJECT`) both say it.
  *
  * - The site never sent what was needed (a finished recording, or the one step a held job asks of it).
- * - The site did its part and Blueprint never started the simulation: held, with no estimate.
+ * - The site did its part and Mechlist never started the simulation: held, with no estimate.
  */
 export const JOB_NO_GRANT_SITE_ENDING_MESSAGE = `This job has ended because we didn't receive what we needed to start it. ${PREPARATION_ENDED_NEXT}`;
 export const JOB_NO_GRANT_BLUEPRINT_ENDING_MESSAGE = "We didn't start the simulation of your site in time, so there is none for this job. "
@@ -604,7 +604,7 @@ export function earlyTaskHoldOutcome(reason: EarlyTaskHoldReason, evidenceDigest
     scope: "",
     // The Pipeline keeps the job and its review; the WebApp keeps the recording. No rerun is scheduled.
     nextStep: "Nothing is needed from you. Your video is saved; you don't need to send it again.",
-    // No step is scheduled for Blueprint or the site, so the card names no owner of a next step.
+    // No step is scheduled for Mechlist or the site, so the card names no owner of a next step.
     actionOwner: "none", evidence: [{ label: "Task check", digest: evidenceDigest }] };
 }
 
@@ -682,7 +682,7 @@ const namesAWall = (reason: string | null | undefined) => (reason ?? "").split(/
  * - The permission on record does not cover the step (a rights refusal): the recording's consent does not allow scene
  *   building, the video is not the one the grant covers, the planner's terms changed since the grant, or the grant ran
  *   out.
- * - Blueprint's own setup is not finished (`website_atlas_consent_unconfigured`, `website_scene_grant_policy_unconfigured`):
+ * - Mechlist's own setup is not finished (`website_atlas_consent_unconfigured`, `website_scene_grant_policy_unconfigured`):
  *   ours to finish. Provider terms not reviewed are a privacy step on our side (`PRIVACY_ON_OUR_SIDE`, below).
  */
 const PERMISSION_NOT_COVERED = { title: "Building the simulation of your site is paused",
@@ -786,9 +786,9 @@ const ATLAS_PAUSES: Readonly<Record<string, AtlasPause>> = {
   website_atlas_consent_unconfigured: SETUP_ON_OUR_SIDE,
   website_scene_grant_policy_unconfigured: SETUP_ON_OUR_SIDE,
   // The provider's terms for the site's frames are not reviewed, or changed since: a privacy stop (Pipeline
-  // `hard_stops.WEBAPP_PRIVACY_RIGHTS`), Blueprint's to finish, and said as that since the sweep (2026-11-24).
+  // `hard_stops.WEBAPP_PRIVACY_RIGHTS`), Mechlist's to finish, and said as that since the sweep (2026-11-24).
   provider_terms_not_configured_or_changed: PRIVACY_ON_OUR_SIDE,
-  // Blueprint's own connection to the scene provider, and its runtime policy, not set up (sweep, 2026-11-24).
+  // Mechlist's own connection to the scene provider, and its runtime policy, not set up (sweep, 2026-11-24).
   website_atlas_api_key_missing: SETUP_ON_OUR_SIDE,
   website_atlas_api_base_url_missing: SETUP_ON_OUR_SIDE,
   website_atlas_runtime_policy_required: SETUP_ON_OUR_SIDE,

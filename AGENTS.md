@@ -1,7 +1,7 @@
 # Blueprint-WebApp
 
 A site posts a job for robots, approved deployment companies answer, and
-Blueprint introduces the two when both have pressed.
+Mechlist introduces the two when both have pressed.
 
 - `npm run check` typechecks. `npx vitest run <paths>` runs the tests for
   what you changed. `npm run test:e2e` runs Playwright.

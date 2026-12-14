@@ -70,9 +70,9 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: retai
   await page.reload();
   await expect(page.getByRole("button", { name: "Start processing again", exact: true })).toBeHidden();
   expect(retries).toEqual([]);
-  // The header's Blueprint mark goes home, not to a second Start a job form. The job page wears the public header
-  // since Bench (2026-12-11), so the mark replaced the old "Back to Blueprint" link.
-  await page.getByRole("banner").getByRole("link", { name: "Blueprint home", exact: true }).click();
+  // The header's Mechlist mark goes home, not to a second Start a job form. The job page wears the public header
+  // since Bench (2026-12-11), so the mark replaced the old "Back to Mechlist" link.
+  await page.getByRole("banner").getByRole("link", { name: "Mechlist home", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goBack();
   await expect(page.getByRole("button", { name: "Start processing again", exact: true })).toBeHidden();
@@ -194,8 +194,8 @@ test("desktop owner opens video capture with one status and no share settings", 
   await expect(page.getByRole("heading", { name: "Point your phone at this." })).toBeVisible();
   await expect(page.getByText("We have your task and are checking your footage.")).toHaveCount(1);
   // No filler "will update" line under the status (ledger AL31).
-  await expect(page.getByText("Blueprint will update this job as the work progresses.", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Blueprint home" })).toBeVisible();
+  await expect(page.getByText("Mechlist will update this job as the work progresses.", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Mechlist home" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open the camera" })).toHaveCount(0);
   const upload = await page.getByRole("button", { name: "Upload a video file" }).boundingBox();
   const instruction = await page.getByText("Already have a video on this computer? Upload a .mov or .mp4 file.").boundingBox();
@@ -217,7 +217,7 @@ test("phone owner opens the recorder and keeps progress visible", async ({ brows
   await page.route("**/api/site-task-brief/*/status", route => route.fulfill({ json: { status: { decision: "assessing", headline: "Preparing your scene", nextUpdateIso: "2020-01-01T12:00:00Z" } } }));
   await page.goto("/capture-upload/phone-fixture");
   // A stale deadline left on the record is ignored: timed check-ins are retired.
-  await expect(page.getByText("Blueprint will update this job as the work progresses.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Mechlist will update this job as the work progresses.", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Update overdue|Next status update by/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Point your phone at this." })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Your job summary", exact: true })).toHaveCount(0);
@@ -318,7 +318,7 @@ test("free beta does not restore paid checkout controls after a reload", async (
 
 test("site owner sees where the job stands before optional account saving", async ({ page }) => {
   const mutations = await fixtures(page);
-  // Blueprint runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
+  // Mechlist runs no robot software in the simulation (owner, 2026-11-14): an older run record reads as a ready simulation.
   await page.route("**/api/site-task-brief/*/status", route => route.fulfill({ json: {
     ok: true, status: { decision: "assessing", headline: "The simulation of your site is ready. Nothing is needed from you.", operatorAction: null, missingViews: [], nextUpdateIso: null },
     claimUrl: "/sign-in?claim=owner-fixture", sceneViewUrl: "https://scene.example.test/view/owner-scene",

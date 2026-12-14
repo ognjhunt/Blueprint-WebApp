@@ -258,7 +258,7 @@ describe("when the simulation of a job already shared becomes ready", () => {
     expect(jobDoc()[SIMULATION_READY_NOTICE_FIELD]).toMatchObject({ owed: false, queued: 2, queuedAtIso: expect.any(String) });
     const row = notices()[0];
     expect(row.subject).toBe("The simulation of the site is ready");
-    expect(row.body).toMatch(/^The simulation of the site is ready for a job you opened on Blueprint\. Open the job to see it\.\n\nJob: Palletize cartons\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-speed\?link=\S+\n\nYou get this email once for each job you opened\./);
+    expect(row.body).toMatch(/^The simulation of the site is ready for a job you opened on Mechlist\. Open the job to see it\.\n\nJob: Palletize cartons\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-speed\?link=\S+\n\nYou get this email once for each job you opened\./);
     for (const word of ["owner@site.example", "end of the line"]) expect(JSON.stringify(notices())).not.toContain(word);
     await deliverOutbox({ limit: 50 });
     expect(notices().map(item => item.status)).toEqual(["sent", "sent"]);
