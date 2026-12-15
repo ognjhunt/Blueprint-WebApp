@@ -12,9 +12,9 @@ import { EXAMPLE_CLIPS, EXAMPLE_CLIPS_HEAD_NOTE, clipSeconds } from "@/lib/examp
  * right: its title and setting, the site's words, what counts as done and its facts. Each is made up (`SAMPLE_JOBS`),
  * worded as a site would post it, led by its clip (`ClipVideo`: muted, looping, the poster under "reduce motion", loaded
  * only for the selected tab). No source, link or credit: none has one. A live job's simulation is named, never imitated.
- * No first look: a company's page does not show one (owner, 2026-11-25). The first example (first-yes design, 2026-12-14, 8)
- * also shows the site's answers, what a visit needs to confirm and the three answers a company can give, as a plain list
- * that presses nothing: it is an example.
+ * No first look: a company's page does not show one (owner, 2026-11-25). Each example (first-yes design, 2026-12-14, 8; all
+ * seven since 2026-12-15) also shows the site's answers, what a visit needs to confirm and the three answers a company can
+ * give, as a plain list that presses nothing: it is an example.
  *
  * Owner, 2026-12-10 ("can we loop through these as well?"): the tabs start on the first example and move to the next after
  * the clip's own length (`clipSeconds`, then the first after the last), the way the home card does (`useAutoAdvance`). It
@@ -102,23 +102,17 @@ export function SampleJob({ note }: { note?: ReactNode } = {}) {
               <section className="fj-example-copy" aria-label="The job">
                 <h4>In the site's words</h4>
                 <p>{entry.sentence}</p>
-                {entry.packet && <>
-                  <h4>The site's answers</h4>
-                  <dl className="b-facts">{entry.packet.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-                </>}
+                <h4>The site's answers</h4>
+                <dl className="b-facts">{entry.packet.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
                 <h4>What counts as done</h4>
                 <p>{entry.done}</p>
-                {entry.visitConfirms && <>
-                  <h4>What a visit needs to confirm</h4>
-                  <p>{entry.visitConfirms}</p>
-                </>}
+                <h4>What a visit needs to confirm</h4>
+                <p>{entry.visitConfirms}</p>
                 <ul className="fj-facts" aria-label="About the job">{entry.facts.map(line => <li key={line}>{line}</li>)}</ul>
-                {entry.packet && <>
-                  <h4>How you answer</h4>
-                  <ul className="fj-facts" aria-label="The answers you can give">
-                    {[ANSWER.interested, ANSWER.needs_something, ANSWER.declined].map(label => <li key={label}>{label}</li>)}
-                  </ul>
-                </>}
+                <h4>How you answer</h4>
+                <ul className="fj-facts" aria-label="The answers you can give">
+                  {[ANSWER.interested, ANSWER.needs_something, ANSWER.declined].map(label => <li key={label}>{label}</li>)}
+                </ul>
               </section>
             </div>
             <div className="fj-clip">

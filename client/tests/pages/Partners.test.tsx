@@ -175,8 +175,29 @@ describe("the page for deployment companies", () => {
     expect(within(panel).queryByRole("link")).toBeNull();
     expect(panel.querySelector("button, input, form, a")).toBeNull();
     expect(panel).not.toHaveTextContent(/pilot|\$\s?\d|Tested it|\bAI robot/i);
-    // The other six keep their shape: none of them has a packet or answers.
-    for (const entry of SAMPLE_JOBS.slice(1)) expect(entry).not.toHaveProperty("packet");
+  });
+
+  // Owner, 2026-12-15: only the first had the site's answers, what a visit confirms and the three answers, and the other
+  // six showed empty space under them. Every example shows all of them now, inert like the first.
+  it("gives every example the site's answers, what a visit needs to confirm and the three answers, inert", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    for (const [i, tab] of within(sample).getAllByRole("tab").entries()) {
+      fireEvent.click(tab);
+      const entry = SAMPLE_JOBS[i]!;
+      const panel = within(sample).getByRole("tabpanel");
+      const job = within(panel).getByRole("region", { name: "The job" });
+      expect(within(job).getByRole("heading", { name: "The site's answers" })).toBeVisible();
+      const rows = [...job.querySelectorAll("dl > div")].map(row => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]);
+      expect(rows).toEqual(entry.packet.map(row => [row.label, row.value]));
+      expect(rows.length).toBeGreaterThanOrEqual(8);
+      expect(within(job).getByRole("heading", { name: "What a visit needs to confirm" })).toBeVisible();
+      expect(job).toHaveTextContent(entry.visitConfirms);
+      const answers = within(job).getByRole("list", { name: "The answers you can give" });
+      expect([...answers.querySelectorAll("li")].map(item => item.textContent)).toEqual(["Apply", "Need more details", "Not a fit"]);
+      expect(panel.querySelector("button, input, form, a")).toBeNull();
+      expect(panel).not.toHaveTextContent(/pilot|\$\s?\d|Tested it|\bAI robot/i);
+    }
   });
 
   it("clicking a tab or Next shows that example and hides the others; Previous goes back", () => {
