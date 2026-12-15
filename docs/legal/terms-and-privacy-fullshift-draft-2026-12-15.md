@@ -27,6 +27,21 @@ date stays as it is.
 
 **Open.** The owner asked for research on the name Fullshift before choosing (2026-12-15).
 
+What a name check on 2026-12-15 found (a scan, not a legal clearance):
+
+- **US trademarks.** The USPTO register holds no FULLSHIFT, FULL SHIFT or FULL-SHIFT mark, live or dead, in any
+  class. The nearest are FULL OF SHIFT (Motivate Design, classes 35 and 41, dead) and FULLSWIFT (class 44, dead).
+  The same search returns 45 marks for "full stack", so it works.
+- **Others using the name, none registered.** "Full Shift" at fullshift.ai, a one-page site that says "Transforming
+  businesses with AI solutions" and names no one (© 2025). "Full Shift Business Solutions", Raleigh-Durham, NC
+  (getfullshift.com, tryfullshift.com): marketing, sales, HR and accounting systems for small businesses. No robotics
+  or AI-robot company of that name was found.
+- **The phrase.** "Full shift" is common in AI-robot marketing: Dexterity ("Our robots run full shifts"), Figure's
+  8-hour autonomous shifts (May 2026), Brightpick. Searches for the phrase will surface them.
+- **Domains.** fullshift.com has been held since 2003 by a domain broker and is parked for sale (price not shown).
+  fullshift.ai, .io and .app are taken; fullshift.co was reported pending delete; fullshiftrobotics.com is
+  unregistered.
+
 | | Opening of the Terms | Notes |
 |---|---|---|
 | **1A** (in the full text below) | These Terms are an agreement between you and Blueprint Robotics, Inc. ("Fullshift", "we"), 6801 Burnet Rd, Austin, TX 78757. | The smallest change: only the defined name moves. |
