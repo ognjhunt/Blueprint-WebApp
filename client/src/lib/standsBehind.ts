@@ -2,15 +2,30 @@
  * A deployment company's standing statements (spec 2026-12-09, "A company's standing statements"): whether it carries
  * general liability insurance and to when, who does the risk assessment, what it does if a robot stops, whether anyone
  * operates the robot from off site and what happens to camera footage. Each is a fixed choice with its own sentence,
- * stated once with its own press (`company-statements-2026-12-09.1`) on the company's own record, never on an offer, and
- * shown as the company's own statement, unchecked by Fullshift. Nothing here is required; a part left out reads "Not
- * stated". Read by the client and the server.
+ * stated once with its own press (`company-statements-2026-12-09.1` and `company-statements-2026-12-15.2`, both in
+ * force) on the company's own record, never on an offer, and shown as the company's own statement, unchecked by
+ * Fullshift. Nothing here is required; a part left out reads "Not stated". Read by the client and the server.
  */
 import { ifItStopsText, sanitizeIfItStops, type IfItStops } from "./ifItStops";
 
-export const COMPANY_STATEMENTS_STATEMENT_VERSION = "company-statements-2026-12-09.1";
-export const COMPANY_STATEMENTS_STATEMENT = "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them.";
-export const COMPANY_STATEMENTS_VERSIONS_IN_FORCE = [COMPANY_STATEMENTS_STATEMENT_VERSION] as const;
+/**
+ * The first version: the line carried the old name. Its words stay as recorded, and it stays in force: a company whose
+ * statements were saved under it keeps them shown, and a form opened under it still saves, recorded under the version
+ * pressed.
+ */
+export const COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION = "company-statements-2026-12-09.1";
+export const COMPANY_STATEMENTS_STATEMENT_2026_12_09_1 = "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them.";
+/**
+ * The second version (owner, 2026-12-15, "update the company statements line to Fullshift too"): `.1` word for word but
+ * for the name, after the rename to Fullshift. The block shows and records this one from now on.
+ */
+export const COMPANY_STATEMENTS_STATEMENT_VERSION = "company-statements-2026-12-15.2";
+export const COMPANY_STATEMENTS_STATEMENT = "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Fullshift does not check them.";
+export const COMPANY_STATEMENTS_VERSIONS_IN_FORCE = [COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION, COMPANY_STATEMENTS_STATEMENT_VERSION] as const;
+/** The words of each version in force, as recorded. */
+export const COMPANY_STATEMENTS_STATEMENT_TEXTS: Readonly<Record<string, string>> = {
+  [COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION]: COMPANY_STATEMENTS_STATEMENT_2026_12_09_1,
+  [COMPANY_STATEMENTS_STATEMENT_VERSION]: COMPANY_STATEMENTS_STATEMENT };
 export const isCompanyStatementsVersion = (value: unknown): value is (typeof COMPANY_STATEMENTS_VERSIONS_IN_FORCE)[number] =>
   (COMPANY_STATEMENTS_VERSIONS_IN_FORCE as readonly string[]).includes(String(value));
 

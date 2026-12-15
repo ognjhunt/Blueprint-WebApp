@@ -94,9 +94,9 @@ describe("with statements saved", () => {
 
 describe("on the offer page", () => {
   it("sits apart from the offer form, from the page's own read, for a company with no offer yet", async () => {
-    const { PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION } = await import("@/lib/pilotOffers");
+    const { PILOT_OFFER_STATEMENT_5, PILOT_OFFER_STATEMENT_5_VERSION } = await import("@/lib/pilotOffers");
     const { default: PilotOfferSettings } = await import("@/pages/PilotOfferSettings");
-    fetchMock.mockResolvedValueOnce(answer({ offer: null, offers: [], statement: { version: PILOT_OFFER_STATEMENT_4_VERSION, text: PILOT_OFFER_STATEMENT_4 },
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, offers: [], statement: { version: PILOT_OFFER_STATEMENT_5_VERSION, text: PILOT_OFFER_STATEMENT_5 },
       standsBehind: { riskAssessment: "own_staff" } }));
     render(<PilotOfferSettings />);
     const region = await screen.findByRole("region", { name: "Insurance, safety, repairs and cameras" });

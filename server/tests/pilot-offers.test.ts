@@ -215,7 +215,7 @@ describe("a company's pilot offer", () => {
     expect(read.body.offer).toMatchObject({ published: true, terms: OFFER.terms, limits: OFFER.limits });
     // The form shows and records the fourth version from now on (owner, 2026-12-01, "i approve": the shorter one); an
     // offer saved under `.1` keeps its own.
-    expect(read.body.statement.version).toBe("deployment-offer-2026-12-01.4");
+    expect(read.body.statement.version).toBe("deployment-offer-2026-12-15.5");
     // The form's header: the company's own name and website as a site sees them, for its mark (owner, 2026-11-28).
     expect(read.body.company).toEqual({ name: NORTH.company, website: NORTH.website });
   });

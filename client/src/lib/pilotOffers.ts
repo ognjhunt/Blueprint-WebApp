@@ -68,9 +68,20 @@ export const PILOT_OFFER_STATEMENT_4 = "Anyone can see your company page: your n
   + "where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree "
   + "to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request "
   + "is enough. Your terms are your own, not a quote; Blueprint does not check them.";
+/**
+ * The fifth version (owner, 2026-12-15, "yes, update the deployment offer statements to Fullshift too"): the
+ * statement still carried the old name after the rename to Fullshift. `.5` is `.4` word for word but for the name. It
+ * lists the company and names its icon as `.4` does. `.4` stays as the record of what the companies that published
+ * under it agreed to, and keeps listing them.
+ */
+export const PILOT_OFFER_STATEMENT_5_VERSION = "deployment-offer-2026-12-15.5";
+export const PILOT_OFFER_STATEMENT_5 = "Anyone can see your company page: your name, website and its icon, the jobs you take, "
+  + "where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree "
+  + "to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request "
+  + "is enough. Your terms are your own, not a quote; Fullshift does not check them.";
 /** The version the offer form shows and records now. */
-export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_4_VERSION;
-export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_4;
+export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_5_VERSION;
+export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_5;
 /**
  * Every version an offer may be published under: the versions in force (owner, 2026-12-02: a press agrees to the words
  * shown). Publish under any of them does what its own words say and no more: an offer under `.1` is not listed and keeps
@@ -79,15 +90,15 @@ export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_4;
  * pressed. A change of words adds its version here.
  */
 export const PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
-  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION] as const;
+  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5_VERSION] as const;
 export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE;
 /** The words of each version in `PILOT_OFFER_STATEMENT_VERSIONS`, as recorded. */
 export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT,
   [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2, [PILOT_OFFER_STATEMENT_3_VERSION]: PILOT_OFFER_STATEMENT_3,
-  [PILOT_OFFER_STATEMENT_4_VERSION]: PILOT_OFFER_STATEMENT_4 };
+  [PILOT_OFFER_STATEMENT_4_VERSION]: PILOT_OFFER_STATEMENT_4, [PILOT_OFFER_STATEMENT_5_VERSION]: PILOT_OFFER_STATEMENT_5 };
 /**
  * The words by which a version tells the company it is listed for anyone to see (`opens`, its first words) with its robots
- * and past work (`names`): `.2` and `.3` in theirs, `.4` in its own.
+ * and past work (`names`): `.2` and `.3` in theirs, `.4` and `.5` in theirs.
  */
 const LISTING_WORDS: ReadonlyArray<{ opens: string; names: string }> = [
   { opens: "We list your company on Blueprint for anyone to see", names: "the robots you use and the past work you enter" },
@@ -105,7 +116,7 @@ export function pilotOfferStatementLists(version: unknown): boolean {
 /**
  * Whether an offer published under this version told the company that a site sees its website's icon: only then is the
  * icon fetched, stored or shown (`server/utils/companyMark.ts`). Read from the version's own words, not its name: "your
- * website and its icon" (`.1` to `.3`), "website and its icon" (`.4`).
+ * website and its icon" (`.1` to `.3`), "website and its icon" (`.4` and `.5`).
  */
 export function pilotOfferStatementNamesIcon(version: unknown): boolean {
   return typeof version === "string" && PILOT_OFFER_STATEMENT_VERSIONS.includes(version)

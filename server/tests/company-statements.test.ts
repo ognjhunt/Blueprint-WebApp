@@ -13,7 +13,7 @@ import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { PILOT_OFFER_STATEMENT_4_VERSION } from "../../client/src/lib/pilotOffers";
-import { COMPANY_STATEMENTS_STATEMENT_VERSION } from "../../client/src/lib/standsBehind";
+import { COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION } from "../../client/src/lib/standsBehind";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -151,6 +151,16 @@ describe("saving", () => {
     // The rest of the record is as it was.
     expect({ ...companyDoc(NORTH), standsBehind: undefined }).toEqual({ ...NORTH, standsBehind: undefined });
     expect([...state.docs.keys()].some(key => key.startsWith("pilotOffers/"))).toBe(false);
+  });
+
+  it("takes a save under .1 and under .2, each recorded under the version sent, and shows a record saved under .1", async () => {
+    expect(COMPANY_STATEMENTS_STATEMENT_VERSION).toBe("company-statements-2026-12-15.2");
+    for (const version of [COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION, COMPANY_STATEMENTS_STATEMENT_VERSION]) {
+      const saved = await putStatements(NORTH, FULL, version);
+      expect(saved.status, saved.raw).toBe(200);
+      expect(companyDoc(NORTH).standsBehind).toMatchObject({ statementVersion: version });
+      expect(companyStatementsOf(companyDoc(NORTH), Date.now())).toEqual(FULL);
+    }
   });
 
   it("refuses an unknown statement version and a body it cannot read, and changes nothing", async () => {

@@ -42,7 +42,10 @@ describe("shownStandsBehind", () => {
     expect(shownStandsBehind({ riskAssessment: "own_staff", statementVersion: "company-statements-2026-01-01.0" }, now)).toEqual({});
     expect(shownStandsBehind(undefined, now)).toEqual({});
     expect(shownStandsBehind({ riskAssessment: "own_staff", ...IN_FORCE }, now)).toEqual({ riskAssessment: "own_staff" });
-    expect([...COMPANY_STATEMENTS_VERSIONS_IN_FORCE]).toEqual(["company-statements-2026-12-09.1"]);
+    expect([...COMPANY_STATEMENTS_VERSIONS_IN_FORCE]).toEqual(["company-statements-2026-12-09.1", "company-statements-2026-12-15.2"]);
+    // A record saved under `.1` is still shown; one saved under `.2` too.
+    expect(shownStandsBehind({ riskAssessment: "own_staff", statementVersion: "company-statements-2026-12-09.1" }, now)).toEqual({ riskAssessment: "own_staff" });
+    expect(shownStandsBehind({ riskAssessment: "own_staff", statementVersion: "company-statements-2026-12-15.2" }, now)).toEqual({ riskAssessment: "own_staff" });
   });
 });
 
@@ -94,7 +97,7 @@ describe("standsBehindCardLine", () => {
 
 describe("the words", () => {
   it("are the brief's", () => {
-    expect(COMPANY_STATEMENTS_STATEMENT).toBe("By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them.");
+    expect(COMPANY_STATEMENTS_STATEMENT).toBe("By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Fullshift does not check them.");
     expect(STANDS_BEHIND_HEADING).toBe("Insurance, safety, repairs and cameras");
     expect(STANDS_BEHIND_NOTE).toBe("The company's own statements. Fullshift has not checked them.");
     expect(STANDS_BEHIND_NUDGE).toBe("Sites see 'Not stated' for insurance, safety, repairs and cameras until you fill them in.");
