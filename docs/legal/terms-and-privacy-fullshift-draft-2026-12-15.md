@@ -5,16 +5,17 @@ and nobody has been asked to agree to it.** The live pages stay Terms 2026-12-09
 until the owner approves wording and a new version is published (see "What publishing takes" at the end).
 
 This draft starts from the live text of `client/src/pages/Terms.tsx` and `client/src/pages/Privacy.tsx` and changes
-two things. Where they said "Blueprint" for the service or for the company as a party, they say "Fullshift". And, as
-the owner chose on 2026-12-15 (option 2B), each opening names the website as "the Fullshift website, at tryblueprint.io
-or any address we move it to". Nothing else in either document is changed: every right, promise, limit, provider and
+three things, as the owner chose on 2026-12-15. Where they said "Blueprint" for the service or for the company as a
+party, they say "Fullshift". Each opening says the company is "doing business as Fullshift" (option 1B). And each
+opening names the website as "the Fullshift website, at tryblueprint.io or any address we move it to" (option 2B).
+Nothing else in either document is changed: every right, promise, limit, provider and
 date stays as it is.
 
 ## What stays
 
 - **The legal entity.** The contract is still with Blueprint Robotics, Inc., 6801 Burnet Rd, Austin, TX 78757: that is
-  the company's legal name, and it changes only if the company itself is renamed. "Fullshift" becomes the defined
-  short name for that company, the way "Blueprint" was.
+  the company's legal name, and it changes only if the company itself is renamed. The documents say it does business
+  as Fullshift, and "Fullshift" becomes its defined short name, the way "Blueprint" was.
 - **The addresses.** The site is served at tryblueprint.io and the mailboxes are @tryblueprint.io until the site
   moves (`docs/runbooks/move-the-site-address.md`). With option 2B the documents cover the website at any address we
   move it to, so the move needs no new legal version.
@@ -25,7 +26,8 @@ date stays as it is.
 
 ### 1. How the documents name the company
 
-**Open.** The owner asked for research on the name Fullshift before choosing (2026-12-15).
+**Chosen: 1B** (owner, 2026-12-15, after the name check below). The owner may still change the spelling to "Full
+Shift": see the note after the table.
 
 What a name check on 2026-12-15 found (a scan, not a legal clearance):
 
@@ -44,8 +46,8 @@ What a name check on 2026-12-15 found (a scan, not a legal clearance):
 
 | | Opening of the Terms | Notes |
 |---|---|---|
-| **1A** (in the full text below) | These Terms are an agreement between you and Blueprint Robotics, Inc. ("Fullshift", "we"), 6801 Burnet Rd, Austin, TX 78757. | The smallest change: only the defined name moves. |
-| **1B** | These Terms are an agreement between you and Blueprint Robotics, Inc., doing business as Fullshift ("Fullshift", "we"), 6801 Burnet Rd, Austin, TX 78757. | Tells a reader why the footer says Blueprint Robotics while the site says Fullshift. |
+| **1A** | These Terms are an agreement between you and Blueprint Robotics, Inc. ("Fullshift", "we"), 6801 Burnet Rd, Austin, TX 78757. | The smallest change: only the defined name moves. |
+| **1B** (chosen; in the full text below) | These Terms are an agreement between you and Blueprint Robotics, Inc., doing business as Fullshift ("Fullshift", "we"), 6801 Burnet Rd, Austin, TX 78757. | Tells a reader why the footer says Blueprint Robotics while the site says Fullshift. |
 
 The Privacy Policy's opening follows the same choice ("This policy explains how Blueprint Robotics, Inc. ("Fullshift",
 "we") ..." or "... Blueprint Robotics, Inc., doing business as Fullshift ("Fullshift", "we") ...").
@@ -53,6 +55,13 @@ The Privacy Policy's opening follows the same choice ("This policy explains how 
 Either way the company is trading as Fullshift. A company that does business under a name other than its legal one
 usually files an assumed name (in Texas, an assumed name certificate). That applies whichever wording you choose; it is
 worth confirming with counsel.
+
+**If the name becomes "Full Shift".** The site changes with one command (`node scripts/brand/set-brand.mjs --name "Full
+Shift"`), but these documents carry the name in pinned text. Settling the spelling before this version is published
+saves a second version: the draft would then say "doing business as Full Shift ("Full Shift", "we")" and "Full Shift"
+wherever it now says "Fullshift". The two-word spelling is the plain phrase and the exact name both businesses above
+trade under, so it is harder to register as a trademark, and to find in search, than "Fullshift"; worth putting to
+counsel with the filing.
 
 ### 2. How the documents name the website
 
@@ -92,11 +101,11 @@ names. It can be drafted next.
 
 ## Every change
 
-There are 24 changes of name in the Terms and 19 in the Privacy Policy, and in each opening the website is named as option 2B words it; the full text follows below. They fall in 22 and 15 sentences, listed once each (a sentence with two changes is one entry), and the same sentence in a table row is listed again as its own entry. Nothing else differs from the live pages except the effective date and the version note.
+There are 24 changes of name in the Terms and 19 in the Privacy Policy, and each opening says "doing business as Fullshift" (1B) and names the website as 2B words it; the full text follows below. They fall in 22 and 15 sentences, listed once each (a sentence with two changes is one entry), and the same sentence in a table row is listed again as its own entry. Nothing else differs from the live pages except the effective date and the version note.
 
 ### Terms of Service
 
-1. **Opening.** Before: "These Terms are an agreement between you and Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757." After: "These Terms are an agreement between you and Blueprint Robotics, Inc. (“**Fullshift**”, “we”), 6801 Burnet Rd, Austin, TX 78757."
+1. **Opening.** Before: "These Terms are an agreement between you and Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757." After: "These Terms are an agreement between you and Blueprint Robotics, Inc., **doing business as Fullshift** (“**Fullshift**”, “we”), 6801 Burnet Rd, Austin, TX 78757."
 2. **Opening.** Before: "They apply to tryblueprint.io, the private job links we send and Blueprint accounts (the “Service”)." After: "They apply to **the Fullshift website, at tryblueprint.io or any address we move it to,** the private job links we send and **Fullshift** accounts (the “Service”)."
 3. **1. The Service.** Before: "Blueprint helps a site find a deployment company for one of its recurring jobs." After: "**Fullshift** helps a site find a deployment company for one of its recurring jobs."
 4. **1. The Service.** Before: "Blueprint does not test any robot in the simulation." After: "**Fullshift** does not test any robot in the simulation."
@@ -121,7 +130,7 @@ There are 24 changes of name in the Terms and 19 in the Privacy Policy, and in e
 
 ### Privacy Policy
 
-1. **Opening.** Before: "This policy explains how Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on tryblueprint.io, in the private job links we send and in Blueprint accounts." After: "This policy explains how Blueprint Robotics, Inc. (“**Fullshift**”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on **the Fullshift website, at tryblueprint.io or any address we move it to,** in the private job links we send and in **Fullshift** accounts."
+1. **Opening.** Before: "This policy explains how Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on tryblueprint.io, in the private job links we send and in Blueprint accounts." After: "This policy explains how Blueprint Robotics, Inc., **doing business as Fullshift** (“**Fullshift**”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on **the Fullshift website, at tryblueprint.io or any address we move it to,** in the private job links we send and in **Fullshift** accounts."
 2. **Opening.** Before: "Blueprint is responsible for that information." After: "**Fullshift** is responsible for that information."
 3. **What we collect.** Before: "When they agree a deployment on Blueprint, we keep the terms they agreed, what each of them marks and reports about it, including any problem either reports, and their answers about how it went." After: "When they agree a deployment on **Fullshift**, we keep the terms they agreed, what each of them marks and reports about it, including any problem either reports, and their answers about how it went."
 4. **What we collect.** Before: "If a site and a deployment company agree to share a physical pilot's outcomes with Blueprint, we may also receive its scope, milestones and operating measurements under those permissions." After: "If a site and a deployment company agree to share a physical pilot's outcomes with **Fullshift**, we may also receive its scope, milestones and operating measurements under those permissions."
@@ -152,7 +161,7 @@ Effective [the day it is published]
 
 *[Version note: the new version's id, and that it replaced version 2026-12-09.1, effective December 9, 2026. The links to earlier versions are unchanged.]*
 
-These Terms are an agreement between you and Blueprint Robotics, Inc. (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to the Fullshift website, at tryblueprint.io or any address we move it to, the private job links we send and Fullshift accounts (the “Service”). If you use the Service for a company, you accept these Terms on its behalf and confirm you are authorized to. If you do not agree, do not use the Service.
+These Terms are an agreement between you and Blueprint Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to the Fullshift website, at tryblueprint.io or any address we move it to, the private job links we send and Fullshift accounts (the “Service”). If you use the Service for a company, you accept these Terms on its behalf and confirm you are authorized to. If you do not agree, do not use the Service.
 
 #### 1. The Service
 
@@ -276,7 +285,7 @@ Effective [the day it is published]
 
 *[Version note: the new version's id, and that it replaced version 2026-12-09.1, effective December 9, 2026. The links to earlier versions are unchanged.]*
 
-This policy explains how Blueprint Robotics, Inc. (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.
+This policy explains how Blueprint Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.
 
 #### What we collect
 
