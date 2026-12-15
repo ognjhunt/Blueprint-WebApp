@@ -75,9 +75,9 @@ const KNOWN_TODAY: ReadonlyArray<{ file: string; sentence: string }> = [
   // The Terms and Privacy Policy in force: a change needs a new version the owner approves. A long legal sentence is
   // named by the part of it that says the word.
   { file: "client/src/pages/Terms.tsx", sentence: "Any physical pilot is agreed directly between the site and the deployment company." },
-  { file: "client/src/pages/Terms.tsx", sentence: "Blueprint charges no fee for and takes no percentage of any pilot or deployment." },
+  { file: "client/src/pages/Terms.tsx", sentence: "Fullshift charges no fee for and takes no percentage of any pilot or deployment." },
   { file: "client/src/pages/Terms.tsx", sentence: "agree the physical pilot's dates, scope and any price directly, and the deployment company or its integrator contracts for the physical work." },
-  { file: "client/src/pages/Privacy.tsx", sentence: "If a site and a deployment company agree to share a physical pilot's outcomes with Blueprint," },
+  { file: "client/src/pages/Privacy.tsx", sentence: "If a site and a deployment company agree to share a physical pilot's outcomes with Fullshift," },
   { file: "client/src/pages/Privacy.tsx", sentence: "to record a physical pilot's outcomes only under the parties' agreed permissions;" },
   { file: "client/src/pages/Privacy.tsx", sentence: "If the site and the company also agree to share a pilot's records with us," },
   { file: "client/src/pages/Privacy.tsx", sentence: "Physical pilot records are included only under a separate agreement," },

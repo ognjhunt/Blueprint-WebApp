@@ -6,36 +6,37 @@ import { COMPANY } from "@/data/company";
 import { PREVIOUS_PRIVACY_URL, PREVIOUS_PRIVACY_VERSION, legalEffectiveDate } from "@/lib/legalAcceptance";
 
 /**
- * FROZEN: the Privacy Policy of version 2026-11-25.2, in force from 2026-11-25 until the next version replaced it
- * (owner, 2026-11-29: "update the terms and privacy to match what's live": a job is posted from its description, a
- * video is optional, and deployment offers and company pages are live). Its sections are copied word for word from
- * `Privacy.tsx` as it stood at 2026-11-25.2. Do not edit the sections: they are the policy as it stood. Change
- * Privacy.tsx instead.
+ * FROZEN: the Privacy Policy of version 2026-11-29.1, in force from 2026-11-29 until the next version replaced it
+ * (owner, 2026-12-01: "go with recs": pages and emails say "meet", never "introduction", and the Privacy Policy names
+ * reading the public website of a site's business). Its sections are copied word for word from `Privacy.tsx` as it
+ * stood at 2026-11-29.1. Do not edit the sections: they are the policy as it stood. Change Privacy.tsx instead.
  */
-const SHARING_SENTENCE = "Starting a job means that, once it has its video, we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, your video without its sound, the simulation we build from it, and what counts as the job done.";
+const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
 const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you ask for an introduction to it.";
 const COMPANY_USE_SENTENCE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
 const WITHDRAWAL_SENTENCE = "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.";
 const OLDER_JOB_SENTENCE = "A job started before November 12, 2026 is shared with companies only after you agree to share it on the job's page.";
-const COMPANY_APPLICATION_SENTENCE = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer). Answers you gave before November 23, 2026 stay under an alias.";
+const COMPANY_APPLICATION_SENTENCE = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only through an introduction: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to be introduced as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.";
+const NO_VIDEO_JOB_SENTENCE = "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.";
+const OTHER_JOBS_SENTENCE = "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.";
 
 const privacyPolicySections = [
   {
     title: "What we collect",
     body:
-      "What you give us: your name, work email, company, role and phone number; the site and job you describe; your answers to our questions about the job; account details; and messages you send us. After an introduction, we ask the site and the deployment company what happened, and keep their answers. If a site and a deployment company agree to share a physical pilot's outcomes with Blueprint, we may also receive its scope, milestones and operating measurements under those permissions. Deployment companies give us their company's name, a contact name, email and website, and their answers about jobs. Nothing is charged today; Stripe holds the records of payments made before the free beta. What we collect automatically: your IP address, browser and device type, pages you visit, and errors the website runs into.",
+      "What you give us: your name, work email, company, role and phone number; the site and job you describe; your answers to our questions about the job; account details; and messages you send us. After an introduction, we ask the site and the deployment company what happened, and keep their answers. If a site and a deployment company agree to share a physical pilot's outcomes with Blueprint, we may also receive its scope, milestones and operating measurements under those permissions. When you open a job from the link we email you, we record that you did, so we know the job is yours. Deployment companies give us their company's name, a contact name, email and website, and their answers about jobs; a company that publishes a deployment offer also gives us its terms, the kinds of job it takes, where it works, the robots it uses, the past work it enters and any booking link, and we fetch the icon from its website and keep a copy. We keep a record of each introduction. Nothing is charged today; Stripe holds the records of payments made before the free beta. What we collect automatically: your IP address, browser and device type, pages you visit, and errors the website runs into.",
     icon: SquareStack,
   },
   {
     title: "Site footage",
     body:
-      `When a site films its job, we receive the video and photos, when and where they were taken, and the phone's motion and depth data where available. A phone video can show people and can include sound, such as conversations nearby. We keep the original upload as received, including any sound, for the uses and retention periods in this policy. We remove the sound before any automated review of the footage, before sending it to an AI or 3D-processing provider, and before a deployment company sees it, and we do not analyze speech. We and our listed processing providers use the footage to draft and check the job description and to build the simulation. ${SHARING_SENTENCE} We do not remove people from job footage or blur them. Blueprint and the listed processing providers, World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area. Companies see your video as you filmed it, without its sound. We ask sites to avoid screens and paperwork.`,
+      `A video is optional. When a site films its job, we receive the video and photos, when and where they were taken, and the phone's motion and depth data where available. A phone video can show people and can include sound, such as conversations nearby. We keep the original upload as received, including any sound, for the uses and retention periods in this policy. We remove the sound before any automated review of the footage, before sending it to an AI or 3D-processing provider, and before a deployment company sees it, and we do not analyze speech. We and our listed processing providers use the footage to draft and check the job description and to build the simulation. ${SHARING_SENTENCE} We do not remove people from job footage or blur them. Blueprint and the listed processing providers, World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area. Companies see your video as you filmed it, without its sound. We ask sites to avoid screens and paperwork.`,
     icon: Waypoints,
   },
   {
     title: "How we use it",
     body:
-      "To run the Service: to reply to you; to set up your job or account; to draft the job description and build the simulation; to share each job with the deployment companies we approve; to make the introductions a site asks for and ask both sides afterwards what happened; to record a physical pilot's outcomes only under the parties' agreed permissions; to send the emails you need, such as a job update or a company's answer; to keep the Service secure and prevent fraud; to see how the website is used so we can improve it; and to meet our legal obligations. We do not sell personal information, and we do not use your footage to train AI models without your written agreement. The only use that California law could treat as sharing for cross-context behavioral advertising is the optional marketing cookies described below, which are off unless you turn them on.",
+      "To run the Service: to reply to you; to set up your job or account; to draft the job description and build the simulation; to share each job with the deployment companies we approve; to take names and contact details out of what a site or a deployment company writes before the other side reads it, and to pick a short standard summary of a job from the site's words; to show a site the deployment offers that fit its job, and to list on Blueprint the companies that publish an offer under the current offer statement; to tell a deployment company looking at one of a site's listed jobs about that site's other listed jobs; to email a site when a company asks for its video, and, when a site asks, a link to the list of its jobs; to make the introductions a site asks for, or that a deployment offer makes, and ask both sides afterwards what happened; to record a physical pilot's outcomes only under the parties' agreed permissions; to send the emails you need, such as a job update or a company's answer; to keep the Service secure and prevent fraud; to see how the website is used so we can improve it; and to meet our legal obligations. We do not sell personal information, and we do not use your footage to train AI models without your written agreement. The only use that California law could treat as sharing for cross-context behavioral advertising is the optional marketing cookies described below, which are off unless you turn them on.",
     icon: Shield,
   },
   {
@@ -55,7 +56,7 @@ const capturePrivacyAnnex = [
   ["Sound", "Phone videos can record sound, including conversations; Blueprint's browser recorder films without it. We keep an uploaded original as received, remove the sound before any automated review, before sending footage to an AI or 3D-processing provider and before a deployment company sees it, and do not analyze speech. Avoid filming conversations, and turn sound off where your camera allows."],
   ["Screens and paperwork", "Avoid them when filming where practical: companies see your video as you filmed it."],
   ["Location", "Used to tie the job to the right site. A deployment company sees the city, state and country of the job, not the address you typed."],
-  ["Deployment companies", `${SHARING_SENTENCE} ${CONTACT_DETAILS_SENTENCE} ${OLDER_JOB_SENTENCE}`],
+  ["Deployment companies", `${SHARING_SENTENCE} ${NO_VIDEO_JOB_SENTENCE} ${CONTACT_DETAILS_SENTENCE} ${OTHER_JOBS_SENTENCE} ${OLDER_JOB_SENTENCE}`],
   ["Withdrawal", WITHDRAWAL_SENTENCE],
   ["After an introduction", "We ask the site and the deployment company what happened, up to three times (14, 45 and 90 days after the introduction), and record their answers on the job. If the site and the company also agree to share a pilot's records with us, that agreement sets what we receive, who may see it and how it may be used."],
 ];
@@ -63,11 +64,11 @@ const capturePrivacyAnnex = [
 const rolePrivacyAnnex = [
   {
     title: "Deployment companies",
-    body: `Your account holds your company's name, the contact details you give us and your answers about jobs. ${COMPANY_APPLICATION_SENTENCE} When a site accepts your application, we give you the site's name, address and contact details.`,
+    body: `Your account holds your company's name, the contact details you give us, your answers about jobs and any deployment offer you publish. ${COMPANY_APPLICATION_SENTENCE} When an introduction is made, we give you the site's email, the place it gave us and any name it gave us. If you publish your offer under the current offer statement, we list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, with the number of introductions you have had on Blueprint and of those that sites marked as a site visit or a deployment agreed. Your terms are shown only to a site whose job fits your offer on paper.`,
   },
   {
     title: "Sites",
-    body: "Your job holds your contact details, the site's address, the job description, your footage, the answers deployment companies gave, the introductions you asked for and what each side told us happened after.",
+    body: "Your job holds your contact details, the place or address you gave us, the job description, your answers to our questions, your footage if you added it, the answers deployment companies gave, the deployment offers you asked for or accepted, the introductions made and what each side told us happened after.",
   },
 ];
 
@@ -181,7 +182,7 @@ const privacySubprocessorCategories = [
   {
     category: "AI, 3D processing and compute",
     providers: [
-      ["OpenAI", "Reading what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, drafting replies, and sorting incoming requests"],
+      ["OpenAI", "Reading what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, taking names and contact details out of what sites and deployment companies write, picking a short summary of a job from the site's words, turning a company's question into one we ask sites with similar jobs, reading a deployment company's website when it applies, drafting replies, and sorting incoming requests"],
       ["Google Gemini", "Watching site footage, with its sound removed, and frames from it, together with what the site wrote about the job, to draft and check the job description and to find what the simulation needs"],
       ["Meta", "Outlining objects and areas in site footage, with its sound removed, to prepare the simulation"],
       ["Anthropic", "May read what the site wrote about the job and frames from its video to draft the job description and prepare the simulation, draft replies, and sort incoming requests, for jobs started and requests sent under the version of this policy effective November 13, 2026, or a later one. For earlier jobs: only drafting the job description from video frames, when the site chose that option. Also drafting and sorting internal work where we configure it"],
@@ -255,11 +256,16 @@ export default function PrivacyPrevious() {
         <p>
           We share personal information with the providers below, only for the function listed and under contract.
           We also share each job with the robot deployment companies we approve. They receive the site&rsquo;s
-          description of the job, its video without its sound, the simulation and what counts as the job done, only to
-          decide whether they can do the job. They are not our providers. A site sees a company&rsquo;s name
-          and website with each answer the company gives (an answer given before November 23, 2026 stays under an
-          alias). A site&rsquo;s name, address and contact details go to a company only when the site accepts it, and the
-          site then receives the company&rsquo;s contact details.
+          description of the job after an automated check that is designed to take names, addresses and contact details
+          out of it, its answers, the kind of job, the city and state, its video without its sound if it has one, any simulation and what counts as the job done if
+          the site told us, only to decide whether they can do the job. They are not our providers. A site sees a
+          company&rsquo;s name and website with each answer the company gives (an answer given before November 23, 2026
+          stays under an alias), and the name, website, icon and terms of each deployment offer that fits its job. A
+          site&rsquo;s details go to a company only through an introduction: when the site accepts the company, or a
+          deployment offer is asked for and confirmed, or sent and accepted. The company then receives the site&rsquo;s
+          email, the place it gave us and any name it gave us, and the site receives the company&rsquo;s contact details.
+          What a company publishes for anyone to see is listed on Blueprint as described above; a company&rsquo;s terms
+          are not.
           We may also disclose information when the law requires it, to protect people&rsquo;s safety or our rights, or
           as part of a merger or sale of the business, in which case this policy continues to apply to it.
         </p>
@@ -277,7 +283,13 @@ export default function PrivacyPrevious() {
           AI providers working for us read frames from a site&rsquo;s video, with what the site wrote about the job, to
           draft the job description. That is OpenAI, or Anthropic for jobs started and requests sent under the version of
           this policy effective November 13, 2026, or a later one, with Google Gemini checking the footage. For an earlier
-          job, Anthropic receives frames only if the site chose that option. We also use the providers listed above to
+          job, Anthropic receives frames only if the site chose that option. Before a deployment company reads what a
+          site wrote, or a site reads what a company wrote, an AI provider listed above runs a check that is designed to
+          take out the names and contact details our rules did not, for a job with or without a video. It also picks a short standard summary of a job,
+          using only words from the site&rsquo;s description once those have been checked; the summary is shown beside
+          the site&rsquo;s words, and the site can remove it. It also turns a company&rsquo;s question or reason, after that
+          check, into a question we may ask sites with similar jobs, and reads a deployment
+          company&rsquo;s own website when it applies. We also use the providers listed above to
           build simulations and sort incoming requests. Each provider gets only what its step needs and receives footage
           without its sound. No provider may use it for its own purposes, and none receives your footage as training data.
         </p>

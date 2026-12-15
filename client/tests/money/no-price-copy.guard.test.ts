@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { OUR_NAMES_PATTERN } from "@/data/brand";
 
 import { PRICE_RULES, priceFindings, sentencesOf } from "../../../scripts/qa/price-statements";
 import { visibleTextOf } from "../../../scripts/qa/visible-text";
@@ -54,7 +55,8 @@ const ALLOWED: readonly Allowance[] = [
     sentence: /the site and the deployment company agree the physical pilot.{0,30}\bprice\b/i,
     reason: "a pilot's price is agreed between the site and the company; Fullshift states none" },
   { file: /^client\/src\/pages\/Terms\w*\.tsx$/, rule: "an amount of money",
-    sentence: /^Blueprint's total liability for all claims .* and \$100\.$/, reason: "the Terms' liability cap, not a price" },
+    // Our own name, current or earlier: the current Terms say Fullshift, the frozen ones the name they were agreed under.
+    sentence: new RegExp(`^(?:${OUR_NAMES_PATTERN})'s total liability for all claims .* and \\$100\\.$`), reason: "the Terms' liability cap, not a price" },
   { file: /^client\/src\/pages\/Privacy\w*\.tsx$/, rule: "a payment element", sentence: /^Stripe$/,
     reason: "the processor the privacy policy names for payment records made before the free beta" },
   // Owner, 2026-11-23 ("yes build it this way"): an application says how the company charges for its own work, with an

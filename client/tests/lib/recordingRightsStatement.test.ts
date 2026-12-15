@@ -90,7 +90,7 @@ describe("recording-rights statement", () => {
     // Since Terms 2026-11-21.1 (launch copy) the clause says "send a video" and the uses say "job description" for "job
     // brief"; the uses are the same.
     expect(terms).toContain("When you send a video, you confirm that you are authorized to record the site "
-      + "and to let Blueprint use the recording as these Terms describe.");
+      + "and to let Fullshift use the recording as these Terms describe.");
     expect(terms).toContain("may process the recording and derived frames to draft the job description and build the simulation.");
     // Since Terms 2026-11-19.1 (owner: the early trial dropped) the Terms no longer say Fullshift runs robot software in
     // the simulation. The v2 sentence, which lets Fullshift "run candidate robot policies in it", is a permission a site
