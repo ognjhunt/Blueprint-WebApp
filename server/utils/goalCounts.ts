@@ -12,10 +12,13 @@ import { isInternalTestJob } from "./internalTestJob";
 import { companyMaySeeJobs, isApprovedDeploymentCompanyRecord } from "./companyTerms";
 import { latestAnswerOf, outcomesOf, type IntroductionLike } from "./jobOutcomeGate";
 import { isResponse, median } from "./marketplaceNumbers";
-import type { OutcomeState } from "../../client/src/lib/jobOutcomeStates";
+import { EARLIER_OUTCOME_STATES, OUTCOME_STATES, type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
+import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "../../client/src/lib/pilotOffers";
+import { publishedOffersOf } from "./companyOffers";
 
 type Data = Record<string, any>;
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** One source as one tally key: `none`, or its values in a fixed order (`ref=…|utm_source=…|utm_medium=…|utm_campaign=…|from=host`). */
 export function arrivalSourceKey(value: unknown): string {
@@ -134,4 +137,74 @@ export function introductionsByFurthestState(introductions: ReadonlyArray<(Intro
     if (ended) endedNotGoingAhead += 1;
   }
   return { byFurthest, endedNotGoingAhead };
+}
+
+/**
+ * Published offers (`pilotOffers/{companyId}`: offer 1 and `moreOffers`, each with its own `published`; a malformed offer
+ * is skipped), not counting the internal test company. An offer counts once under each kind it takes, so `byKind` can sum
+ * to more than `offers`. Every kind is listed, even at 0. `companies` counts a company with any published offer once.
+ */
+export function publishedOffersByKind(records: ReadonlyArray<{ id: string; data: Data }>, excludedCompanyIds: ReadonlySet<string>):
+  { offers: number; companies: number; byKind: Record<OfferJobType, number> } {
+  const byKind = Object.fromEntries(PILOT_OFFER_JOB_TYPES.map(kind => [kind, 0])) as Record<OfferJobType, number>;
+  let offers = 0, companies = 0;
+  for (const record of records) {
+    if (excludedCompanyIds.has(record.id)) continue;
+    const published = publishedOffersOf(record.data);
+    if (!published.length) continue;
+    companies += 1; offers += published.length;
+    for (const offer of published) for (const kind of offer.body.kinds) byKind[kind] += 1;
+  }
+  return { offers, companies, byKind };
+}
+
+/** A job's start as milliseconds: a Firestore Timestamp, a Date or an ISO string; null when it is anything else. */
+const startMs = (value: unknown): number | null => {
+  const at = value instanceof Date ? value.getTime()
+    : typeof value === "string" ? Date.parse(value)
+    : value && typeof (value as Data).toMillis === "function" ? (value as Data).toMillis()
+    : value && typeof (value as Data).toDate === "function" ? (value as Data).toDate()?.getTime?.() : NaN;
+  return typeof at === "number" && Number.isFinite(at) ? at : null;
+};
+
+/**
+ * Real site jobs (not test jobs; buyer type site operator, as `sourceCounts` reads them) started in the last 7 and 30 days,
+ * rolling back from `nowMs` (a start slightly after it counts as in). A job whose start (`createdAt`) cannot be read is
+ * counted in `startUnknown`, not dropped.
+ */
+export function realSiteJobsStarted(jobs: ReadonlyArray<Data>, nowMs: number): { last7Days: number; last30Days: number; startUnknown: number } {
+  const out = { last7Days: 0, last30Days: 0, startUnknown: 0 };
+  for (const job of jobs) {
+    if (isInternalTestJob(job) || job?.request?.buyerType !== "site_operator") continue;
+    const at = startMs(job?.createdAt);
+    if (at === null) { out.startUnknown += 1; continue; }
+    if (at > nowMs - 7 * DAY_MS) out.last7Days += 1;
+    if (at > nowMs - 30 * DAY_MS) out.last30Days += 1;
+  }
+  return out;
+}
+
+const STATE_ORDER: readonly OutcomeState[] = [...OUTCOME_STATES, ...EARLIER_OUTCOME_STATES];
+
+/**
+ * Well-formed outcome answers by UTC day (`YYYY-MM-DD` of the answer's time, days ascending) and state (in the order of
+ * `OUTCOME_STATES`, then the earlier ones; only states that occur). An answer whose time does not parse is left out.
+ * State and day only: no side, reason or id.
+ */
+export function outcomeAnswersByDay(introductions: ReadonlyArray<IntroductionLike | null | undefined>):
+  { answers: number; byDay: Record<string, Partial<Record<OutcomeState, number>>> } {
+  const tally = new Map<string, Map<OutcomeState, number>>();
+  let answers = 0;
+  for (const introduction of introductions) {
+    for (const record of outcomesOf(introduction)) {
+      const at = Date.parse(record.atIso);
+      if (!Number.isFinite(at)) continue;
+      const day = new Date(at).toISOString().slice(0, 10), states = tally.get(day) ?? new Map<OutcomeState, number>();
+      states.set(record.state, (states.get(record.state) ?? 0) + 1); tally.set(day, states); answers += 1;
+    }
+  }
+  const byDay: Record<string, Partial<Record<OutcomeState, number>>> = {};
+  for (const day of [...tally.keys()].sort())
+    byDay[day] = Object.fromEntries(STATE_ORDER.filter(state => tally.get(day)!.has(state)).map(state => [state, tally.get(day)!.get(state)!]));
+  return { answers, byDay };
 }

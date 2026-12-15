@@ -40,7 +40,15 @@
  *   referring host kept since 2026-12-06, `client/src/lib/arrivalSource.ts`;
  *   `none` for every record before); `share_to_first_answer` (site jobs shared
  *   with companies: how many were answered and the median hours to the first
- *   answer); `introductions_by_furthest_state` (real jobs only).
+ *   answer); `introductions_by_furthest_state` (real jobs only);
+ * - the friction review's G5 (2026-12-15), also from `server/utils/goalCounts.ts`:
+ *   `offers_published` (published offers, the internal test company left out,
+ *   and by kind of job: an offer counts once under each kind it takes, so the
+ *   kinds can sum to more than the offers); `real_site_jobs_started` (site
+ *   jobs, not test jobs, created in the last 7 and 30 days, rolling back from
+ *   now; `start_unknown` are those with no readable creation time);
+ *   `outcome_answers_by_day` (answers on real introductions, by UTC day and
+ *   state: no side, no reason).
  *
  * Exit 2 when the session has no Firebase credentials.
  */
@@ -55,7 +63,9 @@ if (!db) { console.log("no-credentials"); process.exit(2); }
 const req = createRequire(runtimePath);
 const util = (name: string) => req(`${root}/server/utils/${name}.ts`);
 const { companyMaySeeJobs } = util("companyTerms"), { teamJobAccess } = util("teamJobAccess"), { isInternalTestJob } = util("internalTestJob");
-const { isApprovedNotYetIn, sourceCounts, shareToFirstAnswerNumbers, introductionsByFurthestState } = util("goalCounts");
+const { isApprovedNotYetIn, sourceCounts, shareToFirstAnswerNumbers, introductionsByFurthestState,
+  publishedOffersByKind, realSiteJobsStarted, outcomeAnswersByDay } = util("goalCounts");
+const { hasInternalTestCompanyMarker } = util("internalTestCompany");
 const { COMPANY_JOB_VIEWS_COLLECTION } = util("companyJobViews");
 const { siteWalkthroughIdentity } = util("siteWalkthrough"), { storedCompanyClip } = util("websiteCompanyClip"), { storedCompanySimulation } = util("websiteCompanySimulation");
 const tally = (keys: string[]) => JSON.stringify(keys.reduce((m: Record<string, number>, k) => (m[k] = (m[k] ?? 0) + 1, m), {}));
@@ -66,7 +76,10 @@ const days = (iso: unknown) => typeof iso === "string" ? Math.floor((Date.now() 
 const INTERNAL_TEST_BASIS = "internal_test";
 
 /* ------------------------------------------------- C1, as in the playbook */
-const access = (await db.collection("robotTeamAccess").get()).docs.map((d: any) => d.data());
+const accessDocs = (await db.collection("robotTeamAccess").get()).docs;
+const access = accessDocs.map((d: any) => d.data());
+// Marker only, not `isInternalTestCompanyRow`: it needs no BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL here, and it only excludes.
+const testCompanyIds = new Set<string>(accessDocs.filter((d: any) => hasInternalTestCompanyMarker(d.data())).map((d: any) => d.id));
 console.log("applications", access.length, tally(access.map((r: any) => `status=${r.status}`)));
 console.log("applications_waiting", tally(access.filter((r: any) => r.status === "applied").map((r: any) => `age_days=${days(r.appliedAtIso)}|reasons=${(r.companyCheck?.reasons ?? ["unchecked"]).join("+")}`)));
 console.log("approved_by_rule", access.filter((r: any) => r.decidedBy === "auto:company-check.v1").length,
@@ -150,4 +163,11 @@ const realIntroductions = (await db.collectionGroup("introductions").select("out
 const furthest = introductionsByFurthestState(realIntroductions);
 console.log("introductions_by_furthest_state", realIntroductions.length, JSON.stringify(furthest.byFurthest),
   "latest_answer_not_going_ahead", furthest.endedNotGoingAhead);
+// G5 (friction review, 2026-12-15). `pilotOffers/{companyId}` has the same id as the company's `robotTeamAccess` record.
+const offers = publishedOffersByKind((await db.collection("pilotOffers").get()).docs.map((d: any) => ({ id: d.id, data: d.data() })), testCompanyIds);
+console.log("offers_published", offers.offers, "companies", offers.companies, "by_kind", JSON.stringify(offers.byKind));
+const started = realSiteJobsStarted(jobs.map((d: any) => d.data()), Date.now());
+console.log("real_site_jobs_started", "last_7_days", started.last7Days, "last_30_days", started.last30Days, "start_unknown", started.startUnknown);
+const byDay = outcomeAnswersByDay(realIntroductions);
+console.log("outcome_answers_by_day", byDay.answers, JSON.stringify(byDay.byDay));
 process.exit(0);

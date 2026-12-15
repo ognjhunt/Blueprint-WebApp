@@ -712,17 +712,21 @@ and Indeed's workflows".
   code is typed (`client/src/components/site/ProofCode.tsx`, used by
   `client/src/components/site/PilotOffers.tsx` and
   `client/src/components/site/SiteAnswer.tsx`).
+- **G5, the goal cannot be read in one place.** Three lines were added to
+  `scripts/ops/outreach-counts.ts` (helpers in `server/utils/goalCounts.ts`):
+  offers published by kind of job, real jobs started in the last 7 and 30
+  days, and outcome answers by state and day (2026-12-15). The script is
+  still read-only. It has not yet been run against production.
 - **Not from the review's list, built in the same pass.** The site saw your
   application (`server/utils/siteSawApplication.ts`); the answer-speed label
   (`server/utils/companyAnswerSpeed.ts`); the booking-link nudge
   (`client/src/lib/pilotOffers.ts`); a second job keeps the email
   (`client/src/lib/rememberedJobEmail.ts`).
 - **No change for these gaps:** G2 (no job a company could read, with 41 jobs
-  under an older statement), G4 (a video takes a round trip), G5 (the goal
-  cannot be read in one place), G6 (frictions at volume), G8 (lines that say
-  more or less than is true), G9 (the success rule), G10 (the audit walks), and
-  the hard stops in the table above. These are not reported as built here; their
-  state was not re-read.
+  under an older statement), G4 (a video takes a round trip), G6 (frictions at
+  volume), G8 (lines that say more or less than is true), G9 (the success rule),
+  G10 (the audit walks), and the hard stops in the table above. These are not
+  reported as built here; their state was not re-read.
 - **Production has not been re-measured since.** None of the counts in sections
   3c and 7 (companies that may see jobs, jobs listed, applications approved)
   was re-read after these changes, so the verdict in section 6 stands as of the
