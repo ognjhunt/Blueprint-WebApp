@@ -184,7 +184,7 @@ Fullshift, or partners reached through it, takes the other nine.
 | A standard unit | A GPU reports its own specs | A short list of robot kits that roll in and need one outlet |
 | Booking without negotiating | Instant book | Standard terms: an hourly rate and a first-week test |
 | Proof of work | Nights; GPU-seconds | Hours and picks counted, confirmed weekly by both sides |
-| Money | Collects and pays out | An invoice from that count, under the job's spending cap |
+| Money | Collects and pays out | An invoice from that count |
 | Protection | Host damage cover | Insurance that switches on per job; a second operator takes over if one drops out |
 | Trust | ID check, reviews | ID check on the person entering the site; the outcome record |
 | Setup and safety (new) | None | A safety assessment done once per kit and job kind, plus a short site checklist |
@@ -211,6 +211,44 @@ Three ideas that go further:
 One caution from the research: easy hosting floods supply. That is good for
 sites and hard on hosts.
 
+## How the work gets counted
+
+The owner asked how a deployment team knows how much its robot was used each
+day and what it is owed. The research did not cover how each company counts;
+the industry part below is the agent's general knowledge.
+
+**On Fullshift today, nothing is counted.** Final terms record the price and
+its unit: per hour of work, per task or item, a monthly subscription or a
+purchase, and rates per robot by the hour, day, week or month with a minimum
+number of days (`client/src/lib/companyResponses.ts`,
+`client/src/lib/pilotOffers.ts`). How many hours the robot ran, and the
+invoice, stay between the two sides.
+
+**In the industry, the robot counts itself.** Its software logs the hours it
+ran and the items it handled, and the company bills from its own log. Three
+things keep that from being disputed: a monthly minimum (Tutor Intelligence
+bills at least 80 hours a month), the site's own production count, and the
+company's name. An unknown one-person operator has only the second.
+
+What is owed depends on the unit in the terms:
+
+| Unit | What is counted | Who can check it | Trade-off |
+|---|---|---|---|
+| Flat, by the day, week or month | Days on site | Both sides | Simplest; the site pays for idle time |
+| Per hour | Hours the robot ran | Only the robot's log | Needs a rule for idle time and for time stopped |
+| Per task or item | Boxes, pallets, parts | Both: the robot's log and the site's own count | Fairest; needs a rule for what counts as done |
+
+Ways Fullshift could give both sides one count, side by side:
+
+| Option | What it means | Trade-off |
+|---|---|---|
+| A. Count nothing | Steer new operators to flat rates | Works today; nothing to build |
+| B. Weekly confirmation | The operator enters hours or items; the site agrees or disputes | No software on the robot; a count both sides pressed |
+| C. Read the robot's log | The operator connects the robot's or model provider's system | Exact; works only where a log can be read |
+| D. Check against the site | Per-item terms, with the site's production count as the check | The site must share a number each week |
+
+The agent's pick was B, with flat or per-item units. The owner has not chosen.
+
 ## Current decisions these ideas would change
 
 The owner, 2026-12-15, on the four lines below: "these are current decisions,
@@ -228,6 +266,18 @@ privacy (a site's name, street address and contact details are never shared
 without the site's press), rights, and money (a job's spending stays under its
 cap). The earlier memo's "What to keep" list holds one hard stop, the site's
 privacy, next to decisions of this kind.
+
+Two things to know before changing the first line:
+
+- **The money hard stop is about Fullshift's own spending.** The cap is the
+  $40 Fullshift may spend on AI and cloud calls for one job
+  (`server/utils/jobLaneSpend.ts`). It is not a limit on what a site pays a
+  deployment company, and it says nothing about money between the two sides.
+- **"No money through Fullshift" is also in words both sides agree to.** The
+  final-terms statements say "Any payment goes directly between you and the
+  site" and that Fullshift "takes no fee or percentage"
+  (`client/src/lib/finalTerms.ts`). Changing the decision means new versions
+  of those statements, approved by the owner.
 
 ## The open question, and a design nobody has approved
 
