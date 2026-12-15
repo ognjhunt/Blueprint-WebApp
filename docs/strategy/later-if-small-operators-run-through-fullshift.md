@@ -441,6 +441,42 @@ Fullshift "takes no fee or percentage" and "charges nothing"
 (`client/src/lib/finalTerms.ts`). Free for both sides is the owner's decision
 of 2026-12-05.
 
+### How the robot count would be known
+
+The owner asked how Fullshift would know how many robots are on a job, if the
+job post does not say and the two sides settle on four in conversation: "we
+only charge for 1?? like how to fix this? or do both sides need to agree to
+stuff on website?"
+
+Both sides already agree on the website. The operator sends final terms that
+say how many robots and which, and the site presses agree
+(`client/src/lib/finalTerms.ts`). Nothing checks that number, and nothing
+updates it when robots are added later. A fee per robot gives the operator a
+reason to type one when there are four.
+
+Fullshift also asks each side separately how it went after every introduction,
+up to "Robot doing the job" (`client/src/lib/jobOutcomeStates.ts`). The owner
+decided on 2026-11-25 that pricing would rest on those answers, which is why
+each is a step a side can see for itself. So the site's own answer shows that
+a deployment started even if the operator records nothing.
+
+| Fix | How it works | Trade-off |
+|---|---|---|
+| Ask the site | When Fullshift asks the site how it is going, it also asks how many robots are working | One more question for the site; a friendly site could go along with the operator |
+| Make the count worth something to the operator | Cover, financing and the public record apply only to robots on the record | Needs the partners; strongest once they exist |
+| Give each robot an identity | Each robot is registered once by serial number, and a job lists which ones are on it | More to enter; it is also the base of the robot record below |
+| Charge per job, in size bands | One fee per working job, in bands such as 1, 2 to 5, and 6 or more robots | Little reason left to shave the count; less exact |
+| A term against it | Under-reporting ends the operator's approval | Only deters; someone has to notice |
+
+The idea underneath: take the count from the side that is not paying. The site
+is not charged, so it has no reason to say fewer.
+
+The agent's pick was to ask the site and charge on the number the site
+confirms, and to add serial numbers when lender or insurer partners exist. At
+$50 a month the reason to cheat is small: leaving three robots off saves $150
+a month and costs the operator a public record of four working robots. The
+owner has not chosen.
+
 ### What $1M a year takes
 
 | Price | What it takes |
