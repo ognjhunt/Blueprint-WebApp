@@ -1,8 +1,9 @@
 # Terms of Service and Privacy Policy under the name Fullshift: review draft
 
-Prepared December 15, 2026. **Draft for the owner's review. It has not been adopted, nothing on the site has changed,
-and nobody has been asked to agree to it.** The live pages stay Terms 2026-12-09.1 and Privacy Policy 2026-12-09.1
-until the owner approves wording and a new version is published (see "What publishing takes" at the end).
+Prepared December 15, 2026. **Approved by the owner on December 15, 2026 ("publish now") and published in code as
+Terms and Privacy Policy 2026-12-15.1** (`client/src/lib/legalAcceptance.ts`). It takes effect when that change is
+deployed; until then the live pages are Terms 2026-12-09.1 and Privacy Policy 2026-12-09.1. Nobody is asked to agree
+again. This file stays as the record of the wording and of the choices behind it.
 
 This draft starts from the live text of `client/src/pages/Terms.tsx` and `client/src/pages/Privacy.tsx` and changes
 three things, as the owner chose on 2026-12-15. Where they said "Blueprint" for the service or for the company as a
@@ -462,9 +463,9 @@ We will post any update here with its effective date, and email account holders 
 
 Privacy questions and requests: privacy@tryblueprint.io. By post: Blueprint Robotics, Inc., 6801 Burnet Rd, Austin, TX 78757.
 
-## What publishing takes, once you approve
+## What publishing takes
 
-Nothing here happens until you approve the wording and choose 1, 2 and 3 above.
+Done in the change that publishes 2026-12-15.1:
 
 1. Both documents get a new version id, the day it ships (for example 2026-12-16.1), recorded with the new pages'
    digests in `client/src/lib/legalAcceptance.ts`. The live 2026-12-09.1 pages move word for word to the "previous"
