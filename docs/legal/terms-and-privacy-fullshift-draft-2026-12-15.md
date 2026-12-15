@@ -5,9 +5,10 @@ and nobody has been asked to agree to it.** The live pages stay Terms 2026-12-09
 until the owner approves wording and a new version is published (see "What publishing takes" at the end).
 
 This draft starts from the live text of `client/src/pages/Terms.tsx` and `client/src/pages/Privacy.tsx` and changes
-one thing: the name the documents use for us. Where they said "Blueprint" for the service or for the company as a
-party, they say "Fullshift". Nothing else in either document is changed: every right, promise, limit, provider and date
-stays as it is.
+two things. Where they said "Blueprint" for the service or for the company as a party, they say "Fullshift". And, as
+the owner chose on 2026-12-15 (option 2B), each opening names the website as "the Fullshift website, at tryblueprint.io
+or any address we move it to". Nothing else in either document is changed: every right, promise, limit, provider and
+date stays as it is.
 
 ## What stays
 
@@ -15,13 +16,16 @@ stays as it is.
   the company's legal name, and it changes only if the company itself is renamed. "Fullshift" becomes the defined
   short name for that company, the way "Blueprint" was.
 - **The addresses.** The site is served at tryblueprint.io and the mailboxes are @tryblueprint.io until the site
-  moves (`docs/runbooks/move-the-site-address.md`). The documents keep naming them, unless you choose option 2B below.
+  moves (`docs/runbooks/move-the-site-address.md`). With option 2B the documents cover the website at any address we
+  move it to, so the move needs no new legal version.
 - **Earlier versions.** Every earlier Terms and Privacy page stays word for word, under "Blueprint", for the records
   made under it.
 
 ## Decisions for the owner
 
 ### 1. How the documents name the company
+
+**Open.** The owner asked for research on the name Fullshift before choosing (2026-12-15).
 
 | | Opening of the Terms | Notes |
 |---|---|---|
@@ -39,14 +43,16 @@ worth confirming with counsel.
 
 | | Terms: "They apply to ..." | Privacy: "... handles personal information on ..." |
 |---|---|---|
-| **2A** (in the full text below) | They apply to tryblueprint.io, the private job links we send and Fullshift accounts (the "Service"). | ... on tryblueprint.io, in the private job links we send and in Fullshift accounts. |
-| **2B** | They apply to the Fullshift website, at tryblueprint.io or any address we move it to, the private job links we send and Fullshift accounts (the "Service"). | ... on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. |
+| **2A** | They apply to tryblueprint.io, the private job links we send and Fullshift accounts (the "Service"). | ... on tryblueprint.io, in the private job links we send and in Fullshift accounts. |
+| **2B** (chosen; in the full text below) | They apply to the Fullshift website, at tryblueprint.io or any address we move it to, the private job links we send and Fullshift accounts (the "Service"). | ... on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. |
 
-2A changes only the name, but when the site moves to fullshift.com the documents need another version that names
-the new address. 2B covers the move now, so the domain switch needs no new legal version. The Privacy Policy's search
-description ("... protects information on tryblueprint.io and in the Fullshift service.") follows the same choice.
+**Chosen: 2B** (owner, 2026-12-15: "any address we move it to"). 2A would have needed another version when the site
+moves to fullshift.com; 2B covers the move now. The Privacy Policy's search description no longer names the address:
+"How Blueprint Robotics, Inc. collects, uses and protects information in the Fullshift service."
 
 ### 3. When it takes effect, and who is asked to agree
+
+**Chosen: 3A** (owner, 2026-12-15: nobody is asked to agree again).
 
 | | What happens | Notes |
 |---|---|---|
@@ -71,12 +77,12 @@ names. It can be drafted next.
 
 ## Every change
 
-There are 24 changes in the Terms and 19 in the Privacy Policy, every one the name; the full text follows below. They fall in 22 and 15 sentences, listed once each (a sentence with two changes is one entry), and the same sentence in a table row is listed again as its own entry. Nothing else differs from the live pages except the effective date and the version note.
+There are 24 changes of name in the Terms and 19 in the Privacy Policy, and in each opening the website is named as option 2B words it; the full text follows below. They fall in 22 and 15 sentences, listed once each (a sentence with two changes is one entry), and the same sentence in a table row is listed again as its own entry. Nothing else differs from the live pages except the effective date and the version note.
 
 ### Terms of Service
 
 1. **Opening.** Before: "These Terms are an agreement between you and Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757." After: "These Terms are an agreement between you and Blueprint Robotics, Inc. (“**Fullshift**”, “we”), 6801 Burnet Rd, Austin, TX 78757."
-2. **Opening.** Before: "They apply to tryblueprint.io, the private job links we send and Blueprint accounts (the “Service”)." After: "They apply to tryblueprint.io, the private job links we send and **Fullshift** accounts (the “Service”)."
+2. **Opening.** Before: "They apply to tryblueprint.io, the private job links we send and Blueprint accounts (the “Service”)." After: "They apply to **the Fullshift website, at tryblueprint.io or any address we move it to,** the private job links we send and **Fullshift** accounts (the “Service”)."
 3. **1. The Service.** Before: "Blueprint helps a site find a deployment company for one of its recurring jobs." After: "**Fullshift** helps a site find a deployment company for one of its recurring jobs."
 4. **1. The Service.** Before: "Blueprint does not test any robot in the simulation." After: "**Fullshift** does not test any robot in the simulation."
 5. **1. The Service.** Before: "When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page, which we send to the other by email, and we ask each of them once how it went, when it stops or its agreed length ends." After: "When they agree a deployment on **Fullshift**, each of them can mark how it is going and report a problem on the job's page, which we send to the other by email, and we ask each of them once how it went, when it stops or its agreed length ends."
@@ -100,7 +106,7 @@ There are 24 changes in the Terms and 19 in the Privacy Policy, every one the na
 
 ### Privacy Policy
 
-1. **Opening.** Before: "This policy explains how Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on tryblueprint.io, in the private job links we send and in Blueprint accounts." After: "This policy explains how Blueprint Robotics, Inc. (“**Fullshift**”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on tryblueprint.io, in the private job links we send and in **Fullshift** accounts."
+1. **Opening.** Before: "This policy explains how Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on tryblueprint.io, in the private job links we send and in Blueprint accounts." After: "This policy explains how Blueprint Robotics, Inc. (“**Fullshift**”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on **the Fullshift website, at tryblueprint.io or any address we move it to,** in the private job links we send and in **Fullshift** accounts."
 2. **Opening.** Before: "Blueprint is responsible for that information." After: "**Fullshift** is responsible for that information."
 3. **What we collect.** Before: "When they agree a deployment on Blueprint, we keep the terms they agreed, what each of them marks and reports about it, including any problem either reports, and their answers about how it went." After: "When they agree a deployment on **Fullshift**, we keep the terms they agreed, what each of them marks and reports about it, including any problem either reports, and their answers about how it went."
 4. **What we collect.** Before: "If a site and a deployment company agree to share a physical pilot's outcomes with Blueprint, we may also receive its scope, milestones and operating measurements under those permissions." After: "If a site and a deployment company agree to share a physical pilot's outcomes with **Fullshift**, we may also receive its scope, milestones and operating measurements under those permissions."
@@ -121,7 +127,7 @@ There are 24 changes in the Terms and 19 in the Privacy Policy, every one the na
 These are not part of the text a person agrees to; listed so nothing is missed.
 
 - Terms: title "Terms of Service | Blueprint" → "Terms of Service | Fullshift"; description "The terms for using Blueprint, from Blueprint Robotics, Inc." → "The terms for using Fullshift, from Blueprint Robotics, Inc."
-- Privacy: title "Privacy Policy | Blueprint" → "Privacy Policy | Fullshift"; description "How Blueprint Robotics, Inc. collects, uses and protects information on tryblueprint.io and in the Blueprint service." → "How Blueprint Robotics, Inc. collects, uses and protects information on tryblueprint.io and in the Fullshift service."
+- Privacy: title "Privacy Policy | Blueprint" → "Privacy Policy | Fullshift"; description "How Blueprint Robotics, Inc. collects, uses and protects information on tryblueprint.io and in the Blueprint service." → "How Blueprint Robotics, Inc. collects, uses and protects information in the Fullshift service."
 
 ## Full text: Terms of Service (draft)
 
@@ -131,7 +137,7 @@ Effective [the day it is published]
 
 *[Version note: the new version's id, and that it replaced version 2026-12-09.1, effective December 9, 2026. The links to earlier versions are unchanged.]*
 
-These Terms are an agreement between you and Blueprint Robotics, Inc. (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to tryblueprint.io, the private job links we send and Fullshift accounts (the “Service”). If you use the Service for a company, you accept these Terms on its behalf and confirm you are authorized to. If you do not agree, do not use the Service.
+These Terms are an agreement between you and Blueprint Robotics, Inc. (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to the Fullshift website, at tryblueprint.io or any address we move it to, the private job links we send and Fullshift accounts (the “Service”). If you use the Service for a company, you accept these Terms on its behalf and confirm you are authorized to. If you do not agree, do not use the Service.
 
 #### 1. The Service
 
@@ -255,7 +261,7 @@ Effective [the day it is published]
 
 *[Version note: the new version's id, and that it replaced version 2026-12-09.1, effective December 9, 2026. The links to earlier versions are unchanged.]*
 
-This policy explains how Blueprint Robotics, Inc. (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on tryblueprint.io, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.
+This policy explains how Blueprint Robotics, Inc. (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on the Fullshift website, at tryblueprint.io or any address we move it to, in the private job links we send and in Fullshift accounts. Fullshift is responsible for that information.
 
 #### What we collect
 
@@ -439,7 +445,7 @@ Nothing here happens until you approve the wording and choose 1, 2 and 3 above.
 1. Both documents get a new version id, the day it ships (for example 2026-12-16.1), recorded with the new pages'
    digests in `client/src/lib/legalAcceptance.ts`. The live 2026-12-09.1 pages move word for word to the "previous"
    slot, and every kept page moves one slot down, as each earlier version did.
-2. Under 3A or 3B, acceptances of 2026-12-09.1 keep counting (the lists of earlier versions that still count), and the
+2. As chosen (3A), acceptances of 2026-12-09.1 keep counting (the lists of earlier versions that still count), and the
    new version stays out of `LEGAL_VERSIONS_THAT_ASK_AGAIN`.
 3. The AI providers' table is chosen by the Privacy version a job was started under (`server/agents/provider-privacy.ts`).
    The new version gets the same rows as 2026-12-09.1; otherwise jobs started under it would fall back to the
