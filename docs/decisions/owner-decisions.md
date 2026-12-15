@@ -9,6 +9,20 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-15: the posting statement says "our public jobs page" (owner)
+
+The line under "Post my job" named Blueprint ("We also list your job on
+Blueprint's public jobs page...") after the rename to Fullshift. Two options
+were offered: "Fullshift's" or "our". The owner chose "our" ("this one"): the
+same sentence already says "our Terms", and the next rename then needs no new
+version.
+
+New version `2026-12-15.v11`, which grants exactly what v10 does. v10 stays
+valid and its text is unchanged, so jobs posted under it keep their sharing and
+their public page, and nobody is asked to agree again. New posts and on-page
+agreements record and show v11. The deployment offer statements, which also
+still say Blueprint, were not changed.
+
 ## 2026-12-14: the logo's animation in the home page's header, and an orange dot on the "i" (owner)
 
 The owner, with Twin chosen as the mark, sent the logo as an animation: the

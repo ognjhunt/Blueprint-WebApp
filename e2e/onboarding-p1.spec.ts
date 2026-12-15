@@ -265,8 +265,8 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
     taskStatement: "Pick up each packed carton and place it at the end of the table",
     taskDescription: "Pick up each packed carton and place it at the end of the table",
     // Pressing "Post my job" confirms the job, under the line it was pressed under (owner, 2026-12-01).
-    taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" }, captureMode: "self_capture", hasExistingFootage: false,
-    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null,
+    taskConfirmation: { granted: true, statementVersion: "2026-12-15.v11" }, captureMode: "self_capture", hasExistingFootage: false,
+    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-12-15.v11" }, consentAttestation: null,
   });
   // The quick taps, left with "Skip for now"; then the job page and its "Add a video" card.
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
