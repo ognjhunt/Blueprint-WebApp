@@ -67,16 +67,17 @@ export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
  * keyed to its clip (`exampleClips.ts`, same slug and title). No source: none of them has one. Never a site's job on
  * Fullshift, and said so on every one (`SAMPLE_JOB.notLive`).
  *
- * The first leads (first-yes design, 2026-12-14, 8): a full packet, in the labels an approved company reads on a real job
- * (`JOB_FACT_SHORT_LABELS` in `jobFacts.ts`, the funding answer in its own choice's words), what a visit needs to confirm,
- * and the three answers a company can give, shown but pressing nothing. Only it has `packet` and `visitConfirms`.
+ * The first leads (first-yes design, 2026-12-14, 8). Each shows a full packet, in the labels an approved company reads on a
+ * real job (`JOB_FACT_SHORT_LABELS` in `jobFacts.ts`, a choice's answer in its own words) or a question of the job's own
+ * brief, what a visit needs to confirm, and the three answers a company can give, shown but pressing nothing. Owner,
+ * 2026-12-15: only the first had these, and the other six showed empty space under them, so every example has them now.
  */
 export type SampleJobEntry = {
   slug: string; tab: string; title: string; sentence: string; done: string; facts: readonly string[];
   /** The site's answers, as label and value. */
-  packet?: readonly { label: string; value: string }[];
+  packet: readonly { label: string; value: string }[];
   /** What a site visit needs to confirm. */
-  visitConfirms?: string;
+  visitConfirms: string;
 };
 export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   {
@@ -103,36 +104,114 @@ export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
     sentence: "We make up pickup orders in the back room of our pharmacy. Each order is one or a few boxed medicines from the shelf bays, some of them on the top shelf. Each box goes into the customer's open paper bag on the packing bench.",
     done: "The right box is in the right bag, and nothing else on the shelf is knocked out of place.",
     facts: ["Pharmacy back room", "Boxed medicines on shelves up to about 2 m high", "Boxes go into open paper bags on a bench"],
+    packet: [
+      { label: "Times an hour", value: "40 orders" },
+      { label: "Hours a week", value: "40–80" },
+      { label: "People on the job", value: "1" },
+      { label: "Weight", value: "Under 1 lb" },
+      { label: "Boxes per order", value: "1–3" },
+      { label: "When", value: "This year" },
+      { label: "Approval", value: "Planned, not approved yet" },
+      { label: "Video", value: "On file" },
+      { label: "Where else", value: "Other locations we operate" },
+      { label: "How many others", value: "12" },
+    ],
+    visitConfirms: "Whether the aisles between the shelf bays leave room to work, and whether the top shelf can be reached as it is.",
   },
   {
     slug: "grocery-restock", tab: "Night restock", title: "Restock the dairy shelves overnight",
     sentence: "Our dairy case is restocked at night while the store is closed. Yogurt pots come in crates on a dolly. Each gap on the shelves is filled with the right product and pulled to the front.",
     done: "Every gap in the case is filled before the store opens, each pot at the front of its own slot.",
     facts: ["Grocery store, closed at night", "Shelves from knee height to above head height", "Stock arrives in crates on a dolly"],
+    packet: [
+      { label: "Times an hour", value: "250 pots" },
+      { label: "Hours a week", value: "20–40" },
+      { label: "People on the job", value: "2" },
+      { label: "Weight", value: "Up to 2 lb" },
+      { label: "Crates a night", value: "About 60" },
+      { label: "When", value: "As soon as possible" },
+      { label: "Approval", value: "Yes, approved" },
+      { label: "Video", value: "On file" },
+      { label: "Where else", value: "Other locations we operate" },
+      { label: "How many others", value: "30" },
+    ],
+    visitConfirms: "Whether the aisle leaves room for the dolly and the robot side by side, and whether the shelf labels can be read as they are.",
   },
   {
     slug: "hospital-carts", tab: "Supply carts", title: "Move a supply cart into its bay",
     sentence: "Full supply carts are left on a staging spot outside our supply room. Each one has to be pushed along the service corridor into its marked bay, and then the next one fetched.",
     done: "Each cart stands inside its marked bay, straight and clear of the corridor, and the staging spot is free for the next one.",
     facts: ["Hospital service corridor", "Wire supply carts pushed by the handle", "Marked bays a few metres from the staging spot"],
+    packet: [
+      { label: "Times an hour", value: "6 carts" },
+      { label: "Hours a week", value: "20–40" },
+      { label: "People on the job", value: "1" },
+      { label: "Heaviest loaded item", value: "Up to 400 lb" },
+      { label: "People near the work", value: "Staff pass by" },
+      { label: "When", value: "Within three months" },
+      { label: "Approval", value: "Planned, not approved yet" },
+      { label: "Video", value: "Not yet" },
+      { label: "Where else", value: "Other locations we operate" },
+      { label: "How many others", value: "3" },
+    ],
+    visitConfirms: "Whether the corridor stays clear enough to push a cart past staff, and whether the bay markings can be used as they are.",
   },
   {
     slug: "cafe-cups", tab: "Café drinks", title: "Fill cups from a tap dispenser",
     sentence: "Behind our café counter, drinks are poured from a tap tower. A cup is taken from the dispenser, filled under the tap and set on the hand-off spot for the customer.",
     done: "Each cup is filled to the line without spilling and is waiting on the hand-off spot.",
     facts: ["Small café counter", "Cups from an in-counter dispenser", "One drink poured from the tap at a time"],
+    packet: [
+      { label: "Times an hour", value: "Up to 90 drinks" },
+      { label: "Hours a week", value: "40–80" },
+      { label: "People on the job", value: "1" },
+      { label: "Weight", value: "About 1 lb, full" },
+      { label: "Cup sizes", value: "2" },
+      { label: "People near the work", value: "Customers or the public" },
+      { label: "When", value: "This year" },
+      { label: "Approval", value: "Not yet" },
+      { label: "Video", value: "On file" },
+      { label: "Where else", value: "Just this workstation" },
+    ],
+    visitConfirms: "Whether there is room behind the counter beside the staff, and whether the tap and cup dispenser can be used as they are.",
   },
   {
     slug: "datacentre-cables", tab: "Patch cords", title: "Move a fibre patch cord to another port",
     sentence: "In our data hall, fibre patch cords have to be moved from one switch port to another as change requests come in. The cord is unplugged, carried to the new port and plugged in without disturbing the cords around it.",
     done: "The cord is seated in the new port with its latch clicked, and no other cord in the bundle has moved.",
     facts: ["Data hall cold aisle", "Fibre cords in dense switch racks", "Moves of about 40 cm between ports"],
+    packet: [
+      { label: "Moves a week", value: "About 150" },
+      { label: "Hours a week", value: "10–20" },
+      { label: "People on the job", value: "2" },
+      { label: "Ports per switch", value: "48" },
+      { label: "When", value: "Within three months" },
+      { label: "Approval", value: "Yes, approved" },
+      { label: "Video", value: "Not yet" },
+      { label: "Recording at the work area", value: "Yes, with faces and screens kept out" },
+      { label: "Where else", value: "Both" },
+      { label: "How many others", value: "6" },
+    ],
+    visitConfirms: "Whether there is room to work in the cold aisle between the racks, and whether the port labels can be read as they are.",
   },
   {
     slug: "greenhouse-tomatoes", tab: "Tomato harvest", title: "Pick ripe tomato trusses",
     sentence: "In our high-wire tomato glasshouse, ripe trusses are cut from the plants along the heating-pipe rails. Each truss is cut at its stem and laid in the crate on the trolley, and the trolley moves on to the next plant.",
     done: "Each ripe truss is cut whole with its stem and laid in the crate undamaged, and the plants are left as they were.",
     facts: ["Tomato glasshouse", "Trolley riding the heating-pipe rails", "Whole trusses laid in crates"],
+    packet: [
+      { label: "Times an hour", value: "120 trusses" },
+      { label: "Hours a week", value: "More than 80" },
+      { label: "People on the job", value: "4 to 10" },
+      { label: "Weight", value: "Up to 2 lb" },
+      { label: "Row length", value: "About 100 m" },
+      { label: "When", value: "This year" },
+      { label: "Approval", value: "Planned, not approved yet" },
+      { label: "Video", value: "On file" },
+      { label: "Where else", value: "Other locations we operate" },
+      { label: "How many others", value: "2" },
+    ],
+    visitConfirms: "Whether the robot can ride the heating-pipe rails the trolleys use now, and whether it copes with the glasshouse heat and damp.",
   },
 ];
 
