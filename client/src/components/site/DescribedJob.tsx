@@ -45,8 +45,8 @@ import { OpenToChoices } from "@/components/site/OpenTo";
 import { SuccessRuleForm, successRuleOf, type SuccessCriteriaOnFile } from "@/components/site/SuccessRule";
 import type { OpenToCode } from "@/lib/openTo";
 import { YOUR_PUBLIC_PAGE_HEADING, YOUR_PUBLIC_PAGE_LINE } from "@/lib/publicJobs";
-import { SITE_START_CONSENT_DESCRIBED_V10 } from "@/lib/siteStartConsent";
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION } from "@/lib/siteSubmissionAuthority";
+import { SITE_START_CONSENT_DESCRIBED_V11 } from "@/lib/siteStartConsent";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION } from "@/lib/siteSubmissionAuthority";
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
 import { SITE_CARD_AGREE_LINE, SITE_CARD_LINE, SITE_CARD_STATUS } from "@/lib/olderJobCard";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
@@ -670,7 +670,7 @@ export function DescribedAgreement({ token, onChanged, card = false }: { token: 
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/description-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION }),
+        body: JSON.stringify({ statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION }),
       });
       const result = await response.json().catch(() => null);
       // A 409: the job cannot be posted this way now (posted already, from another tab, or no longer offered this). The
@@ -685,7 +685,7 @@ export function DescribedAgreement({ token, onChanged, card = false }: { token: 
     <span className="dj-chip-status dj-chip-wait"><PenLine size={15} aria-hidden="true" />{card ? SITE_CARD_STATUS : STATUS_NOT_POSTED}</span>
     <p className="dj-status-line">{card ? `${SITE_CARD_LINE} ${SITE_CARD_AGREE_LINE}` : AGREE_LINE}</p>
     <button type="button" className="bare-button dj-wide" disabled={busy} onClick={() => void agree()}>{busy ? "Posting…" : AGREE_BUTTON}</button>
-    <p className="bare-helper" data-consent-line>{SITE_START_CONSENT_DESCRIBED_V10}</p>
+    <p className="bare-helper" data-consent-line>{SITE_START_CONSENT_DESCRIBED_V11}</p>
     {error && <p className="dj-error" role="alert">{error}</p>}
   </div>;
 }

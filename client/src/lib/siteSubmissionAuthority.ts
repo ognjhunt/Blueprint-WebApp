@@ -1,4 +1,4 @@
-import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "./siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "./siteStartConsent";
 
 /** Sharing a job description grants no recording, listing or fee authority. */
 export const DESCRIPTION_AUTHORITY_VERSION = "2026-10-06.v1";
@@ -36,17 +36,25 @@ export const DESCRIPTION_AUTHORITY_SAVED_V9_VERSION = "2026-11-30.v9";
 
 /**
  * The described-job statement with its public-page sentence (owner, 2026-12-08): the line under "Post my job" for a site in
- * the United States from now on (`SITE_START_CONSENT_DESCRIBED_V10`). It shares and commits exactly what v7 does, and also
- * lists the job on the public jobs page with the site's identity removed. The only version under which a job gets a public
- * page (`publicJobPageVersion`). v7 stays valid and is shared as before, with no public page.
+ * the United States from 2026-12-08 until 2026-12-15 (`SITE_START_CONSENT_DESCRIBED_V10`). It shares and commits exactly
+ * what v7 does, and also lists the job on the public jobs page with the site's identity removed. With v11, one of the
+ * versions under which a job gets a public page (`PUBLIC_PAGE_AUTHORITY_VERSIONS`). Stays valid: a job posted under it
+ * keeps its sharing and its public page. v7 stays valid and is shared as before, with no public page.
  */
 export const DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION = "2026-12-08.v10";
+/**
+ * The same statement with the name taken out (owner, 2026-12-15: "our public jobs page" rather than the old brand's name;
+ * `SITE_START_CONSENT_DESCRIBED_V11`): the line under "Post my job" for a site in the United States from now on. It grants
+ * exactly what v10 grants. v10 stays valid as the record of what earlier sites agreed to; nobody is asked to agree again.
+ */
+export const DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION = "2026-12-15.v11";
 
 /** Every version a stored or submitted description authority may name, and no other. */
 export const DESCRIPTION_AUTHORITY_VERSIONS = [
   DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION,
   DESCRIPTION_AUTHORITY_WITH_VIDEO_V4_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION,
   DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION,
+  DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION,
 ] as const;
 export type DescriptionAuthorityVersion = (typeof DESCRIPTION_AUTHORITY_VERSIONS)[number];
 
@@ -61,6 +69,7 @@ export const DESCRIPTION_AUTHORITY_STATEMENTS: Readonly<Record<DescriptionAuthor
   [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION]: SITE_START_CONSENT_DESCRIBED_V7,
   [DESCRIPTION_AUTHORITY_SAVED_V9_VERSION]: SITE_START_CONSENT_SAVED_V9,
   [DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION]: SITE_START_CONSENT_DESCRIBED_V10,
+  [DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION]: SITE_START_CONSENT_DESCRIBED_V11,
 };
 
 export function isDescriptionAuthorityVersion(value: unknown): value is DescriptionAuthorityVersion {
@@ -72,7 +81,7 @@ export function isDescriptionAuthorityVersion(value: unknown): value is Descript
  * sent: v5 ("We share your job with robot deployment companies we've approved."). Such a job is listed with no video yet.
  */
 export const SHARING_DESCRIPTION_AUTHORITY_VERSIONS: readonly DescriptionAuthorityVersion[] = [DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION,
-  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION];
+  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION];
 
 export function isSharingDescriptionAuthorityVersion(value: unknown): boolean {
   return typeof value === "string" && (SHARING_DESCRIPTION_AUTHORITY_VERSIONS as readonly string[]).includes(value);
@@ -81,14 +90,15 @@ export function isSharingDescriptionAuthorityVersion(value: unknown): boolean {
 /**
  * The described-job statements in force (owner, 2026-12-02: a press agrees to the words shown): the description
  * authorities that list a job with no video, with its answers and its city and state (owner, 2026-11-29), and the
- * versions the start form's "Post my job" and an older job's agreement on its page may record. Today v7 alone. A change
+ * versions the start form's "Post my job" and an older job's agreement on its page may record. Today v7, v10 and v11. A change
  * of words that shares and commits the same adds its version here, so a page opened under v7 still posts, and is
  * recorded under v7.
  */
-export const DESCRIBED_JOB_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION] as const;
+export const DESCRIBED_JOB_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION,
+  DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION] as const;
 
-/** The description authority that also lists the job on the public jobs page (owner, 2026-12-08): v10 alone. */
-export const PUBLIC_PAGE_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION] as const;
+/** The description authority that also lists the job on the public jobs page (owner, 2026-12-08): v10, and v11 (owner, 2026-12-15), which grants the same. */
+export const PUBLIC_PAGE_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION, DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION] as const;
 
 /** Whether the statement a job was posted under says it is listed on the public jobs page. */
 export function publicPageStatementVersion(value: unknown): boolean {

@@ -193,7 +193,7 @@ test("capture takes the country only from a picked address, asks to choose a typ
 // Sharing is the service (2026-11-12): one plain line under the button says the job is shared with approved deployment
 // companies. Since 2026-11-29 a job is posted from its description: the line is description authority v7, recorded with
 // no recording grant (a video's own agreement is given on the job page when one is added). No share box.
-test("posting shows the v10 sharing line, the rest one tap away, no share box, and records v10 with no recording grant", async ({ page }) => {
+test("posting shows the v11 sharing line, the rest one tap away, no share box, and records v11 with no recording grant", async ({ page }) => {
   const submissions: any[] = [];
   await page.route("**/api/inbound-request", route => {
     submissions.push(route.request().postDataJSON());
@@ -201,7 +201,7 @@ test("posting shows the v10 sharing line, the rest one tap away, no share box, a
   });
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
   const start = page.getByRole("button", { name: "Post my job", exact: true });
-  await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on our public jobs page, without your business's name, address or contact details.", { exact: true }).filter({ visible: true })).toHaveCount(1);
   // Nothing about filming is agreed at posting: no recording line, no video field.
   await expect(page.getByText(/By sending, you agree|allowed to film/)).toHaveCount(0);
   await expect(page.locator("#start-footage")).toHaveCount(0);
@@ -221,8 +221,8 @@ test("posting shows the v10 sharing line, the rest one tap away, no share box, a
   await start.click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ captureRegion: "us", hasExistingFootage: false, descriptionOnly: true,
-    descriptionAuthority: { granted: true, statementVersion: "2026-12-08.v10" }, consentAttestation: null,
-    taskConfirmation: { granted: true, statementVersion: "2026-12-08.v10" } });
+    descriptionAuthority: { granted: true, statementVersion: "2026-12-15.v11" }, consentAttestation: null,
+    taskConfirmation: { granted: true, statementVersion: "2026-12-15.v11" } });
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 

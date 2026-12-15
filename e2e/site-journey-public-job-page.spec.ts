@@ -1,7 +1,7 @@
 /**
  * A job's public page (owner, 2026-12-08), end to end on the answer-journey harness: real handlers, Firebase emulators, the
  * name check scripted (`scriptedRedactor`, which finds "harbor fresh" and "Dana Whitfield" and nothing else). A site posts its
- * job under the new wording (v10: v7's line and "We also list your job on Blueprint's public jobs page, without your
+ * job under the new wording (v11: v7's line and "We also list your job on our public jobs page, without your
  * business's name, address or contact details."), and the page `/jobs/<reference>` is read with JavaScript off: its content
  * is there for a crawler, the planted names and the site's address are not, it is in the sitemap and in /jobs.json, and the
  * site's own job page links to it. Synthetic `*.example.test` addresses only.
@@ -31,13 +31,13 @@ test("a job posted under the new wording has a public page a crawler can read, w
   const page = await context.newPage();
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
   // The line under the button says it, and the form records the version of that line.
-  await expect(page.locator("[data-consent-line]")).toContainText("We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.");
+  await expect(page.locator("[data-consent-line]")).toContainText("We also list your job on our public jobs page, without your business's name, address or contact details.");
   await page.locator("#start-task").fill(TASK);
   await pickSitePlace(page, ADDRESS);
   await page.locator("#start-email").fill(EMAIL);
   const posted = page.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/inbound-request");
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
-  expect((await posted).postDataJSON().descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-12-08.v10" });
+  expect((await posted).postDataJSON().descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-12-15.v11" });
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const token = new URL(page.url()).pathname.split("/").pop()!;
   const requestId = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString()).requestId as string;

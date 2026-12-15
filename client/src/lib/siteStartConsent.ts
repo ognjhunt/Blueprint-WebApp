@@ -59,13 +59,22 @@ export const SITE_START_CONSENT_DESCRIBED_V7 =
   + "We share your job, your answers and the city and state it is in with robot deployment companies we've approved.";
 /**
  * The same line with one sentence more (owner, 2026-12-08: public pages per job, with identity removed): the line under
- * "Post my job" from now on for a site in the United States, recorded as description authority `2026-12-08.v10`. The added
- * sentence is what lets Fullshift list the job on its public jobs page (`publicJobPages.ts`); only a job posted or agreed
- * under this version gets a public page. v7 stays valid as the record of what earlier sites agreed to: such a job is shared
+ * "Post my job" for a site in the United States from 2026-12-08 until 2026-12-15, recorded as description authority
+ * `2026-12-08.v10`. The added sentence is what lets Fullshift list the job on its public jobs page (`publicJobPages.ts`);
+ * a job posted or agreed under this version (or v11) gets a public page. v10 stays as the record of what the sites that
+ * agreed to it saw: its words name the old brand and are not changed. v7 stays valid as the record of what earlier sites agreed to: such a job is shared
  * with approved companies as before and has no public page.
  */
 export const SITE_START_CONSENT_DESCRIBED_V10 =
   `${SITE_START_CONSENT_DESCRIBED_V7} We also list your job on Blueprint's public jobs page, without your business's name, address or contact details.`;
+/**
+ * The v10 line with the name taken out of its last sentence (owner, 2026-12-15: the line named Blueprint after the rename to
+ * Fullshift; of the two options offered, "Fullshift's" or "our", the owner chose "our", so a later rename needs no new
+ * version): the line under "Post my job" from now on for a site in the United States, recorded as description authority
+ * `2026-12-15.v11`. It grants exactly what v10 grants. v10 stays valid as the record of what earlier sites agreed to.
+ */
+export const SITE_START_CONSENT_DESCRIBED_V11 =
+  `${SITE_START_CONSENT_DESCRIBED_V7} We also list your job on our public jobs page, without your business's name, address or contact details.`;
 /**
  * A site outside the United States saves its job (owner, 2026-11-30; stress-test finding A-15): the line under "Save my
  * job" from now on, recorded as description authority `2026-11-30.v9`. It is the v3 line (`SITE_START_CONSENT_NO_VIDEO`)

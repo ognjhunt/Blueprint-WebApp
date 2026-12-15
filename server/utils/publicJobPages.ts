@@ -5,7 +5,7 @@
  * and the day it was posted. Never the site's name, a person's name, a street, a city, contact details, a link, the video,
  * an internal id, or any word that has not passed the screening (`siteWordsStateForCompany`).
  *
- * A job gets a page only when ALL hold: it is posted under a statement that says so (`publicPageStatementVersion`, v10),
+ * A job gets a page only when ALL hold: it is posted under a statement that says so (`publicPageStatementVersion`, v10 or v11),
  * it is listed to companies by the one rule companies and "Open now" use (`teamJobAccess`, a described job, never an older
  * job's card or an internal test job), it is in the United States, and its words read "shown" (not pending, not held at a
  * limit, not failed): until then it has no page and no raw fallback.
@@ -20,7 +20,7 @@ import { logger } from "../logger";
 import type { InboundRequest } from "../types/inbound-request";
 import { sharedRead } from "./sharedRead";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { PUBLIC_PAGE_AUTHORITY_VERSIONS, publicPageStatementVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { ROBOT_KIND_LABELS, robotKindsShown, type RobotKind } from "../../client/src/lib/robotKinds";
 import { US_STATE_NAMES } from "../../client/src/lib/pilotOffers";
@@ -174,9 +174,9 @@ async function classify(id: string, record: Record<string, any>):
 
 async function buildIndex(): Promise<IndexInternals> {
   if (!db) throw new Error("Public jobs unavailable");
-  // One query for every job posted under the public-page statement, open or closed (a closed one answers 410).
+  // One query (a single-field `in`, served by the automatic index) for every job posted under a public-page statement (v10 or v11), open or closed (a closed one answers 410).
   const snapshot = await db.collection("inboundRequests")
-    .where("request.description_authority.statement_version", "==", DESCRIPTION_AUTHORITY_DESCRIBED_V10_VERSION).get();
+    .where("request.description_authority.statement_version", "in", [...PUBLIC_PAGE_AUTHORITY_VERSIONS]).get();
   const docs = snapshot.docs;
   const open: PublicJob[] = [];
   const gone = new Set<string>();

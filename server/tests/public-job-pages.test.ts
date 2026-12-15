@@ -47,6 +47,7 @@ const ID = "req-public-page-one";
 const AT = "2026-12-08T10:00:00.000Z";
 const V7 = "2026-11-29.v7";
 const V10 = "2026-12-08.v10";
+const V11 = "2026-12-15.v11";
 const SITE = { name: "ZEBRAPLANT Foods", address: "77 QUOKKA Lane, Austin", email: "owner@site-plant.example", first: "Wilhelmina", last: "Zebraplant" };
 /** Planted words the scripted name check takes out: a business in lower case, a first name, a door code. */
 const PLANTED = ["harbor fresh", "Dana", "door code 4821"];
@@ -56,7 +57,7 @@ const SHELL = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><tit
 <meta name="description" content="Describe one repetitive job." /><meta property="og:title" content="old" /><meta name="robots" content="index, follow" /></head>
 <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`;
 
-function postedJob(extra: Record<string, unknown> = {}, version = V10) {
+function postedJob(extra: Record<string, unknown> = {}, version = V11) {
   return {
     requestId: ID,
     contact: { email: `encrypted:${SITE.email}`, firstName: `encrypted:${SITE.first}`, lastName: `encrypted:${SITE.last}`, company: `encrypted:${SITE.name}` },
@@ -641,8 +642,44 @@ describe("limits", () => {
 });
 
 describe("the posting wording", () => {
-  it("records the job only under the statement that says it is listed publicly", () => {
-    expect(createHash("sha256").update(V10).digest("hex")).toHaveLength(64);
-    expect(jobDoc().request.description_authority.statement_version).toBe(V10);
+  it("records a new job under the statement that says it is listed publicly, v11", () => {
+    expect(createHash("sha256").update(V11).digest("hex")).toHaveLength(64);
+    expect(jobDoc().request.description_authority.statement_version).toBe(V11);
+  });
+});
+
+describe("v10 and v11 give a job its public page alike (owner, 2026-12-15)", () => {
+  it.each([["v10", V10], ["v11", V11]])("a job posted under %s gets a page and is shared as before", async (_name, version) => {
+    putJob(postedJob({}, version));
+    await screened();
+    expect((await get(`/jobs/${slug()}`)).status).toBe(200);
+    const list = JSON.parse(await (await get("/jobs.json")).text());
+    expect(list.total).toBe(1);
+    const everything = await everythingPublic();
+    for (const hidden of [SITE.name, SITE.address, SITE.email, SITE.first, SITE.last]) expect(everything.toLowerCase(), hidden).not.toContain(hidden.toLowerCase());
+  });
+
+  it("lists a v10 job and a v11 job together, from one query that names both versions", async () => {
+    const OLDER = "req-public-page-v10";
+    putJob({ ...postedJob({}, V10), requestId: OLDER }, OLDER);
+    setSentence(SENTENCE, OLDER);
+    putJob(postedJob({}, V11));
+    const original = sharedFakeFirestore.collection.bind(sharedFakeFirestore);
+    const filters: unknown[][] = [];
+    const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation(((name: string) => {
+      const collection = original(name) as any;
+      if (name === "inboundRequests") {
+        const where = collection.where.bind(collection);
+        collection.where = (field: string, ...rest: unknown[]) => { if (field === "request.description_authority.statement_version") filters.push(rest); return (where as any)(field, ...rest); };
+      }
+      return collection;
+    }) as never);
+    forgetSharedReads();
+    await screened();
+    spy.mockRestore();
+    expect(filters.length).toBeGreaterThan(0);
+    expect(filters[0]).toEqual(["in", [V10, V11]]);
+    expect((await get(`/jobs/${slug()}`)).status).toBe(200);
+    expect((await get(`/jobs/${publicJobSlug(OLDER)!}`)).status).toBe(200);
   });
 });
