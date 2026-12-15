@@ -122,7 +122,7 @@ describe("the video", () => {
     expect(termsText).not.toContain("we blur faces only in the frames we send to World Labs");
     expect(`${termsText}\n${privacyText}`).not.toContain("under an earlier version");
     expect(termsText).toContain("Companies see your video as you filmed it, without its sound.");
-    expect(annexRow("People in job footage")).toContain("We do not remove people from job footage or blur them. Blueprint and the listed processing providers, World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area.");
+    expect(annexRow("People in job footage")).toContain("We do not remove people from job footage or blur them. Fullshift and the listed processing providers, World Labs included, receive the footage, with its sound removed, or frames from it as recorded, which can show people. For a job started under a version of this policy published before November 17, 2026, we still blur faces in the frames we send to World Labs to rebuild the work area.");
     expect(annexRow("People in job footage")).toContain("Companies see your video as you filmed it, without its sound.");
   });
 
@@ -147,7 +147,7 @@ describe("a company's name", () => {
 describe("a company's estimate", () => {
   it("is the company's own, before a site visit and not a quote, in the section for sites and the section for companies", () => {
     const items = (number: string) => termsSections.find(section => section.title.startsWith(number))?.items ?? [];
-    expect(items("3.").join("\n")).toContain("An answer given before November 23, 2026 reaches you under an alias. An estimate a deployment company gives with its answer is its own, given before a site visit. It is not a quote, and Blueprint does not check or guarantee it.");
+    expect(items("3.").join("\n")).toContain("An answer given before November 23, 2026 reaches you under an alias. An estimate a deployment company gives with its answer is its own, given before a site visit. It is not a quote, and Fullshift does not check or guarantee it.");
     expect(items("4.")).toContain(`${PROMISES.companyApplication} If you give an estimate with your answer, the site sees it as an estimate before a site visit, not a quote.`);
     expect(privacyText).not.toMatch(/not a quote/);
   });
@@ -160,7 +160,7 @@ describe("a company's estimate", () => {
 // company may do with the rest of a job, and what a site is told about it, stays word for word.
 describe("a model from a public library", () => {
   it("stays under its library's license, right after what Fullshift owns, and the use promises stay as they were", () => {
-    const OWNS = "Blueprint owns the Service, our software, and the simulations, their files and the reports we create, subject to the rights these Terms give you, including a site's right to withdraw its job.";
+    const OWNS = "Fullshift owns the Service, our software, and the simulations, their files and the reports we create, subject to the rights these Terms give you, including a site's right to withdraw its job.";
     const ownership = termsSections.find(section => section.title === "6. Ownership")?.paragraphs ?? [];
     expect(ownership).toHaveLength(1);
     expect(ownership[0]).toContain(`${OWNS} ${terms.LIBRARY_MODEL_SENTENCE} If you send us feedback`);
