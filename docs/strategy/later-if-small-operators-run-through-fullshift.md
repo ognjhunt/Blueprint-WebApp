@@ -58,9 +58,13 @@ What each part of this memo rests on:
 - **"What depending on Fullshift in whole would need"**, **"Integrators"** and
   **"The decision underneath"** are the agent's reading of the same notes,
   given in conversation. They were not researched separately.
-- **"As simple as hosting"** is the agent's own thinking. Its trucking, ATM
-  and vending comparisons come from general knowledge and have no source in
-  the notes.
+- **"As simple as hosting"** is the agent's own thinking. Its comparisons with
+  solo truckers under a carrier and with ATM routes come from general
+  knowledge and have no source in the notes. Vending has figures in the
+  earlier memo (about 14,800 US operators).
+- **"How the work gets counted"** and **"How the site pays"** are the agent's
+  reading, given in conversation. How companies count and how sites pay in
+  practice were not researched.
 
 Not researched. Start here if more is needed:
 
@@ -248,6 +252,49 @@ Ways Fullshift could give both sides one count, side by side:
 | D. Check against the site | Per-item terms, with the site's production count as the check | The site must share a number each week |
 
 The agent's pick was B, with flat or per-item units. The owner has not chosen.
+
+## How the site pays, and why the money would not stay on Fullshift
+
+The owner asked how a site pays the operator, and doubted that hourly pay
+would keep running through Fullshift after the first weeks or months: "why
+wouldnt they just pay the operator/deployco directly in that case".
+
+**Today the site pays the operator directly.** Fullshift's final-terms wording
+says so. In practice that is an invoice and a bank transfer, usually monthly
+(general knowledge, not researched).
+
+**The owner's doubt matches the research.** Going around a marketplace grows
+with repeat business and with commissions
+(`marketplace_precedents_scarce_supply.md`). A robot deployment is about the
+most repeated business there is: the same two sides, the same job, every week.
+Upwork treats paying outside it as going around and charges a fee to take a
+relationship off the platform. That is what requiring it looks like.
+
+| Option | What it means | Trade-off |
+|---|---|---|
+| A. Stay out of the payment | The site pays the operator directly, as today | Nothing to enforce; Fullshift earns nothing from the work itself |
+| B. Offer pay-through as a service | Optional, and only where it gives something each month | People use it because they need it; each part needs a partner |
+| C. Require it | A rule against paying outside, with a fee to leave | Hard to enforce; pushes the longest relationships away |
+
+What option B could give each month:
+
+- The operator is paid weekly while the site pays monthly.
+- Insurance that is on while the job is paid through.
+- A lender repaid from the job's receipts, which is the lender's reason to ask
+  for it, not Fullshift's.
+
+Ways to earn that do not need the money to pass through:
+
+- **A subscription from operators.** In the research, theory suggests
+  subscriptions hold up better than fees per transaction, and the robot
+  marketplaces that exist earn from subscriptions, advertising or financing,
+  not from commission.
+- **A fee when a robot starts doing the job**, counted from the record. The
+  earlier memo suggested counting that instead of introductions.
+- **Referral fees** from insurance and financing partners.
+
+The agent's pick was A now and B later through partners, not C. The owner has
+not chosen.
 
 ## Current decisions these ideas would change
 
