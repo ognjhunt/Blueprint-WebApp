@@ -11,7 +11,7 @@ Written 2026-12-15 with the owner. Not for now.
 
 ## What the owner asked
 
-On 2026-12-15 the owner asked four things, in this order.
+On 2026-12-15 the owner asked these things, in this order.
 
 1. Tweets after OpenAI's Skydive release say robotics will be solved in 6 to
    18 months, and Jack Clark said 2027 will bring breakthroughs like coding's.
@@ -25,6 +25,10 @@ On 2026-12-15 the owner asked four things, in this order.
    rest)?
 4. What would it take to make operating a small fleet as simple as renting out
    a home on Airbnb, or offering a GPU to a GPU cloud?
+5. How does a deployment team know how much its robot was used and what it is
+   owed, and how do real deployment companies get paid today?
+6. If Fullshift takes no cut of the contract and no money passes through it,
+   how does it ever make money?
 
 ## Where the evidence is
 
@@ -68,6 +72,10 @@ What each part of this memo rests on:
 - **"How the work gets counted"** and **"How the site pays"** rest on
   `how_deployment_companies_get_paid.md` for what companies do today. The
   options in them are the agent's reading, given in conversation.
+- **"How Fullshift could earn"** and **"The record of which robots work
+  where"** are the agent's reasoning and arithmetic, with the owner's
+  reactions quoted. The recruiter and vehicle-history comparisons come from
+  general knowledge.
 
 Not researched. Start here if more is needed:
 
@@ -83,6 +91,10 @@ Not researched. Start here if more is needed:
   work, and what GPU-hosting marketplaces ask of and pay their hosts.
 - A count of US installers, small integrators or individuals deploying AI
   robots.
+- What lenders, insurers or robot makers pay for a referral, and whether they
+  would pay for a record of working robots.
+- What share of posted jobs ends with a robot working. Fullshift has no such
+  figure yet.
 
 What goes stale first: the platform counts (2026-12-07), which robot models
 anyone can get, US trade rules (a Commerce report is due about late April
@@ -307,22 +319,184 @@ What option B could give each month:
 - A lender repaid from the job's receipts, which is the lender's reason to ask
   for it, not Fullshift's.
 
-Ways to earn that do not need the money to pass through:
-
-- **A subscription from operators.** In the research, theory suggests
-  subscriptions hold up better than fees per transaction, and the robot
-  marketplaces that exist earn from subscriptions, advertising or financing,
-  not from commission.
-- **A fee when a robot starts doing the job**, counted from the record. The
-  earlier memo suggested counting that instead of introductions.
-- **Referral fees** from insurance and financing partners.
-
 The agent's pick was A now and B later through partners, not C. The owner has
-not chosen.
+not chosen. Ways to earn that do not need the money to pass through are in the
+next section.
+
+## How Fullshift could earn without a cut of the contract
+
+The owner asked: "if we're not taking a cut of the contract...then how does
+fullshift ever make money", and noted that AI companies price by usage or by
+outcome, as Sierra does.
+
+Both apply. A cut of the contract needs Fullshift in the payment path.
+Charging for an outcome needs only that Fullshift knows the outcome, and both
+sides already mark when a robot reaches "doing the job". Recruiters work this
+way: one fee per hire, invoiced directly, and the salary never passes through
+them (general knowledge, not researched).
+
+| Way to earn | Who pays | What for | Weak point |
+|---|---|---|---|
+| Outcome fee | Operator | Each robot that reaches "doing the job" | The two sides could skip recording it |
+| Per working robot | Operator | Each robot-month on the weekly count and record | Only worth paying if the record gets them something |
+| Agent usage | Operators' AI agents | Each job read or application sent | Small money; it also deters spam |
+| Subscription | Operator | Access to jobs | Deployments last months, so the need is occasional |
+| Partner money | Lender, insurer, robot maker | Each loan, policy or robot sale that starts on Fullshift | Needs partners, and must not bend neutrality |
+| Data | Makers, lenders | Counts of demand by job kind and region | Counts only; never a site's identity |
+
+The research argues against two others. A recurring cut leaks, because going
+around grows with repeat business and with commissions. Pay per introduction
+churns: Angi charges per lead and loses about 6% of its professionals a month.
+
+### One job, worked through
+
+The site and operator are made up. The numbers are the research's own
+arithmetic, which rests on an assumed $50,000 a robot.
+
+1. A snack packer posts a job: put bags into cases, one shift, five days a
+   week.
+2. A local operator with two robot arms answers. They agree $15 a robot-hour.
+3. One shift is 8 hours on 22 working days, so 176 hours a month. Each robot
+   bills $2,640 a month, and the two together bill $5,280.
+4. The packer pays the operator directly, every month.
+5. Both sides mark "robot doing the job" on Fullshift. That is the outcome.
+6. Each robot costs the operator about $1,700–2,000 a month, so it clears
+   about $650–950. The two robots clear about $1,300–1,900 a month.
+
+### How heavy a start fee is
+
+Take a fee of $1,000 per robot started, so $2,000 on this job, charged once.
+
+- Against the first month's bill ($5,280): 38%.
+- Against a year's bill ($63,360): about 3%.
+- Against the operator's profit: more than the whole first month, and about a
+  tenth of a year's.
+
+The owner's reaction: "isnt taking $2000/$5280 extremely high?" For a small
+operator it is, and it falls due before the operator has earned it.
+
+### How a start fee could be set
+
+| Option | How the fee is set | What Fullshift would need to know | Trade-off |
+|---|---|---|---|
+| Fixed per robot | The same for every robot started | The robot count | Simple and hard to game; heavy on a small job, light on a big one |
+| Scaled to the contract | A share of the agreed first month | The agreed price | Fairer across sizes; gives the operator a reason to type a low price |
+| Based on profit | A share of what the operator clears | The operator's costs and real hours | Not possible; Fullshift knows neither |
+
+What final terms record today (`client/src/lib/finalTerms.ts`): how many
+robots and which, the start date and the length, what the site pays (an amount
+or range, or a rate per robot by the hour, day, week or month), and the
+success rule. What Fullshift does not know: the hours the robot runs, the
+operator's costs or profit, and whether the price is accurate. The operator
+types the price, nobody checks it, and it can be left as "decided after
+review". A separate contract between the two sides overrides the terms on
+Fullshift.
+
+Scaling a fee to the price pays the operator to understate it. That would
+spoil the record that sites, lenders and insurers are meant to trust.
+
+### What each charge discourages
+
+The owner asked: "doesnt that disincentivize certain stuff?" It does. People
+do less of whatever is charged on, or they hide it.
+
+| What is charged on | What it discourages |
+|---|---|
+| Each introduction | Asking to meet |
+| Each robot started, paid by the operator | Recording the deployment; short trials and small jobs; moving a robot between jobs; adding robots at a site; new operators joining |
+| A share of the contract | Honest prices; staying on the platform |
+| A flat monthly subscription | Joining before the first job |
+| A small fee per working robot each month | Reporting robots |
+| A fee paid by the lender, insurer or robot maker | Little for operators or sites; the risk is steering people to whoever pays |
+
+Charging a start fee at day 45, only if the robot is still working, removes
+the cost of a failed trial. It leaves the other effects.
+
+### Where this ended on 2026-12-15
+
+The agent dropped the operator-paid start fee and proposed two things.
+
+1. **Keep the moment, change the payer.** A robot starting work is also when a
+   loan, an insurance policy and a robot sale begin. Those partners gain a
+   customer, so they pay, and the operator pays nothing. No figures were
+   researched for what they would pay.
+2. **For operators, a small monthly fee per working robot.** At $50 that is
+   about 2% of the bill, paid only while the robot earns, with nothing owed
+   until the first robot works. It does not punish short jobs or moving
+   robots. It gives a reason to under-report robots, unless insurance cover or
+   financing depends on the robot being on the record.
+
+The owner's view the same day. It is a leaning, not a decision:
+
+- On the first: "we can be somehwat of a marketplace (or at least data
+  provider) for what robots are going where and for what jobs/work - this is
+  important for loans/insurance, etc. - and we can somehow make money around
+  that".
+- On the second: "i like this the most - very small amount total per working
+  robot - but $600/yr incentivizes us correctly and also isnt enough for
+  operators not to use us".
+
+Any fee needs new versions of the final-terms statements, which today say
+Fullshift "takes no fee or percentage" and "charges nothing"
+(`client/src/lib/finalTerms.ts`). Free for both sides is the owner's decision
+of 2026-12-05.
+
+### What $1M a year takes
+
+| Price | What it takes |
+|---|---|
+| $50 per working robot per month | About 1,670 robots working at once |
+| $1,000 per robot started | 1,000 robots starting a year, about 83 a month |
+| Both together | For example, 400 starting a year ($400K) plus 1,000 working ($600K) |
+
+How big 1,000 robots a year is:
+
+- **Against the market:** the US installed 38,428 industrial robots in 2025,
+  so about 2.6% of a year's installs.
+- **In jobs:** 500 jobs, at two robots a job.
+- **In operators:** about 330, if each adds three robots a year.
+- **In posted jobs:** unknown. There is no conversion data. On 2026-12-07 the
+  record was 63 real jobs, 1 meeting and no robot working. If one posted job
+  in ten ended with robots working, which is an assumption, it would take
+  about 5,000 posted jobs a year.
+
+A start fee does not repeat, so it counts as run rate only while new robots
+keep starting. The monthly fee is the part that recurs. Partner money is not
+in these numbers.
+
+## The record of which robots work where
+
+This is the agent's sketch of the owner's first point above. None of it was
+researched.
+
+What the record would hold for each working robot: its maker and kind, the
+kind of job, the state it is in, since when, the hours or items both sides
+confirmed each week, stops and problems, and how the job ended. It would never
+hold the site's name, street address or contact details. That is a hard stop.
+
+| Shape | Who pays | What they get | What it needs |
+|---|---|---|---|
+| A check on one robot or one operator | A lender or an insurer | Whether the robot is working, since when, and any problems | The operator's agreement to share its record with that party |
+| Market counts | Makers, lenders, investors | Robots working by job kind, region and robot type | Enough volume that no site or operator can be picked out |
+| A referral | A lender, insurer or maker | An operator ready to borrow, insure or buy | The operator asks for it; Fullshift stays neutral between partners |
+
+The two ideas feed each other. The monthly fee keeps each robot on the record.
+The record is what partners would pay for. If cover and financing depend on
+the robot being on the record, the reason to under-report goes away.
+
+What is missing today:
+
+- **A robot has no identity of its own.** Final terms record a count and a
+  description. A lender tracking what it financed would need one robot to be
+  followed across jobs and owners, as a vehicle history follows a car.
+- **A weekly count.** See "How the work gets counted".
+- **Wording.** The final-terms statements say the company's page may list a
+  deployment "by kind of job, length, robots and how it went". Sharing more
+  than that with a lender or insurer needs new wording the operator agrees to.
 
 ## Current decisions these ideas would change
 
-The owner, 2026-12-15, on the four lines below: "these are current decisions,
+The owner, 2026-12-15, on the first four lines below: "these are current decisions,
 but not RULES that we wont change/break in the future".
 
 | Current decision | What would change it | A lighter version that leaves it as it is |
@@ -331,6 +505,7 @@ but not RULES that we wont change/break in the future".
 | No robot software | Counting the work on the robot | The site confirms the hours |
 | Fullshift tests no robot | A list of approved kits | The maker's own statements, labelled as such |
 | Fullshift only introduces | Protection | Cover through an insurance partner |
+| Free for both sides (2026-12-05) | Any fee | Nothing owed until the first robot works; partners pay |
 
 These are different from the three hard stops in `AGENTS.md`, which stay:
 privacy (a site's name, street address and contact details are never shared
