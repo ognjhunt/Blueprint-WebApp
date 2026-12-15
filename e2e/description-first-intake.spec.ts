@@ -254,7 +254,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await page.goto("/contact/site-operator");
       await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
       await expect(page.locator("#start-task")).toBeAttached();
-      // No video on the start form (owner, 2026-11-29): the v10 sentence sits under "Post my job".
+      // No video on the start form (owner, 2026-11-29): the v11 sentence sits under "Post my job".
       await expect(page.locator("#start-footage")).toHaveCount(0);
       await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved. We also list your job on our public jobs page, without your business's name, address or contact details.", { exact: true })).toBeVisible();
       await shot("intake");

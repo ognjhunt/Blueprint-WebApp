@@ -181,7 +181,7 @@ test("capture takes the country only from a picked address, asks to choose a typ
 // Sharing is the service (2026-11-12): one plain line under the button says the job is shared with approved deployment
 // companies. Since 2026-11-29 a job is posted from its description: the line is description authority v7, recorded with
 // no recording grant (a video's own agreement is given on the job page when one is added). No share box.
-test("posting shows the v10 sharing line, the rest one tap away, no share box, and records v10 with no recording grant", async ({ page }) => {
+test("posting shows the v11 sharing line, the rest one tap away, no share box, and records v11 with no recording grant", async ({ page }) => {
   const submissions: any[] = [];
   await page.route("**/api/inbound-request", route => {
     submissions.push(route.request().postDataJSON());

@@ -5,7 +5,7 @@
  * and the day it was posted. Never the site's name, a person's name, a street, a city, contact details, a link, the video,
  * an internal id, or any word that has not passed the screening (`siteWordsStateForCompany`).
  *
- * A job gets a page only when ALL hold: it is posted under a statement that says so (`publicPageStatementVersion`, v10),
+ * A job gets a page only when ALL hold: it is posted under a statement that says so (`publicPageStatementVersion`, v10 or v11),
  * it is listed to companies by the one rule companies and "Open now" use (`teamJobAccess`, a described job, never an older
  * job's card or an internal test job), it is in the United States, and its words read "shown" (not pending, not held at a
  * limit, not failed): until then it has no page and no raw fallback.

@@ -227,7 +227,7 @@ test("phone owner opens the recorder and keeps progress visible", async ({ brows
 });
 
 // Owner direction 2026-11-11: a typed sentence confirms the brief when submitted. Since 2026-11-29 (owner: the video is
-// optional) the start form posts the job from its description under v10, the job page opens on its quick taps, and the
+// optional) the start form posts the job from its description under v11, the job page opens on its quick taps, and the
 // recording is reached from the job page's "Add a video", under its own agreement (recording v6, "Agree and continue").
 for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intake takes the typed task, posts the job, then records from the job page's Add a video`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, ...(mobile ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", isMobile: true, hasTouch: true } : {}) });
