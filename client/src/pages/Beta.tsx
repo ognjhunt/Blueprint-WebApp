@@ -22,23 +22,23 @@ export default function Beta() {
       { key: "where", label: "Where", value: "We post jobs from sites in the United States." },
     ] },
     { id: "job-packet", title: "Your job packet", rows: [
-      { key: "packet", label: "What's in it", value: "Your job description and answers, a first look, any video you add, and a simulation of your site if you add a video and a company asks for one." },
+      { key: "packet", label: "What's in it", value: "Your description and answers, a first look and any video you add. With a video, a company can ask for a simulation." },
       { key: "first-look", label: "First look", value: "An estimate of which robots could fit, based on published specs and prior use." },
       { key: "limits", label: "Simulation", value: "A simulation helps companies review your job. It does not certify performance or safety." },
     ] },
     { id: "deployment-companies", title: "Deployment companies", rows: [
       { key: "responses", label: "Responses", value: `A company can choose ${EVERYDAY_ANSWERS}. We can't promise any will say yes.` },
-      { key: "meet", label: "Applicants", value: `You see each company's name and website with its answer. To meet a company that ${INTRODUCIBLE_ANSWERS}, press Accept beside it. We email the company your email address and the place you gave us, and email you theirs.` },
+      { key: "meet", label: "Applicants", value: `You see each company's answer. To meet one that ${INTRODUCIBLE_ANSWERS}, press Accept and we email you each other's details.` },
       // A deployment offer that fits, and its two presses (owner-approved words, stress test J-22).
       { key: "offers", label: "Offers", value: `A company's offer that fits your job shows on your job page. Press ${REQUEST_PILOT_LABEL}, or ${ACCEPT_OFFER_LABEL} if the company sent it.` },
       { key: "company", label: "Setting it up", value: "You agree any work and its terms with the company directly." },
     ] },
     { id: "job-and-video", title: "Your job and video", rows: [
       { key: "video", label: "Video", value: "Optional. Add one any time from your job page. A company can ask you for one." },
-      { key: "private", label: "Who sees it", value: "We share your job, your answers and its city and state, and any video without its sound, with the deployment companies we approve. Your name, address and contact details go to a company only if you accept it." },
+      { key: "private", label: "Who sees it", value: "Deployment companies we approve see your job and any video, without sound. Your name and contact details go only to companies you agree to meet." },
       // The older-statement case is said on the job page that asks, not here (owner, 2026-12-01: no "super depth").
       { key: "sharing", label: "Sharing", value: "Posting a job means we share it. You agree to that once, when you post." },
-      { key: "stop", label: "Stopping", value: "You can withdraw your job, or stop us using your video, at any time from your job page. Your job then leaves every company's view at once. We ask any company that saved a copy to delete it, but we cannot take that copy back." },
+      { key: "stop", label: "Stopping", value: "Withdraw your job or video any time from your job page. It leaves every company's view at once." },
     ] },
     { id: "who-we-are", title: "Who we are", rows: [
       { key: "company", label: "Company", value: COMPANY.legalName },

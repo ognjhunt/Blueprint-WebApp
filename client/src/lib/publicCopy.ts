@@ -228,7 +228,7 @@ export const SAMPLE_JOB = {
   liveAlso: "The site's answers, such as the heaviest item and peak rate. If the site adds a video, you can ask for a simulation to open in your own tools.",
   // Before an introduction a site sees the company's name and website with its answer, and the company sees nothing that
   // names the site (`teamJobAccess.ts`); each side's details go to the other only when both agree (`requestIntroduction`).
-  introduction: "The site sees your company's name and website. Its name, street address and contact details stay private until you both agree to meet.",
+  introduction: "The site sees your company's name. You get its contact details when you both agree to meet.",
   cta: "Get access to jobs",
 } as const;
 
@@ -240,21 +240,21 @@ export const SAMPLE_JOB = {
 // code does: three fields and no account (`SiteCaptureStart`), city and state only (`teamJobAccess.ts`), the site's
 // press before any contact detail (`requestIntroduction`), four fields (`PartnerApplication`), approval once and the
 // Terms before the first job (`companyCheck.ts`, `companyTerms.ts`), the three answers (`companyResponses.ts`).
-// The site's three take Bench's words (2026-12-11), each still what the code does: a picked address shows its city and
-// state, a typed one only its state (`teamJobAccess.ts`); a company answers Apply, Need more details (its question) or
-// sends its offer; the details go out by email when both agree (`requestIntroduction`). "Add a video any time." follows
-// step 1 (`HOW_VIDEO_ASIDE`).
+// The site's three take Bench's words (2026-12-11), each still what the code does: a company answers Apply, Need more
+// details (its question) or sends its offer; the details go out by email when both agree (`requestIntroduction`).
+// Owner, 2026-12-15: less detail here, so the step does not spell out the place; the form beside the address field
+// still says what companies see. "Add a video any time." follows step 1 (`HOW_VIDEO_ASIDE`).
 export type HowStep = { key: string; title: string; fact?: string; line: string };
 export const HOW_STEPS: readonly HowStep[] = [
   { key: "describe", title: "Describe the job", line: "Your own words, a site address and an email." },
   { key: "companies", title: "Approved companies look",
-    line: "They see your job, your answers and your city and state, or just the state. They can apply, ask a question or send their offer." },
+    line: "They see your job and can apply, ask a question or send an offer." },
   { key: "meet", title: "Choose who to meet", line: "When you both agree, we email you each other’s contact details. You take it from there." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
   { key: "apply", title: "Request access", fact: "Four fields.", line: "Your name, work email, company and website." },
   { key: "approved", title: "We verify your company", fact: "Once.",
-    line: "We check that your company deploys robots. Once you accept the Terms, you see every listed job." },
+    line: "We check that your company deploys robots. Then you can see every job." },
   { key: "answer", title: "Answer jobs", fact: `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}.`,
     line: "Use the job packet to decide if a site visit is worth making. You meet when the site agrees." },
 ] as const;
@@ -267,9 +267,9 @@ export const HOW_COMPANY_STEPS: readonly HowStep[] = [
  */
 export const TRUST_CARDS = [
   { key: "private", title: "Your identity stays private",
-    line: "Your name, street address and contact details go only to companies you agree to meet." },
+    line: "Your name and contact details go only to companies you agree to meet." },
   { key: "approved", title: "Every company is approved",
-    line: "A company sees the full job only after Fullshift approves it and it accepts the Terms." },
+    line: "Only companies we approve see the full job." },
   { key: "free", title: "Free for sites and for deployment companies.",
     line: "No account needed to post." },
 ] as const;

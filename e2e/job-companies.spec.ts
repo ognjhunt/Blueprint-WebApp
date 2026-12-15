@@ -124,7 +124,7 @@ test("a signed-in company opens a job from the library, watches the video and an
         { key: "hours", label: "Hours a day", value: "Two shifts", state: "stated" }],
       simulationStatus: "The simulation is being built from the site's video.",
       visitMustConfirm: ["How pallets arrive, where they are staged and how full ones leave."],
-      aboutSite: ["The site's name, street address and contact details come only when you and the site agree to meet."],
+      aboutSite: ["You get the site's name and contact details when you both agree to meet."],
       video: { state: "ready", url: videoUrl, width: 640, height: 360, durationSeconds: 1 },
       simulation: { state: "not_finished" }, packetFacts: null,
       myAnswer: null, responseStatement: { version: "company-response-2026-11-12", text: statement } } } });
@@ -296,7 +296,7 @@ test.describe("the deployment record", () => {
           fitSummary: [{ key: "hours", label: "Hours a day", value: "Two shifts", state: "stated" }],
           simulationStatus: "The simulation is being built from the site's video.",
           visitMustConfirm: ["How carts arrive, where they are staged and how full ones leave."],
-          aboutSite: ["The site's name, street address and contact details come only when you and the site agree to meet."],
+          aboutSite: ["You get the site's name and contact details when you both agree to meet."],
           video: { state: "none" }, simulation: { state: "not_finished" }, packetFacts: null,
           // A company with agreed terms applied and met the site: its own answer and the introduction, as the site's page has them.
           myAnswer: { state: "interested", inputs: "We move totes to carts on two shifts today.", updatedAtIso: "2026-09-20T12:00:00.000Z",
