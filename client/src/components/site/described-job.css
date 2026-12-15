@@ -197,10 +197,9 @@
   /* Its `rows` lines, not 0: this rule outranks the least height of a box the browser sizes (bare-public.css). */
   .dj-post #start-task { min-height: calc(var(--bare-rows) * 1lh + 28px); }
   .dj-post .bare-field > .job-example-chips { margin-top: 8px; }
-  .dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 16px; margin-top: 8px; }
-  .dj-describe-links > .dj-describe-more { flex: 1 1 0; min-width: 0; }
-  .dj-describe-links > .dj-describe-more + .dj-describe-more { border-top: 1px solid var(--site-line); }
-  .dj-describe-links > .dj-describe-more[open] { flex-basis: 100%; }
+  /* The two rows stack, a full row each, as on a wide screen (2026-12-15): side by side they were half the width, and "Add more
+     about the job" wrapped onto two lines. */
+  .dj-describe-links { margin-top: 8px; }
   .dj-describe-more > summary { min-height: 46px; padding-block: 6px; }
   .dj-start .location-actions > .location-use[data-idle] { top: -44px; font-size: 13px !important; }
 }
