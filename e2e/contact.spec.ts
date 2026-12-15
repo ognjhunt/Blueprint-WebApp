@@ -117,6 +117,18 @@ test("phone: the first screen holds the description box, the place, the email an
         rule: rule.borderBottomWidth }; }))
       .toEqual({ line: "none", display: "flex", marker: '"+"', rule: "1px" });
   }
+  // On a phone the two rows are stacked, a full row each, and each title is on one line (2026-12-15: "Add more about the job"
+  // wrapped when the rows sat side by side, half the width each).
+  const rows = await page.locator(".dj-describe-more > summary").evaluateAll(summaries => {
+    const links = summaries[0].closest(".dj-describe-links")!.getBoundingClientRect();
+    return { links: links.width, boxes: summaries.map(summary => { const box = summary.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, width: box.width, height: box.height }; }) };
+  });
+  expect(rows.boxes[1].top).toBeGreaterThanOrEqual(rows.boxes[0].bottom - 1);
+  for (const box of rows.boxes) {
+    expect(Math.abs(box.width - rows.links)).toBeLessThanOrEqual(1);
+    expect(box.height).toBeLessThanOrEqual(46 + 2);
+  }
   await expect(page.locator("#start-email")).toBeVisible();
   // The job is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details. No success
   // question and no robot tiles on the form (first-yes design, 3 and 11).
