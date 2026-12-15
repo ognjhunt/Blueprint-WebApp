@@ -24,12 +24,13 @@ import { TASK_CONFIRMATION_LINE_VERSIONS, TASK_CONFIRMATION_STATEMENTS, TASK_CON
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
 import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_STATEMENTS, AUTO_INTRODUCE_STATEMENT_VERSIONS, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION,
-  PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION,
+  PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5, PILOT_OFFER_STATEMENT_5_VERSION,
   PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS, pilotOfferStatementLists, pilotOfferStatementNamesIcon } from "@/lib/pilotOffers";
 import { FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE,
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, finalTermsSiteStatementFor } from "@/lib/finalTerms";
 import { REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION, reviewSiteStatement } from "@/lib/deploymentRecord";
-import { COMPANY_STATEMENTS_STATEMENT, COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_VERSIONS_IN_FORCE } from "@/lib/standsBehind";
+import { COMPANY_STATEMENTS_STATEMENT, COMPANY_STATEMENTS_STATEMENT_2026_12_09_1, COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION,
+  COMPANY_STATEMENTS_STATEMENT_VERSION, COMPANY_STATEMENTS_VERSIONS_IN_FORCE } from "@/lib/standsBehind";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
 import { SITE_START_CONSENT_DESCRIBED_V10, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
@@ -123,6 +124,10 @@ const CONSTANT_STATEMENTS = [
   // after its first sentence, as `.3` names it, so it lists the company as `.3` does and says what is public. The form shows
   // and records it from now on; `.3` stays above for the offers published under it.
   { name: "deployment offer, listed, shorter", version: "deployment-offer-2026-12-01.4", actual: PILOT_OFFER_STATEMENT_4_VERSION === "deployment-offer-2026-12-01.4" ? PILOT_OFFER_STATEMENT_4 : "", text: "Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; Blueprint does not check them." },
+  // Owner, 2026-12-15 ("yes, update the deployment offer statements to Fullshift too"): `.4` word for word but for the name
+  // after the rename. It lists the company and names its icon as `.4` does. The form shows and records it from now on;
+  // `.4` stays above for the offers published under it.
+  { name: "deployment offer, listed, shorter, Fullshift", version: "deployment-offer-2026-12-15.5", actual: PILOT_OFFER_STATEMENT_5_VERSION === "deployment-offer-2026-12-15.5" ? PILOT_OFFER_STATEMENT_5 : "", text: "Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; Fullshift does not check them." },
   // The offer form's switch (owner, 2026-11-28), recorded with the company's response line under it: its first label
   // under that line's own version, kept for the companies that switched it on, and the label in "meet" words (owner,
   // 2026-12-01) under its own version from now on.
@@ -147,7 +152,10 @@ const CONSTANT_STATEMENTS = [
   { name: "deployment review, company", version: "deployment-review-company-2026-12-09.1", actual: REVIEW_COMPANY_STATEMENT_VERSION === "deployment-review-company-2026-12-09.1" ? REVIEW_COMPANY_STATEMENT : "", text: "We do not show your answer to the site or to anyone else. You see the site's answer about the success rule once you have answered, or after 14 days." },
   // A company's standing statements (spec 2026-12-09): beside Save in "Insurance, safety, repairs and cameras" on its offer
   // page, recorded with the statements it saves.
-  { name: "company statements", version: "company-statements-2026-12-09.1", actual: COMPANY_STATEMENTS_STATEMENT_VERSION === "company-statements-2026-12-09.1" ? COMPANY_STATEMENTS_STATEMENT : "", text: "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them." },
+  { name: "company statements", version: "company-statements-2026-12-09.1", actual: COMPANY_STATEMENTS_STATEMENT_2026_12_09_1_VERSION === "company-statements-2026-12-09.1" ? COMPANY_STATEMENTS_STATEMENT_2026_12_09_1 : "", text: "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Blueprint does not check them." },
+  // Owner, 2026-12-15 ("update the company statements line to Fullshift too"): `.1` word for word but for the name after
+  // the rename. The block shows and records it from now on; `.1` stays above for the statements saved under it.
+  { name: "company statements, Fullshift", version: "company-statements-2026-12-15.2", actual: COMPANY_STATEMENTS_STATEMENT_VERSION === "company-statements-2026-12-15.2" ? COMPANY_STATEMENTS_STATEMENT : "", text: "By pressing Save, you state that these are true today. They are shown on your company page for anyone to see, and to a site with your offer or your application, as your own statement. Fullshift does not check them." },
   // The site's agreement beside "Introduce us" (planner, 2026-11-12, 18:25Z): the recorded text is the template.
   { name: "introduction request", version: "introduction-request-2026-11-12",
     actual: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT_2026_11_12 : "",
@@ -299,11 +307,11 @@ describe("recorded statements keep their exact text under their version", () => 
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2", "deployment-offer-2026-12-01.3",
-      "deployment-offer-2026-12-01.4"]);
-    expect({ version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT }).toEqual({ version: "deployment-offer-2026-12-01.4", text: PILOT_OFFER_STATEMENT_4 });
-    // `.4` lists the company and names its icon, as `.2` and `.3` do; `.1` lists nobody.
+      "deployment-offer-2026-12-01.4", "deployment-offer-2026-12-15.5"]);
+    expect({ version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT }).toEqual({ version: "deployment-offer-2026-12-15.5", text: PILOT_OFFER_STATEMENT_5 });
+    // `.4` and `.5` list the company and name its icon, as `.2` and `.3` do; `.1` lists nobody.
     expect(PILOT_OFFER_STATEMENT_VERSIONS.map(version => [pilotOfferStatementLists(version), pilotOfferStatementNamesIcon(version)]))
-      .toEqual([[false, true], [true, true], [true, true], [true, true]]);
+      .toEqual([[false, true], [true, true], [true, true], [true, true], [true, true]]);
     // The answer line: the current one is the shorter line, and every earlier one keeps validating what was given under it.
     expect({ version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }).toEqual({ version: "company-response-2026-12-01.1",
       text: "The site sees your name, website and any estimate (an estimate, not a quote). If you apply and the site accepts, you each get the other's contact details." });
@@ -338,7 +346,7 @@ describe("recorded statements keep their exact text under their version", () => 
   it("covers every company-statements version in force, and the block shows and sends the current one", () => {
     for (const version of COMPANY_STATEMENTS_VERSIONS_IN_FORCE)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
-    expect([...COMPANY_STATEMENTS_VERSIONS_IN_FORCE]).toEqual(["company-statements-2026-12-09.1"]);
+    expect([...COMPANY_STATEMENTS_VERSIONS_IN_FORCE]).toEqual(["company-statements-2026-12-09.1", "company-statements-2026-12-15.2"]);
     const block = sourceText("client/src/components/workspace/CompanyStatementsBlock.tsx");
     expect(block).toMatch(/statementVersion: COMPANY_STATEMENTS_STATEMENT_VERSION \}/);
     expect(block).toMatch(/id="company-statements-statement">\{COMPANY_STATEMENTS_STATEMENT\}<\/p>/);

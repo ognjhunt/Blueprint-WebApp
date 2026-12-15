@@ -23,7 +23,7 @@ import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJ
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4,
-  PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
+  PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5, PILOT_OFFER_STATEMENT_5_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
 import { FINAL_TERMS_COMPANY_STATEMENT_2_VERSION, FINAL_TERMS_COMPANY_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_2_VERSION,
   FINAL_TERMS_SITE_STATEMENT_VERSION } from "../../client/src/lib/finalTerms";
 import { REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION } from "../../client/src/lib/deploymentRecord";
@@ -252,17 +252,25 @@ describe("a company under the shipped offer statement (.1)", () => {
     expectNoContact(profile.raw, NORTH);
   });
 
-  // `.4` (owner, 2026-12-01, "i approve") is the shorter statement and lists the company as `.3` and `.2` do; `.3` and `.2`
-  // keep listing the companies that published under them (below).
-  it("the form shows and records .4 from now on, and a company on .1 moves to .4 when it next saves", async () => {
+  // `.4` (owner, 2026-12-01, "i approve") is the shorter statement and lists the company as `.3` and `.2` do; `.5` (owner,
+  // 2026-12-15) is `.4` in Fullshift's name. `.4`, `.3` and `.2` keep listing the companies that published under them.
+  it("the form shows and records .5 from now on, and a company on .1 moves to .5 when it next saves", async () => {
     await putOffer(NORTH);
     const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
-    expect(read.body.statement).toEqual({ version: PILOT_OFFER_STATEMENT_4_VERSION, text: PILOT_OFFER_STATEMENT_4 });
+    expect(read.body.statement).toEqual({ version: PILOT_OFFER_STATEMENT_5_VERSION, text: PILOT_OFFER_STATEMENT_5 });
+    expect((await putOffer(NORTH, { ...PROFILE_OFFER, statementVersion: PILOT_OFFER_STATEMENT_5_VERSION })).status).toBe(200);
+    expect(offerDoc(NORTH)).toMatchObject({ statementVersion: PILOT_OFFER_STATEMENT_5_VERSION, publicSlug: expect.stringMatching(/^c-[a-f0-9]{20}$/) });
+    resetPublicCompaniesCache();
+    expect((await list()).body.companies.map((card: { name: string }) => card.name)).toContain("North Robotics");
+    // It keeps what `.5` names for its page: its robots and past work.
+    expect(offerDoc(NORTH)).toMatchObject({ robots: ROBOTS, pastWork: WORK });
+  });
+
+  it("a company that published under .4 is still listed, as before", async () => {
     expect((await putOffer(NORTH, { ...PROFILE_OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION })).status).toBe(200);
     expect(offerDoc(NORTH)).toMatchObject({ statementVersion: PILOT_OFFER_STATEMENT_4_VERSION, publicSlug: expect.stringMatching(/^c-[a-f0-9]{20}$/) });
     resetPublicCompaniesCache();
     expect((await list()).body.companies.map((card: { name: string }) => card.name)).toContain("North Robotics");
-    // It keeps what `.4` names for its page: its robots and past work.
     expect(offerDoc(NORTH)).toMatchObject({ robots: ROBOTS, pastWork: WORK });
   });
 

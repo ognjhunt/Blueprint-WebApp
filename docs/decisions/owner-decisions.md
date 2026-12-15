@@ -9,6 +9,30 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-15: the deployment offer statement and the company statements line say Fullshift (owner)
+
+Two recorded statements still ended "Blueprint does not check them." after the
+rename. The owner: "yes, update the deployment offer statements to Fullshift
+too" and "update the company statements line to Fullshift too".
+
+The deployment offer statement companies agree to when they publish: new
+version `deployment-offer-2026-12-15.5`, which is `.4` word for word but for
+the name. It lists the company and names its icon as `.4` does.
+
+The company statements line beside Save in "Insurance, safety, repairs and
+cameras": new version `company-statements-2026-12-15.2`, which is `.1` word
+for word but for the name.
+
+In both, the earlier versions stay in force with their text unchanged, so
+published offers and saved statements keep what they agreed to and are still
+shown, and nobody is asked to agree again. The offer form and the statements
+block show and record the new version from now on; a form opened before still
+saves, recorded under the version pressed.
+
+Not changed, because each is a recorded statement that still says Blueprint
+and needs its own owner decision: the final terms (company and site) and the
+text-alert consent lines (the carrier registration names Blueprint).
+
 ## 2026-12-15: the posting statement says "our public jobs page" (owner)
 
 The line under "Post my job" named Blueprint ("We also list your job on
