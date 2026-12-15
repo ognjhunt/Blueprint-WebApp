@@ -240,7 +240,7 @@ describe("the page for deployment companies", () => {
     expect(within(more).getByRole("heading", { name: SAMPLE_JOB.liveAlsoTitle })).toBeVisible();
     expect(within(more).getByText(SAMPLE_JOB.liveAlso)).toBeVisible();
     expect(within(more).getByRole("heading", { name: "How you answer" })).toBeVisible();
-    expect(within(more).getByText("Choose Apply, Not a fit or Need more details. The site sees your company's name and website. Its name, street address and contact details stay private until you both agree to meet.")).toBeVisible();
+    expect(within(more).getByText("Choose Apply, Not a fit or Need more details. The site sees your company's name. You get its contact details when you both agree to meet.")).toBeVisible();
     expect(within(more).getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "#partner-application");
     expect(more).not.toHaveTextContent(/pilot|\$\s?\d/i);
   });

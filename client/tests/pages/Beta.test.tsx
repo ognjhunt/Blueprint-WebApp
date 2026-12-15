@@ -25,7 +25,7 @@ describe("the questions page", () => {
     // A video is optional (owner, 2026-11-29).
     // The simulation is built when a company asks and the job has a video (owner, 2026-11-28); a company cannot ask on a
     // job without one (stress test 2026-11-29, lane J).
-    expect(packet).toHaveTextContent(/Your job description and answers, a first look, any video you add, and a simulation of your site if you add a video and a company asks for one\./);
+    expect(packet).toHaveTextContent(/Your description and answers, a first look and any video you add\. With a video, a company can ask for a simulation\./);
     expect(packet).not.toHaveTextContent(/early trial|openly available/i);
     expect(packet).toHaveTextContent(/It does not certify performance or safety\./);
     expect(packet).not.toHaveTextContent(/proof|guarantee|which did best|AI robot/i);
@@ -36,7 +36,7 @@ describe("the questions page", () => {
     expect(screen.getByRole("region", { name: "Deployment companies" }))
       .toHaveTextContent("A company can choose Apply, Not a fit or Need more details. We can't promise any will say yes.");
     expect(screen.getByRole("region", { name: "Deployment companies" }))
-      .toHaveTextContent("You see each company's name and website with its answer. To meet a company that applied, press Accept beside it. We email the company your email address and the place you gave us, and email you theirs.");
+      .toHaveTextContent("You see each company's answer. To meet one that applied, press Accept and we email you each other's details.");
     // The form offers no tested answer (owner, 2026-11-25), so the page names none.
     expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/Tested it|once the simulation can be downloaded/i);
   });
@@ -54,13 +54,12 @@ describe("the questions page", () => {
     // A job is posted from its description (owner, 2026-11-29): the video is optional, and the row says so.
     const video = screen.getByRole("region", { name: "Your job and video" });
     expect(video).toHaveTextContent(/Video\s*Optional\. Add one any time from your job page\. A company can ask you for one\./);
-    expect(video).toHaveTextContent(/Who sees it\s*We share your job, your answers and its city and state, and any video without its sound, with the deployment companies we approve\. Your name, address and contact details go to a company only if you accept it\./);
+    expect(video).toHaveTextContent(/Who sees it\s*Deployment companies we approve see your job and any video, without sound\. Your name and contact details go only to companies you agree to meet\./);
     expect(video).toHaveTextContent("Posting a job means we share it. You agree to that once, when you post.");
     // Owner, 2026-12-01: an older job's case is said on its own job page, which asks, not on Questions.
     expect(video).not.toHaveTextContent(/asks you to agree/);
     expect(video).not.toHaveTextContent(/12 November 2026/);
-    expect(video).toHaveTextContent(/withdraw your job, or stop us using your video, at any time from your job page\. Your job then leaves every company's view at once\./);
-    expect(video).toHaveTextContent("We ask any company that saved a copy to delete it, but we cannot take that copy back.");
+    expect(video).toHaveTextContent(/Withdraw your job or video any time from your job page\. It leaves every company's view at once\./);
     expect(video).not.toHaveTextContent(/stays private|summary/);
     const who = screen.getByRole("region", { name: "Who we are" });
     expect(who).toHaveAttribute("id", "who-we-are");

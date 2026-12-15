@@ -143,9 +143,9 @@ test("the public pages show how sites post video and companies review jobs", asy
   await expect(siteSteps).toContainText("Describe the job");
   // Bench's lines (2026-12-11); the privacy promise is the first of "What you can count on".
   await expect(siteSteps).toContainText("Your own words, a site address and an email.");
-  await expect(siteSteps).toContainText("They see your job, your answers and your city and state, or just the state.");
+  await expect(siteSteps).toContainText("They see your job and can apply, ask a question or send an offer.");
   await expect(page.getByRole("list", { name: "What you can count on" }))
-    .toContainText("Your name, street address and contact details go only to companies you agree to meet.");
+    .toContainText("Your name and contact details go only to companies you agree to meet.");
 
   await page.goto("/how-it-works");
   await expect(page).toHaveURL(/\/#how-it-works$/);

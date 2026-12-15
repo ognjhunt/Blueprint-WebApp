@@ -105,11 +105,11 @@ describe("build output", () => {
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
     // Bench's lines for the site's three steps (2026-12-11), each still what the code does (publicCopy.ts, HOW_STEPS).
     expect(html).toContain("Your own words, a site address and an email.");
-    expect(html).toContain("They see your job, your answers and your city and state, or just the state. They can apply, ask a question or send their offer.");
+    expect(html).toContain("They see your job and can apply, ask a question or send an offer.");
     expect(html).toContain("Add a video any time.");
     // The privacy promise stays on the home page: "Your identity stays private" (TRUST_CARDS).
     expect(html).toContain("Your identity stays private");
-    expect(html).toContain("Your name, street address and contact details go only to companies you agree to meet.");
+    expect(html).toContain("Your name and contact details go only to companies you agree to meet.");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);

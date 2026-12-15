@@ -421,7 +421,7 @@ export const SIMULATION_WITHOUT_OBJECT = "This simulation is the site's room. No
 export const PACKET_FACTS_PENDING = "The facts about the object are being checked for names and contact details. They appear here once that is done.";
 
 /** About the site, without anything that identifies it. */
-export const SITE_IDENTITY_RULE = "The site's name, street address and contact details come only when you and the site agree to meet.";
+export const SITE_IDENTITY_RULE = "You get the site's name and contact details when you both agree to meet.";
 
 /** The headings of the company's job page, which the job summary repeats. */
 export const JOB_PAGE_HEADINGS = {
