@@ -31,11 +31,11 @@ On 2026-12-15 the owner asked four things, in this order.
 | What | Where | What it holds |
 |---|---|---|
 | The report | `reports/Robotics timelines and Fullshift strategy.md` | The full argument for questions 1 and 2, about 6,900 words, 85 links |
-| The notes | `research_notes/Robotics timelines and Fullshift strategy/` | Seven files, each with sources, inferences and gaps |
+| The notes | `research_notes/Robotics timelines and Fullshift strategy/` | Eight files, each with sources, inferences and gaps |
 | The earlier memo | `docs/strategy/later-if-robots-get-easy-to-deploy.md` | Ten options from 2026-12-08; this memo builds on it |
 | The platform counts | `docs/strategy/friction-review-2026-12/README.md` | Who was on the platform on 2026-12-07 |
 
-The seven notes:
+The eight notes:
 
 - `skydive_release_and_timeline_claims.md`: what Skydive is, who said
   "solved", and Jack Clark's words.
@@ -51,6 +51,9 @@ The seven notes:
   China and the US, their arithmetic, and precedents.
 - `fullshift_current_framing.md`: what Fullshift says and has built, read from
   this repository, with file references.
+- `how_deployment_companies_get_paid.md`: how sites pay deployment companies
+  today: invoices, terms, lenders, and what the bill is counted from. It was
+  researched after the report, so the report does not cite it.
 
 What each part of this memo rests on:
 
@@ -62,9 +65,9 @@ What each part of this memo rests on:
   solo truckers under a carrier and with ATM routes come from general
   knowledge and have no source in the notes. Vending has figures in the
   earlier memo (about 14,800 US operators).
-- **"How the work gets counted"** and **"How the site pays"** are the agent's
-  reading, given in conversation. How companies count and how sites pay in
-  practice were not researched.
+- **"How the work gets counted"** and **"How the site pays"** rest on
+  `how_deployment_companies_get_paid.md` for what companies do today. The
+  options in them are the agent's reading, given in conversation.
 
 Not researched. Start here if more is needed:
 
@@ -218,8 +221,7 @@ sites and hard on hosts.
 ## How the work gets counted
 
 The owner asked how a deployment team knows how much its robot was used each
-day and what it is owed. The research did not cover how each company counts;
-the industry part below is the agent's general knowledge.
+day and what it is owed.
 
 **On Fullshift today, nothing is counted.** Final terms record the price and
 its unit: per hour of work, per task or item, a monthly subscription or a
@@ -228,18 +230,21 @@ number of days (`client/src/lib/companyResponses.ts`,
 `client/src/lib/pilotOffers.ts`). How many hours the robot ran, and the
 invoice, stay between the two sides.
 
-**In the industry, the robot counts itself.** Its software logs the hours it
-ran and the items it handled, and the company bills from its own log. Three
-things keep that from being disputed: a monthly minimum (Tutor Intelligence
-bills at least 80 hours a month), the site's own production count, and the
-company's name. An unknown one-person operator has only the second.
+**In the industry, most companies do not count at all.** They bill a flat
+fee: Formic "one flat monthly rate" (it billed by the hour in 2021), Chef
+Robotics a flat yearly fee, Locus Robotics per robot per year, Agility a
+subscription. Tutor Intelligence is the one found that bills by use. Its
+billable hours start when the site's own operator starts a job on the robot's
+tablet, are counted to a fraction of a second, and stop after up to an hour
+idle. It also has an 80-hour monthly minimum. No published audit rights or
+rules for disputing a count were found.
 
 What is owed depends on the unit in the terms:
 
 | Unit | What is counted | Who can check it | Trade-off |
 |---|---|---|---|
 | Flat, by the day, week or month | Days on site | Both sides | Simplest; the site pays for idle time |
-| Per hour | Hours the robot ran | Only the robot's log | Needs a rule for idle time and for time stopped |
+| Per hour | Hours the robot ran | The robot's log; at Tutor the site's operator starts the count | Needs a rule for idle time and for time stopped |
 | Per task or item | Boxes, pallets, parts | Both: the robot's log and the site's own count | Fairest; needs a rule for what counts as done |
 
 Ways Fullshift could give both sides one count, side by side:
@@ -260,8 +265,27 @@ would keep running through Fullshift after the first weeks or months: "why
 wouldnt they just pay the operator/deployco directly in that case".
 
 **Today the site pays the operator directly.** Fullshift's final-terms wording
-says so. In practice that is an invoice and a bank transfer, usually monthly
-(general knowledge, not researched).
+says so.
+
+**How real deployment companies are paid** (researched 2026-12-15; few publish
+it, and the detail comes from the customer agreements of Bear Robotics and
+Standard Bots):
+
+- The site signs an agreement plus an order form.
+- Invoices come monthly or in advance. Payment is by bank transfer, wire or
+  card, often charged automatically. Late payments cost 1.5% a month.
+- The contract holds the site. Bear charges 25% of the remaining value to
+  cancel early; Standard Bots charges the present value of the remaining
+  payments. Tutor is month to month.
+- The money often ends up with a lender. Standard Bots may pass the agreement
+  to a lender without notice, and Formic has had an agreement with Mitsubishi
+  HC Capital America since 2024. One lessor said month-to-month deals are hard
+  to finance.
+
+What that means for Fullshift (the agent's reading): the payment path is
+already taken by a term contract, an automatic charge and often a lender. A
+small operator can copy the billing form easily. It cannot easily copy the
+lender.
 
 **The owner's doubt matches the research.** Going around a marketplace grows
 with repeat business and with commissions
