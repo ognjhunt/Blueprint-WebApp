@@ -83,7 +83,7 @@ which means the site.
 | The report, interactive | `docs/strategy/fullshift-2029/Fullshift-2029.html` | The same report with editable forecasts |
 | The prototype | `docs/strategy/fullshift-2029/Fullshift-Compare.html` | A working calculator: Find a company, Operator view, Outreach draft |
 | About the files | `docs/strategy/fullshift-2029/README.md` | Who wrote them, and their limits |
-| The marketing playbook | Notion: Fullshift HQ / Team handbook / Team guides, "Marketing & outreach playbook · if the hypothesis plays out" | The videos, posts and outreach side of the same day |
+| The marketing playbook | Notion: Fullshift HQ / Team handbook / Team guides, ["Marketing & outreach playbook · if the hypothesis plays out"](https://app.notion.com/p/43880154161d81f7b7c7f7ec7c140aec) | The videos, posts and outreach side of the same day |
 | Whether the premises hold | `docs/strategy/later-if-small-operators-run-through-fullshift.md` | Research of 2026-12-15 |
 | The earlier ideas | `docs/strategy/later-if-robots-get-easy-to-deploy.md` | Ten options from 2026-12-08 |
 | The companies we mean | `docs/reference/ai-robot-deployment-companies.md` | 46 companies, checked 2026-12-06 |
