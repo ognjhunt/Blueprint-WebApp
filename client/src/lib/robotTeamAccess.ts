@@ -1,6 +1,7 @@
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { currentArrivalSource } from "@/lib/arrivalSource";
+import { jobLibraryPathWithClaim } from "@/lib/claimListing";
 import type { User } from "firebase/auth";
 
 export const BROWSE_JOBS_PATH = "/contact/robot-team";
@@ -8,10 +9,12 @@ export const BROWSE_JOBS_PATH = "/contact/robot-team";
 export const BROWSE_JOBS_LABEL = "Find jobs";
 export const BROWSE_JOBS_TITLE = BROWSE_JOBS_LABEL;
 
-export function jobLibrarySignInHref(): string {
+export function jobLibrarySignInHref(claimKey: string | null = null): string {
   const hash = typeof window === "undefined" ? "" : window.location.hash;
   const path = /^#job-[A-Za-z0-9_-]+$/.test(hash) ? `${BROWSE_JOBS_PATH}${hash}` : BROWSE_JOBS_PATH;
-  return `/sign-in?next=${encodeURIComponent(path)}`;
+  // A listing's claim key, read by the caller once the page is drawn, goes with the sign-in so the form after it is
+  // prefilled (`claimListing.ts`).
+  return `/sign-in?next=${encodeURIComponent(jobLibraryPathWithClaim(path, claimKey))}`;
 }
 
 /** Mirrors `LibraryAccess` on the server. */
@@ -71,14 +74,16 @@ export async function requestInvitationLink(email: string): Promise<void> {
   if (!response.ok) throw new EarlyAccessApplicationError("The link could not be sent. Try again.");
 }
 
-export async function applyForEarlyAccess(application: EarlyAccessApplication): Promise<{
+export async function applyForEarlyAccess(application: EarlyAccessApplication, options: { fallbackRef?: string } = {}): Promise<{
   status: LibraryAccess["status"]; notificationStatus: AccessNotificationStatus;
 }> {
   const response = await fetch("/api/robot-team-access/apply", {
     method: "POST",
     headers: await withCsrfHeader({ "Content-Type": "application/json" }),
     // Where the company arrived from, kept in this tab since it arrived (`arrivalSource.ts`); none is left out.
-    body: JSON.stringify({ ...application, arrivalSource: currentArrivalSource() ?? undefined }),
+    // With no outside tag, a listing's claim link names the listing instead (`claimListing.ts`); an outside tag is never replaced.
+    body: JSON.stringify({ ...application,
+      arrivalSource: currentArrivalSource() ?? (options.fallbackRef ? { ref: options.fallbackRef } : undefined) }),
   });
   const body = (await response.json().catch(() => ({}))) as {
     status?: LibraryAccess["status"]; notificationStatus?: AccessNotificationStatus; error?: string;

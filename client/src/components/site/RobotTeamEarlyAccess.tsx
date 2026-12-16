@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { currentAuthUser, sendAccountVerification } from "@/lib/accountAuth";
 import { DEPLOYMENT_COMPANIES_ONLY_LINE, jobLibrarySignInHref, requestInvitationLink, type LibraryAccess } from "@/lib/robotTeamAccess";
+import { applicationHref, currentClaimKey } from "@/lib/claimListing";
 
 /**
  * An approved team creates its account only from its emailed invitation link;
@@ -19,7 +20,8 @@ import { DEPLOYMENT_COMPANIES_ONLY_LINE, jobLibrarySignInHref, requestInvitation
 function ApprovedTeamAccess() {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [interactive, setInteractive] = useState(false);
-  useEffect(() => setInteractive(true), []);
+  const [claimKey, setClaimKey] = useState<string | null>(null);
+  useEffect(() => { setInteractive(true); setClaimKey(currentClaimKey()); }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,7 +39,7 @@ function ApprovedTeamAccess() {
   return (
     <div className="ms-early-access-account" id="approved-team">
       <p>
-        Already approved? <a className="b-link" href={jobLibrarySignInHref()}>Sign in</a> or use your emailed invitation to set up your account.
+        Already approved? <a className="b-link" href={jobLibrarySignInHref(claimKey)}>Sign in</a> or use your emailed invitation to set up your account.
       </p>
       <details className="b-fold">
         <summary>Lost or expired link?</summary>
@@ -60,6 +62,9 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
   access: LibraryAccess | null; email: string | null; returnTo?: string; onVerified?: () => void;
 }) {
   const status = access?.status ?? "none";
+  // A listing's claim key (`claimListing.ts`) goes with "Request access again"; read once drawn.
+  const [claimKey, setClaimKey] = useState<string | null>(null);
+  useEffect(() => { setClaimKey(currentClaimKey()); }, []);
   const [verification, setVerification] = useState<"idle" | "sending" | "sent" | "error">("idle");
   useEffect(() => {
     if (status !== "approved" || access?.emailVerified !== false || !email || !onVerified) return;
@@ -127,7 +132,7 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
       <div className="ms-task-empty">
         <h2>Thanks for your request.</h2>
         <p>Your company was not approved. You can request access again at any time, or reach us at <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>
-        <p><a className="ms-button" href="/jobs#partner-application">Request access again</a></p>
+        <p><a className="ms-button" href={applicationHref(claimKey)}>Request access again</a></p>
       </div>
     );
   }

@@ -20,6 +20,7 @@ import {
 import { useDescribedJob, type DescribedJob } from "@/lib/describedJob";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
 import { COMPANIES_NOT_JOINED_CHECKED, notJoinedForKind, type NotJoinedCompany } from "@/data/companiesNotJoined";
+import { applicationHref, claimKeyOf } from "@/lib/claimListing";
 import "@/components/site/jobListStyles";
 
 type Filters = { kind: OfferJobType | ""; robot: RobotKind | ""; state: string };
@@ -155,7 +156,8 @@ function NotJoined({ companies, kind, state, job }: {
           <div className="cd-nj-links">
             <a className="b-link" href={company.website} target="_blank" rel="noopener noreferrer">{NOT_JOINED_WEBSITE}
               <span className="cd-visually-hidden"> ({company.name}, opens in a new tab)</span></a>
-            <a className="b-link" href={COMPANIES_APPLY_HREF}>{NOT_JOINED_CLAIM}</a>
+            {/* Carries this listing's key; the form prefills the name and website from our own list (owner, 2026-12-16). */}
+            <a className="b-link" href={applicationHref(claimKeyOf(company.name))}>{NOT_JOINED_CLAIM}</a>
           </div>
         </li>;
       })}</ul>}

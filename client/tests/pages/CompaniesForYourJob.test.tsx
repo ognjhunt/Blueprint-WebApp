@@ -12,6 +12,7 @@ import type { JobOfferRow } from "@/lib/jobOffers";
 import type { PilotOfferTerms } from "@/lib/pilotOffers";
 import { COMPANIES_NOT_JOINED, notJoinedForKind } from "@/data/companiesNotJoined";
 import { PILOT_OFFER_JOB_TYPES } from "@/lib/pilotOffers";
+import { claimKeyOf } from "@/lib/claimListing";
 import { ROBOT_KINDS_SHOWN } from "@/lib/robotKinds";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -167,7 +168,9 @@ describe("Not on Fullshift yet", () => {
     expect(website).toHaveAttribute("href", first.website);
     expect(website).toHaveAttribute("target", "_blank");
     expect(website).toHaveAttribute("rel", "noopener noreferrer");
-    expect(within(rows[0]).getByRole("link", { name: "Is this your company? Request access" })).toHaveAttribute("href", "/jobs#partner-application");
+    // Each row's link carries its own listing's key (owner, 2026-12-16); the form looks it up in our list.
+    rows.forEach((item, index) => expect(within(item).getByRole("link", { name: "Is this your company? Request access" }))
+      .toHaveAttribute("href", `/jobs?claim=${claimKeyOf(COMPANIES_NOT_JOINED[index].name)}#partner-application`));
     expect(section).toHaveTextContent("From each company's own website, read 2026-12-06. No estimate is shown where a company publishes no rate.");
     expect(within(section).queryByRole("button", { name: /Ask to meet/ })).toBeNull();
     // No published rate and no monthly figure without a described job (owner, 2026-12-16): the terms in words only.

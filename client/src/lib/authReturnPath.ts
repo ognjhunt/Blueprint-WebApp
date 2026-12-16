@@ -2,7 +2,8 @@ const RESULT_PATH = /^\/app\/results\/[A-Za-z0-9_-]+$/;
 // The request ID shape used by the website's capture and media routes.
 const COMPANY_JOB_PATH = /^\/jobs\/[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 
-const JOB_LIBRARY_PATH = /^\/contact\/robot-team(?:#job-[A-Za-z0-9_-]+)?$/;
+// With a listing's claim key (`claimListing.ts`), so a sign-in on the way to the application keeps the listing.
+const JOB_LIBRARY_PATH = /^\/contact\/robot-team(?:\?claim=[a-z0-9]{1,60}(?:-[a-z0-9]{1,60}){0,20})?(?:#job-[A-Za-z0-9_-]+)?$/;
 
 export function companyJobReturnPath(path: string | null | undefined): string | null {
   return path && COMPANY_JOB_PATH.exec(path)?.[0] === path ? path : null;

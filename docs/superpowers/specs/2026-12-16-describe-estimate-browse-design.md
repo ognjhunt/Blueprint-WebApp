@@ -51,7 +51,10 @@ Past deployments let it bring that history with it.
    rule; owner, 2026-12-16). Rates show on cards only for a
    described job of the kind being looked at. A section "Not on Fullshift yet"
    lists companies that do this kind of work and have not joined, each with
-   what it says on its own website, the date we read it, and no button. The
+   what it says on its own website, the date we read it, and no button; its
+   "Is this your company? Request access" link carries a key for that
+   listing, and the application prefills the company's name and website from
+   our own list (empty fields only; kept through a sign-in). The
    list is not filtered by state; with a state picked and a company listed,
    its intro adds "We have not checked whether they work in {state}."
 
