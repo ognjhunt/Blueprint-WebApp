@@ -5,7 +5,7 @@ import { crossRuntimeDigest as digest } from "./crossRuntimeCanonical";
 const sha = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const admission = z.object({
   allocation_binding_digest: sha, task_context_digest: sha,
-  provider: z.enum(["meta", "google", "openai", "world_labs", "world_labs_atlas", "vast"]),
+  provider: z.enum(["meta", "google", "openai", "world_labs", "world_labs_atlas", "vast", "spaitial"]),
   maximum_cost_usd: z.number().finite().positive().max(1000),
   request_count: z.number().int().min(1).max(32),
   source_video_digest: sha.optional(), atlas_authorization_digest: sha.optional(),
@@ -18,7 +18,7 @@ export function websitePreparationAccounting(value: unknown) {
     throw new Error("website_atlas_reservation_accounting_invalid");
   const entries = Object.entries(value);
   // Refuse rather than silently omit held rows or exceed the signed transport's bound. Every paid call is its own
-  // permanent row and a Meta call holds about a cent, so the $40 cap does not bound the count: 256 rows (the busiest
+  // permanent row and a Meta call holds about a cent, so the $75 cap does not bound the count: 256 rows (the busiest
   // website job of November held 37), with the whole read still bounded at 200,000 bytes on both sides (stress round 2).
   if (entries.length > 256) throw new Error("website_atlas_reservation_summary_too_large");
   const rows = entries.sort(([a], [b]) => a.localeCompare(b)).map(([key, raw]) => {

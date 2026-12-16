@@ -486,10 +486,16 @@ export interface CompanyJobPage {
    * package is the site's room with no object of the job's as a separate part; `successRuleIncluded: false` when it has no
    * `success_rule.json` (owner, 2026-12-02: what a package that stopped short is missing, said plainly).
    */
-  simulationDownload: { state: "ready"; url: string; sizeBytes: number; fileName: string; objectIncluded?: false; successRuleIncluded?: false }
+  simulationDownload: { state: "ready"; url: string; sizeBytes: number; fileName: string; objectIncluded?: false; successRuleIncluded?: false;
+    /** A package built with SpAItial Proxima-1 (`website_company_simulation.v2`) and the Pipeline's `flags` for it. */
+    version2?: { flags: string[] } }
     | { state: "not_finished" };
-  /** The simulation of the site in the viewer, behind a short ticket, or "not finished yet". */
-  simulation: { state: "ready"; viewerUrl: string } | { state: "not_finished" };
+  /**
+   * The simulation of the site in a viewer, behind a short ticket, or "not finished yet": the splat viewer's page
+   * (`viewerUrl`, a version 1 package), or the job's `scene.glb` (`glbUrl`, a version 2 package that names one), which the
+   * job page draws itself.
+   */
+  simulation: { state: "ready"; viewerUrl: string } | { state: "ready"; glbUrl: string } | { state: "not_finished" };
   /**
    * What the video shows of the job's object, and how sure each figure is (the Pipeline's packet facts, preparation
    * status v9), each line shown only when neither the deterministic passes nor the model pass over free text find

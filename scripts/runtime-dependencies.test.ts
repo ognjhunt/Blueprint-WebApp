@@ -41,6 +41,8 @@ const RUNTIME_DEPENDENCIES = [
   "redis",
   "resend",
   "tailwind-merge",
+  // three.js draws the job's simulation in the company job page's 3D view (owner, 2026-12-16); a library, not a service.
+  "three",
   "tldts",
   "validator",
   "wouter",

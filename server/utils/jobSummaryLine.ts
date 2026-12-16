@@ -24,7 +24,7 @@
  * company reads is screened (the name check switched on or off, the site's held identity or the rules changed): no
  * summary is shown for it and no pass reads it.
  *
- * Money (a hard stop). Before each pass, its most possible cost is held against the job's one $40 cap with every ledger
+ * Money (a hard stop). Before each pass, its most possible cost is held against the job's one $75 cap with every ledger
  * of the job counted, in the transaction that claims it (`jobLaneSpend.ts`), and settled at the cost the run reports;
  * a pass the cap leaves no room for does not start. At most one successful pass per exact text, at most
  * `SUMMARY_LINE_ATTEMPTS_PER_TEXT` passes per text, and at most `SUMMARY_LINE_PASSES_PER_JOB` passes per job ever. A
@@ -47,7 +47,7 @@ export const SUMMARY_LINE_COLLECTION = "jobSummaryLines";
 export const SUMMARY_LINE_SCHEMA = "job-summary-line.v1";
 /**
  * The most passes one job may have ever: a site that rewords its sentence gets a new summary each time, up to this.
- * Twenty passes are held at most 20 × `passMaximumUsd` against the job's $40 cap (about $0.26 on the lane's default).
+ * Twenty passes are held at most 20 × `passMaximumUsd` against the job's $75 cap (about $0.26 on the lane's default).
  */
 export const SUMMARY_LINE_PASSES_PER_JOB = 20;
 /** The most passes for one exact text: a pass that did not answer is tried again, after one minute, then four. */

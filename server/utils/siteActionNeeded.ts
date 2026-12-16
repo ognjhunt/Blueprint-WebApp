@@ -3,7 +3,7 @@
  * ("Tell us the job in one sentence"), sent exactly when its job page shows a blocking ask (an outcome whose step is
  * the site's, or the naming form), and only then: a new video (too large to process, or one the Pipeline cannot build
  * from), or the job's one sentence. Never a status or progress email, never after a withdrawal or the site closing the
- * job, and never for an ending (a window or no-grant ending, a terminal scene outcome, the $40 cap's
+ * job, and never for an ending (a window or no-grant ending, a terminal scene outcome, the $75 cap's
  * `spending_cap_reached`).
  *
  * The first video is the one ask the job link email already carries, so it is asked again once, a day into the site's
@@ -74,7 +74,7 @@ export async function currentSiteAsk(requestId: string, record: Record<string, a
   if (rights.consent_revoked) return null;
   const { captureId } = siteWalkthroughIdentity(requestId, record);
   try { if (websiteRunClosure(record, requestId, captureId)) return null; } catch { return null; }
-  // A job that has ended (its window or no-grant clock, a terminal scene outcome, the $40 spending cap) asks nothing:
+  // A job that has ended (its window or no-grant clock, a terminal scene outcome, the $75 spending cap) asks nothing:
   // its page states the ending, and nothing the site sends would start it again.
   const preview = rights.derived_scene_generation_allowed ? selectWebsiteAtlasPreview(record, captureId) : null;
   if (recordedWebsiteJobWindowEnding(record) || recordedWebsiteJobNoGrantEnding(record, requestId)

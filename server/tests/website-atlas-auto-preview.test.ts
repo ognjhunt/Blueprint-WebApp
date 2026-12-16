@@ -111,9 +111,9 @@ const atlasSpend = (overrides: Record<string, unknown> = {}) => ({ task_context_
   provider: "world_labs_atlas" as const, source_video_digest: sha("5"), maximum_cost_usd: 1.5, request_count: 1, ...overrides });
 
 /**
- * The job already spent `usd` on a finished scene, leaving the rest of its $40 cap (owner, 2026-11-19). The job's cap is
+ * The job already spent `usd` on a finished scene, leaving the rest of its $75 cap ($40 when decided, owner 2026-11-19). The job's cap is
  * the only dollar stop now, so a test that showed a refusal at the $2 Atlas allowance keeps its arithmetic with
- * `spentElsewhere(38)`.
+ * `spentElsewhere(73)`.
  */
 function spentElsewhere(usd: number) {
   store.rows.set("taskEvaluationSceneIntakes/spent-elsewhere", { website_request_id: "req1", state: "completed", receipt: {},
@@ -193,9 +193,9 @@ describe("automatic consented Atlas grant", () => {
     expect(first).toEqual({ schema_version: "website_atlas_configuration.v1",
       authority: { ...stored, authorization_digest: crossRuntimeDigest(stored) }, policy: runtime,
       reserved_or_settled_cost_usd: 0, remaining_cost_usd: 2,
-      job_ceiling: { schema_version: "website_job_ceiling.v1", maximum_cost_usd: 40, source: "job_spending_cap",
+      job_ceiling: { schema_version: "website_job_ceiling.v1", maximum_cost_usd: 75, source: "job_spending_cap",
         preparation_cost_usd: 0, native_construction_cost_usd: 0, screening_cost_usd: 0, model_lane_cost_usd: 0,
-        video_reading_cost_usd: 0, reserved_or_settled_cost_usd: 0, remaining_cost_usd: 40 },
+        video_reading_cost_usd: 0, reserved_or_settled_cost_usd: 0, remaining_cost_usd: 75 },
       task_context_digest: contextDigest(), source_video_digest: sha("5"), dispatch_authorized: false });
     // Byte-stable on resume, created once, and unchanged by a task edit.
     expect(JSON.stringify((await configure()).authority)).toBe(JSON.stringify(first.authority));
@@ -436,7 +436,7 @@ describe("non-authorizing Atlas configuration read", () => {
     vi.stubEnv("BLUEPRINT_WEBSITE_ATLAS_GRANT_POLICY_JSON", JSON.stringify(policy));
     upload();
     await configure();
-    spentElsewhere(38);
+    spentElsewhere(73);
     const payload = { owner: { user_id: "blueprint-preparation" }, expires_at_epoch: Date.now() / 1000 + 3600,
       ...(flagged ? { automatic_budget_extension: true } : {}) };
     store.rows.get(REQUEST).website_scene_sponsorship = { ...payload, authority_digest: crossRuntimeDigest(payload) };
@@ -444,7 +444,7 @@ describe("non-authorizing Atlas configuration read", () => {
     const route = (spend: unknown) => post(base, "/internal/creator-captures/walkthrough-req1/preparation-spend",
       { request_id: "req1", scene_id: "site-req1", spend });
     expect((await route(atlasSpend())).status).toBe(200);
-    // $38 elsewhere + $1.50: a second $1.50 is past $40, for the Pipeline's route and a direct caller alike, flag or not.
+    // $73 elsewhere + $1.50: a second $1.50 is past $75, for the Pipeline's route and a direct caller alike, flag or not.
     await expect(reserveWebsitePreparationSpend("req1", atlasSpend({ allocation_binding_digest: sha("2") })))
       .rejects.toThrow("website_scene_preparation_budget_exhausted");
     const second = await route(atlasSpend({ allocation_binding_digest: sha("2") }));
@@ -623,7 +623,7 @@ describe("Atlas reservations under an automatic grant", () => {
     await expect(reserveWebsitePreparationSpend("req1", atlasSpend())).rejects.toThrow("website_atlas_consent_unconfigured");
     expect(store.writes).toEqual([]);
     const { authority } = await configure();
-    spentElsewhere(38);
+    spentElsewhere(73);
     const pose = await reserveWebsitePreparationSpend("req1", atlasSpend());
     expect(pose).toMatchObject({ status: "admitted", provider: "world_labs_atlas", sponsorship_digest: authority.authorization_digest,
       atlas_authorization_digest: authority.authorization_digest, provider_terms_reference: sha("a"),
@@ -719,14 +719,14 @@ describe("a stored Atlas grant's figure (owner decision 2026-11-19)", () => {
     vi.stubEnv("BLUEPRINT_WEBSITE_ATLAS_GRANT_POLICY_JSON", JSON.stringify({ ...policy, maximum_cost_usd: 25 }));
     upload();
     expect((await configure()).remaining_cost_usd).toBe(25);
-    spentElsewhere(38);
+    spentElsewhere(73);
     const read = await configure();
     expect(read.remaining_cost_usd).toBe(2);
-    expect(read.job_ceiling).toMatchObject({ maximum_cost_usd: 40, source: "job_spending_cap", remaining_cost_usd: 2 });
+    expect(read.job_ceiling).toMatchObject({ maximum_cost_usd: 75, source: "job_spending_cap", remaining_cost_usd: 2 });
   });
 });
 
-describe("one cap per job (owner, 2026-10-30; one figure, $40, since 2026-11-19)", () => {
+describe("one cap per job (owner, 2026-10-30; one figure, $40 then $75 since 2026-12-16)", () => {
   const atlasOutcome = (key: string, outcome: "completed" | "failed" | "refused", overrides: Record<string, unknown> = {}) => ({
     task_context_digest: contextDigest(), allocation_binding_digest: sha(key), provider: "world_labs_atlas" as const,
     outcome, operation_id: outcome === "refused" ? null : `op-${key}`, outcome_receipt_digest: sha("9"), ...overrides });
@@ -738,19 +738,19 @@ describe("one cap per job (owner, 2026-10-30; one figure, $40, since 2026-11-19)
     vi.stubEnv("BLUEPRINT_WEBSITE_ATLAS_GRANT_POLICY_JSON", JSON.stringify(policy));
     upload();
     await configure();
-    // The job already spent $38 on a finished scene: $2 of its $40 remains.
-    spentElsewhere(38);
+    // The job already spent $73 on a finished scene: $2 of its $75 remains.
+    spentElsewhere(73);
     // A held upstream row from the preparation-only sponsorship, outside the Atlas allowance.
     store.rows.get(REQUEST).website_preparation_reservations = { ["e".repeat(64)]: { command_digest: sha("0"),
       admission: { allocation_binding_digest: sha("e"), provider: "meta", resource_class: "evaluator_api",
         task_context_digest: contextDigest(), request_count: 1, maximum_cost_usd: .5 } } };
-    // $38 + $0.50 + $1.60 is past $40.
+    // $73 + $0.50 + $1.60 is past $75.
     await expect(reserveWebsitePreparationSpend("req1", atlasSpend({ maximum_cost_usd: 1.6 })))
       .rejects.toThrow("website_scene_preparation_budget_exhausted");
     expect(await reserveWebsitePreparationSpend("req1", atlasSpend())).toMatchObject({ status: "admitted" });
     expect((await configure({ create: false })).job_ceiling).toEqual({ schema_version: "website_job_ceiling.v1",
-      maximum_cost_usd: 40, source: "job_spending_cap", preparation_cost_usd: 2, native_construction_cost_usd: 38,
-      screening_cost_usd: 0, model_lane_cost_usd: 0, video_reading_cost_usd: 0, reserved_or_settled_cost_usd: 40,
+      maximum_cost_usd: 75, source: "job_spending_cap", preparation_cost_usd: 2, native_construction_cost_usd: 73,
+      screening_cost_usd: 0, model_lane_cost_usd: 0, video_reading_cost_usd: 0, reserved_or_settled_cost_usd: 75,
       remaining_cost_usd: 0 });
     // A failed Atlas operation World Labs never charged releases its hold.
     expect(await settleWebsitePreparationSpend("req1", atlasOutcome("1", "failed")))
@@ -770,7 +770,7 @@ describe("one cap per job (owner, 2026-10-30; one figure, $40, since 2026-11-19)
       job_evidence_binding: { job_id: "req1" }, result_record_id: "screening-one" });
     store.rows.set("captureTaskEvaluationRuns/screening-one", screening("0.6"));
     expect((await configure({ create: false })).job_ceiling).toMatchObject({ preparation_cost_usd: 1.1,
-      native_construction_cost_usd: 38.25, screening_cost_usd: .6, remaining_cost_usd: expect.closeTo(.05) });
+      native_construction_cost_usd: 73.25, screening_cost_usd: .6, remaining_cost_usd: expect.closeTo(.05) });
     await expect(reserveWebsitePreparationSpend("req1", atlasSpend({ allocation_binding_digest: sha("3"), maximum_cost_usd: .1 })))
       .rejects.toThrow("website_scene_preparation_budget_exhausted");
     expect(await reserveWebsitePreparationSpend("req1", atlasSpend({ allocation_binding_digest: sha("3"), maximum_cost_usd: .05 })))
@@ -953,8 +953,8 @@ it("charges source-bound SAM/review auxiliaries to Atlas while retaining their o
   expect((await configure()).authority).not.toHaveProperty("auxiliary");
   vi.stubEnv("TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON", JSON.stringify({ ...terms,
     google: { digest: sha("e"), label: "Accepted auxiliary terms", url: "https://example.com/terms" } }));
-  // $38 already spent on a finished scene: $2 of the job's $40 remains, as much as the Atlas grant's figure.
-  spentElsewhere(38);
+  // $73 already spent on a finished scene: $2 of the job's $75 remains, as much as the Atlas grant's figure.
+  spentElsewhere(73);
   await reserveWebsitePreparationSpend("req1", atlasSpend());
   const auxiliary = await reserveWebsitePreparationSpend("req1", atlasSpend({ allocation_binding_digest: sha("2"),
     provider: "meta", resource_class: "evaluator_api", maximum_cost_usd: .4, atlas_auxiliary: true }));

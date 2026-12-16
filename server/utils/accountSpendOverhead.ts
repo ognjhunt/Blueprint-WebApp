@@ -5,7 +5,7 @@
  * Pipeline's capacity tick reads the month (`POST /api/internal/pipeline/account-spend-overhead`) and its meter keys it
  * as `overhead:<name>`, beside the jobs, in the reconciliation of each provider's bill. Owner decision 2026-11-20
  * (Pipeline `docs/architecture/metered-spend.md`, "Every paid AI call against its job"): every paid AI call counts
- * against its job, except the first look (the robot-fit ranking) and the brief reading, which stay outside the $40 cap
+ * against its job, except the first look (the robot-fit ranking) and the brief reading, which stay outside the $75 cap
  * as named overhead. So the other runs made for a job (the follow-up picker, the free-text pass) and the video
  * readings are also held against that job's cap on the WebApp's own ledgers (`jobLaneSpend.ts`, the video readings'
  * ledger), while the first look and the brief reading are held against none. A hold is a stop on the job, not a second

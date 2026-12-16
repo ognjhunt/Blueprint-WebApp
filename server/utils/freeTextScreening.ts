@@ -22,7 +22,7 @@
  * Admin SDK only): the text with the pieces taken out, never the pieces, never the text before. A changed text is a new
  * digest and is read again.
  *
- * Money (a hard stop): before each pass, its most possible cost is held against the job's one $40 cap, with every
+ * Money (a hard stop): before each pass, its most possible cost is held against the job's one $75 cap, with every
  * ledger of the job counted, in the transaction that claims it (`jobLaneSpend.ts`); it is settled at the cost the run
  * reports. A pass the cap leaves no room for does not start, and the words stay unread. Every pass also goes through the
  * agent runtime (its data-class gate, per-run cost cap, rolling spend stop, cost record and "no funds" handling), on the
@@ -50,7 +50,7 @@ export type ScreeningWriter = "site" | "company";
  * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most (`passMaximumUsd`: the adapters' 100,000-token input
  * ceiling and the lane's 800-token output ceiling; computed 2026-11-29, when an earlier figure here of $0.0014 was
  * found stale) and settled at the cost its run reports, which for a sentence is a small fraction of that. The job total
- * bounds what a job's passes can hold near $13. The job's $40 ledger (`jobLaneSpend.ts`) is the money stop; these
+ * bounds what a job's passes can hold near $13. The job's $75 ledger (`jobLaneSpend.ts`) is the money stop; these
  * counts only keep one writer from crowding out the others.
  */
 export const SCREENING_PASSES_PER_JOB = 1_000;

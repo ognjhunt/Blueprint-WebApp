@@ -184,31 +184,31 @@ describe("provider usage normalization retains unexplained exposure",()=>{
 });
 
 /**
- * The video reading's paid calls count on the job's one $40 cap (owner, 2026-11-19), with the job's other ledgers: at
+ * The video reading's paid calls count on the job's one $75 cap (owner, 2026-11-19), with the job's other ledgers: at
  * the cap no further paid reading starts. Before, the reservation checked only the account's daily cap, so retries of a
  * reading could spend on one job without bound.
  */
-describe("the job's $40 cap on the video reading's paid calls", () => {
+describe("the job's $75 cap on the video reading's paid calls", () => {
   const budgetPath = `captureCoverageReviews/budget-${humanDecisionDigest({ capture_id: metadata.capture_id })}`;
   const holding = (usd: number) => ({ "prep-1": { admission: { maximum_cost_usd: usd } } });
 
   it("admits a reading while the job's other spend and this capture's readings fit under the cap", async () => {
-    sharedFakeFirestoreState.docs.get("inboundRequests/one")!.website_preparation_reservations = holding(38);
+    sharedFakeFirestoreState.docs.get("inboundRequests/one")!.website_preparation_reservations = holding(73);
     const call = await reserveCaptureCoverageInference("gemini-3.8-flash", metadata);
     expect(sharedFakeFirestoreState.docs.get(budgetPath)).toMatchObject({ calls: 1, pending_token: call.receipt.admission_token });
   });
 
   it("starts no paid reading once the job's other spend leaves no room, and writes no call intent", async () => {
-    sharedFakeFirestoreState.docs.get("inboundRequests/one")!.website_preparation_reservations = holding(39);
+    sharedFakeFirestoreState.docs.get("inboundRequests/one")!.website_preparation_reservations = holding(74);
     await expect(reserveCaptureCoverageInference("gemini-3.8-flash", metadata)).rejects.toThrow("coverage_budget_job_cap_reached");
     expect(sharedFakeFirestoreState.docs.get(budgetPath)).toBeUndefined();
   });
 
   it("counts every earlier reading of the capture, answered or not, so retries stop at the cap", async () => {
     sharedFakeFirestoreState.docs.set(budgetPath, { schema_version: "capture_coverage_inference_budget.v1", capture_id: metadata.capture_id,
-      cap_usd: null, exposure_usd: 39, calls: 21, pending_token: null });
+      cap_usd: null, exposure_usd: 74, calls: 21, pending_token: null });
     await expect(reserveCaptureCoverageInference("gemini-3.8-flash", metadata)).rejects.toThrow("coverage_budget_job_cap_reached");
-    expect(sharedFakeFirestoreState.docs.get(budgetPath)).toMatchObject({ exposure_usd: 39, calls: 21, pending_token: null });
+    expect(sharedFakeFirestoreState.docs.get(budgetPath)).toMatchObject({ exposure_usd: 74, calls: 21, pending_token: null });
   });
 
   // 2026-11-24: the readings' ledger is one of the job's in `websiteJobSpend`, so every admission of the job counts it.
@@ -234,18 +234,18 @@ describe("the job's $40 cap on the video reading's paid calls", () => {
     // reservations, the job's spend their priced cost.
     for (let n = 0; n < 2; n++) { const call = await reserveCaptureCoverageInference("gemini-3.8-flash", metadata); await call.record(usage); }
     expect(sharedFakeFirestoreState.docs.get(budgetPath)!.exposure_usd).toBeCloseTo(3.637248);
-    sharedFakeFirestoreState.docs.get("inboundRequests/one")!.website_preparation_reservations = holding(37);
-    // 37 + both priced readings + this reservation fits; 37 + both reservations + this one would not.
+    sharedFakeFirestoreState.docs.get("inboundRequests/one")!.website_preparation_reservations = holding(72);
+    // 72 + both priced readings + this reservation fits; 72 + both reservations + this one would not.
     await expect(reserveCaptureCoverageInference("gemini-3.8-flash", metadata)).resolves.toBeDefined();
     expect(sharedFakeFirestoreState.docs.get(budgetPath)).toMatchObject({ calls: 3 });
   });
 
   it("is counted by the job's other admissions: a model lane's hold is refused once the readings fill the cap", async () => {
     sharedFakeFirestoreState.docs.set(budgetPath, { schema_version: "capture_coverage_inference_budget.v1", capture_id: metadata.capture_id,
-      cap_usd: null, exposure_usd: 39, calls: 21, pending_token: null });
+      cap_usd: null, exposure_usd: 74, calls: 21, pending_token: null });
     const { holdJobLaneSpend } = await import("../utils/jobLaneSpend");
     expect(await holdJobLaneSpend("one", "site_task_follow_up", 0.5)).toMatchObject({ state: "held" });
     expect(await holdJobLaneSpend("one", "site_task_follow_up", 0.6)).toEqual({ state: "cap" });
-    expect(await jobSpend()).toMatchObject({ video_reading_micros: 39_000_000, model_lane_micros: 500_000 });
+    expect(await jobSpend()).toMatchObject({ video_reading_micros: 74_000_000, model_lane_micros: 500_000 });
   });
 });

@@ -13,7 +13,7 @@
  * site has not removed its summary (`stillCurrent`). Its reasons are stored for staff in one line, and a reason holding a
  * contact detail or a detail the screening takes out is stored as withheld.
  *
- * Money (a hard stop). Before the call, its most possible cost is held against the job's one $40 cap with every ledger
+ * Money (a hard stop). Before the call, its most possible cost is held against the job's one $75 cap with every ledger
  * of the job counted (`holdJobLaneSpend`), and settled at the cost the run reports, or whole when that cannot be told (a
  * throw, or past the deadline). At most one review per pick (`jobSummaryLine.ts` runs it once, after a pick plain code
  * kept), so at most `SUMMARY_LINE_PASSES_PER_JOB` reviews per job, and never for a summary only read from the store.

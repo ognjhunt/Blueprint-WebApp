@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every contract this repo mirrors from the Pipeline byte for byte, compared with a Pipeline checkout (round 2,
-# 2026-11-24): the robot spec catalog, the $40 job spend cap, the site-task measurement catalog and the
+# 2026-11-24): the robot spec catalog, the $75 job spend cap, the site-task measurement catalog and the
 # decision-evidence handoff. Each check fails when its mirror differs or the Pipeline file is missing. Also the list
 # of every code the Pipeline sends about a job's simulation (the sweep of 2026-11-24), whose words
 # server/tests/pipeline-codes-fixture.test.ts checks.

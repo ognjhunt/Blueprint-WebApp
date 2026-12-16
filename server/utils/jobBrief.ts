@@ -23,7 +23,7 @@
  * changed description, a new reading, a run that was lost). One run per job at a time, in this process and across
  * processes (the claim on the job record); a lost claim is taken again after three minutes.
  *
- * Money (a hard stop): before each run, its most possible cost is held against the job's one $40 cap with every ledger of
+ * Money (a hard stop): before each run, its most possible cost is held against the job's one $75 cap with every ledger of
  * the job counted, in the transaction that claims it (`jobLaneSpend.ts`), and settled at the cost the run reports. A run
  * the cap leaves no room for does not start; the job pages show the catalog's rows and today's questions, as without a
  * brief. A job has at most `JOB_BRIEF_RUNS_PER_JOB` runs ever, and each set of inputs at most
@@ -105,7 +105,7 @@ export function jobBriefAtPosting(): boolean {
  * yet (`posterProven`): anyone can post, and an unproven guest's posts count only toward the per-address intake caps.
  * 40 by default, the number of first emails a day the intake may send to addresses not yet proven
  * (`INTAKE_EMAIL_CAP_DEFAULTS.global`): a poster who is not sent its link today cannot be proven today either. Each run
- * stays held against its own job's $40 cap too. `BLUEPRINT_JOB_BRIEF_UNPROVEN_DAILY_LIMIT` sets it (0 closes it). Past
+ * stays held against its own job's $75 cap too. `BLUEPRINT_JOB_BRIEF_UNPROVEN_DAILY_LIMIT` sets it (0 closes it). Past
  * it the job gets today's questions until its poster is proven, or the next day.
  */
 export const JOB_BRIEF_UNPROVEN_DAILY_DEFAULT = 40;

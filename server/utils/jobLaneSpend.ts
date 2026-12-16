@@ -1,5 +1,5 @@
 /**
- * The job's small model lanes inside its one $40 cap (owner decision 2026-11-19; a review of PR #1437, 2026-11-24: the
+ * The job's small model lanes inside its one $75 cap (owner decision 2026-11-19; a review of PR #1437, 2026-11-24: the
  * model pass over free text started paid calls for a job that had already used its allowance, since it checked only
  * its own pass counter and the account's rolling spend).
  *

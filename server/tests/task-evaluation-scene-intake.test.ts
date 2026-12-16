@@ -328,9 +328,9 @@ afterEach(async () => {
 });
 
 /**
- * The job already spent `usd` on a finished scene, leaving the rest of its $40 cap (owner, 2026-11-19). Tests that
- * showed a refusal at the grant's old $5 upstream figure keep their arithmetic with `spentElsewhere(35)`: the job's
- * cap is now the only dollar stop.
+ * The job already spent `usd` on a finished scene, leaving the rest of its $75 cap ($40 when decided, owner 2026-11-19; $75 since 2026-12-16). Tests that
+ * showed a refusal at the grant's old $5 upstream figure keep their arithmetic with `spentElsewhere(70)`: the job's
+ * cap is the only dollar stop.
  */
 function spentElsewhere(usd: number) {
   store.rows.set("taskEvaluationSceneIntakes/spent-elsewhere", { website_request_id: "req1", state: "completed", receipt: {},
@@ -820,7 +820,7 @@ it("queues a navigation intake with the job's own consent and rights, reserving 
   const grant = await (await post("scene-sponsorship")).json();
   expect(grant.consent.task_confirmed).toBe(true);
   const request = navigationRequest(grant);
-  // The job's ledgers already hold more than its whole $40 cap.
+  // The job's ledgers already hold more than its whole $75 cap.
   const record = store.rows.get("inboundRequests/req1");
   record.website_preparation_reservations = { ["b".repeat(64)]: { admission: { provider: "world_labs_atlas",
     resource_class: "provider_reconstruction_api", maximum_cost_usd: 100, request_count: 1 } } };
@@ -871,7 +871,7 @@ it("a navigation intake is admitted past the job's cap, with no note and no aler
   const grant = await (await post("scene-sponsorship")).json();
   expect(grant).not.toHaveProperty("automatic_budget_extension");
   store.rows.get("inboundRequests/req1").website_preparation_reservations = { ["b".repeat(64)]: {
-    admission: { provider: "world_labs_atlas", resource_class: "provider_reconstruction_api", maximum_cost_usd: 40.000001, request_count: 1 } } };
+    admission: { provider: "world_labs_atlas", resource_class: "provider_reconstruction_api", maximum_cost_usd: 75.000001, request_count: 1 } } };
   const admitted = await post("prepared-scene", { request: navigationRequest(grant) });
   expect(admitted.status).toBe(202);
   expect(stored()[1]).not.toHaveProperty("over_budget");
@@ -1017,18 +1017,18 @@ it("grants a new prepared scene its native allowance only while the job's cap ha
       max_paid_attempts: grant.max_paid_attempts, expires_at_epoch: grant.expires_at_epoch,
       allowed_providers: ["vast", "openai"], purpose: "scene_preparation", policy_candidates: [] },
   };
-  // The job's cap is $40 (owner, 2026-11-19): $20.50 already held plus this intake's $20 native allowance does not fit.
+  // The job's cap is $75 ($40 when decided, owner 2026-11-19): $55.50 already held plus this intake's $20 native allowance does not fit.
   const record = store.rows.get("inboundRequests/req1");
   record.website_preparation_reservations = { ["b".repeat(64)]: { admission: { provider: "world_labs_atlas",
-    resource_class: "provider_reconstruction_api", maximum_cost_usd: 20.5, request_count: 1 } } };
+    resource_class: "provider_reconstruction_api", maximum_cost_usd: 55.5, request_count: 1 } } };
   const refused = await post("prepared-scene", { request });
   expect(refused.status).toBe(409);
   expect(await refused.json()).toEqual({ code: "website_scene_preparation_budget_exhausted" });
   expect([...store.rows.keys()].filter(key => key.startsWith("taskEvaluationSceneIntakes/"))).toHaveLength(0);
   // A refusal at the cap writes no alert: nothing needs a person, the job goes on without the scene.
   expect([...store.rows.keys()].some(key => key.startsWith("opsWebsiteJobOverBudgetAlerts/"))).toBe(false);
-  // Settling the hold below its maximum releases the rest: $20 + $20 fits exactly. Nothing was reset or rewritten.
-  record.website_preparation_reservations["b".repeat(64)].settlement = { actual_cost_usd: 20, status: "settled" };
+  // Settling the hold below its maximum releases the rest: $55 + $20 fits exactly. Nothing was reset or rewritten.
+  record.website_preparation_reservations["b".repeat(64)].settlement = { actual_cost_usd: 55, status: "settled" };
   expect((await post("prepared-scene", { request })).status).toBe(202);
   // The existing intake is never re-admitted, so a replay is unaffected by later holds.
   record.website_preparation_reservations["c".repeat(64)] = { admission: { maximum_cost_usd: 5 } };
@@ -1080,9 +1080,9 @@ it("keeps a prepared scene's native allowance held while every delivery's respon
   expect(stored()[1]).not.toHaveProperty("pipeline_status");
   expect(fetcher).toHaveBeenCalledTimes(25);
   // A local "blocked" does not prove the Pipeline stopped: the whole $20 stays held
-  // against the job's $40 cap, so only $20 of new spend fits.
-  expect((await ceiling(20)).spend.native_construction_micros).toBe(20_000_000);
-  await expect(ceiling(20.000001)).rejects.toThrow("website_scene_preparation_budget_exhausted");
+  // against the job's $75 cap, so only $55 of new spend fits.
+  expect((await ceiling(55)).spend.native_construction_micros).toBe(20_000_000);
+  await expect(ceiling(55.000001)).rejects.toThrow("website_scene_preparation_budget_exhausted");
 });
 
 it.each(["scope", "success_digest", "native_digest", "runtime_digest", "context", "revoked", "expired"])("rejects changed family %s before forwarding without granting spend", async corruption => {
@@ -1910,7 +1910,7 @@ describe("registered public scene intake", () => {
 it("requires source-bound Atlas consent and preserves separate budgets across retries", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const spend = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("1"),
     resource_class: "provider_reconstruction_api" as const, provider: "world_labs_atlas" as const,
     source_video_digest: sha("a"), maximum_cost_usd: 3, request_count: 1 };
@@ -1962,7 +1962,7 @@ it("requires source-bound Atlas consent and preserves separate budgets across re
     await expect(reserveWebsitePreparationSpend("req1", { ...spend, allocation_binding_digest: sha("2") }))
       .rejects.toThrow("budget_exhausted");
     store.rows.get("inboundRequests/req1").website_scene_sponsorship = original;
-    // One cap for the job (owner, 2026-11-19): $35 elsewhere + $3.51 of Atlas leaves $1.49 for anything else.
+    // One cap for the job (owner, 2026-11-19): $70 elsewhere + $3.51 of Atlas leaves $1.49 for anything else.
     await expect(reserveWebsitePreparationSpend("req1", { ...spend, allocation_binding_digest: sha("3"),
       provider: "meta", resource_class: "evaluator_api", maximum_cost_usd: 1.490001 })).rejects.toThrow("budget_exhausted");
     await reserveWebsitePreparationSpend("req1", { ...spend, allocation_binding_digest: sha("3"),
@@ -2029,7 +2029,7 @@ it("an intent window extends a native reservation but never an Atlas one or Atla
 it("reserves hosted SAM from the Fullshift cap once and rejects overspend, changed requests and revoked consent", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const spend = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("1"),
     resource_class: "evaluator_api" as const, provider: "meta" as const, maximum_cost_usd: 3, request_count: 1 };
   const first = await reserveWebsitePreparationSpend("req1", spend);
@@ -2047,7 +2047,7 @@ it("reserves hosted SAM from the Fullshift cap once and rejects overspend, chang
 it("reserves image edits and SAM against the same sponsor cap and checks the selected provider terms", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const image = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("4"),
     resource_class: "openai_api_candidate" as const, provider: "openai" as const, maximum_cost_usd: 4, request_count: 1 };
   const receipt = await reserveWebsitePreparationSpend("req1", image);
@@ -2067,11 +2067,11 @@ it("reserves image edits and SAM against the same sponsor cap and checks the sel
 it("refuses a further object's reservation that would take the scored object's allowance, and holds only its quote", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(8);  // the scan so far
+  spentElsewhere(43);  // the scan so far
   const ceiling = (additionalCostUsd: number) => assertWithinWebsiteJobCeiling({
     record: store.rows.get("inboundRequests/req1"), additionalCostUsd,
     reader: transactionJobLedgerReader(dbAdmin as any, { get: (ref: any) => ref.get() }, "req1") });
-  // The scored object's scene intake will hold its $20 allowance; held ahead, $8 + $12 + $20 fits the job's $40.
+  // The scored object's scene intake will hold its $20 allowance; held ahead, $43 + $12 + $20 fits the job's $75.
   const extra = (key: string) => ({ task_context_digest: grant.task_context_digest, allocation_binding_digest: sha(key),
     resource_class: "openai_api_candidate" as const, provider: "openai" as const, maximum_cost_usd: 12, request_count: 1,
     held_ahead_usd: grant.max_total_spend_usd });
@@ -2079,12 +2079,12 @@ it("refuses a further object's reservation that would take the scored object's a
   expect(first).toMatchObject({ status: "admitted", maximum_cost_usd: 12, held_ahead_usd: 20 });
   expect(await reserveWebsitePreparationSpend("req1", extra("c"))).toEqual({ ...first, status: "already_reserved" });
   await expect(reserveWebsitePreparationSpend("req1", { ...extra("c"), held_ahead_usd: 19 })).rejects.toThrow("idempotency_conflict");
-  // A second $12 would leave $8 for an allowance of $20: refused, though without the hold ahead it would fit.
+  // A second $12 would leave $8 of the $75 for an allowance of $20: refused, though without the hold ahead it would fit.
   await expect(reserveWebsitePreparationSpend("req1", extra("d"))).rejects.toThrow("budget_exhausted");
   const { held_ahead_usd: _held, ...plain } = extra("d");
   await ceiling(plain.maximum_cost_usd);
-  // Nothing of the hold ahead is held: the job counts $8 and the first row's $12, so the scored object's intake fits.
-  expect((await ceiling(20)).spend.total_micros).toBe(20_000_000);
+  // Nothing of the hold ahead is held: the job counts $43 and the first row's $12, so the scored object's intake fits.
+  expect((await ceiling(20)).spend.total_micros).toBe(55_000_000);
   await expect(ceiling(20.000001)).rejects.toThrow("website_scene_preparation_budget_exhausted");
 });
 
@@ -2132,7 +2132,7 @@ it("bounds Gemini analysis and review by the shared preparation cap and Google t
 it("amends only preparation request count while retaining money, native authority, expiry and reservations", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const spend = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("1"),
     resource_class: "evaluator_api" as const, provider: "meta" as const,
     maximum_cost_usd: 1, request_count: grant.max_paid_attempts };
@@ -2209,7 +2209,7 @@ it("settles final Marble billing without resetting request count or granting ano
   const terms = JSON.parse(process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON!);
   process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON = JSON.stringify({ ...terms, world_labs: terms.openai });
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const spend = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("1"),
     resource_class: "provider_reconstruction_api" as const, provider: "world_labs" as const,
     maximum_cost_usd: 2.48, request_count: 1 };
@@ -2240,7 +2240,7 @@ it("releases only the quote after a signed pre-generation credit rejection", asy
   const terms = JSON.parse(process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON!);
   process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON = JSON.stringify({ ...terms, world_labs: terms.openai });
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const first = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("1"),
     resource_class: "provider_reconstruction_api" as const, provider: "world_labs" as const,
     maximum_cost_usd: 2.48, request_count: 1 };
@@ -2266,7 +2266,7 @@ it("releases only the quote after a signed pre-generation credit rejection", asy
 it("releases the unused image-edit quote only after every covered request completed", async () => {
   sponsoredCapture();
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const spend = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("1"),
     resource_class: "openai_api_candidate" as const, provider: "openai" as const,
     maximum_cost_usd: 2.4, request_count: 1 };
@@ -2390,7 +2390,7 @@ it("settles torn-down Vast probe holds at their labelled ledger estimates so the
   const policy = JSON.parse(process.env.BLUEPRINT_WEBSITE_SCENE_SPONSORSHIP_JSON!);
   process.env.BLUEPRINT_WEBSITE_SCENE_SPONSORSHIP_JSON = JSON.stringify({ ...policy, max_paid_attempts: 16 });
   const grant = await loadWebsiteSceneSponsorship("req1", true);
-  spentElsewhere(35);
+  spentElsewhere(70);
   const probe = (key: string) => ({ task_context_digest: grant.task_context_digest, allocation_binding_digest: sha(key),
     resource_class: "gpu_render" as const, provider: "vast" as const, maximum_cost_usd: 1, request_count: 1 });
   await reserveWebsitePreparationSpend("req1", { task_context_digest: grant.task_context_digest,

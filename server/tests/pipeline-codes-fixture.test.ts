@@ -157,3 +157,38 @@ describe("each preparation status code the Pipeline can send", () => {
     expect(outcome.preparationNotPossible(cause, digest).reason).not.toBe(outcome.PREPARATION_NOT_POSSIBLE_SENTENCES.general);
   });
 });
+
+describe("the five codes of the SpAItial simulation build (2026-12-16)", () => {
+  const codes = outcome.SIMULATION_BUILD_OUTCOME_REASONS;
+  const receipt = (reason: string) => ({ reason, category: "held", basis: "simulation_on_request", robot_id: null, evidence_digest: digest }) as never;
+  it("are in the codes file, and the lists stay sorted", () => {
+    for (const code of codes) expect(fixture.preparation_status.outcome_reasons).toContain(code);
+    for (const list of Object.values(fixture.preparation_status)) expect([...list]).toEqual([...list].sort());
+  });
+  it.each(codes)("%s has words that name no code and no price, and the job's page never says it is an error of the site's", code => {
+    const words = outcome.projectPreparationOutcome(receipt(code));
+    const said = `${words.title} ${words.reason} ${words.nextStep}`;
+    expect(said).not.toMatch(/simulation_|\$|USD|dollar/i);
+    expect(said).not.toBe(outcome.unknownOutcome(digest).reason);
+    expect(words.title).not.toBe(outcome.UNKNOWN_OUTCOME_SENTENCES.title);
+  });
+  it("the wait is a wait with nothing spent, and the failure is retried by itself", () => {
+    expect(outcome.projectPreparationOutcome(receipt("simulation_provider_not_cleared"))).toMatchObject({
+      category: "held", actionOwner: "none", reason: expect.stringContaining("Nothing has been spent") });
+    expect(outcome.projectPreparationOutcome(receipt("simulation_provider_not_cleared")).title).not.toMatch(/still working/i);
+    const retrying = outcome.projectPreparationOutcome(receipt("simulation_provider_failed"));
+    expect(outcome.isProcessingRetrying(retrying)).toBe(true);
+    expect(retrying.reason).toContain("try it again by ourselves");
+  });
+  it("the three that end the simulation say the rest of the job goes on", () => {
+    for (const code of ["simulation_video_unusable", "simulation_provider_rejected_input", "simulation_scene_too_large"])
+      expect(outcome.projectPreparationOutcome(receipt(code)).reason).toContain("The rest of your job goes on.");
+  });
+  it("raise no unknown-code alert in a waiting, a retrying or an ending status", () => {
+    for (const code of codes) for (const [state, terminal] of [["awaiting_inputs", null], ["failed_retryable", null]] as const)
+      expect(unknownPreparationCodes({ schema_version: "website_preparation_status.v7", state, terminal_reason: terminal,
+        outcome: { reason: code, category: "held", basis: "simulation_on_request", robot_id: null, evidence_digest: digest },
+        question: null, robot_fit: null, robot_fit_precheck: null } as never)).toEqual([]);
+  });
+});
+

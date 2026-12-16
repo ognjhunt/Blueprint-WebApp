@@ -19,7 +19,8 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { companyMediaRefusal } from "../utils/companyJobPage";
 import { TERMS_PROMPT } from "../../client/src/lib/companyResponses";
-import { fetchCompanySimulation, storedCompanySimulation, verifyCompanySimulationTicket } from "../utils/websiteCompanySimulation";
+import { fetchCompanySimulation, fetchCompanySimulationViewer, storedCompanySimulation, verifyCompanySimulationTicket,
+  verifyCompanySimulationViewerTicket } from "../utils/websiteCompanySimulation";
 import { fetchCompanyClip, forwardableRange, storedCompanyClip, verifyCompanyClipTicket } from "../utils/websiteCompanyClip";
 import { recordSimulationUse, startsSimulationDownload } from "../utils/simulationUse";
 
@@ -161,6 +162,48 @@ router.get("/jobs/:jobId/simulation.zip", async (req, res) => {
   } catch (error) {
     logger.warn({ error, jobId }, "Company simulation unavailable");
     if (!res.headersSent) return res.status(503).json({ error: "The simulation is not available right now. Try again in a few minutes." });
+    res.destroy();
+  }
+});
+
+/**
+ * The 3D view of a simulation built with SpAItial Proxima-1 (`website_company_simulation.v2`, owner, 2026-12-16): the job's
+ * `scene.glb`, which the job page's viewer loads with the ticket in its address (`companySimulationViewerUrl`). Same rule
+ * as the download and the splat viewer: a 15-minute ticket bound to the viewer, the job and the capture; on every request
+ * the whole sharing rule, the viewer's approval and the stored record are read again (a withdrawal or a hold stops it at
+ * once); the file is read whole through the Pipeline's signed route and checked against the stored viewer digest while it
+ * streams (`fetchCompanySimulationViewer`); no copy on the website's disk. It is sent inline and an address opened as a
+ * page is refused, as for the video. A record with no viewer (version 1, or `viewer: null`) answers "not available".
+ */
+router.get("/jobs/:jobId/scene.glb", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("X-Content-Type-Options", "nosniff");
+  const jobId = String(req.params.jobId), captureId = String(req.query.capture ?? ""), viewer = String(req.query.viewer ?? "");
+  const unavailable = () => res.status(404).json({ error: "The 3D view is not available.", code: "company_simulation_viewer_unavailable" });
+  if (req.get("sec-fetch-dest") === "document" || req.get("sec-fetch-mode") === "navigate")
+    return res.status(403).json({ error: "View the simulation on the job's page.", code: "company_simulation_view_only" });
+  if (!verifyCompanySimulationViewerTicket(jobId, captureId, viewer, req.query.expires, req.query.signature)) return unavailable();
+  if (!db) return res.status(503).json({ error: "The 3D view is not available right now. Try again in a few minutes." });
+  try {
+    const refusal = await companyMediaRefusal(jobId, captureId, viewer);
+    if (refusal === "terms_acceptance_required") return res.status(403).json({ error: TERMS_PROMPT, code: refusal });
+    if (refusal) return unavailable();
+    const reference = storedCompanySimulation((await db.collection("captureUploadSessions").doc(captureId).get()).data(), captureId);
+    if (!reference) return unavailable();
+    const askedAtMs = Date.now();
+    const read = await fetchCompanySimulationViewer(jobId, reference);
+    if (!read.ok) {
+      if (read.issuerRefused) logger.error({ jobId, captureId }, "The Pipeline refused the website's signed read of a company simulation's 3D view");
+      if (read.status === 404) return unavailable();
+      return res.status(503).json({ error: "The 3D view is not available right now. Try again in a few minutes." });
+    }
+    res.status(read.status).set({ ...read.headers, "Content-Disposition": "inline" });
+    // The owner's count of viewer opens (`simulationUse.ts`): a company's viewer loading the scene; never waited for.
+    if (req.method === "GET") recordSimulationUse(jobId, viewer, "viewer_open");
+    sendThrough(read.body, res, { jobId, kind: "simulation", askedAtMs });
+  } catch (error) {
+    logger.warn({ error, jobId }, "Company simulation 3D view unavailable");
+    if (!res.headersSent) return res.status(503).json({ error: "The 3D view is not available right now. Try again in a few minutes." });
     res.destroy();
   }
 });

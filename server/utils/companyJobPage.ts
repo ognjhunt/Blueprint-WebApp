@@ -28,7 +28,8 @@ import { jobBriefFitSummary, jobBriefWords, type JobBriefEstimates, type StoredJ
 import { readJobFacts } from "./jobFacts";
 import { jobThumbnailViewUrl } from "./jobThumbnailTicket";
 import { jobReadingOf, readingActionsOf } from "./siteRobotFit";
-import { companySimulationFileName, companySimulationUrl, storedCompanySimulation } from "./websiteCompanySimulation";
+import { companySimulationFileName, companySimulationUrl, companySimulationViewer, companySimulationViewerUrl,
+  storedCompanySimulation } from "./websiteCompanySimulation";
 import { REMOVED, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
 import { clarificationOnReply, questionOnReply, queueClarificationNotice } from "./jobClarifications";
 import { knownSiteIdentity } from "./siteIdentity";
@@ -539,6 +540,10 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const simulationPackage = storedCompanySimulation(session, captureId);
   const simulationUrl = simulationPackage ? companySimulationUrl(requestId, captureId, viewer.companyId) : null;
   const viewerUrl = preview ? websiteScenePreviewCompanyViewerUrl(requestId, captureId, viewer.companyId) : null;
+  // A package built with SpAItial Proxima-1 (`website_company_simulation.v2`) names its own 3D view, the job's `scene.glb`,
+  // behind a ticket of its own; a version 1 package has none and keeps the splat viewer above.
+  const glbUrl = simulationPackage && companySimulationViewer(simulationPackage)
+    ? companySimulationViewerUrl(requestId, captureId, viewer.companyId) : null;
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
   // The site's words as this company reads them (`siteWordsForCompany`, `siteReplyForCompany`): each empty (or the reply
@@ -588,8 +593,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   // one can be asked for, and when it was asked once it has been, until the simulation is built or has ended. Every other
   // job, and this one once built or ended, keeps the lines above.
   // A request still waiting says the one true bound on its build, the end of the job's grant window, when it has one.
-  const buildUntilEpoch = simulationUrl || viewerUrl ? null : await simulationBuildUntilEpoch(record, requestId);
-  const { simulationStatus, simulationRequest } = simulationUrl || viewerUrl ? { simulationStatus: null, simulationRequest: undefined }
+  const buildUntilEpoch = simulationUrl || viewerUrl || glbUrl ? null : await simulationBuildUntilEpoch(record, requestId);
+  const { simulationStatus, simulationRequest } = simulationUrl || viewerUrl || glbUrl ? { simulationStatus: null, simulationRequest: undefined }
     : companySimulationStatus(record, requestId, stage, undefined, buildUntilEpoch);
   // The site's request for this company's pilot, if it made one (owner, 2026-11-28): the company's own terms as of the
   // request, never anything of the site. The pilot sheet once the introduction is made, with the site's words exactly as
@@ -646,11 +651,15 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     // button says the stored size, and the file is saved under the package's version (owner, 2026-11-25).
     simulationDownload: simulationUrl && simulationPackage ? { state: "ready", url: simulationUrl,
       sizeBytes: simulationPackage.size_bytes, fileName: companySimulationFileName(simulationPackage),
-      ...(!simulationContentsOf(simulationPackage).objectIncluded ? { objectIncluded: false as const } : {}),
+      // A version 2 package holds every filmed object as a body of its own (`separateObjects`), so it is not "the room only".
+      ...(!simulationContentsOf(simulationPackage).objectIncluded && !simulationContentsOf(simulationPackage).separateObjects
+        ? { objectIncluded: false as const } : {}),
+      ...(simulationContentsOf(simulationPackage).separateObjects
+        ? { version2: { flags: simulationContentsOf(simulationPackage).flags ?? [] } } : {}),
       // What a package that stopped short (at the job's cap it ships what it has, flagged) is missing, said plainly.
       ...(!simulationContentsOf(simulationPackage).successRuleIncluded ? { successRuleIncluded: false as const } : {}) }
       : { state: "not_finished" },
-    simulation: viewerUrl ? { state: "ready", viewerUrl } : { state: "not_finished" },
+    simulation: glbUrl ? { state: "ready", glbUrl } : viewerUrl ? { state: "ready", viewerUrl } : { state: "not_finished" },
     simulationStatus,
     ...(simulationRequest ? { simulationRequest } : {}),
     packetFacts: packet.packetFacts,

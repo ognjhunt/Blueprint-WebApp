@@ -345,7 +345,7 @@ describe("money: the job's cap, the day's and the domain's, counted only when a 
 
   it("stops at the job's one cap, with no model call and nothing counted against the day", async () => {
     plant("job-cap");
-    const run = deps({ maximumUsd: vi.fn(async () => 41) });
+    const run = deps({ maximumUsd: vi.fn(async () => 76) });
     expect(await research.researchSiteCompany("job-cap", run)).toMatchObject({ outcome: "job_cap" });
     expect(run.askModel).not.toHaveBeenCalled();
     expect([...state.docs.keys()].some(key => key.startsWith("durableDailyCaps/"))).toBe(false);
