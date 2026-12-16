@@ -1229,3 +1229,121 @@ it("a renewed grant's own intent window is mirrored and funds a reservation; the
     expect(job().website_scene_sponsorship_execution_window.intake_id).toBe("intake-renewal");
   } finally {vi.restoreAllMocks();}
 });
+
+// SpAItial Proxima-1 (owner, 2026-12-16): the Pipeline's one reconstruction provider. Its reservation needs neither a
+// native/Marble sponsorship nor an Atlas grant: the site's consent, the open run and the job's one cap decide.
+async function spaitialJob() {
+  const {record}=seed(packet(),false,false);
+  // No grant of any kind on the job.
+  expect(record).not.toHaveProperty("website_scene_sponsorship");
+  const {taskContextSiteIdentity}=await import("../utils/websiteTaskContext");
+  const brief=state.docs.get("siteTaskBriefs/one") as any;
+  const context=projectWebsiteTaskContext(brief,projectWebsiteCaptureRights(record),{siteIdentity:await taskContextSiteIdentity(record),
+    captureId:"walkthrough-one"});
+  const spend=(n:string,maximum_cost_usd=65,overrides:Record<string,unknown>={})=>({task_context_digest:context.context_digest,
+    allocation_binding_digest:`sha256:${n.repeat(64)}`,resource_class:"provider_reconstruction_api" as const,provider:"spaitial" as const,
+    source_video_digest:`sha256:${"5".repeat(64)}`,maximum_cost_usd,request_count:1,...overrides});
+  const outcome=(n:string,overrides:Record<string,unknown>={})=>({task_context_digest:context.context_digest,
+    allocation_binding_digest:`sha256:${n.repeat(64)}`,provider:"spaitial" as const,outcome:"completed" as const,
+    world_request_id:"req_01HXYZ",credits_charged:6500,outcome_receipt_digest:`sha256:${"9".repeat(64)}`,...overrides});
+  return {record,spend,outcome};
+}
+it("reserves a SpAItial scan for a job with no grant, inside the job's cap, over the signed route",async()=>{
+  const {spend}=await spaitialJob();
+  await withSignedRoute(async send=>{
+    const reserved=await send("preparation-spend",{request_id:"one",scene_id:"site-one",spend:spend("a")});
+    expect(reserved.status).toBe(200);
+    expect(await reserved.json()).toMatchObject({status:"admitted",provider:"spaitial",maximum_cost_usd:65,resource_class:"provider_reconstruction_api"});
+    const again=await send("preparation-spend",{request_id:"one",scene_id:"site-one",spend:spend("a")});
+    expect(await again.json()).toMatchObject({status:"already_reserved"});
+    // $65 held leaves $10 of the $75: a second scan is the job's spending cap, the code the Pipeline reads as such.
+    const second=await send("preparation-spend",{request_id:"one",scene_id:"site-one",spend:spend("b")});
+    expect(second.status).toBe(409);expect(await second.json()).toEqual({code:"website_scene_preparation_budget_exhausted"});
+    // This provider is a reconstruction API and nothing else.
+    expect((await send("preparation-spend",{request_id:"one",scene_id:"site-one",spend:spend("c",1,{resource_class:"gpu_render"})})).status).toBe(400);
+  });
+  expect(Object.keys((state.docs.get("inboundRequests/one") as any).website_preparation_reservations)).toEqual(["a".repeat(64)]);
+  expect(state.docs.get("inboundRequests/one")).not.toHaveProperty("website_scene_sponsorship");
+  expect(alertRows()).toHaveLength(0);
+});
+it("a SpAItial reservation is refused once the site's consent is withdrawn, as every other provider's is",async()=>{
+  const {record,spend}=await spaitialJob();
+  record.request.consent_attestation.revoked_at_iso="2026-10-28T00:00:00Z";
+  await expect(reserveWebsitePreparationSpend("one",spend("a"))).rejects.toThrow("source_revoked");
+  expect(record.website_preparation_reservations).toBeUndefined();
+});
+it("a SpAItial reservation for another task context is refused",async()=>{
+  const {spend}=await spaitialJob();
+  await expect(reserveWebsitePreparationSpend("one",spend("a",65,{task_context_digest:`sha256:${"e".repeat(64)}`})))
+    .rejects.toThrow("website_scene_sponsorship_binding_invalid");
+});
+it("counts a SpAItial row against the job's cap with the other ledgers",async()=>{
+  const {record,spend}=await spaitialJob();
+  record.website_preparation_reservations={held:{admission:{maximum_cost_usd:10.01,request_count:1},settlement:{actual_cost_usd:10.01}}};
+  await expect(reserveWebsitePreparationSpend("one",spend("a"))).rejects.toThrow("website_scene_preparation_budget_exhausted");
+  record.website_preparation_reservations.held={admission:{maximum_cost_usd:10,request_count:1},settlement:{actual_cost_usd:10}};
+  expect(await reserveWebsitePreparationSpend("one",spend("a"))).toMatchObject({status:"admitted"});
+});
+it.each([
+  ["completed at the quote","completed",6500,"req_01HXYZ",65],
+  ["completed under the quote","completed",5300,"req_01HXYZ",53],
+  ["completed above the quote: never more than the reservation held","completed",9000,"req_01HXYZ",65],
+  ["failed: nothing charged","failed",0,"req_01HXYZ",0],
+  ["cancelled: nothing charged","cancelled",0,"req_01HXYZ",0],
+  ["refused: nothing created, nothing charged","refused",0,null,0],
+] as const)("settles a SpAItial scan: %s",async(_label,result,credits,worldRequest,debit)=>{
+  const {spend,outcome}=await spaitialJob();
+  await reserveWebsitePreparationSpend("one",spend("a"));
+  const {settleWebsitePreparationSpend,preparationSettlementCost}=await import("../utils/websiteSceneSponsorship");
+  const command=outcome("a",{outcome:result,credits_charged:credits,world_request_id:worldRequest});
+  expect(preparationSettlementCost(command as any,65)).toBe(debit);
+  expect(await settleWebsitePreparationSpend("one",command as any)).toMatchObject({status:"settled",actual_cost_usd:debit});
+  // Again: the same receipt, and a different one is a conflict.
+  expect(await settleWebsitePreparationSpend("one",command as any)).toMatchObject({actual_cost_usd:debit});
+  const row=(state.docs.get("inboundRequests/one") as any).website_preparation_reservations["a".repeat(64)];
+  expect(row.settlement.actual_cost_usd).toBe(debit);
+  await expect(settleWebsitePreparationSpend("one",{...command,outcome_receipt_digest:`sha256:${"8".repeat(64)}`} as any)).rejects.toThrow("idempotency_conflict");
+});
+it("a settled SpAItial scan frees the rest of the cap for the job's next call",async()=>{
+  const {spend,outcome}=await spaitialJob();
+  await reserveWebsitePreparationSpend("one",spend("a"));
+  const {settleWebsitePreparationSpend}=await import("../utils/websiteSceneSponsorship");
+  await settleWebsitePreparationSpend("one",outcome("a",{outcome:"failed",credits_charged:0}) as any);
+  // $0 spent: a new scan fits again.
+  expect(await reserveWebsitePreparationSpend("one",spend("b"))).toMatchObject({status:"admitted"});
+});
+it.each([
+  ["a world request id on a refusal",{outcome:"refused",world_request_id:"req_1",credits_charged:0}],
+  ["no world request id on a completed scan",{outcome:"completed",world_request_id:null}],
+  ["no world request id on a failed scan",{outcome:"failed",world_request_id:null,credits_charged:0}],
+  ["credits charged on a failed scan",{outcome:"failed",credits_charged:10}],
+  ["credits charged on a cancelled scan",{outcome:"cancelled",credits_charged:1}],
+  ["credits charged on a refusal",{outcome:"refused",world_request_id:null,credits_charged:1}],
+  ["an outcome the contract does not name",{outcome:"timed_out",credits_charged:0}],
+  ["fractional credits",{credits_charged:10.5}],
+  ["negative credits",{credits_charged:-1}],
+  ["a world request id that is not one",{world_request_id:"world-1"}],
+  ["a field the contract does not name",{extra:true}],
+])("refuses a SpAItial settlement with %s",async(_label,change)=>{
+  const {outcome}=await spaitialJob();
+  const {preparationSettlementRequest}=await import("../utils/websiteSceneSponsorship");
+  expect(preparationSettlementRequest.safeParse(outcome("a",change)).success).toBe(false);
+  expect(preparationSettlementRequest.safeParse(outcome("a")).success).toBe(true);
+});
+it("settles a SpAItial scan only against its own provider's reservation",async()=>{
+  const {spend,outcome}=await spaitialJob();
+  const {settleWebsitePreparationSpend}=await import("../utils/websiteSceneSponsorship");
+  await expect(settleWebsitePreparationSpend("one",outcome("a") as any)).rejects.toThrow("website_scene_preparation_settlement_invalid");
+  await reserveWebsitePreparationSpend("one",spend("a"));
+  await expect(settleWebsitePreparationSpend("one",outcome("a",{task_context_digest:`sha256:${"e".repeat(64)}`}) as any))
+    .rejects.toThrow("website_scene_preparation_settlement_invalid");
+});
+it("the Pipeline's no-create read of a SpAItial reservation returns its row and its settlement",async()=>{
+  const {spend,outcome}=await spaitialJob();
+  const {observeWebsitePreparationSpend,settleWebsitePreparationSpend}=await import("../utils/websiteSceneSponsorship");
+  expect(await observeWebsitePreparationSpend("one",spend("a"))).toMatchObject({status:"not_reserved",dispatch_authorized:false});
+  await reserveWebsitePreparationSpend("one",spend("a"));
+  await settleWebsitePreparationSpend("one",outcome("a",{credits_charged:5300}) as any);
+  expect(await observeWebsitePreparationSpend("one",spend("a"))).toMatchObject({status:"reserved",dispatch_authorized:false,
+    admission:{provider:"spaitial"},settlement:{actual_cost_usd:53,status:"settled",outcome:"completed"}});
+});
