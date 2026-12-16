@@ -206,14 +206,16 @@ export async function listPublicCompanies(filters: CompanyFilters, page: number)
 }
 
 /** The listed company a slug names, or null (any other slug, a company no longer listed). Reads only. */
-async function listedBySlug(slug: string): Promise<Listed | null> {
+export async function listedBySlug(slug: string, tx?: FirebaseFirestore.Transaction): Promise<Listed | null> {
   if (!COMPANY_SLUG.test(slug)) return null;
   const store = requireDb();
-  const found = await store.collection(PILOT_OFFERS_COLLECTION).where("publicSlug", "==", slug).limit(2).get();
+  const query = store.collection(PILOT_OFFERS_COLLECTION).where("publicSlug", "==", slug).limit(2);
+  const found = await (tx ? tx.get(query) : query.get());
   if (found.docs.length !== 1) return null;
   const [doc] = found.docs;
   const offer = doc.data() as Data;
-  const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(doc.id).get()).data() as Data | undefined;
+  const ref = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(doc.id);
+  const company = (await (tx ? tx.get(ref) : ref.get())).data() as Data | undefined;
   return company && isListable(doc.id, company, offer) && offer.publicSlug === slug ? { companyId: doc.id, company, offer, slug } : null;
 }
 

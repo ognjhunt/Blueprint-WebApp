@@ -12,6 +12,8 @@
  * - the comment-only inline script in public/onedrive-redirect.html.
  */
 export const INLINE_SCRIPT_HASHES = [
+  // Suggested job handoff before first paint (client/index.html).
+  "'sha256-0Uoyw10e4EfeNWyrppQKK+yuAHSM5C601Lj5ck/KnXc='",
   "'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='",
   "'sha256-6no7hxXoaGJYS4yuatFPaN1o/Kr/HLN0Ec2Q2gp98lk='",
 ] as const;

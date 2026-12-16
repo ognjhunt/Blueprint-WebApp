@@ -58,6 +58,8 @@ const NOT_RENDER_SETTINGS: Record<string, string> = {
   K_SERVICE: "Google Cloud sets it; read only to tell where the code runs",
   FUNCTION_TARGET: "Google Cloud sets it; read only to tell where the code runs",
   GOOGLE_CLOUD_PROJECT: "Google Cloud sets it; read only to tell where the code runs",
+  FIREBASE_AUTH_EMULATOR_HOST: "Loopback Auth emulator required for the synthetic task update harness",
+  TASK_UPDATE_REVIEWER_UIDS: "Dedicated synthetic staff accounts in the local emulator harness only",
   FIRESTORE_EMULATOR_HOST: "Firebase emulator, local runs and e2e",
   FIREBASE_STORAGE_EMULATOR_HOST: "Firebase emulator, local runs and e2e",
   SOURCE_DATE_EPOCH: "reproducible builds set it",

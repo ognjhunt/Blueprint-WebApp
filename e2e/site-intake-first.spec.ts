@@ -89,7 +89,7 @@ test("a link that carries the job fills the description box, and the person post
   await page.goto(link);
   const box = page.locator("#start-task");
   await expect(box).toHaveValue("Deburr machined aluminum parts by hand, two shifts");
-  await expect(page.locator("#start-task-from-link")).toHaveText("Filled in from your link. Change anything that isn't right.");
+  await expect(page.locator("#start-task-from-link")).toHaveText("Suggested from your link. Is this the work you have in mind?");
   // Nothing is posted by opening the link.
   expect(intakeBodies).toEqual([]);
   // The person's own words are kept over the link's when the same link is opened again.
@@ -103,9 +103,9 @@ test("a link that carries the job fills the description box, and the person post
   await page.locator("#start-email").fill("qa@example.invalid");
   await page.getByRole("button", { name: "Post my job" }).click();
   await expect(page).toHaveURL(/\/capture-upload\/fixture\.capture\?step=taps$/);
-  // One job, in the person's words; the link it came from is kept with it (`context.sourcePageUrl`).
+  // One job, in the person's words; the source path survives without the suggestion or tracking ID.
   expect(intakeBodies).toEqual([expect.objectContaining({ taskStatement: "Deburr machined aluminum parts by hand, one shift",
-    context: expect.objectContaining({ sourcePageUrl: expect.stringContaining("ref=BP-000001") }) })]);
+    context: expect.objectContaining({ sourcePageUrl: baseURL + "/contact/site-operator" }) })]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

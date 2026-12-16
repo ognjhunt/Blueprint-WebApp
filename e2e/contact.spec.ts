@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { JOB_EXAMPLES, jobExampleHref } from "../client/src/lib/jobExamples";
 import { seedCookieConsent } from "./helpers/cookie-consent";
 import { mockExternalFonts } from "./helpers/static-assets";
 import { pickSitePlace } from "./helpers/sitePlace";
@@ -16,6 +17,29 @@ test.beforeEach(async ({ page }) => {
   // Google's suggestions never leave the browser here: the proxy answers as unconfigured, so Photon (above) is asked.
   await page.route("**/api/location-autocomplete**", route => route.fulfill({ status: 503, json: { code: "not_configured" } }));
   await page.route("**/api/site-worlds/tasks", route => route.fulfill({ json: { items: [], access: { gated: true, status: "none", signedIn: false, emailVerified: false, allowed: false, staff: false } } }));
+});
+
+// The private form has a separate development fixture suite in playwright.fixtures.config.ts.
+test("production lets a site explore a suggestion while private email updates are disabled", async ({ page }) => {
+  test.skip(process.env.BLUEPRINT_E2E_STATIC !== "1", "Requires the production build.");
+  const writes: string[] = [];
+  await page.route("**/*", route => {
+    const request = route.request();
+    if (request.method() !== "GET" || request.url().includes("/api/task-updates/")) {
+      writes.push(request.url());
+      return route.abort();
+    }
+    return route.fallback();
+  });
+  await page.route("**/api/public/job-offers?*", route => route.fulfill({ json: { companies: [] } }));
+  await page.goto(jobExampleHref(JOB_EXAMPLES.find(item => item.key === "pack")!));
+  await expect(page.getByRole("region", { name: "What robots can do today" })).toContainText("presented item");
+  await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeEnabled();
+  await expect(page.getByText("Email me when this changes")).toHaveCount(0);
+  await page.goto("/post#stop-updates");
+  await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Stop code from your email")).toHaveCount(0);
+  expect(writes).toEqual([]);
 });
 
 // Walk finding F1 (2026-12-02): a phone on a slow network saw only "Start a job / Loading…" for about 5 s. The form is in

@@ -196,3 +196,11 @@ describe("the boxes' starting numbers (owner, 2026-12-16: \"BLS pay, empty pace\
   });
 });
 
+
+it("keeps the monthly labor cost when the site clears its pace", () => {
+  const n = { ...EXAMPLE, perHour: 50 };
+  expect(todayAMonth(n)).toBeCloseTo(4333.33, 2);
+  expect(breakEvenAnItem(n)).toBe(0.50);
+  expect(todayAMonth({ ...n, perHour: null })).toBe(todayAMonth(n));
+  expect(breakEvenAnItem({ ...n, perHour: null })).toBeNull();
+});

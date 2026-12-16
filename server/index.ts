@@ -250,7 +250,7 @@ const cspDirectives = buildContentSecurityPolicy({
 app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", cspDirectives);
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Referrer-Policy", /^\/(?:post|contact\/site-operator)\/?$/i.test(req.path) ? "no-referrer" : "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", permissionsPolicyForPath(req.path));
   if (isProduction) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");

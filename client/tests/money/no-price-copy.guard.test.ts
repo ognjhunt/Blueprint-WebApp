@@ -39,6 +39,11 @@ interface Allowance { file: RegExp; rule: string; sentence: RegExp; reason: stri
 
 /** Figures and words that are not Fullshift's price. */
 const ALLOWED: readonly Allowance[] = [
+  { file: /^client\/src\/components\/site\/TaskUpdates\.tsx$/, rule: "a fee or a price",
+    sentence: /^(?:Maximum service price in dollars|Price unit)$/,
+    reason: "optional ceiling the site sets privately for a deployment company's service" },
+  { file: /^client\/src\/lib\/taskUpdates\.ts$/, rule: "a fee or a price", sentence: /^Lower price$/,
+    reason: "a reason the site might reconsider a deployment company's offer" },
   { file: /^(?:client\/src\/data\/(?:siteTaskQualification|robotTeamQualification)|client\/src\/types\/inbound-request|client\/src\/lib\/structuredIntake|server\/routes\/inbound-request)\.ts$/,
     rule: "an amount of money", sentence: /^(?:Under |Over |[<>])?\$\d+[KM]?(?:\s?[-–]\s?\$\d+[KM])?$/,
     reason: "a budget band the site or the company is asked for: its own budget, not a Fullshift price" },
