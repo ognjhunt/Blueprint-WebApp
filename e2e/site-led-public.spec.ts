@@ -96,7 +96,8 @@ test("on a phone the header is one row with a menu, Find jobs is in the menu and
   const menu = page.getByRole("dialog", { name: "Menu" });
   await expect(menu).toBeVisible();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("link")).toHaveText(["Home", "Find jobs", "Post a job", "Questions", "Sign in"]);
+  // Owner, 2026-12-16: the company list is in the header for everyone, before Find jobs.
+  await expect(menu.getByRole("link")).toHaveText(["Home", "Companies", "Find jobs", "Post a job", "Questions", "Sign in"]);
   await expect(menu.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   for (const link of await menu.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Escape");

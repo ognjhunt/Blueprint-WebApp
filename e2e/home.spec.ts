@@ -52,8 +52,11 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(card.locator("video:not([aria-hidden])")).toHaveCount(1);
   await expect(card.locator("video:not([aria-hidden])")).toBeVisible();
   await expect(card).toContainText("1 of 6");
-  // A small job page: the real answer labels, and no count of views or responses, which the job page does not show.
-  await expect(card).toContainText("Applied");
+  // Owner, 2026-12-16: under the pack-orders clip, the example estimate in place of the example answers, marked as such;
+  // still no count of views or responses, which the job page does not show.
+  await expect(card.getByRole("list", { name: "Example estimate" })).toContainText("Today");
+  await expect(card).toContainText("Example figures.");
+  await expect(card.getByRole("list", { name: "Example responses" })).toHaveCount(0);
   await expect(card).not.toContainText("views");
   await card.getByRole("button", { name: "Next example" }).click();
   await expect(card).toContainText("2 of 6");
