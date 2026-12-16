@@ -16,6 +16,8 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     strictPort: true,
+    // Match the posting page response policy before Vite injects preload and client scripts.
+    headers: { "Referrer-Policy": "no-referrer" },
     fs: { allow: [root, realpathSync(path.join(root, "node_modules"))] },
   },
 });

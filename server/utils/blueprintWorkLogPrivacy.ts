@@ -24,6 +24,7 @@ const SIGNED_LINK_PATH_ROUTES = ["/api/site-task-brief/", "/api/self-capture/upl
 export function privateWorkLogPath(url: string): string {
   const path = url.split("?", 1)[0];
   const lowered = path.toLowerCase();
+  if (/^\/(?:post|contact\/site-operator)\/?$/.test(lowered) || lowered.startsWith("/api/task-updates")) return path;
   const linkRoute = SIGNED_LINK_PATH_ROUTES.find(prefix => lowered.startsWith(prefix));
   if (linkRoute) return `${linkRoute}[link]${path.slice(linkRoute.length).replace(/^[^/]*/, "")}`;
   // An invitation or an emailed sign-in link (`/sign-in?link=`) is a credential: never logged.

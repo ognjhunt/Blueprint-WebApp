@@ -248,15 +248,18 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   });
   await page.goto("/contact/site-operator");
   const form = page.getByRole("form", { name: "Post a job" });
-  await expect(form.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
+  // The page heading is shared by the two independent forms.
+  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
+  await expect(form).toBeVisible();
   await expect(form.locator("#start-task")).toHaveValue("");
   await expect(form.locator("#start-task")).toBeAttached();
   await form.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
-  await form.locator("#start-location").fill("Chicago, Illinois");
+  // Let the results above the address settle before choosing a suggestion in the dropdown.
+  await expect(form.getByText(/No offer is available here/)).toBeVisible();
   await form.locator("#start-email").fill("owner@example.test");
   await expect(form.locator("#start-rights")).toHaveCount(0);
   // Typed text is never read for a country (the privacy gate): the address is picked (owner, 2026-12-01).
-  await pickSitePlace(page);
+  await pickSitePlace(page, "Chicago, Illinois");
   // No video on the start form: the one button posts the job.
   await expect(form.locator("#start-footage")).toHaveCount(0);
   await form.getByRole("button", { name: "Post my job", exact: true }).click();

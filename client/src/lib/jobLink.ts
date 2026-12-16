@@ -28,3 +28,9 @@ export function jobFromHandoff(): string | null {
   const words = typeof value === "string" ? value.trim() : "";
   return words && words.length <= JOB_DESCRIPTION_MAX_LENGTH ? words : null;
 }
+
+/** The early handoff strips tracking tags and the task from the address before fonts are requested. */
+export function suggestionSearch(): string {
+  const held = window.history.state?.bpSuggestion;
+  return window.location.search || (typeof held === "string" ? held : "");
+}

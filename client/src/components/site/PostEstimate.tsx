@@ -3,7 +3,7 @@ import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import {
-  breakEvenAnHour, breakEvenAnItem, itemNoun, offerAMonth, perHourLabel, savingAMonth, savingInWords, showsExampleNumbers, todayAMonth,
+  breakEvenAnHour, breakEvenAnItem, itemNoun, perHourLabel, savingInWords, showsExampleNumbers, todayAMonth,
   usd, usdCents,
   type EstimateNumbers, type MonthlyFigure, type Saving,
 } from "@/lib/jobEstimate";
@@ -13,7 +13,7 @@ import {
   type OfferJobType, type PilotOfferTerms,
 } from "@/lib/pilotOffers";
 import { notJoinedForKind } from "@/data/companiesNotJoined";
-import { notJoinedMonthly, notJoinedRateWords, notJoinedSays, notJoinedShownRate } from "@/lib/companyListRates";
+import { comparison, notJoinedMonthly, notJoinedRateWords, notJoinedSays, notJoinedShownRate } from "@/lib/companyListRates";
 
 /**
  * The post page's estimate and companies (owner, 2026-12-16: "Describe your job, estimate your savings and find companies
@@ -34,7 +34,7 @@ export const ESTIMATE_PRIVATE_NOTE = "Your numbers stay in this browser. Compani
 export const ESTIMATE_ASSUMES = "Assumes a robot takes over the whole job. If someone still has to help it, you save less.";
 export const COMPANIES_BEFORE_KIND = "Describe your job above to see the companies that take it.";
 export const COMPANIES_FAILED = "We could not load the companies. You can still post your job.";
-export const COMPANIES_NONE = "No approved company has published an offer for this kind of job yet. Post your job and every approved company can see it.";
+export const COMPANIES_NONE = "No offer is available here for this kind of job yet. Post your job and every approved company can see it.";
 export const COMPANIES_TERMS_NOTE = "Rates are each company's own terms, not a quote. Fullshift does not check them.";
 export const NOT_JOINED_TITLE = "Not on Fullshift yet";
 export const NOT_JOINED_LINE = "They have not joined Fullshift, so you cannot ask to meet them here.";
@@ -83,13 +83,9 @@ export function numberFromBox(text: string): number | null {
 }
 
 /** The figure a company's own terms give for this job, and the saving against today. */
-export interface CompanyFigure { row: JobOfferRow; figure: MonthlyFigure | null; saving: Saving | null }
+export interface CompanyFigure { row: JobOfferRow; figure: MonthlyFigure | null; saving: Saving | null; note: string }
 export function companyFigures(rows: readonly JobOfferRow[], numbers: EstimateNumbers): CompanyFigure[] {
-  const today = todayAMonth(numbers);
-  return rows.map(row => {
-    const figure = offerAMonth(row.offer.terms, numbers);
-    return { row, figure, saving: savingAMonth(today, figure) };
-  });
+  return rows.map(row => ({ row, ...comparison(row, numbers) }));
 }
 const setUpOf = (terms: PilotOfferTerms) => ("setUp" in terms.sitePays && terms.sitePays.setUp) || 0;
 /**
@@ -97,7 +93,7 @@ const setUpOf = (terms: PilotOfferTerms) => ("setUp" in terms.sitePays && terms.
  * set-up, as the mock works it out), `0` when none saves, and null when no row has a figure at all (the figure is left out).
  */
 export function bestYear(figures: readonly CompanyFigure[]): number | null {
-  const withSaving = figures.filter(f => f.saving !== null);
+  const withSaving = figures.filter(f => f.saving !== null && f.row.offer.terms.itemsPerHour);
   if (!withSaving.length) return null;
   return Math.max(0, ...withSaving.map(f => f.saving!.low * 12 - setUpOf(f.row.offer.terms)));
 }
@@ -169,42 +165,42 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
           </div>
           <div className="dj-band-figure">
             <strong>{anHour === null ? DASH : usdCents(anHour)}</strong>
-            <span>an hour: below this, a robot saves you money</span>
+            <span>an hour to break even at the same output</span>
           </div>
           {best !== null && <div className="dj-band-figure">
             <strong>{usd(best)}</strong>
-            <span>{best > 0 ? "a year: what the best rate below would save you" : "a year: none of the rates below saves you money"}</span>
+            <span>{best > 0 ? "a year in possible savings at the stated pace" : "a year in estimated savings at the stated pace"}</span>
           </div>}
         </div>
         {anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${usdCents(anItem)}.`}</p>}
       </div>
-      <p className="bare-helper">{ESTIMATE_ASSUMES}</p>
+      <p className="bare-helper">{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>
     </section>
   );
 }
 
-/** The companies for a kind, read once the kind has stayed put a moment; the last rows stay while another kind loads. */
+/** The companies for a kind, read once the kind has stayed put a moment; never carry rows across kinds or failures. */
 export type OffersState = { status: "idle" | "loading" | "ready" | "failed"; kind: OfferJobType | null; rows: JobOfferRow[] };
 export const JOB_OFFERS_PAUSE_MS = 300;
 export function useJobOffers(kind: OfferJobType | null, enabled = true): OffersState {
   const [state, setState] = useState<OffersState>({ status: "idle", kind: null, rows: [] });
   useEffect(() => {
-    if (!kind || !enabled) return;
+    if (!kind || !enabled) { setState({ status: "idle", kind: null, rows: [] }); return; }
     let live = true;
-    setState(prev => ({ ...prev, status: "loading" }));
+    setState({ status: "loading", kind, rows: [] });
     const timer = window.setTimeout(async () => {
       try {
         const response = await fetch(jobOffersUrl(kind), { headers: { Accept: "application/json" }, credentials: "same-origin" });
         if (!response?.ok) throw new Error("not ok");
-        const rows = sanitizeJobOfferRows(await response.json());
+        const rows = sanitizeJobOfferRows(await response.json()).filter(row => row.offer.kinds.includes(kind));
         if (live) setState({ status: "ready", kind, rows });
       } catch {
-        if (live) setState(prev => ({ ...prev, status: "failed", kind }));
+        if (live) setState({ status: "failed", kind, rows: [] });
       }
     }, JOB_OFFERS_PAUSE_MS);
     return () => { live = false; window.clearTimeout(timer); };
   }, [kind, enabled]);
-  return state;
+  return enabled && state.kind === kind ? state : { status: kind ? "loading" : "idle", kind, rows: [] };
 }
 
 const START_WORDS: Readonly<Record<CompanyStartWindow, string>> = {
@@ -237,7 +233,7 @@ function paceLine(terms: PilotOfferTerms, perHour: number | null): string {
   const said = itemsPerHourLine(terms) ?? `Up to ${pace} an hour`;
   if (!perHour || perHour <= 0) return said;
   const robots = Math.max(1, Math.ceil(perHour / pace));
-  return robots === 1 ? `${said}: keeps up with your ${perHour}` : `${said}: needs ${robots} robots for your ${perHour}`;
+  return robots === 1 ? `${said}: one robot at that pace could cover your ${perHour}` : `${said}: at least ${robots} robots for your ${perHour}`;
 }
 const figureWords = (figure: MonthlyFigure) =>
   `${Math.round(figure.low) === Math.round(figure.high) ? usd(figure.low) : `${usd(figure.low)} to ${usd(figure.high)}`} a month for your job`;
@@ -272,11 +268,13 @@ function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigu
         <p className="dj-company-rate">{rate ?? "Rate not stated"}</p>
         {setUp > 0 && <p>{setUpLine(setUp)}</p>}
         <p>{paceLine(terms, numbers.perHour)}</p>
+        {item.note && <p>{item.note}</p>}
       </div>
       <div className="dj-company-result">
+        {figure && <p>At that output, before set-up</p>}
         {figure && <p>{figureWords(figure)}</p>}
         <p className={said?.tone === "costs" ? "dj-company-saving dj-costs" : "dj-company-saving"}>
-          {said ? said.words : !figure && !rate ? "No rate yet" : !figure ? "No monthly figure for your job" : "Add your numbers"}
+          {said ? said.words : !figure && !rate ? "No rate yet" : !figure ? "No monthly figure for your job" : terms.siteProvides.includes("a_person") ? "Allow for help" : "Add your numbers"}
         </p>
         <button type="button" className={picked ? "dj-pick dj-picked" : "dj-pick"} aria-pressed={picked} onClick={onPick}
           aria-label={picked ? `Picked: ${row.name}` : `Ask to meet ${row.name}`}>{picked ? "Picked" : "Ask to meet"}</button>
@@ -315,7 +313,7 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
             <p className="dj-not-joined-name">{company.name}</p>
             <p>{notJoinedSays(company, kind)}</p>
             {rate && <p>{notJoinedRateWords(rate)}</p>}
-            {monthly && <p>{monthly}</p>}
+            {monthly && <><p>One robot, before set-up. Pace and local availability unknown.</p><p>{monthly}</p></>}
             <p>{company.terms}</p>
             <p className="dj-not-joined-source"><a href={company.website} target="_blank" rel="noreferrer">From its own website</a>, read <span className="dj-not-joined-date">{company.checked}</span>.</p>
           </li>;

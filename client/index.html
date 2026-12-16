@@ -2,6 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Move only the suggestion into this history entry before inline fonts, attribution and error reporting. -->
+    <script>(function () {
+      if (!/^\/(post|contact\/site-operator)\/?$/i.test(location.pathname)) return;
+      try {
+        var query = new URLSearchParams(location.search);
+        var job = query.get("job");
+        if (!job) return;
+        var state = Object.assign({}, history.state);
+        state.bpSuggestion = new URLSearchParams({ job: job, example: query.get("example") || "" }).toString();
+        history.replaceState(state, "", location.pathname + location.hash);
+      } catch (_) { /* The form can still read an unmodified link. */ }
+    })();</script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
