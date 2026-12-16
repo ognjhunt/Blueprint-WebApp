@@ -58,6 +58,7 @@ test("privacy page says a company sees the city, state and country, as the previ
 // keep the 2026-11-29.1 sentence. Since Terms 2026-12-01.2 the previous Terms are 2026-12-01.1, which say it as the current
 // Terms do. Since 2026-12-09.1 the previous Privacy Policy is 2026-12-01.1 and the previous Terms 2026-12-08.1, which say it
 // as the current pages do. Since 2026-12-15.1 the previous pages are both 2026-12-09.1, which say it as the current pages do.
+// Since Terms 2026-12-16.1 the previous Terms are 2026-12-15.1, which say it as the current Terms do.
 // None of the four keeps the alias sentence of 2026-11-21.1.
 test("the Terms and Privacy Policy say a site sees a company's name and website and accepts it; the previous versions say the same of the alias", async ({ page }) => {
   const APPLICATION_THEN = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only through an introduction: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to be introduced as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.";
@@ -74,12 +75,12 @@ test("the Terms and Privacy Policy say a site sees a company's name and website 
   await expect(article).not.toContainText(APPLICATION_THEN);
   await expect(article).not.toContainText(ALIAS);
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
+  await expect(article).toContainText("Effective December 16, 2026");
   await expect(article).toContainText(APPLICATION);
   await expect(article).toContainText("An approved deployment company can answer Apply, Not a fit or Need more details. The site sees each answer.");
   await expect(article).not.toContainText(/Interested|Introduce us/);
   await page.goto("/terms/previous");
-  await expect(article).toContainText("Previous version, effective December 9, 2026");
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
   await expect(article).toContainText(APPLICATION);
   await expect(article).not.toContainText(ALIAS);
 });
@@ -89,21 +90,23 @@ test("the Terms and Privacy Policy say a site sees a company's name and website 
 // Policy does not change. Since 2026-11-29.1 the previous Terms were 2026-11-25.2, since 2026-12-01.1 they were
 // 2026-11-29.1, since Terms 2026-12-01.2 they were 2026-12-01.1, since Terms 2026-12-08.1 they were 2026-12-01.2, since
 // 2026-12-09.1 they were 2026-12-08.1, and since 2026-12-15.1 they are 2026-12-09.1; each says the same of the estimate, the
-// current Terms under the name Fullshift and the previous Terms under the name Blueprint.
+// Terms of 2026-12-15.1 under the name Fullshift and those of 2026-12-09.1 under the name Blueprint. Since Terms 2026-12-16.1
+// the previous Terms are 2026-12-15.1, which say it under the name Fullshift as the current Terms do.
 test("the Terms and the previous Terms say a company's estimate is its own, before a site visit and not a quote; the Privacy Policy does not", async ({ page }) => {
   const SITE_THEN = "An estimate a deployment company gives with its answer is its own, given before a site visit. It is not a quote, and Blueprint does not check or guarantee it.";
   const SITE = SITE_THEN.replace("Blueprint", "Fullshift");
   const COMPANY = "If you give an estimate with your answer, the site sees it as an estimate before a site visit, not a quote.";
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
+  await expect(article).toContainText("Effective December 16, 2026");
   await expect(article).toContainText(SITE);
   await expect(article).toContainText(COMPANY);
-  await expect(article).toContainText("This version replaced the previous version (version 2026-12-09.1, effective December 9, 2026).");
+  await expect(article).toContainText("This version replaced the previous version (version 2026-12-15.1, effective December 15, 2026).");
   await page.getByRole("link", { name: "previous version", exact: true }).click();
   await expect(page).toHaveURL(/\/terms\/previous$/);
-  await expect(article).toContainText("Previous version, effective December 9, 2026");
-  await expect(article).toContainText(SITE_THEN);
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
+  await expect(article).toContainText(SITE);
+  await expect(article).not.toContainText(SITE_THEN);
   await expect(article).toContainText(COMPANY);
   await page.goto("/privacy");
   await expect(article).toContainText("Effective December 15, 2026");
@@ -115,7 +118,8 @@ test("the Terms and the previous Terms say a company's estimate is its own, befo
 // say nothing of it, and the Privacy Policy does not change. Since 2026-11-29.1 the previous Terms were 2026-11-25.2,
 // since 2026-12-01.1 they were 2026-11-29.1, since Terms 2026-12-01.2 they were 2026-12-01.1, since Terms 2026-12-08.1 they
 // were 2026-12-01.2, since 2026-12-09.1 they were 2026-12-08.1, and since 2026-12-15.1 they are 2026-12-09.1; each says the same,
-// the current Terms under the name Fullshift and the previous Terms under the name Blueprint.
+// the Terms of 2026-12-15.1 under the name Fullshift and those of 2026-12-09.1 under the name Blueprint. Since Terms
+// 2026-12-16.1 the previous Terms are 2026-12-15.1, which say it under the name Fullshift as the current Terms do.
 test("the Terms and the previous Terms say a library model in a simulation stays under its own license; the Privacy Policy does not", async ({ page }) => {
   const LIBRARY_THEN = "A model in a simulation that comes from a public library stays under that library's license, named in the simulation's README: Blueprint does not own it, and these Terms do not restrict it.";
   const LIBRARY = LIBRARY_THEN.replace("Blueprint", "Fullshift");
@@ -123,13 +127,13 @@ test("the Terms and the previous Terms say a library model in a simulation stays
   const OWNS = OWNS_THEN.replace(LIBRARY_THEN, LIBRARY);
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
+  await expect(article).toContainText("Effective December 16, 2026");
   await expect(article.locator("section", { has: page.getByRole("heading", { name: "6. Ownership" }) })).toContainText(OWNS);
-  await expect(article).toContainText("This version replaced the previous version (version 2026-12-09.1, effective December 9, 2026).");
+  await expect(article).toContainText("This version replaced the previous version (version 2026-12-15.1, effective December 15, 2026).");
   await page.getByRole("link", { name: "previous version", exact: true }).click();
   await expect(page).toHaveURL(/\/terms\/previous$/);
-  await expect(article).toContainText("Previous version, effective December 9, 2026");
-  await expect(article.locator("section", { has: page.getByRole("heading", { name: "6. Ownership" }) })).toContainText(OWNS_THEN);
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
+  await expect(article.locator("section", { has: page.getByRole("heading", { name: "6. Ownership" }) })).toContainText(OWNS);
   await page.goto("/privacy");
   await expect(article).toContainText("Effective December 15, 2026");
   await expect(article).not.toContainText("public library");
@@ -141,22 +145,23 @@ test("the Terms and the previous Terms say a library model in a simulation stays
 test("each legal page and its past versions say their version id, so same-day versions can be told apart", async ({ page }) => {
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
-  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText("Effective December 16, 2026");
+  await expect(article).toContainText("Version 2026-12-16.1.");
   await article.getByText("Past versions", { exact: true }).click();
-  await expect(article.locator(".ms-legal-versions li").first()).toHaveText("Version 2026-12-09.1, effective December 9, 2026");
-  await expect(article.locator(".ms-legal-versions li").nth(1)).toHaveText("Version 2026-12-08.1, effective December 8, 2026");
-  await expect(article.locator(".ms-legal-versions li").nth(2)).toHaveText("Version 2026-12-01.2, effective December 1, 2026");
-  await expect(article.locator(".ms-legal-versions li").nth(3)).toHaveText("Version 2026-12-01.1, effective December 1, 2026, replaced the same day");
-  await expect(article.locator(".ms-legal-versions li").nth(4)).toHaveText("Version 2026-11-29.1, effective November 29, 2026");
-  await expect(article.locator(".ms-legal-versions li").nth(5)).toHaveText("Version 2026-11-25.2, effective November 25, 2026");
-  await expect(article.locator(".ms-legal-versions li").nth(6)).toHaveText("Version 2026-11-23.4, effective November 23, 2026");
-  await expect(article.locator(".ms-legal-versions li").nth(7)).toHaveText("Version 2026-11-23.3, effective November 23, 2026, replaced the same day");
-  await expect(article.locator(".ms-legal-versions li").nth(8)).toHaveText("Version 2026-11-23.2, effective November 23, 2026, replaced the same day");
+  await expect(article.locator(".ms-legal-versions li").first()).toHaveText("Version 2026-12-15.1, effective December 15, 2026");
+  await expect(article.locator(".ms-legal-versions li").nth(1)).toHaveText("Version 2026-12-09.1, effective December 9, 2026");
+  await expect(article.locator(".ms-legal-versions li").nth(2)).toHaveText("Version 2026-12-08.1, effective December 8, 2026");
+  await expect(article.locator(".ms-legal-versions li").nth(3)).toHaveText("Version 2026-12-01.2, effective December 1, 2026");
+  await expect(article.locator(".ms-legal-versions li").nth(4)).toHaveText("Version 2026-12-01.1, effective December 1, 2026, replaced the same day");
+  await expect(article.locator(".ms-legal-versions li").nth(5)).toHaveText("Version 2026-11-29.1, effective November 29, 2026");
+  await expect(article.locator(".ms-legal-versions li").nth(6)).toHaveText("Version 2026-11-25.2, effective November 25, 2026");
+  await expect(article.locator(".ms-legal-versions li").nth(7)).toHaveText("Version 2026-11-23.4, effective November 23, 2026");
+  await expect(article.locator(".ms-legal-versions li").nth(8)).toHaveText("Version 2026-11-23.3, effective November 23, 2026, replaced the same day");
+  await expect(article.locator(".ms-legal-versions li").nth(9)).toHaveText("Version 2026-11-23.2, effective November 23, 2026, replaced the same day");
   await page.goto("/terms/previous");
-  await expect(article).toContainText("Previous version, effective December 9, 2026");
-  await expect(article).toContainText("Version 2026-12-09.1.");
-  await expect(article).toContainText("when the current Terms (version 2026-12-15.1) took effect.");
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
+  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText("when the current Terms (version 2026-12-16.1) took effect.");
   await page.goto("/privacy");
   await expect(article).toContainText("Version 2026-12-15.1.");
   await expect(article).toContainText("This version replaced the previous version (version 2026-12-09.1, effective December 9, 2026).");
@@ -202,7 +207,7 @@ test("the Terms and Privacy Policy say what is live, as the previous versions do
   const SHARING_THEN = "Starting a job means that, once it has its video, we share it with robot deployment companies we've approved";
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
+  await expect(article).toContainText("Effective December 16, 2026");
   await expect(article).toContainText(SHARING);
   await expect(article).toContainText(NO_VIDEO);
   await expect(article).toContainText("When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means the site and the company have agreed to meet.");
@@ -237,7 +242,7 @@ test("the Terms and Privacy Policy say meet, never introduction, and the Privacy
   await page.setViewportSize({ width: 390, height: 844 });
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
+  await expect(article).toContainText("Effective December 16, 2026");
   await expect(article).toContainText("We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.");
   await expect(article).toContainText("If a company you agreed to meet drops out, you can accept another company that applied.");
   await expect(article).toContainText("A booking link you give with your offer reaches a site only once you both agree to meet.");
@@ -267,25 +272,26 @@ test("the Terms and Privacy Policy say meet, never introduction, and the Privacy
 // Terms 2026-12-01.2 (owner, 2026-12-01: "i approve"): the company section's money line says only that Blueprint does not
 // charge companies today and that no price has been set; the billable-event sentence was internal. Terms 2026-12-08.1
 // and 2026-12-09.1 keep that line, the Terms before 2026-12-01.2 (2026-12-01.1) keep the billable-event sentence, and the
-// Privacy Policy does not change it. Since 2026-12-15.1 the current Terms say it of Fullshift, and the previous Terms
-// (2026-12-09.1) say it of Blueprint.
-test("the Terms say Fullshift does not charge companies today; the previous Terms keep that line under the old name; the Privacy Policy does not change", async ({ page }) => {
+// Privacy Policy does not change it. Since 2026-12-15.1 the current Terms say it of Fullshift, and the 2026-12-09.1 Terms
+// say it of Blueprint. Since Terms 2026-12-16.1 the previous Terms are 2026-12-15.1, which say it of Fullshift.
+test("the Terms say Fullshift does not charge companies today; the previous Terms keep that line; the Privacy Policy does not change", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const NO_CHARGE_THEN = "Blueprint does not charge companies today, and no price has been set.";
   const NO_CHARGE = NO_CHARGE_THEN.replace("Blueprint", "Fullshift");
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
-  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText("Effective December 16, 2026");
+  await expect(article).toContainText("Version 2026-12-16.1.");
   await expect(article.locator("section", { has: page.getByRole("heading", { name: "4. For deployment companies" }) }).locator("li").last())
     .toHaveText(NO_CHARGE);
   await expect(article).not.toContainText(/billable/i);
   await expect(article).toContainText("Fullshift charges no fee for and takes no percentage of any pilot or deployment.");
   await page.getByRole("link", { name: "previous version", exact: true }).click();
   await expect(page).toHaveURL(/\/terms\/previous$/);
-  await expect(article).toContainText("Previous version, effective December 9, 2026");
-  await expect(article).toContainText("Version 2026-12-09.1.");
-  await expect(article).toContainText(NO_CHARGE_THEN);
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
+  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText(NO_CHARGE);
+  await expect(article).not.toContainText(NO_CHARGE_THEN);
   await expect(article).not.toContainText(/billable/i);
   await page.goto("/privacy");
   await expect(article).toContainText("Version 2026-12-15.1.");
@@ -296,7 +302,8 @@ test("the Terms say Fullshift does not charge companies today; the previous Term
 // Terms 2026-12-08.1 (owner, 2026-12-08: "yes update the terms too"): the site section says the service is "Free for sites
 // and for deployment companies." where it said "Free for sites."; nothing else in the Terms changes. The previous Terms
 // (2026-12-01.2) keep "Free for sites." word for word, section 4 keeps its money line, and the Privacy Policy does not
-// change. Since 2026-12-09.1 the previous Terms were 2026-12-08.1, and since 2026-12-15.1 they are 2026-12-09.1, which say it as
+// change. Since 2026-12-09.1 the previous Terms were 2026-12-08.1, since 2026-12-15.1 they were 2026-12-09.1, and since Terms
+// 2026-12-16.1 they are 2026-12-15.1, which say it as
 // the current Terms do; the 2026-12-01.2 Terms are kept unrouted, and their words are pinned in
 // client/tests/legalPages.pinned.test.ts.
 test("the Terms say the service is free for sites and for deployment companies; the previous Terms keep their words; the Privacy Policy does not change", async ({ page }) => {
@@ -304,8 +311,8 @@ test("the Terms say the service is free for sites and for deployment companies; 
   const SITE = page.getByRole("heading", { name: "3. For sites: your authority, your footage and who sees your job" });
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
-  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText("Effective December 16, 2026");
+  await expect(article).toContainText("Version 2026-12-16.1.");
   const items = article.locator("section", { has: SITE }).locator("li");
   await expect(items.filter({ hasText: /^Free for sites and for deployment companies\.$/ })).toHaveCount(1);
   await expect(items.filter({ hasText: /^Free for sites\.$/ })).toHaveCount(0);
@@ -313,8 +320,8 @@ test("the Terms say the service is free for sites and for deployment companies; 
     .toHaveText("Fullshift does not charge companies today, and no price has been set.");
   await page.getByRole("link", { name: "previous version", exact: true }).click();
   await expect(page).toHaveURL(/\/terms\/previous$/);
-  await expect(article).toContainText("Previous version, effective December 9, 2026");
-  await expect(article).toContainText("Version 2026-12-09.1.");
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
+  await expect(article).toContainText("Version 2026-12-15.1.");
   await expect(article.locator("section", { has: SITE }).locator("li").filter({ hasText: /^Free for sites and for deployment companies\.$/ })).toHaveCount(1);
   await expect(article.locator("section", { has: SITE }).locator("li").filter({ hasText: /^Free for sites\.$/ })).toHaveCount(0);
   await page.goto("/privacy");
@@ -329,7 +336,8 @@ test("the Terms say the service is free for sites and for deployment companies; 
 // record and what it states about itself, and a deployment agreed on Blueprint is followed up on the job's page. The pages
 // name no site's record and no AI agent. Since 2026-12-15.1 the 2026-12-09.1 pages are the previous pages, under the name
 // Blueprint, and the current pages say the same of Fullshift; the pages before them (Terms 2026-12-08.1, Privacy 2026-12-01.1)
-// are kept unrouted and are pinned in client/tests/legalPages.pinned.test.ts.
+// are kept unrouted and are pinned in client/tests/legalPages.pinned.test.ts. Since Terms 2026-12-16.1 the previous Terms are
+// 2026-12-15.1, under the name Fullshift; the previous Privacy Policy is still 2026-12-09.1.
 test("the Terms and Privacy Policy follow a deployment and show a company's record, as 2026-12-09.1 did; they name no site's record or AI agent", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const DEPLOYMENT_THEN = "When they agree a deployment on Blueprint, each of them can mark how it is going and report a problem on the job's page";
@@ -339,7 +347,7 @@ test("the Terms and Privacy Policy follow a deployment and show a company's reco
   const PARKED = /agent key|AI agent|first looks at|suggest(ed)? answers|likely answers|we remind the side|four pages|your record on (?:Blueprint|Fullshift), without/i;
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText("Version 2026-12-16.1.");
   await expect(article).toContainText(DEPLOYMENT);
   await expect(article).toContainText(COMPANY_RECORD);
   await expect(article).toContainText("If you ask us to, we read your public website to draft your offer for you to check; nothing is published until you publish it.");
@@ -348,9 +356,9 @@ test("the Terms and Privacy Policy follow a deployment and show a company's reco
   await expect(article.locator('a[href="/agents"]')).toHaveCount(0);
   await expect(article).not.toContainText(/introduc/i);
   await page.goto("/terms/previous");
-  await expect(article).toContainText("Version 2026-12-09.1.");
-  await expect(article).toContainText(DEPLOYMENT_THEN);
-  await expect(article).not.toContainText(DEPLOYMENT);
+  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText(DEPLOYMENT);
+  await expect(article).not.toContainText(DEPLOYMENT_THEN);
   await expect(article).not.toContainText(PARKED);
   await page.goto("/privacy");
   await expect(article).toContainText("Version 2026-12-15.1.");
@@ -370,21 +378,21 @@ test("the Terms and Privacy Policy follow a deployment and show a company's reco
 // Terms and Privacy 2026-12-15.1 (owner, 2026-12-15: "publish now"): the documents call the company Fullshift, "doing
 // business as Fullshift", and name the website "at tryblueprint.io or any address we move it to". The legal entity stays
 // Blueprint Robotics, Inc. and the mailboxes stay @tryblueprint.io. The previous pages (2026-12-09.1) keep the name Blueprint
-// word for word, for the records made under it. The wording is pinned in client/tests/legalPages.pinned.test.ts.
-test("the Terms and Privacy Policy call the company Fullshift, doing business as Fullshift; the previous versions keep the name Blueprint", async ({ page }) => {
+// word for word, for the records made under it. The wording is pinned in client/tests/legalPages.pinned.test.ts. Since
+// Terms 2026-12-16.1 the previous Terms are 2026-12-15.1, under the name Fullshift; the 2026-12-09.1 Terms are kept unrouted.
+test("the Terms and Privacy Policy call the company Fullshift, doing business as Fullshift; the previous Privacy Policy keeps the name Blueprint", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const article = page.locator("article");
   await page.goto("/terms");
-  await expect(article).toContainText("Effective December 15, 2026");
-  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText("Effective December 16, 2026");
+  await expect(article).toContainText("Version 2026-12-16.1.");
   await expect(article).toContainText("These Terms are an agreement between you and Blueprint Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to the Fullshift website, at tryblueprint.io or any address we move it to, the private job links we send and Fullshift accounts (the “Service”).");
   await expect(article).toContainText("Fullshift helps a site find a deployment company for one of its recurring jobs.");
   await expect(article).not.toContainText(/Blueprint(?! Robotics, Inc\.)/);
   await page.goto("/terms/previous");
-  await expect(article).toContainText("Previous version, effective December 9, 2026");
-  await expect(article).toContainText("These Terms are an agreement between you and Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757. They apply to tryblueprint.io, the private job links we send and Blueprint accounts (the “Service”).");
-  await expect(article).toContainText("Blueprint helps a site find a deployment company for one of its recurring jobs.");
-  await expect(article).not.toContainText("Fullshift");
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
+  await expect(article).toContainText("These Terms are an agreement between you and Blueprint Robotics, Inc., doing business as Fullshift (“Fullshift”, “we”), 6801 Burnet Rd, Austin, TX 78757.");
+  await expect(article).not.toContainText(/Blueprint(?! Robotics, Inc\.)/);
   await page.goto("/privacy");
   await expect(article).toContainText("Effective December 15, 2026");
   await expect(article).toContainText("Version 2026-12-15.1.");
@@ -394,5 +402,34 @@ test("the Terms and Privacy Policy call the company Fullshift, doing business as
   await expect(article).toContainText("Previous version, effective December 9, 2026");
   await expect(article).toContainText("This policy explains how Blueprint Robotics, Inc. (“Blueprint”, “we”), 6801 Burnet Rd, Austin, TX 78757, handles personal information on tryblueprint.io, in the private job links we send and in Blueprint accounts. Blueprint is responsible for that information.");
   await expect(article).not.toContainText("Fullshift");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+// Terms 2026-12-16.1 (owner, 2026-12-16: "yes approve the terms sentence"): in section 4 one sentence changes, so a company's
+// terms published under the current offer statement are seen by anyone who describes a job of a kind it takes, before or
+// after they post it. Nothing else in the Terms changes, and the Privacy Policy keeps 2026-12-15.1. The previous Terms
+// (2026-12-15.1) keep the old sentence word for word. Effective at once; nobody is asked to agree again.
+test("the Terms say who sees a company's terms; the previous Terms keep the old sentence; the Privacy Policy does not change", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const OLD = "Your terms are shown only to a site whose job fits your offer.";
+  const NEW = "Your terms are shown to a site whose job fits your offer. If you publish under the current offer statement, anyone who describes a job of a kind you take also sees them, before or after they post it.";
+  const COMPANY = page.getByRole("heading", { name: "4. For deployment companies" });
+  const article = page.locator("article");
+  await page.goto("/terms");
+  await expect(article).toContainText("Effective December 16, 2026");
+  await expect(article).toContainText("Version 2026-12-16.1.");
+  await expect(article.locator("section", { has: COMPANY })).toContainText(NEW);
+  await expect(article).not.toContainText(OLD);
+  await page.getByRole("link", { name: "previous version", exact: true }).click();
+  await expect(page).toHaveURL(/\/terms\/previous$/);
+  await expect(article).toContainText("Previous version, effective December 15, 2026");
+  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).toContainText("when the current Terms (version 2026-12-16.1) took effect.");
+  await expect(article.locator("section", { has: COMPANY })).toContainText(OLD);
+  await expect(article).not.toContainText("before or after they post it");
+  await page.goto("/privacy");
+  await expect(article).toContainText("Effective December 15, 2026");
+  await expect(article).toContainText("Version 2026-12-15.1.");
+  await expect(article).not.toContainText("before or after they post it");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

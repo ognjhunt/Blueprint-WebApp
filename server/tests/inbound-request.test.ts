@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
-  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION }
+  DEPLOYMENT_RECORD_VERSION, DESCRIBE_FIRST_VERSION, FREE_FOR_ALL_TERMS_VERSION, FULLSHIFT_NAME_VERSION, MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION,
+  RATES_BEFORE_POSTING_TERMS_VERSION }
   from "../../client/src/lib/legalAcceptance";
 import express from "express";
 import { createServer } from "http";
@@ -871,9 +872,13 @@ describe("inbound request route", () => {
   // 2026-12-09.1 (the deployment record and the profiles) a start under it records both
   // as 2026-12-09.1, and a form opened before it records Terms 2026-12-08.1 beside Privacy 2026-12-01.1, which still counts.
   // Since 2026-12-15.1 (the documents call the company Fullshift) a start under it records both as 2026-12-15.1, and a form
-  // opened before it records the 2026-12-09.1 pair it showed, which still counts.
+  // opened before it records the 2026-12-09.1 pair it showed, which still counts. Since Terms 2026-12-16.1 (under the
+  // current offer statement, anyone who describes a job of a kind a company takes sees its terms) a start under it records
+  // Terms 2026-12-16.1 beside Privacy 2026-12-15.1, and a form opened before it records the 2026-12-15.1 pair it showed,
+  // which still counts.
   it.each([
-    ["the current form", { termsVersion: FULLSHIFT_NAME_VERSION, privacyVersion: FULLSHIFT_NAME_VERSION }, [FULLSHIFT_NAME_VERSION, FULLSHIFT_NAME_VERSION]],
+    ["the current form", { termsVersion: RATES_BEFORE_POSTING_TERMS_VERSION, privacyVersion: FULLSHIFT_NAME_VERSION }, [RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION]],
+    ["a form opened before Terms 2026-12-16.1", { termsVersion: FULLSHIFT_NAME_VERSION, privacyVersion: FULLSHIFT_NAME_VERSION }, [FULLSHIFT_NAME_VERSION, FULLSHIFT_NAME_VERSION]],
     ["a form opened before 2026-12-15.1", { termsVersion: DEPLOYMENT_RECORD_VERSION, privacyVersion: DEPLOYMENT_RECORD_VERSION }, [DEPLOYMENT_RECORD_VERSION, DEPLOYMENT_RECORD_VERSION]],
     ["a form opened before 2026-12-09.1", { termsVersion: FREE_FOR_ALL_TERMS_VERSION, privacyVersion: MEET_WORDS_VERSION }, [FREE_FOR_ALL_TERMS_VERSION, MEET_WORDS_VERSION]],
     ["a form opened before Terms 2026-12-08.1", { termsVersion: NO_CHARGE_TERMS_VERSION, privacyVersion: MEET_WORDS_VERSION }, [NO_CHARGE_TERMS_VERSION, MEET_WORDS_VERSION]],
@@ -920,7 +925,7 @@ describe("inbound request route", () => {
       // The job's version for the Privacy gate: the one the form showed, written once, at submission.
       expect(savedRequest?.privacy_version_at_submission).toBe(expected[1]);
       expect(Number.isNaN(Date.parse(String(savedRequest?.terms_acceptance?.accepted_at ?? "")))).toBe(false);
-      expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([FULLSHIFT_NAME_VERSION, FULLSHIFT_NAME_VERSION]);
+      expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([RATES_BEFORE_POSTING_TERMS_VERSION, FULLSHIFT_NAME_VERSION]);
     } finally {
       await stopServer(server);
     }
@@ -933,8 +938,10 @@ describe("inbound request route", () => {
     ["the current Privacy Policy beside a Terms version no page showed it with", { termsVersion: DESCRIBE_FIRST_VERSION, privacyVersion: MEET_WORDS_VERSION }],
     ["the previous Privacy Policy beside an older Terms version no page showed it with", { termsVersion: NO_TESTED_ANSWER_VERSION, privacyVersion: DESCRIBE_FIRST_VERSION }],
     ["the previous Privacy Policy beside a Terms version no page showed it with", { termsVersion: LAUNCH_COPY_VERSION, privacyVersion: COMPANY_APPLICATION_VERSION }],
-    ["the current Terms beside a Privacy version no page showed them with", { termsVersion: FULLSHIFT_NAME_VERSION, privacyVersion: MEET_WORDS_VERSION }],
-    ["the current Terms beside the previous Privacy Policy, which no page showed them with", { termsVersion: FULLSHIFT_NAME_VERSION, privacyVersion: DEPLOYMENT_RECORD_VERSION }],
+    ["the current Terms beside a Privacy version no page showed them with", { termsVersion: RATES_BEFORE_POSTING_TERMS_VERSION, privacyVersion: MEET_WORDS_VERSION }],
+    ["the current Terms beside the previous Privacy Policy, which no page showed them with", { termsVersion: RATES_BEFORE_POSTING_TERMS_VERSION, privacyVersion: DEPLOYMENT_RECORD_VERSION }],
+    ["the previous Terms beside a Privacy version no page showed them with (2026-12-15.1)", { termsVersion: FULLSHIFT_NAME_VERSION, privacyVersion: MEET_WORDS_VERSION }],
+    ["the previous Terms beside the Privacy Policy before them, which no page showed them with (2026-12-15.1)", { termsVersion: FULLSHIFT_NAME_VERSION, privacyVersion: DEPLOYMENT_RECORD_VERSION }],
     ["the previous Terms beside a Privacy version no page showed them with (2026-12-09.1)", { termsVersion: DEPLOYMENT_RECORD_VERSION, privacyVersion: MEET_WORDS_VERSION }],
     ["the previous Terms beside a Privacy version no page showed them with (2026-12-08.1)", { termsVersion: FREE_FOR_ALL_TERMS_VERSION, privacyVersion: DESCRIBE_FIRST_VERSION }],
     ["the previous Terms beside a Privacy version no page showed them with (2026-12-01.2)", { termsVersion: NO_CHARGE_TERMS_VERSION, privacyVersion: DESCRIBE_FIRST_VERSION }],
