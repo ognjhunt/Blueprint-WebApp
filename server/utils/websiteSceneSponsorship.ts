@@ -80,6 +80,8 @@ export const WEBSITE_SCENE_CONFIGURATION_MAX_RETRIES = 1;
  */
 export const WEBSITE_JOB_SPEND_CAP_REACHED = "website_scene_preparation_budget_exhausted";
 const SPEND_CAP_REACHED = Symbol("website_job_spend_cap_reached");
+/** How long a SpAItial reservation stays open for its settlement: a world takes 65 minutes to 4+ hours to build, so a week with room for retries. Consent withdrawal and the job's cap are the stops, not this clock. */
+const SPAITIAL_RESERVATION_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 const OVER_BUDGET_ALERT_COLLECTION = "opsWebsiteJobOverBudgetAlerts";
 /**
  * One ops alert per job and kind, each a job a person needs to look at: `safety_limit`, spend refused at
@@ -685,7 +687,7 @@ export const preparationSpendRequest = z.object({
   task_context_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   allocation_binding_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   resource_class: z.enum(["evaluator_api", "openai_api_candidate", "provider_reconstruction_api", "gpu_render"]),
-  provider: z.enum(["meta", "google", "openai", "world_labs", "world_labs_atlas", "vast"]),
+  provider: z.enum(["meta", "google", "openai", "world_labs", "world_labs_atlas", "vast", "spaitial"]),
   source_video_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(),
   atlas_auxiliary: z.literal(true).optional(),
   maximum_cost_usd: money, request_count: z.number().int().min(1).max(32),
@@ -696,7 +698,7 @@ export const preparationSpendRequest = z.object({
   held_ahead_usd: money.optional(),
 }).strict().refine(value => (["meta", "google"].includes(value.provider) && value.resource_class === "evaluator_api")
   || (value.provider === "openai" && value.resource_class === "openai_api_candidate")
-  || (["world_labs", "world_labs_atlas"].includes(value.provider) && value.resource_class === "provider_reconstruction_api")
+  || (["world_labs", "world_labs_atlas", "spaitial"].includes(value.provider) && value.resource_class === "provider_reconstruction_api")
   || (value.provider === "vast" && value.resource_class === "gpu_render"),
   "website_preparation_provider_resource_mismatch").refine(value => !value.atlas_auxiliary ||
     (["meta", "google"].includes(value.provider) && Boolean(value.source_video_digest)),
@@ -806,10 +808,25 @@ const metaUsageSettlementRequest = z.object({
   provider_charge_amount_usd: z.number().finite().min(0).max(100),
   usage_receipt_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 }).strict();
+// SpAItial Proxima-1 (owner, 2026-12-16) bills in credits, one cent each, and reports each closed attempt: a
+// completed world settles at the credits it was charged (never above its reservation's quote), and a failed,
+// cancelled or refused one bought nothing (0 credits) and releases its hold. `world_request_id` is null exactly when
+// the submission was refused, because nothing was created.
+const spaitialSettlementRequest = z.object({
+  task_context_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  allocation_binding_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  provider: z.literal("spaitial"), outcome: z.enum(["completed", "failed", "cancelled", "refused"]),
+  world_request_id: z.string().regex(/^req_[A-Za-z0-9._-]{1,200}$/).nullable(),
+  credits_charged: z.number().int().min(0).max(1_000_000),
+  outcome_receipt_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+}).strict().refine(value => (value.outcome === "refused") === (value.world_request_id === null),
+  "website_spaitial_settlement_world_request_invalid")
+  .refine(value => value.outcome === "completed" || value.credits_charged === 0,
+    "website_spaitial_settlement_credits_invalid");
 export const preparationSettlementRequest = z.union([
   completedPreparationSettlement, rejectedPreparationSettlement, vastSettlementRequest, vastEstimatedSettlementRequest,
   vastNoAllocationSettlementRequest, openaiImageSettlementRequest, atlasSettlementRequest, googleUsageSettlementRequest,
-  metaUsageSettlementRequest,
+  metaUsageSettlementRequest, spaitialSettlementRequest,
 ]);
 type PreparationSettlement = z.infer<typeof preparationSettlementRequest>;
 
@@ -818,6 +835,8 @@ export function preparationSettlementCost(command: PreparationSettlement, reserv
   if (command.provider === "vast" || command.provider === "openai" || command.provider === "google" || command.provider === "meta")
     return command.provider_charge_amount_usd;
   if (command.provider === "world_labs_atlas") return command.outcome === "completed" ? reservedMaximumUsd : 0;
+  // One credit is one cent; the debit never passes what the reservation held.
+  if (command.provider === "spaitial") return Math.min(command.credits_charged / 100, reservedMaximumUsd);
   return "total_credits" in command ? command.total_credits / 1250 : 0;
 }
 
@@ -832,7 +851,8 @@ export async function settleWebsitePreparationSpend(requestId: string, input: z.
     const key = command.allocation_binding_digest.slice(7);
     const row = record?.website_preparation_reservations?.[key];
     const resourceClass = { vast: "gpu_render", openai: "openai_api_candidate", world_labs: "provider_reconstruction_api",
-      world_labs_atlas: "provider_reconstruction_api", google: "evaluator_api", meta: "evaluator_api" }[command.provider];
+      world_labs_atlas: "provider_reconstruction_api", google: "evaluator_api", meta: "evaluator_api",
+      spaitial: "provider_reconstruction_api" }[command.provider];
     if (!row || row.admission.provider !== command.provider
       || row.admission.resource_class !== resourceClass
       || row.admission.task_context_digest !== command.task_context_digest
@@ -1032,7 +1052,9 @@ export async function observeWebsitePreparationSpend(requestId: string, input: z
           siteIdentity: await taskContextSiteIdentity(record), inventory: items, captureId, captureBinding,
           purpose: retainedWebsiteScenePurpose(record),
           preparationGrantContextDigest: preparationGrantContextDigest(record) });
-        sourceKnown = context.context_digest === command.task_context_digest && (!command.source_video_digest || atlasMatches);
+        // SpAItial's scan binds to the job's task context and its video's digest with no grant to name either.
+        sourceKnown = context.context_digest === command.task_context_digest
+          && (!command.source_video_digest || atlasMatches || command.provider === "spaitial");
       }
     }
     if (!sourceKnown) throw new Error("website_scene_preparation_observation_source_unknown");
@@ -1061,6 +1083,9 @@ export async function reserveWebsitePreparationSpend(requestId: string, input: z
   // this is exactly the existing path.
   const automaticAtlas = atlasRequested && websiteAtlasAutomaticLane({ requestId, captureId,
     taskContextDigest: command.task_context_digest, sourceVideoDigest: command.source_video_digest });
+  // SpAItial's simulation of a job's video (owner, 2026-12-16) is neither a native/Marble sponsorship nor an Atlas
+  // grant: the site's consent (the rights check below), the job's open run and the job's one cap are what admit it.
+  const spaitial = command.provider === "spaitial";
   const result = await storeTimeout(store.runTransaction(async transaction => {
     const ref = store.collection("inboundRequests").doc(requestId);
     const [request, brief, inventory] = await Promise.all([
@@ -1071,7 +1096,7 @@ export async function reserveWebsitePreparationSpend(requestId: string, input: z
     await assertWebsiteCaptureBindingInTransaction(transaction, requestId, captureBinding);
     const record = request.data()!;
     assertWebsiteRunOpen(record, requestId, captureId);
-    if (!record.website_scene_sponsorship && !automaticAtlas) throw noGrantRefusal(record, requestId);
+    if (!record.website_scene_sponsorship && !automaticAtlas && !spaitial) throw noGrantRefusal(record, requestId);
     // Reservations never create a grant; only atlas-configuration does.
     const atlas = atlasRequested ? (await resolveWebsiteAtlasGrant({
       requestId, captureId, taskContextDigest: command.task_context_digest,
@@ -1085,7 +1110,7 @@ export async function reserveWebsitePreparationSpend(requestId: string, input: z
     if (!rights.derived_scene_generation_allowed) throw new Error("source_revoked");
     if (atlas && atlas.accepted_by !== websiteAtlasGrantOwner(record, atlas))
       throw new Error("website_atlas_source_owner_mismatch");
-    const atlasContext = atlas ? projectWebsiteTaskContext(brief.data() as SiteTaskBriefRecord, rights, {
+    const atlasContext = atlas || spaitial ? projectWebsiteTaskContext(brief.data() as SiteTaskBriefRecord, rights, {
       siteIdentity: await taskContextSiteIdentity(record), inventory: inventory.exists ? inventory.data() as TaskItemInventoryRecord : null,
       purpose: retainedWebsiteScenePurpose(record), captureId, captureBinding,
       preparationGrantContextDigest: preparationGrantContextDigest(record),
@@ -1095,19 +1120,23 @@ export async function reserveWebsitePreparationSpend(requestId: string, input: z
     // mirrored on this job), re-verified here against the intake in this transaction.
     // Only the clock moves: caps, attempts, request limits, provider terms, rights and
     // the run-open check below are unchanged. Atlas grants keep their own clock.
-    const executionWindowUntil = !atlas && record.website_scene_sponsorship_execution_window
+    const executionWindowUntil = !atlas && !spaitial && record.website_scene_sponsorship_execution_window
       ? sponsorshipExecutionWindowUntil(record.website_scene_sponsorship, record,
         await sponsorshipWindowIntake(transaction, record)) : undefined;
     // This fresh Atlas-only grant does not renew the expired native/Marble
     // sponsorship or reopen any other preparation work.
-    const authority = atlas ? { task_context_digest: atlasContext!.context_digest,
+    const spaitialExpiresAt = Date.now() / 1000 + SPAITIAL_RESERVATION_WINDOW_SECONDS;
+    const authority = spaitial ? { task_context_digest: atlasContext!.context_digest,
+      authority_digest: digest({ lane: "website_spaitial_simulation.v1", request_id: requestId, capture_id: captureId,
+        task_context_digest: atlasContext!.context_digest }), expires_at_epoch: spaitialExpiresAt }
+      : atlas ? { task_context_digest: atlasContext!.context_digest,
       authority_digest: atlas.authorization_digest, expires_at_epoch: atlas.expires_at_epoch } : websiteSceneSponsorship({ requestId, record, purpose: retainedWebsiteScenePurpose(record),
       brief: brief.data() as SiteTaskBriefRecord, inventory: inventory.exists ? inventory.data() as TaskItemInventoryRecord : null,
       captureId, captureBinding, now: Date.now() / 1000, siteIdentity: await taskContextSiteIdentity(record),
       ...(executionWindowUntil === undefined ? {} : { executionWindowUntil }) });
     if (command.task_context_digest !== authority.task_context_digest)
       throw new Error("website_scene_sponsorship_binding_invalid");
-    if (!atlas && sceneProviderTerms()[command.provider]?.digest !== (authority as Record<string, any>).consent.provider_terms_reference)
+    if (!atlas && !spaitial && sceneProviderTerms()[command.provider]?.digest !== (authority as Record<string, any>).consent.provider_terms_reference)
       throw new Error("provider_terms_not_configured_or_changed");
     // Atlas auxiliary work shares the Atlas source cap, but never inherits Atlas's
     // provider disclosure. An automatic preview grant carries its own consent for
@@ -1145,13 +1174,13 @@ export async function reserveWebsitePreparationSpend(requestId: string, input: z
       return { ...reservations[key].admission, status: "already_reserved" };
     }
     // The native ledger's request count is a runaway bound on how many calls a job makes, never a dollar one.
-    const previous = Object.values(reservations).filter(row => !atlas && !row.admission.atlas_authorization_digest
-      && row.admission.provider !== "world_labs_atlas");
+    const previous = Object.values(reservations).filter(row => !atlas && !spaitial && !row.admission.atlas_authorization_digest
+      && row.admission.provider !== "world_labs_atlas" && row.admission.provider !== "spaitial");
     const rootAuthority = record.website_scene_sponsorship;
-    if (!atlas && previous.reduce((sum, row) => sum + row.admission.request_count, 0) + command.request_count
+    if (!atlas && !spaitial && previous.reduce((sum, row) => sum + row.admission.request_count, 0) + command.request_count
         > preparationRequestLimit(record, rootAuthority))
       throw new Error("website_scene_preparation_budget_exhausted");
-    // Owner decision 2026-11-19, one cap at $40: what the job already spent or holds on every ledger (every
+    // Owner decision 2026-11-19, one cap (then $40, now $75): what the job already spent or holds on every ledger (every
     // provider, every retry), plus this call's quote, must fit under the job's cap. It is the only dollar check.
     // A further object's reservation also counts what the scored object still needs (`held_ahead_usd`): checked
     // here, never held, so the row below counts only its own quote.

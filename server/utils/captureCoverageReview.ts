@@ -124,7 +124,7 @@ export type CoverageWaitReason = "coverage_budget_call_in_flight" | "coverage_ca
 
 /**
  * Why a read failed: the adapter's code (`video_fetch_failed`, `audio_strip_unavailable`, `non_json_response`, ...),
- * or one of these. `coverage_budget_job_cap_reached` means the job's $40 cap leaves no room for another paid read;
+ * or one of these. `coverage_budget_job_cap_reached` means the job's $75 cap leaves no room for another paid read;
  * `provider_failed_after_paid_answer` means the provider answered the paid video analysis and then refused or failed
  * a later call of the same read, so the read used its attempt (it is not an outage that is retried for free).
  */

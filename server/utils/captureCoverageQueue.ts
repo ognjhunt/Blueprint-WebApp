@@ -14,7 +14,7 @@ import { GEMINI_VIDEO_CALL_RESERVATION_USD } from "../agents/adapters/site-asses
 import { providerOutageRetryDelayMs, type ProviderOutage } from "./providerOutage";
 import { closeProviderOutageAlerts, noteProviderOutage } from "./providerOutageAlerts";
 
-/** The reservation's refusal at the job's $40 cap (`captureCoverageInferenceBudget.ts`), as the reading reports it. */
+/** The reservation's refusal at the job's $75 cap (`captureCoverageInferenceBudget.ts`), as the reading reports it. */
 const COVERAGE_JOB_CAP_REACHED = "coverage_budget_job_cap_reached";
 
 /**
@@ -218,7 +218,7 @@ export async function reconcileCoverageReviews(limit = 10, options: { notifyOwne
           onWaiting: reason => { waited = reason; }, onProviderOutage: found => { outage = found; }, onFailed: reason => { failed = reason; } });
         if (!finding) {
           if (failed === COVERAGE_JOB_CAP_REACHED) {
-            // The job's $40 cap leaves no room for another paid read: it ships what it has, and the reading ends.
+            // The job's $75 cap leaves no room for another paid read: it ships what it has, and the reading ends.
             if (await finish({ state: "ended", reason: COVERAGE_JOB_CAP_REACHED, retry_after_ms: null }))
               await endCoverageReview(request.ref, id, binding, params.captureId, "job_spend_cap_reached");
             continue;

@@ -40,6 +40,8 @@ function sealed(patch: Record<string, unknown> = {}) {
     files: ["README.txt", "object.usdz", "scene.usda", "scene/room.usdc", "scene/room_collision.usdc", "success_rule.json"],
     permission_basis: "site_sharing_statement", statement_version: "2026-11-12.v4", updated_at_epoch: 1_794_500_000, ...patch };
   delete value.simulation_digest;
+  // A patch may name a field only to take it out.
+  for (const key of Object.keys(value)) if (value[key] === undefined) delete value[key];
   return { ...value, simulation_digest: crossRuntimeArtifactDigest(value, "simulation_digest") };
 }
 function seed(request: Record<string, unknown> = {}) {
@@ -164,6 +166,72 @@ describe("the simulation-ready notice (owner, 2026-11-25)", () => {
     const next = sealed({ simulation_revision: `sha256:${"3".repeat(64)}`, digest: `sha256:${"4".repeat(64)}`, updated_at_epoch: 1_794_600_000 });
     expect((await publish(next)).status).toBe(200);
     expect((state.docs.get(REQUEST) as Record<string, any>).company_simulation_ready_notice).toMatchObject({ owed: false, queued: 1 });
+  });
+});
+
+/** The wire contract's `website_company_simulation.v2` (SpAItial Proxima-1; owner, 2026-12-16), sealed. */
+function sealedV2(patch: Record<string, unknown> = {}) {
+  return sealed({ schema_version: "website_company_simulation.v2", format: "zip_spaitial_mujoco_isaac_urdf_glb_success_rule",
+    files: ["README.txt", "success_rule.json", "objects.json", "mujoco/", "isaac_sim/", "urdf/", "glb/"], object_included: false,
+    viewer: { format: "glb", content_type: "model/gltf-binary", digest: `sha256:${"7".repeat(64)}`, size_bytes: 41_000_000 },
+    flags: ["job_object_not_identified"], ...patch });
+}
+
+describe("the Pipeline's company simulation callback: version 2 (SpAItial Proxima-1)", () => {
+  const invalid = { status: 409, body: { code: "website_company_simulation_invalid" } };
+
+  it("accepts the wire contract's v2 record, stores it whole, and still reads a stored v1 record", async () => {
+    seed();
+    const v1 = sealed();
+    expect((await publish(v1)).status).toBe(200);
+    const v2 = sealedV2({ simulation_revision: `sha256:${"3".repeat(64)}`, digest: `sha256:${"4".repeat(64)}`, updated_at_epoch: 1_794_600_000 });
+    expect(await publish(v2)).toEqual({ status: 200, body: { schema_version: "website_company_simulation_acceptance.v1", accepted: true,
+      simulation_revision: v2.simulation_revision, simulation_digest: v2.simulation_digest } });
+    expect((state.docs.get(SESSION) as Record<string, unknown>).company_simulation).toEqual(v2);
+    const { storedCompanySimulation, companySimulationViewer, companySimulationFlags } = await import("../utils/websiteCompanySimulation");
+    const stored = storedCompanySimulation(state.docs.get(SESSION) as Record<string, any>, CAPTURE)!;
+    expect(companySimulationViewer(stored)).toEqual(v2.viewer);
+    expect(companySimulationFlags(stored)).toEqual(["job_object_not_identified"]);
+    // A version 1 record has neither.
+    const old = storedCompanySimulation({ company_simulation: v1 }, CAPTURE)!;
+    expect(companySimulationViewer(old)).toBeNull();
+    expect(companySimulationFlags(old)).toEqual([]);
+  });
+
+  it("accepts a package with no viewer and every flag the contract names", async () => {
+    seed();
+    const all = ["intrinsics_estimated", "job_object_not_identified", "isaac_sim_dropped_for_size", "urdf_dropped_for_size", "viewer_too_large"];
+    expect((await publish(sealedV2({ viewer: null, flags: all }))).status).toBe(200);
+    expect((await publish(sealedV2({ viewer: null, flags: [], simulation_revision: `sha256:${"8".repeat(64)}`, updated_at_epoch: 1_794_700_000 }))).status).toBe(200);
+  });
+
+  it("refuses a v2 record that is not the contract's: the object marked, an unknown flag, a viewer that is not a GLB, or too large", async () => {
+    seed();
+    expect(await publish(sealedV2({ object_included: true }))).toEqual(invalid);
+    expect(await publish(sealedV2({ object_included: undefined }))).toEqual(invalid);
+    expect(await publish(sealedV2({ flags: ["a_flag_nobody_named"] }))).toEqual(invalid);
+    expect(await publish(sealedV2({ flags: undefined }))).toEqual(invalid);
+    expect(await publish(sealedV2({ viewer: undefined }))).toEqual(invalid);
+    const viewer = { format: "glb", content_type: "model/gltf-binary", digest: `sha256:${"7".repeat(64)}`, size_bytes: 41_000_000 };
+    expect(await publish(sealedV2({ viewer: { ...viewer, format: "usdz" } }))).toEqual(invalid);
+    expect(await publish(sealedV2({ viewer: { ...viewer, content_type: "application/octet-stream" } }))).toEqual(invalid);
+    expect(await publish(sealedV2({ viewer: { ...viewer, size_bytes: 268_435_457 } }))).toEqual(invalid);
+    expect(await publish(sealedV2({ viewer: { ...viewer, extra: true } }))).toEqual(invalid);
+    expect((await publish(sealedV2({ viewer: { ...viewer, size_bytes: 268_435_456 } }))).status).toBe(200);
+    // The v1 format on a v2 record, a package over 512 MiB, and an entry outside the package.
+    expect(await publish(sealedV2({ format: "zip_usd_scene_object_success_rule" }))).toEqual(invalid);
+    expect(await publish(sealedV2({ size_bytes: MAX_COMPANY_SIMULATION_BYTES + 1 }))).toEqual(invalid);
+    expect(await publish(sealedV2({ files: ["../mujoco/"] }))).toEqual(invalid);
+    expect(await publish(sealedV2({ files: ["mujoco//"] }))).toEqual(invalid);
+    // A v1 record may not carry the v2 fields.
+    expect(await publish(sealed({ viewer: null }))).toEqual(invalid);
+  });
+
+  it("gives v2 the same rights refusals as v1", async () => {
+    seed({ request: { buyerType: "site_operator", consent_attestation: { ...sharedRecordingGrant(), statement_version: "2026-11-11.v3" } } });
+    expect(await publish(sealedV2())).toEqual({ status: 409, body: { code: "website_company_simulation_not_permitted" } });
+    seed({ consent_revoked: true });
+    expect(await publish(sealedV2())).toEqual({ status: 409, body: { code: "source_revoked" } });
   });
 });
 

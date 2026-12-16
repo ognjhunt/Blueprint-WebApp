@@ -439,7 +439,7 @@ describe("what a company reads of a site's own words", () => {
     expect(calls).toBe(1);
   });
 
-  // A review of PR #1437 (2026-11-24): every pass is held against the job's one $40 cap, with all its ledgers counted.
+  // A review of PR #1437 (2026-11-24): every pass is held against the job's one $75 cap, with all its ledgers counted.
   describe("inside the job's one spending cap", () => {
     const lanes = () => [...state.docs.entries()].filter(([key]) => key.startsWith(`inboundRequests/${JOB}/modelLaneReservations/`))
       .map(([, value]) => value as Record<string, any>);
@@ -453,7 +453,7 @@ describe("what a company reads of a site's own words", () => {
     it("a job at its cap shows no site words and makes no paid call; nothing is held or counted", async () => {
       // The job's other ledgers already hold all of its $40.
       state.docs.set(`inboundRequests/${JOB}`, { requestId: JOB,
-        website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+        website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } });
       let calls = 0;
       useFreeTextRedactor(async () => { calls++; return []; });
       expect(await screenText(JOB, "site", "Stack the totes on cart 2.")).toBeNull();
@@ -463,7 +463,7 @@ describe("what a company reads of a site's own words", () => {
       expect(siteWordsForCompany("Stack the totes on cart 2.", known, await loadScreenings(JOB))).toBe("");
       // With room again (the hold settled lower), the same words are read.
       state.docs.set(`inboundRequests/${JOB}`, { requestId: JOB,
-        website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 }, settlement: { actual_cost_usd: 30, status: "settled" } } } });
+        website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 }, settlement: { actual_cost_usd: 30, status: "settled" } } } });
       expect(await forCompany("Stack the totes on cart 2.")).toBe("Stack the totes on cart 2.");
       expect(calls).toBe(1);
     });

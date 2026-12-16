@@ -112,10 +112,10 @@ describe("follow-up picker through the runtime", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  // Money is a hard stop: the picker's call is held against the job's one $40 cap (`jobLaneSpend.ts`).
+  // Money is a hard stop: the picker's call is held against the job's one $75 cap (`jobLaneSpend.ts`).
   it("makes no paid call for a job at its cap, or for an id with no job: the fixed list, nothing held", async () => {
     store.set("inboundRequests", new Map([["req-1", { requestId: "req-1",
-      website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } }]]));
+      website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } }]]));
     const { selectFollowUps } = await import("../utils/siteTaskFollowUp");
     expect(await selectFollowUps(input)).toEqual(["success_target", "item_photos", "item_weight"]);
     expect(await selectFollowUps({ ...input, requestId: "req-unknown" })).toEqual(["success_target", "item_photos", "item_weight"]);

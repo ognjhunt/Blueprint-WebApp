@@ -26,9 +26,24 @@ import { forwardableRange, rangeCoversWholeFile, verifiedWholeFile } from "./web
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
 import { owedSimulationReadyNotice, SIMULATION_READY_NOTICE_FIELD } from "./simulationReadyNoticeMarker";
 
+/**
+ * Version 2 (owner, 2026-12-16; `docs/architecture/proxima-only-pipeline.md` in the Pipeline): the Pipeline builds the
+ * simulation with SpAItial Proxima-1 and the package is `README.txt`, `success_rule.json`, `objects.json`, `mujoco/`,
+ * `isaac_sim/`, `urdf/` and `glb/` (`website_company_simulation.v2`, format
+ * `zip_spaitial_mujoco_isaac_urdf_glb_success_rule`). Its record also names the 3D view's file, `viewer` (the job's
+ * `scene.glb`, read from the Pipeline's signed `scene.glb` route the way `simulation.zip` is and checked against its own
+ * digest), or null when there is none, and `flags`: what a company should know that the files do not say. Records
+ * already stored as version 1 are still read, and still served, as before.
+ */
 export const COMPANY_SIMULATION_FIELD = "company_simulation";
 /** The contract's `MAX_PACKAGE_BYTES`. */
 export const MAX_COMPANY_SIMULATION_BYTES = 536_870_912;
+/** Version 2's `viewer.size_bytes` limit: 256 MiB. */
+export const MAX_COMPANY_SIMULATION_VIEWER_BYTES = 268_435_456;
+/** The flags a version 2 record may carry. */
+export const COMPANY_SIMULATION_FLAGS = ["intrinsics_estimated", "job_object_not_identified", "isaac_sim_dropped_for_size",
+  "urdf_dropped_for_size", "viewer_too_large"] as const;
+export type CompanySimulationFlag = (typeof COMPANY_SIMULATION_FLAGS)[number];
 /**
  * The name the company's browser saves it under: neutral, names nothing of the site, and carries the package's version,
  * the first 8 hex of its digest (owner, 2026-11-25), so an old and a new package of a job never share a name in a
@@ -42,12 +57,13 @@ export function companySimulationFileName(reference: Pick<WebsiteCompanySimulati
 }
 
 const TICKET_DOMAIN = "website_company_simulation_download";
+const VIEWER_TICKET_DOMAIN = "website_company_simulation_viewer";
 
 const sha = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 /** A zip member name: relative, neutral, no traversal. */
 const memberName = z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/);
 
-export const websiteCompanySimulationSchema = z.object({
+const websiteCompanySimulationV1 = z.object({
   schema_version: z.literal("website_company_simulation.v1"),
   capture_id: z.string().regex(WEBSITE_ATLAS_CAPTURE_ID),
   simulation_revision: sha,
@@ -66,7 +82,48 @@ export const websiteCompanySimulationSchema = z.object({
   object_included: z.boolean().optional(),
   simulation_digest: sha,
 }).strict();
+
+/** A top-level entry of a version 2 package: a file, or a folder with its closing slash (`mujoco/`). */
+const packageEntry = z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\/?$/);
+const viewerSchema = z.object({
+  format: z.literal("glb"),
+  content_type: z.literal("model/gltf-binary"),
+  digest: sha,
+  size_bytes: z.number().int().min(1).max(MAX_COMPANY_SIMULATION_VIEWER_BYTES),
+}).strict();
+const websiteCompanySimulationV2 = z.object({
+  schema_version: z.literal("website_company_simulation.v2"),
+  capture_id: z.string().regex(WEBSITE_ATLAS_CAPTURE_ID),
+  simulation_revision: sha,
+  state: z.literal("ready"),
+  format: z.literal("zip_spaitial_mujoco_isaac_urdf_glb_success_rule"),
+  content_type: z.literal("application/zip"),
+  digest: sha,
+  size_bytes: z.number().int().min(1).max(MAX_COMPANY_SIMULATION_BYTES),
+  files: z.array(packageEntry).min(1).max(100),
+  permission_basis: z.enum(["site_sharing_statement", "blueprint_owned_capture", "internal_test"]),
+  statement_version: z.string().max(64).nullable(),
+  updated_at_epoch: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  // Proxima-1 separates every filmed object into its own body and names none, so the package never claims which body is
+  // the job's object: always false here, with `job_object_not_identified` among the flags.
+  object_included: z.literal(false),
+  viewer: viewerSchema.nullable(),
+  flags: z.array(z.enum(COMPANY_SIMULATION_FLAGS)).max(COMPANY_SIMULATION_FLAGS.length),
+  simulation_digest: sha,
+}).strict();
+
+export const websiteCompanySimulationSchema = z.discriminatedUnion("schema_version", [websiteCompanySimulationV1, websiteCompanySimulationV2]);
 export type WebsiteCompanySimulation = z.infer<typeof websiteCompanySimulationSchema>;
+export type WebsiteCompanySimulationV2 = z.infer<typeof websiteCompanySimulationV2>;
+
+/** The 3D view's file of a stored package: only a version 2 record names one. */
+export function companySimulationViewer(reference: WebsiteCompanySimulation): WebsiteCompanySimulationV2["viewer"] {
+  return reference.schema_version === "website_company_simulation.v2" ? reference.viewer : null;
+}
+/** The flags a stored package carries; none for a version 1 record. */
+export function companySimulationFlags(reference: WebsiteCompanySimulation): readonly CompanySimulationFlag[] {
+  return reference.schema_version === "website_company_simulation.v2" ? reference.flags : [];
+}
 
 export function websiteCompanySimulationDigestValid(record: WebsiteCompanySimulation): boolean {
   try { return crossRuntimeArtifactDigest(record, "simulation_digest") === record.simulation_digest; }
@@ -159,6 +216,21 @@ export function verifyCompanySimulationTicket(requestId: string, captureId: stri
   return Boolean(verifySignedDownloadTicket([TICKET_DOMAIN, requestId, captureId, companyId], expires, signature, nowSeconds));
 }
 
+/** The address of the job's 3D view for one company: the same ticket rule as the download, under its own domain. */
+export function companySimulationViewerUrl(requestId: string, captureId: string, companyId: string, nowSeconds?: number): string | null {
+  if (!WEBSITE_ATLAS_REQUEST_ID.test(requestId) || !WEBSITE_ATLAS_CAPTURE_ID.test(captureId) || !/^[a-f0-9]{64}$/.test(companyId)) return null;
+  const ticket = createSignedDownloadTicket([VIEWER_TICKET_DOMAIN, requestId, captureId, companyId], nowSeconds);
+  if (!ticket) return null;
+  const query = new URLSearchParams({ capture: captureId, viewer: companyId, expires: String(ticket.expires), signature: ticket.signature });
+  return `/api/company-media/jobs/${encodeURIComponent(requestId)}/scene.glb?${query}`;
+}
+
+export function verifyCompanySimulationViewerTicket(requestId: string, captureId: string, companyId: string, expires: unknown,
+  signature: unknown, nowSeconds?: number): boolean {
+  if (!WEBSITE_ATLAS_REQUEST_ID.test(requestId) || !WEBSITE_ATLAS_CAPTURE_ID.test(captureId) || !/^[a-f0-9]{64}$/.test(companyId)) return false;
+  return Boolean(verifySignedDownloadTicket([VIEWER_TICKET_DOMAIN, requestId, captureId, companyId], expires, signature, nowSeconds));
+}
+
 export type CompanySimulationFetch =
   | { ok: true; status: 200 | 206; headers: Record<string, string>; body: Readable }
   | { ok: false; status: 404 | 416 | 503; contentRange?: string | null; issuerRefused?: boolean };
@@ -208,6 +280,40 @@ export async function fetchCompanySimulation(requestId: string, reference: Websi
   const body = response.status === 200
     ? verifiedWholeFile(source, reference.size_bytes, reference.digest, "website_company_simulation_mismatch") : source;
   return { ok: true, status: response.status as 200 | 206, headers, body };
+}
+
+export type CompanySimulationViewerFetch =
+  | { ok: true; status: 200; headers: Record<string, string>; body: Readable }
+  | { ok: false; status: 404 | 503; issuerRefused?: boolean };
+
+/**
+ * The job's `scene.glb` through the Pipeline's signed route, read whole (a 3D view needs the whole file, so no range is
+ * asked or passed). Checked as `simulation.zip` is: the answer must name the stored viewer digest in
+ * `x-blueprint-artifact-sha256` and the stored size, and the bytes are hashed on the way, so a file that does not match
+ * errors before it ends and the browser never gets a complete one. Null viewer, no read.
+ */
+export async function fetchCompanySimulationViewer(requestId: string, reference: WebsiteCompanySimulation,
+  fetcher: typeof fetch = fetch): Promise<CompanySimulationViewerFetch> {
+  const viewer = companySimulationViewer(reference);
+  if (!viewer) return { ok: false, status: 404 };
+  const origin = signedWebsitePipelineRequest(
+    `/api/live-pipeline/website-company-simulations/${encodeURIComponent(reference.capture_id)}/scene.glb`, "",
+    { request_id: requestId, digest: viewer.digest });
+  if (!origin) return { ok: false, status: 503 };
+  const response = await fetcher(origin.url, { headers: origin.headers, redirect: "error" });
+  if (response.status !== 200 || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    return { ok: false, status: response.status === 404 ? 404 : 503, issuerRefused: response.status === 403 };
+  }
+  if (response.headers.get("x-blueprint-artifact-sha256") !== viewer.digest
+    || Number(response.headers.get("content-length")) !== viewer.size_bytes) {
+    await response.body.cancel().catch(() => undefined);
+    return { ok: false, status: 503 };
+  }
+  const headers: Record<string, string> = { "Content-Type": viewer.content_type, "Content-Length": String(viewer.size_bytes) };
+  const source = Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>);
+  return { ok: true, status: 200, headers,
+    body: verifiedWholeFile(source, viewer.size_bytes, viewer.digest, "website_company_simulation_viewer_mismatch") };
 }
 
 export { forwardableRange };

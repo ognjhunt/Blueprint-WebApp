@@ -135,9 +135,49 @@ export function awaitingSimulationRequestOutcome(evidenceDigest: string): TaskOu
     evidence: [{ label: "Preparation finding", digest: evidenceDigest }] };
 }
 
+/**
+ * The five codes of the SpAItial simulation build (owner, 2026-12-16; Pipeline `docs/architecture/proxima-only-pipeline.md`):
+ * `simulation_provider_not_cleared` waits (nothing spent), `simulation_video_unusable`, `simulation_provider_rejected_input`
+ * and `simulation_scene_too_large` end the simulation and flag the job (it goes on), `simulation_provider_failed` is
+ * retried by the Pipeline. Read like `awaiting_simulation_request`: as an outcome reason, with the receipt's own category
+ * and basis not required to match. No sentence names a code or a price.
+ */
+export const SIMULATION_PROVIDER_NOT_CLEARED_REASON = "simulation_provider_not_cleared";
+export const SIMULATION_PROVIDER_FAILED_REASON = "simulation_provider_failed";
+export const SIMULATION_BUILD_OUTCOME_REASONS = [SIMULATION_PROVIDER_NOT_CLEARED_REASON, "simulation_video_unusable",
+  "simulation_provider_rejected_input", "simulation_scene_too_large", SIMULATION_PROVIDER_FAILED_REASON] as const;
+export const isSimulationBuildOutcomeReason = (reason: unknown): boolean =>
+  typeof reason === "string" && (SIMULATION_BUILD_OUTCOME_REASONS as readonly string[]).includes(reason);
+export const SIMULATION_BUILD_SENTENCES = {
+  simulation_provider_not_cleared: { title: "The simulation of your site is waiting on a check on our side",
+    reason: "A privacy and rights check on our side has to be finished before the simulation of your site is built. Nothing has been spent.",
+    nextStep: "Nothing is needed from you. Your video is saved." },
+  simulation_video_unusable: { title: "The simulation of your site could not be built from this video",
+    reason: "The video did not give enough clear frames to build the simulation of your site. The rest of your job goes on.",
+    nextStep: "You can send a new video of the same place, filmed slowly with the whole place in view." },
+  simulation_provider_rejected_input: { title: "The simulation of your site could not be built from this video",
+    reason: "The service that builds the simulation did not accept the frames from your video. The rest of your job goes on.",
+    nextStep: "Nothing is needed from you now. A new video of the same place may help." },
+  simulation_scene_too_large: { title: "The place in your video is too large for the simulation of your site",
+    reason: "The place is larger than the simulation can hold. The rest of your job goes on.",
+    nextStep: "You can send a video of the part of the place where the job happens." },
+} as const;
+function simulationBuildOutcome(reason: typeof SIMULATION_BUILD_OUTCOME_REASONS[number], evidenceDigest: string): TaskOutcome {
+  const evidence = [{ label: "Simulation finding", digest: evidenceDigest }];
+  if (reason === SIMULATION_PROVIDER_FAILED_REASON) return { ...processingRetrying(), evidence,
+    reason: "The step that builds the simulation of your site stopped before it finished. We will try it again by ourselves." };
+  const words = SIMULATION_BUILD_SENTENCES[reason];
+  return reason === SIMULATION_PROVIDER_NOT_CLEARED_REASON
+    ? { category: "held", basis: "simulation_not_available", ...words, scope: "", actionOwner: "none", evidence }
+    : { category: "insufficient_evidence", basis: "missing_evidence", ...words, scope: "",
+      actionOwner: reason === "simulation_provider_rejected_input" ? "blueprint" : "site", evidence };
+}
+
 export function projectPreparationOutcome(receipt: PreparationOutcomeReceipt, precheck?: RobotFitHoldEvidence | null,
   objectName?: string | null): TaskOutcome {
   if (isAwaitingSimulationRequestOutcome(receipt)) return awaitingSimulationRequestOutcome(receipt.evidence_digest);
+  if (isSimulationBuildOutcomeReason(receipt.reason))
+    return simulationBuildOutcome(receipt.reason as typeof SIMULATION_BUILD_OUTCOME_REASONS[number], receipt.evidence_digest);
   if (receipt.reason === TASK_NOT_NAMED_REASON) return taskNotNamedOutcome(receipt.evidence_digest);
   if (isRecaptureReason(receipt.reason)) return recaptureNeeded(receipt.reason, receipt.evidence_digest, objectName);
   if (receipt.reason === PREPARATION_NOT_POSSIBLE_REASON) return preparationNotPossible((receipt as { cause?: string }).cause, receipt.evidence_digest);

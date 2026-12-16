@@ -122,7 +122,7 @@ afterEach(async () => {
 
 describe("durable daily intake caps", () => {
   // Owner, 2026-12-02: there is no platform-wide daily cap on new jobs. A job posted from its description spends cents,
-  // already held under the job's $40 cap, the brief's daily limit for unproven posters and the account's monthly limit.
+  // already held under the job's $75 cap, the brief's daily limit for unproven posters and the account's monthly limit.
   // A BLUEPRINT_INTAKE_DAILY_LIMIT still set (production may hold the old 5) caps nothing.
   it("has no platform-wide daily cap: a positive BLUEPRINT_INTAKE_DAILY_LIMIT caps nothing", async () => {
     vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "2");

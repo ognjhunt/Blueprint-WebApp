@@ -33,7 +33,7 @@ import {
   type AnswerCheck, type AnswerConfidenceLevel, type AnswerEvidence, type AnswerRobot, type JobSharing, type SiteAnswer as SiteAnswerView,
 } from "@/lib/siteAnswer";
 import type { FirstLookWords } from "@/lib/firstLookWords";
-import { simulationContentsLine, youSaidDoneMeans, type SimulationContents } from "@/lib/simulationContents";
+import { simulationContentsLine, simulationPackageLines, youSaidDoneMeans, type SimulationContents } from "@/lib/simulationContents";
 import { PROGRESS_FAILED, PROGRESS_MARK, PROGRESS_UNDO, jobTrackerSteps } from "@/lib/jobTracker";
 import { CHARGE_MODEL_LABELS, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, SITE_ESTIMATE_LABEL, estimateInWords } from "@/lib/companyResponses";
 import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, siteResponseTag, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
@@ -1143,6 +1143,8 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
     <BareGroup>
       {simulationLine && <BareLead>{simulationLine}</BareLead>}
       {contentsLine && <p className="bare-helper">{contentsLine}</p>}
+      {/* A package built with SpAItial Proxima-1: every object in the video is a body of its own, and what its flags say. */}
+      {simulationPackageLines(contents, "site").map(line => <p key={line} className="bare-helper">{line}</p>)}
       {rule && <p className="bare-helper">{rule}</p>}
       {viewable && <p><a className="ms-text-link" href={sceneViewUrl!} target="_blank" rel="noreferrer">{VIEW_SIMULATION_LABEL}</a></p>}
     </BareGroup>

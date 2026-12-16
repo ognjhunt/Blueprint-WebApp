@@ -385,7 +385,7 @@ describe("money: held against the job's one cap, and limited", () => {
   });
 
   it("refused when the cap leaves no room: no pass starts", async () => {
-    patchJob({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 39.999 } } } });
+    patchJob({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 74.999 } } } });
     // The name check's own pass is held first; the stored result lets the page read the words.
     const { screeningKey } = await import("../utils/freeTextScreening");
     state.docs.set(`inboundRequests/${ID}/freeTextScreenings/${screeningKey("site", SENTENCE)}`, { status: "done", text: SCREENED });

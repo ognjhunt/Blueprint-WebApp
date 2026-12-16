@@ -27,7 +27,7 @@
  * Who never contributes: an internal test job, and the internal test company (its marker, its id, or the internal route
  * as the answer's submitter).
  *
- * Money (a hard stop): before each run, its most possible cost is held against the answering job's one $40 cap with every
+ * Money (a hard stop): before each run, its most possible cost is held against the answering job's one $75 cap with every
  * ledger of the job counted, in the transaction that claims it (`jobLaneSpend.ts`), and settled at the cost the run
  * reports; the model pass over a kept question holds its own cost against the same cap (`freeTextScreening.ts`, which
  * also keeps that question's screened words with the job's other screenings). A run the cap leaves no room for does not

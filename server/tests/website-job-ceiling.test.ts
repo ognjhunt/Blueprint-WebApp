@@ -22,6 +22,10 @@ const screening = (committed: string, generatedAt: string, revision = 1) => ({ r
 
 afterEach(() => vi.unstubAllEnvs());
 
+// These tests were written when the cap was $40 (owner, 2026-11-19); it is $75 since 2026-12-16. An amount that fills
+// the cap is written as what filled $40, raised by what the cap was raised by.
+const up = (usd: number) => Number((usd + (WEBSITE_JOB_SPEND_CAP_USD - 40)).toFixed(6));
+
 const owner = (requestId: string, captureId: string, maximum: number) => ({
   schema_version: "website_atlas_authorization.v1", request_id: requestId, capture_id: captureId,
   task_context_digest: `sha256:${"a".repeat(64)}`, source_video_digest: `sha256:${"b".repeat(64)}`,
@@ -31,17 +35,17 @@ const owner = (requestId: string, captureId: string, maximum: number) => ({
   expires_at_epoch: 4_000_000_000, claim_scope: "development_only" });
 
 describe("one cap per job (owner decision 2026-11-19)", () => {
-  it("is $40, from the one committed figure the Pipeline also reads, and nothing on the job or the host changes it", () => {
+  it("is $75, from the one committed figure the Pipeline also reads, and nothing on the job or the host changes it", () => {
     const mirror = path.resolve(__dirname, "../../contracts/pipeline/website-job-spend-cap.v1.json");
-    expect(JSON.parse(fs.readFileSync(mirror, "utf8")).per_job_cap_usd).toBe("40");
-    expect(WEBSITE_JOB_SPEND_CAP_USD).toBe(40);
+    expect(JSON.parse(fs.readFileSync(mirror, "utf8")).per_job_cap_usd).toBe("75");
+    expect(WEBSITE_JOB_SPEND_CAP_USD).toBe(75);
     // The Pipeline's file, byte for byte, when a sibling checkout is present (CI runs the parity script too).
     const pipeline = path.resolve(__dirname, "../../../BlueprintCapturePipeline/config/website_job_spend_cap.v1.json");
     if (fs.existsSync(pipeline)) expect(fs.readFileSync(mirror)).toEqual(fs.readFileSync(pipeline));
     // An owner's authorization row, a grant policy or a stored grant figure used to set or raise it; none does now.
     vi.stubEnv("BLUEPRINT_WEBSITE_ATLAS_GRANT_POLICY_JSON", JSON.stringify({ ...policy, maximum_cost_usd: 30 }));
     vi.stubEnv("BLUEPRINT_WEBSITE_ATLAS_AUTHORIZATIONS_JSON", JSON.stringify([owner("job-1", "capture-a", 130)]));
-    expect(websiteJobCeiling()).toEqual({ maximum_cost_usd: 40, source: "job_spending_cap" });
+    expect(websiteJobCeiling()).toEqual({ maximum_cost_usd: 75, source: "job_spending_cap" });
   });
 });
 
@@ -64,7 +68,7 @@ describe("what counts against it", () => {
     expect(unreadable.model_lane_micros).toBe(Infinity);
     expect(unreadable.unreadable).toEqual(["model lane reservation free_text_redaction #1"]);
     // The cap refuses what they leave no room for, as for every other ledger.
-    const full = { record: { website_preparation_reservations: { a: held(39.999) } }, reader: lanes([held(0.001)]) };
+    const full = { record: { website_preparation_reservations: { a: held(up(39.999)) } }, reader: lanes([held(0.001)]) };
     expect((await checkWebsiteJobCeiling({ ...full, additionalCostUsd: 0 })).exceeded).toBe(false);
     expect((await checkWebsiteJobCeiling({ ...full, additionalCostUsd: 0.000001 })).exceeded).toBe(true);
   });
@@ -108,7 +112,7 @@ describe("what counts against it", () => {
     });
 
     it("leaves the cap no room past them: every admission of the job refuses what they fill", async () => {
-      const full = { record: { website_preparation_reservations: { a: held(38) } },
+      const full = { record: { website_preparation_reservations: { a: held(up(38)) } },
         reader: readings([ledger("walkthrough-job", [call(1.818624, 0.5), call(1.818624, 1.5)], 3.637248)]) };
       expect((await checkWebsiteJobCeiling({ ...full, additionalCostUsd: 0 })).exceeded).toBe(false);
       expect((await checkWebsiteJobCeiling({ ...full, additionalCostUsd: 0.000001 })).exceeded).toBe(true);
@@ -311,13 +315,13 @@ describe("what counts against it", () => {
 
 describe("admission", () => {
   it("admits spend that fits exactly and refuses a micro-dollar more, the same way for every ledger", async () => {
-    const record = { website_preparation_reservations: { a: held(30) } };
+    const record = { website_preparation_reservations: { a: held(up(30)) } };
     const intakes = [{ state: "accepted", request: { execution: { max_total_spend_usd: 5 } } }];
     const input = { record, reader: reader(intakes, [screening("4", "2026-10-30T11:00:00Z")]) };
     const { ceiling, spend } = await assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: 1 });
     expect(websiteJobCeilingSummary(ceiling, spend)).toEqual({ schema_version: "website_job_ceiling.v1",
-      maximum_cost_usd: 40, source: "job_spending_cap", preparation_cost_usd: 30, native_construction_cost_usd: 5,
-      screening_cost_usd: 4, model_lane_cost_usd: 0, video_reading_cost_usd: 0, reserved_or_settled_cost_usd: 39,
+      maximum_cost_usd: 75, source: "job_spending_cap", preparation_cost_usd: up(30), native_construction_cost_usd: 5,
+      screening_cost_usd: 4, model_lane_cost_usd: 0, video_reading_cost_usd: 0, reserved_or_settled_cost_usd: up(39),
       remaining_cost_usd: 1 });
     await expect(assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: 1.000001 }))
       .rejects.toThrow("website_scene_preparation_budget_exhausted");
@@ -329,13 +333,13 @@ describe("admission", () => {
       request: { execution: { max_total_spend_usd: 20 } }, pipeline_status: { status: "completed",
         attempts: [{ maximum_spend_usd: 18, status: "reserved" }, settled],
         effective_execution_budget: { max_total_spend_usd: 90 } } });
-    const input = (settled: Record<string, any>) => ({ record: { website_preparation_reservations: { a: held(0.369327) } },
+    const input = (settled: Record<string, any>) => ({ record: { website_preparation_reservations: { a: held(up(0.369327)) } },
       reader: reader([intake(settled)]) });
     // Without the figure the settled $21.630673 was free to spend again.
     await expect(assertWithinWebsiteJobCeiling({ ...input(crashed), additionalCostUsd: 21.630673 })).resolves.toBeDefined();
     const reported = input({ ...crashed, retained_spend_usd: 21.630673,
       retained_spend_basis: "artisan_proven_authoring_without_allocation" });
-    // $18 + $21.630673 + $0.369327 = $40: nothing more fits.
+    // $18 + $21.630673 + $0.369327 = $40 (here $75, the preparation row raised to fill it): nothing more fits.
     await expect(assertWithinWebsiteJobCeiling({ ...reported, additionalCostUsd: 0.000001 }))
       .rejects.toThrow("website_scene_preparation_budget_exhausted");
   });
@@ -348,12 +352,12 @@ describe("admission", () => {
     expect(websiteJobCeilingSummary(websiteJobCeiling(), spend)).toMatchObject({ remaining_cost_usd: 0 });
   });
 
-  it("puts a capture-447ae4f4-shaped job back under its $40 ceiling once the uncharged failed splat is released", async () => {
-    // Atlas holds near the $40 allowance plus upstream rows: about $44 across the job's ledgers.
-    const record = { website_preparation_reservations: { pose: held(30), splat: held(5), review: held(1),
+  it("puts a capture-447ae4f4-shaped job back under its ceiling once the uncharged failed splat is released", async () => {
+    // Atlas holds near the $40 allowance plus upstream rows: about $44 across the job's ledgers (here raised to $79: $4 over the $75 cap).
+    const record = { website_preparation_reservations: { pose: held(up(30)), splat: held(5), review: held(1),
       upstream: held(4), planner: held(4, 4) } };
     const input = { record, reader: reader() };
-    expect((await websiteJobSpend(input)).total_micros).toBe(44_000_000);
+    expect((await websiteJobSpend(input)).total_micros).toBe(up(44) * 1_000_000);
     await expect(assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: .5 })).rejects.toThrow("budget_exhausted");
     record.website_preparation_reservations.splat = held(5, 0);
     await expect(assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: 1 })).resolves.toBeDefined();
@@ -361,7 +365,7 @@ describe("admission", () => {
   });
 });
 
-describe("one cap at $40: every provider, every retry, released when a call ends (owner, 2026-11-19)", () => {
+describe("one cap ($40 when decided, $75 since 2026-12-16): every provider, every retry, released when a call ends (owner, 2026-11-19)", () => {
   const atlasRow = (maximum: number, settled?: number) => ({ admission: { maximum_cost_usd: maximum, provider: "world_labs_atlas" },
     ...(settled === undefined ? {} : { settlement: { actual_cost_usd: settled, status: "settled" } }) });
   const scene = (value: Record<string, any>) => ({ request: { task: { strategy: "pick_and_place" },
@@ -373,16 +377,16 @@ describe("one cap at $40: every provider, every retry, released when a call ends
     const input = { record, reader: reader([scene({ state: "accepted", receipt: {}, pipeline_status: { attempts: [] } })]) };
     const job = await checkWebsiteJobCeiling({ ...input, additionalCostUsd: 4 });
     // $0.04 + $0.60 + $5 + $0.12 + the scene's $20 allowance + this $4 = $29.76.
-    expect(job).toMatchObject({ exceeded: false, ceiling: { maximum_cost_usd: 40 } });
+    expect(job).toMatchObject({ exceeded: false, ceiling: { maximum_cost_usd: 75 } });
     expect(job.spend.total_micros).toBe(25_760_000);
   });
 
   it("refuses the call that would cross it, whichever provider asks", async () => {
     const record = { website_preparation_reservations: { splat: atlasRow(5), mesh: atlasRow(0.5, 0.5) } };
     const input = { record, reader: reader([scene({ state: "accepted", receipt: {}, pipeline_status: { attempts: [] } })]) };
-    // $5.50 + $20 = $25.50 counted: $14.50 more fits, a micro-dollar over does not.
-    await expect(assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: 14.5 })).resolves.toBeDefined();
-    await expect(assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: 14.500001 }))
+    // $5.50 + $20 = $25.50 counted: the rest of the cap more fits ($14.50 at $40), a micro-dollar over does not.
+    await expect(assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: up(14.5) })).resolves.toBeDefined();
+    await expect(assertWithinWebsiteJobCeiling({ ...input, additionalCostUsd: up(14.500001) }))
       .rejects.toThrow("website_scene_preparation_budget_exhausted");
   });
 
@@ -414,7 +418,7 @@ describe("one cap at $40: every provider, every retry, released when a call ends
     expect((await websiteJobSpend({ record: {}, reader: reader([open]) })).native_construction_micros).toBe(20_000_000);
   });
 
-  it("counts a job in flight across the switch by everything it already holds or spent; past $40 it admits nothing", async () => {
+  it("counts a job in flight across the switch by everything it already holds or spent; past the cap it admits nothing", async () => {
     // capture-447-shaped: an owner row at $70, a scene extended to $70 by six owner grants, $52.23 kept by
     // settled rows and $6.01 live, Atlas rows near its old allowance.
     vi.stubEnv("BLUEPRINT_WEBSITE_ATLAS_AUTHORIZATIONS_JSON", JSON.stringify([owner("job-447", "capture-447", 70)]));
@@ -426,13 +430,13 @@ describe("one cap at $40: every provider, every retry, released when a call ends
     const record = { website_preparation_reservations: { pose: atlasRow(9.5, 9.5), splat: atlasRow(5, 0) },
       website_scene_sponsorship: { automatic_budget_extension: true } };
     const job = await checkWebsiteJobCeiling({ record, reader: reader([intake]), additionalCostUsd: 0.01 });
-    expect(job.ceiling.maximum_cost_usd).toBe(40);
+    expect(job.ceiling.maximum_cost_usd).toBe(75);
     expect(job.spend.total_micros).toBe(79_500_000);
     expect(job.exceeded).toBe(true);
-    // A job in flight that is still under $40 keeps going, inside the cap and no further, whatever its grant names.
+    // A job in flight that is still under the cap keeps going, inside the cap and no further, whatever its grant names.
     const small = { website_preparation_reservations: { pose: atlasRow(3, 2.2) }, website_scene_sponsorship: { automatic_budget_extension: true } };
-    await expect(assertWithinWebsiteJobCeiling({ record: small, reader: reader(), additionalCostUsd: 37.8 })).resolves.toBeDefined();
-    await expect(assertWithinWebsiteJobCeiling({ record: small, reader: reader(), additionalCostUsd: 37.800001 }))
+    await expect(assertWithinWebsiteJobCeiling({ record: small, reader: reader(), additionalCostUsd: up(37.8) })).resolves.toBeDefined();
+    await expect(assertWithinWebsiteJobCeiling({ record: small, reader: reader(), additionalCostUsd: up(37.800001) }))
       .rejects.toThrow("website_scene_preparation_budget_exhausted");
   });
 });

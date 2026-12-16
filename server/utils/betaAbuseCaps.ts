@@ -54,7 +54,7 @@ export const INTAKE_CAP_DEFAULTS = {
  * What `BLUEPRINT_INTAKE_DAILY_LIMIT` holds. It keeps one meaning (owner, 2026-12-02): `0` closes intake for everyone,
  * the intake's kill switch. The platform-wide cap of 5 jobs a day it once set is gone: that cap was sized for ~$40-70 of
  * preparation a job and 3-5 invited sites, and a job posted from its description now spends cents (the name check and
- * the brief), already held under the job's $40 cap, the brief's daily limit for unproven posters and the account's
+ * the brief), already held under the job's $75 cap, the brief's daily limit for unproven posters and the account's
  * monthly limit. Any other value is ignored, so a 5 still set in Render caps nothing; startup says so once
  * (`server/index.ts`).
  */

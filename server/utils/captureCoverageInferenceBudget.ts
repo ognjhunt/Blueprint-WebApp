@@ -122,7 +122,7 @@ export async function reserveCaptureCoverageInference(model: string, metadata: R
       retiredRef = ref;
     }
     const exposure = (state?.exposure_usd ?? 0) + reserved;
-    // The job's one $40 cap (owner, 2026-11-19): what every ledger of the job holds or spent, the video readings of each
+    // The job's one $75 cap (owner, 2026-11-19): what every ledger of the job holds or spent, the video readings of each
     // of its captures included (this capture's calls so far among them, each at its priced cost, else its reservation),
     // plus this call's reservation, must fit, or no paid read starts. Only the new call is added: the job's spend
     // already counts this capture's ledger, so adding its running figure again would count it twice.

@@ -46,7 +46,7 @@ const FOLLOW_UP_DEADLINE_MS = 12_000;
  *
  * Money (a hard stop): before the call, its most possible cost (its prompt's
  * size, the lane's 600-token output ceiling, the dearest model it may reach)
- * is held against the job's one $40 cap with every ledger of the job counted
+ * is held against the job's one $75 cap with every ledger of the job counted
  * (`jobLaneSpend.ts`), and settled at the cost the run reports when it ends,
  * also after the page stopped waiting for it. A job whose cap leaves no room,
  * an id with no job, or a hold that cannot be taken gets the fixed list, as

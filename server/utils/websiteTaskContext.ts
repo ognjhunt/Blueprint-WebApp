@@ -8,6 +8,7 @@ import { REMOVED, asWritten, identifyingDetailsRemoved, removeIdentifyingDetails
   from "../../client/src/lib/contactRedaction";
 import { knownSiteIdentity } from "./siteIdentity";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
+import { websiteJobPrivacyPolicyVersion } from "./siteConsentStatements";
 
 /**
  * The Pipeline never receives the site's identity (data minimisation, 2026-11-19). The site's own words in the task
@@ -43,10 +44,26 @@ export const TASK_CONTEXT_AS_WRITTEN_FIELD = "task_context_as_written";
  */
 export async function taskContextSiteIdentity(record: Record<string, any> | null | undefined): Promise<TaskContextIdentity | null> {
   if (record?.[TASK_CONTEXT_IDENTITY_FIELD] !== true) return null;
+  const privacyPolicyVersion = taskContextPrivacyPolicyVersion(record);
   // The identity as its digests were sealed with, the start form's stand-in names included (`siteIdentity.ts`).
   const identity = await knownSiteIdentity(record, { placeholderNames: "keep" });
   return { ...identity, ...(record?.[TASK_CONTEXT_AS_WRITTEN_FIELD] === true ? { asWritten: true as const } : {}),
-    ...(record?.[SIMULATION_ON_REQUEST_FIELD] === true ? { simulationOnRequest: true as const } : {}) };
+    ...(record?.[SIMULATION_ON_REQUEST_FIELD] === true ? { simulationOnRequest: true as const } : {}),
+    ...(privacyPolicyVersion ? { privacyPolicyVersion } : {}) };
+}
+
+/**
+ * The first Privacy Policy version the task context names (2026-12-16). The Pipeline sends a job's footage to SpAItial
+ * only under a version that names it (its `covered_privacy_versions`), and none published before this date does, so a
+ * job under an earlier version leaves the field out and its context, and every digest bound to it, stays byte for byte
+ * what it was. A version is `YYYY-MM-DD.n`, so the date compares as text.
+ */
+export const TASK_CONTEXT_PRIVACY_VERSION_FROM = "2026-12-16";
+
+/** The Privacy Policy version the job's site accepted (`websiteJobPrivacyPolicyVersion`), when the context names it. */
+function taskContextPrivacyPolicyVersion(record: Record<string, any>): string | undefined {
+  const version = websiteJobPrivacyPolicyVersion(record);
+  return version && version.slice(0, 10) >= TASK_CONTEXT_PRIVACY_VERSION_FROM ? version : undefined;
 }
 
 /**
@@ -55,7 +72,7 @@ export async function taskContextSiteIdentity(record: Record<string, any> | null
  * rides here because every projection whose digest matters already passes this one value: so every digest of one job is
  * computed with the same field. A job is only ever given that field at creation, alongside `TASK_CONTEXT_IDENTITY_FIELD`.
  */
-export type TaskContextIdentity = KnownSiteIdentity & { asWritten?: true; simulationOnRequest?: true };
+export type TaskContextIdentity = KnownSiteIdentity & { asWritten?: true; simulationOnRequest?: true; privacyPolicyVersion?: string };
 
 /**
  * The rules the task context is cleaned with: those of 2026-11-19, fixed. The rules for what crosses between a site and
@@ -192,6 +209,10 @@ export function projectWebsiteTaskContext(stored: SiteTaskBriefRecord, captureRi
     // digest stay byte for byte what they were.
     ...((evidence?.siteIdentity as TaskContextIdentity | null | undefined)?.simulationOnRequest === true
       ? { simulation_on_request: true as const } : {}),
+    // The Privacy Policy version the job's site accepted, from 2026-12-16 versions on (`TASK_CONTEXT_PRIVACY_VERSION_FROM`):
+    // sealed in the digest. Absent when unknown, and the Pipeline then sends nothing to SpAItial.
+    ...((evidence?.siteIdentity as TaskContextIdentity | null | undefined)?.privacyPolicyVersion
+      ? { privacy_policy_version: (evidence!.siteIdentity as TaskContextIdentity).privacyPolicyVersion } : {}),
   };
   const sealed = evidence?.preparationGrantContextDigest;
   const parent = brief.confirmedAtIso && sealed && confirmationParents(stored, captureRights, evidence).answered.includes(sealed)
