@@ -1,0 +1,178 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fullshift · Compare a shift</title>
+<style>
+*{box-sizing:border-box}body{--ink:#132b24;--green:#194b37;--sub:#51675e;--rule:#d6e0da;--accent:#e9a817;--pale:#eff5ef;--rust:#913710;margin:0;color:var(--ink);background:#fcfcf9;font:16px/1.46 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1170px;margin:auto;padding:0 27px}
+header{background:white;border-bottom:1px solid var(--rule)}
+nav,.logo,.row,.links{display:flex;align-items:center;gap:16px}
+nav,.row{justify-content:space-between}nav{min-height:74px;flex-wrap:wrap}.logo{gap:8px;color:var(--green);font-size:25px;letter-spacing:-1.4px;font-weight:850}
+.links{gap:20px}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--green);border-radius:7px;font-weight:650;background:var(--green);color:white;cursor:pointer;padding:11px 16px;line-height:1.3;font-size:14px}button:hover{filter:brightness(1.15)}.link{border:0;background:none;color:var(--sub);padding:9px 0}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #dda329;outline-offset:2px}.links button{border-radius:0;border-bottom:3px solid transparent;padding:13px 0 10px}.links .link[aria-pressed=true]{border-color:var(--accent);color:var(--green)}
+label,.minor{font-size:13px;font-weight:640;display:block}.sub,small{font-weight:400;color:var(--sub);line-height:1.5}small{display:block;font-size:13px}p{margin:6px 0 12px}h1,h2,h3{line-height:1.13;letter-spacing:-.042em;margin:0}h1{font-size:clamp(35px,4.3vw,54px);max-width:850px}h2{font-size:25px}h3{font-size:19px}strong{font-weight:710}.hero{padding:29px 0 21px}.hero p{margin:10px 0 0;font-size:17px;max-width:800px}.kicker{font-size:11px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--sub);display:flex;align-items:center;gap:7px;margin-bottom:11px}.kicker:before{content:"";width:9px;height:9px;background:var(--accent)}
+.grid{display:grid;grid-template-columns:minmax(280px,330px) minmax(0,1fr);gap:26px;align-items:start}
+.box,.offer{border:1px solid var(--rule);background:white;border-radius:9px;padding:21px}.pair,.stats,.options{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair{margin:13px 0}.box>label{margin-top:14px}input,select,textarea{display:block;font-size:16px;font-weight:530;width:100%;min-width:0;background:#fff;border:1px solid #a8bcb1;border-radius:6px;padding:10px;margin-top:5px}input:invalid{border-color:#ab441a}details{border-top:1px solid var(--rule);padding-top:12px;margin-top:15px}summary{font-size:14px;font-weight:680;cursor:pointer;color:var(--green)}details p{font-size:14px}details label{margin-top:10px}.notice{padding:12px 14px;background:#fff5d9;border-left:3px solid var(--accent);font-size:14px;margin:13px 0 0}.right{min-width:0}.right>div+div,.spacer{margin-top:18px}
+.headline{background:var(--green);color:white;padding:22px 24px;border-radius:9px}.headline .kicker{color:#dbe7e0}.headline small{color:#d9e8de}.stats{grid-template-columns:repeat(3,1fr);gap:14px;padding-top:4px}.stats b{display:block;font-size:clamp(24px,2.7vw,36px);line-height:1.17;letter-spacing:-.042em;overflow-wrap:anywhere}.stats small{margin-top:3px}.headline p{border-top:1px solid #527362;margin:18px 0 0;padding-top:12px;font-size:14px}.group{margin:19px 0 9px}.options{gap:13px}.offer{padding:16px;display:block;background:white;color:var(--ink);text-align:left;font-weight:400;font-size:14px}.offer:hover{border-color:var(--green);filter:none;background:var(--pale)}.offer[aria-pressed=true]{padding:15px;border:2px solid var(--green);background:var(--pale)}.offer b{font-size:17px;letter-spacing:-.3px}.dot{width:16px;height:16px;flex:none;border:1px solid #8ba596;border-radius:50%}.offer[aria-pressed=true] .dot{border:5px solid var(--green)}.offer .money{font-size:24px;font-weight:680;display:block;letter-spacing:-.8px;margin:10px 0 2px}.offer small{margin:7px 0 0}.offer em{color:var(--rust);font-style:normal;font-weight:650}.offer span{display:block}.offer .row{display:flex}.offer .green{color:var(--green);font-weight:700}.list{margin:14px 0 10px}.line{display:grid;grid-template-columns:1.35fr 1fr 1fr;align-items:center;border-bottom:1px solid var(--rule);padding:9px 0;gap:10px;font-size:14px}.line>*:not(:first-child){text-align:right}.line:first-child{color:var(--sub);font-weight:650;font-size:13px}.bad{color:var(--rust)}.good{color:var(--green)}.inline{margin:0;padding:0;border:0;color:var(--green);background:none;text-decoration:underline;text-underline-offset:3px}footer{border-top:1px solid var(--rule);margin:32px 0;padding:18px 0;color:var(--sub);font-size:13px}.wide{max-width:800px;margin:0 auto}textarea{font-size:16px;font-weight:400;line-height:1.55;min-height:300px;resize:vertical;padding:17px}ul{padding-left:19px}li{margin:7px 0}.check{display:flex;gap:9px;align-items:center;margin-top:12px;font-size:15px}.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--green)}[hidden]{display:none!important}.bar{height:8px;background:#dfe8e2;margin:5px 0 12px}.bar i{display:block;height:100%;background:#729282}.bar i.alt{background:var(--green)}#note{margin-top:10px}.plain{background:white;color:var(--green)}.row.wrapline{flex-wrap:wrap}.smallprint{margin:14px 0;font-size:13px;color:var(--sub)}
+@media(max-width:825px){.wrap{padding:0 16px}.grid{grid-template-columns:1fr;gap:18px}nav{padding:11px 0;gap:5px}.links{gap:18px}.box{padding:16px}.stats b{font-size:27px}.hero{padding:22px 0 17px}.hero p{font-size:15px}}@media(max-width:560px){.links{width:100%;justify-content:space-between;gap:5px}.links button{font-size:13px}.headline{padding:17px}.stats{gap:7px}.stats b{font-size:22px}.stats small{font-size:12px}.options{grid-template-columns:1fr}.row{gap:8px}.line{font-size:13px;gap:4px}.line:first-child{font-size:12px}.pair{gap:9px}label{font-size:12px}.box>label{font-size:13px}h2{font-size:22px}.minor{font-size:12px}}
+@media print{header,.noPrint,.links,button.link,footer{display:none!important}.wrap{padding:0}body{font-size:11pt}.grid{display:block}.box,.headline,.offer{break-inside:avoid;margin:8px 0}.headline,.headline small,.headline .kicker{background:#fff;color:#143f30}.hero{padding-top:10px}.pair{margin:3px 0}.offer{page-break-inside:avoid}h1{font-size:29px}}
+</style></head><body>
+<header><div class="wrap"><nav><div class="logo"><svg aria-hidden="true" width="31" height="30" viewBox="0 0 32 30"><path fill="#194b37" d="M2 2h28l-4 7H2zm0 10h21l-4 7H2zm0 10h12l-4 7H2z"/><path fill="#e9a817" d="M20 22h9l-4 7h-9z"/></svg>Fullshift</div><div class="links"><button class="link" data-tab="site" aria-pressed="true">Find a company</button><button class="link" data-tab="operator" aria-pressed="false">Operator view</button><button class="link" data-tab="outreach" aria-pressed="false">Outreach draft</button></div></nav></div></header>
+<main class="wrap">
+<section id="site">
+<div class="hero"><div class="kicker">Interactive example &nbsp; / &nbsp; Austin, TX &nbsp; / &nbsp; Fictional offers</div>
+<h1>Who can do this job?</h1><p class="sub">Compare the same shift across companies. Try your numbers privately before you post.</p></div>
+<div class="grid">
+<form class="box" id="inputs" onsubmit="return false">
+<div class="row"><h2>Your shift</h2><button class="link" type="button" id="reset">Reset</button></div>
+<label>What needs doing?<select id="job"><option value="pack">Pack orders into mailers</option><option value="cases">Stack cases on a pallet</option><option value="linen">Fold towels</option><option value="count">Count items into trays</option></select></label>
+<label><span id="unitLabel">Good orders required per shift</span><input type="number" value="300" min="1" max="9999999" id="target"></label>
+<small>Assume your team currently meets this target.</small>
+<div class="pair"><label>Hours per shift<input id="hours" type="number" value="8" min="1" max="24" step="any"></label><label>Shifts per day<select id="shifts"><option value="1">1 shift</option><option value="2">2 shifts</option><option value="3">3 shifts</option></select></label></div>
+<div class="pair"><label>Days per month<input type="number" id="days" value="22" min="1" max="31"></label><label>Labor cost / hour ($)<input type="number" id="wage" value="25" min="0" max="10000" step="any"></label></div>
+<small>One staffed position. Use the cost of hours you can actually remove or avoid hiring for.</small>
+<details id="extra"><summary>Staffing, setup &amp; minimums</summary>
+<label>Hours of payroll you can avoid per shift<input type="number" id="avoid" min="0" max="24" step="any" placeholder="Entire shift"></label>
+<label>Extra site support per shift (hours)<input type="number" id="help" step="any" min="0" max="100" value="0"></label>
+<small>Only additional time, beyond staff already retained. Priced at the same labor rate.</small>
+<label>One-time setup for A ($)<input type="number" id="setup" value="0" step="any" min="0" max="10000000"></label>
+<label>Minimum hours billed each month for A<input type="number" id="minh" min="0" max="1000" value="0" step="any"></label>
+<label>Months to spread setup costs over<input type="number" min="1" max="120" id="term" value="12"></label>
+<small>Budget comparison only. Setup is paid up front. Deposits and taxes excluded.</small></details>
+<details><summary>Edit the sample offers</summary>
+<div class="pair"><label>A · $ per hour<input type="number" id="price" step="any" min="0" max="9999" value="18"></label><label>A · good units / 8h<input type="number" id="speed" min="0" max="9999999" value="350"></label></div>
+<div class="pair"><label>B · $ per unit<input type="number" id="unitprice" step="any" min="0" max="9999" value="0.46"></label><label>B · good units / 8h<input type="number" id="speedb" min="0" max="9999999" value="315"></label></div>
+<label>B · setup fee ($)<input type="number" id="setupb" min="0" max="10000000" step="any" value="1500"></label>
+<small>All four tasks use the same invented numbers to show how to compare offers. Edit these for the actual scope and rate.</small></details>
+<p class="notice" id="warning" role="alert" hidden></p>
+</form>
+<div class="right">
+<div class="headline" id="result" aria-live="polite"></div>
+<div><div class="row group"><h2>Compare offers</h2><span class="minor sub">Select A or B</span></div>
+<div class="options"><button type="button" id="A" class="offer" aria-pressed="true"></button><button type="button" id="B" class="offer" aria-pressed="false"></button></div>
+<small style="margin-top:9px">Example providers only. No live inventory, actual quotes or confirmed production dates.</small></div>
+<div class="box" id="comparison"></div>
+<div class="box"><h3>Before sharing your job</h3><p id="requirements" class="sub"></p>
+<small>In the proposed flow, posting shares job details with approved companies. Your cost inputs stay private. Contact details are released by mutual agreement.</small>
+<button class="spacer noPrint" id="preview">Preview what operators see</button></div>
+</div></div></section>
+<section id="operator" hidden>
+<div class="hero"><div class="kicker">Operator preview &nbsp; / &nbsp; Sample only</div><h1>Would you take this job?</h1><p class="sub">See the work first. Work out your own rate before you make an offer.</p></div>
+<div class="grid"><form class="box" onsubmit="return false" id="opform">
+<h2>Your private costs</h2><small class="spacer">Illustrative figures per station. The site never sees this calculation.</small>
+<label>Fixed costs per month ($)<input id="fixed" type="number" value="1700" min="0" max="10000000" step="any"></label>
+<small>Lease, insurance, service and overhead.</small>
+<label>Variable cost per staffed job hour ($)<input id="variable" type="number" value="2" min="0" max="9999" step="any"></label>
+<label>One-time unreimbursed setup ($)<input id="unpaid" type="number" value="0" min="0" max="10000000" step="any"></label>
+<label>Months of committed work<input id="length" type="number" value="12" min="1" max="120"></label>
+<label>Expected paid share of scheduled hours (%)<input id="paid" type="number" value="100" min="1" max="100" step="any"></label>
+<label>Target operating margin (%)<input id="margin" type="number" value="20" min="0" max="99" step="any"></label>
+<small class="spacer">Includes the job’s full share of fixed costs. Add owner labor and travel to your inputs. All values are scenarios.</small>
+</form>
+<div class="right"><div class="box" id="brief"></div><div class="headline" id="opResult"></div><div class="box"><h3>What would you need?</h3><div id="kit"></div><button class="plain spacer" id="back">Back to site comparison</button></div></div></div></section>
+<section id="outreach" hidden><div class="wide">
+<div class="hero"><div class="kicker">Private draft &nbsp; / &nbsp; Nothing is sent</div><h1>Open with one useful question.</h1><p class="sub">A public vacancy is a clue. Ask the site which part of the shift actually repeats.</p></div>
+<div class="box"><div class="row wrapline"><h2>Example first email</h2><button class="plain" id="regen">Refresh from calculator</button></div>
+<textarea aria-label="Draft outreach email" id="email"></textarea>
+<div class="row wrapline spacer"><button id="copy">Copy draft</button><small id="copied" role="status">Edit the wording before using it.</small></div>
+<div class="notice">Use a job opening only after checking its current duties. Fill in the brackets. Use rates as examples until a company confirms them. Only include performance or availability you can substantiate.</div>
+</div>
+<div class="box spacer"><h3>How an opening becomes a job</h3><p><b>Private lead.</b> Keep the source, date, possible task and unknowns internal. Never count this as a posted job.</p><p><b>Site interested.</b> Confirm volume, shifts, work area and willingness to consider robots. Keep the draft private.</p><p><b>Site posted.</b> An authorized person agrees to share the job. Operators can now evaluate it.</p><p><b>Terms agreed.</b> Record minimums, acceptance criteria, dates, and any equipment or financing conditions. Only a signed commitment counts as contracted demand.</p></div>
+</div></section>
+<footer>Fullshift concept &nbsp; · &nbsp; All values are illustrative. This offline example does not post jobs, contact companies or save your entries. Reload to reset.</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), val=id=>Number($(id).value);
+const fmt=(n,k=0)=>n.toLocaleString('en-US',{minimumFractionDigits:k,maximumFractionDigits:k});
+const usd=(n,k=Number.isInteger(n)?0:2)=>(n<0?'−':'')+'$'+fmt(Math.abs(n),k);
+const cost=n=>usd(n,2), pct=n=>fmt(n,1)+'%';
+const tasks={
+ pack:['orders','pack orders into mailers','One correct order in the right mailer, sealed and scanned. Exclude rework.','A fixed arm with a suitable gripper, a mailer opener or bagger, sealer and scan check.','Which mailer sizes and product shapes? Are orders presented one at a time? Who handles exceptions?','Which step takes the most time on that station?'],
+ cases:['cases','stack cases on a pallet','A sound case in the correct position and pattern on a pallet.','A palletizing arm, case gripper, infeed and pallet locations.','What is the heaviest case? How high is the stack, what is the pattern and who changes pallets?','Are cases arriving in a consistent orientation, and what is the heaviest one?'],
+ linen:['towels','fold towels','One towel folded to the specified dimensions and stacked. Exclude refolds.','A fabric-handling station with two grippers, a folding surface and a stack area.','What sizes arrive mixed together? Are towels separated? Who feeds the station and clears finished stacks?','Are the towels already separated, or is sorting part of that same job?'],
+ count:['items','count items into trays','One item counted toward an accepted tray. Exclude recounts and rejected trays.','A vision counter or checkweigher may be sufficient. A handling arm may help if items also need moving.','What count per tray is acceptable? Are items overlapping, shiny or irregular? Is there a second count for verification?','Is the work mainly counting, or does the same person also load and unload the trays?']
+};
+let selected='A',dirty=false;
+const put=(id,s)=>{$(id).innerHTML=s};
+const line=(label,a,b)=>'<div class="line"><span>'+label+'</span><span>'+a+'</span><span>'+b+'</span></div>';
+const stat=(n,s)=>'<div><b>'+n+'</b><small>'+s+'</small></div>';
+function model(){
+ const t=tasks[$('job').value],h=val('hours'),q=val('target'),d=val('days'),sh=val('shifts'),n=d*sh,w=val('wage'),x=$('avoid').value===''?h:val('avoid'),help=val('help');
+ const issue=h*sh>24?'Shifts exceed 24 hours per day. Shorten the shift or reduce shifts.':x>h?'Avoidable payroll hours cannot exceed a single shift.':'';
+ if(issue||!$('inputs').checkValidity())return {error:issue||'Complete the numbers in each section and correct any invalid entries.'};
+ const old=h*w, remaining=(h-x+help)*w,term=val('term');
+ function offer(a){
+ const id=a?'A':'B',units=Math.floor(val(a?'speed':'speedb')*h/8),setup=val(a?'setup':'setupb'), bill=a?Math.max(n*h,val('minh'))*val('price'):q*n*val('unitprice'),total=bill/n+setup/term/n+remaining,saving=old-total;
+ return {id,units,setup,bill,total,saving,ok:units>=q&&(a||sh<=2),style:a?usd(val('price'))+' / hour':cost(val('unitprice'))+' / good unit',breakEven:a?(x*w*n-help*w*n-setup/term)/Math.max(n*h,val('minh')):(x*w*n-help*w*n-setup/term)/(n*q)};
+ }
+ return {t,h,q,d,sh,n,w,x,help,old,remaining,term,A:offer(true),B:offer(false)};
+}
+function rowCard(z,m){
+ const status=z.id==='B'&&m.sh>2?'<em>Only covers two shifts a day</em>':z.ok?'<span class="green">'+fmt(z.units)+' capacity · Meets target</span>':'<em>'+fmt(m.q-z.units)+' short of target</em>';
+ return '<span class="row"><b>Company '+z.id+'</b><span class="dot"></span></span><span class="money">'+z.style+'</span>'+status+'<small>'+(z.id==='A'?'Austin area · 1–3 shifts':'Central Texas · 1–2 shifts')+'</small><small>'+usd(z.setup)+' setup · '+(z.id==='A'?fmt(val('minh'),1)+' hr monthly minimum':'Billed on accepted units')+'</small><small>'+(z.id==='A'?'Review in 2 days · Install date open':'Review in 5 days · Install in 3 weeks')+'<br>Production date unconfirmed</small><small>'+(z.ok?'<strong>'+cost(z.total/m.q)+' / required unit</strong> including site costs':'Partial shift only · Get a revised offer')+'</small>';
+}
+function populate(){
+ const m=model();
+ $('unitLabel').textContent='Good '+tasks[$('job').value][0]+' required per shift';
+ $('warning').hidden=!m.error;
+ $('warning').textContent=m.error||'';
+ if(m.error){
+  for(const id of ['result','comparison','brief','opResult','requirements','kit','A','B'])$(id).textContent='Check the site inputs.';
+  return;
+ }
+ const {t,h,q,sh,n,old,remaining,term}=m;
+ for(const id of ['A','B']){put(id,rowCard(m[id],m));$(id).setAttribute('aria-pressed',String(id===selected))}
+ const z=m[selected],a=z.id==='A',diff=z.units-q,rel=diff/q*100;
+ const bad=z.saving<-0.00001, label=bad?'more':'less',same=Math.abs(z.saving)<.00001;
+ let heading='<div class="kicker">Company '+z.id+' &nbsp; / &nbsp; Modeled shift</div>';
+ if(z.ok){
+ heading+='<div class="stats">'+stat(usd(Math.abs(z.saving)),same?'difference per shift':label+' per shift')+stat(usd(Math.abs(z.saving)*n,Math.abs(z.saving*n-Math.round(z.saving*n))<1e-6?0:2),same?'difference per month':label+' per month')+stat('+'+fmt(diff),'spare '+t[0]+' / shift')+'</div><p>'+fmt(n)+' shifts a month. '+(diff>0?pct(rel)+' extra capacity if demand exists.':'The station just meets your target.')+' No extra volume is counted as savings.</p>';
+ }else if(!a&&sh>2)heading+='<h2>Only two shifts covered</h2><p>This company would need to confirm a third shift and the required volume before you could compare savings.</p>';
+ else heading+='<h2>'+fmt(q-z.units)+' '+t[0]+' short per shift</h2><p>Only '+fmt(z.units)+' of '+fmt(q)+' fit. Leave savings blank until the company prices the remaining work.</p>';
+ put('result',heading);
+ let panel='<div class="row wrapline"><h3>What one shift costs</h3><span class="minor sub">'+fmt(q)+' accepted '+t[0]+'</span></div>';
+ if(z.ok){
+ const max=Math.max(old,z.total,1);
+ panel+='<div class="list"><div class="row minor"><span>Today</span>'+cost(old)+'</div><div class="bar"><i style="width:'+old/max*100+'%"></i></div><div class="row minor"><span>With company '+z.id+'</span>'+cost(z.total)+'</div><div class="bar"><i class="alt" style="width:'+z.total/max*100+'%"></i></div></div>';
+ panel+=line('At your target','Today','Proposed')+line('On-site labor',cost(old),cost(remaining))+line('Service bill','—',cost(z.bill/n))+line('Setup allocation','—',cost(z.setup/term/n))+line('Per accepted unit',cost(old/q),cost(z.total/q));
+ const threshold=z.breakEven;
+ panel+='<p class="smallprint">'+(threshold<0?'Even a zero service rate would cost more after setup and retained labor.':'Your private break-even rate is <b>'+usd(threshold,a?2:4)+(a?' per billed hour':' per accepted unit')+'</b> at this schedule.')+' '+(z.setup>0?'First month including upfront setup costs '+cost(z.bill+remaining*n+z.setup)+' against '+cost(old*n)+' today.':'')+'</p>';
+ if(a&&diff>0)panel+='<small>At full capacity of '+fmt(z.units)+', the same shift costs '+cost(z.total/z.units)+' per unit. At the required '+fmt(q)+', it costs '+cost(z.total/q)+'.</small>';
+ }else if(!a&&sh>2)panel+='<p class="notice">Ask for a third-shift plan before comparing this offer with your current cost.</p>';
+ else panel+='<p class="notice">Capacity falls short. Ask for a plan covering the remaining '+fmt(q-z.units)+' '+t[0]+', including any extra staffing or equipment.</p>';
+ panel+='<details><summary>What the estimate assumes</summary><p>Both options cover the same required volume. Current cost is one full shift. Proposed cost includes retained payroll, extra help, the service bill and setup spread over '+term+' months. A charges for the full shift or its monthly minimum. B charges for the required accepted volume.</p><p>Capacity scales linearly with shift length from fictional eight-hour outputs. Real comparisons need sustained accepted output including normal stops, staffing, product mix and rejects. Check overtime, inventory, utilities and fees separately. If payroll stays the same, set avoidable hours to zero.</p></details>';
+ panel+='<details><summary>Company '+z.id+' · what still needs verification</summary><p>Service area and shift coverage are self-reported in this example. Production capacity, acceptance criteria, equipment allocation and earliest go-live need confirmation.</p><p>In a live listing, show comparable shifts, sites, date range, typical and slower shifts, human help and how the customer verified the count. If the company has no comparable records, say so.</p></details>';
+ put('comparison',panel);
+ $('requirements').textContent=t[2]+' '+t[4];
+ put('brief','<div class="kicker">Austin, TX &nbsp; / &nbsp; Example job · No buyer commitment</div><h2>'+t[1][0].toUpperCase()+t[1].slice(1)+'</h2><p>'+fmt(q)+' accepted '+t[0]+' per '+fmt(h,h%1?1:0)+'-hour shift · '+fmt(sh)+' per day · '+fmt(h*n,1)+' scheduled hours per month.</p><p><b>What counts</b> &nbsp;'+t[2]+'</p><small>Site identity, current labor cost and maximum budget are private. No purchase order or committed minimum.</small>');
+ put('kit','<p><b>Possible setup</b> &nbsp;'+t[3]+'</p><p><b>Check before quoting</b> &nbsp;'+t[4]+'</p><p class="notice">An equipment class is a starting point. Confirm layout, peak rate, handling limits, site assessment and provider availability before committing to equipment.</p>');
+ if($('opform').checkValidity()){
+ const paid=h*n*val('paid')/100, costs=val('fixed')+val('unpaid')/val('length')+h*n*val('variable'),rate=costs/paid,quote=rate/(1-val('margin')/100);
+ put('opResult','<div class="kicker">Your own estimate &nbsp; / &nbsp; Hourly contract</div><div class="stats">'+stat(cost(rate),'break-even / paid hr')+stat(cost(Math.ceil(quote*100-1e-8)/100),'target / paid hr')+stat(usd(costs,0),'cost per month')+'</div><p>Spread total monthly cost over '+fmt(paid,1)+' expected paid hours. Divide the result by one minus your margin. Set the final rate yourself after reviewing the work. A longer commitment only reduces the setup cost you carry here.</p>');
+ }else $('opResult').textContent='Complete all cost inputs to calculate a rate.';
+ if(!dirty)draft();
+}
+function draft(){
+ const m=model();if(m.error){$('email').value='';return}
+ const z=m[selected],t=m.t;
+ const sales=z.ok?'Suppose a company could cover those '+fmt(m.q)+' '+t[0]+' at '+z.style.replace(' / ',' per ')+'. After setup and on-site help, that would cost about '+cost(z.total)+' per shift, compared with '+cost(m.old)+' for the current shift.':'This example would not cover the entire job. I’d want to check how the work is split before estimating a price.';
+ $('email').value='Subject — '+t[1][0].toUpperCase()+t[1].slice(1)+' at [site]?\n\nHi [name],\n\nI saw your opening for [role]. Does anyone on that shift '+t[1]+' for a few hours at a time?\n\nI sketched an example using '+fmt(m.q)+' good '+t[0]+' over '+fmt(m.h,m.h%1?1:0)+' hours at '+usd(m.w)+' an hour. '+sales+' These are example figures, before anyone has reviewed your line.\n\n'+t[5]+' If you share a rough count per shift, I can check which companies cover your area and what they’d charge.\n\nNijel\nFullshift';
+ $('copied').textContent='Review the assumptions and edit the placeholders.';dirty=false;
+}
+function change(tab){
+ for(const id of ['site','operator','outreach'])$(id).hidden=tab!==id;
+ document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+ window.scrollTo(0,0);
+}
+for(const f of ['inputs','opform']){
+ $(f).querySelectorAll('input').forEach(i=>i.required=i.id!=='avoid');
+ $(f).addEventListener('input',populate);$(f).addEventListener('change',populate);
+}
+for(const id of ['A','B'])$(id).onclick=()=>{selected=id;populate()};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>change(b.dataset.tab));
+$('preview').onclick=()=>change('operator');$('back').onclick=()=>change('site');
+$('reset').onclick=()=>{$('inputs').reset();selected='A';populate()};
+$('email').oninput=()=>{dirty=true;$('copied').textContent='Edited draft. Refresh replaces your edits.'};
+$('regen').onclick=draft;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('email').value);$('copied').textContent='Draft copied.'}catch(e){$('email').select();$('copied').textContent='Selected. Use Ctrl+C or ⌘C to copy.'}};
+populate();
+</script></body></html>
