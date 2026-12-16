@@ -165,12 +165,14 @@ export async function recordEmailSuppression(params: {
 export async function isEmailSuppressed(
   emailInput: string,
   scopeInput: EmailSuppressionScope | string = "lifecycle",
+  tx?: FirebaseFirestore.Transaction,
 ) {
   const email = normalizeSuppressionEmail(emailInput);
   if (!email || !db) {
     return false;
   }
-  const doc = await db.collection(SUPPRESSION_COLLECTION).doc(email).get();
+  const ref = db.collection(SUPPRESSION_COLLECTION).doc(email);
+  const doc = await (tx ? tx.get(ref) : ref.get());
   if (!doc.exists) {
     return false;
   }

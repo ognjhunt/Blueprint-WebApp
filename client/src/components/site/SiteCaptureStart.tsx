@@ -43,7 +43,10 @@ import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, Bare
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
-import { exampleFromLink, jobFromHandoff, jobFromLink } from "@/lib/jobLink";
+import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
+import { TaskEvidence } from "./TaskEvidence";
+import { TaskUpdates, localUpdates } from "./TaskUpdates";
+import type { UpdateTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -246,7 +249,7 @@ export const DRAFT_NOT_SENT_HERE = "What you typed in this tab was not sent. The
 export const JOB_NOT_SAVED = "Your job was not saved.";
 
 /** Said under the description box when its words came from the link the person opened (`jobFromLink`; owner, 2026-12-05). */
-export const JOB_FROM_LINK_LINE = "Filled in from your link. Change anything that isn't right.";
+export const JOB_FROM_LINK_LINE = "Suggested from your link. Is this the work you have in mind?";
 
 /** Said above the box when a link brings an example (or words) and the person's own draft is kept: one press takes it. */
 export const jobFromLinkOffer = (title: string | null) => title
@@ -257,7 +260,7 @@ export const JOB_FROM_LINK_WORDS_BUTTON = "Use these words";
 /** A draft a link may replace: no description or only an example's untouched starter words, and no details under it. */
 function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
   const words = draft.task.trim();
-  return !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
+  return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
 }
 
 export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
@@ -334,6 +337,45 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // The description box holds the words of a shared `?job=` link the person opened (`fillFromLink`): said under the box.
   // Words our own home page's box handed over are the person's own, and nothing is said (first-yes design, 3 and 11).
   const [fromLink, setFromLink] = useState(false);
+  const suggestion = useRef<{ words: string; kind: OfferJobType | null } | null>(null);
+  const [update, setUpdate] = useState<UpdateTask | null>(null);
+  const [kits, setKits] = useState(() => /\bkit(?:s|ting)?\b/i.test(initial.draft.task));
+  const [longTask, setLongTask] = useState(initial.draft.task.trim().length > 240);
+  function resetComparison() {
+    setPicked(null);
+    setUpdate(null);
+  }
+  function reviewTask() {
+    const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
+    const words = box?.value.trim();
+    if (!words || words.length > 240) {
+      box?.focus();
+      return;
+    }
+    // An immediate press can beat the typing pause on a self-described job.
+    const finalKind = kindTimer.current !== null && !kindByHandNow.current && !hasJobDetails(detailsNow.current)
+      ? jobKindFromWords(words) : kind;
+    if (finalKind !== kind) {
+      setKind(finalKind);
+      retainDraft();
+    }
+    const guess = suggestion.current;
+    setUpdate({ task: words, kind: finalKind ?? "other", source: !guess ? "self" :
+      guess.words === words && guess.kind === finalKind ? "accepted" : "edited" });
+  }
+  function editSuggestion(clear: boolean) {
+    const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
+    if (!box) return;
+    if (clear) {
+      suggestion.current = null;
+      const { bpSuggestion, ...rest } = window.history.state ?? {};
+      window.history.replaceState(rest, "", window.location.pathname);
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    box.focus();
+    box.select();
+  }
   // A link's example (or words) over a draft the person typed: offered above the box, never put in without a press.
   const [linkOffer, setLinkOffer] = useState<{ words: string; example: string | null; shared: boolean } | null>(null);
   const active = useRef(true);
@@ -454,11 +496,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
    */
   function fillFromLink(base: SiteCaptureRecovery): boolean {
     // Words from a link, else words the home page's job box handed over in the history state (never in the URL).
-    const shared = jobFromLink(window.location.search);
+    const shared = jobFromLink(suggestionSearch());
     const words = shared ?? jobFromHandoff();
     if (!words || base.pending) return false;
-    const linked = exampleFromLink(window.location.search);
-    if (base.draft.task.trim() === words) return false;
+    const linked = exampleFromLink(suggestionSearch());
+    if (base.draft.task.trim() === words) {
+      if (shared) {
+        suggestion.current = { words, kind: linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words) };
+        setFromLink(true);
+      }
+      return false;
+    }
     if (!draftReplaceableByLink(base.draft)) { setLinkOffer({ words, example: linked, shared: shared !== null }); return false; }
     return putLinkWords(base, words, linked, shared !== null);
   }
@@ -471,6 +519,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // The link may name an example whose hints go under the box (owner, 2026-12-07); the words stay in the box alone.
     exampleNow.current = linked; setExample(linked);
     setKind(kind ?? null);
+    suggestion.current = shared ? { words, kind: kind ?? null } : null;
     setFromLink(shared);
     setLinkOffer(null);
     // The redraw replaces every field: the one the person is in keeps the focus, or what they type next goes nowhere
@@ -631,6 +680,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const taskClosedNow = useRef(endsSentence(initial.draft.task));
   const [taskEmpty, setTaskEmpty] = useState(() => initial.draft.task.trim().length === 0);
   function setTaskLength(length: number, words: string) {
+    resetComparison();
+    setLongTask(length > 240);
+    setKits(/\bkit(?:s|ting)?\b/i.test(words));
+    if (!length) {
+      setKind(null);
+      exampleNow.current = null;
+      setExample(null);
+    }
     taskLengthNow.current = length; taskClosedNow.current = endsSentence(words);
     setTaskEmpty(length === 0); showTaskCount();
   }
@@ -649,6 +706,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const kindByHandNow = useRef(kindByHand);
   const [choosingKind, setChoosingKind] = useState(false);
   function setKind(next: OfferJobType | null, byHand = false) {
+    if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
+    if (next !== kindNow.current) resetComparison();
     kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand); showTaskCount();
   }
   // The counter under the box, shown only near the limit (owner, 2026-11-30). The limit counts the description as sent:
@@ -663,16 +722,21 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   /** `retainDraft` as of the latest render, for the kind timer below (set beside `retainDraft`). */
   const retainDraftNow = useRef<(place?: ChosenPlace) => void>(() => {});
   useEffect(() => () => { if (kindTimer.current !== null) window.clearTimeout(kindTimer.current); }, []);
-  /** The words re-read about 400 ms after the last key, never once an answer is typed or the site picked the kind. */
+  /** Refresh suggestions immediately. Keep the short typing pause and protect detailed answers on an ordinary draft. */
   function readKindLater(box: HTMLTextAreaElement) {
-    if (kindTimer.current !== null) window.clearTimeout(kindTimer.current);
+    if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
+    if (suggestion.current) {
+      const read = jobKindFromWords(box.value);
+      if (read !== kindNow.current && (!kindByHandNow.current || read)) setKind(read);
+      return;
+    }
     kindTimer.current = window.setTimeout(() => {
       kindTimer.current = null;
       if (kindByHandNow.current || hasJobDetails(detailsNow.current)) return;
       const read = jobKindFromWords(box.value);
       // The latest render's `retainDraft`: this timer's own render may predate the place picked since, and a draft kept
       // with that stale place would no longer match the job sent (`validSiteCaptureRecovery`).
-      if (read !== kindNow.current) { kindNow.current = read; setKindShown(read); showTaskCount(); retainDraftNow.current(); }
+      if (read !== kindNow.current) { setKind(read); retainDraftNow.current(); }
     }, 400);
   }
   const fields = jobDetailFields(kind);
@@ -771,7 +835,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
       setTaskLength(String(other.draft.task ?? "").trim().length, String(other.draft.task ?? "")); setDraftDetails(other.draft);
-      setFootage(null); setFromLink(false); setLinkOffer(null); setResetVersion(value => value + 1);
+      setFootage(null); suggestion.current = null; resetComparison(); setFromLink(false); setLinkOffer(null); setResetVersion(value => value + 1);
     }
   }
   function setDraftDetails(draft: SiteCaptureDraft) {
@@ -865,6 +929,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
   async function submit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    if (update) return;
     // Nothing is sent before the account's saved copy is taken up: a job saved before is only ever sent again as itself.
     if (!ready) return;
     // A saved submission the server has not acknowledged is resent byte for byte only under the statements the form
@@ -1061,7 +1126,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // server answers it with a fake success.
           honeypot: read("honeypot") || undefined,
           context: {
-            sourcePageUrl: typeof window === "undefined" ? null : window.location.href,
+            sourcePageUrl: typeof window === "undefined" ? null : window.location.origin + window.location.pathname,
             // Where the site arrived from, kept in this tab since it arrived (`arrivalSource.ts`); both endpoints keep it.
             // None is left out of the body (undefined is not sent).
             arrivalSource: currentArrivalSource() ?? undefined,
@@ -1381,7 +1446,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const busyLabel = "Posting…";
 
   return (
-    <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Post a job">
+    <div key={resetVersion} className="bare-start-form dj-start">
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
           drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
       <BareScreen className={ready ? "dj-post" : "dj-post dj-start-pending"}>
@@ -1403,6 +1468,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>
         </div>
         <div className="dj-post-form">
+        <form ref={formRef} className="contents" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Post a job">
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
@@ -1448,10 +1514,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             </p>}
             <label className="bare-label" htmlFor="start-task">{DESCRIBE_LABEL}</label>
             <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={DESCRIBE_ROWS} maxRows={18} required
-              aria-describedby={taskError ? "start-task-error" : taskCount ? "start-task-count" : undefined}
+              aria-describedby={taskError ? "start-task-error" : taskCount ? "start-task-count" : fromLink ? "start-task-from-link" : undefined}
               aria-invalid={taskError ? true : undefined}
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
+                setFromLink(false);
                 setTaskLength(length, event.currentTarget.value);
                 const total = composedLength(length, endsSentence(event.currentTarget.value), detailsNow.current, kindNow.current);
                 readKindLater(event.currentTarget);
@@ -1461,9 +1528,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               placeholder={DESCRIBE_PLACEHOLDER} />
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
-            {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
+            {fromLink && <div className="dj-suggestion">
+              <p id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>
+              <button type="button" className="dj-skip" onClick={() => {
+                setFromLink(false);
+                document.getElementById("today-heading")?.focus();
+              }}>Use this</button>
+              <button type="button" className="dj-skip" onClick={() => editSuggestion(false)}>Edit</button>
+              <button type="button" className="dj-skip" onClick={() => editSuggestion(true)}>Start over</button>
+            </div>}
             {/* The kind read from the words (owner, 2026-12-16): the same kind the "Add more about the job" questions use. */}
-            {!taskEmpty && kind && <KindReadLine kind={kind} onChange={next => { setKind(next, true); retainDraft(); }} />}
+            {!taskEmpty && <KindReadLine kind={kind ?? "other"} onChange={next => { setKind(next, true); retainDraft(); }} />}
             {/* While the box is empty (2026-12-06 redesign): six example jobs, each filling the box to edit; no extra step. */}
             {taskEmpty && <JobExampleChips textareaId="start-task" onPick={key => { exampleNow.current = key; setExample(key); setKind(EXAMPLE_KIND[key] ?? null); }} />}
             {/* "What helps ›" opens the helper line, the four helps and the worked example in place, never required (owner,
@@ -1525,14 +1600,20 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               </details>
             </div>
           </div>
+          {!taskEmpty && <TaskEvidence kind={kind} kits={kits} />}
           </section>
 
         <EstimateSection kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
-        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={setPicked} />
+        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }} />
 
+        {localUpdates && !pending && !taskEmpty && !update && <div>
+          <button type="button" id="request-updates" className="dj-skip" onClick={reviewTask}
+            disabled={!ready || checkingPlace || state.status === "working"}>Email me when this changes</button>
+          {longTask && <p className="bare-helper">For updates, shorten the task above to 240 characters or fewer.</p>}
+        </div>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
-        <section className="dj-post-panel" aria-labelledby="start-post-heading">
+        <section hidden={Boolean(update)} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
           <h2 id="start-post-heading">{pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
           <p>{pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
@@ -1636,9 +1717,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         </div>
         </section>
         </fieldset>
+        </form>
+        {update && !pending && <TaskUpdates task={update} close={() => {
+          setUpdate(null);
+          window.requestAnimationFrame(() => document.getElementById("request-updates")?.focus());
+        }} />}
         <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
         </div>
       </BareScreen>
-    </form>
+    </div>
   );
 }

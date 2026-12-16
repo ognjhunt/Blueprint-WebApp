@@ -66,11 +66,11 @@ describe("section 2, Estimate your savings", () => {
     expect(screen.getByLabelText("Orders an hour")).toHaveAttribute("placeholder", "e.g. 40");
     // No box has a name: the form never sends them.
     for (const input of container.querySelectorAll("input")) expect(input).not.toHaveAttribute("name");
-    expect(container).toHaveTextContent("Example numbers. Change them to yours. Your numbers stay in this browser. Companies never see your pay.");
+    expect(container).toHaveTextContent("Example numbers. Change them to yours. Your pay and calculations stay in this browser. If you post, the other numbers you edit go with the job.");
     const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
     expect(band).toHaveTextContent("$2,947a month: what this job costs you now");
-    expect(band).toHaveTextContent("$17.00an hour: below this, a robot saves you money");
-    expect(band).toHaveTextContent("$14,560a year: what the best rate below would save you");
+    expect(band).toHaveTextContent("$17.00an hour to break even at the same output");
+    expect(band).toHaveTextContent("$14,560a year in possible savings at the stated pace");
     expect(band).not.toHaveTextContent("break-even");
     expect(container).toHaveTextContent("Assumes a robot takes over the whole job. If someone still has to help it, you save less.");
   });
@@ -79,7 +79,7 @@ describe("section 2, Estimate your savings", () => {
     const { container } = render(<Estimate start={WORKED} />);
     const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
     expect(band).toHaveTextContent("$4,333a month: what this job costs you now");
-    expect(band).toHaveTextContent("$25.00an hour: below this, a robot saves you money");
+    expect(band).toHaveTextContent("$25.00an hour to break even at the same output");
     expect(band).toHaveTextContent("Per order, the break-even is $0.63.");
     fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "" } });
     expect(band).not.toHaveTextContent("break-even");
@@ -120,12 +120,12 @@ describe("section 2, Estimate your savings", () => {
     fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "60" } });
     expect(band).toHaveTextContent("$11,700a month");
     expect(container).not.toHaveTextContent("Example numbers.");
-    expect(container).toHaveTextContent("Your numbers stay in this browser. Companies never see your pay.");
+    expect(container).toHaveTextContent("Your pay and calculations stay in this browser. If you post, the other numbers you edit go with the job.");
   });
 
   it("says no rate saves with zero, and leaves the third figure out when no row has a figure", () => {
     const { container, rerender } = render(<Estimate best={0} />);
-    expect(container).toHaveTextContent("$0a year: none of the rates below saves you money");
+    expect(container).toHaveTextContent("$0a year in estimated savings at the stated pace");
     rerender(<Estimate best={null} />);
     expect(container).not.toHaveTextContent("a year");
   });
@@ -159,14 +159,14 @@ describe("section 3, the companies", () => {
     // owner, 2026-12-16: customer confirmation of past work is dropped for now; nothing says it.
     expect(container).not.toHaveTextContent(/confirmed/i);
     expect(rows[0]).toHaveTextContent("$18 an hour");
-    expect(rows[0]).toHaveTextContent("Up to 45 an hour: keeps up with your 40");
+    expect(rows[0]).toHaveTextContent("Up to 45 an hour: one robot at that pace could cover your 40");
     expect(rows[0]).toHaveTextContent("$3,120 a month for your job");
     expect(rows[0]).toHaveTextContent("Saves $1,213 a month");
     expect(rows[1]).toHaveTextContent("$0.46 an order");
     expect(rows[1]).toHaveTextContent("Saves $1,144 a month");
     expect(rows[1]).toHaveTextContent("Pace not stated");
     expect(rows[1]).not.toHaveTextContent("past deployment");
-    expect(rows[2]).toHaveTextContent("Up to 30 an hour: needs 2 robots for your 40");
+    expect(rows[2]).toHaveTextContent("Up to 30 an hour: at least 2 robots for your 40");
     expect(within(rows[2]).getByText("Costs $1,467 more a month")).toHaveClass("dj-costs");
     expect(rows[3]).toHaveTextContent("No rate yet");
     expect(screen.getByText(COMPANIES_TERMS_NOTE)).toBeInTheDocument();
@@ -209,4 +209,18 @@ describe("section 3, the companies", () => {
     expect(screen.getByText(notJoinedRateWords(rated!.rate!))).toBeInTheDocument();
     expect(screen.getByText(notJoinedMonthly(rated!.rate!, WORKED)!)).toBeInTheDocument();
   });
+});
+
+it("does not count an unknown pace, unmet volume or hidden staffing as a saving", () => {
+  const unknown = row(7, "Example", terms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 12 } }] }));
+  const assisted = row(8, "Example", terms({ ...ROWS[2].offer.terms, siteProvides: ["a_person"] }));
+  const minimum = row(9, "Example", ROWS[2].offer.terms);
+  minimum.offer.limits.minRate = "60_300";
+  const results = companyFigures([unknown, assisted, minimum, ROWS[3]], WORKED);
+  expect(results[0]).toMatchObject({ saving: null, figure: null, note: expect.stringContaining("Output unknown") });
+  expect(results[1]).toMatchObject({ saving: null, note: expect.stringContaining("provide a person") });
+  expect(results[2]).toMatchObject({ saving: null, figure: null, note: expect.stringContaining("Below") });
+  expect(results[3].note).toMatch(/assumes your full volume/);
+  expect(bestYear(results)).toBeNull();
+  expect(companyFigures(ROWS, { ...WORKED, perHour: null }).every(r => !r.saving && !r.figure)).toBe(true);
 });

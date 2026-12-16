@@ -177,6 +177,10 @@ service cloud.firestore {
       allow delete: if isAdmin() || isSceneOwner();
     }
 
+    // Private requests and the synthetic mailbox never have client access, even for staff.
+    match /privateTaskUpdates/{id} { allow read, write: if false; }
+    match /privateTaskUpdateTestMail/{id} { allow read, write: if false; }
+
     // ─── Default deny ────────────────────────────────────────────────────────
     // Any collection not matched above is denied to client-SDK access.
     // Admin-SDK (Cloud Functions / server routes) bypasses this.

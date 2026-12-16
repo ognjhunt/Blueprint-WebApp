@@ -13,7 +13,7 @@ import {
 } from "./jobEstimate";
 import type { JobOfferRow } from "./jobOffers";
 import {
-  PAYS_NOT_STATED, fleetLines, itemsPerHourLine, sitePaysInWords, sitePaysMoreLines, type OfferJobType, type PilotOfferTerms,
+  PILOT_HOURS_LIMIT_LABELS, PILOT_RATE_LIMIT_LABELS, PAYS_NOT_STATED, fleetLines, itemsPerHourLine, sitePaysInWords, sitePaysMoreLines, type OfferJobType, type PilotOfferTerms,
 } from "./pilotOffers";
 import type { NotJoinedCompany, NotJoinedRate } from "../data/companiesNotJoined";
 import type { JobKindTodayKind } from "../data/jobKindToday";
@@ -84,11 +84,31 @@ export function paceLine(terms: Pick<PilotOfferTerms, "itemsPerHour">, kind: Off
   return `Does up to ${terms.itemsPerHour!.toLocaleString("en-US")}${noun === "time" ? "" : ` ${noun}s`} an hour`;
 }
 
+/** Only compare equivalent output. A per-item price can illustrate a volume even without a robot count. */
+export function comparison(row: JobOfferRow, numbers: EstimateNumbers) {
+  const { terms, limits } = row.offer;
+  const notes: string[] = [];
+  const pace = numbers.perHour;
+  const tooSmall = limits.minRate && usable(pace) && (limits.minRate === "60_300" ? pace < 60 : pace <= 300);
+  if (limits.minRate) notes.push(`Minimum volume: ${PILOT_RATE_LIMIT_LABELS[limits.minRate]}.`);
+  if (limits.minHours) notes.push(`Requires ${PILOT_HOURS_LIMIT_LABELS[limits.minHours]}.`);
+  for (const robot of fleetLines(terms)) if (robot.minimum) notes.push(`${robot.title} · ${robot.minimum}.`);
+  if (terms.fleet?.some(robot => robot.runs?.includes("operator"))) notes.push("An on-site operator is needed. Check who supplies them.");
+  const help = terms.siteProvides.includes("a_person");
+  if (help) notes.push("You provide a person to help. Their cost is unknown.");
+  if (tooSmall) notes.push("Below this offer’s minimum volume.");
+  if (!usable(pace)) notes.push("Enter your pace to compare costs.");
+  else if (!terms.itemsPerHour) notes.push("Output unknown. Any per-item example assumes your full volume.");
+  const figure = !tooSmall && usable(pace) && (terms.itemsPerHour || terms.sitePays.kind === "per_item")
+    ? offerAMonth(terms, numbers) : null;
+  const saving = help ? null : savingAMonth(todayAMonth(numbers), figure);
+  return { figure, saving, note: notes.join(" ") };
+}
+
 /** The lines a card shows for a described job whose kind the company's offer takes. */
 export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers, kind: OfferJobType | null = null): CardRateLines {
   const terms = row.offer.terms;
-  const figure = offerAMonth(terms, numbers);
-  const saving = savingAMonth(todayAMonth(numbers), figure);
+  const { figure, saving, note } = comparison(row, numbers);
   let line: string, tone: CardRateLines["tone"];
   if (saving) { const said = savingInWords(saving); line = `${said.words} for your job`; tone = said.tone; }
   else if (figure) { line = `${range(figure.low, figure.high)} a month for your job`; tone = "none"; }
@@ -99,7 +119,7 @@ export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers, kind: 
   const past = row.pastWorkOfKind > 0
     ? `${row.pastWorkOfKind} past ${row.pastWorkOfKind === 1 ? "deployment" : "deployments"} of this kind`
     : null;
-  return { rate: offerRateWords(terms), pace: paceLine(terms, kind), figure: line, tone, past };
+  return { rate: [offerRateWords(terms), terms.sitePays.kind === "after_review" ? "" : note].filter(Boolean).join(" · "), pace: paceLine(terms, kind), figure: line, tone, past };
 }
 
 /**

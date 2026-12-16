@@ -133,7 +133,7 @@ function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedComp
       : <ul className="cd-not-joined-list" aria-label={NOT_JOINED_TITLE}>{companies.map(company => {
         // A published rate follows everyone's rule (owner, 2026-12-16): only once a job is described, and only for a
         // company that takes the described job's kind. Otherwise the row says its terms in words alone.
-        const rate = notJoinedShownRate(company, job?.kind);
+        const rate = notJoinedShownRate(company, !kind || job?.kind === kind ? job?.kind : null);
         const monthly = rate && job ? notJoinedMonthly(rate, job.numbers) : null;
         const says = notJoinedSays(company, kind);
         return <li key={company.name}>
@@ -144,6 +144,7 @@ function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedComp
           </div>
           <div className="cd-nj-terms">
             {rate && <p className="cd-nj-rate">{notJoinedRateWords(rate)}</p>}
+            {monthly && <p className="cd-fact">One robot, before set-up. Pace and local availability unknown.</p>}
             {monthly && <p className="cd-nj-monthly">{monthly}</p>}
             <p>{company.terms}</p>
           </div>
@@ -194,7 +195,7 @@ export default function Companies() {
     if (!ratesKind || offers?.kind === ratesKind) return;
     let active = true;
     fetch(jobOffersUrl(ratesKind)).then(response => response.ok ? response.json() : null)
-      .then(body => { if (active) setOffers({ kind: ratesKind, rows: sanitizeJobOfferRows(body) }); })
+      .then(body => { if (active) setOffers({ kind: ratesKind, rows: sanitizeJobOfferRows(body).filter(row => row.offer.kinds.includes(ratesKind)) }); })
       .catch(() => { if (active) setOffers({ kind: ratesKind, rows: [] }); });
     return () => { active = false; };
   }, [ratesKind, offers?.kind]);
@@ -270,7 +271,7 @@ export default function Companies() {
           <Card key={company.slug} company={company} rates={rates} />)}</ul>}
         {nextPage !== null && <button type="button" className="cd-more" onClick={() => void more()} disabled={loadingMore}>
           {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}
-        {ratesShown && <p className="cd-note">{COMPANIES_RATES_NOTE}</p>}
+        {ratesShown && <p className="cd-note"><span>{COMPANIES_RATES_NOTE}</span> Estimates assume the stated pace and full labor replacement, before set-up. Check availability at your site.</p>}
       </>}
       <NotJoined companies={notJoined} kind={filters.kind || null} job={job} />
     </div>

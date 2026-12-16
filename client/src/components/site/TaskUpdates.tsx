@@ -1,0 +1,116 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { withAppCheckHeader } from "@/lib/appCheck";
+import { withCsrfHeader } from "@/lib/csrf";
+import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
+import { jobKindLabel } from "@/lib/jobDetailKinds";
+import { US_STATE_NAMES } from "@/lib/pilotOffers";
+import { BARRIERS, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION,
+  type Barrier, type Criterion, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
+
+export const localUpdates = typeof import.meta.env === "object" && import.meta.env.DEV === true;
+
+async function send(action: "request" | "verify" | "stop", body: object) {
+  const response = await fetch(`/api/task-updates/${action}`, {
+    method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
+    headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
+    body: JSON.stringify(body),
+  });
+  if (!response.ok && response.status !== 400) throw new Error();
+  return response.ok;
+}
+
+function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined {
+  if (!barrier) return;
+  const value = String(fields.get("answer") ?? "").trim();
+  if (value && barrier === "step") return { barrier, step: value };
+  if (value && barrier === "price") return { barrier, maximum: { value: Number(value),
+    unit: fields.get("unit") === "usd_item" ? "usd_item" : "usd_robot_hour" } };
+  if (value && barrier === "pace") return { barrier, minimum: { value: Number(value), unit: "good_units_hour" } };
+  return { barrier };
+}
+
+export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => void }) {
+  const [barrier, choose] = useState<Barrier | "">("");
+  const [pending, setPending] = useState<UpdateRequest | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, [pending, done]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || done) return;
+    setError("");
+    const fields = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      if (pending) {
+        if (await send("verify", { request: pending, code: fields.get("code") })) setDone(true);
+        else setError("Check the code and task. If your code expired, request another.");
+        return;
+      }
+      const email = String(fields.get("email")).trim();
+      const checked = checkEmail(email);
+      if (!checked.ok) return setError(EMAIL_REFUSAL_SENTENCES[checked.reason]);
+      const state = String(fields.get("state") || "");
+      const request: UpdateRequest = { ...task, email, ...(state ? { state } : {}),
+        criterion: answer(barrier, fields), consent: UPDATE_VERSION };
+      if (await send("request", request)) setPending(request);
+      else setError("Check your answers. Leave addresses, contact details and pay out of the task and step.");
+    } catch { setError("We couldn’t confirm your request. Please try again."); }
+    finally { setBusy(false); }
+  }
+  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} autoComplete="off" method="post">
+    <h3 id="updates-title" ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : "Email me when this changes"}</h3>
+    <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[task.source]}<br />{task.task}</p>
+    {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
+      : <>
+      {pending && <>
+        <p>If eligible, you’ll get a code for this request. An existing verified request stays as it is.</p>
+        <label>Verification code<input className="bare-input" name="code" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
+        <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
+        <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); }}>Review answers or retry</button>
+      </>}
+      <fieldset hidden={!!pending} disabled={!!pending || busy}>
+        <p className="bare-helper">Check the task above before you confirm. Leave out names, addresses and pay. No job will be posted.</p>
+        <label>Email for updates<input className="bare-input" type="email" name="email" required maxLength={320} /></label>
+        <label>US state for coverage (optional)<select className="bare-select" name="state" defaultValue="">
+          <option value="">Any state</option>{Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select></label>
+        <label>What would make this worth another look?
+          <select className="bare-select" value={barrier} onChange={e => choose(e.target.value as Barrier | "")}>
+            <option value="">Optional</option>{Object.entries(BARRIERS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+          </select>
+        </label>
+        {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100} /></label>}
+        {(barrier === "price" || barrier === "pace") && <div key={barrier}>
+          <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
+            <input name="answer" type="number" className="bare-input" min="0.01" max="1000000" step="0.01" inputMode="decimal" placeholder="Unknown" />
+          </label>
+          {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit">
+            <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
+          </select>}
+        </div>}
+        <p>{UPDATE_CONSENT}</p>
+        <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>
+      </fieldset></>}
+    {error && <p role="alert" className="bare-field-error">{error}</p>}
+    <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>
+  </form>;
+}
+
+export function StopUpdates() {
+  const [message, setMessage] = useState("");
+  return <form className="dj-updates" method="post" onSubmit={async e => {
+    e.preventDefault();
+    try {
+      const ok = await send("stop", { token: new FormData(e.currentTarget).get("token") });
+      setMessage(ok ? "Updates stopped and request deleted." : "Check the stop code in your email.");
+    } catch { setMessage("Please try again."); }
+  }}>
+    <h1>Stop task updates</h1>
+    <label>Stop code from your email<input required name="token" className="bare-input" autoComplete="off" /></label>
+    <button className="dj-chip dj-chip-solid" type="submit">Stop updates and delete my request</button>
+    <p role="status">{message}</p>
+  </form>;
+}

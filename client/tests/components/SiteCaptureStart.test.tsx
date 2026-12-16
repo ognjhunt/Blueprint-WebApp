@@ -2063,6 +2063,15 @@ describe("a link that carries the job", () => {
     const portionLink = () => openLink(`?${new URLSearchParams({ job: portion.starter, example: portion.key })}`);
     const savedDraft = () => JSON.parse(window.localStorage.getItem(siteCaptureDraftKey(null, "default"))!).draft;
 
+    it("keeps the kind the site chose even if the starter words are unchanged", async () => {
+      seedDraft(null, { task: pack.starter, example: "pack", kind: "sorting", kindByHand: true });
+      portionLink();
+      await renderReady(<SiteCaptureStart />);
+      await screen.findByRole("button", { name: "Use this example" });
+      expect(document.querySelector("#start-task")).toHaveValue(pack.starter);
+      expect(document.querySelector("#start-details-kind")).toHaveTextContent(jobKindLabel("sorting"));
+    });
+
     it("replaces a draft that holds an example's untouched starter, keeping place and email", async () => {
       seedDraft(null, { task: pack.starter, location: "Austin, TX", email: "keep@example.test", example: "pack", kind: "pick_place" });
       portionLink();

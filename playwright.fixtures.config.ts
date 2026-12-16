@@ -53,7 +53,7 @@ export default defineConfig({
     },
     {
       name: "site-reliability",
-      testMatch: ["site-private-link-reliability.spec.ts", "site-intake-first.spec.ts"],
+      testMatch: ["site-private-link-reliability.spec.ts", "site-intake-first.spec.ts", "private-task-updates.spec.ts"],
       timeout: 30_000,
       expect: { timeout: 10_000 },
       outputDir: "work/site-reliability/browser",
