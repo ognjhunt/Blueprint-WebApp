@@ -8,10 +8,11 @@
  * range ("150 to 200 orders an hour") or a bound ("up to 200 an hour") reads nothing, and a number outside
  * `JOB_NUMBER_BOUNDS` is not read. Day forms ("200 orders a day", "8 hours a day", "24/7", "two shifts") read nothing.
  * A bare number an hour with nothing named ("18 an hour", "25/hr") is as likely pay as pace, so it is read only above
- * `BARE_PACE_MIN`. A money word is never the thing counted ("18 gross per hour", "18 base an hour"), nor is a word under
- * three letters ("18 p/h"), and a pay word just before the number ("we pay about 18 widgets an hour") reads nothing. A
- * spelled number is read only whole: the tail of a compound ("twenty-five workers", "a hundred and five") reads nothing,
- * and a range with a spelled end ("two to three workers", "three to 5 workers") is a range like any other.
+ * `BARE_PACE_MIN`. A money word or a currency name is never the thing counted ("18 gross per hour", "18 euros an
+ * hour"), nor is a word under three letters ("18 p/h"), and a pay word just before the number ("we pay about 18 widgets
+ * an hour") reads nothing. A spelled number is read only whole: the tail of a compound ("twenty-five workers", "a
+ * hundred and five") reads nothing, and a range with a spelled end ("two to three workers", "three to 5 workers") is a
+ * range like any other.
  *
  * This file loads on /post: no lookbehind in any pattern (`noLookbehindOnFirstLoad.guard.test.ts`). The text before a
  * number is read by slicing it and testing the slice's end.
@@ -54,7 +55,8 @@ const NOT_A_THING = new Set([
   "person", "people", "worker", "workers", "staff", "employee", "employees", "lb", "lbs", "pound", "pounds", "kg", "kilos",
   "oz", "ft", "feet", "foot", "in", "inch", "inches", "cm", "mm", "m", "meters", "percent", "times", "a", "an", "per", "each",
   "gross", "net", "flat", "base", "pretax", "total", "cash", "wage", "wages", "pay", "salary", "tips", "bonus", "overtime", "plus",
-  "starting", "hourly",
+  "starting", "hourly", "euro", "euros", "eur", "gbp", "quid", "cad", "aud", "peso", "pesos", "rupee", "rupees", "yen", "yuan",
+  "pence",
 ]);
 /** A bare number an hour with nothing named is read as a pace only above this: no hourly pay for these jobs is above 100. */
 const BARE_PACE_MIN = 100;

@@ -99,6 +99,10 @@ describe("numbers read from the job's words", () => {
     "18 salary per hour", "18 wages per hour"])(
     "never reads a money word as the thing counted: %j", words => expect(read(words)).toEqual({}));
 
+  it.each(["18 euros an hour", "18 euro per hour", "18 eur/hr", "20 quid an hour", "18 gbp an hour", "25 cad per hour",
+    "25 aud per hour", "300 pesos an hour", "500 rupees an hour", "2000 yen an hour", "150 yuan an hour", "900 pence an hour"])(
+    "never reads a currency name as the thing counted: %j", words => expect(read(words)).toEqual({}));
+
   it.each(["18 p/h", "200 p/h", "200 ab an hour"])(
     "reads no pace when the thing counted is shorter than 3 letters: %j", words => expect(read(words)).toEqual({}));
 
