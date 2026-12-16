@@ -12,7 +12,8 @@
  *   `robotKinds` is the robots offer 1 uses (owner, 2026-12-01; each entry of `moreOffers` may hold its own). The
  *   company's name and website are read from `robotTeamAccess` when an offer is shown, never copied here; `markFetch`
  *   holds only the website host its icon is owed for (`companyMark.ts`); `pastWorkChecked` the digests of the past-work
- *   lines the model name check cleared (`pastWorkNameCheck`), the only lines ever shown.
+ *   lines the model name check cleared (`pastWorkNameCheck`), the only lines ever shown. Past-work entries may carry
+ *   `months` and `running` (owner, 2026-12-16; edited on `/settings/past-deployments`, `pastDeployments.ts`).
  * - `inboundRequests/{id}/pilotRequests/{companyId}`: `{ schemaVersion: 1, offerRevision, offerSnapshot, requestedAtIso,
  *   introductionStatementVersion, state, refusal?, decidedAtIso?, introducedAtIso? }`. `state` is stored as
  *   `requested`, `confirmed` or `refused`; `question` and `declined` are read from the company's own answer given after
@@ -58,7 +59,7 @@ import type { CompanyJobStanding } from "../../client/src/lib/companyHome";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
 import {
-  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_REFUSED, PAST_WORK_TOO_MANY, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_REFUSED,
+  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_MONTHS_MAX, PAST_WORK_REFUSED, PAST_WORK_TOO_MANY, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_REFUSED,
   COMPANY_SLUG, ROBOT_KINDS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, ROBOTS_REFUSED, acceptedOwnSiteUrl, pastWorkYearOk,
   offerRobotKinds, profileTextProblem, robotKindsOf, sanitizeOfferRobots, sanitizePastWork, type ProfileRefusal,
 } from "../../client/src/lib/companyProfiles";
@@ -186,6 +187,10 @@ export const pilotOfferInputSchema = z.object({
     year: z.number().int().refine(year => pastWorkYearOk(year)),
     line: z.string().trim().min(1).max(PAST_WORK_LINE_MAX_CHARS),
     url: z.string().max(PAST_WORK_URL_MAX_CHARS).nullable().optional(),
+    // How long it ran and whether it still runs (owner, 2026-12-16), kept only when set. Edited on the company's own page
+    // (`pastDeployments.ts`); the offer form no longer sends past work.
+    months: z.number().int().min(1).max(PAST_WORK_MONTHS_MAX).nullable().optional(),
+    running: z.boolean().optional(),
   }).strict()).max(PAST_WORK_MAX).optional(),
   // "Agree to meet as soon as a site asks" (owner, 2026-11-28; "Introduce me as soon as a site asks" until 2026-12-01):
   // the company's Apply given in advance, under its response line, which the form shows while the switch is on. The
@@ -502,7 +507,14 @@ export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undef
       const typed = typeof entry.url === "string" && entry.url.trim() ? entry.url : null;
       const url = typed ? acceptedOwnSiteUrl(typed, company?.website) : null;
       if (typed && !url) return { ok: false, reason: "past_work_link" };
-      entries.push({ kind: entry.kind, robot: entry.robot, year: entry.year, line: entry.line.replace(/\s+/g, " ").trim(), url });
+      const line = entry.line.replace(/\s+/g, " ").trim();
+      // A form that knows nothing of how long an entry ran (an offer form loaded before 2026-12-16) keeps what the stored
+      // entry with the same other facts says.
+      const same = entry.months === undefined && entry.running === undefined ? pastWork.find(held => held.kind === entry.kind
+        && held.robot === entry.robot && held.year === entry.year && held.line === line) : undefined;
+      const months = same ? same.months : entry.months, running = same ? same.running : entry.running;
+      entries.push({ kind: entry.kind, robot: entry.robot, year: entry.year, line, url,
+        ...(typeof months === "number" ? { months } : {}), ...(running === true ? { running: true } : {}) });
     }
     pastWork = sanitizePastWork(entries);
   }

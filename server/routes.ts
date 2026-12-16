@@ -41,6 +41,7 @@ import yourJobsRouter from "./routes/your-jobs";
 import siteClaimRouter from "./routes/site-claim";
 import internalTaskEvaluationLaunchesRouter from "./routes/internal-task-evaluation-launches";
 import siteWorldsRouter from "./routes/site-worlds";
+import { companyPastDeploymentsRouter } from "./routes/past-deployments";
 import publicLiveJobsRouter from "./routes/public-live-jobs";
 import publicOpenNowRouter from "./routes/public-open-now";
 import publicCompaniesRouter from "./routes/public-companies";
@@ -113,6 +114,8 @@ export function registerRoutes(app: Express) {
     adminRobotTeamAccessRouter,
   );
   app.use("/api/site-worlds", siteWorldsRouter);
+  // Past deployments a company adds, done outside Fullshift (owner, 2026-12-16).
+  app.use("/api/past-deployments", companyPastDeploymentsRouter);
   // The live jobs anyone may see on /jobs: kind, country, day and whether the simulation is ready, nothing else.
   app.use("/api/public/live-jobs", publicLiveJobsRouter);
   app.use("/api/public/open-now", publicOpenNowRouter);
