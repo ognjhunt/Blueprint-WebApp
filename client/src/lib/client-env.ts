@@ -31,3 +31,6 @@ export function getGoogleMapsApiKey(): string | null {
 export function resetClientEnvCacheForTests() {
   cache.clear();
 }
+
+/** Vite supplies DEV in local development. Node prerendering and production builds leave the demo off. */
+export const isDevelopmentBuild = typeof import.meta.env === "object" && import.meta.env.DEV === true;

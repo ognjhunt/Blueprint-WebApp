@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { isDevelopmentBuild } from "@/lib/client-env";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
@@ -7,7 +8,7 @@ import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { BARRIERS, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION,
   type Barrier, type Criterion, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
-export const localUpdates = typeof import.meta.env === "object" && import.meta.env.DEV === true;
+export const localUpdates = isDevelopmentBuild;
 
 async function send(action: "request" | "verify" | "stop", body: object) {
   const response = await fetch(`/api/task-updates/${action}`, {
