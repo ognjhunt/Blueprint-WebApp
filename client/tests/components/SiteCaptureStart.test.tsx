@@ -3264,7 +3264,9 @@ describe("describe, estimate, companies", () => {
     // Only the numbers the person changed go with the job (hours a week stayed the example's).
     expect(JSON.parse(body).jobNumbers).toEqual({ people: 3, perHour: 120 });
     await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem("fs-picked-company:v1") ?? "null"))
-      .toMatchObject({ slug: COMPANY_A.slug, name: "Company A", requestId: JSON.parse(body).requestId }));
+      .toMatchObject({ slug: COMPANY_A.slug, name: "Company A", requestId: JSON.parse(body).requestId,
+        // The version of the sentence shown beside the button, so the job page records only that one.
+        statementVersion: "introduction-request-2026-11-24" }));
     // The pay stays in this browser only.
     expect(JSON.parse(window.localStorage.getItem("fs-described-job:v1")!).numbers.payAnHour).toBe(31.5);
   });

@@ -1225,7 +1225,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       // (owner, 2026-12-16; `PickedCompanyBanner`). It lives in this tab's session storage only.
       const pickedCompany = pickedCompanyNow.current;
       if (pickedCompany && regionApproved && !recoveredSubmission) {
-        writePickedCompany({ slug: pickedCompany.slug, name: pickedCompany.name, requestId: operationRecovery.requestId });
+        // With the version of the sentence shown beside the button (`data-meet-line` below): the job page asks for the site
+        // only under that same version, so the request records the sentence the person saw.
+        writePickedCompany({ slug: pickedCompany.slug, name: pickedCompany.name, requestId: operationRecovery.requestId,
+          statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
       }
       // Posted (owner, 2026-11-29): the job page opens at once, on its few quick questions the first time.
       if (regionApproved && !submissionFootageWanted && captureUrl) {

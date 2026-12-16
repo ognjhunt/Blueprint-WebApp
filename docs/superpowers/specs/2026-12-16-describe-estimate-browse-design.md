@@ -84,7 +84,10 @@ optional, is used only in the browser, and is never sent.
 - The company a site picks travels in the browser tab, not the server. The
   request to meet is made from the job page, once, after the job is listed
   and the browser has shown it is the poster's. The sentence the request
-  records is the one shown beside the button on the post page.
+  records is the one shown beside the button on the post page: the pick
+  keeps that sentence's version, and the job page asks for the site only
+  when the version it would record is the same. Otherwise it does not ask,
+  forgets the pick and says the site can ask from the offers on the page.
 
 **Rights.**
 - No statement, Terms or Privacy Policy text changed.

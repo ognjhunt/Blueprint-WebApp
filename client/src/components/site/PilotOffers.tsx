@@ -154,7 +154,8 @@ export function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?:
       retry={async () => { await request(offer.offerRef); }} />
       : <p className="pilot-offer-error" role="alert">{error}</p>) : null;
   }
-  return { waiting, busy, errors, accepted, requested, takeFocus, request, cardOf, actionOf, errorOf };
+  // `statementVersion`: the version `request` would send, so a caller that presses for the site can check it first.
+  return { waiting, busy, errors, accepted, requested, takeFocus, request, cardOf, actionOf, errorOf, statementVersion };
 }
 
 /**

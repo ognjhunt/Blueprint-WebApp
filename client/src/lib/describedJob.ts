@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { COMPANY_SLUG } from "./companyProfiles";
 import type { EstimateNumbers } from "./jobEstimate";
 import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "./pilotOffers";
+import { isIntroductionStatementVersion } from "./siteIntroductions";
 
 export const DESCRIBED_JOB_KEY = "fs-described-job:v1";
 export const PICKED_COMPANY_KEY = "fs-picked-company:v1";
@@ -27,8 +28,12 @@ export interface DescribedJob {
   atIso: string;
 }
 
-/** The company the person picked to ask to meet: its public page's slug and its name, and the request once one is made. */
-export interface PickedCompany { slug: string; name: string; requestId?: string }
+/**
+ * The company the person picked to ask to meet: its public page's slug and its name, the request once one is made, and the
+ * version of the sentence shown beside the button when it was picked (the job page asks for the site only under that same
+ * version; a pick without one, from before it was kept, is never pressed for the site).
+ */
+export interface PickedCompany { slug: string; name: string; requestId?: string; statementVersion?: string }
 export const PICKED_NAME_MAX = 120;
 const REQUEST_ID_MAX = 200;
 
@@ -98,14 +103,18 @@ export function useDescribedJob(): DescribedJob | null {
   return job;
 }
 
-/** A picked company, checked: a public page slug, a name of 1 to 120 characters, and a request id when there is one. */
+/**
+ * A picked company, checked: a public page slug, a name of 1 to 120 characters, a request id when there is one, and a
+ * known statement version when there is one.
+ */
 export function sanitizePickedCompany(value: unknown): PickedCompany | null {
-  if (!isPlainObject(value) || !hasOnly(value, ["slug", "name", "requestId"])) return null;
-  const { slug, name, requestId } = value;
+  if (!isPlainObject(value) || !hasOnly(value, ["slug", "name", "requestId", "statementVersion"])) return null;
+  const { slug, name, requestId, statementVersion } = value;
   if (typeof slug !== "string" || !COMPANY_SLUG.test(slug)) return null;
   if (typeof name !== "string" || !name.trim() || name.length > PICKED_NAME_MAX) return null;
   if (requestId !== undefined && (typeof requestId !== "string" || !requestId || requestId.length > REQUEST_ID_MAX)) return null;
-  return { slug, name, ...(requestId !== undefined ? { requestId } : {}) };
+  if (statementVersion !== undefined && !isIntroductionStatementVersion(statementVersion)) return null;
+  return { slug, name, ...(requestId !== undefined ? { requestId } : {}), ...(statementVersion !== undefined ? { statementVersion } : {}) };
 }
 
 export function readPickedCompany(): PickedCompany | null {

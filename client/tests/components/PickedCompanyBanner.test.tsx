@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  PickedCompanyBanner, pickedAskedLine, pickedCodeLine, pickedNotFitLine, pickedWaitingLine, requestIdOfJobToken,
+  PickedCompanyBanner, pickedAskedLine, pickedCodeLine, pickedNotAskedLine, pickedNotFitLine, pickedWaitingLine, requestIdOfJobToken,
 } from "@/components/site/PickedCompanyBanner";
 import { PICKED_COMPANY_KEY, readPickedCompany, writePickedCompany } from "@/lib/describedJob";
 import type { SitePilotOffer, SitePilotOffers } from "@/lib/pilotOffers";
@@ -21,9 +21,11 @@ const offer = (overrides: Partial<SitePilotOffer> = {}): SitePilotOffer => ({
 const pilot = (offers: SitePilotOffer[], extra: Partial<SitePilotOffers> = {}): SitePilotOffers =>
   ({ offers, introductionStatementVersion: "introduction-request-2026-11-24", ...extra });
 const banner = () => document.querySelector<HTMLElement>(".dj-picked-banner");
+// The version of the sentence shown beside the button on the post page, kept with the pick.
+const SHOWN = "introduction-request-2026-11-24";
 
 describe("the company picked on the post page, on the job page", () => {
-  beforeEach(() => { window.sessionStorage.clear(); writePickedCompany({ slug: SLUG, name: "Company A", requestId: REQUEST_ID }); });
+  beforeEach(() => { window.sessionStorage.clear(); writePickedCompany({ slug: SLUG, name: "Company A", requestId: REQUEST_ID, statementVersion: SHOWN }); });
   afterEach(() => vi.unstubAllGlobals());
 
   it("reads the job's request id from its link", () => {
@@ -94,6 +96,42 @@ describe("the company picked on the post page, on the job page", () => {
     render(<PickedCompanyBanner token={TOKEN} pilot={pilot([offer({ companySlug: "c-22222222222222222222" })])} />);
     await waitFor(() => expect(banner()).toHaveTextContent(pickedNotFitLine("Company A")));
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(readPickedCompany()).toBeNull();
+  });
+
+  it("presses once when the sentence the press records is the one shown on the post page", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, requestedAtIso: "2026-12-16T10:00:00.000Z" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PickedCompanyBanner token={TOKEN} pilot={pilot([offer()], { introductionStatementVersion: SHOWN })} />);
+    await waitFor(() => expect(banner()).toHaveTextContent(pickedAskedLine("Company A")));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body)).statementVersion).toBe(SHOWN);
+  });
+
+  it("does not press when the job page would record another sentence, and says the site can ask from the offers", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PickedCompanyBanner token={TOKEN} pilot={pilot([offer()], { introductionStatementVersion: "introduction-request-2026-11-12" })} />);
+    await waitFor(() => expect(banner()).toHaveTextContent(pickedNotAskedLine("Company A")));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(readPickedCompany()).toBeNull();
+  });
+
+  it("does not press for a pick that kept no sentence version", async () => {
+    window.sessionStorage.clear();
+    writePickedCompany({ slug: SLUG, name: "Company A", requestId: REQUEST_ID });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PickedCompanyBanner token={TOKEN} pilot={pilot([offer()])} />);
+    await waitFor(() => expect(banner()).toHaveTextContent(pickedNotAskedLine("Company A")));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(readPickedCompany()).toBeNull();
+  });
+
+  it("keeps a known sentence version with the pick and refuses an unknown one", () => {
+    expect(readPickedCompany()).toEqual({ slug: SLUG, name: "Company A", requestId: REQUEST_ID, statementVersion: SHOWN });
+    window.sessionStorage.clear();
+    writePickedCompany({ slug: SLUG, name: "Company A", statementVersion: "made-up" });
     expect(readPickedCompany()).toBeNull();
   });
 });
