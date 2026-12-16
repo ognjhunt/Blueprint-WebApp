@@ -436,3 +436,61 @@ describe("the page while the offer loads", () => {
     expect(document.querySelector(".bare-site-loading")).toBeNull();
   });
 });
+
+// The robot's pace (owner, 2026-12-16): one optional whole number on the offer form, sent only when stated, last in the
+// terms; an offer saved before, saved again unchanged, keeps its exact terms.
+describe("how many an hour the robot does", () => {
+  const company = { name: "North Robotics", website: "https://north.example" };
+  const echo = async (_url: string, init: RequestInit) => answer({ ok: true,
+    offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } });
+
+  it("sends the number, last in the terms, and shows it in the preview", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [], company })).mockImplementationOnce(echo);
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Packing and kitting" }));
+    const pace = within(form).getByRole("textbox", { name: "How many an hour your robot does" });
+    expect(pace).toHaveAccessibleDescription("Optional. A site sees this beside its own pace, so it can tell if one robot keeps up. "
+      + "It is your own figure. Fullshift does not check it.");
+    expect(within(form).queryByText("New")).toBeNull();
+    fireEvent.change(pace, { target: { value: "45" } });
+    expect(await screen.findByText("Up to 45 an hour")).toBeVisible();
+    fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved().terms).toEqual({ sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided", itemsPerHour: 45 });
+    expect(Object.keys(saved().terms).at(-1)).toBe("itemsPerHour");
+  });
+
+  it("sends no pace when the box is empty", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [], company })).mockImplementationOnce(echo);
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Packing and kitting" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved().terms).toEqual({ sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided" });
+  });
+
+  it("refuses a number that is not whole, and sends nothing", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [], company }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Packing and kitting" }));
+    fireEvent.change(within(form).getByRole("textbox", { name: "How many an hour your robot does" }), { target: { value: "4.5" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(/Enter how many items an hour your robot does as a whole number/)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a saved pace back and saves it again unchanged", async () => {
+    const before = view(1, { terms: { ...TERMS, itemsPerHour: 30 }, pastWork: [] });
+    fetchMock.mockResolvedValueOnce(answer({ offer: before, statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }], company }))
+      .mockResolvedValue(answer({ ok: true, offer: before }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    expect(within(form).getByRole("textbox", { name: "How many an hour your robot does" })).toHaveValue("30");
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved().terms).toEqual({ ...TERMS, itemsPerHour: 30 });
+  });
+});

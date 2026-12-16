@@ -1,6 +1,6 @@
 import { CalendarClock, CircleDollarSign, Gauge, LayoutGrid, Package, Plug, Repeat, Timer, Truck, User, Warehouse, Wifi, type LucideIcon }
   from "lucide-react";
-import { COMPANY_OWN_FIGURE, SITE_PROVIDES_LABELS, fleetLines, paysIsFree, paysOnceAtRateLine, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms,
+import { COMPANY_OWN_FIGURE, SITE_PROVIDES_LABELS, fleetLines, itemsPerHourLine, paysIsFree, paysOnceAtRateLine, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms,
   type PilotTermKey, type PilotTermsReader, type SiteProvides } from "@/lib/pilotOffers";
 import { RobotIcon } from "@/components/site/RobotDrawing";
 
@@ -36,6 +36,8 @@ export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: 
   const free = paysIsFree(terms.sitePays);
   // The grid sets every value alike, "Free" included; elsewhere "Free" is still its small green tag.
   const freeTag = layout !== "grid";
+  // The robot's pace, the company's own figure (owner, 2026-12-16): "Up to 45 an hour", when stated.
+  const pace = itemsPerHourLine(terms);
   return <div className={`pilot-terms pilot-terms-${layout}`} role="group" aria-label={label}>
     <dl className="pilot-term-tiles">
       {pilotTermFacts(terms, reader).map(fact => {
@@ -53,9 +55,10 @@ export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: 
       })}
     </dl>
     {terms.fleet?.length ? <Fleet terms={terms} reader={reader} /> : null}
-    {(terms.paysOnceAtRate || terms.siteProvides.length > 0) && <div className="pilot-terms-extra">
+    {(terms.paysOnceAtRate || pace || terms.siteProvides.length > 0) && <div className="pilot-terms-extra">
       {/* The company's own term (owner-approved, 2026-11-30): the site reads it in exactly these words. */}
       {terms.paysOnceAtRate && <p className="pilot-term-rate"><Gauge size={13} aria-hidden="true" />{paysOnceAtRateLine(reader)}</p>}
+      {pace && <p className="pilot-term-rate pilot-term-pace"><Timer size={13} aria-hidden="true" />{pace}</p>}
       {terms.siteProvides.length > 0 && <div className="pilot-provides">
         <span className="pilot-provides-label">{provides}</span>
         <ul aria-label={provides}>

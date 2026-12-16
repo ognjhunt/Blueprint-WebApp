@@ -21,7 +21,7 @@ import {
   acceptedBookingUrl, pilotOfferStatementLists, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit,
   type SiteProvides, PAYS_AS, PILOT_PAY_KINDS, SET_UP_AS, type PilotPayKind, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_AS, FLEET_RATE_KEYS,
   FLEET_RUNS, FLEET_RUN_LABELS, FLEET_TEXT_MAX, sanitizeFleet, type FleetRateKey, type FleetRobot, type FleetRun, type PilotOfferTerms,
-  type PilotSitePays, OFFER_STATES_NOT_STATED, STATES_NOT_STATED, type PilotOfferStates,
+  type PilotSitePays, OFFER_STATES_NOT_STATED, STATES_NOT_STATED, type PilotOfferStates, ITEMS_PER_HOUR_MAX, isItemsPerHour,
 } from "@/lib/pilotOffers";
 import { robotSuggestionNamed, robotSuggestionsFor, type RobotSuggestion } from "@/lib/robotSuggestions";
 import { OfferCardFace } from "@/components/site/PilotOffers";
@@ -131,6 +131,15 @@ export const SMALLEST_JOB_LEGEND = "Smallest job you take";
 export const SMALLEST_JOB_RATE_LABEL = "How often the job is done";
 export const SMALLEST_JOB_HINT = "A job below this does not fit your offer.";
 export const PAYS_ONCE_AT_RATE_HINT = "A site whose job fits reads: You pay only once it runs at the agreed rate.";
+/**
+ * The robot's pace (owner, 2026-12-16, the approved mockup without its "New" tag): an optional whole number, the company's
+ * own figure; a site's estimate works out from it how many robots its job needs (`robotsNeeded`).
+ */
+export const ITEMS_PER_HOUR_LABEL = "How many an hour your robot does";
+export const ITEMS_PER_HOUR_HINT = "Optional. A site sees this beside its own pace, so it can tell if one robot keeps up. It is your own figure. "
+  + "Fullshift does not check it.";
+export const ITEMS_PER_HOUR_INVALID = `Enter how many items an hour your robot does as a whole number, from 1 to ${ITEMS_PER_HOUR_MAX
+  .toLocaleString("en-US")}, or leave it empty.`;
 
 type PastWorkDraft = { kind: OfferJobType; robot: RobotKind; year: string; line: string; url: string };
 
@@ -146,13 +155,15 @@ type Draft = {
   allStates: boolean; states: string[]; weeks: string; pays: PayChoice; low: string; high: string; setUp: string;
   siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow | ""; afterPilot: ChargeModel; autoIntroduce: boolean;
   bookingUrl: string; robots: RobotCard[]; companyRobots: RobotKind[]; pastWork: PastWorkDraft[];
+  /** The robot's pace as typed (owner, 2026-12-16); empty: not said. */
+  itemsPerHour: string;
 };
 const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false,
   // Nothing assumed (first-yes design, 2026-12-14): where, the weeks, the earliest start and what the site pays start not
   // stated, and read so to a site until the company says them.
   allStates: false, states: [], weeks: "", pays: "",
   low: "", high: "", setUp: "", siteProvides: [], earliestStart: "", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
-  robots: [], companyRobots: [], pastWork: [] };
+  robots: [], companyRobots: [], pastWork: [], itemsPerHour: "" };
 
 const cardOfRobot = (robot: FleetRobot): RobotCard => {
   const known = robot.name ? robotSuggestionNamed(robot.name, robot.maker ?? "") : null;
@@ -201,7 +212,15 @@ function draftOf(offer: PilotOfferView | null): Draft {
       : cardsOfOldOffer(offerRobotKinds({ robotKinds: offer.robotKinds }, offer.robots), offer.robots?.models ?? []),
     companyRobots: robotKindsOf(offer.robots?.kinds),
     pastWork: (offer.pastWork ?? []).map(entry => ({ kind: entry.kind, robot: entry.robot, year: String(entry.year), line: entry.line,
-      url: entry.url ?? "" })) };
+      url: entry.url ?? "" })),
+    itemsPerHour: offer.terms.itemsPerHour === undefined ? "" : String(offer.terms.itemsPerHour) };
+}
+/** The pace as the save sends it: a whole number in range, absent when empty, or "invalid". */
+function itemsPerHourOf(draft: Draft): number | undefined | "invalid" {
+  const typed = draft.itemsPerHour.trim();
+  if (!typed) return undefined;
+  const value = /^\d+$/.test(typed) ? Number(typed) : NaN;
+  return isItemsPerHour(value) ? value : "invalid";
 }
 const newPastWork = (kinds: OfferJobType[]): PastWorkDraft => ({ kind: kinds[0] ?? "pick_and_place", robot: "arm",
   year: String(new Date().getFullYear()), line: "", url: "" });
@@ -229,7 +248,7 @@ const termsKey = (draft: Draft) => {
   return JSON.stringify([[...draft.kinds].sort(), draft.maxKg.trim(), draft.maxSide, draft.minHours, draft.minRate,
     draft.paysOnceAtRate, draft.allStates, draft.allStates ? [] : [...draft.states].sort(), draft.weeks.trim(), pays,
     ranged ? draft.low.trim() : "", ranged ? draft.high.trim() : "", pays === "nothing" || pays === "after_review" ? "" : draft.setUp.trim(), [...draft.siteProvides].sort(),
-    draft.earliestStart, draft.afterPilot, robotsKey(draft)]);
+    draft.earliestStart, draft.afterPilot, robotsKey(draft), draft.itemsPerHour.trim()]);
 };
 
 /**
@@ -381,6 +400,8 @@ export default function PilotOfferSettings() {
       openMore(); setMessage(PROFILE_REFUSAL_SENTENCES.past_work_link); return;
     }
     const { sitePays, fleet } = pricing;
+    const itemsPerHour = itemsPerHourOf(draft);
+    if (itemsPerHour === "invalid") { setMessage(ITEMS_PER_HOUR_INVALID); return; }
     // On, the switch is agreed again for the offer as this save stores it, unless "Keep agreeing" was unchecked.
     const agrees = draft.autoIntroduce && (!keepAsked || keepAgreeing);
     const turnedOff = keepAsked && !keepAgreeing;
@@ -397,7 +418,9 @@ export default function PilotOfferSettings() {
             ...(draft.earliestStart ? { earliestStart: draft.earliestStart } : {}), afterPilot: draft.afterPilot, ...(draft.paysOnceAtRate ? { paysOnceAtRate: true } : {}),
             // The robots go into the terms when the offer has them already or this save changes the offer; an offer saved
             // before, saved again unchanged, keeps its exact terms and revision.
-            ...(fleet && fleetSent ? { fleet } : {}) },
+            ...(fleet && fleetSent ? { fleet } : {}),
+            // The robot's pace, only when stated, last (owner, 2026-12-16): an offer saved before keeps its exact terms.
+            ...(itemsPerHour !== undefined ? { itemsPerHour } : {}) },
           statementVersion: statement.version,
           // Each offer's own robots, under a statement that lists them (owner, 2026-12-01).
           ...(pilotOfferStatementLists(statement.version) ? { robotKinds } : {}),
@@ -439,13 +462,15 @@ export default function PilotOfferSettings() {
   // The robots go into the terms with a new offer, an offer that has them, or a save that changes the offer.
   const fleetSent = !offer || offer.terms.fleet !== undefined || termsKey(draft) !== termsKey(draftOf(offer));
   const preview = pricingOf(draft, true);
+  const previewPace = itemsPerHourOf(draft);
   // A term not stated, or weeks not yet a whole number in range, reads as not stated, as a site reads it.
   const previewWeeks = Number(draft.weeks.trim() || NaN);
   const previewTerms: PilotOfferTerms | null = "error" in preview ? null : {
     ...(Number.isInteger(previewWeeks) && previewWeeks >= PILOT_WEEKS_MIN && previewWeeks <= PILOT_WEEKS_MAX ? { weeks: previewWeeks } : {}),
     sitePays: preview.sitePays, siteProvides: draft.siteProvides, ...(draft.earliestStart ? { earliestStart: draft.earliestStart } : {}),
     afterPilot: draft.afterPilot,
-    ...(draft.paysOnceAtRate ? { paysOnceAtRate: true as const } : {}), ...(preview.fleet && fleetSent ? { fleet: preview.fleet } : {}) };
+    ...(draft.paysOnceAtRate ? { paysOnceAtRate: true as const } : {}), ...(preview.fleet && fleetSent ? { fleet: preview.fleet } : {}),
+    ...(typeof previewPace === "number" ? { itemsPerHour: previewPace } : {}) };
 
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
     {/* The page's own tab title and description (owner-approved, stress test J-23): never the home page's. */}
@@ -552,6 +577,13 @@ export default function PilotOfferSettings() {
               <p className="ws-note">{ESTIMATE_LABEL}</p>
             </div>
           </details>
+          {/* The robot's pace (owner, 2026-12-16): after what the site pays, as the approved mockup has it. */}
+          <div className="of-pace">
+            <label htmlFor="offer-items-per-hour">{ITEMS_PER_HOUR_LABEL}</label>
+            <input id="offer-items-per-hour" inputMode="numeric" value={draft.itemsPerHour} aria-describedby="offer-items-per-hour-hint"
+              onChange={event => set({ itemsPerHour: event.target.value })} />
+            <p className="ws-note" id="offer-items-per-hour-hint">{ITEMS_PER_HOUR_HINT}</p>
+          </div>
           </div>
         </div>
         <details className="ws-offer-more of-more" id="more" ref={more}>

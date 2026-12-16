@@ -110,3 +110,14 @@ describe("the offer form's two optional fields", () => {
     expect(body.terms).not.toHaveProperty("paysOnceAtRate");
   });
 });
+
+// The robot's pace (owner, 2026-12-16): the company's own figure, a line beside the other non-money terms.
+describe("the robot's pace in the terms a site reads", () => {
+  it("shows the line when the offer states it, and nothing when it does not", () => {
+    const { unmount } = render(<PilotTerms terms={{ ...TERMS, itemsPerHour: 1200 }} label="North Robotics's terms" />);
+    expect(screen.getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("Up to 1,200 an hour");
+    unmount();
+    render(<PilotTerms terms={TERMS} label="Terms" />);
+    expect(screen.queryByText(/an hour$/)).toBeNull();
+  });
+});
