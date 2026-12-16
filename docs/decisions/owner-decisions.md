@@ -9,6 +9,51 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-16: describe, estimate, browse; past deployments (owner)
+
+The owner had a mockup made of three screens and approved it: "I LIKE THIS
+NEW UI/UX A LOT - LETS ADD IT EXACTLY HOW IT LOOKS". The home page keeps its
+headline and says under it: "Describe your job, estimate your savings and find
+companies that could help." A record of this piece of work, not a new set of
+rules. The design, with each choice left open, is
+`docs/superpowers/specs/2026-12-16-describe-estimate-browse-design.md`.
+
+What was built:
+
+- **The post page is one page in three parts**: describe the job, estimate
+  savings, companies that take that kind of job. The estimate takes four
+  numbers (people on the job, hours a week, pay an hour, how many an hour) and
+  starts on example numbers (owner: "USE EXAMPLE").
+- **Pay an hour stays in the browser.** It is never sent, and the server
+  refuses a request that carries it. Of the other numbers, only those the
+  person changed go with a posted job, as the site's own answers. This
+  reverses the 2026-12-14 entry's "no wages, no calculators" for the estimate
+  only: nothing about pay is asked for or stored by Fullshift.
+- **The company list is in the header** ("Companies") and shows rates only
+  for a described job (owner, on showing rates to anyone or only once a job
+  is described: "START w/ SECOND").
+- **Companies that have not joined** are listed under "Not on Fullshift yet"
+  (owner: "YES"), each with what its own website says and the date read, and
+  no button. A published rate shows only for a described job of a kind the
+  company takes.
+- **Picking a company on the post page** asks it to meet once the job is
+  posted and listed, from the job page, under the sentence shown beside the
+  button.
+- **For a deployment company**: a pace on its offer ("up to N an hour"), an
+  "Asked to meet you" tag on its job list, and what a job comes to at its own
+  hourly rate.
+- **Past deployments**: a page of its own for up to 20 deployments a company
+  ran before or outside Fullshift, shown on its public page as "The company's
+  own claim. Fullshift has not checked it.", with a printout. The owner first
+  asked for a past customer to confirm a deployment, then: "yes drop the
+  customer confirm step for now". Nothing is sent to a customer.
+
+What held at this release: no statement, Terms or Privacy Policy text
+changed, so a joined company's rate was not yet shown before a job is posted
+(`pilotOfferStatementShowsBeforePosting`). Fullshift states no price of its
+own; every figure is worked out from a company's own terms and the site's own
+numbers.
+
 ## 2026-12-15: the deployment offer statement and the company statements line say Fullshift (owner)
 
 Two recorded statements still ended "Blueprint does not check them." after the
