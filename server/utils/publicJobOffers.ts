@@ -57,15 +57,15 @@ async function readSources(): Promise<JobOfferSource[]> {
   return sources.filter((source): source is JobOfferSource => source !== null);
 }
 
-/** The rows for one kind of job, most confirmed past work of the kind first, then most past work of the kind, then name. */
+/** The rows for one kind of job, most past work of the kind first, then name. */
 export async function publicJobOffers(kind: OfferJobType): Promise<JobOfferRow[]> {
   const sources = await cachedPublicJobOffers(readSources);
   const rows = sources.flatMap((source): JobOfferRow[] => {
     const offer = source.offers.find(entry => entry.body.kinds.includes(kind));
     if (!offer) return [];
     return [{ slug: source.slug, name: source.name, ...(source.markUrl ? { markUrl: source.markUrl } : {}), robots: [...offer.robots],
-      offer: offer.body, pastWorkOfKind: source.pastWorkKinds.filter(entry => entry === kind).length, pastWorkConfirmed: 0 }];
+      offer: offer.body, pastWorkOfKind: source.pastWorkKinds.filter(entry => entry === kind).length }];
   });
-  return rows.sort((a, b) => b.pastWorkConfirmed - a.pastWorkConfirmed || b.pastWorkOfKind - a.pastWorkOfKind
+  return rows.sort((a, b) => b.pastWorkOfKind - a.pastWorkOfKind
     || a.name.localeCompare(b.name, "en") || a.slug.localeCompare(b.slug));
 }

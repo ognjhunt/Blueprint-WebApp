@@ -24,8 +24,6 @@ export interface JobOfferRow {
   offer: PilotOfferBody;
   /** How many of the company's shown past-work entries are of this kind. */
   pastWorkOfKind: number;
-  /** Past work of this kind its customer confirmed; 0 until that is read. */
-  pastWorkConfirmed: number;
 }
 
 export interface JobOffersResponse { companies: JobOfferRow[] }
@@ -47,10 +45,10 @@ export function sanitizeJobOfferRows(value: unknown): JobOfferRow[] {
     if (typeof raw.name !== "string" || !raw.name.trim()) return [];
     if (!Array.isArray(raw.robots) || !raw.robots.every(kind => typeof kind === "string" && (ROBOT_KINDS as readonly string[]).includes(kind)))
       return [];
-    if (!isCount(raw.pastWorkOfKind) || !isCount(raw.pastWorkConfirmed)) return [];
+    if (!isCount(raw.pastWorkOfKind)) return [];
     const offer = sanitizePilotOfferBody(raw.offer);
     if (!offer) return [];
     return [{ slug: raw.slug, name: raw.name.trim(), ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}),
-      robots: [...new Set(raw.robots as RobotKind[])], offer, pastWorkOfKind: raw.pastWorkOfKind, pastWorkConfirmed: raw.pastWorkConfirmed }];
+      robots: [...new Set(raw.robots as RobotKind[])], offer, pastWorkOfKind: raw.pastWorkOfKind }];
   });
 }

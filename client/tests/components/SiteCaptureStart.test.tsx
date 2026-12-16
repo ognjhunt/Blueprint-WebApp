@@ -3213,7 +3213,7 @@ describe("example jobs on the posting form", () => {
 // The post page's estimate and companies (owner, 2026-12-16; the approved mockup): the kind read from the words, the
 // companies for it, one picked to ask to meet, and the pay, which never leaves the browser.
 describe("describe, estimate, companies", () => {
-  const COMPANY_A = { slug: "c-11111111111111111111", name: "Company A", robots: ["arm"], pastWorkOfKind: 0, pastWorkConfirmed: 0,
+  const COMPANY_A = { slug: "c-11111111111111111111", name: "Company A", robots: ["arm"], pastWorkOfKind: 0,
     offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
       terms: { weeks: 4, sitePays: { kind: "by_robot" }, siteProvides: [], afterPilot: "subscription",
         fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 } } };

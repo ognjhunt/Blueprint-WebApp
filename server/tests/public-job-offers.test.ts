@@ -142,7 +142,7 @@ describe("GET /api/public/job-offers", () => {
     expect(result.status, result.raw).toBe(200);
     expect(result.headers.get("cache-control")).toBe("private, no-cache");
     expect(result.body).toEqual({ companies: [{ slug: slugOf(NORTH), name: "North Robotics", robots: ["arm", "mobile_arm"],
-      offer: { kinds: OFFER.kinds, limits: OFFER.limits, terms: OFFER.terms }, pastWorkOfKind: 1, pastWorkConfirmed: 0 }] });
+      offer: { kinds: OFFER.kinds, limits: OFFER.limits, terms: OFFER.terms }, pastWorkOfKind: 1 }] });
     expect(sanitizeJobOfferRows(result.body)).toEqual(result.body.companies);
     expect(payloadPriceFindings(result.body)).toEqual([]);
     // Never an id, a contact detail, a booking link or the website.

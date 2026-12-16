@@ -15,8 +15,8 @@ import { COMPANIES_NOT_JOINED, notJoinedForKind } from "@/data/companiesNotJoine
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const slug = (n: number) => `c-${String(n).repeat(20)}`;
 const card = (n: number, name: string) => ({ slug: slug(n), name, kinds: ["packing_kitting"], robots: ["arm"], states: "all_us" });
-const row = (n: number, name: string, terms: Partial<PilotOfferTerms>, past: [number, number] = [0, 0]): JobOfferRow => ({
-  slug: slug(n), name, robots: ["arm"], pastWorkOfKind: past[0], pastWorkConfirmed: past[1],
+const row = (n: number, name: string, terms: Partial<PilotOfferTerms>, past = 0): JobOfferRow => ({
+  slug: slug(n), name, robots: ["arm"], pastWorkOfKind: past,
   offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
     terms: { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided", ...terms } as PilotOfferTerms },
 });
@@ -24,7 +24,7 @@ const row = (n: number, name: string, terms: Partial<PilotOfferTerms>, past: [nu
 const JOB: DescribedJob = { kind: "packing_kitting", numbers: { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 },
   touched: { people: false, weekHours: false, payAnHour: false, perHour: false }, atIso: "2026-12-16T10:00:00.000Z" };
 const ROWS = [
-  row(1, "Company A", { sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 }, [2, 1]),
+  row(1, "Company A", { sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 }, 2),
   row(2, "Company B", { sitePays: { kind: "per_item", low: 0.46, high: 0.46, setUp: 1500 } }),
   row(3, "Company C", { sitePays: { kind: "by_robot" }, fleet: [{ kind: "humanoid_wheeled", rates: { month: 2900 } }], itemsPerHour: 30 }),
   row(4, "Company D", {}),
@@ -91,7 +91,7 @@ describe("rates on the cards", () => {
     expect(within(cardOf("Company A")).getByText("$18 an hour")).toBeVisible();
     expect(within(cardOf("Company A")).getByText("Does up to 45 orders an hour")).toBeVisible();
     expect(cardOf("Company A")).toHaveTextContent("2 past deployments of this kind");
-    // The customer's confirmation was dropped for now (owner, 2026-12-16): never said, whatever the row carries.
+    // The customer's confirmation was dropped for now (owner, 2026-12-16): never said.
     expect(cardOf("Company A")).not.toHaveTextContent(/confirmed/);
     expect(cardOf("Company B")).toHaveTextContent("$0.46 per item · One-time set-up: $1,500");
     expect(cardOf("Company B")).toHaveTextContent("Saves $1,144 a month for your job");

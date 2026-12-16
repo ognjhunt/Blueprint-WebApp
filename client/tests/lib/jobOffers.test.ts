@@ -8,7 +8,7 @@ const ROW: JobOfferRow = {
   offer: { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: null, minHours: null, states: ["TX"] },
     terms: { weeks: 6, sitePays: { kind: "once", low: 5000, high: 8000 }, siteProvides: ["floor_space"], earliestStart: "within_month",
       afterPilot: "per_task" } },
-  pastWorkOfKind: 2, pastWorkConfirmed: 0,
+  pastWorkOfKind: 2,
 };
 
 describe("sanitizeJobOfferRows", () => {
@@ -29,17 +29,18 @@ describe("sanitizeJobOfferRows", () => {
       { ...ROW, offer: null },
       { ...ROW, pastWorkOfKind: -1 },
       { ...ROW, pastWorkOfKind: 1.5 },
-      { ...ROW, pastWorkConfirmed: "3" },
-      { ...ROW, pastWorkConfirmed: undefined },
+      { ...ROW, pastWorkOfKind: "3" },
+      { ...ROW, pastWorkOfKind: undefined },
     ];
     expect(sanitizeJobOfferRows({ companies: [...bad, ROW] })).toEqual([ROW]);
   });
 
   it("leaves out an icon address that is not one of ours, and takes nothing it does not know", () => {
-    const [row] = sanitizeJobOfferRows([{ ...ROW, markUrl: "https://evil.example/x.png", email: "a@b.example", bookingUrl: "https://x" }]);
+    const [row] = sanitizeJobOfferRows([{ ...ROW, markUrl: "https://evil.example/x.png", email: "a@b.example", bookingUrl: "https://x", pastWorkConfirmed: 3 }]);
     expect(row).not.toHaveProperty("markUrl");
     expect(row).not.toHaveProperty("email");
     expect(row).not.toHaveProperty("bookingUrl");
+    expect(row).not.toHaveProperty("pastWorkConfirmed");
   });
 
   it("reads nothing from a body that is not a list", () => {
