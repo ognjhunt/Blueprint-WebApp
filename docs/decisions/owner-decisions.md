@@ -13,10 +13,11 @@ a newer entry, the newer entry is right.
 
 Only the first of the home card's six examples (pack orders) had an estimate
 under its title; the other five showed a blank area, because all the panels
-share one height. Asked why only example 1 was filled in, the owner chose
-"Draft the figures", then said "make the figures realistic for each type of
-job". Shown the draft and asked "Build the six examples with the draft
-figures as they are?", the owner answered: "Build the figures".
+share one height. The owner asked: "what happened to example jobs 2-6? why
+is #1 the only one filled out?". Offered two ways to fill them, the owner
+chose "Draft the figures", then said "make the figures realistic for each
+type of job". Shown the draft and asked "Build the six examples with the
+draft figures as they are?", the owner answered: "Build the figures".
 
 **The six examples.** Each is one person doing the clip's job, with three
 example companies (Company A by the robot, Company B by the thing done,
