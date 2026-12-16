@@ -86,7 +86,9 @@ describe("rates on the cards", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/public/companies?kind=packing_kitting");
     expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/public/job-offers"))).toEqual([["/api/public/job-offers?kind=packing_kitting"]]);
     expect(cardOf("Company A")).toHaveTextContent("$18 an hour · Up to 45 an hour");
-    expect(cardOf("Company A")).toHaveTextContent("2 past deployments of this kind · 1 confirmed by the customer");
+    expect(cardOf("Company A")).toHaveTextContent("2 past deployments of this kind");
+    // The customer's confirmation was dropped for now (owner, 2026-12-16): never said, whatever the row carries.
+    expect(cardOf("Company A")).not.toHaveTextContent(/confirmed/);
     expect(cardOf("Company B")).toHaveTextContent("$0.46 per item · One-time set-up: $1,500");
     expect(cardOf("Company B")).toHaveTextContent("Saves $1,144 a month for your job");
     const costs = within(cardOf("Company C")).getByText("Costs $1,467 more a month for your job");

@@ -69,7 +69,7 @@ export interface CardRateLines {
   /** What the offer comes to for this job, or why there is no figure. */
   figure: string;
   tone: "saves" | "costs" | "mixed" | "none";
-  /** "2 past deployments of this kind · 1 confirmed by the customer", when there are any. */
+  /** "2 past deployments of this kind", when there are any (the customer's confirmation was dropped for now, owner 2026-12-16). */
   past: string | null;
 }
 
@@ -87,7 +87,6 @@ export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers): CardR
   }
   const past = row.pastWorkOfKind > 0
     ? `${row.pastWorkOfKind} past ${row.pastWorkOfKind === 1 ? "deployment" : "deployments"} of this kind`
-      + (row.pastWorkConfirmed > 0 ? ` · ${row.pastWorkConfirmed} confirmed by the customer` : "")
     : null;
   return { rate: offerRateWords(terms), pace: itemsPerHourLine(terms), figure: line, tone, past };
 }
