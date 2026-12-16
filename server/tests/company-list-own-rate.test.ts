@@ -28,6 +28,13 @@ describe("the job's hours a week", () => {
     expect(jobHoursMarksOf({ job_facts: { hoursPerWeek: "20_to_40" } })).toEqual({ weekHoursBand: "20_to_40" });
     expect(jobHoursMarksOf({})).toEqual({});
   });
+
+  it("drops the exact number once the site changes or removes its answer to the hours question", () => {
+    // Posted with 40 hours; the site later answers "Under 10" on the job page, which leaves `job_numbers` as it was.
+    expect(jobHoursMarksOf({ job_numbers: { weekHours: 40 }, job_facts: { hoursPerWeek: "under_10" } })).toEqual({ weekHoursBand: "under_10" });
+    expect(jobHoursMarksOf({ job_numbers: { weekHours: 40 }, job_facts: {} })).toEqual({});
+    expect(jobHoursMarksOf({ job_numbers: { weekHours: 40 } })).toEqual({});
+  });
 });
 
 describe("the company's own hourly rate for the job", () => {
@@ -46,7 +53,7 @@ describe("the company's own hourly rate for the job", () => {
   });
 
   it("passes the payload price guard as a card carries it", () => {
-    const card = { id: "job-1", ...jobHoursMarksOf({ job_numbers: { weekHours: 40 } }), weekHoursBand: "20_to_40", ownHourly: ownHourlyOf([BY_ROBOT], JOB) };
+    const card = { id: "job-1", ...jobHoursMarksOf({ job_numbers: { weekHours: 40 }, job_facts: { hoursPerWeek: "20_to_40" } }), weekHoursBand: "20_to_40", ownHourly: ownHourlyOf([BY_ROBOT], JOB) };
     expect(payloadPriceFindings({ items: [card] })).toEqual([]);
   });
 });

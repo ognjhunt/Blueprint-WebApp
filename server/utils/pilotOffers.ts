@@ -51,7 +51,7 @@ import {
 } from "../../client/src/lib/pilotOffers";
 import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { hoursPerWeekOf } from "./jobPreferences";
-import { jobNumbersOf } from "./jobNumbers";
+import { jobNumberBands, jobNumbersOf } from "./jobNumbers";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
 import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
   publishedOffersForFit, publishedOffersOf, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
@@ -1446,12 +1446,14 @@ export interface JobHoursMarks {
 
 /**
  * The job's hours a week as the site gave them: the exact number when it typed one, else its band; never the pay, which
- * never leaves the site's browser.
+ * never leaves the site's browser. The exact number counts only while it still agrees with the site's answer to the hours
+ * question: the site can change or remove that answer on the job page, which leaves `job_numbers` as it was at posting
+ * (review of 2026-12-16), and a company must not be shown hours the site has since changed.
  */
 export function jobHoursMarksOf(record: Data): Pick<JobHoursMarks, "weekHours" | "weekHoursBand"> {
-  const exact = jobNumbersOf(record).weekHours;
-  if (typeof exact === "number") return { weekHours: exact };
   const band = hoursPerWeekOf(record);
+  const exact = jobNumbersOf(record).weekHours;
+  if (typeof exact === "number" && band !== null && jobNumberBands({ weekHours: exact }).hoursPerWeek === band) return { weekHours: exact };
   return band ? { weekHoursBand: band } : {};
 }
 
