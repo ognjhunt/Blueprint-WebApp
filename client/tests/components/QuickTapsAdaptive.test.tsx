@@ -361,7 +361,9 @@ describe("what counts as done, last after posting", () => {
     expect(screen.getByRole("button", { name: "Skip for now" })).toBeVisible();
     fireEvent.change(screen.getByRole("textbox", { name: "What should a finished pallet look like?" }), { target: { value: "  Ten layers, labels out.  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    // The save is a chain of awaited calls; on a busy runner it has taken longer than the default second (main's CI,
+    // 2026-12-16), so this wait gets the same three seconds as this file's other slow waits.
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1), { timeout: 3_000 });
     expect(posts.at(-1)).toEqual({ url: "/api/site-task-brief/tok/confirm", body: { confirmedBy: "site",
       successCriteria: { successDefinition: "Ten layers, labels out.", successRate: 95, cycleTimeSeconds: null, unknown: false } } });
     expect(onSaved).toHaveBeenCalledWith("Ten layers, labels out.");

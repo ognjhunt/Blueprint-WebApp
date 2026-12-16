@@ -25,6 +25,7 @@ import { jobDescriptionParts, withoutRepeatedAnswers } from "@/lib/jobDescriptio
 import { answersShownIn } from "@/lib/jobValidated";
 import { ValidatedLine } from "./ValidatedLine";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
+import { AGREE_TO_MEET, ASKED_TO_MEET_YOU, OFFER_REQUEST_ANCHOR, OWN_RATE_NOTE, ownRateLine } from "@/lib/ownRateLine";
 
 /**
  * The mark on a card for what the company did on the job (owner-approved, C-13, 2026-11-30) or its deployment offer (owner,
@@ -34,6 +35,11 @@ const JOB_TAG_ICONS: Readonly<Record<JobCardTag, LucideIcon>> = { fits: Sparkles
   applied: CircleCheck, not_a_fit: CircleX, asked_question: CircleHelp, asked_video: Video };
 /** One tag per card: the server's, what the company did, the latest (`jobCardTagOf`); else what passed on its offer, else a fit. */
 const jobTagOf = (item: TaskBrowseCard): JobCardTag | null => item.tag ?? item.offerState ?? (item.offerFit === "fits" ? "fits" : null);
+/**
+ * The site asked for the company's offer and the company has not answered (owner, 2026-12-16, the approved mockup): the
+ * card says "Asked to meet you" whatever tag would win otherwise, has "Agree to meet", and comes first.
+ */
+const askedToMeet = (item: TaskBrowseCard): boolean => item.offerState === "asked";
 
 function browseParam(key: string) {
   return typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get(key) ?? "";
@@ -161,7 +167,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     const listing = [item.headline, item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects,
       item.siteType, ...(item.keyFacts ?? []).map(fact => fact.value)].join(" ");
     return listingMatchesTerms(listing, terms);
-  }).sort((left, right) => (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
+  }).sort((left, right) => Number(askedToMeet(right)) - Number(askedToMeet(left))
+    || (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
+  const ownRateShown = filtered.some(item => ownRateLine(item) !== null);
   const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || hasVideo || siteFilter || standing);
   function clearFilters() {
     setSearch(""); setReadyToTest(false); setFitsOffer(false); setHasVideo(false); setSiteFilter(""); setStanding("");
@@ -237,8 +245,11 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         const videoTag = item.card ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{JOB_CARD_TAG}</span>
           : item.hasVideo === false ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{NO_VIDEO_YET}</span>
           : item.hasVideo === true ? <span className="dj-video-tag"><Video size={13} aria-hidden="true" />{HAS_VIDEO_LABEL}</span> : null;
-        const offerTag = jobTagOf(item);
+        const asked = askedToMeet(item);
+        const offerTag = asked ? "asked" : jobTagOf(item);
         const OfferIcon = offerTag ? JOB_TAG_ICONS[offerTag] : null;
+        const ownRate = ownRateLine(item);
+        const jobHref = `${item.jobUrl ?? `/jobs/${encodeURIComponent(item.id)}`}${filtersQuery ? `?from=${encodeURIComponent(filtersQuery)}` : ""}`;
         const siteChip = item.siteRef && (item.siteJobs ?? 0) > 1 ? siteJobsChip(item.siteJobs!) : null;
         // The job's facts beside its picture (owner, 2026-12-01): up to three of its page's At a glance answers, then the
         // business answers the site gave (owner, 2026-12-07), then the listing's own facts; none, and no row, when there are none.
@@ -264,6 +275,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {/* What makes the job real, in one line (owner-approved, 2026-11-30); "Video" is said once, by its label below. */}
               <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} omitVideo={item.hasVideo === true}
                 omitAnswers={answersShownIn(keyFacts.filter(fact => fact.kind === "business").map(fact => fact.key))} />
+              {/* What the job is worth at the company's own rate (owner, 2026-12-16); only the company sees it. */}
+              {ownRate && <p className="opportunity-own-rate">{ownRate}</p>}
             </div>
             {facts.length > 0 && <dl className="opportunity-facts" aria-label="Key facts">
               {facts.map(([label, value], index) => <div key={`${index}-${label}`}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -280,7 +293,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {videoTag}
               {simulationStatus && <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>}
               {offerTag && OfferIcon && <span className={`opportunity-label-offer opportunity-label-offer-${offerTag}`}>
-                <OfferIcon size={13} aria-hidden="true" />{JOB_CARD_TAG_LABELS[offerTag]}</span>}
+                <OfferIcon size={13} aria-hidden="true" />{asked ? ASKED_TO_MEET_YOU : JOB_CARD_TAG_LABELS[offerTag]}</span>}
               {/* An application the site has not decided on for fourteen days: said beside it, with no promise (C2-10). */}
               {offerTag === "applied" && item.noSiteAnswer && <span>{NO_SITE_ANSWER_YET}</span>}
               {/* A site with other listed jobs: the chip shows them all (the same filter as a job page's "See all"). */}
@@ -289,12 +302,16 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {siteChip && siteFilter && <span className="opportunity-label-site"><Building2 size={13} aria-hidden="true" />{siteChip}</span>}
             </div>}
           </div>
-          <a className="opportunity-open cw-btn cw-btn-alt" aria-describedby={`job-title-${item.id}`}
-            href={`${item.jobUrl ?? `/jobs/${encodeURIComponent(item.id)}`}${filtersQuery ? `?from=${encodeURIComponent(filtersQuery)}` : ""}`}>
+          {asked ? <div className="opportunity-actions">
+            {/* The job page's request banner holds the press and its sentence (`PilotRequestBanner`). */}
+            <a className="cw-btn" aria-describedby={`job-title-${item.id}`} href={`${jobHref}#${OFFER_REQUEST_ANCHOR}`}>{AGREE_TO_MEET}</a>
+            <a className="opportunity-open cw-btn cw-btn-alt" aria-describedby={`job-title-${item.id}`} href={jobHref}>View job</a>
+          </div> : <a className="opportunity-open cw-btn cw-btn-alt" aria-describedby={`job-title-${item.id}`} href={jobHref}>
             View job
-          </a>
+          </a>}
         </li>;
       })}</ul>}
+      {ownRateShown && <p className="opportunity-own-rate-note">{OWN_RATE_NOTE}</p>}
     </>}
   </section>;
 }

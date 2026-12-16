@@ -12,6 +12,7 @@ import type { Server } from "node:http";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { AT, CSRF, company, putCompanies, putDescribedJob, sha, signInWith, startApp, type Seams } from "./helpers/supplyHarness";
 import { PILOT_OFFER_STATEMENT_2_VERSION, sanitizePilotOfferBody } from "../../client/src/lib/pilotOffers";
+import { priceFindings } from "../../scripts/qa/price-statements";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -49,7 +50,7 @@ vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOr
   savedWalkthrough: vi.fn(async () => ({ received: seams.received, uploadState: seams.received ? "processing_ready" : "none" })) }));
 
 const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
-const { pilotOfferRevision } = await import("../utils/pilotOffers");
+const { ITEMS_PER_HOUR_REFUSED, pilotOfferRefusal, pilotOfferRevision } = await import("../utils/pilotOffers");
 
 const NORTH = company("North");
 const TERMS = { weeks: 4, sitePays: { kind: "nothing" }, siteProvides: ["floor_space"], earliestStart: "within_month", afterPilot: "per_hour" };
@@ -113,5 +114,34 @@ describe("the two optional offer fields", () => {
     await putDescribedJob("req-unsaid", { job_facts: { weight: "5_15kg", updatedAtIso: AT } });
     const fits = Object.fromEntries((await list()).map(item => [item.id, item.offerFit ?? null]));
     expect(fits).toEqual({ "req-small": null, "req-big": "fits", "req-unsaid": "fits" });
+  });
+});
+
+describe("the robot's pace (owner, 2026-12-16)", () => {
+  it("is saved last in the terms and read back; an offer without it keeps no key", async () => {
+    const saved = await save(offer({}, { paysOnceAtRate: true, itemsPerHour: 45 }));
+    expect(saved.status).toBe(200);
+    expect(saved.body.offer.terms.itemsPerHour).toBe(45);
+    const stored = state.docs.get(`pilotOffers/${sha(NORTH.email)}`) as Record<string, any>;
+    expect(Object.keys(stored.terms).at(-1)).toBe("itemsPerHour");
+    expect(stored.terms.itemsPerHour).toBe(45);
+    const plain = await save(offer());
+    expect(plain.body.offer.terms).not.toHaveProperty("itemsPerHour");
+  });
+
+  it("refuses a pace that is not a whole number from 1 to 100,000, with its own sentence", async () => {
+    for (const bad of [0, -3, 4.5, 100_001, "45", null]) {
+      const refused = await save(offer({}, { itemsPerHour: bad }));
+      expect(refused.status, JSON.stringify(bad)).toBe(400);
+    }
+    expect(pilotOfferRefusal([{ code: "too_big", path: ["terms", "itemsPerHour"] }])).toBe(ITEMS_PER_HOUR_REFUSED);
+    expect(priceFindings(ITEMS_PER_HOUR_REFUSED)).toEqual([]);
+  });
+
+  it("leaves the revision of an offer saved before it unchanged", () => {
+    const old = offer({ minRate: "60_300" }, { paysOnceAtRate: true });
+    const before = createHash("sha256").update(JSON.stringify({ kinds: old.kinds, limits: old.limits, terms: old.terms })).digest("hex");
+    expect(pilotOfferRevision(sanitizePilotOfferBody(old)!)).toBe(before);
+    expect(pilotOfferRevision(sanitizePilotOfferBody(offer({}, { itemsPerHour: 45 }))!)).not.toBe(pilotOfferRevision(sanitizePilotOfferBody(offer())!));
   });
 });

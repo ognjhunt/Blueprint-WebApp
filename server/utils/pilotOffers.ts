@@ -12,7 +12,8 @@
  *   `robotKinds` is the robots offer 1 uses (owner, 2026-12-01; each entry of `moreOffers` may hold its own). The
  *   company's name and website are read from `robotTeamAccess` when an offer is shown, never copied here; `markFetch`
  *   holds only the website host its icon is owed for (`companyMark.ts`); `pastWorkChecked` the digests of the past-work
- *   lines the model name check cleared (`pastWorkNameCheck`), the only lines ever shown.
+ *   lines the model name check cleared (`pastWorkNameCheck`), the only lines ever shown. Past-work entries may carry
+ *   `months` and `running` (owner, 2026-12-16; edited on `/settings/past-deployments`, `pastDeployments.ts`).
  * - `inboundRequests/{id}/pilotRequests/{companyId}`: `{ schemaVersion: 1, offerRevision, offerSnapshot, requestedAtIso,
  *   introductionStatementVersion, state, refusal?, decidedAtIso?, introducedAtIso? }`. `state` is stored as
  *   `requested`, `confirmed` or `refused`; `question` and `declined` are read from the company's own answer given after
@@ -41,14 +42,16 @@ import { logger } from "../logger";
 import { CHARGE_MODELS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
   from "../../client/src/lib/companyResponses";
 import {
-  PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
+  ITEMS_PER_HOUR_MAX, PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
-  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
+  PILOT_WEEKS_MIN, PUBLIC_COMPANY_SLUG, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
   pilotRequestEmailSubject, sanitizePilotOfferBody, OFFER_STATES_NOT_STATED, sanitizeFleet, PILOT_PAY_KINDS, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_KEYS, FLEET_RUNS, FLEET_TEXT_MAX, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { hoursPerWeekOf } from "./jobPreferences";
+import { jobNumberBands, jobNumbersOf } from "./jobNumbers";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
 import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
   publishedOffersForFit, publishedOffersOf, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
@@ -58,7 +61,7 @@ import type { CompanyJobStanding } from "../../client/src/lib/companyHome";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
 import {
-  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_REFUSED, PAST_WORK_TOO_MANY, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_REFUSED,
+  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_MONTHS_MAX, PAST_WORK_REFUSED, PAST_WORK_TOO_MANY, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_REFUSED,
   COMPANY_SLUG, ROBOT_KINDS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, ROBOTS_REFUSED, acceptedOwnSiteUrl, pastWorkYearOk,
   offerRobotKinds, profileTextProblem, robotKindsOf, sanitizeOfferRobots, sanitizePastWork, type ProfileRefusal,
 } from "../../client/src/lib/companyProfiles";
@@ -161,6 +164,8 @@ export const pilotOfferInputSchema = z.object({
       minDays: z.number().int().min(1).max(FLEET_MIN_DAYS_MAX).optional(),
       runs: z.array(z.enum(FLEET_RUNS)).min(1).max(FLEET_RUNS.length).refine(unique).optional(),
     }).strict()).min(1).max(FLEET_MAX).optional(),
+    // How many items an hour the robot does, the company's own figure (owner, 2026-12-16): optional, a whole number.
+    itemsPerHour: z.number().int().min(1).max(ITEMS_PER_HOUR_MAX).optional(),
   }).strict().refine(terms => terms.fleet === undefined || sanitizeFleet(terms.fleet, terms.sitePays.kind === "by_robot") !== null,
     { path: ["fleet"] })
     .refine(terms => terms.sitePays.kind !== "by_robot" || terms.fleet !== undefined, { path: ["fleet"] }),
@@ -184,6 +189,10 @@ export const pilotOfferInputSchema = z.object({
     year: z.number().int().refine(year => pastWorkYearOk(year)),
     line: z.string().trim().min(1).max(PAST_WORK_LINE_MAX_CHARS),
     url: z.string().max(PAST_WORK_URL_MAX_CHARS).nullable().optional(),
+    // How long it ran and whether it still runs (owner, 2026-12-16), kept only when set. Edited on the company's own page
+    // (`pastDeployments.ts`); the offer form no longer sends past work.
+    months: z.number().int().min(1).max(PAST_WORK_MONTHS_MAX).nullable().optional(),
+    running: z.boolean().optional(),
   }).strict()).max(PAST_WORK_MAX).optional(),
   // "Agree to meet as soon as a site asks" (owner, 2026-11-28; "Introduce me as soon as a site asks" until 2026-12-01):
   // the company's Apply given in advance, under its response line, which the form shows while the switch is on. The
@@ -212,6 +221,10 @@ export const FLEET_REFUSED = `Check your robots: up to ${FLEET_MAX}, each named 
   + "dollars with at most two decimals, a minimum booking in whole days from 1 to " + FLEET_MIN_DAYS_MAX + ", and rates only when "
   + "you charge by your robots' rates.";
 
+/** Why the robot's pace was refused at save. */
+export const ITEMS_PER_HOUR_REFUSED = `Enter how many items an hour your robot does as a whole number, from 1 to ${ITEMS_PER_HOUR_MAX
+  .toLocaleString("en-US")}, or leave it empty.`;
+
 /** A fourth offer, or a later offer before the one before it (owner, 2026-11-30: up to three, in order). */
 export const OFFER_INDEX_REFUSED = "You can publish up to three deployment offers, one after another. Reload the page and try again.";
 
@@ -237,6 +250,7 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
     if (detail === "weeks") return `Enter the first stage's length in whole weeks, from ${PILOT_WEEKS_MIN} to ${PILOT_WEEKS_MAX}.`;
     if (detail === "sitePays") return "Enter what the site pays in US dollars, with at most two decimals and the lower amount first, or choose Nothing.";
     if (detail === "fleet") return FLEET_REFUSED;
+    if (detail === "itemsPerHour") return ITEMS_PER_HOUR_REFUSED;
     return "Choose each term from its list.";
   }
   return "Your deployment offer could not be read. Reload the page and send it again.";
@@ -495,7 +509,14 @@ export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undef
       const typed = typeof entry.url === "string" && entry.url.trim() ? entry.url : null;
       const url = typed ? acceptedOwnSiteUrl(typed, company?.website) : null;
       if (typed && !url) return { ok: false, reason: "past_work_link" };
-      entries.push({ kind: entry.kind, robot: entry.robot, year: entry.year, line: entry.line.replace(/\s+/g, " ").trim(), url });
+      const line = entry.line.replace(/\s+/g, " ").trim();
+      // A form that knows nothing of how long an entry ran (an offer form loaded before 2026-12-16) keeps what the stored
+      // entry with the same other facts says.
+      const same = entry.months === undefined && entry.running === undefined ? pastWork.find(held => held.kind === entry.kind
+        && held.robot === entry.robot && held.year === entry.year && held.line === line) : undefined;
+      const months = same ? same.months : entry.months, running = same ? same.running : entry.running;
+      entries.push({ kind: entry.kind, robot: entry.robot, year: entry.year, line, url,
+        ...(typeof months === "number" ? { months } : {}), ...(running === true ? { running: true } : {}) });
     }
     pastWork = sanitizePastWork(entries);
   }
@@ -711,6 +732,12 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const speed = await companyAnswerSpeed(companyId);
     return speed ? { answersWithin: speed } : {};
   };
+  // The company's public page slug, when it has one (owner, 2026-12-16): the post page's pick names a company by it, and the
+  // job page finds that company's card by it (`PickedCompanyBanner`). Nothing else of the offer's record.
+  const slugOf = (companyId: string): { companySlug?: string } => {
+    const slug = offers.get(companyId)?.publicSlug;
+    return typeof slug === "string" && PUBLIC_COMPANY_SLUG.test(slug) ? { companySlug: slug } : {};
+  };
   const cardOf = async (companyId: string): Promise<SitePilotOffer | null> => {
     // A request from before the emailed-link rule is read as none: the card offers its button again.
     const request = pressedBeforeEmailedLinkRule(requested.get(companyId), record) ? undefined : requested.get(companyId);
@@ -746,7 +773,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
         // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
         unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company), ...await deploymentsOf(companyId),
         // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
-        standsBehind: companyStatementsOf(company, Date.now()),
+        standsBehind: companyStatementsOf(company, Date.now()), ...slugOf(companyId),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
           ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) }, ...await speedOf(companyId, company) };
@@ -767,7 +794,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       ...(notAFit ? {} : await speedOf(companyId, company)),
       ...await markOf(companyId, company), ...await deploymentsOf(companyId),
       // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
-      standsBehind: companyStatementsOf(company, Date.now()) };
+      standsBehind: companyStatementsOf(company, Date.now()), ...slugOf(companyId) };
   };
   const shown = (await Promise.all(ids.map(cardOf))).filter((card): card is SitePilotOffer => card !== null);
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
@@ -1407,6 +1434,43 @@ export async function companyListOffers(companyId: string): Promise<OfferForFit[
   return companyPublishedOffers(offerStored, companyId, company);
 }
 
+/** What a job card adds for the company's own monthly figure (owner, 2026-12-16): numbers only, under neutral keys. */
+export interface JobHoursMarks {
+  /** The site's exact hours a week, from the numbers it typed for its estimate (`job_numbers`). */
+  weekHours?: number;
+  /** The site's hours-a-week band (`hoursPerWeek`), only when there is no exact number. */
+  weekHoursBand?: string;
+  /** The least and most hourly rate among the robots of the company's offer that fits the job, when it charges by robot. */
+  ownHourly?: { low: number; high: number };
+}
+
+/**
+ * The job's hours a week as the site gave them: the exact number when it typed one, else its band; never the pay, which
+ * never leaves the site's browser. The exact number counts only while it still agrees with the site's answer to the hours
+ * question: the site can change or remove that answer on the job page, which leaves `job_numbers` as it was at posting
+ * (review of 2026-12-16), and a company must not be shown hours the site has since changed.
+ */
+export function jobHoursMarksOf(record: Data): Pick<JobHoursMarks, "weekHours" | "weekHoursBand"> {
+  const band = hoursPerWeekOf(record);
+  const exact = jobNumbersOf(record).weekHours;
+  if (typeof exact === "number" && band !== null && jobNumberBands({ weekHours: exact }).hoursPerWeek === band) return { weekHours: exact };
+  return band ? { weekHoursBand: band } : {};
+}
+
+/**
+ * The company's own hourly rate range for a job: of its published offers that fit the job on paper, the one whose kinds
+ * include the job's kind, else the first (as `offerChosenForJob` picks); only when that offer's site pays by robot and a
+ * robot has an hourly rate.
+ */
+export function ownHourlyOf(offers: readonly OfferForFit[], fitJob: PilotFitJob): JobHoursMarks["ownHourly"] | undefined {
+  const fitting = offers.filter(offer => pilotOfferFit(offer.body, fitJob, offer.robotKinds).fits);
+  const type = pilotJobTypeOf(fitJob.kind, fitJob.taskFamily, fitJob.descriptionKind ?? null);
+  const chosen = (type ? fitting.find(offer => offer.body.kinds.includes(type)) : undefined) ?? fitting[0];
+  if (!chosen || chosen.body.terms.sitePays.kind !== "by_robot") return undefined;
+  const hourly = (chosen.body.terms.fleet ?? []).flatMap(robot => typeof robot.rates?.hour === "number" ? [robot.rates.hour] : []);
+  return hourly.length ? { low: Math.min(...hourly), high: Math.max(...hourly) } : undefined;
+}
+
 /**
  * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, what has
  * passed between them on it, from its own request record and the job's introduction to it, and the one tag for what the
@@ -1418,7 +1482,7 @@ export async function companyListOffers(companyId: string): Promise<OfferForFit[
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly OfferForFit[]):
   Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; tagAtIso?: string;
-    standing?: CompanyJobStanding; noSiteAnswer?: true; siteSeen?: true }> {
+    standing?: CompanyJobStanding; noSiteAnswer?: true; siteSeen?: true } & JobHoursMarks> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1458,7 +1522,11 @@ export async function companyListMarks(jobId: string, companyId: string, record:
   // When the tag's own step happened, from the company's own records (owner, 2026-12-01: its home's timeline): its answer,
   // its "Ask for a video", its sent offer, the site's request it waits on (its job page says the day), the introduction.
   const tagAtIso = tagged?.tag === "introduced" ? made ?? undefined : tagged?.atIso ?? undefined;
+  // What the job is worth at the company's own rate (owner, 2026-12-16): the job's hours and the fitting offer's hourly
+  // rates, as numbers; the company's page works out the month. Only the company sees it.
+  const ownHourly = fitJob && fits ? ownHourlyOf(offers, fitJob) : undefined;
   return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
+    ...jobHoursMarksOf(record), ...(ownHourly ? { ownHourly } : {}),
     ...(tagAtIso ? { tagAtIso } : {}), ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}),
     // The site opened its page after the application and has not met the company yet (`siteSawApplication.ts`).
     ...(outcome.kind !== "stands" && siteSeenAtOf(answer) ? { siteSeen: true as const } : {}) };

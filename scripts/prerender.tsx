@@ -161,6 +161,7 @@ const FIREBASE_CLIENT_MODULE = "src/lib/firebase.ts";
 const signedInShellRoutes: { pattern: string; module: string }[] = [
   { pattern: "/settings", module: "src/pages/workspace/Settings.tsx" },
   { pattern: "/settings/deployment-offer", module: "src/pages/PilotOfferSettings.tsx" },
+  { pattern: "/settings/past-deployments", module: "src/pages/PastDeploymentsSettings.tsx" },
   { pattern: "/app", module: "src/pages/workspace/Overview.tsx" },
 ];
 

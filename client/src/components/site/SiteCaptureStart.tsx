@@ -28,6 +28,12 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/StartProgress";
+import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
+  companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
+import { EXAMPLE_NUMBERS, type EstimateNumbers } from "@/lib/jobEstimate";
+import { parseJobNumbers, type JobNumbers } from "@/lib/jobNumbers";
+import { useDescribedJob, writeDescribedJob, writePickedCompany } from "@/lib/describedJob";
+import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence } from "@/lib/siteIntroductions";
 import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
 import { JobDatesFields } from "@/components/site/JobDatesFields";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
@@ -60,6 +66,9 @@ import { newSiteCaptureRecovery, readSiteCaptureRecovery, hydrateSiteCaptureReco
   writeSiteCaptureDraft, mirrorSiteCaptureDraft, type SiteCaptureDraft, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 
 const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
+/** The numbers a job may carry (`jobNumbers.ts`): never `payAnHour`. */
+const JOB_NUMBER_KEYS = ["people", "weekHours", "perHour"] as const satisfies ReadonlyArray<keyof JobNumbers & keyof EstimateNumbers>;
+const UNTOUCHED: Record<keyof EstimateNumbers, boolean> = { people: false, weekHours: false, payAnHour: false, perHour: false };
 /**
  * How long typing pauses before the draft's durable mirror is brought up to date (`writeSiteCaptureDraft`): about a pause
  * between words, as long as the kind of job waits before it is read from them (`readKindLater`).
@@ -668,6 +677,38 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   }
   const fields = jobDetailFields(kind);
   const hints = jobDetailHints(kind, example);
+  // The estimate's numbers (owner, 2026-12-16): the example's until the person changes a box, kept in this browser only
+  // (`describedJob.ts`), read from it once the page's script runs so the prerendered page and its first render agree.
+  const describedJob = useDescribedJob();
+  const storedJob = interactive ? describedJob : null;
+  const numbers: EstimateNumbers = storedJob?.numbers ?? EXAMPLE_NUMBERS;
+  const touched = storedJob?.touched ?? UNTOUCHED;
+  /** The numbers that go with the job: only those the person changed, each as the server accepts it; never the pay. */
+  function touchedJobNumbers(): JobNumbers {
+    const sent: JobNumbers = {};
+    for (const key of JOB_NUMBER_KEYS) {
+      const value = numbers[key];
+      if (touched[key] && value !== null && parseJobNumbers({ [key]: value }).ok) sent[key] = value;
+    }
+    return sent;
+  }
+  function setNumber(key: keyof EstimateNumbers, value: number | null) {
+    writeDescribedJob({ kind: kindNow.current, numbers: { ...numbers, [key]: value }, touched: { ...touched, [key]: true }, atIso: new Date().toISOString() });
+  }
+  // The described job's kind follows the form's, so the company list reads the same job.
+  useEffect(() => {
+    if (!interactive) return;
+    if (describedJob && describedJob.kind === kind) return;
+    writeDescribedJob({ kind, numbers, touched, atIso: new Date().toISOString() });
+  }, [kind, interactive]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
+  const offers = useJobOffers(kind);
+  const [picked, setPicked] = useState<PickedRow | null>(null);
+  // A pick holds only while its company is among the rows shown for the kind.
+  const pickedShown = picked && offers.rows.some(row => row.slug === picked.slug) ? picked : null;
+  const pickedCompanyNow = useRef<PickedRow | null>(null);
+  pickedCompanyNow.current = pickedShown;
+  const best = bestYear(companyFigures(offers.rows, numbers));
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -975,6 +1016,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           ...(String(data.get("startDate") ?? "") || String(data.get("endDate") ?? "") ? { jobDates: {
             ...(String(data.get("startDate") ?? "") ? { start: String(data.get("startDate")) } : {}),
             ...(String(data.get("endDate") ?? "") ? { end: String(data.get("endDate")) } : {}) } } : {}),
+          // The estimate's numbers the site changed (owner, 2026-12-16): people, hours a week and times an hour, each only
+          // when touched and well formed; never the pay, which stays in this browser. Left out when none was touched.
+          ...(Object.keys(touchedJobNumbers()).length ? { jobNumbers: touchedJobNumbers() } : {}),
           // No kind of robot and no success rule (first-yes design, 3 and 11): a new job takes any robot; both are set after
           // posting, on the job page.
           // Sharing is the service (2026-11-12): no share box. The job is shared with approved deployment companies
@@ -1177,6 +1221,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         uploadMessage,
         processingRetryAvailable,
       });
+      // The company picked to ask to meet goes with this browser to the job page, which asks once the job is listed
+      // (owner, 2026-12-16; `PickedCompanyBanner`). It lives in this tab's session storage only.
+      const pickedCompany = pickedCompanyNow.current;
+      if (pickedCompany && regionApproved && !recoveredSubmission) {
+        // With the version of the sentence shown beside the button (`data-meet-line` below): the job page asks for the site
+        // only under that same version, so the request records the sentence the person saw.
+        writePickedCompany({ slug: pickedCompany.slug, name: pickedCompany.name, requestId: operationRecovery.requestId,
+          statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+      }
       // Posted (owner, 2026-11-29): the job page opens at once, on its few quick questions the first time.
       if (regionApproved && !submissionFootageWanted && captureUrl) {
         try {
@@ -1321,6 +1374,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // site outside it saves its job, under v9, whose line names its press, "Save my job" (owner, 2026-11-30).
   const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V11;
   const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
+  // owner, 2026-12-16 (the approved mockup): with a company picked, the press posts and asks to meet it.
+  const shownSubmitLabel = pickedShown && region !== "non_us" ? "Post my job and ask to meet" : submitLabel;
   const busyLabel = "Posting…";
 
   return (
@@ -1335,14 +1390,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
           <h1>Post a job</h1>
-          <StartProgress step={0} />
+          {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
+          <StartProgress step={0} steps={POST_PAGE_STEPS} />
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
               for now, said above the box rather than only under the button once the form is filled. */}
           <p className="dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
           {/* Drawn after the form on a phone though it comes first here: until the page's script has taken the form over
               (`interactive`), a phone keeps its place unseen (`dj-privacy-waits`, described-job.css), so a page painted
               while it is still read never shows it under half a form. */}
-          <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{WHO_YOU_MEET_LINE}</PrivacyPanel>
+          <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>
         </div>
         <div className="dj-post-form">
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
@@ -1380,6 +1436,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             as possible"). A box that grows with the text, what helps behind one quiet line (never required; S2-8), a counter
             only near the limit. Nothing under it asks to be agreed to: pressing the button under the one line confirms the
             description as the job (owner, 2026-12-01). */}
+          <section className="dj-section dj-section-first" aria-labelledby="start-describe-heading">
+          {/* Section 1 (owner, 2026-12-16): the box keeps its id, label and placeholder; the heading carries the new words. */}
+          <PostSectionHeading n={1} id="start-describe-heading">Describe your job</PostSectionHeading>
           <div className="bare-field dj-describe">
             {linkOffer && !pending && <p className="bare-helper" id="start-task-link-offer">
               {jobFromLinkOffer(linkOffer.example ? jobExampleByKey(linkOffer.example)?.title ?? null : null)}{" "}
@@ -1401,6 +1460,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
             {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
+            {/* The kind read from the words (owner, 2026-12-16): the same kind the "Add more about the job" questions use. */}
+            {!taskEmpty && kind && <KindReadLine kind={kind} onChange={next => { setKind(next, true); retainDraft(); }} />}
             {/* While the box is empty (2026-12-06 redesign): six example jobs, each filling the box to edit; no extra step. */}
             {taskEmpty && <JobExampleChips textareaId="start-task" onPick={key => { exampleNow.current = key; setExample(key); setKind(EXAMPLE_KIND[key] ?? null); }} />}
             {/* "What helps ›" opens the helper line, the four helps and the worked example in place, never required (owner,
@@ -1462,7 +1523,19 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               </details>
             </div>
           </div>
+          </section>
 
+        <EstimateSection kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
+        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={setPicked} />
+
+        {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
+            the button as before. */}
+        <section className="dj-post-panel" aria-labelledby="start-post-heading">
+        <div className="dj-post-panel-head">
+          <h2 id="start-post-heading">{pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
+          <p>{pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
+            : "Every approved company can see it and apply or send you an offer."}</p>
+        </div>
         <div className="dj-address">
           {/* The site's street address (owner, 2026-12-01): it stays with the site; companies see the city and state only. */}
           <BareField label="Site address" htmlFor="start-location" helper="Companies see the city and state only." error={placeError}>
@@ -1532,6 +1605,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           {state.reference !== false && <p className="bare-helper">If this keeps happening, email hello@tryblueprint.io and include this reference: {requestId.current}</p>}
         </div>}
 
+        {/* The meeting sentence for the picked company, beside the press that asks (owner, 2026-12-16). */}
+        {pickedShown && region !== "non_us" && <p className="dj-meet-line" data-meet-line>{introduceSentence(pickedShown.name, INTRODUCTION_REQUEST_STATEMENT_VERSION)}</p>}
         <div className="bare-group dj-submit">
           <BareSubmit busy={state.status === "working" || checkingPlace} busyLabel={busyLabel}
             disabled={!interactive || loading || !ready}
@@ -1553,8 +1628,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               <ul className="bare-quote-list">
                 <li>“{DESCRIPTION_AUTHORITY_STATEMENT}”</li>
               </ul>
-            </div>}>{submitLabel}</BareSubmit>
+            </div>}>{shownSubmitLabel}</BareSubmit>
+          {/* Not part of the recorded line above (owner, 2026-12-16): the pay typed for the estimate never leaves this browser. */}
+          <p className="dj-pay-line">{POST_PAGE_PRIVACY_LINE_PAY}</p>
         </div>
+        </section>
         </fieldset>
         <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
         </div>

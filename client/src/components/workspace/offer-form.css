@@ -170,3 +170,16 @@
   .cw .of-statement-rows li { grid-template-columns: 1fr; gap: 4px; }
   .cw .of-statement-label { font-size: 14px; }
 }
+
+/* The robot's pace (owner, 2026-12-16): one short whole-number box under what the site pays, its label above and the hint
+   below, as the approved mockup has it. */
+.cw .ws-pilot-offer .of-pace { display: grid; gap: 6px; margin-top: 18px; }
+.cw .ws-pilot-offer .of-pace label { font-weight: 700; }
+.cw .ws-pilot-offer .of-pace input { width: 140px; max-width: 100%; min-height: 44px; }
+.cw .ws-pilot-offer .of-pace .ws-note { margin: 0; }
+
+/* The offer form's one row for past deployments (owner, 2026-12-16), here so the offer page does not load the past
+   deployments page's own stylesheet to draw it. */
+.cw .pd-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--site-line); }
+.cw .pd-row strong { font-weight: 700; }
+.cw .pd-row span { color: var(--site-muted); }

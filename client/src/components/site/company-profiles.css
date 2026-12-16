@@ -171,6 +171,43 @@
   .cd-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
 
+/* Owner, 2026-12-16 (the approved mockup): the "For your job" bar on the panel, a card's rate under a rule, and the
+   companies not on Fullshift yet as rows under a rule. A figure that costs more is rust; the accent never colours text. */
+.cd-job { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-top: 36px; padding: 16px 20px;
+  border-radius: var(--site-radius); background: var(--site-panel); font-size: 16px; }
+.cd-job-what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-width: 0; }
+.cd-job-label { font-weight: 700; }
+.cd-job-example { padding: 1px 8px; border-radius: var(--site-radius-tag); background: var(--site-panel-strong); font-size: 14px; font-weight: 600; }
+.cd-job strong { font-weight: 800; }
+.cd-job-private { margin-top: 8px; color: var(--site-muted); font-size: var(--b-caption); }
+.cd-job-none p { min-width: 0; color: var(--site-muted); }
+.cd-job.cd-job-none { min-height: 76px; }
+.cd-page .cd-job .b-link, .cd-page .cd-job-none .b-link { color: var(--site-link); font-weight: 700; }
+.cd-rate { padding-top: 14px; border-top: 1px solid var(--site-line); }
+.cd-rate-terms { font-size: 16px; font-weight: 700; }
+.cd-rate-figure { margin-top: 4px; color: var(--site-ink); font-size: 18px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
+.cd-rate-figure.cd-rate-costs { color: var(--site-action-mid); }
+.cd-rate .cd-fact { margin-top: 6px; }
+.cd-note { margin-top: 16px; color: var(--site-muted); font-size: var(--b-caption); }
+.cd-not-joined { margin-top: 56px; padding-top: 56px; border-top: 1px solid var(--site-line); }
+.cd-not-joined h2 { font-size: clamp(30px, 2.5vw, 34px); font-weight: 800; line-height: 1.1; letter-spacing: var(--site-track); }
+.cd-not-joined-intro, .cd-not-joined-none { margin-top: 14px; max-width: 68ch; color: var(--site-muted); font-size: 17px; }
+.cd-not-joined-list { margin: 24px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--site-line); }
+.cd-not-joined-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 18px 0; border-bottom: 1px solid var(--site-line); }
+.cd-nj-who { flex: 1 1 300px; min-width: 0; }
+.cd-nj-who h3 { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.3; }
+.cd-nj-who p { margin-top: 2px; color: var(--site-muted); font-size: var(--b-caption); }
+.cd-nj-terms { flex: 1 1 240px; min-width: 0; font-size: 16px; }
+.cd-nj-rate { font-weight: 700; }
+.cd-nj-monthly { font-weight: 800; }
+.cd-nj-links { flex: 0 1 auto; display: flex; flex-direction: column; align-items: flex-start; }
+.cd-nj-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--site-link); font-size: 15px; font-weight: 700; }
+.cd-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 640px) {
+  .cd-not-joined { margin-top: 40px; padding-top: 40px; }
+  .cd-job { flex-direction: column; align-items: flex-start; }
+}
+
 /* The home page's one link under its three steps. */
 .bare-home .bare-home-companies { margin-top: 16px; font-size: 16px; }
 
@@ -199,4 +236,29 @@
   .ws-past-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .ws-past-row > .ws-past-year { grid-column: 1 / -1; max-width: 120px; }
   .ws-pilot-offer .ws-model input:not([type="checkbox"]) { width: calc(100vw - 120px); max-width: 260px; }
+}
+
+/* Past deployments (owner, 2026-12-16): how long each ran, the first six, then "Show all N". */
+.cp-work-how-long, .bare-screen .cp-work-how-long { margin: 0; color: var(--ms-muted); font-size: 14px; }
+.cp-work:not(.is-all) > li.cp-work-extra { display: none; }
+.cp-work-all { justify-self: start; min-height: 44px; margin: 0 18px 14px; padding: 0 16px; border: 1.5px solid var(--site-control);
+  border-radius: var(--site-radius); background: transparent; color: var(--ms-link); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.cp-work-all:hover { background: var(--site-panel); }
+.cp-work-all:focus-visible { outline: 2px solid var(--ms-ink); outline-offset: 2px; }
+.cp-print-head { display: none; }
+
+/*
+ * A company's page printed or saved as a PDF: its record, nothing to press, no site frame; cards whole on a page.
+ * The cookie panel and the phone menu by the site's shared dialog class (`.site-dialog`, `minimal-site.css`), never by a
+ * class only a component's own sheet styles (`route-styles.test.ts`).
+ */
+@media print {
+  body:has(.cp-page) .bare-site-head, body:has(.cp-page) .bare-site-foot, body:has(.cp-page) .site-dialog,
+  .cp-page .b-back, .cp-page .cp-action, .cp-page button, .cp-page .cd-filters { display: none !important; }
+  .cp-page { max-width: none; padding: 0; }
+  .cp-page .cp { display: block; }
+  .cp-page .cp-print-head { display: block; margin: 0 0 16px; font-size: 13px; color: var(--ms-ink); }
+  .cp-page .cp-work > li.cp-work-extra { display: grid; }
+  .cp-page .cp-work > li, .cp-page .rb-band, .cp-page .cp-section > div, .cp-page .rb-claim { break-inside: avoid-page; }
+  .cp-page a { color: inherit; }
 }

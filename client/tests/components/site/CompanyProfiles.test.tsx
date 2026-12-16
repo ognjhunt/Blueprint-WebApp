@@ -11,7 +11,7 @@ import Home from "@/pages/Home";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { COMPANY_OWN_FIGURE, PILOT_OFFERS_NOT_CHECKED, sanitizeSitePilotOffers, type PilotOfferTerms, type SitePilotOffer,
   type SitePilotOffers } from "@/lib/pilotOffers";
-import { footerLinks, primaryNavLinks } from "@/components/site/navigation";
+import { footerLinks, headerLinks, primaryNavLinks } from "@/components/site/navigation";
 import { COMPANIES_APPLY_LINK, COMPANIES_EMPTY } from "@/lib/companyProfiles";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
@@ -238,8 +238,9 @@ describe("the list of companies", () => {
     expect(await screen.findByText(COMPANIES_EMPTY)).toBeVisible();
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.getByRole("link", { name: COMPANIES_APPLY_LINK })).toHaveAttribute("href", "/jobs#partner-application");
-    // With none listed: no filters and no "0 companies" (2026-12-06 redesign).
-    expect(screen.queryByRole("group", { name: "Kind of job" })).toBeNull();
+    // With none listed: no "0 companies" (2026-12-06 redesign). Owner, 2026-12-16: the filters stay, since they also
+    // choose the companies not on Fullshift yet, listed below.
+    expect(screen.getByRole("group", { name: "Kind of job" })).toBeInTheDocument();
     expect(screen.queryByText("0 companies")).toBeNull();
     view.unmount();
     const fetchMock = vi.fn(async (url: string) => url.includes("page=1") ? json({ companies: [card(3, "Later Co")], total: 2, nextPage: null })
@@ -253,13 +254,18 @@ describe("the list of companies", () => {
 });
 
 describe("links to the list", () => {
-  // The 2026-12-06 redesign keeps the home page to its necessary parts: the list is linked from the footer only.
-  it("one link in the footer, none in the header or the home page's body", () => {
+  // The 2026-12-06 redesign keeps the home page's body to its necessary parts. Owner, 2026-12-16: the list is linked from
+  // the header ("Companies") and always from the footer, since it is never empty now (it also shows the companies not on
+  // Fullshift yet); a layout can still leave the footer link out (a site's private job page).
+  it("one link in the footer and one in the header, none in the home page's body", () => {
     render(<Home />);
     expect(screen.queryByRole("link", { name: "Browse deployment companies" })).toBeNull();
-    // In the footer only while at least one company is listed (2026-12-09): an empty list is not linked.
-    expect(footerLinks(false, true)).toContainEqual({ href: "/companies", label: "Deployment companies" });
+    for (const signedIn of [true, false]) {
+      expect(footerLinks(signedIn)).toContainEqual({ href: "/companies", label: "Deployment companies" });
+      expect(headerLinks(signedIn, "/sign-in", false).main[0]).toEqual({ href: "/companies", label: "Companies" });
+    }
     expect(footerLinks(false, false).map(link => link.href)).not.toContain("/companies");
+    // Find jobs keeps its own place; the list is not one of the account's own links.
     for (const signedIn of [true, false]) expect(primaryNavLinks(signedIn).map(nav => nav.href)).not.toContain("/companies");
   });
 });

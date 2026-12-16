@@ -46,6 +46,7 @@ import { projectWebsiteCaptureWithdrawal, recordWebsiteCaptureWithdrawal } from 
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { ROBOT_KINDS } from "../../client/src/lib/companyProfiles";
 import { parseJobDates } from "../../client/src/lib/jobDates";
+import { parseJobNumbers } from "../../client/src/lib/jobNumbers";
 
 const router = Router();
 const id = z
@@ -655,6 +656,9 @@ router.post(
       // below checks them again and stores them.
       jobDates: z.object({ start: z.string().optional(), end: z.string().optional() }).strict()
         .refine(dates => parseJobDates(dates).ok).optional(),
+      // The estimate's numbers the site changed (owner, 2026-12-16; `jobNumbers.ts`), never the pay: anything else is
+      // refused. The intake below checks them again and stores them.
+      jobNumbers: z.unknown().refine(value => parseJobNumbers(value).ok).optional(),
       claudeAuthoringConsent: z.object({ granted: z.literal(true),
         statementVersion: z.literal("2026-09-24.v1") }).optional(),
       solAgentsApiConsent: z.object({ granted: z.literal(true),

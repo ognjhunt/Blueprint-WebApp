@@ -213,7 +213,10 @@ test.describe("the start form on a phone", () => {
     for (let index = 0; index < await inputs.count(); index++) {
       const input = inputs.nth(index);
       const box = await input.boundingBox();
-      if (box && box.x + box.width > 0 && box.width > 1 && await input.isEditable()) await input.fill(index === 0 ? "Austin, TX" : "owner@example.invalid");
+      if (!(box && box.x + box.width > 0 && box.width > 1 && await input.isEditable())) continue;
+      // The estimate's boxes take numbers only (owner, 2026-12-16); the place and the email take words.
+      const type = await input.getAttribute("type");
+      await input.fill(type === "number" ? "5" : await input.getAttribute("id") === "start-location" ? "Austin, TX" : "owner@example.invalid");
     }
     // And nothing on the trap that browser autofill or a password manager reads as a field to fill.
     await expect(page.locator('input[name="honeypot"]')).toHaveAttribute("autocomplete", "off");

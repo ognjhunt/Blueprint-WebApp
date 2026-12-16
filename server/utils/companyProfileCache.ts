@@ -15,8 +15,21 @@ export async function cachedPublicCompanies<T>(load: () => Promise<T>, nowMs = D
   return value;
 }
 
+/**
+ * The listed companies' published offers for the job offers a described job sees (`publicJobOffers.ts`, owner,
+ * 2026-12-16), kept the same minute and emptied by the same save as the list.
+ */
+let cachedOffers: { atMs: number; value: unknown } | null = null;
+export async function cachedPublicJobOffers<T>(load: () => Promise<T>, nowMs = Date.now()): Promise<T> {
+  if (cachedOffers && nowMs - cachedOffers.atMs <= PUBLIC_COMPANIES_FRESH_MS) return cachedOffers.value as T;
+  const value = await load();
+  cachedOffers = { atMs: nowMs, value };
+  return value;
+}
+
 export function resetPublicCompaniesCache() {
   cached = null;
+  cachedOffers = null;
 }
 
 /** Who the company is on its approved record, for the screening of its own words (`profileTextProblem`). */

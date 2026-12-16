@@ -141,7 +141,7 @@ export async function companyRecordOf(companyId: string, nowMs = Date.now()): Pr
 }
 
 /** The address of a listed company's icon on Fullshift, when a clean copy for its website's host is stored. */
-async function publicMarkUrl(companyId: string, company: Data | undefined, slug: string): Promise<{ markUrl: string } | {}> {
+export async function publicMarkUrl(companyId: string, company: Data | undefined, slug: string): Promise<{ markUrl: string } | {}> {
   try {
     const { companyOwnMark } = await import("./companyMark");
     const mark = await companyOwnMark(companyId, company);
@@ -149,10 +149,10 @@ async function publicMarkUrl(companyId: string, company: Data | undefined, slug:
   } catch { return {}; }
 }
 
-interface Listed { companyId: string; company: Data; offer: Data; slug: string }
+export interface Listed { companyId: string; company: Data; offer: Data; slug: string }
 
-/** Every listed company, in name order. Reads only. */
-async function readListed(): Promise<Listed[]> {
+/** Every listed company, in name order. Reads only; also read by the job offers a described job sees (`publicJobOffers.ts`). */
+export async function readListed(): Promise<Listed[]> {
   const store = requireDb();
   const published = await publishedOfferRecords(store, OFFER_READ_LIMIT);
   const candidates = published.filter(doc => COMPANY_ID.test(doc.id) && pilotOfferStatementLists(doc.data()?.statementVersion));

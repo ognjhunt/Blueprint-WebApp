@@ -1,0 +1,177 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import {
+  COMPANIES_BEFORE_KIND, COMPANIES_FAILED, COMPANIES_NONE, COMPANIES_TERMS_NOTE, CompaniesSection, EstimateSection, NOT_JOINED_LINE,
+  NOT_JOINED_TITLE, bestYear, companyFigures, numberFromBox, sortFigures, type OffersState, type PickedRow,
+} from "@/components/site/PostEstimate";
+import { EXAMPLE_NUMBERS, type EstimateNumbers } from "@/lib/jobEstimate";
+import type { JobOfferRow } from "@/lib/jobOffers";
+import type { OfferJobType, PilotOfferTerms } from "@/lib/pilotOffers";
+import { notJoinedMonthly, notJoinedRateWords, notJoinedSays } from "@/lib/companyListRates";
+import { notJoinedForKind } from "@/data/companiesNotJoined";
+
+/** The kit's example companies (owner, 2026-12-16), as the public read would give them. */
+const terms = (t: Partial<PilotOfferTerms> & Pick<PilotOfferTerms, "sitePays">): PilotOfferTerms =>
+  ({ weeks: 4, siteProvides: [], earliestStart: "within_month", afterPilot: "subscription", ...t });
+const row = (n: number, name: string, t: PilotOfferTerms, past = 0, states: JobOfferRow["offer"]["limits"]["states"] = "all_us"): JobOfferRow => ({
+  slug: `c-${String(n).repeat(20)}`, name, robots: ["arm"], pastWorkOfKind: past,
+  offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states }, terms: t },
+});
+const ROWS: JobOfferRow[] = [
+  row(3, "Company C", terms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "humanoid_wheeled", rates: { month: 2900 } }], itemsPerHour: 30 })),
+  row(4, "Company D", terms({ sitePays: { kind: "after_review" } }), 3),
+  row(1, "Company A", terms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 }), 2, ["TX", "OK"]),
+  row(2, "Company B", terms({ sitePays: { kind: "per_item", low: 0.46, high: 0.46 } })),
+  row(5, "Company E", terms({ sitePays: { kind: "after_review" } }), 1),
+];
+const EXAMPLE: EstimateNumbers = { ...EXAMPLE_NUMBERS };
+const UNTOUCHED = { people: false, weekHours: false, payAnHour: false, perHour: false };
+
+describe("the estimate's maths over the company rows", () => {
+  it("sorts by saving, best first, then rows with no figure by past work of the kind", () => {
+    expect(sortFigures(companyFigures(ROWS, EXAMPLE)).map(f => f.row.name))
+      .toEqual(["Company A", "Company B", "Company C", "Company D", "Company E"]);
+  });
+  it("gives the best year's saving, zero when none saves, and nothing when no row has a figure", () => {
+    expect(Math.round(bestYear(companyFigures(ROWS, EXAMPLE))!)).toBe(14560);
+    expect(bestYear(companyFigures([ROWS[0]], EXAMPLE))).toBe(0);
+    expect(bestYear(companyFigures([ROWS[1]], EXAMPLE))).toBeNull();
+  });
+  it("reads a box: blank or below zero is no number", () => {
+    expect(numberFromBox("")).toBeNull();
+    expect(numberFromBox("-2")).toBeNull();
+    expect(numberFromBox("abc")).toBeNull();
+    expect(numberFromBox("12.5")).toBe(12.5);
+  });
+});
+
+function Estimate({ best = 14560 }: { best?: number | null }) {
+  const [numbers, setNumbers] = useState<EstimateNumbers>(EXAMPLE);
+  const [touched, setTouched] = useState(UNTOUCHED);
+  return <EstimateSection kind="packing_kitting" numbers={numbers} touched={touched} best={best}
+    onNumber={(key, value) => { setNumbers(n => ({ ...n, [key]: value })); setTouched(t => ({ ...t, [key]: true })); }} />;
+}
+
+describe("section 2, Estimate your savings", () => {
+  it("starts with the example numbers, says they are examples, and shows the three figures and the per-order line", () => {
+    const { container } = render(<Estimate />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Estimate your savings");
+    expect(screen.getByLabelText("People on the job")).toHaveValue(1);
+    expect(screen.getByLabelText("Hours a week")).toHaveValue(40);
+    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(25);
+    expect(screen.getByLabelText("Orders an hour")).toHaveValue(40);
+    // No box has a name: the form never sends them.
+    for (const input of container.querySelectorAll("input")) expect(input).not.toHaveAttribute("name");
+    expect(container).toHaveTextContent("Example numbers. Change them to yours. Your numbers stay in this browser. Companies never see your pay.");
+    const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
+    expect(band).toHaveTextContent("$4,333a month: what this job costs you now");
+    expect(band).toHaveTextContent("$25.00an hour: below this, a robot saves you money");
+    expect(band).toHaveTextContent("$14,560a year: what the best rate below would save you");
+    expect(band).toHaveTextContent("Per order, the break-even is $0.63.");
+    expect(container).toHaveTextContent("Assumes a robot takes over the whole job. If someone still has to help it, you save less.");
+  });
+
+  it("blanks the figures a blank box needs with a dash, never NaN, and drops the example sentences once every box is changed", () => {
+    const { container } = render(<Estimate />);
+    fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "" } });
+    const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
+    expect(band.textContent).not.toMatch(/NaN/);
+    expect(band).toHaveTextContent("–a month: what this job costs you now");
+    expect(band).not.toHaveTextContent("Per order");
+    fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Hours a week"), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "60" } });
+    expect(band).toHaveTextContent("$11,700a month");
+    expect(container).not.toHaveTextContent("Example numbers.");
+    expect(container).toHaveTextContent("Your numbers stay in this browser. Companies never see your pay.");
+  });
+
+  it("says no rate saves with zero, and leaves the third figure out when no row has a figure", () => {
+    const { container, rerender } = render(<Estimate best={0} />);
+    expect(container).toHaveTextContent("$0a year: none of the rates below saves you money");
+    rerender(<Estimate best={null} />);
+    expect(container).not.toHaveTextContent("a year");
+  });
+});
+
+function Companies({ offers, kind = "packing_kitting" }: { offers: OffersState; kind?: OfferJobType | null }) {
+  const [picked, setPicked] = useState<PickedRow | null>(null);
+  return <CompaniesSection kind={kind} offers={offers} numbers={EXAMPLE} picked={picked} onPick={setPicked} />;
+}
+const ready = (rows: JobOfferRow[]): OffersState => ({ status: "ready", kind: "packing_kitting", rows });
+
+describe("section 3, the companies", () => {
+  it("asks for the job first", () => {
+    render(<Companies kind={null} offers={{ status: "idle", kind: null, rows: [] }} />);
+    expect(screen.getByText(COMPANIES_BEFORE_KIND)).toBeInTheDocument();
+  });
+
+  it("says it could not load them and keeps the page usable", () => {
+    render(<Companies offers={{ status: "failed", kind: "packing_kitting", rows: [] }} />);
+    expect(screen.getByText(COMPANIES_FAILED)).toBeInTheDocument();
+  });
+
+  it("shows each company's own terms, what they come to and the saving, best first, with the note", () => {
+    const { container } = render(<Companies offers={ready(ROWS)} />);
+    expect(container).toHaveTextContent("5 companies · Packing and kitting");
+    expect(screen.getAllByRole("link", { name: "See all companies" })[0]).toHaveAttribute("href", "/companies");
+    const rows = within(container.querySelector("ul")!).getAllByRole("listitem");
+    expect(rows.map(li => li.querySelector("h3")!.textContent)).toEqual(["Company A", "Company B", "Company C", "Company D", "Company E"]);
+    expect(rows[0]).toHaveTextContent("Texas, Oklahoma · Can start within a month");
+    expect(rows[0]).toHaveTextContent("2 past deployments of this kind");
+    // owner, 2026-12-16: customer confirmation of past work is dropped for now; nothing says it.
+    expect(container).not.toHaveTextContent(/confirmed/i);
+    expect(rows[0]).toHaveTextContent("$18 an hour");
+    expect(rows[0]).toHaveTextContent("Up to 45 an hour: keeps up with your 40");
+    expect(rows[0]).toHaveTextContent("$3,120 a month for your job");
+    expect(rows[0]).toHaveTextContent("Saves $1,213 a month");
+    expect(rows[1]).toHaveTextContent("$0.46 an order");
+    expect(rows[1]).toHaveTextContent("Saves $1,144 a month");
+    expect(rows[1]).toHaveTextContent("Pace not stated");
+    expect(rows[1]).not.toHaveTextContent("past deployment");
+    expect(rows[2]).toHaveTextContent("Up to 30 an hour: needs 2 robots for your 40");
+    expect(within(rows[2]).getByText("Costs $1,467 more a month")).toHaveClass("dj-costs");
+    expect(rows[3]).toHaveTextContent("No rate yet");
+    expect(screen.getByText(COMPANIES_TERMS_NOTE)).toBeInTheDocument();
+    expect(within(rows[0]).getByRole("link", { name: "Company A" })).toHaveAttribute("href", "/companies/c-11111111111111111111");
+  });
+
+  it("picks one company at a time; pressing Picked un-picks", () => {
+    const { container } = render(<Companies offers={ready(ROWS)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask to meet Company A" }));
+    expect(screen.getByRole("button", { name: "Picked: Company A" })).toHaveAttribute("aria-pressed", "true");
+    expect(container.querySelectorAll(".dj-company-picked")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Ask to meet Company B" }));
+    expect(screen.getByRole("button", { name: "Ask to meet Company A" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Picked: Company B" }));
+    expect(container.querySelectorAll(".dj-company-picked")).toHaveLength(0);
+  });
+
+  it("with no listed company, says so and lists up to three not on Fullshift yet, each with its source and date", () => {
+    const { container } = render(<Companies offers={ready([])} />);
+    expect(screen.getByText(COMPANIES_NONE)).toBeInTheDocument();
+    const outside = notJoinedForKind("packing_kitting").slice(0, 3);
+    expect(outside.length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: NOT_JOINED_TITLE })).toBeInTheDocument();
+    for (const company of outside) {
+      expect(container).toHaveTextContent(company.name);
+      expect(container).toHaveTextContent(`From its own website, read ${company.checked}.`);
+    }
+    expect(screen.getByText(NOT_JOINED_LINE)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ask to meet/ })).toBeNull();
+  });
+
+  it("says what the company list says of a company not on Fullshift: the kind's own line and the same rate words", () => {
+    // One wording on both pages (`companyListRates.ts`): the line for the kind being looked at, and the published rate in
+    // the list's words, shown here because the job is described and the company takes its kind.
+    const { container } = render(<Companies kind="palletizing" offers={{ status: "ready", kind: "palletizing", rows: [] }} />);
+    const outside = notJoinedForKind("palletizing").slice(0, 3);
+    const rated = outside.find(company => company.rate);
+    expect(rated).toBeDefined();
+    for (const company of outside) expect(container).toHaveTextContent(notJoinedSays(company, "palletizing"));
+    expect(screen.getByText(notJoinedRateWords(rated!.rate!))).toBeInTheDocument();
+    expect(screen.getByText(notJoinedMonthly(rated!.rate!, EXAMPLE)!)).toBeInTheDocument();
+  });
+});

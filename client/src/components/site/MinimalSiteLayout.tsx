@@ -5,7 +5,7 @@ import { useOptionalAuth } from "@/contexts/AuthContext";
 import { LegalUpdateBanner } from "./LegalVersionNotes";
 import { BrandLogo } from "./BrandLogo";
 import { LineIcon } from "./BenchArt";
-import { footerLinks, headerLinks, menuLinks, type NavLink, useCompaniesListed } from "./navigation";
+import { COMPANIES_HEADER_LINK, footerLinks, headerLinks, menuLinks, onCompaniesPage, type NavLink } from "./navigation";
 
 const MENU_ID = "site-menu";
 
@@ -79,15 +79,14 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
   // draws no links, then the account's own as new elements (`key`): nothing in it moves, and nothing of the account
   // shows before it is known. A browser with no session gets a visitor's links from the first render, as before.
   const accountPending = auth?.loading === true && !auth.userData && (signedIn || auth.sessionHeld === true);
-  const footer = useRef<HTMLElement>(null);
-  const noFooter = useRef<HTMLElement>(null);
-  const companiesListed = useCompaniesListed(companiesLink ? footer : noFooter);
   // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there, and
   // Sign in stays on a phone in its place (Bench's post route).
   const onPostingForm = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
   const buyerType = auth?.userData?.buyerType;
   const links = headerLinks(signedIn, signInHref, onPostingForm, buyerType);
-  const current = (link: NavLink) => (signedIn && browseCurrent && link.label === "Find jobs") || (Boolean(path) && path === link.href) ? "page" : undefined;
+  // "Companies" is the open page on the list and on each company's page (owner, 2026-12-16).
+  const current = (link: NavLink) => (signedIn && browseCurrent && link.label === "Find jobs") || (Boolean(path) && path === link.href)
+    || (link === COMPANIES_HEADER_LINK && onCompaniesPage(path)) ? "page" : undefined;
   return (
     <div className="minimal-site">
       <a className="ms-skip" href="#main-content">Skip to content</a>
@@ -112,10 +111,10 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
         </div>
       </header>
       <main id="main-content">{children}</main>
-      <footer className="bare-site-foot" ref={footer}>
+      <footer className="bare-site-foot">
         <div className="bare-site-foot-row">
           <nav aria-label="Footer navigation">
-            {footerLinks(signedIn, companiesListed).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
+            {footerLinks(signedIn, companiesLink).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
             <button type="button" onClick={openCookieSettings}>Cookie settings</button>
           </nav>
           <small className="bare-site-copy">© {new Date().getFullYear()} {COMPANY.legalName}</small>

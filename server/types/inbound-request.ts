@@ -1323,6 +1323,11 @@ export interface InboundRequestPayload {
    * out, the end not before the start. Anything else is refused.
    */
   jobDates?: unknown;
+  /**
+   * The numbers a site typed for its estimate and changed (owner, 2026-12-16; `client/src/lib/jobNumbers.ts`): `{ people,
+   * weekHours, perHour }`, each optional. Never the pay. Anything else is refused.
+   */
+  jobNumbers?: unknown;
   publicTaskListing?: { consent: boolean; statementVersion: string; details: import("../../client/src/types/taskBrowse").TaskListingDetails } | null;
   /** Only sent by the scoped Claude development-test website form. */
   claudeAuthoringConsent?: ConsentAttestationInput | null;
@@ -1408,7 +1413,7 @@ export interface SubmitInboundRequestResponse {
   code?: string;
   /** The form field a refusal is about, when the site can fix it there (`email`, or a text field sent as anything but text,
    * `field_invalid`); `code` then names the reason. */
-  field?: "email" | "robotKinds" | "jobDates" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
+  field?: "email" | "robotKinds" | "jobDates" | "jobNumbers" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
   /**
    * The site's own link to this submission, issued whatever the screen said.
    *

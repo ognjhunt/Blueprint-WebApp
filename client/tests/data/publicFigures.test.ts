@@ -1,9 +1,10 @@
 // @vitest-environment node
 /**
  * Public figures carry their source. The figures a site reads about robots and simulations
- * live in two sourced files under `client/src/data/`: `simulationAccuracy.ts` (the published agreement between a
- * scanned-scene simulation and real tests) and `jobKindToday.ts` (what companies that deploy AI robots say about each
- * kind of job). This checks that every figure in them has a source a reader can open: a non-empty title or company, an
+ * live in sourced files under `client/src/data/`: `simulationAccuracy.ts` (the published agreement between a
+ * scanned-scene simulation and real tests), `jobKindToday.ts` (what companies that deploy AI robots say about each
+ * kind of job) and `companiesNotJoined.ts` (companies not on Fullshift yet, with their published terms; owner,
+ * 2026-12-16). This checks that every figure in them has a source a reader can open: a non-empty title or company, an
  * `https://` address and the day it was read. The type of `SIMULATION_ACCURACY.sources` takes at least one source, so
  * the compiler refuses a figure with none; `JobKindTodayExample.source` is a required field.
  *
@@ -13,6 +14,7 @@
 import { describe, expect, it } from "vitest";
 import { SIMULATION_ACCURACY, type SimulationAccuracySource } from "../../src/data/simulationAccuracy";
 import { JOB_KIND_TODAY, type JobKindTodayExample } from "../../src/data/jobKindToday";
+import { COMPANIES_NOT_JOINED, type NotJoinedCompany } from "../../src/data/companiesNotJoined";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const THIS_FILE = "client/tests/data/publicFigures.test.ts";
@@ -56,6 +58,15 @@ export function exampleSourceProblems(where: string, example: Partial<JobKindTod
   return problems;
 }
 
+/** What is missing from the source of one company not on Fullshift yet. */
+export function notJoinedSourceProblems(where: string, company: Partial<NotJoinedCompany>): Problem[] {
+  const problems: Problem[] = [];
+  if (typeof company.name !== "string" || !company.name.trim()) problems.push(`${where} names no company.`);
+  if (!isPublicAddress(company.website)) problems.push(`${where} has no https:// source address (${String(company.website)}).`);
+  if (typeof company.checked !== "string" || !ISO_DAY.test(company.checked)) problems.push(`${where} has no day it was checked.`);
+  return problems;
+}
+
 export function instruction(problems: Problem[]): string {
   return [
     "Public figures carry their source. Found:",
@@ -82,6 +93,12 @@ describe("public figures carry their source", () => {
     for (const row of KNOWN_TODAY) {
       expect(exampleProblems.includes(row.problem), `"${row.problem}" is fixed; take it off KNOWN_TODAY in ${THIS_FILE}`).toBe(true);
     }
+  });
+
+  it("every company not on Fullshift yet has its name, an https source address and the day the list was checked", () => {
+    const problems = COMPANIES_NOT_JOINED.flatMap((company, index) => notJoinedSourceProblems(`COMPANIES_NOT_JOINED[${index}]`, company));
+    expect(COMPANIES_NOT_JOINED.length).toBeGreaterThan(0);
+    expect(problems.length, instruction(problems)).toBe(0);
   });
 
   it("a kind that says companies do it, or that it was reported, shows at least one sourced example", () => {

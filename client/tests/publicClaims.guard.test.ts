@@ -26,6 +26,7 @@ const CLAIM_FILES = [
   "client/src/lib/publicCopy.ts",
   "client/src/lib/siteStartConsent.ts",
   "client/src/components/site/SiteCaptureStart.tsx",
+  "client/src/components/site/PostEstimate.tsx",
   "server/routes/site-content.ts",
   "client/src/components/site/RobotScene.tsx",
   "client/src/components/site/MinimalSiteLayout.tsx",
@@ -60,6 +61,11 @@ const CLAIM_FILES = [
   // The one list of open jobs on Find jobs (owner, 2026-12-10): a count line, then a card for each job.
   "client/src/components/site/PublicJobsList.tsx",
   "client/src/data/jobKindToday.ts",
+  // Companies that have not joined, listed from the checked reference list (owner, 2026-12-16).
+  "client/src/data/companiesNotJoined.ts",
+  // Past deployments a company adds (owner, 2026-12-16): its own page and the lines its public page and print carry.
+  "client/src/lib/pastDeployments.ts",
+  "client/src/pages/PastDeploymentsSettings.tsx",
   "client/public/llms.txt",
   "client/public/llms-full.txt",
 ] as const;
@@ -155,6 +161,12 @@ const FRAME_FILES = [
   "client/src/pages/CompanyPublicPage.tsx",
   "server/utils/companyProfiles.ts",
   "server/routes/public-companies.ts",
+  // A company's offer for a kind of job, once a person has described one (owner, 2026-12-16).
+  "client/src/lib/jobOffers.ts",
+  // The company list's rate lines for a described job (owner, 2026-12-16).
+  "client/src/lib/companyListRates.ts",
+  "server/utils/publicJobOffers.ts",
+  "server/routes/public-job-offers.ts",
 ] as const;
 
 const FILES = [...CLAIM_FILES, ...FRAME_FILES] as const;

@@ -98,6 +98,10 @@ app.use(express.json({ limit: '8mb' }));
 app.get('/api/csrf', csrfCookieHandler); app.get('/api/csrf-token', csrfCookieHandler);
 app.use('/api/inbound-request', csrfProtection, intake);
 app.use('/api/self-capture/uploads', uploads); app.use('/api/site-task-brief', brief);
+// The post page reads the companies that take the described kind of job (owner, 2026-12-16): the real handler, on the
+// emulators, as the server mounts it (`server/routes.ts`).
+const { default: publicJobOffers } = await import('../../server/routes/public-job-offers');
+app.use('/api/public/job-offers', publicJobOffers);
 // A variant harness (scripts/qa/answer-journey-local-app.ts) sets this before importing
 // this file to mount more real routers and its own health; the plain harness has none.
 const extend = (globalThis as { __reliabilityHarnessExtension?: (app: import('express').Express) => Promise<void> }).__reliabilityHarnessExtension;

@@ -309,7 +309,8 @@ describe("the public company page", () => {
     expect(page).toHaveTextContent("Anyone can see it. Your terms are shown only to sites whose job fits.");
     expect(within(page).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
     expect(within(page).getByRole("link", { name: "Add robots" })).toHaveAttribute("href", "/settings/deployment-offer#offer-robots");
-    expect(within(page).getByRole("link", { name: "Add past work" })).toHaveAttribute("href", "/settings/deployment-offer#past-work");
+    // Past deployments have their own page (owner, 2026-12-16).
+    expect(within(page).getByRole("link", { name: "Add past deployments" })).toHaveAttribute("href", "/settings/past-deployments");
     // The callout carries the booking press while it shows, so the row keeps its line and drops the link.
     expect(within(page).queryByRole("link", { name: "Add a booking link" })).toBeNull();
     expect(page).toHaveTextContent("Booking link: missing");
@@ -362,9 +363,9 @@ describe("the public company page", () => {
         pastWork: [{ kind: "palletizing", robot: "arm", year: 2025, line: "Palletized cartons.", url: null }] } }));
     render(<Overview />);
     const page = await pageSection();
-    for (const done of ["Website icon: done", "Robots: done", "Past work: done", "Booking link: done"]) expect(page).toHaveTextContent(done);
+    for (const done of ["Website icon: done", "Robots: done", "Past deployments: done", "Booking link: done"]) expect(page).toHaveTextContent(done);
     expect(page).toHaveTextContent("Fixed robot arm, Cleaning robot");
-    expect(page).toHaveTextContent("1 job you have done.");
+    expect(page).toHaveTextContent("1 added.");
     expect(within(page).queryByRole("link", { name: /^Add/ })).toBeNull();
   });
 

@@ -79,7 +79,7 @@ test("what is typed before the page's script runs is kept and saved once it runs
 // Owner, 2026-11-30 (friction audit S2-8): what helps opens from one quiet line under it and the empty box is three
 // lines, so the first screen at 390 x 844 holds the description, the place, the email and "Post my job"
 // (e2e/site-journey-fold-390.spec.ts measures it).
-test("phone: the first screen holds the description box, the place, the email and the button, and no video", async ({ page }) => {
+test("phone: the first screen holds the description box; the estimate, then the place, the email and the button follow; no video", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
@@ -95,10 +95,13 @@ test("phone: the first screen holds the description box, the place, the email an
     return (element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
   });
   expect(lines).toBeGreaterThanOrEqual(2.9);
+  // Owner, 2026-12-16 (the approved mockup): the estimate and the companies come before the address, the email and the
+  // button, so those are no longer on the first screen; they come in that order further down.
   const email = await page.locator("#start-email").boundingBox();
-  expect(email!.y + email!.height).toBeLessThanOrEqual(844);
   const button = await post.boundingBox();
-  expect(button!.y + button!.height).toBeLessThanOrEqual(844);
+  const estimate = await page.getByRole("heading", { name: "Estimate your savings" }).boundingBox();
+  expect(estimate!.y).toBeLessThan(email!.y);
+  expect(email!.y).toBeLessThan(button!.y);
   await expect(page.locator("#start-footage")).toHaveCount(0);
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /I have a video|Send video|Next: film the job/ })).toHaveCount(0);

@@ -90,8 +90,11 @@ describe("the offer form", () => {
     expect(more.contains(agree)).toBe(false);
     expect(kinds.compareDocumentPosition(agree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     if (robots) expect(agree.compareDocumentPosition(robots) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Owner, 2026-12-16 (the approved mockup): the robot's pace, one optional box under what the site pays, is also unfolded.
+    const pace = within(form).getByRole("textbox", { name: "How many an hour your robot does" });
+    expect(charge.compareDocumentPosition(pace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...form.querySelectorAll("input, select, textarea")].filter(field => !more.contains(field))
-      .every(field => kinds.contains(field) || field === agree || Boolean(robots?.contains(field)) || charge.contains(field))).toBe(true);
+      .every(field => kinds.contains(field) || field === agree || Boolean(robots?.contains(field)) || charge.contains(field) || field === pace)).toBe(true);
     const publish = within(form).getByRole("button", { name: "Publish" });
     expect(more.contains(publish)).toBe(false);
     expect(publish).toBeVisible();

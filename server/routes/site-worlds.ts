@@ -199,7 +199,7 @@ router.post("/jobs/:taskId/video-ask", csrfProtection, verifyFirebaseToken, asyn
  * The signed-in account as an approved deployment company under the current Terms, refused exactly as the answer route
  * refuses (`/tasks/:taskId/interest`). Fullshift's internal test company has no pilot offer. Null once the refusal is sent.
  */
-async function pilotOfferCompany(res: Response): Promise<{ companyId: string; access: Record<string, any>; email: string; uid: string } | null> {
+export async function pilotOfferCompany(res: Response): Promise<{ companyId: string; access: Record<string, any>; email: string; uid: string } | null> {
   const user = res.locals.firebaseUser;
   if (!user?.email || user.email_verified !== true) { res.status(403).json({ error: "Use your approved company's verified account." }); return null; }
   if (!db) { res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); return null; }

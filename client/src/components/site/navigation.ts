@@ -1,7 +1,6 @@
 // The public chrome's links, in one place: the header, its phone menu and the footer of `MinimalSiteLayout` (every
 // public page). Launch copy, 2026-11-20: one name per link, "Find jobs" for the company job list. The Bench look
 // (2026-12-11): signed in, the header is the account's own, as the signed-in pages (`AppShell`) draw it.
-import { useEffect, useState, type RefObject } from "react";
 import { FIND_JOBS, FIND_JOBS_PATH, POST_JOB, POST_PATH, QUESTIONS_PATH } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 
@@ -40,69 +39,57 @@ export function signedInLinks(buyerType: unknown): NavLink[] {
   return [OVERVIEW_LINK];
 }
 
+/** The path of the list of deployment companies anyone may see (spec 10). */
+export const COMPANIES_PATH = "/companies";
+
 /**
- * The header's links, signed out and in (Bench, 2026-12-11). Signed out: Find jobs, Sign in and the filled "Post a job"
- * (not on the posting form itself, where it would lead to the page already open). Signed in: the account's own links
- * (`signedInLinks`) and Settings, as the signed-in pages' own header has them.
+ * The list of deployment companies in the public header, before Find jobs, for everyone, signed in or not (owner,
+ * 2026-12-16: the approved mockup's header has "Companies"; the list is never empty now, since it also shows the companies
+ * not on Fullshift yet). It is the public header's own: the signed-in pages' header (`AppShell`) keeps its links.
+ */
+export const COMPANIES_HEADER_LINK: NavLink = { href: COMPANIES_PATH, label: "Companies" };
+
+/** Whether `path` is the company list or one company's page, where the header marks "Companies" as the open page. */
+export function onCompaniesPage(path: string): boolean {
+  const bare = path.replace(/\/$/, "");
+  return bare === COMPANIES_PATH || bare.startsWith(`${COMPANIES_PATH}/`);
+}
+
+/**
+ * The header's links, signed out and in (Bench, 2026-12-11). Signed out: Companies, Find jobs, Sign in and the filled
+ * "Post a job" (not on the posting form itself, where it would lead to the page already open). Signed in: Companies, the
+ * account's own links (`signedInLinks`) and Settings.
  */
 export function headerLinks(signedIn: boolean, signInHref: string, onPostingForm: boolean, buyerType?: unknown): { main: NavLink[]; account: NavLink[]; post: NavLink | null } {
   return signedIn
-    ? { main: signedInLinks(buyerType), account: [SETTINGS_LINK], post: null }
-    : { main: primaryNavLinks(false), account: [{ href: signInHref, label: SIGN_IN_LABEL }], post: onPostingForm ? null : POST_JOB_LINK };
+    ? { main: [COMPANIES_HEADER_LINK, ...signedInLinks(buyerType)], account: [SETTINGS_LINK], post: null }
+    : { main: [COMPANIES_HEADER_LINK, ...primaryNavLinks(false)], account: [{ href: signInHref, label: SIGN_IN_LABEL }], post: onPostingForm ? null : POST_JOB_LINK };
 }
 
 /** The phone menu's links (Bench's menu): every page a visitor may want, one per row; a company's offers too. */
 export function menuLinks(signedIn: boolean, signInHref: string, onPostingForm: boolean, buyerType?: unknown): NavLink[] {
   return signedIn
-    ? [...signedInLinks(buyerType), ...(buyerType === "robot_team" ? [OFFERS_LINK] : []), SETTINGS_LINK]
-    : [HOME_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [POST_JOB_LINK]), QUESTIONS_LINK, { href: signInHref, label: SIGN_IN_LABEL }];
+    ? [...signedInLinks(buyerType), COMPANIES_HEADER_LINK, ...(buyerType === "robot_team" ? [OFFERS_LINK] : []), SETTINGS_LINK]
+    : [HOME_LINK, COMPANIES_HEADER_LINK, ...primaryNavLinks(false), ...(onPostingForm ? [] : [POST_JOB_LINK]), QUESTIONS_LINK, { href: signInHref, label: SIGN_IN_LABEL }];
 }
 
-/** The list of deployment companies anyone may see (spec 10): in the footer, never the header. */
-export const COMPANIES_LINK: NavLink = { href: "/companies", label: "Deployment companies" };
+/** The footer's link to the list of deployment companies. */
+export const COMPANIES_LINK: NavLink = { href: COMPANIES_PATH, label: "Deployment companies" };
 
 /**
  * The footer's links; each layout adds "Cookie settings" and the company line. Find jobs is here so a deployment
  * company on a phone, where the header has no room for it, can always reach it (2026-12-09); it is the header's own link
- * (`primaryNavLinks`), so a signed-in company lands on the job list there too. "Deployment companies"
- * shows only while at least one company is listed (`useCompaniesListed`): an empty list is not linked from every page.
+ * (`primaryNavLinks`), so a signed-in company lands on the job list there too. "Deployment companies" is always there
+ * (owner, 2026-12-16: the list is never empty now, since it also shows the companies not on Fullshift yet), except where a
+ * layout leaves it out (`companiesLink` false: a site's private job page, and the signed-in pages' footer).
  */
-export function footerLinks(signedIn: boolean, companiesListed: boolean): NavLink[] {
+export function footerLinks(signedIn: boolean, companiesLink = true): NavLink[] {
   return [
     ...primaryNavLinks(signedIn),
-    ...(companiesListed ? [COMPANIES_LINK] : []),
+    ...(companiesLink ? [COMPANIES_LINK] : []),
     QUESTIONS_LINK,
     { href: `${QUESTIONS_PATH}#who-we-are`, label: "About" },
     { href: "/privacy", label: "Privacy" },
     { href: "/terms", label: "Terms" },
   ];
-}
-
-let companiesListed: Promise<boolean> | null = null;
-/**
- * Whether `/companies` lists at least one company, from the list's own read (`/api/public/companies`, its `total`). It is
- * asked once per page load, when the footer (`footer`) comes within a screen of view, so it never competes with the
- * page's first paint or its own requests. False until it answers, and when it fails or the browser cannot tell when the
- * footer is near: the link then waits for the next page. It is a footer link, so nothing above the footer moves when it
- * appears.
- */
-export function useCompaniesListed(footer: RefObject<HTMLElement | null>): boolean {
-  const [listed, setListed] = useState(false);
-  useEffect(() => {
-    const element = footer.current;
-    if (!element || typeof IntersectionObserver === "undefined") return;
-    let live = true;
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      observer.disconnect();
-      companiesListed ??= fetch("/api/public/companies")
-        .then(response => response.ok ? response.json() : null)
-        .then(body => typeof body?.total === "number" && body.total > 0)
-        .catch(() => false);
-      void companiesListed.then(value => { if (live) setListed(value); });
-    }, { rootMargin: "100% 0px" });
-    observer.observe(element);
-    return () => { live = false; observer.disconnect(); };
-  }, [footer]);
-  return listed;
 }

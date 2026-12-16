@@ -71,6 +71,8 @@ const IMPORTERS: Array<{ module: string; set: string; then?: string }> = [
   { module: "client/src/pages/workspace/Overview.tsx", set: WORKSPACE },
   { module: "client/src/pages/workspace/Settings.tsx", set: WORKSPACE },
   { module: "client/src/pages/PilotOfferSettings.tsx", set: WORKSPACE, then: "client/src/components/workspace/offer-form.css" },
+  // Past deployments (owner, 2026-12-16): the offer form's vocabulary, then its own sheet.
+  { module: "client/src/pages/PastDeploymentsSettings.tsx", set: WORKSPACE, then: "client/src/components/workspace/offer-form.css" },
   { module: "client/src/components/blueprint/app/AppShell.tsx", set: WORKSPACE, then: "client/src/components/workspace/workspace.css" },
   { module: "client/src/components/workspace/CompanyHome.tsx", set: WORKSPACE, then: "client/src/components/workspace/company-home.css" },
   // Find jobs' job-preferences card, downloaded on its own for a signed-in company (`TaskBrowse`); Settings imports it too.

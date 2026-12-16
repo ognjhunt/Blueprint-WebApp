@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { PAST_DEPLOYMENTS_PATH, PAST_DEPLOYMENTS_ROW_LABEL, pastDeploymentsCountLine } from "@/lib/pastDeployments";
 import { Link } from "wouter";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -410,9 +411,10 @@ export function companyPageChecklist(offers: Extract<CompanyOffersState, { state
     { key: "robots", done: robots.length > 0, title: "Robots",
       line: robots.length ? robotKindsShown(robots).map(kind => ROBOT_KIND_LABELS[kind]).join(", ") : "Say which robots each offer uses.",
       ...(robots.length ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#offer-robots`, press: "Add robots" }) },
-    { key: "past-work", done: pastWork > 0, title: "Past work",
-      line: pastWork ? `${pastWork} ${pastWork === 1 ? "job" : "jobs"} you have done.` : "Jobs you have done, on Fullshift or on your own.",
-      ...(pastWork ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#past-work`, press: "Add past work" }) },
+    // Past deployments have their own page (owner, 2026-12-16).
+    { key: "past-work", done: pastWork > 0, title: PAST_DEPLOYMENTS_ROW_LABEL,
+      line: pastWork ? `${pastDeploymentsCountLine(pastWork)}.` : "Deployments you did outside Fullshift.",
+      ...(pastWork ? {} : { href: PAST_DEPLOYMENTS_PATH, press: "Add past deployments" }) },
     { key: "booking", done: Boolean(offer?.bookingUrl), title: "Booking link",
       line: offer?.bookingUrl ? "Sites get it once you both agree to meet." : "Your calendar page. Sites get it once you both agree to meet.",
       // The callout above already carries this press while it shows; the row keeps its line only.
