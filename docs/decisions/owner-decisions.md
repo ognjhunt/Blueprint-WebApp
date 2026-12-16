@@ -9,6 +9,60 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-16: every home example has its own estimate (owner)
+
+Only the first of the home card's six examples (pack orders) had an estimate
+under its title; the other five showed a blank area, because all the panels
+share one height. Asked why only example 1 was filled in, the owner chose
+"Draft the figures", then said "make the figures realistic for each type of
+job". Shown the draft and asked "Build the six examples with the draft
+figures as they are?", the owner answered: "Build the figures".
+
+**The six examples.** Each is one person doing the clip's job, with three
+example companies (Company A by the robot, Company B by the thing done,
+Company C by the robot) and the figures worked out at run time by the post
+page's maths:
+
+- Pack orders: packing 40 orders an hour, 80 hours a week at $17 an hour.
+- Fold towels: folding 100 pieces an hour, 56 hours a week at $17 an hour.
+- Stack cases: stacking 250 cases an hour, 80 hours a week at $19 an hour.
+- Portion food: making 900 portions an hour, 80 hours a week at $17 an hour.
+- Move totes: making 120 trips an hour, 80 hours a week at $19 an hour.
+- Feed parcels: feeding 1,200 items an hour, 80 hours a week at $18 an hour.
+
+Example 1 moved from $25 an hour and 40 hours a week to $17 and 80. Of the
+eighteen company rows, 13 save and 5 cost more. The note prints the pace
+with a thousands separator ("1,200 items an hour").
+
+**Where the figures come from.**
+
+- Pay an hour: the post page's starting pay for each kind.
+- Hours a week: an estimate, not sourced (two 40-hour shifts; laundry seven
+  8-hour days).
+- Hand pace: packing 40 (published figures range 20 to 60); folding 100 (80
+  to 120, weakly sourced); cases 250 (a material-handling dealer's "rough
+  estimate" of 180 to 360); portions 900 (a robot company's statement of 15
+  to 20 trays a minute per worker); tote trips 120 (an estimate, nothing
+  published); parcels 1,200 (a conveyor maker's 1,000 to 1,300 per
+  operator).
+- Hourly and monthly rates are real published prices, each from one
+  company: $14 and $18 an hour is one company's price list for palletizing
+  and picking, borrowed for packing and folding where nobody publishes a
+  price; $12 and $16 an hour is a kitchen-robot company's published price;
+  $2,500 a month is one company's published "starting at" price for
+  humanoids; $8,500 a month was reported from a securities filing.
+- Per-item prices: nobody publishes one; set 20 to 47 percent under the hand
+  cost per item, following one company's statement of "10–50% below your
+  cost per pick".
+- Robot paces behind "2 robots": a folding robot at 60 percent of a person's
+  pace and a humanoid moving 66 totes an hour are published claims; the
+  packing robot at half pace and the parcel robot at 900 an hour are
+  estimates.
+
+Set-up charges (published ones are $10,000 and $25,000) are not in the card.
+Every company and figure on the card is made up, and the card says "Example
+figures".
+
 ## 2026-12-16: the home button, the "Example numbers" tag, the claim link and numbers read from the words (owner)
 
 Asked "Should I add the three small fixes and the button change to the

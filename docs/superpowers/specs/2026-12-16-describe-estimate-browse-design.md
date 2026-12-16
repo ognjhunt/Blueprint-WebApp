@@ -28,7 +28,11 @@ Past deployments let it bring that history with it.
    today and three example companies), marked "Example figures". A company
    whose robot is slower than the job says how many robots ("Company C · 2
    robots at $2,900 a month"), and the note gives the job's pace ("1 person
-   packing 40 orders an hour, …").
+   packing 40 orders an hour, …"). Later the same day every one of the six
+   examples got its own estimate, each for one person doing that job (owner,
+   2026-12-16: "Build the figures"); the pack-orders example moved to $17 an
+   hour and 80 hours a week, so its Company C row now reads "Company C · 2
+   robots at $18 an hour". See the owner decisions log.
 2. **Post page**, one page in three parts.
    - *Describe your job.* The same box as before. Under it, the kind of job
      we read from the words, with "Change".
