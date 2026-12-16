@@ -97,6 +97,7 @@ describe("pages and emails say meet, never introduction", () => {
     // The shorter versions (owner, 2026-12-01): the offer statement `.4` and the answer line 2026-12-01.1.
     expect(offers.PILOT_OFFER_STATEMENT_4).not.toMatch(WORD);
     expect(offers.PILOT_OFFER_STATEMENT_5).not.toMatch(WORD);
+    expect(offers.PILOT_OFFER_STATEMENT_6).not.toMatch(WORD);
     expect((await import("@/lib/companyResponses")).COMPANY_RESPONSE_STATEMENT).not.toMatch(WORD);
   });
 

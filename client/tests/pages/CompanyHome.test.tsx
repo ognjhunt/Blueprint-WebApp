@@ -306,7 +306,8 @@ describe("the public company page", () => {
     const page = await pageSection();
     expect(page).toHaveTextContent("Listed · ");
     // Owner, 2026-12-01: who sees it, not a list of what the checklist below already names.
-    expect(page).toHaveTextContent("Anyone can see it. Your terms are shown only to sites whose job fits.");
+    // Owner, 2026-12-16: the terms also reach anyone who describes a job the company takes, under the current statement.
+    expect(page).toHaveTextContent("Anyone can see it. Your terms are not on it. Sites whose job fits see them, and once you publish under the current statement, so does anyone who describes a job you take.");
     expect(within(page).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
     expect(within(page).getByRole("link", { name: "Add robots" })).toHaveAttribute("href", "/settings/deployment-offer#offer-robots");
     // Past deployments have their own page (owner, 2026-12-16).

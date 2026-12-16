@@ -79,9 +79,24 @@ export const PILOT_OFFER_STATEMENT_5 = "Anyone can see your company page: your n
   + "where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree "
   + "to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request "
   + "is enough. Your terms are your own, not a quote; Fullshift does not check them.";
+/**
+ * The sixth version (owner, 2026-12-16, "new one"): `.5` word for word but for its second sentence. "Sites whose job fits
+ * see this offer's terms." becomes "Anyone who describes a job of a kind you take sees this offer's terms, before or after
+ * they post it.", so a person who has described a job but not posted it sees the company's terms on the post page and the
+ * company list (`pilotOfferStatementShowsBeforePosting`, read from these words). It lists the company and names its icon
+ * as `.5` does. `.1` to `.5` stay as the record of what the companies that published under them agreed to: an offer
+ * published under one of them is not shown before posting until its company publishes again under this one. The Terms
+ * say the same from 2026-12-16.1 (`RATES_BEFORE_POSTING_TERMS_VERSION`).
+ */
+export const PILOT_OFFER_STATEMENT_6_VERSION = "deployment-offer-2026-12-16.6";
+export const PILOT_OFFER_STATEMENT_6 = "Anyone can see your company page: your name, website and its icon, the jobs you take, "
+  + "where you work, your robots and past work. Anyone who describes a job of a kind you take sees this offer's terms, "
+  + "before or after they post it. When you and a site both agree to meet, you each get the other's contact details; with "
+  + "'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; "
+  + "Fullshift does not check them.";
 /** The version the offer form shows and records now. */
-export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_5_VERSION;
-export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_5;
+export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_6_VERSION;
+export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_6;
 /**
  * Every version an offer may be published under: the versions in force (owner, 2026-12-02: a press agrees to the words
  * shown). Publish under any of them does what its own words say and no more: an offer under `.1` is not listed and keeps
@@ -90,15 +105,16 @@ export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_5;
  * pressed. A change of words adds its version here.
  */
 export const PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
-  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5_VERSION] as const;
+  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5_VERSION, PILOT_OFFER_STATEMENT_6_VERSION] as const;
 export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE;
 /** The words of each version in `PILOT_OFFER_STATEMENT_VERSIONS`, as recorded. */
 export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT,
   [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2, [PILOT_OFFER_STATEMENT_3_VERSION]: PILOT_OFFER_STATEMENT_3,
-  [PILOT_OFFER_STATEMENT_4_VERSION]: PILOT_OFFER_STATEMENT_4, [PILOT_OFFER_STATEMENT_5_VERSION]: PILOT_OFFER_STATEMENT_5 };
+  [PILOT_OFFER_STATEMENT_4_VERSION]: PILOT_OFFER_STATEMENT_4, [PILOT_OFFER_STATEMENT_5_VERSION]: PILOT_OFFER_STATEMENT_5,
+  [PILOT_OFFER_STATEMENT_6_VERSION]: PILOT_OFFER_STATEMENT_6 };
 /**
  * The words by which a version tells the company it is listed for anyone to see (`opens`, its first words) with its robots
- * and past work (`names`): `.2` and `.3` in theirs, `.4` and `.5` in theirs.
+ * and past work (`names`): `.2` and `.3` in theirs, `.4` to `.6` in theirs.
  */
 const LISTING_WORDS: ReadonlyArray<{ opens: string; names: string }> = [
   { opens: "We list your company on Blueprint for anyone to see", names: "the robots you use and the past work you enter" },
@@ -115,10 +131,10 @@ export function pilotOfferStatementLists(version: unknown): boolean {
 }
 /**
  * Whether an offer published under this statement may show its terms to a person who has described a job of its kind but
- * not posted it yet (the post page and the company list, 2026-12-16). Every statement so far says a site whose job fits
- * sees the terms (`.2`/`.3`: 'only to a site whose job fits this offer on paper'), so none qualifies. The owner decides:
- * either a statement in force already covers it, or a new version says so. Until then the public read returns nothing.
- * Read from the version's own words, not its name.
+ * not posted it yet (the post page and the company list, 2026-12-16). `.1` to `.5` say a site whose job fits sees the
+ * terms (`.2`/`.3`: 'only to a site whose job fits this offer on paper'), so they do not qualify; `.6` says "Anyone who
+ * describes a job of a kind you take sees this offer's terms, before or after they post it." (owner, 2026-12-16: "new
+ * one"), so it does. Read from the version's own words, not its name.
  */
 export function pilotOfferStatementShowsBeforePosting(version: unknown): boolean {
   if (typeof version !== "string" || !PILOT_OFFER_STATEMENT_VERSIONS.includes(version)) return false;
@@ -127,7 +143,7 @@ export function pilotOfferStatementShowsBeforePosting(version: unknown): boolean
 /**
  * Whether an offer published under this version told the company that a site sees its website's icon: only then is the
  * icon fetched, stored or shown (`server/utils/companyMark.ts`). Read from the version's own words, not its name: "your
- * website and its icon" (`.1` to `.3`), "website and its icon" (`.4` and `.5`).
+ * website and its icon" (`.1` to `.3`), "website and its icon" (`.4` to `.6`).
  */
 export function pilotOfferStatementNamesIcon(version: unknown): boolean {
   return typeof version === "string" && PILOT_OFFER_STATEMENT_VERSIONS.includes(version)

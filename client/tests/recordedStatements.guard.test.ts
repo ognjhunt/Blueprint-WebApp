@@ -24,8 +24,8 @@ import { TASK_CONFIRMATION_LINE_VERSIONS, TASK_CONFIRMATION_STATEMENTS, TASK_CON
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
 import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_STATEMENTS, AUTO_INTRODUCE_STATEMENT_VERSIONS, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION,
-  PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5, PILOT_OFFER_STATEMENT_5_VERSION,
-  PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS, pilotOfferStatementLists, pilotOfferStatementNamesIcon } from "@/lib/pilotOffers";
+  PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5, PILOT_OFFER_STATEMENT_5_VERSION, PILOT_OFFER_STATEMENT_6, PILOT_OFFER_STATEMENT_6_VERSION,
+  PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS, pilotOfferStatementLists, pilotOfferStatementNamesIcon, pilotOfferStatementShowsBeforePosting } from "@/lib/pilotOffers";
 import { FINAL_TERMS_COMPANY_CURRENT_STATEMENT_VERSION, FINAL_TERMS_COMPANY_STATEMENT_TEXTS, FINAL_TERMS_COMPANY_STATEMENT_VERSIONS_IN_FORCE,
   FINAL_TERMS_SITE_CURRENT_STATEMENT_VERSION, FINAL_TERMS_SITE_STATEMENT_VERSIONS_IN_FORCE, finalTermsSiteStatementFor } from "@/lib/finalTerms";
 import { REVIEW_COMPANY_STATEMENT, REVIEW_COMPANY_STATEMENT_VERSION, REVIEW_SITE_STATEMENT_VERSION, reviewSiteStatement } from "@/lib/deploymentRecord";
@@ -128,6 +128,10 @@ const CONSTANT_STATEMENTS = [
   // after the rename. It lists the company and names its icon as `.4` does. The form shows and records it from now on;
   // `.4` stays above for the offers published under it.
   { name: "deployment offer, listed, shorter, Fullshift", version: "deployment-offer-2026-12-15.5", actual: PILOT_OFFER_STATEMENT_5_VERSION === "deployment-offer-2026-12-15.5" ? PILOT_OFFER_STATEMENT_5 : "", text: "Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; Fullshift does not check them." },
+  // Owner, 2026-12-16 ("new one"): `.5` word for word but for its second sentence, which says anyone who describes a job of a
+  // kind the company takes sees its terms, before or after they post it. It lists the company and names its icon as `.5`
+  // does. The form shows and records it from now on; `.5` stays above for the offers published under it.
+  { name: "deployment offer, listed, shorter, before posting", version: "deployment-offer-2026-12-16.6", actual: PILOT_OFFER_STATEMENT_6_VERSION === "deployment-offer-2026-12-16.6" ? PILOT_OFFER_STATEMENT_6 : "", text: "Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work. Anyone who describes a job of a kind you take sees this offer's terms, before or after they post it. When you and a site both agree to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; Fullshift does not check them." },
   // The offer form's switch (owner, 2026-11-28), recorded with the company's response line under it: its first label
   // under that line's own version, kept for the companies that switched it on, and the label in "meet" words (owner,
   // 2026-12-01) under its own version from now on.
@@ -307,11 +311,19 @@ describe("recorded statements keep their exact text under their version", () => 
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2", "deployment-offer-2026-12-01.3",
-      "deployment-offer-2026-12-01.4", "deployment-offer-2026-12-15.5"]);
-    expect({ version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT }).toEqual({ version: "deployment-offer-2026-12-15.5", text: PILOT_OFFER_STATEMENT_5 });
-    // `.4` and `.5` list the company and name its icon, as `.2` and `.3` do; `.1` lists nobody.
+      "deployment-offer-2026-12-01.4", "deployment-offer-2026-12-15.5", "deployment-offer-2026-12-16.6"]);
+    expect({ version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT }).toEqual({ version: "deployment-offer-2026-12-16.6", text: PILOT_OFFER_STATEMENT_6 });
+    // `.4` to `.6` list the company and name its icon, as `.2` and `.3` do; `.1` lists nobody.
     expect(PILOT_OFFER_STATEMENT_VERSIONS.map(version => [pilotOfferStatementLists(version), pilotOfferStatementNamesIcon(version)]))
-      .toEqual([[false, true], [true, true], [true, true], [true, true], [true, true]]);
+      .toEqual([[false, true], [true, true], [true, true], [true, true], [true, true], [true, true]]);
+    // Only `.6` says, in its own words, that a person who describes a job sees the terms before posting (owner, 2026-12-16).
+    expect(PILOT_OFFER_STATEMENT_VERSIONS.map(version => pilotOfferStatementShowsBeforePosting(version)))
+      .toEqual([false, false, false, false, false, true]);
+    // `.6` is `.5` with its second sentence replaced, and nothing else.
+    const SECOND_THEN = " Sites whose job fits see this offer's terms. ";
+    const SECOND_NOW = " Anyone who describes a job of a kind you take sees this offer's terms, before or after they post it. ";
+    expect(PILOT_OFFER_STATEMENT_5.split(SECOND_THEN)).toHaveLength(2);
+    expect(PILOT_OFFER_STATEMENT_6).toBe(PILOT_OFFER_STATEMENT_5.replace(SECOND_THEN, SECOND_NOW));
     // The answer line: the current one is the shorter line, and every earlier one keeps validating what was given under it.
     expect({ version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }).toEqual({ version: "company-response-2026-12-01.1",
       text: "The site sees your name, website and any estimate (an estimate, not a quote). If you apply and the site accepts, you each get the other's contact details." });

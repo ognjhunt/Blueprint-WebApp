@@ -9,6 +9,37 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-16: a company's rates are shown before a job is posted, under a new offer statement and one Terms sentence (owner)
+
+Someone who has described a job, but not posted it, could not see the rates of
+the deployment companies that take that kind of job: every offer statement in
+force said only that "Sites whose job fits see this offer's terms." The owner
+chose a new statement sentence ("new one") and approved the Terms sentence
+("yes approve the terms sentence"). Both are published at once, with no email,
+and nobody is asked to agree again.
+
+The deployment offer statement companies agree to when they publish: new
+version `deployment-offer-2026-12-16.6`, which is `.5` word for word but for
+its second sentence:
+
+> Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work. Anyone who describes a job of a kind you take sees this offer's terms, before or after they post it. When you and a site both agree to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; Fullshift does not check them.
+
+`.1` to `.5` stay in force with their text unchanged. Whether an offer's terms
+show before posting is read from the words of the statement it was published
+under, so an offer published under `.1` to `.5` stays hidden before posting
+until its company publishes again (under `.6`). It is still listed and still
+shown to a site whose job fits, as before.
+
+The Terms: version 2026-12-16.1 changes one sentence of section 4, "For
+deployment companies". "Your terms are shown only to a site whose job fits
+your offer." becomes:
+
+> Your terms are shown to a site whose job fits your offer. If you publish under the current offer statement, anyone who describes a job of a kind you take also sees them, before or after they post it.
+
+Nothing else in the Terms changes, and the Privacy Policy did not change (it
+stays 2026-12-15.1). The record is
+`docs/legal/terms-rates-before-posting-2026-12-16.md`.
+
 ## 2026-12-16: describe, estimate, browse; past deployments (owner)
 
 The owner had a mockup made of three screens and approved it: "I LIKE THIS

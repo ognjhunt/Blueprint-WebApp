@@ -8,9 +8,10 @@
  * What is shown, and to whom, is fixed by the offer statement the company published under (`pilotOffers.ts`):
  * - under `deployment-offer-2026-11-28.1`: a site whose job fits sees the name, website, icon and terms; nothing more,
  *   and the company is never listed;
- * - under `deployment-offer-2026-11-28.2`, `deployment-offer-2026-12-01.3`, `deployment-offer-2026-12-01.4` or `deployment-offer-2026-12-15.5` (`pilotOfferStatementLists`): also listed for anyone to see (`/companies`), with
+ * - under `deployment-offer-2026-11-28.2`, `deployment-offer-2026-12-01.3`, `deployment-offer-2026-12-01.4`, `deployment-offer-2026-12-15.5` or `deployment-offer-2026-12-16.6` (`pilotOfferStatementLists`): also listed for anyone to see (`/companies`), with
  *   the jobs it takes, where it works, the robots it uses and the past work it enters. Its terms stay for a site whose job
- *   fits: the public page and the list never carry them.
+ *   fits: the public page and the list never carry them. Under `.6` alone (owner, 2026-12-16) a person who has described a
+ *   job of a kind it takes also sees its terms, through `GET /api/public/job-offers` (`server/utils/publicJobOffers.ts`).
  *
  * Every word a company types here (a robot model, a past-work line) is refused at save when it holds a contact detail or
  * a name (`profileTextProblem`), and read through the same checks again before anyone sees it. A past-work line also
