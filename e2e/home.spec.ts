@@ -56,6 +56,9 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   // still no count of views or responses, which the job page does not show.
   await expect(card.getByRole("list", { name: "Example estimate" })).toContainText("Today");
   await expect(card).toContainText("Example figures.");
+  // The two robots and the job's pace are on the card (owner, 2026-12-16).
+  await expect(card.getByRole("list", { name: "Example estimate" })).toContainText("Company C · 2 robots at $2,900 a month");
+  await expect(card).toContainText("1 person packing 40 orders an hour, 40 hours a week at $25 an hour. Example figures.");
   await expect(card.getByRole("list", { name: "Example responses" })).toHaveCount(0);
   await expect(card).not.toContainText("views");
   await card.getByRole("button", { name: "Next example" }).click();

@@ -24,7 +24,10 @@ Past deployments let it bring that history with it.
 1. **Home.** The headline stays. Under it, the new line and three steps:
    Describe your job, Estimate savings, Browse companies. The example card
    under the pack-orders clip shows one worked estimate (what the job costs
-   today and three example companies), marked "Example figures".
+   today and three example companies), marked "Example figures". A company
+   whose robot is slower than the job says how many robots ("Company C · 2
+   robots at $2,900 a month"), and the note gives the job's pace ("1 person
+   packing 40 orders an hour, …").
 2. **Post page**, one page in three parts.
    - *Describe your job.* The same box as before. Under it, the kind of job
      we read from the words, with "Change".

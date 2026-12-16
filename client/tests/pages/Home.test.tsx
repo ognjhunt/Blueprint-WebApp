@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
+import { ClipEstimateRows } from "@/components/site/ExampleClips";
 import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATE } from "@/lib/exampleClips";
 import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_STARTERS } from "@/lib/jobExamples";
@@ -445,12 +446,22 @@ describe("Site-led homepage", () => {
       "Today$4,333 a month",
       "Company A · $18 an hourSaves $1,213 a month",
       "Company B · $0.46 an orderSaves $1,144 a month",
-      "Company C · $2,900 a monthCosts $1,467 more",
+      // Company C's robot does 30 an hour for the job's 40: two robots, and the label says so (owner, 2026-12-16).
+      "Company C · 2 robots at $2,900 a monthCosts $1,467 more",
     ]);
     expect(within(block).getByText("Costs $1,467 more")).toHaveClass("clip-estimate-costs");
     expect(within(block).getByText("Saves $1,213 a month")).not.toHaveClass("clip-estimate-costs");
-    expect(block).toHaveTextContent("1 person, 40 hours a week at $25 an hour. Example figures.");
+    // The note carries the job's pace, so the two robots can be read from the card (owner, 2026-12-16).
+    expect(block.querySelector(".clip-estimate-note")).toHaveTextContent(
+      /^1 person packing 40 orders an hour, 40 hours a week at \$25 an hour\. Example figures\.$/);
     expect(HOME_CLIP_ESTIMATE.companies.map(c => c.name)).toEqual(["Company A", "Company B", "Company C"]);
+  });
+
+  it("with no pace, the note keeps its old form and no robot count is shown", () => {
+    const estimate = { ...HOME_CLIP_ESTIMATE, numbers: { ...HOME_CLIP_ESTIMATE.numbers, perHour: null } };
+    const { container } = render(<ClipEstimateRows estimate={estimate} />);
+    expect(container.querySelector(".clip-estimate-note")).toHaveTextContent(/^1 person, 40 hours a week at \$25 an hour\. Example figures\.$/);
+    expect(container).not.toHaveTextContent("robots at");
   });
 
   // Loading (owner, 2026-12-10: faster clips, most of all on a phone). One video per clip, stacked in one frame. The first has
