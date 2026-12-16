@@ -200,3 +200,24 @@
   .ws-past-row > .ws-past-year { grid-column: 1 / -1; max-width: 120px; }
   .ws-pilot-offer .ws-model input:not([type="checkbox"]) { width: calc(100vw - 120px); max-width: 260px; }
 }
+
+/* Past deployments (owner, 2026-12-16): how long each ran, the first six, then "Show all N". */
+.cp-work-how-long, .bare-screen .cp-work-how-long { margin: 0; color: var(--ms-muted); font-size: 14px; }
+.cp-work:not(.is-all) > li.cp-work-extra { display: none; }
+.cp-work-all { justify-self: start; min-height: 44px; margin: 0 18px 14px; padding: 0 16px; border: 1.5px solid var(--site-control);
+  border-radius: var(--site-radius); background: transparent; color: var(--ms-link); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.cp-work-all:hover { background: var(--site-panel); }
+.cp-work-all:focus-visible { outline: 2px solid var(--ms-ink); outline-offset: 2px; }
+.cp-print-head { display: none; }
+
+/* A company's page printed or saved as a PDF: its record, nothing to press, no site frame; cards whole on a page. */
+@media print {
+  body:has(.cp-page) .bare-site-head, body:has(.cp-page) .bare-site-foot, body:has(.cp-page) .ms-cookie-panel,
+  .cp-page .b-back, .cp-page .cp-action, .cp-page button, .cp-page .cd-filters { display: none !important; }
+  .cp-page { max-width: none; padding: 0; }
+  .cp-page .cp { display: block; }
+  .cp-page .cp-print-head { display: block; margin: 0 0 16px; font-size: 13px; color: var(--ms-ink); }
+  .cp-page .cp-work > li.cp-work-extra { display: grid; }
+  .cp-page .cp-work > li, .cp-page .rb-band, .cp-page .cp-section > div, .cp-page .rb-claim { break-inside: avoid-page; }
+  .cp-page a { color: inherit; }
+}

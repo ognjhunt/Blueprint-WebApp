@@ -145,7 +145,7 @@ export default function PastDeploymentsSettings() {
                   onChange={() => set(at, { running: !draft.running })} /> {FIELD_RUNNING}</label>
               </div>
               <label>{FIELD_LINE}<input maxLength={PAST_WORK_LINE_MAX_CHARS} value={draft.line} aria-describedby={`pd-line-hint-${at}`}
-                placeholder="Packed orders into cartons on one line, two shifts" onChange={event => set(at, { line: event.target.value })} /></label>
+                placeholder="Packed orders into cartons, two shifts" onChange={event => set(at, { line: event.target.value })} /></label>
               <p className="ws-note" id={`pd-line-hint-${at}`}>{FIELD_LINE_HINT}</p>
               <label>{FIELD_URL}<input type="url" inputMode="url" maxLength={PAST_WORK_URL_MAX_CHARS} value={draft.url} placeholder="https://"
                 onChange={event => set(at, { url: event.target.value })} /></label>
