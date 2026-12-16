@@ -454,6 +454,11 @@ export const SIMULATION_WITHOUT_RULE = "This simulation has no rule for what cou
 export const SIMULATION_NOT_FINISHED = "The simulation of the site is not finished yet.";
 /** Under the simulation's buttons once its download is ready. */
 export const SIMULATION_DOWNLOAD_HINT = "A 3D simulation of the site, to test in your own tools. Open scene.usda first; the README inside explains each file.";
+/**
+ * The same, for a package built with SpAItial Proxima-1 (`website_company_simulation.v2`, owner, 2026-12-16): the folders
+ * it holds and the two files beside them. Names no file to open first: each folder is a format of its own.
+ */
+export const SIMULATION_DOWNLOAD_HINT_V2 = "A 3D simulation of the site, to test in your own tools: MuJoCo (mujoco/), Isaac Sim (isaac_sim/), URDF (urdf/) and GLB (glb/), with success_rule.json and objects.json. The README inside explains each file.";
 
 /**
  * The day the job was posted, as the company's job page says it when it has no "Validated" line to say "Posted today"

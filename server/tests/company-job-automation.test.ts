@@ -158,6 +158,10 @@ const ZIP_BYTES = Buffer.from("PK-ZIP-BYTES");
 const ZIP_DIGEST = `sha256:${createHash("sha256").update(ZIP_BYTES).digest("hex")}`;
 /** The package's version in its file name: the first 8 hex of its digest. */
 const ZIP_VERSION = ZIP_DIGEST.slice("sha256:".length, "sha256:".length + 8);
+/** The 3D view's file of a version 2 package (`scene.glb`). */
+const GLB_BYTES = Buffer.from("glTF-GLB-BYTES");
+const GLB_DIGEST = `sha256:${createHash("sha256").update(GLB_BYTES).digest("hex")}`;
+const glbRead = vi.hoisted(() => ({ bytes: null as Buffer | null, digest: null as string | null, status: 200 }));
 function companyClip() {
   const value: Record<string, unknown> = { schema_version: "website_company_clip.v1", capture_id: CAPTURE,
     clip_revision: `sha256:${"3".repeat(64)}`, state: "ready", format: "mp4_h264_faststart_video_only", content_type: "video/mp4",
@@ -232,6 +236,7 @@ beforeEach(async () => {
   seams.tokens.clear();
   seams.sendEmail.mockClear();
   pipelineReads.length = 0;
+  Object.assign(glbRead, { bytes: null, digest: null, status: 200 });
   vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", "fixture-ticket-secret");
   vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
   vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
@@ -245,6 +250,12 @@ beforeEach(async () => {
     if (!url.startsWith("https://pipeline.invalid/")) return realFetch(input as never, init);
     const range = new Headers(init?.headers).get("range");
     pipelineReads.push({ url, range });
+    if (url.includes("/scene.glb")) {
+      if (glbRead.status !== 200) return new Response(JSON.stringify({ detail: "x" }), { status: glbRead.status });
+      const bytes = glbRead.bytes ?? GLB_BYTES;
+      return new Response(bytes, { status: 200, headers: { "content-type": "model/gltf-binary", "content-length": String(bytes.length),
+        "x-blueprint-artifact-sha256": glbRead.digest ?? GLB_DIGEST } });
+    }
     if (url.includes("/website-company-simulations/")) {
       const zipRange = range ? /^bytes=(\d+)-(\d*)$/.exec(range) : null;
       if (zipRange) {
@@ -3222,3 +3233,111 @@ describe("a company must accept the current Terms and Privacy Policy before it s
 });
 
 it("ids are the access record ids", () => expect(accessRecordId(NORTH.email)).toBe(sha(NORTH.email)));
+
+/** A package reference as `website_company_simulation.v2` (SpAItial Proxima-1, owner 2026-12-16). */
+function simulationPackageV2(patch: Record<string, unknown> = {}) {
+  return simulationPackage({ schema_version: "website_company_simulation.v2",
+    format: "zip_spaitial_mujoco_isaac_urdf_glb_success_rule",
+    files: ["README.txt", "success_rule.json", "objects.json", "mujoco/", "isaac_sim/", "urdf/", "glb/"],
+    object_included: false, viewer: { format: "glb", content_type: "model/gltf-binary", digest: GLB_DIGEST, size_bytes: GLB_BYTES.length },
+    flags: ["job_object_not_identified"], ...patch });
+}
+
+describe("the 3D view of a simulation built with SpAItial Proxima-1 (website_company_simulation.v2)", () => {
+  const store = (record: Record<string, unknown>) => state.docs.set(`captureUploadSessions/${CAPTURE}`,
+    { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: record });
+  const glbUrl = async (record = NORTH) => (await page(record)).body.item.simulation.glbUrl as string;
+
+  it("offers the viewer's ticketed address and the package as v2, and says what it holds", async () => {
+    store(simulationPackageV2());
+    const item = (await page()).body.item;
+    expect(item.simulation).toEqual({ state: "ready", glbUrl: expect.stringMatching(new RegExp(`^/api/company-media/jobs/${ID}/scene\\.glb\\?`)) });
+    expect(item.simulationDownload).toMatchObject({ state: "ready", sizeBytes: ZIP_BYTES.length, version2: { flags: ["job_object_not_identified"] } });
+    // Every filmed object is a body of its own: this is not the "room only" package.
+    expect(item.simulationDownload).not.toHaveProperty("objectIncluded");
+    expect(item.simulationDownload).not.toHaveProperty("successRuleIncluded");
+    expect(item.simulation).not.toHaveProperty("viewerUrl");
+  });
+
+  it("keeps the splat viewer for a stored version 1 package", async () => {
+    store(simulationPackage());
+    const item = (await page()).body.item;
+    expect(item.simulation).toEqual({ state: "ready", viewerUrl: expect.any(String) });
+    expect(item.simulation).not.toHaveProperty("glbUrl");
+    expect(item.simulationDownload).not.toHaveProperty("version2");
+  });
+
+  it("offers the splat viewer when a version 2 package has no viewer, and the download all the same", async () => {
+    store(simulationPackageV2({ viewer: null, flags: ["job_object_not_identified", "viewer_too_large"] }));
+    const item = (await page()).body.item;
+    expect(item.simulation).toMatchObject({ state: "ready", viewerUrl: expect.any(String) });
+    expect(item.simulation).not.toHaveProperty("glbUrl");
+    expect(item.simulationDownload.state).toBe("ready");
+  });
+
+  it("streams scene.glb, private and inline, read from the Pipeline's signed route by the viewer's digest", async () => {
+    store(simulationPackageV2());
+    const read = await media(await glbUrl());
+    expect(read.status).toBe(200);
+    expect(read.bytes.equals(GLB_BYTES)).toBe(true);
+    expect(read.headers.get("content-type")).toBe("model/gltf-binary");
+    expect(read.headers.get("content-disposition")).toBe("inline");
+    expect(read.headers.get("cache-control")).toBe("private, no-store");
+    expect(read.headers.get("x-content-type-options")).toBe("nosniff");
+    const pipelineUrl = new URL(pipelineReads.at(-1)!.url);
+    expect(pipelineUrl.pathname).toBe(`/api/live-pipeline/website-company-simulations/${CAPTURE}/scene.glb`);
+    expect(Object.fromEntries(pipelineUrl.searchParams)).toEqual({ request_id: ID, digest: GLB_DIGEST });
+    expect(pipelineReads.at(-1)!.range).toBeNull();
+  });
+
+  it("never passes on a file whose bytes do not match the stored digest, or an answer that names another digest", async () => {
+    store(simulationPackageV2());
+    const url = await glbUrl();
+    // The answer's header names the stored digest, but the bytes are not those: the stream errors before it ends.
+    glbRead.bytes = Buffer.from("glTF-GLB-BYTEZ");
+    // The last piece is held back until the whole file is checked, so the connection ends with no complete file.
+    await expect(realFetch(`${base}${url}`, { headers: { "sec-fetch-dest": "empty" } }).then(response => response.arrayBuffer())).rejects.toThrow();
+    // The answer names a different digest.
+    Object.assign(glbRead, { bytes: null, digest: `sha256:${"0".repeat(64)}` });
+    expect((await media(url)).status).toBe(503);
+    // The answer is not the stored size.
+    Object.assign(glbRead, { bytes: Buffer.from("glTF-GLB"), digest: null });
+    expect((await media(url)).status).toBe(503);
+  });
+
+  it("answers the Pipeline's 404 as not available and its 403 and 503 as not available right now", async () => {
+    store(simulationPackageV2());
+    const url = await glbUrl();
+    glbRead.status = 404;
+    expect((await media(url)).status).toBe(404);
+    for (const status of [403, 503]) { glbRead.status = status; expect((await media(url)).status).toBe(503); }
+  });
+
+  it("refuses an address opened as a page, a ticket for another capture, the download's ticket, and a package with no viewer", async () => {
+    store(simulationPackageV2());
+    const url = await glbUrl();
+    expect((await media(url, { "sec-fetch-dest": "document" })).status).toBe(403);
+    expect((await media(url.replace(/capture=[^&]+/, "capture=walkthrough-other"))).status).toBe(404);
+    expect((await media(url.replace(/signature=[^&]+/, "signature=" + "0".repeat(64)))).status).toBe(404);
+    const download = (await page()).body.item.simulationDownload.url as string;
+    expect((await media(download.replace("simulation.zip", "scene.glb"))).status).toBe(404);
+    store(simulationPackageV2({ viewer: null }));
+    expect((await media(url)).status).toBe(404);
+    store(simulationPackage());
+    expect((await media(url)).status).toBe(404);
+  });
+
+  it("is behind the same approval and rights checks as the download: a company that is not approved, or a withdrawn site, gets nothing", async () => {
+    store(simulationPackageV2());
+    const url = await glbUrl();
+    expect((await media(url)).status).toBe(200);
+    const before = pipelineReads.length;
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "pending" });
+    expect((await media(url)).status).toBe(404);
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    const record = state.docs.get(`inboundRequests/${ID}`) as any;
+    state.docs.set(`inboundRequests/${ID}`, { ...record, request: { ...record.request, consent_attestation: { ...record.request.consent_attestation, revoked_at_iso: "2026-11-20T00:00:00.000Z" } } });
+    expect((await media(url)).status).toBe(404);
+    expect(pipelineReads.length).toBe(before);
+  });
+});

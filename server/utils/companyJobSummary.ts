@@ -14,10 +14,11 @@
  */
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
-  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE, SITE_ANSWERS_HINT, SITE_PERMISSION_HINT,
+  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_DOWNLOAD_HINT_V2, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE, SITE_ANSWERS_HINT, SITE_PERMISSION_HINT,
   SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_IDENTITY_RULE, VIDEO_NOT_PREPARED, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldPermissionAnswers, fitRowsHoldSiteAnswers, fitRowsShown,
   sharedOnInWords } from "../../client/src/lib/companyJobPage";
 import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
+import { simulationPackageLines } from "../../client/src/lib/simulationContents";
 import { NO_VIDEO_YET_SUMMARY } from "../../client/src/lib/videoAsk";
 import { JOB_CARD_ONLY_LINE } from "../../client/src/lib/olderJobCard";
 import { SUMMARY_LINE_LABEL, jobSummaryPlainText } from "../../client/src/lib/jobSummaryLine";
@@ -66,8 +67,9 @@ export function companyJobSummaryBlocks(page: CompanyJobPage, jobUrl: string): P
   else if (page.described) paragraph(NO_VIDEO_YET_SUMMARY);
   else if (!video) paragraph(VIDEO_PREPARING);
   if (!simulation && !page.described) paragraph(page.simulationStatus ?? SIMULATION_NOT_FINISHED);
-  if (download) paragraph(SIMULATION_DOWNLOAD_HINT, "hint");
+  if (download) paragraph(download.version2 ? SIMULATION_DOWNLOAD_HINT_V2 : SIMULATION_DOWNLOAD_HINT, "hint");
   if (download?.objectIncluded === false) paragraph(SIMULATION_WITHOUT_OBJECT, "hint");
+  if (download?.version2) for (const line of simulationPackageLines({ separateObjects: true, flags: download.version2.flags }, "company")) paragraph(line, "hint");
   if (download?.successRuleIncluded === false) paragraph(SIMULATION_WITHOUT_RULE, "hint");
   paragraph(JOB_SUMMARY_PAGE_OPENS_FOR);
   blocks.push({ kind: "link", text: jobUrl, url: jobUrl });

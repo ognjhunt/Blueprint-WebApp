@@ -3,7 +3,7 @@ import { FinalTermsCompanySection } from "@/components/site/FinalTermsCompany";
 import { agreedFinalTerms, siteAgreedCount } from "@/lib/finalTerms";
 import { CompanyDeploymentRecord } from "@/components/site/DeploymentRecord";
 import { typedEstimate } from "@/lib/typedEstimate";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { sendRetryingOnce503 } from "@/lib/retryOnce503";
 import { useParams } from "wouter";
 import { Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Eye, Handshake, MapPin, Send, Sparkles } from "lucide-react";
@@ -31,7 +31,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE,
   PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE,
   SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_PERMISSION_HINT, VIDEO_NOT_PREPARED, VIDEO_NOT_PREPARED_NEXT, VIDEO_PREPARING,
   VIDEO_PREPARING_REFRESH_MS, fitRowMarks, fitRowValue, fitRowsHoldPermissionAnswers, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
-  postedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
+  SIMULATION_DOWNLOAD_HINT_V2, postedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { ValidatedLine } from "@/components/site/ValidatedLine";
@@ -62,6 +62,9 @@ import { SEO } from "@/components/SEO";
 import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 import "@/components/workspace/workspaceStyles";
+import { simulationPackageLines } from "@/lib/simulationContents";
+// three.js comes with the 3D view, only for a job that has one, and only once a company opens it.
+const SimulationViewer = lazy(() => import("@/components/site/SimulationViewer"));
 
 /** Beside "How you charge" and "Earliest start" while they hold the company's published offer's own answers (C-12). */
 export const FROM_YOUR_OFFER = "How you charge and Earliest start are filled in from your deployment offer. Change them for this job if you need to.";
@@ -238,6 +241,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const [page, setPage] = useState<CompanyJobPage | null>(null);
   const [access, setAccess] = useState<LibraryAccess | null>(null);
   const [retry, setRetry] = useState(0);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const loadGeneration = useRef(0);
   // Back to the gated page after signing in elsewhere in this tab (stress test, 2026-11-24): a page the browser restores
   // from its back-forward cache still holds the signed-out gate, so it loads again and reads the account as it is now.
@@ -322,16 +326,17 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const videoUrl = page?.video.state === "ready" ? page.video.url : null;
   const downloadUrl = page?.simulationDownload?.state === "ready" ? page.simulationDownload.url : null;
   // The viewer's ticket is inside its `content` address: read there, so a page with only the viewer still refreshes it.
-  const viewerContentUrl = page?.simulation.state === "ready"
+  const viewerContentUrl = page?.simulation.state === "ready" && "viewerUrl" in page.simulation
     ? new URL(page.simulation.viewerUrl, "https://blueprint.invalid").searchParams.get("content") : null;
+  const glbUrl = page?.simulation.state === "ready" && "glbUrl" in page.simulation ? page.simulation.glbUrl : null;
   useEffect(() => {
     if (state !== "ready") return;
     const delay = refreshFailures > 0 ? ticketRetryDelayMs(refreshFailures)
-      : ticketRefreshDelayMs([videoUrl, downloadUrl, viewerContentUrl]);
+      : ticketRefreshDelayMs([videoUrl, downloadUrl, viewerContentUrl, glbUrl]);
     if (delay === null) return;
     const timer = setTimeout(() => { void refreshTickets(); }, delay);
     return () => clearTimeout(timer);
-  }, [state, videoUrl, downloadUrl, viewerContentUrl, refreshTickets, refreshFailures]);
+  }, [state, videoUrl, downloadUrl, viewerContentUrl, glbUrl, refreshTickets, refreshFailures]);
   // While the site's video is being prepared the page reads the job again now and then (owner, 2026-12-02), so the video,
   // or the line saying it could not be prepared, appears without a reload.
   const videoPreparing = page?.video.state === "preparing";
@@ -451,7 +456,11 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {/* Once introduced there is nothing to apply for (C-2): the button leads to what the response section says. */}
       {user && <a className="cw-btn cw-btn-alt" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}</a>}
       {/* Seen in the browser first, with no download (owner, 2026-11-25). */}
-      {page.simulation.state === "ready" && <a className="company-job-download cw-link" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
+      {/* A package built with SpAItial Proxima-1 names its own 3D view: opened on this page, drawn here (`SimulationViewer`). */}
+      {page.simulation.state === "ready" && "glbUrl" in page.simulation
+        ? <button type="button" className="company-job-download cw-link" aria-expanded={viewerOpen}
+          onClick={() => setViewerOpen(open => !open)}><Eye size={16} aria-hidden="true" />View the simulation</button>
+        : page.simulation.state === "ready" && <a className="company-job-download cw-link" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
       {/* Named by the package's version and sized, so an old and a new package are never confused (owner, 2026-11-25). */}
       {page.simulationDownload?.state === "ready" && <a className="company-job-download cw-link" href={page.simulationDownload.url}
         download={page.simulationDownload.fileName ?? ""}><LineIcon name="download" />{simulationDownloadLabel(page.simulationDownload.sizeBytes)}</a>}
@@ -459,14 +468,20 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {/* A simulation that is built when a company asks (owner, 2026-11-28): one more button in the row. */}
       {canAskForSimulation && <AskForSimulation user={user!} jobId={page.id} onChanged={refreshTickets} />}
     </div>
+    {viewerOpen && glbUrl && <Suspense fallback={<p className="ms-field-hint" role="status">Loading the 3D view.</p>}>
+      <SimulationViewer url={glbUrl} /></Suspense>}
     {/* What the download holds, or where the simulation stands, in a line under its buttons. */}
     {/* A described job has no video yet (owner, 2026-11-29): no simulation can be asked for, so none is spoken of. */}
     {!page.described && (simulationReady || page.simulation.state !== "ready") && <section className="company-job-simulation" aria-label="Simulation of the site">
       {simulationReady
-        ? <p className="ms-field-hint">{SIMULATION_DOWNLOAD_HINT}</p>
+        ? <p className="ms-field-hint">{page.simulationDownload?.state === "ready" && page.simulationDownload.version2 ? SIMULATION_DOWNLOAD_HINT_V2 : SIMULATION_DOWNLOAD_HINT}</p>
         // Where a company can ask, the button above says it: the line is kept for a screen reader, not shown twice.
         : <p className={canAskForSimulation ? "sr-only" : "ms-field-hint"} role="status">{page.simulationStatus ?? SIMULATION_NOT_FINISHED}</p>}
       {page.simulationDownload?.state === "ready" && page.simulationDownload.objectIncluded === false ? <p className="ms-field-hint" role="note">{SIMULATION_WITHOUT_OBJECT}</p> : null}
+      {/* A package built with SpAItial Proxima-1: every filmed object is a body of its own; the job's object is among them. */}
+      {page.simulationDownload?.state === "ready" && page.simulationDownload.version2
+        ? simulationPackageLines({ separateObjects: true, flags: page.simulationDownload.version2.flags }, "company")
+          .map(line => <p key={line} className="ms-field-hint" role="note">{line}</p>) : null}
       {/* What a package that stopped short is missing, plainly (owner, 2026-12-02). */}
       {page.simulationDownload?.state === "ready" && page.simulationDownload.successRuleIncluded === false ? <p className="ms-field-hint" role="note">{SIMULATION_WITHOUT_RULE}</p> : null}
     </section>}
