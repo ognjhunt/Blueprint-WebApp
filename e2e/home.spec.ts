@@ -9,7 +9,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
-  await expect(main).toContainText("Describe one repetitive job. See which companies are interested and what they can offer.");
+  await expect(main).toContainText("Describe your job, estimate your savings and find companies that could help.");
   // The hero (2026-12-10): the "Describe the job" box, six example buttons, Continue and "I deploy robots"; "Post a job" stays in the header and the closing band.
   await expect(account.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
   const starts = main.getByRole("link", { name: "Post a job", exact: true });
@@ -24,8 +24,9 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const steps = main.getByRole("list", { name: "How it works for sites" }).getByRole("listitem");
   await expect(steps).toHaveCount(3);
   // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
-  await expect(steps).toContainText(["Describe the job", "Approved companies look", "Choose who to meet"]);
-  await expect(steps.nth(0)).toContainText("Your own words, a site address and an email.");
+  // Owner, 2026-12-16: describe, estimate, browse.
+  await expect(steps).toContainText(["Describe your job", "Estimate savings", "Browse companies"]);
+  await expect(steps.nth(0)).toContainText("Your own words. No account, no email.");
   // The company's three steps are behind the switch (2026-12-10), with a link to the application on Find jobs.
   await expect(main.getByRole("list", { name: "How it works for deployment companies" })).toHaveCount(0);
   await expect(main).toContainText("Add a video any time.");

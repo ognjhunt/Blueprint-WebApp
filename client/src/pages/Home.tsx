@@ -10,7 +10,7 @@ import {
   FIND_JOBS_PATH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
   I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
-import { HOME_CLIPS, clipPoster } from "@/lib/exampleClips";
+import { HOME_CLIPS, HOME_CLIP_ESTIMATE, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
 
 /** A title's closing full stop in the accent colour, as the Fullshift concept screen sets it. The text is unchanged. */
@@ -28,8 +28,8 @@ function Broken({ text, before }: { text: string; before: string }) {
 /**
  * The home page (2026-12-06 redesign, hero 2026-12-10, Bench look 2026-12-11): a two-sided job board in one look. The hero
  * says who it is for and holds the "Describe the job" box, six example buttons (each with its drawn task) that fill it,
- * Continue and the company's way in; the example job card beside it plays six computer-made clips with example company
- * answers (owner, 2026-12-10), invented and saying so. Then the newest open job, How it works (the site's three steps or a
+ * Continue and the company's way in; the example job card beside it plays six computer-made clips (owner, 2026-12-10)
+ * and, under the pack-orders clip, the example estimate (owner, 2026-12-16), invented and saying so. Then the newest open job, How it works (the site's three steps or a
  * deployment company's three), three points on privacy, approval and cost, and the closing band with the two buttons again.
  * The box's placeholder types itself out and is not tied to the clip (owner, 2026-12-11).
  */
@@ -52,7 +52,7 @@ export default function Home() {
               </div>
               <HeroJobBox />
             </div>
-            <ExampleClipCard clips={HOME_CLIPS} showAnswers />
+            <ExampleClipCard clips={HOME_CLIPS} showAnswers={false} estimate={HOME_CLIP_ESTIMATE} />
           </div>
         </section>
 

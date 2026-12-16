@@ -547,3 +547,10 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
   text-underline-offset: 8px;
   font-weight: 600;
 }
+
+/* The home card's example estimate (owner, 2026-12-16): the answer rows' look, a figure that costs more in rust, and a
+   small note under a rule. */
+.clip-estimate .bare-example-answers { min-height: 0; }
+.clip-estimate .bare-example-answers > li { font-size: 15px; line-height: 1.5; }
+.clip-estimate-costs { color: var(--site-action-mid); }
+.clip-estimate-note { margin: 0; padding-top: 8px; border-top: 1px solid var(--site-line); color: var(--site-muted); font-size: 13px; line-height: 1.5; }

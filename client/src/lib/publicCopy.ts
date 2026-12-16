@@ -22,7 +22,8 @@ export const HOME_TITLE = "Post a job for robots.";
  * design, 13) it says what the site gets back: which companies are interested and what they can offer. Fullshift tests no
  * robot, it lists the job.
  */
-export const HOME_SUB_LINE = "Describe one repetitive job. See which companies are interested and what they can offer.";
+// Owner, 2026-12-16: the line says the three things the site does now: describe, estimate, find companies.
+export const HOME_SUB_LINE = "Describe your job, estimate your savings and find companies that could help.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -47,7 +48,8 @@ export const QUESTIONS_PATH = "/questions";
 export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could fit when we have enough detail.";
 export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
-export const FREE_FOR_BOTH = "Free for sites and for deployment companies. No account needed to post.";
+// Owner, 2026-12-16: the estimate comes before any email (`SiteCaptureStart`), so the line says so.
+export const FREE_FOR_BOTH = "Free for sites and for deployment companies. No email needed to see your estimate.";
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, example jobs, the application. */
 export const FIND_JOBS = "Find jobs";
 /**
@@ -245,11 +247,15 @@ export const SAMPLE_JOB = {
 // Owner, 2026-12-15: less detail here, so the step does not spell out the place; the form beside the address field
 // still says what companies see. "Add a video any time." follows step 1 (`HOW_VIDEO_ASIDE`).
 export type HowStep = { key: string; title: string; fact?: string; line: string };
+// Owner, 2026-12-16 (the approved mockup): describe, estimate, browse. Each is what the post page does: no account and no
+// email to describe and estimate (`SiteCaptureStart`), the pay stays in the browser (`describedJob.ts`), and the
+// companies whose published offer takes the kind, each with its own terms and what they come to (`jobOffers.ts`).
 export const HOW_STEPS: readonly HowStep[] = [
-  { key: "describe", title: "Describe the job", line: "Your own words, a site address and an email." },
-  { key: "companies", title: "Approved companies look",
-    line: "They see your job and can apply, ask a question or send an offer." },
-  { key: "meet", title: "Choose who to meet", line: "When you both agree, we email you each other’s contact details. You take it from there." },
+  { key: "describe", title: "Describe your job", line: "Your own words. No account, no email." },
+  { key: "estimate", title: "Estimate savings",
+    line: "Add your hours and pay. See what the job costs you now and what a robot would have to cost to save you money. Your pay stays private." },
+  { key: "companies", title: "Browse companies",
+    line: "See who takes your kind of job, what they charge and what each would save you. Ask to meet the ones you like." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
   { key: "apply", title: "Request access", fact: "Four fields.", line: "Your name, work email, company and website." },
