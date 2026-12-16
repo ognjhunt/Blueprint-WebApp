@@ -9,6 +9,30 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-16: the state line on the companies page and Company C's two robots on the home card (owner)
+
+Four wording drafts were shown to the owner. The owner answered: "approve 3
+and 4 keep 1 and 2 the same".
+
+**3, the state line.** The "Not on Fullshift yet" list on `/companies` is
+filtered by kind of job and robot only; the reference list holds nothing on
+where those companies work. With a state picked and at least one company
+listed, the intro gains a third sentence: "We have not checked whether they
+work in {state}." ("the District of Columbia" for DC). With no state picked,
+or no company listed, the intro is as before. The list itself is not filtered
+by state.
+
+**4, the home card.** The example card's Company C row reads "Company C · 2
+robots at $2,900 a month" (result unchanged: "Costs $1,467 more"), and the
+note under the rows reads "1 person packing 40 orders an hour, 40 hours a
+week at $25 an hour. Example figures." The robot count comes from the same
+maths as the figure; no figure changed.
+
+**1 and 2, kept as they are.** The owner chose to keep the sentence "Your
+numbers stay in this browser. Companies never see your pay." and the Privacy
+Policy sentence "Your terms are shown only to a site whose job fits your
+offer on paper." unchanged.
+
 ## 2026-12-16: the estimate starts on pay for the kind of job and an empty pace; "Deploy robots?" on the companies page (owner)
 
 **Starting numbers.** The post page's estimate started every job on one
