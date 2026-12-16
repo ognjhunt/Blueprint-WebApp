@@ -64,7 +64,9 @@ export default function SimulationViewer({ url }: { url: string }) {
     reset.current = () => { if (framing) place(framing); };
     const size = () => {
       const width = element.clientWidth || 640, height = element.clientHeight || 420;
-      renderer.setSize(width, height, false);
+      // Let three.js set the canvas's CSS size too: with only the drawing buffer sized, a high-DPI screen shows the
+      // canvas at devicePixelRatio times the container and the container crops it.
+      renderer.setSize(width, height);
       camera.aspect = width / height; camera.updateProjectionMatrix();
     };
     const draw = () => { frame = requestAnimationFrame(draw); controls.update(); renderer.render(scene, camera); };
