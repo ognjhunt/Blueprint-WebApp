@@ -140,10 +140,10 @@ test("the site page is the start form alone, on a phone too", async ({ page }) =
 test("the public pages show how sites post video and companies review jobs", async ({ page }) => {
   await page.goto("/");
   const siteSteps = page.getByRole("list", { name: "How it works for sites" });
-  await expect(siteSteps).toContainText("Describe the job");
-  // Bench's lines (2026-12-11); the privacy promise is the first of "What you can count on".
-  await expect(siteSteps).toContainText("Your own words, a site address and an email.");
-  await expect(siteSteps).toContainText("They see your job and can apply, ask a question or send an offer.");
+  await expect(siteSteps).toContainText("Describe your job");
+  // Owner, 2026-12-16 (describe, estimate, browse); the privacy promise is the first of "What you can count on".
+  await expect(siteSteps).toContainText("Your own words. No account, no email.");
+  await expect(siteSteps).toContainText("See who takes your kind of job, what they charge and what each would save you.");
   await expect(page.getByRole("list", { name: "What you can count on" }))
     .toContainText("Your name and contact details go only to companies you agree to meet.");
 

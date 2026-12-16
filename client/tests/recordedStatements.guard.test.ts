@@ -402,6 +402,9 @@ describe("recorded statements keep their exact text under their version", () => 
     expect(start).toMatch(/region === "non_us" \? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V11\b/);
     expect(start).toMatch(/region === "us" \? DESCRIPTION_AUTHORITY_DESCRIBED_V11_VERSION\s*: DESCRIPTION_AUTHORITY_SAVED_V9_VERSION\b/);
     expect(start).toMatch(/const submitLabel = region === "non_us" \? "Save my job" : "Post my job";/);
+    // owner, 2026-12-16 (the approved mockup): with a company picked, a site in the United States presses "Post my job and
+    // ask to meet"; the line under it, its version and what is sent are unchanged.
+    expect(start).toMatch(/const shownSubmitLabel = pickedShown && region !== "non_us" \? "Post my job and ask to meet" : submitLabel;/);
     // The page's v7 agreement for an older no-video job: the sentence beside the button, and its version sent.
     const described = sourceText("client/src/components/site/DescribedJob.tsx");
     expect(described).toMatch(/\{SITE_START_CONSENT_DESCRIBED_V11\}/);

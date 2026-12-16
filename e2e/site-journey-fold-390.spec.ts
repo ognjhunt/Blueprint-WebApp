@@ -38,7 +38,7 @@ function record(name: string, measured: Record<string, unknown>) {
 
 test.use({ viewport: PHONE, deviceScaleFactor: 1 });
 
-test("the empty start form shows Post my job above the fold at 390 x 844, with what helps one line away", async ({ page }) => {
+test("the empty start form shows the description box above the fold at 390 x 844, Post my job further down, with what helps one line away", async ({ page }) => {
   const missing: string[] = [];
   await localOnly(page.context(), missing);
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
@@ -51,7 +51,10 @@ test("the empty start form shows Post my job above the fold at 390 x 844, with w
   await page.screenshot({ path: test.info().outputPath("start-empty-390.png") });
   await page.screenshot({ path: test.info().outputPath("start-empty-390-full.png"), fullPage: true });
   record("start-form", measured);
-  expect(measured.postMyJob!.bottom).toBeLessThanOrEqual(PHONE.height);
+  // Owner, 2026-12-16 (the approved mockup): the estimate and the companies come between the description and the post
+  // panel, so "Post my job" is below the fold by design now. The description box is still on the first screen.
+  expect(measured.describe!.bottom).toBeLessThanOrEqual(PHONE.height);
+  expect(measured.postMyJob!.top).toBeGreaterThan(measured.describe!.bottom);
   // The placeholder is short; the four helps and the worked example open in place from one quiet line.
   expect(measured.placeholder).toBe("What should the robot do?");
   const helps = page.getByRole("list", { name: "What helps" });

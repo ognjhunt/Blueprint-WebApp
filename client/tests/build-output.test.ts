@@ -103,9 +103,9 @@ describe("build output", () => {
   it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
-    // Bench's lines for the site's three steps (2026-12-11), each still what the code does (publicCopy.ts, HOW_STEPS).
-    expect(html).toContain("Your own words, a site address and an email.");
-    expect(html).toContain("They see your job and can apply, ask a question or send an offer.");
+    // The site's three steps (owner, 2026-12-16: describe, estimate, browse), each still what the code does (publicCopy.ts, HOW_STEPS).
+    expect(html).toContain("Your own words. No account, no email.");
+    expect(html).toContain("See who takes your kind of job, what they charge and what each would save you.");
     expect(html).toContain("Add a video any time.");
     // The privacy promise stays on the home page: "Your identity stays private" (TRUST_CARDS).
     expect(html).toContain("Your identity stays private");
@@ -358,9 +358,9 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Post a job for robots.");
-    expect(homeHtml).toContain("Describe one repetitive job. See which companies are interested and what they can offer.");
+    expect(homeHtml).toContain("Describe your job, estimate your savings and find companies that could help.");
     expect(homeHtml).toContain("Describe the job");
-    expect(homeHtml).toContain("Choose who to meet");
+    expect(homeHtml).toContain("Browse companies");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
     // The hero's six example buttons and the "How it works" switch (2026-12-10): the site's three steps and a company's three.
     expect(homeHtml).toContain("Start from an example");
@@ -450,7 +450,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Describe one repetitive job. See which companies are interested and what they can offer.");
+    expect(browserJavaScript).toContain("Describe your job, estimate your savings and find companies that could help.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });

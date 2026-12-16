@@ -26,6 +26,7 @@ const CLAIM_FILES = [
   "client/src/lib/publicCopy.ts",
   "client/src/lib/siteStartConsent.ts",
   "client/src/components/site/SiteCaptureStart.tsx",
+  "client/src/components/site/PostEstimate.tsx",
   "server/routes/site-content.ts",
   "client/src/components/site/RobotScene.tsx",
   "client/src/components/site/MinimalSiteLayout.tsx",

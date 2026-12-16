@@ -2,7 +2,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LineIcon } from "@/components/site/BenchArt";
 import { NO_RESPONSES_YET, companyAliasName, siteResponseTag } from "@/lib/companyResponses";
 import { EXAMPLE_TAG } from "@/lib/publicCopy";
-import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type ExampleClip } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, clipPoster, clipSeconds, clipSources, type ClipEstimate, type ExampleClip } from "@/lib/exampleClips";
+import { itemNoun, offerAMonth, savingAMonth, todayAMonth, usd, usdCents } from "@/lib/jobEstimate";
+import type { PilotOfferTerms } from "@/lib/pilotOffers";
 
 /**
  * The "Example job" card with computer-made clips (owner, 2026-12-10: the clips in the hero card, six here and six on
@@ -163,13 +165,61 @@ export function useAutoAdvance(root: React.RefObject<Element | null>, { delayMs,
   }, [key, stopped, inView, visible, delayMs]);
 }
 
+const article = (noun: string) => (/^[aeiou]/.test(noun) ? "an" : "a");
+/** An example company's rate in words: "… an hour", "… a month" (a robot's), or "… an order" (by the thing done). */
+function exampleRateWords(terms: PilotOfferTerms, noun: string): string | null {
+  const pays = terms.sitePays;
+  if (pays.kind === "per_item") return `${pays.low < 10 ? usdCents(pays.low) : usd(pays.low)} ${article(noun)} ${noun}`;
+  const rates = pays.kind === "by_robot" ? terms.fleet?.[0]?.rates : undefined;
+  if (rates?.hour) return `${usd(rates.hour)} an hour`;
+  if (rates?.month) return `${usd(rates.month)} a month`;
+  return null;
+}
+
+/**
+ * The example estimate under the pack-orders clip's title (owner, 2026-12-16): what the job costs today and, for each
+ * example company, what it would save or cost, all worked out at run time from `HOME_CLIP_ESTIMATE`'s numbers by the same
+ * maths the post page uses. The block carries `data-example-estimate` so the home page's tests can tell its figures,
+ * the only dollar figures on the page, from everything else.
+ */
+export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
+  const n = estimate.numbers;
+  const today = todayAMonth(n);
+  const noun = itemNoun(estimate.kind);
+  return (
+    <div className="clip-estimate" data-example-estimate="">
+      <ul className="bare-example-answers" aria-label="Example estimate">
+        <li><span>Today</span><strong>{today === null ? "-" : `${usd(today)} a month`}</strong></li>
+        {estimate.companies.map(company => {
+          const saving = savingAMonth(today, offerAMonth(company.terms, n));
+          const diff = saving ? Math.round(saving.low) : null;
+          const rate = exampleRateWords(company.terms, noun);
+          return (
+            <li key={company.name}>
+              <span>{rate ? `${company.name} · ${rate}` : company.name}</span>
+              <strong className={diff !== null && diff < 0 ? "clip-estimate-costs" : undefined}>
+                {diff === null ? "-" : diff < 0 ? `Costs ${usd(-diff)} more` : `Saves ${usd(diff)} a month`}
+              </strong>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="clip-estimate-note">
+        {`${n.people} ${n.people === 1 ? "person" : "people"}, ${n.weekHours} hours a week at ${usd(n.payAnHour ?? 0)} an hour. Example figures.`}
+      </p>
+    </div>
+  );
+}
+
 /**
  * The card: one clip at a time, rotating through `clips`. `showAnswers` adds the example company answers (Company A, B, C
  * and the tag the site's job page shows for each, `siteResponseTag`) under the title, as the job page would show them to the site; without it the card is the clip,
- * its tag, title and line. One head row holds the "Example job" tag with its second line ("Computer-made, not a real site"),
+ * its tag, title and line. `estimate` (the home page, owner, 2026-12-16) shows the example estimate under the title of the
+ * clip it belongs to instead (`ClipEstimateRows`); the other clips then show their title and line alone. One head row holds the "Example job" tag with its second line ("Computer-made, not a real site"),
  * the previous and next buttons with "1 of 6", and the pause button.
  */
-export function ExampleClipCard({ clips, showAnswers, onClipChange }: { clips: readonly ExampleClip[]; showAnswers: boolean; onClipChange?: (slug: string) => void }) {
+export function ExampleClipCard({ clips, showAnswers, estimate, onClipChange }: { clips: readonly ExampleClip[]; showAnswers: boolean;
+  estimate?: ClipEstimate; onClipChange?: (slug: string) => void }) {
   const labelId = useId();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(reducedMotion);
@@ -212,6 +262,7 @@ export function ExampleClipCard({ clips, showAnswers, onClipChange }: { clips: r
                 <h2 className="bare-example-name">{item.title}</h2>
                 <p className="clip-card-line">{item.line}</p>
               </div>
+              {estimate?.slug === item.slug && <ClipEstimateRows estimate={estimate} />}
               {showAnswers && (item.answers.length > 0
                 ? <ul className="bare-example-answers" aria-label="Example responses">
                   {item.answers.map((answer, n) => (

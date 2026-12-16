@@ -7,6 +7,8 @@
  * its job page today (owner, 2026-12-10): "Sent its offer", "Confirmed your request", "Applied", "Need more details".
  */
 import type { CompanyResponseState } from "./companyResponses";
+import type { EstimateNumbers } from "./jobEstimate";
+import type { OfferJobType, PilotOfferTerms } from "./pilotOffers";
 
 /** One example company answer. Its tag is what the site's job page shows for it today (`siteResponseTag`): "Sent its offer" (`sentOffer`), "Confirmed your request" (`introductionPath: "asked"`), "Applied", "Need more details", "Not a fit". */
 export type ExampleAnswer = { state: CompanyResponseState; sentOffer?: boolean; introductionPath?: "asked" | "sent" | "auto" };
@@ -57,3 +59,38 @@ const bySlug = (slugs: readonly string[]) => slugs.map(slug => EXAMPLE_CLIPS.fin
 export const HOME_CLIPS: readonly ExampleClip[] = bySlug(["pack-orders", "fold-towels", "palletize", "portion-food", "move-totes", "sort-parcels"]);
 export const JOBS_CLIPS: readonly ExampleClip[] = bySlug(["pack-orders", "pharmacy", "grocery-restock", "hospital-carts", "cafe-cups", "datacentre-cables", "greenhouse-tomatoes"]);
 
+
+/**
+ * The home card's estimate (owner, 2026-12-16: the card shows what the example job costs now and what three example
+ * companies' terms would save or cost, as the post page works it out). One example only, the kit's: one person packing
+ * orders. The figures are worked out at run time from these numbers by `jobEstimate.ts`, never written as amounts, and
+ * shown only on the panel of the clip they belong to (`slug`); the other clips show their title and line alone. Every
+ * company and figure is made up, and the card says "Example figures".
+ */
+export interface ClipEstimateCompany {
+  /** "Company A", "Company B" …: never a real company. */
+  name: string;
+  /** Example terms, in the shape a company's published offer has. */
+  terms: PilotOfferTerms;
+}
+export interface ClipEstimate {
+  slug: string;
+  numbers: EstimateNumbers;
+  kind: OfferJobType;
+  companies: readonly ClipEstimateCompany[];
+}
+const exampleTerms = (terms: Pick<PilotOfferTerms, "sitePays" | "fleet" | "itemsPerHour">): PilotOfferTerms =>
+  ({ siteProvides: [], afterPilot: "undecided", ...terms });
+export const HOME_CLIP_ESTIMATE: ClipEstimate = {
+  slug: "pack-orders",
+  numbers: { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 },
+  kind: "packing_kitting",
+  companies: [
+    // An hourly robot that keeps up (45 an hour for the job's 40): one robot.
+    { name: "Company A", terms: exampleTerms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 }) },
+    // By the order.
+    { name: "Company B", terms: exampleTerms({ sitePays: { kind: "per_item", low: 0.46, high: 0.46 } }) },
+    // A monthly robot at 30 an hour: two robots for the job's 40.
+    { name: "Company C", terms: exampleTerms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { month: 2900 } }], itemsPerHour: 30 }) },
+  ],
+};
