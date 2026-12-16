@@ -251,8 +251,9 @@ export interface CompanyCard {
 }
 export interface CompanyListPage { companies: CompanyCard[]; total: number; nextPage: number | null }
 
-/** A public page's address part: opaque, generated once for this purpose, never the company's id or its email's hash. */
-export const COMPANY_SLUG = /^c-[a-f0-9]{20}$/;
+/** A public page's address part (`companySlug.ts`, a file of its own so `/post` can use it without this file). */
+import { COMPANY_SLUG } from "./companySlug";
+export { COMPANY_SLUG };
 export const companyPagePath = (slug: string) => `/companies/${slug}`;
 export const COMPANIES_PATH = "/companies";
 export const COMPANIES_PAGE_SIZE = 24;
@@ -314,6 +315,10 @@ export const COMPANIES_SEO_DESCRIPTION = "Robot deployment companies that put ro
   + "where it works and the robots it uses, and companies not on Fullshift yet.";
 /** When no listed company matches (owner, 2026-12-16): the list of companies not on Fullshift yet still shows below. */
 export const COMPANIES_EMPTY = "No approved company is listed for this yet.";
+/** Before the apply link, on a line of its own under the site's actions, so a site can tell the link is for deployment
+ * companies (owner, 2026-12-16: "can we also make it more obvious 'access to jobs' is for deployment companies? like
+ * Deploy robots? ________ or something"). */
+export const COMPANIES_APPLY_LEAD = "Deploy robots?";
 export const COMPANIES_APPLY_LINK = "Get access to jobs";
 export const COMPANIES_APPLY_HREF = "/jobs#partner-application";
 export const COMPANIES_NONE_MATCH = "No company matches these filters.";

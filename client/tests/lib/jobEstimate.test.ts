@@ -4,12 +4,13 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  EXAMPLE_NUMBERS, breakEvenAnHour, breakEvenAnItem, hoursAMonth, itemNoun, offerAMonth, ownRateAMonth, perHourLabel, robotsNeeded,
+  EXAMPLE_NUMBERS, EXAMPLE_PAY_BY_KIND, breakEvenAnHour, exampleNumbersFor, numbersWithExample, showsExampleNumbers, breakEvenAnItem, hoursAMonth, itemNoun, offerAMonth, ownRateAMonth, perHourLabel, robotsNeeded,
   savingAMonth, savingInWords, todayAMonth, usd, usdCents, type EstimateNumbers,
 } from "@/lib/jobEstimate";
 import { PILOT_OFFER_JOB_TYPES, type PilotOfferTerms, type PilotSitePays, type FleetRobot } from "@/lib/pilotOffers";
 
-const EXAMPLE: EstimateNumbers = { ...EXAMPLE_NUMBERS };
+/** The kit's worked example, as a person would type it (the boxes' own starting numbers are tested below). */
+const EXAMPLE: EstimateNumbers = { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 };
 const terms = (sitePays: PilotSitePays, more: Partial<PilotOfferTerms> = {}): PilotOfferTerms =>
   ({ sitePays, siteProvides: [], afterPilot: "per_hour", ...more });
 const fleet = (...rates: FleetRobot["rates"][]): FleetRobot[] => rates.map(r => ({ kind: "humanoid", rates: r }));
@@ -157,3 +158,41 @@ describe("formatting and labels", () => {
     for (const kind of PILOT_OFFER_JOB_TYPES) expect(perHourLabel(kind)).toMatch(/^[A-Z][a-z]+s an hour$/);
   });
 });
+
+describe("the boxes' starting numbers (owner, 2026-12-16: \"BLS pay, empty pace\")", () => {
+  const NONE = { people: false, weekHours: false, payAnHour: false, perHour: false };
+  it("start at one person, 40 hours a week, the kind's pay and no pace", () => {
+    expect(EXAMPLE_PAY_BY_KIND).toEqual({
+      packing_kitting: 17, laundry_folding: 17, food_portioning: 17, sorting: 18, pick_and_place: 18, cleaning: 18,
+      palletizing: 19, unloading: 19, transport: 19, machine_tending: 20, other: 25,
+    });
+    for (const kind of PILOT_OFFER_JOB_TYPES) expect(exampleNumbersFor(kind)).toEqual({ people: 1, weekHours: 40, payAnHour: EXAMPLE_PAY_BY_KIND[kind], perHour: null });
+    expect(exampleNumbersFor(null)).toEqual({ people: 1, weekHours: 40, payAnHour: 25, perHour: null });
+    expect(EXAMPLE_NUMBERS).toEqual(exampleNumbersFor(null));
+  });
+  it("an untouched number follows the kind; a changed one never moves", () => {
+    const stored: EstimateNumbers = { people: 3, weekHours: 40, payAnHour: 22, perHour: 40 };
+    expect(numbersWithExample(stored, NONE, "palletizing")).toEqual({ people: 1, weekHours: 40, payAnHour: 19, perHour: null });
+    const touched = { ...NONE, people: true, payAnHour: true };
+    expect(numbersWithExample(stored, touched, "palletizing")).toEqual({ people: 3, weekHours: 40, payAnHour: 22, perHour: null });
+    expect(numbersWithExample(stored, touched, "sorting")).toEqual({ people: 3, weekHours: 40, payAnHour: 22, perHour: null });
+    expect(numbersWithExample(stored, { ...NONE, perHour: true }, "machine_tending")).toEqual({ people: 1, weekHours: 40, payAnHour: 20, perHour: 40 });
+    // A box the person emptied stays empty.
+    expect(numbersWithExample({ ...stored, payAnHour: null }, { ...NONE, payAnHour: true }, "sorting").payAnHour).toBeNull();
+    expect(numbersWithExample(null, null, null)).toEqual(EXAMPLE_NUMBERS);
+  });
+  it("counts as example numbers while people, hours or pay is untouched; the pace never does", () => {
+    expect(showsExampleNumbers(NONE)).toBe(true);
+    expect(showsExampleNumbers({ ...NONE, people: true, weekHours: true })).toBe(true);
+    expect(showsExampleNumbers({ ...NONE, people: true, weekHours: true, payAnHour: true })).toBe(false);
+    expect(showsExampleNumbers({ people: true, weekHours: true, payAnHour: false, perHour: true })).toBe(true);
+  });
+  it("with no pace: no per-item figure, one robot, and no per-item monthly figure", () => {
+    const start = exampleNumbersFor("packing_kitting");
+    expect(breakEvenAnItem(start)).toBeNull();
+    expect(robotsNeeded(start.perHour, 45)).toBe(1);
+    expect(offerAMonth(COMPANY_B, start)).toBeNull();
+    expect(offerAMonth(COMPANY_A, start)).toEqual({ low: 18 * hoursAMonth(40), high: 18 * hoursAMonth(40), robots: 1 });
+  });
+});
+

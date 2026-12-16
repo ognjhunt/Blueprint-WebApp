@@ -735,7 +735,7 @@ export interface SitePilotOffer {
    */
   companySlug?: string;
 }
-/** A company's public page slug (`COMPANY_SLUG` in `companyProfiles.ts`, repeated here so this file imports nothing more). */
+/** A company's public page slug (`COMPANY_SLUG` in `companySlug.ts`, repeated here so this file imports nothing more). */
 export const PUBLIC_COMPANY_SLUG = /^c-[a-f0-9]{20}$/;
 
 /**

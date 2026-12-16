@@ -29,9 +29,13 @@ Past deployments let it bring that history with it.
    - *Describe your job.* The same box as before. Under it, the kind of job
      we read from the words, with "Change".
    - *Estimate your savings.* Four numbers: people on the job, hours a week,
-     pay an hour, and how many an hour. They start on example numbers. The
-     band shows what the job costs a month now, the hourly rate below which a
-     robot saves money, and the same per item.
+     pay an hour, and how many an hour. They start on example numbers for
+     the kind of job read (owner, 2026-12-16: "BLS pay, empty pace"): one
+     person, 40 hours a week, the kind's median pay from the Bureau of Labor
+     Statistics, and the pace box empty with a hint "e.g. 40". A box the
+     person has not changed follows the kind; a changed box keeps its number.
+     The band shows what the job costs a month now, the hourly rate below
+     which a robot saves money, and, once a pace is typed, the same per item.
    - *Companies that take this kind of job.* Each company that has published
      an offer for the kind: its rate, its pace against the site's, what that
      comes to a month for this job, and what it saves or costs. "Ask to meet"
@@ -64,6 +68,7 @@ Past deployments let it bring that history with it.
 | Companies that have not joined, on the list | "YES" |
 | Rates shown to anyone, or only once a job is described | "START w/ SECOND" |
 | Number boxes blank, or example numbers | "USE EXAMPLE" |
+| Example pay by kind, and the pace box empty | "BLS pay, empty pace" |
 | A past customer confirming a deployment | "yes drop the customer confirm step for now" |
 | Rates before posting: a new offer statement, or read the current one as covering it | "new one" |
 | The Terms sentence on who sees a company's terms | "yes approve the terms sentence" |

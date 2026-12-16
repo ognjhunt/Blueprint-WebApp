@@ -3233,7 +3233,9 @@ describe("describe, estimate, companies", () => {
     expect(screen.getByRole("heading", { name: "Post your job" })).toBeInTheDocument();
     describeTask("Pick the items for each order and pack them into a box.");
     await waitFor(() => expect(document.querySelector("#start-kind-read")).toHaveTextContent("We read this as Packing and kitting."));
-    expect(screen.getByLabelText("Orders an hour")).toHaveValue(40);
+    // Owner, 2026-12-16 ("BLS pay, empty pace"): packing and kitting's pay, and no pace until one is typed.
+    await waitFor(() => expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(17));
+    expect(screen.getByLabelText("Orders an hour")).toHaveValue(null);
     const ask = await screen.findByRole("button", { name: "Ask to meet Company A" }, { timeout: 3000 });
     expect(fetchMock.mock.calls.some(call => call[0] === "/api/public/job-offers?kind=packing_kitting")).toBe(true);
     fireEvent.click(ask);
@@ -3244,6 +3246,32 @@ describe("describe, estimate, companies", () => {
     expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V11);
     fireEvent.click(screen.getByRole("button", { name: "Picked: Company A" }));
     expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
+  });
+
+  it("an untouched pay follows the kind; a pay the person changed never moves", async () => {
+    answerOffers([]);
+    await renderReady(<SiteCaptureStart />);
+    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(25);
+    expect(screen.getByLabelText("Times an hour")).toHaveValue(null);
+    describeTask("Pick the items for each order and pack them into a box.");
+    await waitFor(() => expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(17));
+    fireEvent.click(screen.getByRole("button", { name: /Change the kind of job/ }));
+    fireEvent.change(screen.getByLabelText("We read this as"), { target: { value: "machine_tending" } });
+    await waitFor(() => expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(20));
+    expect(screen.getByLabelText("People on the job")).toHaveValue(1);
+    expect(screen.getByText(/Example numbers\. Change them to yours\./)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "23" } });
+    fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: /Change the kind of job/ }));
+    fireEvent.change(screen.getByLabelText("We read this as"), { target: { value: "cleaning" } });
+    await waitFor(() => expect(document.querySelector("#start-kind-read")).toHaveTextContent("Cleaning"));
+    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(23);
+    expect(screen.getByLabelText("People on the job")).toHaveValue(2);
+    expect(screen.getByLabelText("Hours a week")).toHaveValue(40);
+    // Hours a week is still the example's.
+    expect(screen.getByText(/Example numbers\. Change them to yours\./)).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem("fs-described-job:v1")!)).toMatchObject({ kind: "cleaning",
+      numbers: { people: 2, weekHours: 40, payAnHour: 23, perHour: null } });
   });
 
   it("never sends the pay, and keeps the pick in this tab for the job page", async () => {

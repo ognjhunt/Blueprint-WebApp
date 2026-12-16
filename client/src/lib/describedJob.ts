@@ -5,11 +5,12 @@
  *
  * Pay an hour lives only here, in the browser (owner, 2026-12-16): it is never sent to the server, never stored on a job
  * and never shown to a company. Numbers the person never touched are the example's, not theirs; only touched numbers,
- * and never the pay, go with a job when it posts (`jobNumbers.ts`).
+ * and never the pay, go with a job when it posts (`jobNumbers.ts`). Untouched numbers are read as the current example
+ * for the job's kind (`numbersWithExample`, `jobEstimate.ts`).
  */
 import { useEffect, useState } from "react";
-import { COMPANY_SLUG } from "./companyProfiles";
-import type { EstimateNumbers } from "./jobEstimate";
+import { COMPANY_SLUG } from "./companySlug";
+import { numbersWithExample, type EstimateNumbers } from "./jobEstimate";
 import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "./pilotOffers";
 import { isIntroductionStatementVersion } from "./siteIntroductions";
 
@@ -71,8 +72,14 @@ export function sanitizeDescribedJob(value: unknown): DescribedJob | null {
   };
 }
 
+/**
+ * The stored job, its untouched numbers taken from the current example for its kind (owner, 2026-12-16: "BLS pay, empty
+ * pace"): a job stored before then with the old example's untouched pay and pace reads with the kind's pay and no pace.
+ * A number the person changed is kept as they left it.
+ */
 export function readDescribedJob(): DescribedJob | null {
-  return sanitizeDescribedJob(readJson("localStorage", DESCRIBED_JOB_KEY));
+  const job = sanitizeDescribedJob(readJson("localStorage", DESCRIBED_JOB_KEY));
+  return job && { ...job, numbers: numbersWithExample(job.numbers, job.touched, job.kind) };
 }
 /** Stores a well-formed job (anything else is not stored); never throws. */
 export function writeDescribedJob(job: DescribedJob): void {

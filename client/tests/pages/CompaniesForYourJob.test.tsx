@@ -20,9 +20,12 @@ const row = (n: number, name: string, terms: Partial<PilotOfferTerms>, past = 0)
   offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
     terms: { sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided", ...terms } as PilotOfferTerms },
 });
-// The kit's one example (owner, 2026-12-16): 1 person, 40 hours a week, 25 an hour, 40 orders an hour.
+// A job stored with the kit's first example untouched (1 person, 40 hours a week, 25 an hour, 40 orders an hour). Since
+// "BLS pay, empty pace" (owner, 2026-12-16) its untouched numbers read as packing's example: 17 an hour and no pace.
 const JOB: DescribedJob = { kind: "packing_kitting", numbers: { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 },
   touched: { people: false, weekHours: false, payAnHour: false, perHour: false }, atIso: "2026-12-16T10:00:00.000Z" };
+/** The same job with the pay (25) and the pace (40) typed by the person: the kit's worked example for the cards' figures. */
+const TYPED: DescribedJob = { ...JOB, touched: { people: false, weekHours: false, payAnHour: true, perHour: true } };
 const ROWS = [
   row(1, "Company A", { sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 }, 2),
   row(2, "Company B", { sitePays: { kind: "per_item", low: 0.46, high: 0.46, setUp: 1500 } }),
@@ -59,9 +62,11 @@ describe("the For your job bar", () => {
     serve();
     render(<Companies />);
     const bar = await screen.findByRole("group", { name: "For your job" });
-    expect(bar).toHaveTextContent("1 person · 40 hours a week · $25 an hour · 40 orders an hour");
+    // No pace typed: the pace is left out of the line.
+    expect(bar).toHaveTextContent("1 person · 40 hours a week · $17 an hour");
+    expect(bar).not.toHaveTextContent(/orders an hour|times an hour/);
     expect(bar).toHaveTextContent("Example numbers");
-    expect(bar).toHaveTextContent("Today: $4,333 a month");
+    expect(bar).toHaveTextContent("Today: $2,947 a month");
     expect(within(bar).getByRole("link", { name: "Change" })).toHaveAttribute("href", "/post");
     expect(screen.getByText("Your numbers stay in this browser. Companies never see your pay.")).toBeVisible();
   });
@@ -73,13 +78,22 @@ describe("the For your job bar", () => {
     const bar = await screen.findByRole("group", { name: "For your job" });
     expect(bar).toHaveTextContent("2 people");
     expect(bar).not.toHaveTextContent("Example numbers");
-    expect(bar).toHaveTextContent("Today: $8,667 a month");
+    expect(bar).toHaveTextContent("Today: $5,893 a month");
+  });
+
+  it("says the pace and the person's pay once typed", async () => {
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(TYPED));
+    serve();
+    render(<Companies />);
+    const bar = await screen.findByRole("group", { name: "For your job" });
+    expect(bar).toHaveTextContent("1 person · 40 hours a week · $25 an hour · 40 orders an hour");
+    expect(bar).toHaveTextContent("Today: $4,333 a month");
   });
 });
 
 describe("rates on the cards", () => {
   it("start the kind filter on the described job's kind and show each listed company's own rate for it", async () => {
-    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(JOB));
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(TYPED));
     const fetchMock = serve();
     render(<Companies />);
     expect(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name: "Packing and kitting" }))
@@ -105,7 +119,7 @@ describe("rates on the cards", () => {
   });
 
   it("are gone once the filter is on another kind, and back on the job's kind", async () => {
-    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(JOB));
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(TYPED));
     serve();
     render(<Companies />);
     await waitFor(() => expect(cardOf("Company A")).toHaveTextContent("Saves"));

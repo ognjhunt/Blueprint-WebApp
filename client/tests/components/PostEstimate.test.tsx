@@ -5,7 +5,7 @@ import {
   COMPANIES_BEFORE_KIND, COMPANIES_FAILED, COMPANIES_NONE, COMPANIES_TERMS_NOTE, CompaniesSection, EstimateSection, NOT_JOINED_LINE,
   NOT_JOINED_TITLE, bestYear, companyFigures, numberFromBox, sortFigures, type OffersState, type PickedRow,
 } from "@/components/site/PostEstimate";
-import { EXAMPLE_NUMBERS, type EstimateNumbers } from "@/lib/jobEstimate";
+import { exampleNumbersFor, type EstimateNumbers } from "@/lib/jobEstimate";
 import type { JobOfferRow } from "@/lib/jobOffers";
 import type { OfferJobType, PilotOfferTerms } from "@/lib/pilotOffers";
 import { notJoinedMonthly, notJoinedRateWords, notJoinedSays } from "@/lib/companyListRates";
@@ -25,18 +25,19 @@ const ROWS: JobOfferRow[] = [
   row(2, "Company B", terms({ sitePays: { kind: "per_item", low: 0.46, high: 0.46 } })),
   row(5, "Company E", terms({ sitePays: { kind: "after_review" } }), 1),
 ];
-const EXAMPLE: EstimateNumbers = { ...EXAMPLE_NUMBERS };
+/** The kit's worked example, as a person would type it: one person packing orders, 40 hours a week, 25 an hour, 40 an hour. */
+const WORKED: EstimateNumbers = { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 };
 const UNTOUCHED = { people: false, weekHours: false, payAnHour: false, perHour: false };
 
 describe("the estimate's maths over the company rows", () => {
   it("sorts by saving, best first, then rows with no figure by past work of the kind", () => {
-    expect(sortFigures(companyFigures(ROWS, EXAMPLE)).map(f => f.row.name))
+    expect(sortFigures(companyFigures(ROWS, WORKED)).map(f => f.row.name))
       .toEqual(["Company A", "Company B", "Company C", "Company D", "Company E"]);
   });
   it("gives the best year's saving, zero when none saves, and nothing when no row has a figure", () => {
-    expect(Math.round(bestYear(companyFigures(ROWS, EXAMPLE))!)).toBe(14560);
-    expect(bestYear(companyFigures([ROWS[0]], EXAMPLE))).toBe(0);
-    expect(bestYear(companyFigures([ROWS[1]], EXAMPLE))).toBeNull();
+    expect(Math.round(bestYear(companyFigures(ROWS, WORKED))!)).toBe(14560);
+    expect(bestYear(companyFigures([ROWS[0]], WORKED))).toBe(0);
+    expect(bestYear(companyFigures([ROWS[1]], WORKED))).toBeNull();
   });
   it("reads a box: blank or below zero is no number", () => {
     expect(numberFromBox("")).toBeNull();
@@ -46,30 +47,64 @@ describe("the estimate's maths over the company rows", () => {
   });
 });
 
-function Estimate({ best = 14560 }: { best?: number | null }) {
-  const [numbers, setNumbers] = useState<EstimateNumbers>(EXAMPLE);
+function Estimate({ best = 14560, start = exampleNumbersFor("packing_kitting") }: { best?: number | null; start?: EstimateNumbers }) {
+  const [numbers, setNumbers] = useState<EstimateNumbers>(start);
   const [touched, setTouched] = useState(UNTOUCHED);
   return <EstimateSection kind="packing_kitting" numbers={numbers} touched={touched} best={best}
     onNumber={(key, value) => { setNumbers(n => ({ ...n, [key]: value })); setTouched(t => ({ ...t, [key]: true })); }} />;
 }
 
 describe("section 2, Estimate your savings", () => {
-  it("starts with the example numbers, says they are examples, and shows the three figures and the per-order line", () => {
+  it("starts with the kind's example numbers and an empty pace, says they are examples, and shows the figures without a per-order line", () => {
+    // Owner, 2026-12-16: "BLS pay, empty pace": packing and kitting starts at 17 an hour, the pace box empty with a hint.
     const { container } = render(<Estimate />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Estimate your savings");
     expect(screen.getByLabelText("People on the job")).toHaveValue(1);
     expect(screen.getByLabelText("Hours a week")).toHaveValue(40);
-    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(25);
-    expect(screen.getByLabelText("Orders an hour")).toHaveValue(40);
+    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(17);
+    expect(screen.getByLabelText("Orders an hour")).toHaveValue(null);
+    expect(screen.getByLabelText("Orders an hour")).toHaveAttribute("placeholder", "e.g. 40");
     // No box has a name: the form never sends them.
     for (const input of container.querySelectorAll("input")) expect(input).not.toHaveAttribute("name");
     expect(container).toHaveTextContent("Example numbers. Change them to yours. Your numbers stay in this browser. Companies never see your pay.");
     const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
+    expect(band).toHaveTextContent("$2,947a month: what this job costs you now");
+    expect(band).toHaveTextContent("$17.00an hour: below this, a robot saves you money");
+    expect(band).toHaveTextContent("$14,560a year: what the best rate below would save you");
+    expect(band).not.toHaveTextContent("break-even");
+    expect(container).toHaveTextContent("Assumes a robot takes over the whole job. If someone still has to help it, you save less.");
+  });
+
+  it("shows the per-order line once a pace is typed, and the worked example's figures", () => {
+    const { container } = render(<Estimate start={WORKED} />);
+    const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
     expect(band).toHaveTextContent("$4,333a month: what this job costs you now");
     expect(band).toHaveTextContent("$25.00an hour: below this, a robot saves you money");
-    expect(band).toHaveTextContent("$14,560a year: what the best rate below would save you");
     expect(band).toHaveTextContent("Per order, the break-even is $0.63.");
-    expect(container).toHaveTextContent("Assumes a robot takes over the whole job. If someone still has to help it, you save less.");
+    fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "" } });
+    expect(band).not.toHaveTextContent("break-even");
+  });
+
+  it("keeps the example sentence while people, hours or pay is the example's; an empty pace is no example", () => {
+    const { container } = render(<Estimate />);
+    fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "40" } });
+    expect(container).toHaveTextContent("Per order, the break-even is $0.43.");
+    expect(container).toHaveTextContent("Example numbers.");
+    fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Hours a week"), { target: { value: "45" } });
+    expect(container).toHaveTextContent("Example numbers.");
+    fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "20" } });
+    expect(container).not.toHaveTextContent("Example numbers.");
+  });
+
+  it("drops the example sentence once people, hours and pay are changed, the pace left empty", () => {
+    const { container } = render(<Estimate />);
+    fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Hours a week"), { target: { value: "50" } });
+    fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "21" } });
+    expect(screen.getByLabelText("Orders an hour")).toHaveValue(null);
+    expect(container).not.toHaveTextContent("Example numbers.");
+    expect(container).not.toHaveTextContent("break-even");
   });
 
   it("blanks the figures a blank box needs with a dash, never NaN, and drops the example sentences once every box is changed", () => {
@@ -98,7 +133,7 @@ describe("section 2, Estimate your savings", () => {
 
 function Companies({ offers, kind = "packing_kitting" }: { offers: OffersState; kind?: OfferJobType | null }) {
   const [picked, setPicked] = useState<PickedRow | null>(null);
-  return <CompaniesSection kind={kind} offers={offers} numbers={EXAMPLE} picked={picked} onPick={setPicked} />;
+  return <CompaniesSection kind={kind} offers={offers} numbers={WORKED} picked={picked} onPick={setPicked} />;
 }
 const ready = (rows: JobOfferRow[]): OffersState => ({ status: "ready", kind: "packing_kitting", rows });
 
@@ -172,6 +207,6 @@ describe("section 3, the companies", () => {
     expect(rated).toBeDefined();
     for (const company of outside) expect(container).toHaveTextContent(notJoinedSays(company, "palletizing"));
     expect(screen.getByText(notJoinedRateWords(rated!.rate!))).toBeInTheDocument();
-    expect(screen.getByText(notJoinedMonthly(rated!.rate!, EXAMPLE)!)).toBeInTheDocument();
+    expect(screen.getByText(notJoinedMonthly(rated!.rate!, WORKED)!)).toBeInTheDocument();
   });
 });

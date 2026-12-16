@@ -9,6 +9,60 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-16: the estimate starts on pay for the kind of job and an empty pace; "Deploy robots?" on the companies page (owner)
+
+**Starting numbers.** The post page's estimate started every job on one
+example: 1 person, 40 hours a week, 25 an hour, 40 an hour. Asked "Use BLS
+pay per kind, and start the pace box empty until someone types a number?",
+the owner answered: "BLS pay, empty pace".
+
+What was done: the boxes start on 1 person and 40 hours a week, the pay an
+hour for the kind of job read, and an empty pace box with a grey hint "e.g.
+40". A box the person has not changed follows the kind when it changes (an
+example, the words read again, or "Change"); a box the person changed never
+moves. A job kept in the browser from before reads its untouched numbers the
+same way, so an old untouched pace of 40 is now empty and an old untouched pay
+of 25 is the kind's pay. The per-item break-even shows only once a pace is
+typed. "Example numbers" shows while people, hours or pay is still the
+example's. What goes with a posted job is unchanged: only numbers the person
+changed, never the pay. The home page's example card keeps its own numbers.
+
+| Kind of job | Pay an hour | From |
+|---|---|---|
+| Packing and kitting | 17 | Packers and packagers, hand: 17.44 |
+| Laundry folding | 17 | Laundry and dry-cleaning workers: 16.78 |
+| Food portioning | 17 | Food preparation workers: 16.98 |
+| Sorting | 18 | Stockers and order fillers: 17.95 |
+| Pick and place | 18 | Stockers and order fillers: 17.95 |
+| Cleaning | 18 | Janitors and cleaners, except maids and housekeeping cleaners: 17.71 |
+| Palletizing | 19 | Laborers and freight, stock, and material movers, hand: 19.35 |
+| Unloading | 19 | the same: 19.35 |
+| Moving things between places | 19 | the same: 19.35 |
+| Machine tending | 20 | Machine feeders and offbearers: 19.82 |
+| Other, or no kind read yet | 25 | as before |
+
+Sources: U.S. Bureau of Labor Statistics, Occupational Employment and Wage
+Statistics, national, May 2025, news release Table 1
+(https://www.bls.gov/news.release/ocwage.t01.htm), published 2026-05-15, read
+2026-12-16: the median hourly wage, rounded to the dollar. The laundry, food
+preparation and janitors rows were read twice through a summarising reader
+with the same values, not word for word. The general 25 is close to the
+average wages and salaries of production, transportation and material moving
+occupations in private industry, 25.21 an hour (BLS Employer Costs for
+Employee Compensation, September 2026, Table 4,
+https://www.bls.gov/news.release/ecec.t04.htm, read 2026-12-16). The pace has
+no starting number: published by-hand figures were thin and mostly from
+equipment makers. The table and its sources are in
+`client/src/lib/jobEstimate.ts`.
+
+**The companies page.** The owner: "can we also make it more obvious 'access
+to jobs' is for deployment companies? like Deploy robots? ________ or
+something". With no company listed, the page's "Get access to jobs" link sat
+between the site's own "Post a job" and "Clear filters". It now reads "Deploy
+robots? Get access to jobs" on its own small line under those actions; the
+link's name and address are unchanged. The other pages that say "New
+deployment company? Get access to jobs" are unchanged.
+
 ## 2026-12-16: a company's rates are shown before a job is posted, under a new offer statement and one Terms sentence (owner)
 
 Someone who has described a job, but not posted it, could not see the rates of

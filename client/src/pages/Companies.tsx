@@ -6,7 +6,7 @@ import { RobotDrawing } from "@/components/site/RobotDrawing";
 import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
 import { PAYS_NOT_STATED, PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import {
-  COMPANIES_APPLY_HREF, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_PATH,
+  COMPANIES_APPLY_HREF, COMPANIES_APPLY_LEAD, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_PATH,
   COMPANIES_RATES_NOTE, COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
   FOR_YOUR_JOB, FOR_YOUR_JOB_CHANGE, FOR_YOUR_JOB_DESCRIBE, FOR_YOUR_JOB_EXAMPLE, FOR_YOUR_JOB_NONE, FOR_YOUR_JOB_PRIVATE, FOR_YOUR_JOB_TODAY,
   NOT_JOINED_CLAIM, NOT_JOINED_NONE, NOT_JOINED_TITLE, NOT_JOINED_WEBSITE, notJoinedFoot, notJoinedIntro,
@@ -112,6 +112,13 @@ function ForYourJob({ job }: { job: DescribedJob | null }) {
   </>;
 }
 
+/** The text with its date on one line: a phone broke "2026-12-06" at its hyphen. */
+function DateKeptWhole({ text, date }: { text: string; date: string }) {
+  const at = text.indexOf(date);
+  if (at < 0) return <>{text}</>;
+  return <>{text.slice(0, at)}<span className="cd-nj-date">{date}</span>{text.slice(at + date.length)}</>;
+}
+
 /**
  * Companies not on Fullshift yet (owner, 2026-12-16), from the checked reference list (`companiesNotJoined.ts`): static,
  * so it is in the prerendered page. Each with what it says, its robot, its published terms and, where it publishes a rate,
@@ -147,7 +154,7 @@ function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedComp
           </div>
         </li>;
       })}</ul>}
-    <p className="cd-note">{notJoinedFoot(COMPANIES_NOT_JOINED_CHECKED)}</p>
+    <p className="cd-note"><DateKeptWhole text={notJoinedFoot(COMPANIES_NOT_JOINED_CHECKED)} date={COMPANIES_NOT_JOINED_CHECKED} /></p>
   </section>;
 }
 
@@ -255,9 +262,10 @@ export default function Companies() {
           <p role="status">{COMPANIES_EMPTY}</p>
           <div className="b-actions cd-none-actions">
             <a className="cd-button" href={POST_PATH}>{POST_JOB}</a>
-            <a className="b-link" href={COMPANIES_APPLY_HREF}>{COMPANIES_APPLY_LINK}</a>
             {filtered && <button type="button" className="b-link cd-clear" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>}
           </div>
+          {/* For deployment companies, apart from the site's own actions above (owner, 2026-12-16). */}
+          <p className="cd-apply-line">{COMPANIES_APPLY_LEAD} <a className="b-link" href={COMPANIES_APPLY_HREF}>{COMPANIES_APPLY_LINK}</a></p>
         </div> : <ul className="cd-grid" aria-label={COMPANIES_TITLE}>{shown.map(({ company, rates }) =>
           <Card key={company.slug} company={company} rates={rates} />)}</ul>}
         {nextPage !== null && <button type="button" className="cd-more" onClick={() => void more()} disabled={loadingMore}>
