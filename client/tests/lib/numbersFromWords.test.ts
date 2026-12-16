@@ -75,6 +75,53 @@ describe("numbers read from the job's words", () => {
     for (const hint of hints) expect(read(hint)).toEqual(got[hint]);
   });
 
+  // A spelled number that ends a compound is not a headcount on its own: "twenty-five workers" is not 5.
+  it.each(["twenty-five workers pack orders", "twenty five workers pack orders", "a hundred and five workers",
+    "thirty-two packers", "forty two people"])(
+    "reads no people from the tail of a spelled compound: %j", words => expect(read(words)).toEqual({}));
+
+  it.each(["two to three workers pack orders", "two or three workers", "two-three workers", "between two and four workers",
+    "2 to three workers", "three to 5 workers pack orders", "two or 3 workers"])(
+    "reads no people from a range with a spelled number: %j", words => expect(read(words)).toEqual({}));
+
+  it("marks people unclear for a spelled range and keeps the other boxes", () => {
+    expect(read("two to three workers, 40 hours a week")).toEqual({ weekHours: 40 });
+    expect(read("three workers", "two or 3 workers")).toEqual({});
+  });
+
+  it.each([["three workers pack orders", 3], ["a team of four", 4], ["twenty workers", 20], ["one person", 1], ["2 people", 2]])(
+    "still reads whole spelled and written counts: %j", (words, people) => expect(read(words)).toEqual({ people }));
+
+  // A wage named with a money word is never a pace: "We pay 18 gross per hour" is pay.
+  it.each(["We pay 18 gross per hour", "We pay 18 net per hour", "they get 18 flat per hour", "18 base an hour for each packer",
+    "18 pretax an hour", "18 total per hour", "18 cash an hour", "18 wage per hour", "18 tips an hour", "18 bonus an hour",
+    "18 overtime an hour", "18 plus an hour", "18 starting an hour", "18 hourly per hour", "18 pay per hour",
+    "18 salary per hour", "18 wages per hour"])(
+    "never reads a money word as the thing counted: %j", words => expect(read(words)).toEqual({}));
+
+  it.each(["18 p/h", "200 p/h", "200 ab an hour"])(
+    "reads no pace when the thing counted is shorter than 3 letters: %j", words => expect(read(words)).toEqual({}));
+
+  it("reads a 3-letter thing", () => expect(read("about 200 pcs an hour")).toEqual({ perHour: 200 }));
+
+  it.each(["we pay about 18 widgets per hour", "we pay 18 widgets an hour", "they earn 25 boxes an hour", "wages: 20 units an hour",
+    "paid 19 orders per hour", "salary is 30 cases an hour"])(
+    "reads no pace for a thing just after a pay word: %j", words => expect(read(words)).toEqual({}));
+
+  it.each([
+    ["we pay 2 people to pack 200 orders an hour", { people: 2, perHour: 200 }],
+    ["we pay them to pack 200 orders an hour", { perHour: 200 }],
+    ["2 people pack about 200 orders an hour, 80 hours a week", { people: 2, perHour: 200, weekHours: 80 }],
+    ["We pack 200 orders an hour and pay $17 an hour", { perHour: 200 }],
+    ["pick rate of 200 cases an hour", { perHour: 200 }],
+  ])("still reads the pace beside pay words: %j", (words, expected) => expect(read(words)).toEqual(expected));
+
+  // With nothing named, a small number an hour is as likely pay as pace.
+  it.each([["18 an hour", {}], ["25/hr", {}], ["starting at 18 an hour", {}], ["18 an hour, 40 hours a week", { weekHours: 40 }],
+    ["100 an hour", {}], ["12 a minute", {}], ["about 101 an hour", { perHour: 101 }], ["about 300 an hour", { perHour: 300 }],
+    ["200/hr", { perHour: 200 }], ["about 12 cases a minute", { perHour: 720 }]])(
+    "reads a bare number an hour only above 100: %j", (words, expected) => expect(read(words)).toEqual(expected));
+
   it("reads nothing from the example starters and the home box's sentences", () => {
     for (const words of [...JOB_EXAMPLES.map(example => example.starter), ...TYPED_STARTERS]) expect(read(words)).toEqual({});
   });
