@@ -15,7 +15,8 @@ import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance } from "./helpers/sharedJob";
-import { PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
+import { PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_5_VERSION, PILOT_OFFER_STATEMENT_6_VERSION, PILOT_OFFER_STATEMENT_VERSION }
+  from "../../client/src/lib/pilotOffers";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -43,14 +44,9 @@ vi.mock("../middleware/verifyFirebaseToken", () => ({ default: (req: express.Req
   res.locals.firebaseUser = account ? { uid: account.uid, email: account.email, email_verified: true } : undefined;
   next();
 } }));
-// The gate on the statement's words (`pilotOfferStatementShowsBeforePosting`) is false for every statement in force today;
-// the cases below that show what the read gives turn it on, and the last case reads it as it is.
-const gate = vi.hoisted(() => ({ open: true }));
-vi.mock("../../client/src/lib/pilotOffers", async importOriginal => {
-  const actual = await importOriginal<typeof import("../../client/src/lib/pilotOffers")>();
-  return { ...actual, pilotOfferStatementShowsBeforePosting: (version: unknown) =>
-    gate.open ? actual.pilotOfferStatementLists(version) : actual.pilotOfferStatementShowsBeforePosting(version) };
-});
+// The gate on the statement's words (`pilotOfferStatementShowsBeforePosting`) is read as it is: the offers below are
+// published under the current statement, `.6` (owner, 2026-12-16, "new one"), whose words open it; one case publishes
+// under `.5`, whose words do not.
 vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from this test"); }) }));
 
 const { default: worldsRouter } = await import("../routes/site-worlds");
@@ -118,7 +114,6 @@ beforeEach(async () => {
   resetFreeTextScreeningForTests();
   useFreeTextRedactor(async () => []);
   seams.tokens.clear();
-  gate.open = true;
   for (const record of [NORTH, SOUTH, ACME]) state.docs.set(`robotTeamAccess/${sha(record.email)}`, record);
   const app = express();
   app.use(express.json());
@@ -205,19 +200,24 @@ describe("GET /api/public/job-offers", () => {
     }
   });
 
-  it("gives no offer under the statements in force today, whose words do not say a person who describes a job sees the terms", async () => {
-    await putOffer(NORTH, { ...OFFER, robots: ROBOTS, pastWork: WORK });
-    await putOffer(SOUTH, CLEANING);
-    gate.open = false;
-    for (const kind of ["palletizing", "cleaning"]) {
-      const result = await offersFor(kind);
-      expect(result.status, result.raw).toBe(200);
-      expect(result.body).toEqual({ companies: [] });
-    }
-    // Both are still listed: only the terms are held back.
+  // Owner, 2026-12-16 ("new one"): a company's terms show before posting once it publishes under `.6`; an offer published
+  // under `.5` or earlier stays hidden here until its company publishes again under `.6`.
+  it("gives an offer published under .6 and not one published under .5, whose words do not say a person who describes a job sees the terms", async () => {
+    expect(PILOT_OFFER_CURRENT_STATEMENT_VERSION).toBe(PILOT_OFFER_STATEMENT_6_VERSION);
+    await putOffer(NORTH, { ...OFFER, robots: ROBOTS, pastWork: WORK, statementVersion: PILOT_OFFER_STATEMENT_6_VERSION });
+    await putOffer(SOUTH, { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_5_VERSION });
+    expect(offerDoc(SOUTH).statementVersion).toBe(PILOT_OFFER_STATEMENT_5_VERSION);
+    const result = await offersFor("palletizing");
+    expect(result.status, result.raw).toBe(200);
+    expect(names(result)).toEqual(["North Robotics"]);
+    // Both are still listed: only the `.5` offer's terms are held back.
     resetPublicCompaniesCache();
     expect((await call("GET", "/api/public/companies")).body.companies.map((card: { name: string }) => card.name))
       .toEqual(["North Robotics", "South Robotics"]);
+    // Once South publishes again, under `.6`, its offer is given too.
+    await putOffer(SOUTH, OFFER);
+    expect(offerDoc(SOUTH).statementVersion).toBe(PILOT_OFFER_STATEMENT_6_VERSION);
+    expect(names(await offersFor("palletizing"))).toEqual(["North Robotics", "South Robotics"]);
   });
 
   it("leaves the public company list without terms", async () => {

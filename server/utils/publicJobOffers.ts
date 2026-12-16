@@ -6,8 +6,9 @@
  * company list (`/api/public/companies`) still carries no terms.
  *
  * Fail closed (2026-12-16): an offer is given only when the statement it was published under says a person who describes a
- * job sees its terms before posting (`pilotOfferStatementShowsBeforePosting`). No statement in force says that, so for now
- * this read returns no company; the owner decides the wording.
+ * job sees its terms before posting (`pilotOfferStatementShowsBeforePosting`). Only `deployment-offer-2026-12-16.6` says so
+ * (owner, 2026-12-16, "new one"; the Terms say the same from 2026-12-16.1): an offer published under `.5` or earlier is
+ * left out until its company publishes again under `.6`.
  *
  * Who is shown: only a company the public list shows (`readListed`: `isListable`, which holds `companyMayOffer` and
  * `offerCompanyShownToSite`, the two a site's job page asks before it shows an offer). One row per company, its first
@@ -45,7 +46,7 @@ async function readSources(): Promise<JobOfferSource[]> {
     const shown = offerCompanyShownToSite(row.company);
     if (!shown) return null;
     // Only an offer whose own statement says a person who describes a job sees its terms before posting
-    // (`pilotOfferStatementShowsBeforePosting`); none does yet, so this read gives no offer until the owner decides.
+    // (`pilotOfferStatementShowsBeforePosting`): `.6` does, `.1` to `.5` do not.
     const offers = publishedOffersOf(row.offer).filter(offer => pilotOfferStatementShowsBeforePosting(offer.data.statementVersion))
       .flatMap(offer => {
       const body = sanitizePilotOfferBody(offer.body);

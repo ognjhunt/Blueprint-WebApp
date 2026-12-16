@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
-import { PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE, pilotOfferStatementShowsBeforePosting } from "@/lib/pilotOffers";
+import {
+  PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5_VERSION,
+  PILOT_OFFER_STATEMENT_6_VERSION, PILOT_OFFER_STATEMENT_TEXTS, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
+  pilotOfferStatementShowsBeforePosting,
+} from "@/lib/pilotOffers";
 
 const ROW: JobOfferRow = {
   slug: `c-${"a".repeat(20)}`, name: "North Robotics", markUrl: `/api/public/companies/c-${"a".repeat(20)}/mark?v=${"b".repeat(64)}`,
@@ -55,10 +59,20 @@ describe("jobOffersUrl", () => {
 });
 
 describe("pilotOfferStatementShowsBeforePosting", () => {
-  // Fail closed (2026-12-16): no statement in force says a person who describes a job sees the terms before posting.
-  it("is false for every statement version in force today, and for anything else", () => {
-    expect(PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE.length).toBeGreaterThan(0);
-    for (const version of PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE) expect(pilotOfferStatementShowsBeforePosting(version), version).toBe(false);
-    for (const value of [undefined, null, "", "2099-01-01.v9", 6]) expect(pilotOfferStatementShowsBeforePosting(value)).toBe(false);
+  // Owner, 2026-12-16 ("new one"): only `.6` says, in its own words, that anyone who describes a job of a kind the company
+  // takes sees its terms, before or after they post it. `.1` to `.5` say a site whose job fits sees them, so an offer
+  // published under one of them stays hidden before posting until its company publishes again under `.6`.
+  it("is true for .6 and false for .1 to .5, read from the statement's own words", () => {
+    expect([...PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE].filter(version => pilotOfferStatementShowsBeforePosting(version)))
+      .toEqual([PILOT_OFFER_STATEMENT_6_VERSION]);
+    for (const version of [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION,
+      PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5_VERSION]) expect(pilotOfferStatementShowsBeforePosting(version), version).toBe(false);
+    expect(pilotOfferStatementShowsBeforePosting(PILOT_OFFER_STATEMENT_6_VERSION)).toBe(true);
+    expect(PILOT_OFFER_STATEMENT_TEXTS[PILOT_OFFER_STATEMENT_6_VERSION]).toMatch(/\bdescribes a job\b/);
+  });
+
+  it("is false for anything not in force, even a name that looks like .6", () => {
+    for (const value of [undefined, null, "", "2099-01-01.v9", 6, "deployment-offer-2026-12-16.7", "deployment-offer-2099-01-01.6"])
+      expect(pilotOfferStatementShowsBeforePosting(value)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4,
-  PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5, PILOT_OFFER_STATEMENT_5_VERSION, PILOT_OFFER_STATEMENT_VERSION, pilotOfferStatementLists, pilotOfferStatementNamesIcon,
+  PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_5, PILOT_OFFER_STATEMENT_5_VERSION, PILOT_OFFER_STATEMENT_6, PILOT_OFFER_STATEMENT_6_VERSION, PILOT_OFFER_STATEMENT_VERSION, pilotOfferStatementLists, pilotOfferStatementNamesIcon,
 } from "@/lib/pilotOffers";
 import {
   acceptedOwnSiteUrl, onBlueprintLines, profileTextProblem, sanitizeCompanyList, sanitizeCompanyProfile, sanitizePastWork, statesShort,
@@ -13,21 +13,26 @@ describe("the offer statements (spec 10)", () => {
   // `.3` (owner, 2026-12-01) is `.2` in "meet" words, and it lists the company as `.2` does. `.4` (owner, 2026-12-01, "i
   // approve") is the shorter one the form records from now on: it names what the company page shows, as `.3` does, so it
   // lists the company and names its icon in its own words.
-  it("keeps .1 to .4, adds .5 as the one the form records, and all name the icon; .2 to .5 list the company", () => {
-    expect(PILOT_OFFER_CURRENT_STATEMENT_VERSION).toBe(PILOT_OFFER_STATEMENT_5_VERSION);
+  // `.6` (owner, 2026-12-16, "new one") is `.5` but for its second sentence, and lists the company and names its icon as `.5`
+  // does.
+  it("keeps .1 to .5, adds .6 as the one the form records, and all name the icon; .2 to .6 list the company", () => {
+    expect(PILOT_OFFER_CURRENT_STATEMENT_VERSION).toBe(PILOT_OFFER_STATEMENT_6_VERSION);
     expect(pilotOfferStatementNamesIcon(PILOT_OFFER_STATEMENT_VERSION)).toBe(true);
     expect(pilotOfferStatementNamesIcon(PILOT_OFFER_STATEMENT_2_VERSION)).toBe(true);
     expect(pilotOfferStatementNamesIcon(PILOT_OFFER_STATEMENT_3_VERSION)).toBe(true);
     expect(pilotOfferStatementNamesIcon(PILOT_OFFER_STATEMENT_4_VERSION)).toBe(true);
     expect(pilotOfferStatementNamesIcon(PILOT_OFFER_STATEMENT_5_VERSION)).toBe(true);
+    expect(pilotOfferStatementNamesIcon(PILOT_OFFER_STATEMENT_6_VERSION)).toBe(true);
     expect(pilotOfferStatementLists(PILOT_OFFER_STATEMENT_VERSION)).toBe(false);
     expect(pilotOfferStatementLists(PILOT_OFFER_STATEMENT_2_VERSION)).toBe(true);
     expect(pilotOfferStatementLists(PILOT_OFFER_STATEMENT_3_VERSION)).toBe(true);
     expect(pilotOfferStatementLists(PILOT_OFFER_STATEMENT_4_VERSION)).toBe(true);
     expect(pilotOfferStatementLists(PILOT_OFFER_STATEMENT_5_VERSION)).toBe(true);
+    expect(pilotOfferStatementLists(PILOT_OFFER_STATEMENT_6_VERSION)).toBe(true);
     expect(pilotOfferStatementLists("deployment-offer-2026-11-28.3")).toBe(false);
     // `.4` says what anyone sees on the company page, each thing the page shows: the name, the website and its icon, the
     // jobs, the places, the robots and the past work.
+    expect(PILOT_OFFER_STATEMENT_6).toMatch(/^Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work\. /);
     expect(PILOT_OFFER_STATEMENT_5).toMatch(/^Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work\. /);
     expect(PILOT_OFFER_STATEMENT_4).toMatch(/^Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work\. /);
   });
