@@ -554,3 +554,8 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 .clip-estimate .bare-example-answers > li { font-size: 15px; line-height: 1.5; }
 .clip-estimate-costs { color: var(--site-action-mid); }
 .clip-estimate-note { margin: 0; padding-top: 8px; border-top: 1px solid var(--site-line); color: var(--site-muted); font-size: 13px; line-height: 1.5; }
+/* On a phone each company's figure goes on its own line under the company, so no row breaks mid-phrase. */
+@media (max-width: 580px) {
+  .clip-estimate .bare-example-answers > li:not(:first-child) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
+    padding-block: 6px; }
+}
