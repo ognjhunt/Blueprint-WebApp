@@ -2,7 +2,7 @@ import { websiteCaptureOwnerUid } from "./websiteCaptureOwner";
 /** Current-source preparation status; never a native assessment or preview verdict. */
 import { z } from "zod";
 import { KNOWN_PREPARATION_OUTCOME_CATEGORIES, KNOWN_PREPARATION_OUTCOME_REASONS, PREPARATION_RECAPTURE_REASONS,
-  AWAITING_SIMULATION_REQUEST_REASON, isAwaitingSimulationRequestOutcome, PREPARATION_NOT_POSSIBLE_REASON, PREPARATION_NOT_POSSIBLE_CAUSES, PREPARATION_OUTCOME_KEYS, PREPARATION_RETRIES_SPENT_REASON, TASK_NOT_NAMED_REASON, pipelineAsksForSentence } from "./taskPreparationOutcome";
+  AWAITING_SIMULATION_REQUEST_REASON, isAwaitingSimulationRequestOutcome, PREPARATION_NOT_POSSIBLE_REASON, PREPARATION_NOT_POSSIBLE_CAUSES, PREPARATION_OUTCOME_KEYS, PREPARATION_RETRIES_SPENT_REASON, TASK_NOT_NAMED_REASON, pipelineAsksForSentence, isSimulationBuildOutcomeReason } from "./taskPreparationOutcome";
 import { noteUnknownPipelineCodes } from "./unknownPipelineCode";
 import { preparationOutcomeSchema, preparationOutcomeV6Schema, preparationOutcomeV7Schema, projectPreparationOutcome, ROBOT_FIT_HOLD_PREFIX }
   from "./taskPreparationOutcome";
@@ -291,7 +291,7 @@ export function unknownPreparationCodes(status: WebsitePreparationReceipt): Arra
   const outcome = "outcome" in status ? status.outcome : null;
   if (outcome && !KNOWN_PREPARATION_OUTCOME_REASONS.has(outcome.reason) && !(PREPARATION_RECAPTURE_REASONS as readonly string[]).includes(outcome.reason)
     && outcome.reason !== TASK_NOT_NAMED_REASON && outcome.reason !== PREPARATION_NOT_POSSIBLE_REASON
-    && outcome.reason !== AWAITING_SIMULATION_REQUEST_REASON
+    && outcome.reason !== AWAITING_SIMULATION_REQUEST_REASON && !isSimulationBuildOutcomeReason(outcome.reason)
     && outcome.reason !== PREPARATION_RETRIES_SPENT_REASON) found.push(["preparation.outcome.reason", outcome.reason]);
   if (outcome && !KNOWN_PREPARATION_OUTCOME_CATEGORIES.includes(outcome.category)) found.push(["preparation.outcome.category", outcome.category]);
   // A cause this release has no words for, and any key the outcome or the question carries that it does not read
