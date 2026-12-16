@@ -38,6 +38,12 @@ Past deployments let it bring that history with it.
      person, 40 hours a week, the kind's median pay from the Bureau of Labor
      Statistics, and the pace box empty with a hint "e.g. 40". A box the
      person has not changed follows the kind; a changed box keeps its number.
+     People, hours a week and the pace are also read from the words typed in
+     the box and the details under it (owner, 2026-12-16: "Add all four"):
+     typed in the box, else read from the words, else the example. A number
+     read from the words is the person's own (it goes with the job, and the
+     company list shows it) and follows the words; never the pay, and nothing
+     unclear (two values, a range, a bound, a day form) is read.
      The band shows what the job costs a month now, the hourly rate below
      which a robot saves money, and, once a pace is typed, the same per item.
    - *Companies that take this kind of job.* Each company that has published

@@ -95,6 +95,18 @@ describe("the For your job bar", () => {
     expect(bar).toHaveTextContent("Today: $5,893 a month");
   });
 
+  it("shows numbers the post page read from the job's words as the person's own (owner, 2026-12-16)", async () => {
+    // As the post page stores them: people, hours and pace marked changed, the pay still the kind's example.
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...JOB, numbers: { people: 2, weekHours: 80, payAnHour: 25, perHour: 200 },
+      touched: { people: true, weekHours: true, payAnHour: false, perHour: true } }));
+    serve();
+    render(<Companies />);
+    const bar = await screen.findByRole("group", { name: "For your job" });
+    expect(bar).toHaveTextContent("2 people · 80 hours a week · $17 an hour · 200 orders an hour");
+    // The pay is still the example's, so the tag stays.
+    expect(bar).toHaveTextContent("Example numbers");
+  });
+
   it("says the pace and the person's pay once typed", async () => {
     localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(TYPED));
     serve();

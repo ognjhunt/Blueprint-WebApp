@@ -30,9 +30,10 @@ import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSEN
 import { StartProgress } from "@/components/site/StartProgress";
 import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
-import { numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
+import { exampleNumbersFor, numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
+import { numbersFromWords } from "@/lib/numbersFromWords";
 import { parseJobNumbers, type JobNumbers } from "@/lib/jobNumbers";
-import { useDescribedJob, writeDescribedJob, writePickedCompany } from "@/lib/describedJob";
+import { readDescribedJob, useDescribedJob, writeDescribedJob, writePickedCompany } from "@/lib/describedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence } from "@/lib/siteIntroductions";
 import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
 import { JobDatesFields } from "@/components/site/JobDatesFields";
@@ -69,6 +70,12 @@ const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
 /** The numbers a job may carry (`jobNumbers.ts`): never `payAnHour`. */
 const JOB_NUMBER_KEYS = ["people", "weekHours", "perHour"] as const satisfies ReadonlyArray<keyof JobNumbers & keyof EstimateNumbers>;
 const UNTOUCHED: Record<keyof EstimateNumbers, boolean> = { people: false, weekHours: false, payAnHour: false, perHour: false };
+type JobNumberKey = (typeof JOB_NUMBER_KEYS)[number];
+/** The box's words and each detail typed under it, one to a line, for `numbersFromWords`. */
+const wordsForNumbers = (task: string, details: JobDetails) =>
+  [task, ...Object.values(details).filter((value): value is string => typeof value === "string")].join("\n");
+/** A reading as one string, in one key order, so two equal readings compare equal. */
+const readingKey = (read: JobNumbers) => JSON.stringify({ people: read.people, weekHours: read.weekHours, perHour: read.perHour });
 /**
  * How long typing pauses before the draft's durable mirror is brought up to date (`writeSiteCaptureDraft`): about a pause
  * between words, as long as the kind of job waits before it is read from them (`readKindLater`).
@@ -633,6 +640,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   function setTaskLength(length: number, words: string) {
     taskLengthNow.current = length; taskClosedNow.current = endsSentence(words);
     setTaskEmpty(length === 0); showTaskCount();
+    taskWordsNow.current = words; readNumbersFrom(words, detailsNow.current);
+  }
+  // The estimate's numbers read from the words (owner, 2026-12-16): what the person typed in the box and in the details
+  // under it, never a placeholder or a hint (`numbersFromWords.ts`). Read at each change, kept in state only when the
+  // reading changes, so a letter that changes no number redraws nothing.
+  const taskWordsNow = useRef(initial.draft.task);
+  const [wordsReading, setWordsReading] = useState(() =>
+    readingKey(numbersFromWords([wordsForNumbers(initial.draft.task, cleanJobDetails(initial.draft.details) ?? {})])));
+  function readNumbersFrom(words: string, detailsTyped: JobDetails) {
+    const next = readingKey(numbersFromWords([wordsForNumbers(words, detailsTyped)]));
+    setWordsReading(current => (current === next ? current : next));
   }
   // The four optional details under the box and the example whose hints they show (owner, 2026-12-07). The refs hold them
   // as just changed, so the draft saved in the same change reads them.
@@ -640,7 +658,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const detailsNow = useRef<JobDetails>(details);
   const [example, setExample] = useState<string | null>(() => jobExampleByKey(initial.draft.example)?.key ?? null);
   const exampleNow = useRef<string | null>(example);
-  function setDetails(next: JobDetails) { detailsNow.current = next; setDetailsShown(next); showTaskCount(); }
+  function setDetails(next: JobDetails) {
+    detailsNow.current = next; setDetailsShown(next); showTaskCount(); readNumbersFrom(taskWordsNow.current, next);
+  }
   // The kind of job whose four questions are shown (`jobDetailKinds.ts`): the example's, else read from the words by plain
   // code while no answer is typed and the site has not picked one, else generic. Nothing is sent anywhere to read it.
   const [kind, setKindShown] = useState<OfferJobType | null>(() => isJobKind(initial.draft.kind) ? initial.draft.kind : jobKindFromWords(initial.draft.task));
@@ -695,6 +715,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     return sent;
   }
   function setNumber(key: keyof EstimateNumbers, value: number | null) {
+    // A box the person types in is theirs from now on: the words no longer move it.
+    if (key !== "payAnHour") numbersFromWordsKeys.current?.delete(key);
     writeDescribedJob({ kind: kindNow.current, numbers: { ...numbers, [key]: value }, touched: { ...touched, [key]: true }, atIso: new Date().toISOString() });
   }
   // The described job's kind follows the form's, so the company list reads the same job.
@@ -703,6 +725,42 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (describedJob && describedJob.kind === kind) return;
     writeDescribedJob({ kind, numbers, touched, atIso: new Date().toISOString() });
   }, [kind, interactive]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * People, hours a week and the pace read from the words (owner, 2026-12-16: "Add all four"). For each box: typed in the
+   * box, else read from the words, else the kind's example. A number read from the words is the person's own: it is stored
+   * as changed (so it goes with the job, through the same check as a typed one, and the company list shows it), and it
+   * follows the words; with the words gone, the box goes back to the example (the pace to empty). Which boxes hold a number
+   * from the words is kept in memory only; on a fresh page, a stored number equal to what the restored words read is taken
+   * as read from them. Run once the page's script runs, after the kind's own write above, so the first draw matches the
+   * prerendered page.
+   */
+  const numbersFromWordsKeys = useRef<Set<JobNumberKey> | null>(null);
+  useEffect(() => {
+    if (!interactive) return;
+    const read = JSON.parse(wordsReading) as JobNumbers;
+    const stored = readDescribedJob();
+    const touchedNow = stored?.touched ?? UNTOUCHED;
+    const numbersNow = numbersWithExample(stored?.numbers, touchedNow, kindNow.current);
+    if (numbersFromWordsKeys.current === null) {
+      numbersFromWordsKeys.current = new Set(JOB_NUMBER_KEYS.filter(key => touchedNow[key] && read[key] !== undefined && numbersNow[key] === read[key]));
+    }
+    const fromWords = numbersFromWordsKeys.current;
+    const example = exampleNumbersFor(kindNow.current);
+    const nextNumbers = { ...numbersNow }, nextTouched = { ...touchedNow };
+    let changed = false;
+    for (const key of JOB_NUMBER_KEYS) {
+      if (touchedNow[key] && !fromWords.has(key)) continue; // typed: never moves
+      const value = read[key];
+      if (value !== undefined) {
+        if (!touchedNow[key] || numbersNow[key] !== value) { nextNumbers[key] = value; nextTouched[key] = true; changed = true; }
+        fromWords.add(key);
+      } else if (fromWords.has(key)) {
+        nextNumbers[key] = example[key]; nextTouched[key] = false; changed = true;
+        fromWords.delete(key);
+      }
+    }
+    if (changed) writeDescribedJob({ kind: kindNow.current, numbers: nextNumbers, touched: nextTouched, atIso: new Date().toISOString() });
+  }, [wordsReading, interactive]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
   const offers = useJobOffers(kind);
   const [picked, setPicked] = useState<PickedRow | null>(null);
