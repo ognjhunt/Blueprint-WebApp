@@ -3252,6 +3252,8 @@ describe("describe, estimate, companies", () => {
     describeTask("Pick the items for each order and pack them into a box.");
     fireEvent.click(await screen.findByRole("button", { name: "Ask to meet Company A" }, { timeout: 3000 }));
     fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "31.5" } });
+    fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "120" } });
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
     await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
@@ -3259,9 +3261,26 @@ describe("describe, estimate, companies", () => {
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     const body = postsTo("/api/inbound-request")[0][1].body as string;
     expect(body).not.toMatch(/payAnHour|31\.5/);
+    // Only the numbers the person changed go with the job (hours a week stayed the example's).
+    expect(JSON.parse(body).jobNumbers).toEqual({ people: 3, perHour: 120 });
     await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem("fs-picked-company:v1") ?? "null"))
       .toMatchObject({ slug: COMPANY_A.slug, name: "Company A", requestId: JSON.parse(body).requestId }));
     // The pay stays in this browser only.
     expect(JSON.parse(window.localStorage.getItem("fs-described-job:v1")!).numbers.payAnHour).toBe(31.5);
   });
+});
+
+it("sends no numbers when none was changed from the example", async () => {
+  fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => String(url).startsWith("/api/public/job-offers")
+    ? { ok: true, status: 200, json: async () => ({ companies: [] }) }
+    : { ok: true, status: 201, json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/abc.signed" } : { features: [] } });
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Pack orders into boxes.");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+  await pickPlace("us");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).not.toHaveProperty("jobNumbers");
+  expect(window.sessionStorage.getItem("fs-picked-company:v1")).toBeNull();
 });

@@ -1323,6 +1323,11 @@ export interface InboundRequestPayload {
    * out, the end not before the start. Anything else is refused.
    */
   jobDates?: unknown;
+  /**
+   * The numbers a site typed for its estimate and changed (owner, 2026-12-16; `client/src/lib/jobNumbers.ts`): `{ people,
+   * weekHours, perHour }`, each optional. Never the pay. Anything else is refused.
+   */
+  jobNumbers?: unknown;
   publicTaskListing?: { consent: boolean; statementVersion: string; details: import("../../client/src/types/taskBrowse").TaskListingDetails } | null;
   /** Only sent by the scoped Claude development-test website form. */
   claudeAuthoringConsent?: ConsentAttestationInput | null;

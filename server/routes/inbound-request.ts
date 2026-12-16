@@ -261,6 +261,8 @@ import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWor
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 import { ROBOT_PREFERENCE_FIELD, parseRobotPreference } from "../../client/src/lib/robotPreference";
 import { jobDatesFields, parseJobDates } from "../utils/jobDates";
+import { JOB_NUMBERS_FIELD, jobNumberBands, parseJobNumbers } from "../utils/jobNumbers";
+import { JOB_FACTS_FIELD } from "../utils/jobFacts";
 import { JOB_WINDOW_SWEEP_DUE_FIELD, listingSweepDueFields } from "../utils/dueSweep";
 
 const router = Router();
@@ -1379,6 +1381,22 @@ export async function submitInboundRequest(req: Request, res: Response) {
     }
     const jobDateFields = buyerType === "site_operator" ? jobDatesFields(jobDatesWanted.dates) : {};
 
+    // The numbers the site typed for its estimate and changed from the example (owner, 2026-12-16; `jobNumbers.ts`):
+    // people on the job, hours a week, times an hour, each optional; never the pay, which stays in the browser. Any other
+    // key (the pay included) or a number out of bounds is refused, the field named, before anything is recorded. Only a
+    // site's job keeps them, under `job_numbers`, and each also as the site's own answer to the matching quick question
+    // (`jobNumberBands`, stored as `saveJobFactTap` stores a tap), so the job page does not ask it again.
+    const jobNumbersWanted = parseJobNumbers(payload.jobNumbers);
+    if (!jobNumbersWanted.ok) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "job_numbers_invalid",
+        field: "jobNumbers", message: "Some details could not be read. Check the form and try again." } satisfies SubmitInboundRequestResponse);
+    }
+    const jobNumberBandsWanted = jobNumberBands(jobNumbersWanted.numbers);
+    const jobNumberFields = buyerType === "site_operator" && Object.keys(jobNumbersWanted.numbers).length ? {
+      [JOB_NUMBERS_FIELD]: jobNumbersWanted.numbers,
+      ...(Object.keys(jobNumberBandsWanted).length ? { [JOB_FACTS_FIELD]: { ...jobNumberBandsWanted, updatedAtIso: new Date().toISOString() } } : {}),
+    } : {};
+
     if (payload.proofPathPreference && !proofPathPreference) {
       return res.status(400).json({
         ok: false,
@@ -1675,6 +1693,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
         createdAt: new Date().toISOString(),
         ...robotPreferenceFields,
         ...jobDateFields,
+        ...jobNumberFields,
         queue_key: routing.queueKey,
         growth_wedge: routing.growthWedge,
         queue_tags: queueTags,
@@ -1870,6 +1889,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
       site_submission_id: payload.requestId,
       ...robotPreferenceFields,
       ...jobDateFields,
+      ...jobNumberFields,
       queue_key: routing.queueKey,
       growth_wedge: routing.growthWedge,
       queue_tags: queueTags,

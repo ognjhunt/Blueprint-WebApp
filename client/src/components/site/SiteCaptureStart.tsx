@@ -31,6 +31,7 @@ import { StartProgress } from "@/components/site/StartProgress";
 import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
 import { EXAMPLE_NUMBERS, type EstimateNumbers } from "@/lib/jobEstimate";
+import { parseJobNumbers, type JobNumbers } from "@/lib/jobNumbers";
 import { useDescribedJob, writeDescribedJob, writePickedCompany } from "@/lib/describedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence } from "@/lib/siteIntroductions";
 import { JOB_DATES_INVALID, parseJobDates } from "@/lib/jobDates";
@@ -65,6 +66,8 @@ import { newSiteCaptureRecovery, readSiteCaptureRecovery, hydrateSiteCaptureReco
   writeSiteCaptureDraft, mirrorSiteCaptureDraft, type SiteCaptureDraft, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 
 const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
+/** The numbers a job may carry (`jobNumbers.ts`): never `payAnHour`. */
+const JOB_NUMBER_KEYS = ["people", "weekHours", "perHour"] as const satisfies ReadonlyArray<keyof JobNumbers & keyof EstimateNumbers>;
 const UNTOUCHED: Record<keyof EstimateNumbers, boolean> = { people: false, weekHours: false, payAnHour: false, perHour: false };
 /**
  * How long typing pauses before the draft's durable mirror is brought up to date (`writeSiteCaptureDraft`): about a pause
@@ -680,6 +683,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const storedJob = interactive ? describedJob : null;
   const numbers: EstimateNumbers = storedJob?.numbers ?? EXAMPLE_NUMBERS;
   const touched = storedJob?.touched ?? UNTOUCHED;
+  /** The numbers that go with the job: only those the person changed, each as the server accepts it; never the pay. */
+  function touchedJobNumbers(): JobNumbers {
+    const sent: JobNumbers = {};
+    for (const key of JOB_NUMBER_KEYS) {
+      const value = numbers[key];
+      if (touched[key] && value !== null && parseJobNumbers({ [key]: value }).ok) sent[key] = value;
+    }
+    return sent;
+  }
   function setNumber(key: keyof EstimateNumbers, value: number | null) {
     writeDescribedJob({ kind: kindNow.current, numbers: { ...numbers, [key]: value }, touched: { ...touched, [key]: true }, atIso: new Date().toISOString() });
   }
@@ -1004,6 +1016,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           ...(String(data.get("startDate") ?? "") || String(data.get("endDate") ?? "") ? { jobDates: {
             ...(String(data.get("startDate") ?? "") ? { start: String(data.get("startDate")) } : {}),
             ...(String(data.get("endDate") ?? "") ? { end: String(data.get("endDate")) } : {}) } } : {}),
+          // The estimate's numbers the site changed (owner, 2026-12-16): people, hours a week and times an hour, each only
+          // when touched and well formed; never the pay, which stays in this browser. Left out when none was touched.
+          ...(Object.keys(touchedJobNumbers()).length ? { jobNumbers: touchedJobNumbers() } : {}),
           // No kind of robot and no success rule (first-yes design, 3 and 11): a new job takes any robot; both are set after
           // posting, on the job page.
           // Sharing is the service (2026-11-12): no share box. The job is shared with approved deployment companies

@@ -1836,3 +1836,64 @@ describe("the dates a site gives for its job", () => {
     } finally { await stopServer(server); }
   });
 });
+
+// The numbers a site typed for its estimate and changed (owner, 2026-12-16; `client/src/lib/jobNumbers.ts`): people on the
+// job, hours a week and times an hour, stored under `job_numbers` and as the site's own answers to the matching quick
+// questions; never the pay, which stays in the browser. Anything else is refused, nothing stored.
+describe("the numbers a site typed for its estimate", () => {
+  const sitePayload = (requestId: string, jobNumbers?: unknown) => ({ ...buildPayload(requestId, `${requestId}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...(jobNumbers !== undefined ? { jobNumbers } : {}) });
+  const logged = (requestId: string) => fs.existsSync(devLogPath) ? fs.readFileSync(devLogPath, "utf8").trim().split("\n")
+    .map(line => JSON.parse(line)).find(row => row.requestId === requestId) : undefined;
+  const post = async (baseUrl: string, body: unknown) => fetch(`${baseUrl}/`, { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  it("stores the numbers and their quick-question answers", async () => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `numbers-${crypto.randomUUID()}`;
+      const response = await post(baseUrl, sitePayload(requestId, { people: 2, weekHours: 40, perHour: 120 }));
+      expect(response.status).toBe(201);
+      const row = logged(requestId);
+      expect(row?.job_numbers).toEqual({ people: 2, weekHours: 40, perHour: 120 });
+      expect(row?.job_facts).toMatchObject({ peopleOnJob: "2_3", hoursPerWeek: "20_to_40", perHour: "60_300" });
+      expect(typeof row?.job_facts.updatedAtIso).toBe("string");
+    } finally { await stopServer(server); }
+  });
+
+  it.each([[undefined], [null], [{}]])("stores nothing for %j", async sent => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `numbers-none-${crypto.randomUUID()}`;
+      expect((await post(baseUrl, sitePayload(requestId, sent))).status).toBe(201);
+      expect(logged(requestId)).not.toHaveProperty("job_numbers");
+      expect(logged(requestId)).not.toHaveProperty("job_facts");
+    } finally { await stopServer(server); }
+  });
+
+  it.each([
+    ["the pay", { people: 1, payAnHour: 25 }],
+    ["the pay alone", { payAnHour: 25 }],
+    ["an unknown key", { weekHours: 40, wage: 25 }],
+    ["people that are not a whole number", { people: 1.5 }],
+    ["hours over a week", { weekHours: 200 }],
+    ["a number as text", { perHour: "40" }],
+    ["a list", [1, 40]],
+  ])("refuses %s, naming the field, and records nothing", async (_case, sent) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `numbers-refused-${crypto.randomUUID()}`;
+      const response = await post(baseUrl, sitePayload(requestId, sent));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, code: "job_numbers_invalid", field: "jobNumbers" });
+      expect(logged(requestId)).toBeUndefined();
+    } finally { await stopServer(server); }
+  });
+});
