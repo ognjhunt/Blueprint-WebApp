@@ -12,7 +12,7 @@ import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { COMPANY_OWN_FIGURE, PILOT_OFFERS_NOT_CHECKED, sanitizeSitePilotOffers, type PilotOfferTerms, type SitePilotOffer,
   type SitePilotOffers } from "@/lib/pilotOffers";
 import { footerLinks, headerLinks, primaryNavLinks } from "@/components/site/navigation";
-import { COMPANIES_APPLY_LINK, COMPANIES_EMPTY } from "@/lib/companyProfiles";
+import { COMPANIES_APPLY_LEAD, COMPANIES_APPLY_LINK, COMPANIES_EMPTY } from "@/lib/companyProfiles";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
@@ -237,7 +237,13 @@ describe("the list of companies", () => {
     const view = render(<Companies />);
     expect(await screen.findByText(COMPANIES_EMPTY)).toBeVisible();
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
-    expect(screen.getByRole("link", { name: COMPANIES_APPLY_LINK })).toHaveAttribute("href", "/jobs#partner-application");
+    const apply = screen.getByRole("link", { name: COMPANIES_APPLY_LINK });
+    expect(apply).toHaveAttribute("href", "/jobs#partner-application");
+    // Owner, 2026-12-16: the link says who it is for, on its own line, apart from the site's "Post a job".
+    expect(apply.parentElement).toHaveTextContent(`${COMPANIES_APPLY_LEAD} ${COMPANIES_APPLY_LINK}`);
+    expect(COMPANIES_APPLY_LEAD).toBe("Deploy robots?");
+    expect(apply.parentElement?.tagName).toBe("P");
+    expect(apply.parentElement).not.toContainElement(screen.getByRole("link", { name: "Post a job" }));
     // With none listed: no "0 companies" (2026-12-06 redesign). Owner, 2026-12-16: the filters stay, since they also
     // choose the companies not on Fullshift yet, listed below.
     expect(screen.getByRole("group", { name: "Kind of job" })).toBeInTheDocument();

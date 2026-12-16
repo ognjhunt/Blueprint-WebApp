@@ -154,6 +154,7 @@
 .cd-card-link:hover .cd-open { text-decoration-thickness: 2px; }
 .cd-empty { display: grid; justify-items: start; gap: 14px; max-width: var(--b-measure); padding: 12px 0 0; }
 .cd-empty p { font-size: var(--b-intro); line-height: 1.44; letter-spacing: -0.018em; color: var(--site-muted); }
+.cd-empty .cd-apply-line { font-size: var(--b-caption); letter-spacing: 0; }
 .cd-page button.b-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; cursor: pointer; }
 /* Bench's filled button: "Post a job" with none listed, "Show more" under the cards. */
 .cd-button, .cd-more { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 13px 24px; border: 1px solid var(--site-action);
