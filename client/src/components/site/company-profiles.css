@@ -189,6 +189,7 @@
 .cd-rate-figure.cd-rate-costs { color: var(--site-action-mid); }
 .cd-rate .cd-fact { margin-top: 6px; }
 .cd-note { margin-top: 16px; color: var(--site-muted); font-size: var(--b-caption); }
+.cd-nj-date { white-space: nowrap; }
 .cd-not-joined { margin-top: 56px; padding-top: 56px; border-top: 1px solid var(--site-line); }
 .cd-not-joined h2 { font-size: clamp(30px, 2.5vw, 34px); font-weight: 800; line-height: 1.1; letter-spacing: var(--site-track); }
 .cd-not-joined-intro, .cd-not-joined-none { margin-top: 14px; max-width: 68ch; color: var(--site-muted); font-size: 17px; }

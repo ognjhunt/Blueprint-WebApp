@@ -456,6 +456,7 @@
 .dj-not-joined .dj-not-joined-name { font-size: 16px; font-weight: 700; color: var(--site-ink); }
 .dj-not-joined .bare-helper { margin: 0 0 8px; font-size: 14px; }
 .dj-not-joined-source a { color: var(--site-link); }
+.dj-not-joined-date { white-space: nowrap; }
 .dj-post-panel { display: flex; flex-direction: column; gap: 21px; margin-top: 35px; padding: 28px; border-radius: var(--site-radius); background: var(--site-panel); }
 .dj-post-panel-head h2 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.1; letter-spacing: -.035em; }
 .dj-post-panel-head p { margin: 10px 0 0; font-size: 17px; }
@@ -466,6 +467,10 @@
   .dj-band-figure > strong { font-size: 34px; }
   .dj-company-result { align-items: flex-start; text-align: left; }
   .dj-post-panel { padding: 20px; }
+  /* Tap areas at least 44 px tall on a phone (2026-12-16), the text on its line as before. The source link sits in a
+     line of text: its padding reaches 44 px and its negative margin keeps the line's height. */
+  .dj-kind-read .dj-kind-change, .dj-see-all { display: inline-flex; align-items: center; min-height: 44px; vertical-align: baseline; }
+  .dj-not-joined-source a { display: inline-block; padding: 13px 0; margin: -13px 0; }
 }
 /* The company picked on the post page, on the job page (owner, 2026-12-16): one quiet line on the panel tone. */
 .dj-picked-banner { margin: 0 0 21px; padding: 16px 18px; border-left: 3px solid var(--site-ink); background: var(--site-panel); font-size: 16px; }

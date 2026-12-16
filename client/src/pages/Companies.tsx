@@ -112,6 +112,13 @@ function ForYourJob({ job }: { job: DescribedJob | null }) {
   </>;
 }
 
+/** The text with its date on one line: a phone broke "2026-12-06" at its hyphen. */
+function DateKeptWhole({ text, date }: { text: string; date: string }) {
+  const at = text.indexOf(date);
+  if (at < 0) return <>{text}</>;
+  return <>{text.slice(0, at)}<span className="cd-nj-date">{date}</span>{text.slice(at + date.length)}</>;
+}
+
 /**
  * Companies not on Fullshift yet (owner, 2026-12-16), from the checked reference list (`companiesNotJoined.ts`): static,
  * so it is in the prerendered page. Each with what it says, its robot, its published terms and, where it publishes a rate,
@@ -147,7 +154,7 @@ function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedComp
           </div>
         </li>;
       })}</ul>}
-    <p className="cd-note">{notJoinedFoot(COMPANIES_NOT_JOINED_CHECKED)}</p>
+    <p className="cd-note"><DateKeptWhole text={notJoinedFoot(COMPANIES_NOT_JOINED_CHECKED)} date={COMPANIES_NOT_JOINED_CHECKED} /></p>
   </section>;
 }
 

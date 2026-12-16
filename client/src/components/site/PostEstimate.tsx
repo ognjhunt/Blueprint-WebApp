@@ -311,7 +311,7 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
             {rate && <p>{notJoinedRateWords(rate)}</p>}
             {monthly && <p>{monthly}</p>}
             <p>{company.terms}</p>
-            <p className="dj-not-joined-source"><a href={company.website} target="_blank" rel="noreferrer">From its own website</a>, read {company.checked}.</p>
+            <p className="dj-not-joined-source"><a href={company.website} target="_blank" rel="noreferrer">From its own website</a>, read <span className="dj-not-joined-date">{company.checked}</span>.</p>
           </li>;
         })}
       </ul>
