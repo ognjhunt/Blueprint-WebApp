@@ -259,6 +259,17 @@
   .cw .opportunity-card .ms-task-thumbnail { width: 112px; }
   .cw .opportunity-card > .opportunity-open { grid-column: 1; width: 100%; }
 }
+/* Owner, 2026-12-16 (the approved mockup): "Agree to meet" above "View job" on a card the site asked about, and what the
+   job is worth at the company's own rate under the card's meta line, with its one note under the list. */
+.cw .opportunity-card > .opportunity-actions { display: grid; gap: 8px; align-self: start; justify-items: stretch; }
+.cw .opportunity-own-rate { margin-top: 6px; font-size: 15px; font-weight: 700; }
+.cw .opportunity-own-rate-note { margin-top: 18px; color: var(--site-muted); font-size: 14px; }
+@media (max-width: 900px) {
+  .cw .opportunity-card > .opportunity-actions { grid-column: 2; justify-self: start; }
+}
+@media (max-width: 560px) {
+  .cw .opportunity-card > .opportunity-actions { grid-column: 1; width: 100%; }
+}
 
 /* A job's page for a deployment company (`CompanyJob.tsx`), as Bench's packet: the page at the workspace's width; the way
    back, the job's picture beside its title, the presses; then the site's words, the answers and the video on the left and

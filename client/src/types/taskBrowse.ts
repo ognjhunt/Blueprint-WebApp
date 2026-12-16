@@ -101,6 +101,14 @@ export interface TaskBrowseCard extends TaskListingDetails {
   siteJobs?: number;
   /** The "Validated" line's facts (owner-approved, 2026-11-30; `client/src/lib/jobValidated.ts`): only what a company reads. */
   validated?: import("../lib/jobValidated").ValidatedFacts;
+  /**
+   * For a signed-in company (owner, 2026-12-16): what the job is worth at its own rate, as numbers only. The site's exact
+   * hours a week, else its hours-a-week band, and the least and most hourly rate among the robots of the company's offer
+   * that fits the job (only when that offer charges by robot and a robot has an hourly rate). Never what a site pays.
+   */
+  weekHours?: number;
+  weekHoursBand?: string;
+  ownHourly?: { low: number; high: number };
 }
 /** One small card of "More from this site": only what the job's own page already shows a company. */
 export interface SiteJobCard {

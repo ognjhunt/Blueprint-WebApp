@@ -49,6 +49,8 @@ import {
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { hoursPerWeekOf } from "./jobPreferences";
+import { jobNumbersOf } from "./jobNumbers";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
 import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
   publishedOffersForFit, publishedOffersOf, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
@@ -1414,6 +1416,41 @@ export async function companyListOffers(companyId: string): Promise<OfferForFit[
   return companyPublishedOffers(offerStored, companyId, company);
 }
 
+/** What a job card adds for the company's own monthly figure (owner, 2026-12-16): numbers only, under neutral keys. */
+export interface JobHoursMarks {
+  /** The site's exact hours a week, from the numbers it typed for its estimate (`job_numbers`). */
+  weekHours?: number;
+  /** The site's hours-a-week band (`hoursPerWeek`), only when there is no exact number. */
+  weekHoursBand?: string;
+  /** The least and most hourly rate among the robots of the company's offer that fits the job, when it charges by robot. */
+  ownHourly?: { low: number; high: number };
+}
+
+/**
+ * The job's hours a week as the site gave them: the exact number when it typed one, else its band; never the pay, which
+ * never leaves the site's browser.
+ */
+export function jobHoursMarksOf(record: Data): Pick<JobHoursMarks, "weekHours" | "weekHoursBand"> {
+  const exact = jobNumbersOf(record).weekHours;
+  if (typeof exact === "number") return { weekHours: exact };
+  const band = hoursPerWeekOf(record);
+  return band ? { weekHoursBand: band } : {};
+}
+
+/**
+ * The company's own hourly rate range for a job: of its published offers that fit the job on paper, the one whose kinds
+ * include the job's kind, else the first (as `offerChosenForJob` picks); only when that offer's site pays by robot and a
+ * robot has an hourly rate.
+ */
+export function ownHourlyOf(offers: readonly OfferForFit[], fitJob: PilotFitJob): JobHoursMarks["ownHourly"] | undefined {
+  const fitting = offers.filter(offer => pilotOfferFit(offer.body, fitJob, offer.robotKinds).fits);
+  const type = pilotJobTypeOf(fitJob.kind, fitJob.taskFamily, fitJob.descriptionKind ?? null);
+  const chosen = (type ? fitting.find(offer => offer.body.kinds.includes(type)) : undefined) ?? fitting[0];
+  if (!chosen || chosen.body.terms.sitePays.kind !== "by_robot") return undefined;
+  const hourly = (chosen.body.terms.fleet ?? []).flatMap(robot => typeof robot.rates?.hour === "number" ? [robot.rates.hour] : []);
+  return hourly.length ? { low: Math.min(...hourly), high: Math.max(...hourly) } : undefined;
+}
+
 /**
  * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, what has
  * passed between them on it, from its own request record and the job's introduction to it, and the one tag for what the
@@ -1425,7 +1462,7 @@ export async function companyListOffers(companyId: string): Promise<OfferForFit[
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly OfferForFit[]):
   Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; tagAtIso?: string;
-    standing?: CompanyJobStanding; noSiteAnswer?: true; siteSeen?: true }> {
+    standing?: CompanyJobStanding; noSiteAnswer?: true; siteSeen?: true } & JobHoursMarks> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1465,7 +1502,11 @@ export async function companyListMarks(jobId: string, companyId: string, record:
   // When the tag's own step happened, from the company's own records (owner, 2026-12-01: its home's timeline): its answer,
   // its "Ask for a video", its sent offer, the site's request it waits on (its job page says the day), the introduction.
   const tagAtIso = tagged?.tag === "introduced" ? made ?? undefined : tagged?.atIso ?? undefined;
+  // What the job is worth at the company's own rate (owner, 2026-12-16): the job's hours and the fitting offer's hourly
+  // rates, as numbers; the company's page works out the month. Only the company sees it.
+  const ownHourly = fitJob && fits ? ownHourlyOf(offers, fitJob) : undefined;
   return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
+    ...jobHoursMarksOf(record), ...(ownHourly ? { ownHourly } : {}),
     ...(tagAtIso ? { tagAtIso } : {}), ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}),
     // The site opened its page after the application and has not met the company yet (`siteSawApplication.ts`).
     ...(outcome.kind !== "stands" && siteSeenAtOf(answer) ? { siteSeen: true as const } : {}) };

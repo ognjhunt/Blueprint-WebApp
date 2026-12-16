@@ -32,7 +32,10 @@ describe("the job list and the company's offer", () => {
     render(<TaskBrowse />);
     const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
     expect(within(await row("Job A")).getByText("Fits your offer")).toBeVisible();
-    expect(within(await row("Job B")).getByText("Asked for your offer")).toBeVisible();
+    // Owner, 2026-12-16 (the approved mockup): a site that asked and waits on the company reads "Asked to meet you", with
+    // "Agree to meet" opening the job page at its request, and the card comes first.
+    expect(within(await row("Job B")).getByText("Asked to meet you")).toBeVisible();
+    expect(within(await row("Job B")).getByRole("link", { name: "Agree to meet" })).toHaveAttribute("href", "/jobs/b#your-response");
     expect(within(await row("Job C")).getByText("You sent your offer")).toBeVisible();
     expect(within(await row("Job D")).getByText("Agreed to meet")).toBeVisible();
     expect(within(await row("Job E")).queryByText(/offer|Agreed to meet/)).toBeNull();
@@ -42,7 +45,7 @@ describe("the job list and the company's offer", () => {
       expect(icons[0]).toHaveAttribute("aria-hidden", "true");
     }
     fireEvent.click(screen.getByRole("checkbox", { name: "Fits your offer" }));
-    expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Job A", "Job B", "Job D"]);
+    expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Job B", "Job A", "Job D"]);
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
   });
@@ -87,7 +90,8 @@ describe("the job list and the company's offer", () => {
     ];
     const headings = () => screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent);
     for (const [query, expected] of [["standing=waiting", ["Job B", "Job C"]], ["standing=new", ["Job A"]],
-      ["standing=introduced", ["Job D"]], ["fits=1&standing=unanswered", ["Job A", "Job B"]]] as const) {
+      // A card the site asked about comes first (owner, 2026-12-16).
+      ["standing=introduced", ["Job D"]], ["fits=1&standing=unanswered", ["Job B", "Job A"]]] as const) {
       window.history.replaceState({}, "", `/contact/robot-team?${query}`);
       fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items }) });
       const view = render(<TaskBrowse />);
@@ -135,5 +139,53 @@ describe("the job list and the company's offer", () => {
     render(<TaskBrowse />);
     expect(await screen.findByRole("checkbox", { name: "Simulation ready" })).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: "Fits your offer" })).toBeNull();
+  });
+});
+
+// Owner, 2026-12-16 (the approved mockup): "Asked to meet you" over any other tag, those cards first, and what each job is
+// worth at the company's own hourly rate from the hours the site gave.
+describe("asked to meet, and the company's own rate", () => {
+  beforeEach(() => window.history.replaceState({}, "", "/"));
+  const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
+
+  it("says Asked to meet you even over a later tag, puts those cards first, and links Agree to meet to the request", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items: [
+      card({ id: "new", headline: "Newer job", publishedAtIso: "2026-12-10T10:00:00.000Z", offerFit: "fits" }),
+      card({ id: "old", headline: "Older job", publishedAtIso: "2026-11-01T10:00:00.000Z", offerState: "asked", tag: "asked_question" }),
+    ] }) });
+    render(<TaskBrowse />);
+    await row("Older job");
+    expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Older job", "Newer job"]);
+    const asked = await row("Older job");
+    expect(Array.from(asked.querySelectorAll(".opportunity-label-offer")).map(tag => tag.textContent)).toEqual(["Asked to meet you"]);
+    expect(within(asked).getByRole("link", { name: "Agree to meet" })).toHaveAttribute("href", "/jobs/old#your-response");
+    expect(within(await row("Newer job")).queryByRole("link", { name: "Agree to meet" })).toBeNull();
+  });
+
+  it("works out the month from exact hours, a band, or says there are no hours; nothing without an hourly rate", async () => {
+    const own = { low: 18, high: 18 };
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [
+      card({ id: "a", headline: "Exact", weekHours: 40, ownHourly: own }),
+      card({ id: "b", headline: "Range", weekHours: 40, ownHourly: { low: 15, high: 18 } }),
+      card({ id: "c", headline: "Band", weekHoursBand: "20_to_40", ownHourly: own }),
+      card({ id: "d", headline: "Top band", weekHoursBand: "over_80", ownHourly: own }),
+      card({ id: "e", headline: "No hours", ownHourly: own }),
+      card({ id: "f", headline: "No rate", weekHours: 40 }),
+    ] }) });
+    render(<TaskBrowse />);
+    expect(await row("Exact")).toHaveTextContent(`At your ${"$"}18 an hour: about ${"$"}3,120 a month`);
+    expect(await row("Range")).toHaveTextContent(`At your ${"$"}15 to ${"$"}18 an hour: about ${"$"}2,600 to ${"$"}3,120 a month`);
+    expect(await row("Band")).toHaveTextContent(`At your ${"$"}18 an hour: about ${"$"}1,560 to ${"$"}3,120 a month`);
+    expect(await row("Top band")).not.toHaveTextContent("At your");
+    expect(await row("No hours")).toHaveTextContent("The site has not given its hours yet, so there is no figure.");
+    expect(await row("No rate")).not.toHaveTextContent(/At your|no figure/);
+    expect(screen.getAllByText(/The monthly figure is your own offer's rate times the hours the site gave\. Only you see it\./)).toHaveLength(1);
+  });
+
+  it("shows no note when no card has a figure", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [card({ headline: "Plain" })] }) });
+    render(<TaskBrowse />);
+    await row("Plain");
+    expect(screen.queryByText(/The monthly figure is your own/)).toBeNull();
   });
 });
