@@ -22,6 +22,7 @@
 import type { OfferJobType } from "../lib/pilotOffers";
 import type { RobotKind } from "../lib/robotKinds";
 import { JOB_KIND_TODAY, JOB_KIND_TODAY_CHECKED, type JobKindTodayKind } from "./jobKindToday";
+import { claimKeyOf } from "../lib/claimListing";
 
 export interface NotJoinedRate {
   low: number;
@@ -127,4 +128,10 @@ export function notJoinedForKind(kind: OfferJobType | null): readonly NotJoinedC
   if (kind === null) return COMPANIES_NOT_JOINED;
   if (kind === "other") return [];
   return COMPANIES_NOT_JOINED.filter(company => company.kinds.includes(kind));
+}
+
+/** A listing by its claim key (`claimListing.ts`): the key from its name, unique across the list (a test checks). */
+export function notJoinedByClaimKey(key: string | null): NotJoinedCompany | null {
+  if (!key) return null;
+  return COMPANIES_NOT_JOINED.find(company => claimKeyOf(company.name) === key) ?? null;
 }

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { applicationHref, currentClaimKey } from "@/lib/claimListing";
 import { signInWithCustomToken, sendEmailVerification, type User } from "firebase/auth";
 import { Helmet } from "@/lib/helmet";
 import { SEO } from "@/components/SEO";
@@ -17,6 +18,9 @@ import { authReturnPath } from "@/lib/authReturnPath";
  */
 export default function RobotTeamSignUpFlow() {
   const [token] = useState(() => typeof window === "undefined" ? "" : invitationFromSearch(window.location.search));
+  // A listing's claim key (`claimListing.ts`) goes with "Get access to jobs"; read once drawn.
+  const [claimKey, setClaimKey] = useState<string | null>(null);
+  useEffect(() => { setClaimKey(currentClaimKey()); }, []);
   const [invitation, setInvitation] = useState<AccountInvitation | null>(null);
   const [checking, setChecking] = useState(Boolean(token));
   const [name, setName] = useState("");
@@ -121,7 +125,7 @@ export default function RobotTeamSignUpFlow() {
       {!invitation ? <>
         {!token && <p className="auth-description">Deployment companies request access first.</p>}
         {!token && <div className="auth-form">
-          <a className="auth-primary" href="/jobs#partner-application">Get access to jobs</a>
+          <a className="auth-primary" href={applicationHref(claimKey)}>Get access to jobs</a>
           <a className="auth-google" href="/post">Post a job</a>
         </div>}
         {token && <div className="auth-form">{newLinkButton}</div>}

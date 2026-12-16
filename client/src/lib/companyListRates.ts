@@ -9,7 +9,7 @@
  */
 import type { DescribedJob } from "./describedJob";
 import {
-  hoursAMonth, itemNoun, offerAMonth, savingAMonth, savingInWords, todayAMonth, usd, usdCents, type EstimateNumbers,
+  hoursAMonth, itemNoun, offerAMonth, savingAMonth, savingInWords, showsExampleNumbers, todayAMonth, usd, usdCents, type EstimateNumbers,
 } from "./jobEstimate";
 import type { JobOfferRow } from "./jobOffers";
 import {
@@ -37,8 +37,12 @@ export function describedNumbersLine(job: Pick<DescribedJob, "kind" | "numbers">
   ].filter(Boolean).join(" · ");
 }
 
-/** True while every number is still the example's (the person changed none). */
-export const numbersAreExample = (job: Pick<DescribedJob, "touched">): boolean => !Object.values(job.touched).some(Boolean);
+/**
+ * True while people, hours a week or pay is still the example's: the post page's own rule (`showsExampleNumbers`, owner,
+ * 2026-12-16), so the tag never goes after one changed number while the others are still the example's. A number read
+ * from the job's words is the person's own.
+ */
+export const numbersAreExample = (job: Pick<DescribedJob, "touched">): boolean => showsExampleNumbers(job.touched);
 
 /** "Today: $4,333 a month", or null when a number it needs is missing. */
 export function todayLine(numbers: EstimateNumbers): string | null {

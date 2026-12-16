@@ -73,14 +73,14 @@ for (const device of ["desktop", "mobile"] as const) {
       await page.goto("/?ref=Robot-Week&utm_source=newsletter&utm_medium=email&utm_campaign=dec&job=private-value", {
         referer: "https://news.example/some/path?id=9" });
       // The home page's Continue button (2026-12-10: the hero's box, to /post) carries the tags; its words go in the history state, not the address.
-      await page.locator("main .pp-hero").getByRole("button", { name: "Continue" }).click();
+      await page.locator("main .pp-hero").getByRole("button", { name: "See my estimate" }).click();
       await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
       // An example button fills the box, and Continue hands the words over beside the tags; the job is the box's,
       // never the arriving address's.
       await page.goBack();
       const hero = page.locator("main .pp-hero");
       await hero.getByRole("button", { name: "Pack orders" }).click();
-      await hero.getByRole("button", { name: "Continue" }).click();
+      await hero.getByRole("button", { name: "See my estimate" }).click();
       await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
       await expect(page.locator("#start-task")).toHaveValue("Pick the items for each order from bins and pack them into a box or mailer bag.");
       expect(page.url()).not.toContain("private-value");

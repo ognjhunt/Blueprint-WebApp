@@ -51,6 +51,13 @@ describe("invitation-only account creation", () => {
     expect(mocks.workspace).toHaveBeenCalledWith(user, "/setup", "POST", { name: "Ada Lee", organization: "Robot Company Inc",
       workspaceType: "robot_team", acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
   });
+  it("keeps a listing's claim key on its link to the application (owner, 2026-12-16)", async () => {
+    window.history.replaceState({}, "", "/signup/business?claim=dyna-robotics");
+    render(<BusinessSignUpFlow />);
+    await waitFor(() => expect(screen.getByRole("link", { name: "Get access to jobs" }))
+      .toHaveAttribute("href", "/jobs?claim=dyna-robotics#partner-application"));
+    window.history.replaceState({}, "", "/");
+  });
   it("offers public intake without credentials or Google signup", () => {
     render(<BusinessSignUpFlow />);
     expect(screen.getByRole("heading", { name: "Access by invitation" })).toBeVisible();

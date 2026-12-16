@@ -6,6 +6,7 @@ import { SEO } from "@/components/SEO";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { authReturnPath } from "@/lib/authReturnPath";
+import { applicationHref, currentClaimKey } from "@/lib/claimListing";
 import { friendlyAuthError } from "@/lib/siteClaim";
 import { askForEmailedLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, LINK_ASK_FAILED, OTHER_SIGN_IN_HEADING,
   PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
@@ -49,6 +50,9 @@ export default function Login() {
   // A deployment company's emailed sign-in link, read once and kept until the company presses to spend it.
   const [pendingLink, setPendingLink] = useState<string | null>(readSignInLinkFromAddress);
   const { signIn, signInWithGoogle, completeGoogleRedirect, prepareGoogleSignIn, currentUser, loading: authLoading } = useAuth();
+  // A listing's claim key inside `next` (`claimListing.ts`) goes with "Get access to jobs"; read once drawn.
+  const [claimKey, setClaimKey] = useState<string | null>(null);
+  useEffect(() => { setClaimKey(currentClaimKey()); }, []);
   const browserLocation = typeof window === "undefined" ? null : window.location;
   const returnPath = authReturnPath(new URLSearchParams(browserLocation?.search || "").get("next"));
   const isCompanyJob = returnPath?.startsWith("/jobs/") || returnPath?.startsWith("/contact/robot-team");
@@ -279,7 +283,7 @@ export default function Login() {
         </form>
       </details>
       {isCompanyJob
-        ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Get access to jobs</a></p>
+        ? <p className="auth-account-link">New deployment company? <a href={applicationHref(claimKey)}>Get access to jobs</a></p>
         : <>
           <p className="auth-account-link">New to Fullshift? <a href="/post?source=sign-in">Post a job</a></p>
           {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}

@@ -108,3 +108,45 @@ describe("the one company application", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Your request is saved." })).toBeInTheDocument());
   });
 });
+
+// Owner, 2026-12-16 ("Add all four"): "Is this your company? Request access" under "Not on Fullshift yet" carries a key
+// for that listing; the form prefills only empty fields from our own list.
+describe("the application from a listing's claim link", () => {
+  beforeEach(() => application.save.mockReset());
+  afterEach(() => { cleanup(); window.history.replaceState(null, "", "/"); });
+
+  it("prefills the company's name and website from our list, and says the listing is where it came from", async () => {
+    window.history.replaceState(null, "", "/jobs?claim=collaborative-robotics-cobot");
+    application.save.mockResolvedValue({ status: "applied", notificationStatus: "queued" });
+    render(<PartnerApplication />);
+    await waitFor(() => expect(screen.getByLabelText("Company")).toHaveValue("Collaborative Robotics (Cobot)"));
+    expect(screen.getByLabelText("Company website")).toHaveValue("www.co.bot");
+    expect(screen.getByLabelText("Your name")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Alex Example" } });
+    fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "alex@co.bot" } });
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+    await waitFor(() => expect(application.save).toHaveBeenCalledWith({ partnerRole: "deployment", name: "Alex Example",
+      email: "alex@co.bot", company: "Collaborative Robotics (Cobot)", website: "https://www.co.bot" },
+    { fallbackRef: "companies-claim-collaborative-robotics-cobot" }));
+  });
+
+  it("never overwrites what the form started with", async () => {
+    window.history.replaceState(null, "", "/jobs?claim=ultra");
+    render(<PartnerApplication initial={{ company: "Ultra Robotics Inc", website: "" }} />);
+    await waitFor(() => expect(screen.getByLabelText("Company website")).toHaveValue("ultra.tech"));
+    expect(screen.getByLabelText("Company")).toHaveValue("Ultra Robotics Inc");
+  });
+
+  it("takes nothing from a key that is not in our list, nor any other text in the address", async () => {
+    window.history.replaceState(null, "", "/jobs?claim=acme-robotics&company=Acme&website=acme.example");
+    application.save.mockResolvedValue({ status: "applied", notificationStatus: "queued" });
+    render(<PartnerApplication />);
+    await Promise.resolve();
+    expect(screen.getByLabelText("Company")).toHaveValue("");
+    expect(screen.getByLabelText("Company website")).toHaveValue("");
+    completeRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+    await waitFor(() => expect(application.save).toHaveBeenCalledTimes(1));
+    expect(application.save.mock.calls[0]).toHaveLength(1);
+  });
+});

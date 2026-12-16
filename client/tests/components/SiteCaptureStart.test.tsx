@@ -3300,6 +3300,107 @@ describe("describe, estimate, companies", () => {
   });
 });
 
+// Owner, 2026-12-16 ("Add all four"): people, hours a week and the pace read from the job's own words fill the boxes.
+describe("the estimate's numbers read from the words", () => {
+  function answerNoOffers() {
+    fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => String(url).startsWith("/api/public/job-offers")
+      ? { ok: true, status: 200, json: async () => ({ companies: [] }) }
+      : { ok: true, status: 201, json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/abc.signed" } : { features: [] } });
+  }
+  const SENTENCE = "2 people pack about 200 orders an hour, 80 hours a week.";
+
+  it("typing the sentence fills the boxes, and they are the person's own", async () => {
+    answerNoOffers();
+    await renderReady(<SiteCaptureStart />);
+    describeTask(SENTENCE);
+    await waitFor(() => expect(screen.getByLabelText("People on the job")).toHaveValue(2));
+    expect(screen.getByLabelText("Hours a week")).toHaveValue(80);
+    await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(200));
+    // The pay is never read; it is the kind's example, so the note still says so.
+    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(17);
+    expect(JSON.parse(window.localStorage.getItem("fs-described-job:v1")!)).toMatchObject({
+      numbers: { people: 2, weekHours: 80, perHour: 200 }, touched: { people: true, weekHours: true, perHour: true, payAnHour: false } });
+    // No new sentence on the page: the boxes show the numbers.
+    expect(document.body.textContent).not.toMatch(/read from your words|from your description/i);
+  });
+
+  it("reads the details typed under the box, never their hints", async () => {
+    answerNoOffers();
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Take cases off the end of the line and stack them on a pallet.");
+    await waitFor(() => expect(document.querySelector("#start-kind-read")).toHaveTextContent("Palletizing"));
+    openDetails();
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    const often = within(group).getByLabelText("How many, and for how long");
+    // Its hint says "about 12 cases a minute": not read.
+    expect(often.getAttribute("placeholder")).toMatch(/12 cases a minute/);
+    expect(screen.getByLabelText("Cases an hour")).toHaveValue(null);
+    fireEvent.change(often, { target: { value: "about 12 cases a minute" } });
+    await waitFor(() => expect(screen.getByLabelText("Cases an hour")).toHaveValue(720));
+  });
+
+  it("a typed box wins; words removed take the box back to the example and the pace to empty", async () => {
+    answerNoOffers();
+    await renderReady(<SiteCaptureStart />);
+    describeTask(SENTENCE);
+    await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(200));
+    fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "5" } });
+    describeTask("3 people pack about 250 orders an hour, 80 hours a week.");
+    await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(250));
+    expect(screen.getByLabelText("People on the job")).toHaveValue(5);
+    describeTask("Pack orders into boxes.");
+    await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(null));
+    expect(screen.getByLabelText("Hours a week")).toHaveValue(40);
+    expect(screen.getByLabelText("People on the job")).toHaveValue(5);
+    expect(JSON.parse(window.localStorage.getItem("fs-described-job:v1")!).touched).toEqual(
+      { people: true, weekHours: false, payAnHour: false, perHour: false });
+  });
+
+  it("the posted job carries the numbers read from the words, and never the pay", async () => {
+    answerNoOffers();
+    await renderReady(<SiteCaptureStart />);
+    describeTask(SENTENCE);
+    await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(200));
+    fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "31.5" } });
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+    await pickPlace("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    const body = postsTo("/api/inbound-request")[0][1].body as string;
+    expect(body).not.toMatch(/payAnHour|31\.5/);
+    expect(JSON.parse(body).jobNumbers).toEqual({ people: 2, weekHours: 80, perHour: 200 });
+  });
+
+  it("a restored draft's words fill the boxes", async () => {
+    answerNoOffers();
+    seedDraft(null, { task: JOB_EXAMPLES[1].starter, location: "Austin, TX", email: "draft@example.test",
+      details: { handles: "bath towels", often: "300 pieces an hour" }, example: "fold" });
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(screen.getByLabelText("Pieces an hour")).toHaveValue(300));
+  });
+
+  it("the home page's words fill the boxes", async () => {
+    answerNoOffers();
+    window.history.replaceState({ bpJob: SENTENCE }, "", "/post");
+    try {
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(SENTENCE));
+      await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(200));
+      expect(screen.getByLabelText("People on the job")).toHaveValue(2);
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+
+  it("never reads money as the pace", async () => {
+    answerNoOffers();
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Pack orders into boxes. We pay $18 an hour, 18 dollars an hour with overtime.");
+    await waitFor(() => expect(document.querySelector("#start-kind-read")).toHaveTextContent("Packing"));
+    expect(screen.getByLabelText("Orders an hour")).toHaveValue(null);
+    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(17);
+  });
+});
+
 it("sends no numbers when none was changed from the example", async () => {
   fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => String(url).startsWith("/api/public/job-offers")
     ? { ok: true, status: 200, json: async () => ({ companies: [] }) }

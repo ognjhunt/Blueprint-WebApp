@@ -115,6 +115,12 @@ describe("Minimal sign in", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
     expect(sessionStorage.getItem("redirectAfterAuth")).toBeNull();
   });
+  it("keeps a listing's claim key on the way to the application (owner, 2026-12-16)", async () => {
+    window.history.replaceState({}, "", `/sign-in?next=${encodeURIComponent("/contact/robot-team?claim=ultra")}`);
+    render(<Login />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
+    expect(screen.getByRole("link", { name: "Get access to jobs" })).toHaveAttribute("href", "/jobs?claim=ultra#partner-application");
+  });
   it("offers a company the application instead of a site's start link", async () => {
     window.history.replaceState({}, "", "/sign-in?next=%2Fjobs%2Fjob-1");
     render(<Login />);
