@@ -41,7 +41,7 @@ import { logger } from "../logger";
 import { CHARGE_MODELS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
   from "../../client/src/lib/companyResponses";
 import {
-  PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
+  ITEMS_PER_HOUR_MAX, PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
@@ -161,6 +161,8 @@ export const pilotOfferInputSchema = z.object({
       minDays: z.number().int().min(1).max(FLEET_MIN_DAYS_MAX).optional(),
       runs: z.array(z.enum(FLEET_RUNS)).min(1).max(FLEET_RUNS.length).refine(unique).optional(),
     }).strict()).min(1).max(FLEET_MAX).optional(),
+    // How many items an hour the robot does, the company's own figure (owner, 2026-12-16): optional, a whole number.
+    itemsPerHour: z.number().int().min(1).max(ITEMS_PER_HOUR_MAX).optional(),
   }).strict().refine(terms => terms.fleet === undefined || sanitizeFleet(terms.fleet, terms.sitePays.kind === "by_robot") !== null,
     { path: ["fleet"] })
     .refine(terms => terms.sitePays.kind !== "by_robot" || terms.fleet !== undefined, { path: ["fleet"] }),
@@ -212,6 +214,10 @@ export const FLEET_REFUSED = `Check your robots: up to ${FLEET_MAX}, each named 
   + "dollars with at most two decimals, a minimum booking in whole days from 1 to " + FLEET_MIN_DAYS_MAX + ", and rates only when "
   + "you charge by your robots' rates.";
 
+/** Why the robot's pace was refused at save. */
+export const ITEMS_PER_HOUR_REFUSED = `Enter how many items an hour your robot does as a whole number, from 1 to ${ITEMS_PER_HOUR_MAX
+  .toLocaleString("en-US")}, or leave it empty.`;
+
 /** A fourth offer, or a later offer before the one before it (owner, 2026-11-30: up to three, in order). */
 export const OFFER_INDEX_REFUSED = "You can publish up to three deployment offers, one after another. Reload the page and try again.";
 
@@ -237,6 +243,7 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
     if (detail === "weeks") return `Enter the first stage's length in whole weeks, from ${PILOT_WEEKS_MIN} to ${PILOT_WEEKS_MAX}.`;
     if (detail === "sitePays") return "Enter what the site pays in US dollars, with at most two decimals and the lower amount first, or choose Nothing.";
     if (detail === "fleet") return FLEET_REFUSED;
+    if (detail === "itemsPerHour") return ITEMS_PER_HOUR_REFUSED;
     return "Choose each term from its list.";
   }
   return "Your deployment offer could not be read. Reload the page and send it again.";

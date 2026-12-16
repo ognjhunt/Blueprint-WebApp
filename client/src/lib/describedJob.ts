@@ -1,0 +1,124 @@
+/**
+ * What this browser remembers about the job being described, so the post page and the company list read the same one
+ * (owner, 2026-12-16): its kind, the numbers typed for the estimate, which of them the person changed from the example,
+ * and the company the person picked to ask to meet.
+ *
+ * Pay an hour lives only here, in the browser (owner, 2026-12-16): it is never sent to the server, never stored on a job
+ * and never shown to a company. Numbers the person never touched are the example's, not theirs; only touched numbers,
+ * and never the pay, go with a job when it posts (`jobNumbers.ts`).
+ */
+import { useEffect, useState } from "react";
+import { COMPANY_SLUG } from "./companyProfiles";
+import type { EstimateNumbers } from "./jobEstimate";
+import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "./pilotOffers";
+
+export const DESCRIBED_JOB_KEY = "fs-described-job:v1";
+export const PICKED_COMPANY_KEY = "fs-picked-company:v1";
+/** Dispatched on `window` by every write and clear here, so the same tab re-reads (the `storage` event reaches only others). */
+export const DESCRIBED_JOB_EVENT = "fs-described-job-change";
+
+const NUMBER_KEYS = ["people", "weekHours", "payAnHour", "perHour"] as const satisfies ReadonlyArray<keyof EstimateNumbers>;
+
+export interface DescribedJob {
+  kind: OfferJobType | null;
+  numbers: EstimateNumbers;
+  /** True once the person changed that box from the example number. */
+  touched: Record<keyof EstimateNumbers, boolean>;
+  atIso: string;
+}
+
+/** The company the person picked to ask to meet: its public page's slug and its name, and the request once one is made. */
+export interface PickedCompany { slug: string; name: string; requestId?: string }
+export const PICKED_NAME_MAX = 120;
+const REQUEST_ID_MAX = 200;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const hasOnly = (raw: Record<string, unknown>, keys: readonly string[]) => Object.keys(raw).every(key => keys.includes(key));
+
+function storageOf(kind: "localStorage" | "sessionStorage"): Storage | null {
+  try { return typeof window === "undefined" ? null : window[kind] ?? null; } catch { return null; }
+}
+function readJson(kind: "localStorage" | "sessionStorage", key: string): unknown {
+  try {
+    const text = storageOf(kind)?.getItem(key);
+    return typeof text === "string" ? JSON.parse(text) : null;
+  } catch { return null; }
+}
+function changed(): void {
+  try { window.dispatchEvent(new Event(DESCRIBED_JOB_EVENT)); } catch { /* no window: nothing listens */ }
+}
+
+/** A stored job, every field checked; null for anything malformed. */
+export function sanitizeDescribedJob(value: unknown): DescribedJob | null {
+  if (!isPlainObject(value) || !hasOnly(value, ["kind", "numbers", "touched", "atIso"])) return null;
+  const { kind, numbers, touched, atIso } = value;
+  if (kind !== null && !(PILOT_OFFER_JOB_TYPES as readonly unknown[]).includes(kind)) return null;
+  if (!isPlainObject(numbers) || !hasOnly(numbers, NUMBER_KEYS) || !isPlainObject(touched) || !hasOnly(touched, NUMBER_KEYS)) return null;
+  if (NUMBER_KEYS.some(key => !(numbers[key] === null || (typeof numbers[key] === "number" && Number.isFinite(numbers[key]))))) return null;
+  if (NUMBER_KEYS.some(key => typeof touched[key] !== "boolean")) return null;
+  if (typeof atIso !== "string" || Number.isNaN(Date.parse(atIso))) return null;
+  return {
+    kind: kind as OfferJobType | null,
+    numbers: Object.fromEntries(NUMBER_KEYS.map(key => [key, numbers[key]])) as unknown as EstimateNumbers,
+    touched: Object.fromEntries(NUMBER_KEYS.map(key => [key, touched[key]])) as Record<keyof EstimateNumbers, boolean>,
+    atIso,
+  };
+}
+
+export function readDescribedJob(): DescribedJob | null {
+  return sanitizeDescribedJob(readJson("localStorage", DESCRIBED_JOB_KEY));
+}
+/** Stores a well-formed job (anything else is not stored); never throws. */
+export function writeDescribedJob(job: DescribedJob): void {
+  const clean = sanitizeDescribedJob(job);
+  if (!clean) return;
+  try { storageOf("localStorage")?.setItem(DESCRIBED_JOB_KEY, JSON.stringify(clean)); } catch { return; }
+  changed();
+}
+export function clearDescribedJob(): void {
+  try { storageOf("localStorage")?.removeItem(DESCRIBED_JOB_KEY); } catch { /* unavailable: nothing to clear */ }
+  changed();
+}
+
+/** The job as stored, read again whenever another tab or this one changes it. */
+export function useDescribedJob(): DescribedJob | null {
+  const [job, setJob] = useState<DescribedJob | null>(() => readDescribedJob());
+  useEffect(() => {
+    const reread = () => setJob(readDescribedJob());
+    const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === DESCRIBED_JOB_KEY) reread(); };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(DESCRIBED_JOB_EVENT, reread);
+    reread();
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(DESCRIBED_JOB_EVENT, reread);
+    };
+  }, []);
+  return job;
+}
+
+/** A picked company, checked: a public page slug, a name of 1 to 120 characters, and a request id when there is one. */
+export function sanitizePickedCompany(value: unknown): PickedCompany | null {
+  if (!isPlainObject(value) || !hasOnly(value, ["slug", "name", "requestId"])) return null;
+  const { slug, name, requestId } = value;
+  if (typeof slug !== "string" || !COMPANY_SLUG.test(slug)) return null;
+  if (typeof name !== "string" || !name.trim() || name.length > PICKED_NAME_MAX) return null;
+  if (requestId !== undefined && (typeof requestId !== "string" || !requestId || requestId.length > REQUEST_ID_MAX)) return null;
+  return { slug, name, ...(requestId !== undefined ? { requestId } : {}) };
+}
+
+export function readPickedCompany(): PickedCompany | null {
+  return sanitizePickedCompany(readJson("sessionStorage", PICKED_COMPANY_KEY));
+}
+/** Stores a well-formed pick (anything else is not stored); never throws. */
+export function writePickedCompany(pick: PickedCompany): void {
+  const clean = sanitizePickedCompany(pick);
+  if (!clean) return;
+  try { storageOf("sessionStorage")?.setItem(PICKED_COMPANY_KEY, JSON.stringify(clean)); } catch { return; }
+  changed();
+}
+export function clearPickedCompany(): void {
+  try { storageOf("sessionStorage")?.removeItem(PICKED_COMPANY_KEY); } catch { /* unavailable: nothing to clear */ }
+  changed();
+}

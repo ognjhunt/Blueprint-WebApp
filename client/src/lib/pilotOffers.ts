@@ -114,6 +114,17 @@ export function pilotOfferStatementLists(version: unknown): boolean {
   return LISTING_WORDS.some(words => text.startsWith(words.opens) && text.includes(words.names));
 }
 /**
+ * Whether an offer published under this statement may show its terms to a person who has described a job of its kind but
+ * not posted it yet (the post page and the company list, 2026-12-16). Every statement so far says a site whose job fits
+ * sees the terms (`.2`/`.3`: 'only to a site whose job fits this offer on paper'), so none qualifies. The owner decides:
+ * either a statement in force already covers it, or a new version says so. Until then the public read returns nothing.
+ * Read from the version's own words, not its name.
+ */
+export function pilotOfferStatementShowsBeforePosting(version: unknown): boolean {
+  if (typeof version !== "string" || !PILOT_OFFER_STATEMENT_VERSIONS.includes(version)) return false;
+  return /\bdescribes? a job\b/i.test(PILOT_OFFER_STATEMENT_TEXTS[version] ?? "");
+}
+/**
  * Whether an offer published under this version told the company that a site sees its website's icon: only then is the
  * icon fetched, stored or shown (`server/utils/companyMark.ts`). Read from the version's own words, not its name: "your
  * website and its icon" (`.1` to `.3`), "website and its icon" (`.4` and `.5`).
@@ -207,6 +218,11 @@ export const PILOT_WEEKS_MAX = 26;
 /** The heaviest-item limit's bounds, in kg, as the quick questions take a typed weight. */
 export const PILOT_MAX_KG_MIN = 0.1;
 export const PILOT_MAX_KG_MAX = 100_000;
+/** The robot's pace an offer may state (`PilotOfferTerms.itemsPerHour`): a whole number of items an hour, 1 to this. */
+export const ITEMS_PER_HOUR_MAX = 100_000;
+/** Whether a value is a pace an offer may state: a whole number from 1 to `ITEMS_PER_HOUR_MAX`. */
+export const isItemsPerHour = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= ITEMS_PER_HOUR_MAX;
 
 /**
  * What the site pays for the pilot: nothing, the company's own range once, a month or per item, or its robots' own rates
@@ -280,6 +296,12 @@ export interface PilotOfferTerms {
   paysOnceAtRate?: true;
   /** The robots this offer uses, with their own rates when `sitePays` is `by_robot`; absent: none said (every offer before). */
   fleet?: FleetRobot[];
+  /**
+   * How many items an hour the company's robot does, its own figure (owner, 2026-12-16: the estimate a site sees works out
+   * how many robots a job needs from it); absent: not said (every offer before). Last, so an offer saved before keeps its
+   * exact shape and revision.
+   */
+  itemsPerHour?: number;
 }
 /** What the company publishes, and what a site's request keeps as it was then (`offerSnapshot`). */
 export interface PilotOfferBody { kinds: OfferJobType[]; limits: PilotOfferLimits; terms: PilotOfferTerms }
@@ -419,7 +441,9 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
   // The two optional fields of 2026-11-30, kept only when set, so an offer saved before reads (and hashes) as it did.
   const minRate = limits.minRate === undefined || limits.minRate === null ? null : isOneOf(PILOT_RATE_LIMITS, limits.minRate) ? limits.minRate : undefined;
   const paysOnceAtRate = terms.paysOnceAtRate === true ? true : terms.paysOnceAtRate === undefined || terms.paysOnceAtRate === false ? false : undefined;
-  if (minRate === undefined || paysOnceAtRate === undefined) return null;
+  // The robot's pace (owner, 2026-12-16): absent, or a whole number of items an hour; anything else refuses the body.
+  const itemsPerHour = terms.itemsPerHour === undefined ? null : isItemsPerHour(terms.itemsPerHour) ? terms.itemsPerHour : undefined;
+  if (minRate === undefined || paysOnceAtRate === undefined || itemsPerHour === undefined) return null;
   // Weeks and the earliest start may be absent on an offer saved from 2026-12-14 (not stated); every offer before has both.
   const weeksStated = terms.weeks !== undefined, startStated = terms.earliestStart !== undefined;
   if (maxKg === undefined || maxSide === undefined || minHours === undefined || !states || (Array.isArray(states) && !states.length)
@@ -439,7 +463,8 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
     // Each in its place, left out when not stated, so an offer saved before keeps its exact shape and revision.
     terms: { ...(weeksStated ? { weeks: terms.weeks as number } : {}), sitePays, siteProvides,
       ...(startStated ? { earliestStart: terms.earliestStart as CompanyStartWindow } : {}), afterPilot: terms.afterPilot,
-      ...(paysOnceAtRate ? { paysOnceAtRate: true as const } : {}), ...(fleet ? { fleet } : {}) } };
+      ...(paysOnceAtRate ? { paysOnceAtRate: true as const } : {}), ...(fleet ? { fleet } : {}),
+      ...(itemsPerHour !== null ? { itemsPerHour } : {}) } };
 }
 
 /* ------------------------------------------------------------------ the site's page */
@@ -545,6 +570,9 @@ export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader 
 export const PAYS_ONCE_AT_RATE_SITE = "You pay only once it runs at the agreed rate";
 export const PAYS_ONCE_AT_RATE_COMPANY = "The site pays only once it runs at the agreed rate";
 export const paysOnceAtRateLine = (reader: PilotTermsReader = "site") => reader === "site" ? PAYS_ONCE_AT_RATE_SITE : PAYS_ONCE_AT_RATE_COMPANY;
+/** The robot's pace as a page shows it: "Up to 45 an hour"; null when the offer does not state it. */
+export const itemsPerHourLine = (terms: Pick<PilotOfferTerms, "itemsPerHour">): string | null =>
+  isItemsPerHour(terms.itemsPerHour) ? `Up to ${terms.itemsPerHour.toLocaleString("en-US")} an hour` : null;
 /** The label over what the site provides, for who reads it. */
 export const pilotProvidesLabel = (reader: PilotTermsReader = "site") => reader === "site" ? "You provide" : "Site provides";
 const listInWords = (items: readonly string[]) =>

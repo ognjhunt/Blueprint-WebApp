@@ -60,6 +60,8 @@ const CLAIM_FILES = [
   // The one list of open jobs on Find jobs (owner, 2026-12-10): a count line, then a card for each job.
   "client/src/components/site/PublicJobsList.tsx",
   "client/src/data/jobKindToday.ts",
+  // Companies that have not joined, listed from the checked reference list (owner, 2026-12-16).
+  "client/src/data/companiesNotJoined.ts",
   "client/public/llms.txt",
   "client/public/llms-full.txt",
 ] as const;
@@ -155,6 +157,10 @@ const FRAME_FILES = [
   "client/src/pages/CompanyPublicPage.tsx",
   "server/utils/companyProfiles.ts",
   "server/routes/public-companies.ts",
+  // A company's offer for a kind of job, once a person has described one (owner, 2026-12-16).
+  "client/src/lib/jobOffers.ts",
+  "server/utils/publicJobOffers.ts",
+  "server/routes/public-job-offers.ts",
 ] as const;
 
 const FILES = [...CLAIM_FILES, ...FRAME_FILES] as const;
