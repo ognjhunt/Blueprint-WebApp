@@ -3209,3 +3209,59 @@ describe("example jobs on the posting form", () => {
     expect(screen.queryByText(/can't save your job/)).toBeNull();
   });
 });
+
+// The post page's estimate and companies (owner, 2026-12-16; the approved mockup): the kind read from the words, the
+// companies for it, one picked to ask to meet, and the pay, which never leaves the browser.
+describe("describe, estimate, companies", () => {
+  const COMPANY_A = { slug: "c-11111111111111111111", name: "Company A", robots: ["arm"], pastWorkOfKind: 0, pastWorkConfirmed: 0,
+    offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+      terms: { weeks: 4, sitePays: { kind: "by_robot" }, siteProvides: [], afterPilot: "subscription",
+        fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 } } };
+  function answerOffers(companies: unknown[]) {
+    fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => String(url).startsWith("/api/public/job-offers")
+      ? { ok: true, status: 200, json: async () => ({ companies }) }
+      : { ok: true, status: 201, json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/abc.signed" } : { features: [] } });
+  }
+
+  it("reads the kind, shows the estimate and the companies for it, and a pick changes the panel and the button", async () => {
+    answerOffers([COMPANY_A]);
+    await renderReady(<SiteCaptureStart />);
+    expect(screen.getByRole("list", { name: "Step 1 of 3" })).toHaveTextContent("DescribeEstimateCompanies");
+    // The side note and one plain line under the button's recorded line, which is not part of it.
+    expect(screen.getAllByText(/Your pay is never shared\./)).toHaveLength(2);
+    expect(document.querySelector("[data-consent-line]")).not.toHaveTextContent("pay");
+    expect(screen.getByRole("heading", { name: "Post your job" })).toBeInTheDocument();
+    describeTask("Pick the items for each order and pack them into a box.");
+    await waitFor(() => expect(document.querySelector("#start-kind-read")).toHaveTextContent("We read this as Packing and kitting."));
+    expect(screen.getByLabelText("Orders an hour")).toHaveValue(40);
+    const ask = await screen.findByRole("button", { name: "Ask to meet Company A" }, { timeout: 3000 });
+    expect(fetchMock.mock.calls.some(call => call[0] === "/api/public/job-offers?kind=packing_kitting")).toBe(true);
+    fireEvent.click(ask);
+    expect(screen.getByRole("heading", { name: "Ask to meet Company A" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Post my job and ask to meet" })).toBeInTheDocument();
+    expect(document.querySelector("[data-meet-line]")).toHaveTextContent("Company A");
+    // The recorded line under the button is unchanged.
+    expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V11);
+    fireEvent.click(screen.getByRole("button", { name: "Picked: Company A" }));
+    expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
+  });
+
+  it("never sends the pay, and keeps the pick in this tab for the job page", async () => {
+    answerOffers([COMPANY_A]);
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Pick the items for each order and pack them into a box.");
+    fireEvent.click(await screen.findByRole("button", { name: "Ask to meet Company A" }, { timeout: 3000 }));
+    fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "31.5" } });
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+    await pickPlace("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    const body = postsTo("/api/inbound-request")[0][1].body as string;
+    expect(body).not.toMatch(/payAnHour|31\.5/);
+    await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem("fs-picked-company:v1") ?? "null"))
+      .toMatchObject({ slug: COMPANY_A.slug, name: "Company A", requestId: JSON.parse(body).requestId }));
+    // The pay stays in this browser only.
+    expect(JSON.parse(window.localStorage.getItem("fs-described-job:v1")!).numbers.payAnHour).toBe(31.5);
+  });
+});
