@@ -73,8 +73,19 @@ describe("the For your job bar", () => {
     expect(screen.getByText("Your numbers stay in this browser. Companies never see your pay.")).toBeVisible();
   });
 
-  it("drops Example numbers once the person changed one", async () => {
-    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...JOB, touched: { ...JOB.touched, people: true }, numbers: { ...JOB.numbers, people: 2 } }));
+  it("keeps Example numbers while hours or pay is still the example's, as the post page does", async () => {
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...JOB, touched: { ...JOB.touched, people: true, perHour: true },
+      numbers: { ...JOB.numbers, people: 2, perHour: 200 } }));
+    serve();
+    render(<Companies />);
+    const bar = await screen.findByRole("group", { name: "For your job" });
+    expect(bar).toHaveTextContent("2 people");
+    expect(bar).toHaveTextContent("Example numbers");
+  });
+
+  it("drops Example numbers once people, hours and pay are all the person's", async () => {
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...JOB, touched: { people: true, weekHours: true, payAnHour: true, perHour: false },
+      numbers: { ...JOB.numbers, people: 2, payAnHour: 17 } }));
     serve();
     render(<Companies />);
     const bar = await screen.findByRole("group", { name: "For your job" });

@@ -46,7 +46,9 @@ Past deployments let it bring that history with it.
      picks one; the page's button then reads "Post my job and ask to meet".
      Under the list, the companies not on Fullshift yet.
 3. **Company list** (`/companies`), now in the header for everyone. A bar "For
-   your job" carries the described job. Rates show on cards only for a
+   your job" carries the described job, tagged "Example numbers" while
+   people, hours a week or pay is still the example's (the post page's own
+   rule; owner, 2026-12-16). Rates show on cards only for a
    described job of the kind being looked at. A section "Not on Fullshift yet"
    lists companies that do this kind of work and have not joined, each with
    what it says on its own website, the date we read it, and no button. The
