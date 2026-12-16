@@ -13,8 +13,62 @@ import type { OfferJobType, PilotOfferTerms } from "./pilotOffers";
 /** What the site typed: people on the job, hours a week, pay an hour and how many times an hour the job is done. */
 export interface EstimateNumbers { people: number | null; weekHours: number | null; payAnHour: number | null; perHour: number | null }
 
-/** The example the boxes start with (owner, 2026-12-16: example numbers, labelled as examples): one person packing orders. */
-export const EXAMPLE_NUMBERS = Object.freeze({ people: 1, weekHours: 40, payAnHour: 25, perHour: 40 } as const);
+/**
+ * The pay an hour a box starts with, by kind of job (owner, 2026-12-16: "BLS pay, empty pace"). Kept as numbers, never
+ * written with a currency sign here (the price copy guard reads literal amounts in source); the page formats them.
+ *
+ * Source: U.S. Bureau of Labor Statistics, Occupational Employment and Wage Statistics, national, May 2025, news release
+ * Table 1 (https://www.bls.gov/news.release/ocwage.t01.htm), published 2026-05-15, read 2026-12-16. The median hourly
+ * wage of the closest occupation, rounded to the dollar:
+ * - packing_kitting 17: Packers and packagers, hand, 17.44.
+ * - laundry_folding 17: Laundry and dry-cleaning workers, 16.78.
+ * - food_portioning 17: Food preparation workers, 16.98.
+ * - sorting 18 and pick_and_place 18: Stockers and order fillers, 17.95.
+ * - cleaning 18: Janitors and cleaners, except maids and housekeeping cleaners, 17.71.
+ * - palletizing 19, unloading 19 and transport 19 (moving things between places): Laborers and freight, stock, and
+ *   material movers, hand, 19.35.
+ * - machine_tending 20: Machine feeders and offbearers, 19.82.
+ * The laundry, food preparation and janitors rows were read twice through a summarising reader, with the same values
+ * both times, not word for word from the table.
+ *
+ * "other", and no kind read yet, keep 25: close to the average wages and salaries of production, transportation and
+ * material moving occupations in private industry, 25.21 an hour (BLS Employer Costs for Employee Compensation,
+ * September 2026, Table 4, https://www.bls.gov/news.release/ecec.t04.htm, read 2026-12-16).
+ *
+ * The pace (times an hour) has no starting number: published by-hand figures were thin and mostly from equipment makers.
+ */
+export const EXAMPLE_PAY_BY_KIND: Readonly<Record<OfferJobType, number>> = Object.freeze({
+  packing_kitting: 17, laundry_folding: 17, food_portioning: 17,
+  sorting: 18, pick_and_place: 18, cleaning: 18,
+  palletizing: 19, unloading: 19, transport: 19,
+  machine_tending: 20,
+  other: 25,
+});
+/** The pay an hour when no kind is read yet (as `other`). */
+export const EXAMPLE_PAY_GENERAL = 25;
+
+/** The example the boxes start with before a kind is read (owner, 2026-12-16: example numbers, labelled as examples). */
+export const EXAMPLE_NUMBERS: Readonly<EstimateNumbers> = Object.freeze({ people: 1, weekHours: 40, payAnHour: EXAMPLE_PAY_GENERAL, perHour: null });
+
+/** The example for a kind of job: one person, 40 hours a week, the kind's pay an hour, and no pace. */
+export function exampleNumbersFor(kind: OfferJobType | null | undefined): EstimateNumbers {
+  return { ...EXAMPLE_NUMBERS, payAnHour: kind ? EXAMPLE_PAY_BY_KIND[kind] ?? EXAMPLE_PAY_GENERAL : EXAMPLE_PAY_GENERAL };
+}
+
+/**
+ * The numbers shown for a kind: each number the person changed as they left it, every other the kind's example. So an
+ * untouched box follows the kind when it changes, and a changed box never moves.
+ */
+export function numbersWithExample(numbers: EstimateNumbers | null | undefined,
+  touched: Readonly<Record<keyof EstimateNumbers, boolean>> | null | undefined, kind: OfferJobType | null | undefined): EstimateNumbers {
+  const example = exampleNumbersFor(kind);
+  const pick = (key: keyof EstimateNumbers) => (touched?.[key] && numbers ? numbers[key] : example[key]);
+  return { people: pick("people"), weekHours: pick("weekHours"), payAnHour: pick("payAnHour"), perHour: pick("perHour") };
+}
+
+/** True while a shown number is still the example's: people, hours a week or pay. An empty pace is no example. */
+export const showsExampleNumbers = (touched: Readonly<Record<keyof EstimateNumbers, boolean>>): boolean =>
+  !touched.people || !touched.weekHours || !touched.payAnHour;
 
 /** A number the maths can use: finite and above zero; anything else is a missing number. */
 const usable = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;

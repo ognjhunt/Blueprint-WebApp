@@ -30,7 +30,7 @@ import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V11, SITE_START_CONSEN
 import { StartProgress } from "@/components/site/StartProgress";
 import { CompaniesSection, EstimateSection, KindReadLine, POST_PAGE_PRIVACY_LINE_PAY, POST_PAGE_STEPS, PostSectionHeading, bestYear,
   companyFigures, useJobOffers, type PickedRow } from "@/components/site/PostEstimate";
-import { EXAMPLE_NUMBERS, type EstimateNumbers } from "@/lib/jobEstimate";
+import { numbersWithExample, type EstimateNumbers } from "@/lib/jobEstimate";
 import { parseJobNumbers, type JobNumbers } from "@/lib/jobNumbers";
 import { useDescribedJob, writeDescribedJob, writePickedCompany } from "@/lib/describedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence } from "@/lib/siteIntroductions";
@@ -679,10 +679,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const hints = jobDetailHints(kind, example);
   // The estimate's numbers (owner, 2026-12-16): the example's until the person changes a box, kept in this browser only
   // (`describedJob.ts`), read from it once the page's script runs so the prerendered page and its first render agree.
+  // A box the person has not changed shows the example for the kind read now ("BLS pay, empty pace", owner 2026-12-16),
+  // so its pay follows the kind; a changed box keeps its number.
   const describedJob = useDescribedJob();
   const storedJob = interactive ? describedJob : null;
-  const numbers: EstimateNumbers = storedJob?.numbers ?? EXAMPLE_NUMBERS;
   const touched = storedJob?.touched ?? UNTOUCHED;
+  const numbers: EstimateNumbers = numbersWithExample(storedJob?.numbers, touched, kind);
   /** The numbers that go with the job: only those the person changed, each as the server accepts it; never the pay. */
   function touchedJobNumbers(): JobNumbers {
     const sent: JobNumbers = {};

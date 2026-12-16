@@ -8,9 +8,9 @@ import {
   DESCRIBED_JOB_KEY, PICKED_COMPANY_KEY, clearDescribedJob, clearPickedCompany, readDescribedJob, readPickedCompany, useDescribedJob,
   writeDescribedJob, writePickedCompany, type DescribedJob,
 } from "@/lib/describedJob";
-import { EXAMPLE_NUMBERS } from "@/lib/jobEstimate";
+import { exampleNumbersFor } from "@/lib/jobEstimate";
 
-const JOB: DescribedJob = { kind: "packing_kitting", numbers: { ...EXAMPLE_NUMBERS, payAnHour: 22.5 },
+const JOB: DescribedJob = { kind: "packing_kitting", numbers: { ...exampleNumbersFor("packing_kitting"), payAnHour: 22.5 },
   touched: { people: false, weekHours: false, payAnHour: true, perHour: false }, atIso: "2026-12-16T10:00:00.000Z" };
 const SLUG = "c-0123456789abcdef0123";
 
@@ -27,6 +27,23 @@ describe("the described job", () => {
     clearDescribedJob();
     expect(readDescribedJob()).toBeNull();
     expect(localStorage.getItem(DESCRIBED_JOB_KEY)).toBeNull();
+  });
+
+  it("reads untouched numbers as the current example for the job's kind; touched ones as they were left", () => {
+    // A job stored before 2026-12-16's "BLS pay, empty pace" (owner): the old example of 1, 40, 25 and 40, untouched.
+    const old = { kind: "palletizing", numbers: { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 },
+      touched: { people: false, weekHours: false, payAnHour: false, perHour: false }, atIso: "2026-12-16T09:00:00.000Z" };
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(old));
+    expect(readDescribedJob()!.numbers).toEqual({ people: 1, weekHours: 40, payAnHour: 19, perHour: null });
+    // The same with the pace and the pay typed by the person: kept.
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...old, numbers: { ...old.numbers, people: 2, payAnHour: 31 },
+      touched: { people: true, weekHours: false, payAnHour: true, perHour: true } }));
+    expect(readDescribedJob()!.numbers).toEqual({ people: 2, weekHours: 40, payAnHour: 31, perHour: 40 });
+    // No kind read yet: the general pay.
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...old, kind: null }));
+    expect(readDescribedJob()!.numbers).toEqual({ people: 1, weekHours: 40, payAnHour: 25, perHour: null });
+    // The storage key and shape are as before.
+    expect(Object.keys(JSON.parse(localStorage.getItem(DESCRIBED_JOB_KEY)!)).sort()).toEqual(["atIso", "kind", "numbers", "touched"]);
   });
 
   it("reads anything malformed as nothing", () => {

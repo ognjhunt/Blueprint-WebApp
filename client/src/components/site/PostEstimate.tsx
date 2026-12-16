@@ -3,7 +3,8 @@ import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import {
-  breakEvenAnHour, breakEvenAnItem, itemNoun, offerAMonth, perHourLabel, savingAMonth, savingInWords, todayAMonth, usd, usdCents,
+  breakEvenAnHour, breakEvenAnItem, itemNoun, offerAMonth, perHourLabel, savingAMonth, savingInWords, showsExampleNumbers, todayAMonth,
+  usd, usdCents,
   type EstimateNumbers, type MonthlyFigure, type Saving,
 } from "@/lib/jobEstimate";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
@@ -28,6 +29,7 @@ import { notJoinedMonthly, notJoinedRateWords, notJoinedSays, notJoinedShownRate
 export const POST_PAGE_STEPS = ["Describe", "Estimate", "Companies"] as const;
 export const POST_PAGE_PRIVACY_LINE_PAY = "Your pay is never shared.";
 export const ESTIMATE_EXAMPLE_NOTE = "Example numbers. Change them to yours.";
+export const PACE_PLACEHOLDER = "e.g. 40";
 export const ESTIMATE_PRIVATE_NOTE = "Your numbers stay in this browser. Companies never see your pay.";
 export const ESTIMATE_ASSUMES = "Assumes a robot takes over the whole job. If someone still has to help it, you save less.";
 export const COMPANIES_BEFORE_KIND = "Describe your job above to see the companies that take it.";
@@ -67,8 +69,10 @@ const NUMBER_BOXES = [
   { key: "people", id: "start-people", label: () => "People on the job", step: "1" },
   { key: "weekHours", id: "start-week-hours", label: () => "Hours a week", step: "0.5" },
   { key: "payAnHour", id: "start-pay", label: () => "Pay an hour ($)", step: "0.5" },
-  { key: "perHour", id: "start-per-hour", label: (kind: OfferJobType | null) => perHourLabel(kind), step: "1" },
-] as const satisfies ReadonlyArray<{ key: keyof EstimateNumbers; id: string; label: (kind: OfferJobType | null) => string; step: string }>;
+  // No starting number for the pace (owner, 2026-12-16: "BLS pay, empty pace"): a grey hint until the person types one.
+  { key: "perHour", id: "start-per-hour", label: (kind: OfferJobType | null) => perHourLabel(kind), step: "1", placeholder: PACE_PLACEHOLDER },
+] as const satisfies ReadonlyArray<{ key: keyof EstimateNumbers; id: string; label: (kind: OfferJobType | null) => string; step: string;
+  placeholder?: string }>;
 
 const textOf = (value: number | null) => (value === null ? "" : String(value));
 /** A box's text as a number: blank, not a number, or below zero is no number. */
@@ -109,7 +113,8 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
   });
 }
 
-/** Section 2: the four boxes, starting at the example numbers, and the band. */
+/** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
+ * line shows only once a pace is typed. */
 export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
@@ -134,7 +139,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
   const anHour = breakEvenAnHour(numbers);
   const anItem = breakEvenAnItem(numbers);
   const noun = itemNoun(kind);
-  const allTouched = NUMBER_BOXES.every(box => touched[box.key]);
+  const showsExample = showsExampleNumbers(touched);
   return (
     <section className="dj-section dj-estimate" aria-labelledby="start-estimate-heading">
       <PostSectionHeading n={2} id="start-estimate-heading">Estimate your savings</PostSectionHeading>
@@ -143,6 +148,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
           <div className="dj-number-box" key={box.key}>
             <label className="bare-label" htmlFor={box.id}>{box.label(kind)}</label>
             <input id={box.id} className="bare-input" type="number" min="0" step={box.step} inputMode="decimal" value={texts[box.key]}
+              placeholder={"placeholder" in box ? box.placeholder : undefined}
               aria-describedby="start-estimate-note"
               onChange={event => {
                 const text = event.currentTarget.value;
@@ -152,9 +158,9 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
           </div>
         ))}
       </div>
-      {/* owner, 2026-12-16: the boxes start with example numbers, labelled as examples; once all are the person's own, the
-          example sentences go. */}
-      <p className="bare-helper" id="start-estimate-note">{allTouched ? ESTIMATE_PRIVATE_NOTE : `${ESTIMATE_EXAMPLE_NOTE} ${ESTIMATE_PRIVATE_NOTE}`}</p>
+      {/* owner, 2026-12-16: the boxes start with example numbers, labelled as examples; once people, hours and pay are the
+          person's own, the example sentence goes (the pace starts empty, so it is never an example). */}
+      <p className="bare-helper" id="start-estimate-note">{showsExample ? `${ESTIMATE_EXAMPLE_NOTE} ${ESTIMATE_PRIVATE_NOTE}` : ESTIMATE_PRIVATE_NOTE}</p>
       <div className="dj-band" aria-live="polite" data-estimate-band="">
         <div className="dj-band-figures">
           <div className="dj-band-figure">
