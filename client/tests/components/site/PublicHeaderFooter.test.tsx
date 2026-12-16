@@ -37,12 +37,14 @@ describe("Header", () => {
     authStateMock.logout = vi.fn();
   });
 
-  // "How it works" left the header on 2026-12-09: it only jumped down the home page.
-  it("has the public pages' one link and Sign in, and nothing from the old frame", () => {
+  // "How it works" left the header on 2026-12-09: it only jumped down the home page. Owner, 2026-12-16: "Companies"
+  // joins the header before Find jobs (the approved mockup's header), for everyone.
+  it("has the public pages' links and Sign in, and nothing from the old frame", () => {
     render(<Frame />);
 
     const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Find jobs"]);
+    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Companies", "Find jobs"]);
+    expect(nav.getByRole("link", { name: "Companies" })).toHaveAttribute("href", "/companies");
     expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" }))
       .toHaveAttribute("href", "/sign-in");
@@ -50,12 +52,13 @@ describe("Header", () => {
   });
 
   // Signed in, the header is the account's own, as the signed-in pages draw it (Bench, 2026-12-11): the account's home
-  // link to /app (a site's "Your jobs", a company's "Overview" with Find jobs), then Settings.
+  // link to /app (a site's "Your jobs", a company's "Overview" with Find jobs), then Settings. Owner, 2026-12-16:
+  // "Companies" comes first for everyone, signed in or not.
   it.each([
-    { userData: { buyerType: "site_operator", finishedOnboarding: false }, main: [["Your jobs", "/app"]] },
-    { userData: { buyerType: "site_operator", finishedOnboarding: true }, main: [["Your jobs", "/app"]] },
-    { userData: { buyerType: "robot_team", finishedOnboarding: false }, main: [["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
-    { userData: { buyerType: "robot_team", finishedOnboarding: true }, main: [["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
+    { userData: { buyerType: "site_operator", finishedOnboarding: false }, main: [["Companies", "/companies"], ["Your jobs", "/app"]] },
+    { userData: { buyerType: "site_operator", finishedOnboarding: true }, main: [["Companies", "/companies"], ["Your jobs", "/app"]] },
+    { userData: { buyerType: "robot_team", finishedOnboarding: false }, main: [["Companies", "/companies"], ["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
+    { userData: { buyerType: "robot_team", finishedOnboarding: true }, main: [["Companies", "/companies"], ["Overview", "/app"], ["Find jobs", "/contact/robot-team"]] },
   ])("gives a signed-in account its own links and Settings ($userData.buyerType)", ({ userData, main }) => {
     authStateMock.currentUser = { uid: "account-uid" };
     authStateMock.userData = { ...userData, organizationName: "Brightleaf Ops" };
@@ -94,7 +97,7 @@ describe("Header", () => {
     view.rerender(<Frame />);
     expect(links).not.toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getAllByRole("link").map(link => link.textContent))
-      .toEqual(["Overview", "Find jobs"]);
+      .toEqual(["Companies", "Overview", "Find jobs"]);
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(header.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
   });
@@ -120,6 +123,8 @@ describe("Footer", () => {
     expect(footer.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       // Find jobs, so a deployment company on a phone, whose header has no room for it, can reach it (2026-12-09).
       ["Find jobs", "/jobs"],
+      // Always there (owner, 2026-12-16): the list also shows the companies not on Fullshift yet, so it is never empty.
+      ["Deployment companies", "/companies"],
       ["Questions", "/questions"],
       ["About", "/questions#who-we-are"],
       ["Privacy", "/privacy"],
@@ -144,51 +149,45 @@ describe("Footer", () => {
   });
 });
 
-// Spec 10: the list of deployment companies is linked from the footer (not the header), and only while it lists one
-// (2026-12-09): the footer asks the list's own read once a page, when it comes near the screen.
-describe("Footer link to the companies list", () => {
-  // The footer is in view at once.
-  beforeEach(() => vi.stubGlobal("IntersectionObserver", class {
-    constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {}
-    observe() { this.callback([{ isIntersecting: true }]); }
-    disconnect() {}
-  }));
+// Spec 10, as changed by the owner on 2026-12-16: the list of deployment companies is linked from the header
+// ("Companies") and always from the footer, with no read to find out whether it lists anyone; the list also shows the
+// companies not on Fullshift yet, so it is never empty.
+describe("Links to the companies list", () => {
+  beforeEach(() => { authStateMock.currentUser = null; authStateMock.userData = null; authStateMock.loading = false; authStateMock.sessionHeld = false; });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("appears once the list has a company", async () => {
-    vi.resetModules();
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ companies: [{}], total: 1, nextPage: null }) }));
-    vi.stubGlobal("fetch", fetchMock);
-    const { MinimalSiteLayout: FreshLayout } = await import("@/components/site/MinimalSiteLayout");
-    render(<FreshLayout>page</FreshLayout>);
-    const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
-    expect(await footer.findByRole("link", { name: "Deployment companies" })).toHaveAttribute("href", "/companies");
-    expect(fetchMock).toHaveBeenCalledWith("/api/public/companies");
-  });
-
-  it("asks nothing while the footer is not near the screen", async () => {
-    vi.resetModules();
-    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  it("is in the footer from the first render and asks the server nothing", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const { MinimalSiteLayout: FreshLayout } = await import("@/components/site/MinimalSiteLayout");
-    render(<FreshLayout>page</FreshLayout>);
-    await Promise.resolve();
+    render(<Frame />);
+    const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
+    expect(footer.getByRole("link", { name: "Deployment companies" })).toHaveAttribute("href", "/companies");
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.queryByRole("link", { name: "Deployment companies" })).toBeNull();
   });
 
-  it("stays away while the list is empty or cannot be read", async () => {
-    for (const answer of [{ ok: true, json: async () => ({ companies: [], total: 0, nextPage: null }) }, { ok: false, json: async () => ({}) }]) {
-      vi.resetModules();
-      const fetchMock = vi.fn(async () => answer);
-      vi.stubGlobal("fetch", fetchMock);
-      const { MinimalSiteLayout: FreshLayout } = await import("@/components/site/MinimalSiteLayout");
-      const { unmount } = render(<FreshLayout>page</FreshLayout>);
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-      await Promise.resolve();
-      expect(screen.queryByRole("link", { name: "Deployment companies" })).toBeNull();
-      unmount();
-    }
+  it("is left out of the footer of a layout that asks for that (a site's private job page)", () => {
+    render(<MinimalSiteLayout companiesLink={false}>page</MinimalSiteLayout>);
+    const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
+    expect(footer.queryByRole("link", { name: "Deployment companies" })).toBeNull();
+  });
+
+  it.each(["/companies", "/companies/acme-robotics"])("marks Companies as the open page on %s", path => {
+    render(<MinimalSiteLayout path={path}>page</MinimalSiteLayout>);
+    const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
+    expect(nav.getByRole("link", { name: "Companies" })).toHaveAttribute("aria-current", "page");
+    expect(nav.getByRole("link", { name: "Find jobs" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("does not mark Companies elsewhere", () => {
+    render(<MinimalSiteLayout path="/jobs">page</MinimalSiteLayout>);
+    expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Companies" }))
+      .not.toHaveAttribute("aria-current");
+  });
+
+  it("is in the phone menu", () => {
+    render(<Frame />);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const menu = within(screen.getByRole("dialog", { hidden: true }));
+    expect(menu.getByRole("link", { name: "Companies", hidden: true })).toHaveAttribute("href", "/companies");
   });
 });

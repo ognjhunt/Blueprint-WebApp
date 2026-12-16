@@ -474,10 +474,12 @@ describe("build output", () => {
     expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
     expect(html).toContain('class="minimal-site"');
     expect(html).not.toMatch(/\bpilot\b/i);
-    // The footer links the list only once the browser reads that it lists a company (2026-12-09), so no prerendered
-    // page carries the link; Find jobs is in every footer.
+    // Owner, 2026-12-16: the header links the list ("Companies") and the footer always does (it is never empty now, since
+    // it also shows the companies not on Fullshift yet), so the prerendered home carries the link; Find jobs is in every
+    // footer.
     const homeHtml = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(homeHtml).not.toContain('href="/companies"');
+    expect(homeHtml).toMatch(/<header[^>]*>[\s\S]*href="\/companies"[\s\S]*<\/header>/);
+    expect(homeHtml).toMatch(/<footer[^>]*>[\s\S]*href="\/companies"[\s\S]*<\/footer>/);
     expect(homeHtml).toMatch(/<footer[^>]*>[\s\S]*href="\/jobs"[\s\S]*<\/footer>/);
     const { patterns } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-route-patterns.json"), "utf8")) as { patterns: string[] };
     expect(patterns).toEqual(expect.arrayContaining(["/companies", "/companies/:slug"]));
