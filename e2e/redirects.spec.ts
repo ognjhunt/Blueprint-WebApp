@@ -194,12 +194,12 @@ test("an old buyer review link drops its access token on the way to the home pag
 });
 
 // The 2026-12-06 redesign: /post and /questions are the addresses a person reads; the older ones still open the same pages
-// with their query strings intact, so every emailed link and test still works; /partners lands on /jobs.
+// and still read the suggested task. Remove the query before it can be carried in referrers.
 test("the posting form and Questions answer at their new and old addresses, and /partners lands on /jobs", async ({ page, request }) => {
   const query = "?job=Fold%20towels&ref=mail-1&utm_source=newsletter";
   for (const path of ["/post", "/contact/site-operator"]) {
     await page.goto(`${path}${query}`);
-    await expect(page).toHaveURL(new RegExp(`${path.replaceAll("/", "\\/")}\\?job=Fold%20towels&ref=mail-1&utm_source=newsletter$`));
+    await expect(page).toHaveURL(url => url.pathname === path && url.search === "" && url.hash === "");
     await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
     await expect(page.locator("#start-task")).toHaveValue("Fold towels");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/post");
