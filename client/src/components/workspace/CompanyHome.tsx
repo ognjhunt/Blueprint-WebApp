@@ -77,7 +77,11 @@ export const ACTIVITY_EMPTY = "Nothing yet.";
 export { ASIDE_HEADING, ASIDE_LINKS } from "./CompanyAsideNav";
 export const PAGE_HEADING = "Public company page";
 export const PAGE_LISTED = "Listed";
-export const PAGE_WHAT_ANYONE_SEES = "Anyone can see it. Your terms are shown only to sites whose job fits.";
+/**
+ * Who sees the company's terms (owner, 2026-12-16): sites whose job fits, under every offer statement, and anyone who
+ * describes a job of a kind it takes, under `deployment-offer-2026-12-16.6` only. True for an offer under either.
+ */
+export const PAGE_WHAT_ANYONE_SEES = "Anyone can see it. Your terms are not on it. Sites whose job fits see them, and once you publish under the current statement, so does anyone who describes a job you take.";
 export const PAGE_NOT_LISTED = "Not listed yet. Publish an offer and anyone can see your company page.";
 export const NOT_APPROVED_HEADING = "Not approved yet";
 /** Where to look (the page's own Find jobs press), not how approval works (owner, 2026-12-01). */

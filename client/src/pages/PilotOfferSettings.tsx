@@ -49,7 +49,9 @@ export const PILOT_FORM_SET_UP_LABEL = "One-time set-up, in US dollars (optional
  * rates are the offer's price unless the company charges another way, under one closed fold beneath the cards.
  */
 export const ROBOTS_LEGEND = "Your robots";
-export const ROBOTS_HINT = "Optional, up to 5. Anyone can see their names and kinds on your company page. Rates, minimum booking and how each works are shown only to sites whose job fits.";
+// Since 2026-12-16 (owner) the terms, robots' rates included, also reach anyone who describes a job of a kind the company
+// takes when the offer is published under `.6`; so the hint says where they are shown, true under any statement.
+export const ROBOTS_HINT = "Optional, up to 5. Anyone can see their names and kinds on your company page. Rates, minimum booking and how each works are shown with your terms, not on your company page.";
 export const ADD_ROBOT_LABEL = "Add a robot";
 export const ROBOT_NAME_LABEL = "Robot name";
 export const ROBOT_NAME_PLACEHOLDER = "Search or type a name, such as Digit";
