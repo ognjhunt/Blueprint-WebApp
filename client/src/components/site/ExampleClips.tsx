@@ -177,10 +177,10 @@ function exampleRateWords(terms: PilotOfferTerms, noun: string): string | null {
 }
 
 /**
- * The example estimate under the pack-orders clip's title (owner, 2026-12-16): what the job costs today and, for each
- * example company, what it would save or cost, all worked out at run time from `HOME_CLIP_ESTIMATE`'s numbers by the same
- * maths the post page uses. The block carries `data-example-estimate` so the home page's tests can tell its figures,
- * the only dollar figures on the page, from everything else.
+ * An example estimate under a clip's title (owner, 2026-12-16; all six home examples have one): what the job costs today
+ * and, for each example company, what it would save or cost, all worked out at run time from the estimate's numbers
+ * (`HOME_CLIP_ESTIMATES`) by the same maths the post page uses. The block carries `data-example-estimate` so the home
+ * page's tests can tell its figures, the only dollar figures on the page, from everything else.
  */
 export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
   const n = estimate.numbers;
@@ -209,7 +209,7 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
       </ul>
       <p className="clip-estimate-note">
         {`${n.people} ${n.people === 1 ? "person" : "people"}${estimate.verb && n.perHour
-          ? ` ${estimate.verb} ${n.perHour} ${noun}s an hour` : ""}, ${n.weekHours} hours a week at ${usd(n.payAnHour ?? 0)} an hour. Example figures.`}
+          ? ` ${estimate.verb} ${n.perHour.toLocaleString("en-US")} ${noun}s an hour` : ""}, ${n.weekHours} hours a week at ${usd(n.payAnHour ?? 0)} an hour. Example figures.`}
       </p>
     </div>
   );
@@ -218,12 +218,12 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
 /**
  * The card: one clip at a time, rotating through `clips`. `showAnswers` adds the example company answers (Company A, B, C
  * and the tag the site's job page shows for each, `siteResponseTag`) under the title, as the job page would show them to the site; without it the card is the clip,
- * its tag, title and line. `estimate` (the home page, owner, 2026-12-16) shows the example estimate under the title of the
- * clip it belongs to instead (`ClipEstimateRows`); the other clips then show their title and line alone. One head row holds the "Example job" tag with its second line ("Computer-made, not a real site"),
+ * its tag, title and line. `estimates` (the home page, owner, 2026-12-16: one for each of its six clips) shows each clip's
+ * example estimate under its title instead (`ClipEstimateRows`); a clip with no estimate shows its title and line alone. One head row holds the "Example job" tag with its second line ("Computer-made, not a real site"),
  * the previous and next buttons with "1 of 6", and the pause button.
  */
-export function ExampleClipCard({ clips, showAnswers, estimate, onClipChange }: { clips: readonly ExampleClip[]; showAnswers: boolean;
-  estimate?: ClipEstimate; onClipChange?: (slug: string) => void }) {
+export function ExampleClipCard({ clips, showAnswers, estimates, onClipChange }: { clips: readonly ExampleClip[]; showAnswers: boolean;
+  estimates?: readonly ClipEstimate[]; onClipChange?: (slug: string) => void }) {
   const labelId = useId();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(reducedMotion);
@@ -235,6 +235,7 @@ export function ExampleClipCard({ clips, showAnswers, estimate, onClipChange }: 
   const changed = useRef(onClipChange);
   changed.current = onClipChange;
   useEffect(() => { changed.current?.(clips[active].slug); }, [active, clips]);
+  const estimateFor = (slug: string) => estimates?.find(estimate => estimate.slug === slug);
   return (
     <section className="bare-example clip-card" aria-labelledby={labelId} ref={root}>
       <div className="bare-example-stage">
@@ -266,7 +267,7 @@ export function ExampleClipCard({ clips, showAnswers, estimate, onClipChange }: 
                 <h2 className="bare-example-name">{item.title}</h2>
                 <p className="clip-card-line">{item.line}</p>
               </div>
-              {estimate?.slug === item.slug && <ClipEstimateRows estimate={estimate} />}
+              {estimateFor(item.slug) && <ClipEstimateRows estimate={estimateFor(item.slug)!} />}
               {showAnswers && (item.answers.length > 0
                 ? <ul className="bare-example-answers" aria-label="Example responses">
                   {item.answers.map((answer, n) => (

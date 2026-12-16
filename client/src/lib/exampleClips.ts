@@ -9,6 +9,7 @@
 import type { CompanyResponseState } from "./companyResponses";
 import type { EstimateNumbers } from "./jobEstimate";
 import type { OfferJobType, PilotOfferTerms } from "./pilotOffers";
+import type { RobotKind } from "./robotKinds";
 
 /** One example company answer. Its tag is what the site's job page shows for it today (`siteResponseTag`): "Sent its offer" (`sentOffer`), "Confirmed your request" (`introductionPath: "asked"`), "Applied", "Need more details", "Not a fit". */
 export type ExampleAnswer = { state: CompanyResponseState; sentOffer?: boolean; introductionPath?: "asked" | "sent" | "auto" };
@@ -61,11 +62,11 @@ export const JOBS_CLIPS: readonly ExampleClip[] = bySlug(["pack-orders", "pharma
 
 
 /**
- * The home card's estimate (owner, 2026-12-16: the card shows what the example job costs now and what three example
- * companies' terms would save or cost, as the post page works it out). One example only, the kit's: one person packing
- * orders. The figures are worked out at run time from these numbers by `jobEstimate.ts`, never written as amounts, and
- * shown only on the panel of the clip they belong to (`slug`); the other clips show their title and line alone. Every
- * company and figure is made up, and the card says "Example figures".
+ * The home card's estimates (owner, 2026-12-16: the card shows what the example job costs now and what three example
+ * companies' terms would save or cost, as the post page works it out; then "Build the figures" for all six examples).
+ * One estimate per home clip, in `HOME_CLIPS` order, each for one person doing that clip's job. The figures are worked out
+ * at run time from these numbers by `jobEstimate.ts`, never written as amounts, and each is shown on the panel of the
+ * clip it belongs to (`slug`). Every company and figure is made up, and the card says "Example figures".
  */
 export interface ClipEstimateCompany {
   /** "Company A", "Company B" …: never a real company. */
@@ -83,17 +84,50 @@ export interface ClipEstimate {
 }
 const exampleTerms = (terms: Pick<PilotOfferTerms, "sitePays" | "fleet" | "itemsPerHour">): PilotOfferTerms =>
   ({ siteProvides: [], afterPilot: "undecided", ...terms });
-export const HOME_CLIP_ESTIMATE: ClipEstimate = {
-  slug: "pack-orders",
-  numbers: { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 },
-  kind: "packing_kitting",
-  verb: "packing",
-  companies: [
-    // An hourly robot that keeps up (45 an hour for the job's 40): one robot.
-    { name: "Company A", terms: exampleTerms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 }) },
-    // By the order.
-    { name: "Company B", terms: exampleTerms({ sitePays: { kind: "per_item", low: 0.46, high: 0.46 } }) },
-    // A monthly robot at 30 an hour: two robots for the job's 40.
-    { name: "Company C", terms: exampleTerms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { month: 2900 } }], itemsPerHour: 30 }) },
-  ],
-};
+const hourly = (kind: RobotKind, hour: number, itemsPerHour: number) =>
+  exampleTerms({ sitePays: { kind: "by_robot" }, fleet: [{ kind, rates: { hour } }], itemsPerHour });
+const monthly = (kind: RobotKind, month: number, itemsPerHour: number) =>
+  exampleTerms({ sitePays: { kind: "by_robot" }, fleet: [{ kind, rates: { month } }], itemsPerHour });
+const perItem = (price: number) => exampleTerms({ sitePays: { kind: "per_item", low: price, high: price } });
+const companies = (a: PilotOfferTerms, b: PilotOfferTerms, c: PilotOfferTerms): readonly ClipEstimateCompany[] =>
+  [{ name: "Company A", terms: a }, { name: "Company B", terms: b }, { name: "Company C", terms: c }];
+
+/*
+ * Where the figures come from (2026-12-16):
+ * - Pay an hour: the post page's starting pay for each kind (`EXAMPLE_PAY_BY_KIND` in jobEstimate.ts; a test checks
+ *   they match).
+ * - Hours a week: an estimate, not sourced (two 40-hour shifts; laundry seven 8-hour days).
+ * - Hand pace: packing 40 (published figures range 20 to 60); folding 100 (80 to 120, weakly sourced); cases 250 (a
+ *   material-handling dealer's "rough estimate" of 180 to 360); portions 900 (a robot company's statement of 15 to 20
+ *   trays a minute per worker); tote trips 120 (an estimate, nothing published); parcels 1,200 (a conveyor maker's
+ *   1,000 to 1,300 per operator).
+ * - Hourly and monthly rates are real published prices, each from one company: $14 and $18 an hour is one company's
+ *   price list for palletizing and picking, borrowed for packing and folding where nobody publishes a price; $12 and
+ *   $16 an hour is a kitchen-robot company's published price; $2,500 a month is one company's published "starting at"
+ *   price for humanoids; $8,500 a month was reported from a securities filing.
+ * - Per-item prices: nobody publishes one; set 20 to 47 percent under the hand cost per item, following one company's
+ *   statement of "10–50% below your cost per pick".
+ * - Robot paces behind "2 robots": a folding robot at 60 percent of a person's pace and a humanoid moving 66 totes an
+ *   hour are published claims; the packing robot at half pace and the parcel robot at 900 an hour are estimates.
+ * - Set-up charges (published ones are $10,000 and $25,000) are not in the card.
+ */
+export const HOME_CLIP_ESTIMATES: readonly ClipEstimate[] = [
+  { slug: "pack-orders", kind: "packing_kitting", verb: "packing",
+    numbers: { people: 1, weekHours: 80, payAnHour: 17, perHour: 40 },
+    companies: companies(hourly("arm", 14, 40), perItem(0.34), hourly("arm", 18, 20)) },
+  { slug: "fold-towels", kind: "laundry_folding", verb: "folding",
+    numbers: { people: 1, weekHours: 56, payAnHour: 17, perHour: 100 },
+    companies: companies(hourly("arm", 14, 60), perItem(0.13), hourly("arm", 18, 60)) },
+  { slug: "palletize", kind: "palletizing", verb: "stacking",
+    numbers: { people: 1, weekHours: 80, payAnHour: 19, perHour: 250 },
+    companies: companies(hourly("mobile_arm", 14, 300), perItem(0.06), hourly("mobile_arm", 18, 300)) },
+  { slug: "portion-food", kind: "food_portioning", verb: "making",
+    numbers: { people: 1, weekHours: 80, payAnHour: 17, perHour: 900 },
+    companies: companies(hourly("arm", 12, 900), perItem(0.01), hourly("arm", 16, 900)) },
+  { slug: "move-totes", kind: "transport", verb: "making",
+    numbers: { people: 1, weekHours: 80, payAnHour: 19, perHour: 120 },
+    companies: companies(monthly("humanoid", 2500, 66), perItem(0.12), monthly("humanoid", 8500, 66)) },
+  { slug: "sort-parcels", kind: "sorting", verb: "feeding",
+    numbers: { people: 1, weekHours: 80, payAnHour: 18, perHour: 1200 },
+    companies: companies(monthly("humanoid", 2500, 1200), perItem(0.01), monthly("humanoid", 8500, 900)) },
+];

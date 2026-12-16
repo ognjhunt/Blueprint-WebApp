@@ -558,4 +558,6 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 @media (max-width: 580px) {
   .clip-estimate .bare-example-answers > li:not(:first-child) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
     padding-block: 6px; }
+  /* A label too long for one line (the narrowest phones) splits into even halves, not "… $8,500 a" and "month". */
+  .clip-estimate .bare-example-answers > li > span { text-wrap: balance; }
 }

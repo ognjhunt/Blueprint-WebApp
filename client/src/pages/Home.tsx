@@ -10,7 +10,7 @@ import {
   FIND_JOBS_PATH, HOME_CLOSING_TITLE, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE,
   I_DEPLOY_ROBOTS, POST_JOB, POST_PATH, TRUST_CARDS,
 } from "@/lib/publicCopy";
-import { HOME_CLIPS, HOME_CLIP_ESTIMATE, clipPoster } from "@/lib/exampleClips";
+import { HOME_CLIPS, HOME_CLIP_ESTIMATES, clipPoster } from "@/lib/exampleClips";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
 
 /** A title's closing full stop in the accent colour, as the Fullshift concept screen sets it. The text is unchanged. */
@@ -52,7 +52,7 @@ export default function Home() {
               </div>
               <HeroJobBox />
             </div>
-            <ExampleClipCard clips={HOME_CLIPS} showAnswers={false} estimate={HOME_CLIP_ESTIMATE} />
+            <ExampleClipCard clips={HOME_CLIPS} showAnswers={false} estimates={HOME_CLIP_ESTIMATES} />
           </div>
         </section>
 
