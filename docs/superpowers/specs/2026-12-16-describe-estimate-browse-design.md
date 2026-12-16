@@ -22,7 +22,8 @@ Past deployments let it bring that history with it.
 ## What a site sees
 
 1. **Home.** The headline stays. Under it, the new line and three steps:
-   Describe your job, Estimate savings, Browse companies. The example card
+   Describe your job, Estimate savings, Browse companies. The job box's
+   button reads "See my estimate" (owner, 2026-12-16; it read "Continue"). The example card
    under the pack-orders clip shows one worked estimate (what the job costs
    today and three example companies), marked "Example figures". A company
    whose robot is slower than the job says how many robots ("Company C · 2

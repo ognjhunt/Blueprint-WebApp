@@ -21,7 +21,7 @@ describe("Site-led homepage", () => {
     expect(HOME_SUB_LINE).toBe("Describe your job, estimate your savings and find companies that could help.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only "Post a job" link left is the closing band's.
-    expect(screen.getByRole("button", { name: "Continue" }).closest(".pp-hero")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "See my estimate" }).closest(".pp-hero")).not.toBeNull();
     const posts = screen.getAllByRole("link", { name: "Post a job" });
     expect(posts).toHaveLength(1);
     expect(posts[0]).toHaveAttribute("href", "/post");
@@ -84,7 +84,7 @@ describe("Site-led homepage", () => {
   it("Continue carries the words to /post in the history state, never in the address", () => {
     render(<Home />);
     fireEvent.change(box(), { target: { value: "We fold towels from a laundry cart and stack them by size." } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "See my estimate" }));
     expect(window.location.pathname).toBe("/post");
     expect(window.location.search).toBe("");
     expect(decodeURIComponent(window.location.href)).not.toContain("fold towels");
@@ -95,7 +95,7 @@ describe("Site-led homepage", () => {
   it("Continue with an empty box (or only spaces) goes to plain /post with nothing handed over", () => {
     render(<Home />);
     fireEvent.change(box(), { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "See my estimate" }));
     expect(window.location.pathname + window.location.search).toBe("/post");
     expect(jobFromHandoff()).toBeNull();
   });
@@ -103,7 +103,7 @@ describe("Site-led homepage", () => {
   it("keeps the page's ref and utm tags on the address Continue opens", () => {
     goTo("/?ref=Robot-Week&utm_source=newsletter");
     render(<Home />);
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "See my estimate" }));
     expect(window.location.pathname).toBe("/post");
     expect(window.location.search).toBe("?ref=robot-week&utm_source=newsletter");
   });
