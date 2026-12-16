@@ -3,7 +3,7 @@
  * server counted it; without it, the page shows the three numbers it showed before and nothing else new. Never a zero
  * that was not counted, never "pilot", never a "$".
  */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CompanyProfile } from "@/components/site/CompanyProfile";
 import { sanitizeCompanyProfile, type CompanyProfileView } from "@/lib/companyProfiles";
@@ -140,6 +140,28 @@ describe("the company's record on its page", () => {
     expect(work).toHaveTextContent("Their own statement");
     expect(work).toHaveTextContent("The company's own claim. Fullshift has not checked it.");
     expect(work).toHaveTextContent("Stacked cartons at a plant, two shifts.");
+  });
+
+  // Up to 20 past deployments (owner, 2026-12-16): six, then "Show all N"; each still the company's own claim.
+  it("shows six past deployments, then all of them on \"Show all\", with how long each ran when said", () => {
+    const work = Array.from({ length: 8 }, (_, at) => ({ kind: "palletizing", robot: "arm", year: 2010 + at, line: `Line ${at + 1}.`, url: null,
+      ...(at === 0 ? { months: 14, running: true } : {}) }));
+    show(profileOf({ ...BASE, pastWork: work, standsBehind: {} }));
+    const section = screen.getByRole("region", { name: "Their own work" });
+    // The stylesheet hides an extra card unless its list shows all (`company-profiles.css`).
+    const visible = () => within(section).getAllByRole("listitem")
+      .filter(item => !item.classList.contains("cp-work-extra") || item.parentElement!.classList.contains("is-all"));
+    expect(visible()).toHaveLength(6);
+    expect(section).toHaveTextContent("14 months, still running");
+    expect(section).toHaveTextContent("The company's own claim. Fullshift has not checked it.");
+    fireEvent.click(within(section).getByRole("button", { name: "Show all 8" }));
+    expect(visible()).toHaveLength(8);
+    expect(within(section).queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
+
+  it("shows no \"Show all\" with six or fewer", () => {
+    show(profileOf({ ...BASE, standsBehind: {} }));
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 
   it("the page text never says \"pilot\" and never carries a \"$\"", () => {

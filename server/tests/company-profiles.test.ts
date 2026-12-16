@@ -7,7 +7,7 @@
  * - a company under the shipped offer statement (`.1`) has no robots, no past work, is not listed, has no public page,
  *   and a site whose job fits sees its header and terms only;
  * - under `.2`: robots and past work round-trip; contact details, names and off-site links are refused at save in one
- *   sentence; six past jobs at most; the public payloads hold no terms, email, phone, person's name or company id;
+ *   sentence; twenty past jobs at most; the public payloads hold no terms, email, phone, person's name or company id;
  * - the site's profile read answers only for an offer the job's page shows now, with no company id in any URL;
  * - "On Fullshift" counts made, cancelled, retried, marked and unmarked introductions right, and shows nothing below one;
  * - the list holds only listed companies, filters and pages, and never the internal test company.
@@ -295,7 +295,7 @@ describe("a company under .2", () => {
     expect(offerDoc(NORTH)).toMatchObject({ robots: ROBOTS, pastWork: WORK });
   });
 
-  it("refuses contact details in a line or a model name, a name in a line, an off-site link, a future year and a seventh past job", async () => {
+  it("refuses contact details in a line or a model name, a name in a line, an off-site link, a future year and a 21st past job", async () => {
     const tries: Array<[unknown, number, string]> = [
       [{ ...PROFILE_OFFER, robots: { kinds: ["arm"], models: ["Call 415 555 0199"] } }, 400, PROFILE_REFUSAL_SENTENCES.profile_contact],
       [{ ...PROFILE_OFFER, robots: { kinds: ["arm"], models: ["Person North"] } }, 400, PROFILE_REFUSAL_SENTENCES.profile_contact],
@@ -306,7 +306,8 @@ describe("a company under .2", () => {
       [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], url: "http://north.example/work" }] }, 400, PROFILE_REFUSAL_SENTENCES.past_work_link],
       [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], url: "https://user:pw@north.example/work" }] }, 400, PROFILE_REFUSAL_SENTENCES.past_work_link],
       [{ ...PROFILE_OFFER, pastWork: [{ ...WORK[0], year: new Date().getUTCFullYear() + 1 }] }, 400, PAST_WORK_YEAR_REFUSED],
-      [{ ...PROFILE_OFFER, pastWork: Array.from({ length: 7 }, () => WORK[1]) }, 400, PAST_WORK_TOO_MANY],
+      // Up to 20 (owner, 2026-12-16: past deployments done outside Fullshift).
+      [{ ...PROFILE_OFFER, pastWork: Array.from({ length: 21 }, () => WORK[1]) }, 400, PAST_WORK_TOO_MANY],
     ];
     for (const [offer, status, error] of tries) {
       const result = await putOffer(NORTH, offer);

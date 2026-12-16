@@ -14,7 +14,8 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const SCANNED = ["client/src", "server/utils", "server/routes", "client/public/llms.txt", "client/public/llms-full.txt"];
 const NOT_SCANNED = [/^client\/src\/pages\/(?:Terms|Privacy)/, /LegalVersionNotes/];
 /** A company's own past-work line, which is one line by design (spec 10), not a job's description. */
-const ONE_LINE_ALLOWED = new Set(["client/src/lib/companyProfiles.ts", "client/src/pages/PilotOfferSettings.tsx"]);
+// The past deployments page's field (owner, 2026-12-16) is the same past-work line, now on its own page.
+const ONE_LINE_ALLOWED = new Set(["client/src/lib/companyProfiles.ts", "client/src/pages/PilotOfferSettings.tsx", "client/src/lib/pastDeployments.ts"]);
 const SENTENCE = /\bone sentence\b|\ba sentence\b|\b(?:your|job's|its|own) sentence\b/i;
 const ONE_LINE = /\bone line\b/i;
 

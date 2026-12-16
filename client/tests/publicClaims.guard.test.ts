@@ -62,6 +62,9 @@ const CLAIM_FILES = [
   "client/src/data/jobKindToday.ts",
   // Companies that have not joined, listed from the checked reference list (owner, 2026-12-16).
   "client/src/data/companiesNotJoined.ts",
+  // Past deployments a company adds (owner, 2026-12-16): its own page and the lines its public page and print carry.
+  "client/src/lib/pastDeployments.ts",
+  "client/src/pages/PastDeploymentsSettings.tsx",
   "client/public/llms.txt",
   "client/public/llms-full.txt",
 ] as const;

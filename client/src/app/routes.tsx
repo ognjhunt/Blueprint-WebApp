@@ -100,6 +100,7 @@ const queryRoute = (loader: () => Promise<{ default: ComponentType<any> }>) =>
   });
 const Settings = queryRoute(() => import("../pages/workspace/Settings"));
 const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings"));
+const PastDeploymentsSettings = lazyRoute(() => import("../pages/PastDeploymentsSettings"));
 // Spec 10: the deployment companies anyone may see, and each one's page.
 const Companies = lazyRoute(() => import("../pages/Companies"));
 const CompanyPublicPage = lazyRoute(() => import("../pages/CompanyPublicPage"));
@@ -215,6 +216,8 @@ export const appRoutes: AppRoute[] = [
   { path: "/settings", layout: "protected", shell: "bare", component: Settings },
   // A deployment company's one standing offer (owner, 2026-11-28: the pages say "deployment offer"), linked from its Settings.
   { path: "/settings/deployment-offer", layout: "protected", shell: "bare", component: PilotOfferSettings },
+  // Past deployments done outside Fullshift (owner, 2026-12-16): the one place a company's past work is edited.
+  { path: "/settings/past-deployments", layout: "protected", shell: "bare", component: PastDeploymentsSettings },
 
   // Admin: the staff shell (`StaffShell`) is the page's own.
   { path: "/admin/jobs", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: AdminJobConsole },

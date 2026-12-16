@@ -62,10 +62,19 @@ describe("a company's own words", () => {
     expect(acceptedOwnSiteUrl("https://north.example/", null)).toBeNull();
   });
 
-  it("keeps at most six well-formed past jobs, none from the future", () => {
+  // Up to 20 (owner, 2026-12-16: past deployments done outside Fullshift).
+  it("keeps at most twenty well-formed past jobs, none from the future", () => {
     const entry = { kind: "palletizing", robot: "arm", year: 2024, line: "A line.", url: null };
-    expect(sanitizePastWork(Array.from({ length: 8 }, () => entry))).toHaveLength(6);
+    expect(sanitizePastWork(Array.from({ length: 22 }, () => entry))).toHaveLength(20);
     expect(sanitizePastWork([{ ...entry, year: 3000 }, { ...entry, robot: "drone" }, { ...entry, line: " " }])).toEqual([]);
+  });
+
+  it("keeps how long it ran and still running only when set and well-formed (owner, 2026-12-16)", () => {
+    const entry = { kind: "palletizing", robot: "arm", year: 2024, line: "A line.", url: null };
+    expect(sanitizePastWork([entry])[0]).toEqual(entry);
+    expect(sanitizePastWork([{ ...entry, months: 14, running: true }])[0]).toEqual({ ...entry, months: 14, running: true });
+    for (const odd of [{ months: 0 }, { months: 601 }, { months: 2.5 }, { months: "3" }, { running: false }, { running: "yes" }])
+      expect(sanitizePastWork([{ ...entry, ...odd }])[0]).toEqual(entry);
   });
 });
 

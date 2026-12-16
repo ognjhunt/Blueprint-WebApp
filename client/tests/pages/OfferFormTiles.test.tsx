@@ -264,16 +264,22 @@ describe("the robots' shown order and their stored order (an option for the owne
     expect(robotKindsShown(["other", "humanoid", "arm", "cobot", "mobile_arm", "dragon"])).toEqual(["arm", "mobile_arm", "humanoid", "cobot", "other"]);
   });
 
-  it("lists the robots of past work in the shown order", async () => {
+  // Past deployments have their own page (owner, 2026-12-16): one row on offer 1, and the save sends no past work.
+  it("shows past work as one row linking to its own page, and saves none", async () => {
     window.history.replaceState(null, "", "/settings/deployment-offer#past-work");
     fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robots: { kinds: [], models: [] }, robotKinds: [],
       pastWork: [{ kind: "palletizing", robot: "arm", year: 2025, line: "Palletizing cases at a bakery.", url: null }] }), statement,
       offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
-    const select = await waitFor(() => within(form).getByRole("combobox", { name: "Robot" }));
-    expect(within(select).getAllByRole("option").map(option => option.textContent))
-      .toEqual(ROBOT_KINDS_SHOWN.map(kind => ROBOT_KIND_LABELS[kind]));
+    const row = await waitFor(() => form.querySelector("#past-work") as HTMLElement);
+    expect(row).toHaveTextContent("Past deployments1 addedAdd or edit");
+    expect(within(row).getByRole("link", { name: "Add or edit" })).toHaveAttribute("href", "/settings/past-deployments");
+    expect(within(form).queryByRole("textbox", { name: /one line/i })).toBeNull();
+    fetchMock.mockResolvedValueOnce(answer({ ok: true, offer: view(1, { pastWork: [] }) }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body))).not.toHaveProperty("pastWork");
   });
 });
 
@@ -393,7 +399,7 @@ describe("the fold, opened from the company's home", () => {
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
     await waitFor(() => expect(form.querySelector("details#more")).toHaveAttribute("open"));
-    expect(within(form).getByRole("group", { name: "Past work (optional)" })).toBeVisible();
+    expect(form.querySelector("#past-work")).toBeVisible();
     // The rest of the fold, in its three groups.
     for (const title of ["What this offer takes", "Your terms", "About your company"]) {
       expect(within(form).getByRole("heading", { name: title })).toBeVisible();

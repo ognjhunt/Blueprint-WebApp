@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { PAST_WORK_SHOWN_FIRST, howLongWords, showAllLine } from "@/lib/pastDeployments";
 import { CalendarDays, ExternalLink, MapPin } from "lucide-react";
 import { DEPLOYMENTS_AGREED_HEADING, agreedMonthInWords, markWords, type DeploymentHistory } from "@/lib/finalTerms";
 import { CompanyMark } from "@/components/site/CompanyMark";
@@ -112,6 +113,9 @@ export function CompanyProfile({ profile, terms, action, headingLevel = 1 }: { p
   const robots = profile.robots;
   const legend: BlockKind[] = terms ? ["record", "claim", "terms"] : ["record", "claim"];
   const offer = terms ? <TermsSheet><div className="cp-terms-body">{terms}</div></TermsSheet> : null;
+  // Up to 20 past deployments (owner, 2026-12-16): the first six, then "Show all N". A printed page shows them all.
+  const [allWork, setAllWork] = useState(false);
+  const pastWork = profile.pastWork ?? [];
   return <article className={`cp${profile.listed ? "" : " cp-short"}`} aria-labelledby="cp-name">
     <div className="cp-main">
       <IdentityBand as={Heading} titleId="cp-name" title={profile.name}
@@ -155,12 +159,14 @@ export function CompanyProfile({ profile, terms, action, headingLevel = 1 }: { p
         <section className="cp-section" aria-labelledby="cp-work">
           <SectionHeading id="cp-work" as={Sub} title={THEIR_WORK_HEADING} subtitle={THEIR_WORK_SUBTITLE} />
           <OwnStatementCard note={THEIR_WORK_CLAIM}>
-            {profile.pastWork?.length ? <ul className="cp-work">
-              {profile.pastWork.map((entry, index) => <li key={`${entry.year}-${index}`}>
+            {pastWork.length ? <ul id="cp-work-list" className={`cp-work${allWork ? " is-all" : ""}`}>
+              {pastWork.map((entry, index) => <li key={`${entry.year}-${index}`}
+                className={index >= PAST_WORK_SHOWN_FIRST ? "cp-work-extra" : undefined}>
                 <JobDrawing kind={offerJobTypeDrawing(entry.kind)} />
                 <div className="cp-work-body">
                   <p className="cp-work-meta"><strong>{jobKindLabel(entry.kind)}</strong>
                     <span><CalendarDays size={13} aria-hidden="true" />{entry.year}</span></p>
+                  {howLongWords(entry) && <p className="cp-work-how-long">{howLongWords(entry)}</p>}
                   <p className="cp-work-line">{entry.line}</p>
                   <p className="cp-work-robot"><RobotDrawing kind={entry.robot} label={false} />{ROBOT_KIND_LABELS[entry.robot]}</p>
                   {entry.url && <a className="cp-work-link" href={entry.url} target="_blank" rel="noreferrer noopener">
@@ -168,6 +174,8 @@ export function CompanyProfile({ profile, terms, action, headingLevel = 1 }: { p
                 </div>
               </li>)}
             </ul> : <p className="cp-quiet cp-work-none">{THEIR_WORK_NONE}</p>}
+            {pastWork.length > PAST_WORK_SHOWN_FIRST && !allWork && <button type="button" className="cp-work-all" aria-controls="cp-work-list"
+              aria-expanded={false} onClick={() => setAllWork(true)}>{showAllLine(pastWork.length)}</button>}
           </OwnStatementCard>
         </section>
         {offer && <section className="cp-section" aria-labelledby="cp-offer">

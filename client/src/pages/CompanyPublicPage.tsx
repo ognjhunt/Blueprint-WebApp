@@ -8,6 +8,7 @@ import {
   BACK_TO_COMPANIES, COMPANIES_PATH, COMPANY_NOT_FOUND, COMPANY_PAGE_LOAD_FAILED, COMPANY_SLUG, PUBLIC_PROFILE_LINE, companyPagePath, jobKindLabel,
   sanitizeCompanyProfile, statesShort, type CompanyProfileView,
 } from "@/lib/companyProfiles";
+import { printedLine } from "@/lib/pastDeployments";
 import "@/components/site/jobListStyles";
 
 /**
@@ -30,6 +31,13 @@ export default function CompanyPublicPage({ params }: { params?: { slug?: string
     return () => { active = false; };
   }, [slug]);
   const loaded = profile && typeof profile === "object" ? profile : null;
+  // "Print or save as PDF" on the company's own past deployments page opens this page with `?print=1` (owner, 2026-12-16).
+  const printAsked = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("print") === "1";
+  useEffect(() => {
+    if (!loaded || !printAsked || typeof window.print !== "function") return;
+    const timer = window.setTimeout(() => window.print(), 300);
+    return () => window.clearTimeout(timer);
+  }, [loaded, printAsked]);
   const description = loaded ? `${loaded.name} on Fullshift: ${(loaded.kinds ?? []).map(jobKindLabel).join(", ").toLowerCase()}, in `
     + `${statesShort(loaded.states ?? "all_us")}.` : "A deployment company on Fullshift.";
   return <>
@@ -41,6 +49,9 @@ export default function CompanyPublicPage({ params }: { params?: { slug?: string
       {profile === null && <p className="cd-status" role="status">Loading…</p>}
       {profile === "missing" && <div className="cd-empty"><h1>{COMPANY_NOT_FOUND}</h1></div>}
       {profile === "failed" && <p className="cd-status" role="alert">{COMPANY_PAGE_LOAD_FAILED}</p>}
+      {/* Printed only: whose record, when, and where it lives (owner, 2026-12-16: "a portable record"). */}
+      {loaded && <p className="cp-print-head">{printedLine(loaded.name, new Date())}<br />
+        {typeof window === "undefined" ? companyPagePath(slug) : `${window.location.origin}${companyPagePath(slug)}`}</p>}
       {loaded && <CompanyProfile profile={loaded} headingLevel={1}
         action={<BareButton href={POST_PATH} helper={PUBLIC_PROFILE_LINE}>{POST_JOB}</BareButton>} />}
     </div>

@@ -43,14 +43,25 @@ export function offerRobotKinds(offer: { robotKinds?: unknown } | null | undefin
 }
 export const ROBOT_MODELS_MAX = 5;
 export const ROBOT_MODEL_MAX_CHARS = 40;
-export const PAST_WORK_MAX = 6;
+/** Up to 20 past deployments (owner, 2026-12-16: deployments done outside Fullshift, each one the customer may confirm). */
+export const PAST_WORK_MAX = 20;
 export const PAST_WORK_LINE_MAX_CHARS = 120;
 export const PAST_WORK_URL_MAX_CHARS = 300;
 /** The earliest year a past job may carry: a four-digit year, and none in the future (`pastWorkYearOk`). */
 export const PAST_WORK_YEAR_MIN = 1900;
 
 export interface OfferRobots { kinds: RobotKind[]; models: string[] }
-export interface PastWorkEntry { kind: OfferJobType; robot: RobotKind; year: number; line: string; url: string | null }
+/** How long a past deployment ran, in whole months (owner, 2026-12-16), when the company says. */
+export const PAST_WORK_MONTHS_MAX = 600;
+/**
+ * One past deployment. `months` (how long it ran) and `running` (still running) are kept only when set, so every entry
+ * stored before 2026-12-16 reads as it did. Further facts may be added later the same way: optional keys only.
+ */
+export interface PastWorkEntry { kind: OfferJobType; robot: RobotKind; year: number; line: string; url: string | null;
+  months?: number; running?: true }
+
+export const pastWorkMonthsOk = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= PAST_WORK_MONTHS_MAX;
 
 export const pastWorkYearOk = (year: unknown, now: Date = new Date()): year is number =>
   typeof year === "number" && Number.isInteger(year) && year >= PAST_WORK_YEAR_MIN && year <= now.getUTCFullYear();
@@ -141,7 +152,7 @@ export function sanitizeOfferRobots(value: unknown): OfferRobots {
   return { kinds: robotKindsOf(raw.kinds), models };
 }
 
-/** Only well-formed past jobs, at most six; anything else is left out. */
+/** Only well-formed past jobs, at most `PAST_WORK_MAX`; anything else is left out. The optional facts only when set. */
 export function sanitizePastWork(value: unknown, now: Date = new Date()): PastWorkEntry[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap(item => {
@@ -150,7 +161,8 @@ export function sanitizePastWork(value: unknown, now: Date = new Date()): PastWo
     const line = cleanLine(raw.line, PAST_WORK_LINE_MAX_CHARS);
     if (!isOneOf(PILOT_OFFER_JOB_TYPES, raw.kind) || !isOneOf(ROBOT_KINDS, raw.robot) || !pastWorkYearOk(raw.year, now) || !line) return [];
     return [{ kind: raw.kind, robot: raw.robot, year: raw.year, line,
-      url: typeof raw.url === "string" && /^https:\/\//.test(raw.url) && raw.url.length <= PAST_WORK_URL_MAX_CHARS ? raw.url : null }];
+      url: typeof raw.url === "string" && /^https:\/\//.test(raw.url) && raw.url.length <= PAST_WORK_URL_MAX_CHARS ? raw.url : null,
+      ...(pastWorkMonthsOk(raw.months) ? { months: raw.months } : {}), ...(raw.running === true ? { running: true as const } : {}) }];
   }).slice(0, PAST_WORK_MAX);
 }
 
