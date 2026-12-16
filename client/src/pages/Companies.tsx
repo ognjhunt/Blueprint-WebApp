@@ -17,6 +17,7 @@ import { cardRateLines, describedNumbersLine, notJoinedMonthly, notJoinedRateWor
 import { useDescribedJob, type DescribedJob } from "@/lib/describedJob";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
 import { COMPANIES_NOT_JOINED_CHECKED, notJoinedForKind, type NotJoinedCompany } from "@/data/companiesNotJoined";
+import type { JobKindTodayKind } from "@/data/jobKindToday";
 import "@/components/site/jobListStyles";
 
 type Filters = { kind: OfferJobType | ""; robot: RobotKind | ""; state: string };
@@ -60,8 +61,8 @@ function Card({ company, rates }: { company: CompanyCard; rates?: CardRateLines 
       {company.introductions && <p className="cd-fact"><Users size={15} aria-hidden="true" />{cardOnBlueprintLine(company.introductions)}</p>}
       {rates && <div className="cd-rate">
         {/* "Determined after reviewing the job" is said once, by "No rate yet" below. */}
-        {(rates.rate !== PAYS_NOT_STATED || rates.pace) && <p className="cd-rate-terms">
-          {[rates.rate !== PAYS_NOT_STATED ? rates.rate : null, rates.pace].filter(Boolean).join(" · ")}</p>}
+        {rates.rate !== PAYS_NOT_STATED && <p className="cd-rate-terms">{rates.rate}</p>}
+        {rates.pace && <p className="cd-fact">{rates.pace}</p>}
         <p className={`cd-rate-figure${rates.tone === "costs" ? " cd-rate-costs" : ""}`}>{rates.figure}</p>
         {rates.past && <p className="cd-fact">{rates.past}</p>}
       </div>}
@@ -88,7 +89,11 @@ function Chips<T extends string>({ label, value, options, onChange }: { label: s
  * them; with none described, one quiet line asking for them.
  */
 function ForYourJob({ job }: { job: DescribedJob | null }) {
-  if (!job?.kind) return <p className="cd-job-none">{FOR_YOUR_JOB_NONE} <a className="b-link" href={POST_PATH}>{FOR_YOUR_JOB_DESCRIBE}</a></p>;
+  // With none described: the same bar, the sentence on the left and the link on the right (stacked on a phone).
+  if (!job?.kind) return <div className="cd-job cd-job-none">
+    <p>{FOR_YOUR_JOB_NONE}</p>
+    <a className="b-link" href={POST_PATH}>{FOR_YOUR_JOB_DESCRIBE}</a>
+  </div>;
   const numbers = describedNumbersLine(job);
   const today = todayLine(job.numbers);
   return <>
@@ -110,21 +115,26 @@ function ForYourJob({ job }: { job: DescribedJob | null }) {
  * so it is in the prerendered page. Each with what it says, its robot, its published terms and, where it publishes a rate,
  * that rate and, for a described job, what the rate comes to. No "Ask to meet" and no logo.
  */
-function NotJoined({ companies, kindChosen, job }: { companies: readonly NotJoinedCompany[]; kindChosen: boolean; job: DescribedJob | null }) {
+function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedCompany[]; kind: OfferJobType | null; job: DescribedJob | null }) {
+  const kindChosen = kind !== null;
   return <section className="cd-not-joined" aria-labelledby="cd-not-joined-title">
     <h2 id="cd-not-joined-title">{NOT_JOINED_TITLE}</h2>
     <p className="cd-not-joined-intro">{notJoinedIntro(kindChosen)}</p>
     {companies.length === 0 ? <p className="cd-not-joined-none">{NOT_JOINED_NONE}</p>
       : <ul className="cd-not-joined-list" aria-label={NOT_JOINED_TITLE}>{companies.map(company => {
-        const monthly = company.rate && job?.kind ? notJoinedMonthly(company.rate, job.numbers) : null;
+        // A published rate follows everyone's rule (owner, 2026-12-16): only once a job is described, and only for a
+        // company that takes the described job's kind. Otherwise the row says its terms in words alone.
+        const rate = company.rate && job?.kind && company.kinds.includes(job.kind as JobKindTodayKind) ? company.rate : null;
+        const monthly = rate && job ? notJoinedMonthly(rate, job.numbers) : null;
+        const says = (kind && kind !== "other" ? company.saysByKind[kind] : undefined) ?? company.says;
         return <li key={company.name}>
           <div className="cd-nj-who">
             <h3>{company.name}</h3>
             <p>{company.robot}</p>
-            <p>{company.says}</p>
+            <p>{says}</p>
           </div>
           <div className="cd-nj-terms">
-            {company.rate && <p className="cd-nj-rate">{notJoinedRateWords(company.rate)}</p>}
+            {rate && <p className="cd-nj-rate">{notJoinedRateWords(rate)}</p>}
             {monthly && <p className="cd-nj-monthly">{monthly}</p>}
             <p>{company.terms}</p>
           </div>
@@ -182,7 +192,7 @@ export default function Companies() {
   const rowsBySlug = new Map((ratesKind && offers?.kind === ratesKind ? offers.rows : []).map(row => [row.slug, row]));
   const ratesFor = (slug: string) => {
     const row = rowsBySlug.get(slug);
-    return row && job ? cardRateLines(row, job.numbers) : undefined;
+    return row && job ? cardRateLines(row, job.numbers, job.kind) : undefined;
   };
   useEffect(() => {
     let active = true;
@@ -252,7 +262,7 @@ export default function Companies() {
           {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}
         {ratesShown && <p className="cd-note">{COMPANIES_RATES_NOTE}</p>}
       </>}
-      <NotJoined companies={notJoined} kindChosen={Boolean(filters.kind)} job={job} />
+      <NotJoined companies={notJoined} kind={filters.kind || null} job={job} />
     </div>
   </>;
 }

@@ -45,6 +45,18 @@ const ownSite = (Object.entries(JOB_KIND_TODAY) as Array<[JobKindTodayKind, (typ
   .flatMap(([kind, entry]) => entry.examples.filter(example => example.basis === "own_site").map(example => ({ kind, ...example })));
 
 describe("companies not on Fullshift yet", () => {
+  // The planner's review, 2026-12-16: a list filtered to a kind shows the company's line for that kind.
+  it("keeps the own-site line for each of a company's kinds, the first kind's as its one line", () => {
+    for (const company of COMPANIES_NOT_JOINED) {
+      expect(Object.keys(company.saysByKind).sort(), company.name).toEqual(company.kinds.slice().sort());
+      for (const kind of company.kinds) {
+        expect(company.saysByKind[kind], `${company.name}: ${kind}`)
+          .toBe(ownSite.find(example => example.kind === kind && example.company === company.name)!.line);
+      }
+      expect(company.says).toBe(company.saysByKind[company.kinds[0]]);
+    }
+  });
+
   it("lists every company with an own-site example, each by its exact name in group A, B or C of the list", () => {
     expect(COMPANIES_NOT_JOINED.map(company => company.name).sort()).toEqual([...new Set(ownSite.map(example => example.company))].sort());
     for (const company of COMPANIES_NOT_JOINED) expect(ROWS.has(company.name), company.name).toBe(true);

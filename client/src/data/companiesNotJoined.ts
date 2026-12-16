@@ -46,6 +46,8 @@ export interface NotJoinedCompany {
   robotKind?: RobotKind;
   /** One plain line of what the company says it does (the `JOB_KIND_TODAY` line for its first kind). */
   says: string;
+  /** The company's own-site line for each kind it has one for, so a list filtered to a kind shows that kind's line. */
+  saysByKind: Readonly<Partial<Record<JobKindTodayKind, string>>>;
   /** The list's published terms, in plain words, with no money amount. */
   terms: string;
   /** Only where the list quotes a rate the company itself publishes; numbers exactly as the list has them. */
@@ -103,10 +105,14 @@ function derived(): NotJoinedCompany[] {
       const fromList = FROM_THE_LIST[example.company];
       if (!fromList) continue; // a company with no row in the hand table is not shown; the test names it
       const known = byName.get(example.company);
-      if (known) { if (!known.kinds.includes(kind)) byName.set(example.company, { ...known, kinds: [...known.kinds, kind] }); continue; }
+      if (known) {
+        if (!known.kinds.includes(kind)) byName.set(example.company, { ...known, kinds: [...known.kinds, kind],
+          saysByKind: { ...known.saysByKind, [kind]: example.line } });
+        continue;
+      }
       byName.set(example.company, {
         name: example.company, website: httpsAddress(example.source), kinds: [kind], says: example.line,
-        checked: example.checked, ...fromList,
+        saysByKind: { [kind]: example.line }, checked: example.checked, ...fromList,
       });
     }
   }

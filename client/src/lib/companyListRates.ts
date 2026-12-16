@@ -13,7 +13,7 @@ import {
 } from "./jobEstimate";
 import type { JobOfferRow } from "./jobOffers";
 import {
-  PAYS_NOT_STATED, fleetLines, itemsPerHourLine, sitePaysInWords, sitePaysMoreLines, type PilotOfferTerms,
+  PAYS_NOT_STATED, fleetLines, itemsPerHourLine, sitePaysInWords, sitePaysMoreLines, type OfferJobType, type PilotOfferTerms,
 } from "./pilotOffers";
 import type { NotJoinedRate } from "../data/companiesNotJoined";
 
@@ -73,8 +73,18 @@ export interface CardRateLines {
   past: string | null;
 }
 
+/**
+ * The robot's pace on its own line, so it never reads as a second rate: "Does up to 45 orders an hour" with the described
+ * job's noun, else "Does up to 45 an hour"; null when the offer does not state it.
+ */
+export function paceLine(terms: Pick<PilotOfferTerms, "itemsPerHour">, kind: OfferJobType | null): string | null {
+  if (!itemsPerHourLine(terms)) return null;
+  const noun = itemNoun(kind);
+  return `Does up to ${terms.itemsPerHour!.toLocaleString("en-US")}${noun === "time" ? "" : ` ${noun}s`} an hour`;
+}
+
 /** The lines a card shows for a described job whose kind the company's offer takes. */
-export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers): CardRateLines {
+export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers, kind: OfferJobType | null = null): CardRateLines {
   const terms = row.offer.terms;
   const figure = offerAMonth(terms, numbers);
   const saving = savingAMonth(todayAMonth(numbers), figure);
@@ -88,7 +98,7 @@ export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers): CardR
   const past = row.pastWorkOfKind > 0
     ? `${row.pastWorkOfKind} past ${row.pastWorkOfKind === 1 ? "deployment" : "deployments"} of this kind`
     : null;
-  return { rate: offerRateWords(terms), pace: itemsPerHourLine(terms), figure: line, tone, past };
+  return { rate: offerRateWords(terms), pace: paceLine(terms, kind), figure: line, tone, past };
 }
 
 /** A not-joined company's published rate: "$14 to $18 an hour · at least 80 hours a month · $10,000 set-up once". */

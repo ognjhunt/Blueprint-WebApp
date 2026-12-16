@@ -180,7 +180,8 @@
 .cd-job-example { padding: 1px 8px; border-radius: var(--site-radius-tag); background: var(--site-panel-strong); font-size: 14px; font-weight: 600; }
 .cd-job strong { font-weight: 800; }
 .cd-job-private { margin-top: 8px; color: var(--site-muted); font-size: var(--b-caption); }
-.cd-job-none { margin-top: 36px; color: var(--site-muted); font-size: 16px; }
+.cd-job-none p { min-width: 0; color: var(--site-muted); }
+.cd-job.cd-job-none { min-height: 76px; }
 .cd-page .cd-job .b-link, .cd-page .cd-job-none .b-link { color: var(--site-link); font-weight: 700; }
 .cd-rate { padding-top: 14px; border-top: 1px solid var(--site-line); }
 .cd-rate-terms { font-size: 16px; font-weight: 700; }
@@ -204,6 +205,7 @@
 .cd-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 640px) {
   .cd-not-joined { margin-top: 40px; padding-top: 40px; }
+  .cd-job { flex-direction: column; align-items: flex-start; }
 }
 
 /* The home page's one link under its three steps. */

@@ -49,6 +49,8 @@ describe("the For your job bar", () => {
     await screen.findByRole("list", { name: "Deployment companies" });
     expect(screen.getByText(/Describe your job to see each company's rate and what it would save you\./)).toBeVisible();
     expect(screen.getByRole("link", { name: "Describe your job" })).toHaveAttribute("href", "/post");
+    // In the same bar as a described job's numbers (the planner's review, 2026-12-16).
+    expect(screen.getByRole("link", { name: "Describe your job" }).closest(".cd-job")).not.toBeNull();
     expect(screen.queryByRole("group", { name: "For your job" })).toBeNull();
   });
 
@@ -85,7 +87,9 @@ describe("rates on the cards", () => {
     await waitFor(() => expect(cardOf("Company A")).toHaveTextContent("Saves $1,213 a month for your job"));
     expect(fetchMock).toHaveBeenCalledWith("/api/public/companies?kind=packing_kitting");
     expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/public/job-offers"))).toEqual([["/api/public/job-offers?kind=packing_kitting"]]);
-    expect(cardOf("Company A")).toHaveTextContent("$18 an hour · Up to 45 an hour");
+    // The pace on its own line, with the job's noun, so it never reads as a second rate.
+    expect(within(cardOf("Company A")).getByText("$18 an hour")).toBeVisible();
+    expect(within(cardOf("Company A")).getByText("Does up to 45 orders an hour")).toBeVisible();
     expect(cardOf("Company A")).toHaveTextContent("2 past deployments of this kind");
     // The customer's confirmation was dropped for now (owner, 2026-12-16): never said, whatever the row carries.
     expect(cardOf("Company A")).not.toHaveTextContent(/confirmed/);
@@ -139,8 +143,9 @@ describe("Not on Fullshift yet", () => {
     expect(within(rows[0]).getByRole("link", { name: "Is this your company? Request access" })).toHaveAttribute("href", "/jobs#partner-application");
     expect(section).toHaveTextContent("From each company's own website, read 2026-12-06. No estimate is shown where a company publishes no rate.");
     expect(within(section).queryByRole("button", { name: /Ask to meet/ })).toBeNull();
-    // The one published rate, formatted at run time; no monthly figure without a described job.
-    expect(section).toHaveTextContent("$14 to $18 an hour · at least 80 hours a month · $10,000 set-up once");
+    // No published rate and no monthly figure without a described job (owner, 2026-12-16): the terms in words only.
+    expect(section).not.toHaveTextContent(/\$\d/);
+    expect(section).toHaveTextContent("By the robot-hour, or by the pick.");
     expect(section).not.toHaveTextContent("for your job");
     await screen.findByRole("list", { name: "Deployment companies" });
   });
@@ -160,13 +165,36 @@ describe("Not on Fullshift yet", () => {
     await waitFor(() => expect(serveCalls()).toContain("/api/public/companies?kind=packing_kitting&robot=humanoid"));
   });
 
-  it("gives the published rate's monthly figure for a described job", async () => {
-    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify(JOB));
+  it("shows a published rate only for a described job of a kind the company takes", async () => {
+    const tutor = COMPANIES_NOT_JOINED.find(company => company.rate)!;
+    const other = (["packing_kitting", "sorting", "pick_and_place", "palletizing", "laundry_folding", "food_portioning"] as const)
+      .find(kind => !tutor.kinds.includes(kind as never))!;
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...JOB, kind: other }));
     serve();
+    const view = render(<Companies />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name: "Any" }));
+    const section = () => screen.getByRole("region", { name: "Not on Fullshift yet" });
+    await waitFor(() => expect(section()).toHaveTextContent(tutor.name));
+    expect(section()).not.toHaveTextContent(/\$\d/);
+    view.unmount();
+    localStorage.setItem(DESCRIBED_JOB_KEY, JSON.stringify({ ...JOB, kind: tutor.kinds[0] }));
     render(<Companies />);
     fireEvent.click(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name: "Any" }));
-    // 40 hours a week is 173.33 hours a month, above the 80-hour minimum: 14 and 18 an hour.
-    expect(await screen.findByText("About $2,427 to $3,120 a month for your job")).toBeVisible();
+    expect(await screen.findByText("$14 to $18 an hour · at least 80 hours a month · $10,000 set-up once")).toBeVisible();
+    expect(screen.getByText("About $2,427 to $3,120 a month for your job")).toBeVisible();
+    await screen.findByRole("list", { name: "Deployment companies" });
+  });
+
+  it("shows each company's own line for the kind the list is filtered to", async () => {
+    const many = COMPANIES_NOT_JOINED.find(company => company.kinds.length > 1)!;
+    const kind = many.kinds[1];
+    window.history.replaceState(null, "", `/companies?kind=${kind}`);
+    serve();
+    render(<Companies />);
+    const section = screen.getByRole("region", { name: "Not on Fullshift yet" });
+    await waitFor(() => expect(section).toHaveTextContent(many.saysByKind[kind]!));
+    if (many.saysByKind[kind] !== many.says) expect(section).not.toHaveTextContent(many.says);
+    await screen.findByRole("list", { name: "Deployment companies" });
   });
 
   it("still shows when no listed company matches, and the page never reads 0 companies", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describedNumbersLine, money, notJoinedMonthly, notJoinedRateWords, offerRateWords } from "@/lib/companyListRates";
+import { describedNumbersLine, money, paceLine, notJoinedMonthly, notJoinedRateWords, offerRateWords } from "@/lib/companyListRates";
 import type { PilotOfferTerms } from "@/lib/pilotOffers";
 
 const terms = (more: Partial<PilotOfferTerms>): PilotOfferTerms => ({ sitePays: { kind: "after_review" }, siteProvides: [], afterPilot: "undecided", ...more });
@@ -28,5 +28,11 @@ describe("the company list's lines for a described job (owner, 2026-12-16)", () 
     expect(notJoinedRateWords(rate)).toBe(`${"$"}14 to ${"$"}18 an hour · at least 80 hours a month · ${"$"}10,000 set-up once`);
     expect(notJoinedMonthly(rate, { weekHours: 10 })).toBe(`About ${"$"}1,120 to ${"$"}1,440 a month for your job`);
     expect(notJoinedMonthly(rate, { weekHours: null })).toBeNull();
+  });
+
+  it("says the robot's pace on its own, with the job's noun when there is one", () => {
+    expect(paceLine({ itemsPerHour: 45 }, "packing_kitting")).toBe("Does up to 45 orders an hour");
+    expect(paceLine({ itemsPerHour: 1200 }, null)).toBe("Does up to 1,200 an hour");
+    expect(paceLine({}, "packing_kitting")).toBeNull();
   });
 });
