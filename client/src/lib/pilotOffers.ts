@@ -713,7 +713,14 @@ export interface SitePilotOffer {
    * be shown, absent from a server from before they were sent.
    */
   standsBehind?: StandsBehind;
+  /**
+   * The company's public page slug, when it has one (owner, 2026-12-16): how the job page finds the company the site
+   * picked on the post page (`PickedCompanyBanner`). Last, absent from a server from before it was sent.
+   */
+  companySlug?: string;
 }
+/** A company's public page slug (`COMPANY_SLUG` in `companyProfiles.ts`, repeated here so this file imports nothing more). */
+export const PUBLIC_COMPANY_SLUG = /^c-[a-f0-9]{20}$/;
 
 /**
  * Where the site's page loads a company's icon: Fullshift's own route for this job's link and this offer's opaque
@@ -820,7 +827,8 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       ...(request ? { request } : {}),
       ...(sanitizeDeploymentsAgreed(row.deployments) ? { deployments: sanitizeDeploymentsAgreed(row.deployments)! } : {}),
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}),
-      ...(row.standsBehind && typeof row.standsBehind === "object" ? { standsBehind: sanitizeStandsBehind(row.standsBehind) } : {}) });
+      ...(row.standsBehind && typeof row.standsBehind === "object" ? { standsBehind: sanitizeStandsBehind(row.standsBehind) } : {}),
+      ...(typeof row.companySlug === "string" && PUBLIC_COMPANY_SLUG.test(row.companySlug) ? { companySlug: row.companySlug } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
     ? raw.introductionStatementVersion : "",

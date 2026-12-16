@@ -718,6 +718,12 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const speed = await companyAnswerSpeed(companyId);
     return speed ? { answersWithin: speed } : {};
   };
+  // The company's public page slug, when it has one (owner, 2026-12-16): the post page's pick names a company by it, and the
+  // job page finds that company's card by it (`PickedCompanyBanner`). Nothing else of the offer's record.
+  const slugOf = (companyId: string): { companySlug?: string } => {
+    const slug = offers.get(companyId)?.publicSlug;
+    return typeof slug === "string" && PUBLIC_COMPANY_SLUG.test(slug) ? { companySlug: slug } : {};
+  };
   const cardOf = async (companyId: string): Promise<SitePilotOffer | null> => {
     // A request from before the emailed-link rule is read as none: the card offers its button again.
     const request = pressedBeforeEmailedLinkRule(requested.get(companyId), record) ? undefined : requested.get(companyId);
@@ -753,7 +759,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
         // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
         unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company), ...await deploymentsOf(companyId),
         // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
-        standsBehind: companyStatementsOf(company, Date.now()),
+        standsBehind: companyStatementsOf(company, Date.now()), ...slugOf(companyId),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
           ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) }, ...await speedOf(companyId, company) };
@@ -774,7 +780,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       ...(notAFit ? {} : await speedOf(companyId, company)),
       ...await markOf(companyId, company), ...await deploymentsOf(companyId),
       // The company's own standing statements, for the card's one line (spec 2026-12-09); `{}` when none may be shown.
-      standsBehind: companyStatementsOf(company, Date.now()) };
+      standsBehind: companyStatementsOf(company, Date.now()), ...slugOf(companyId) };
   };
   const shown = (await Promise.all(ids.map(cardOf))).filter((card): card is SitePilotOffer => card !== null);
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),

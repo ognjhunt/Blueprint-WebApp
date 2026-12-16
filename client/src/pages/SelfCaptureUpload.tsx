@@ -60,7 +60,8 @@ import { JobChapter, JobFold, JobHeader, JobLinks, PrivacyPanel, WHO_SEES_TITLE,
  * two-minute wait is how someone decides the page is broken and closes it.
  */
 
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readPickedCompany } from "@/lib/describedJob";
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureRecorder, type ChecklistItem } from "@/components/site/CaptureRecorder";
@@ -1333,9 +1334,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // job's status is read (owner, 2026-11-30; X-8).
   useLandOnSection(SITE_SECTIONS, currentStatusKnown && view === "main");
   const describedPage = !described || describedStep === "video" ? null
-    : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts} brief={status?.jobBrief ?? null}
+    : describedStep === "taps" ? <><PickedCompanySlot token={token} pilot={companyStatus?.pilotOffers} onChanged={refresh} />
+      <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts} brief={status?.jobBrief ?? null}
       briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null} startDate={Boolean(status?.jobDates?.start)}
-      openTo={status?.openTo ?? null} successRule={successRule} onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
+      openTo={status?.openTo ?? null} successRule={successRule} onDone={() => { leaveDescribedStep("posted"); refresh(); }} /></>
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
       onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
     : <div className="dj-page jp-page" data-testid="described-job">
@@ -1351,6 +1353,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       </JobHeader>
       {/* Bench's workspace (2026-12-11): the sections in the main column, "Job progress" and who sees the site's details in
           the side column; on a phone the side column comes after the sections. */}
+      {/* The company picked on the post page (owner, 2026-12-16): asked once the job is listed. */}
+      <PickedCompanySlot token={token} pilot={companyStatus?.pilotOffers} onChanged={refresh} />
       <div className="jp-workgrid">
       <div className="jp-mainwork">
       {/* Bench's chapters (2026-12-11). Companies, open: Applicants and the offers that fit, what waits on the site first
@@ -1874,3 +1878,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   );
 }
 
+
+/**
+ * The banner for the company picked on the post page (owner, 2026-12-16; `PickedCompanyBanner`), downloaded only in a tab
+ * that holds a pick: read once the page wakes, so the drawn page and its first render agree.
+ */
+const PickedCompanyBanner = lazy(() => import("@/components/site/PickedCompanyBanner").then(module => ({ default: module.PickedCompanyBanner })));
+function PickedCompanySlot(props: { token: string; pilot: SitePilotOffers | undefined; onChanged?: () => void }) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => { setHeld(readPickedCompany() !== null); }, []);
+  return held ? <Suspense fallback={null}><PickedCompanyBanner {...props} /></Suspense> : null;
+}

@@ -467,3 +467,7 @@
   .dj-company-result { align-items: flex-start; text-align: left; }
   .dj-post-panel { padding: 20px; }
 }
+/* The company picked on the post page, on the job page (owner, 2026-12-16): one quiet line on the panel tone. */
+.dj-picked-banner { margin: 0 0 21px; padding: 16px 18px; border-left: 3px solid var(--site-ink); background: var(--site-panel); font-size: 16px; }
+.dj-picked-banner > p { margin: 0; }
+.dj-picked-banner > * + * { margin-top: 12px; }

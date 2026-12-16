@@ -55,7 +55,8 @@ function requestLine(offer: SitePilotOffer): string | null {
  * Applicants (`ApplicantOffer`): one route (`/pilot-requests`, `requestPilot`), the introduction sentence true for this
  * job and the version it records, the revision of the terms the card shows, and where each press left the offer.
  */
-function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => void) {
+export type OfferPressOutcome = "sent" | "proof_required" | "failed" | "busy";
+export function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => void) {
   // A described job not listed yet (owner, 2026-11-29): the offers that fit, no button until companies can see the job.
   const waiting = pilot.waitingForListing === true;
   const [busy, setBusy] = useState<string | null>(null);
@@ -74,8 +75,9 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
   const shown = isIntroductionStatementVersion(pilot.introductionStatementVersion) ? pilot.introductionStatementVersion
     : INTRODUCTION_REQUEST_STATEMENT_VERSION;
   const statementVersion = statementOverride ?? shown;
-  async function request(offerRef: string) {
-    if (busy) return;
+  /** The press; what it came to, for a caller that presses for the site (`PickedCompanyBanner`). */
+  async function request(offerRef: string): Promise<OfferPressOutcome> {
+    if (busy) return "busy";
     // The revision of the terms this card shows: an offer the company changed since is refused, and the job read again.
     const offerRevision = pilot.offers.find(offer => offer.offerRef === offerRef)?.revision;
     setBusy(offerRef); setErrors(current => ({ ...current, [offerRef]: "" }));
@@ -92,7 +94,7 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
         // Said with the code's form, which is downloaded on demand: once its code is in (at once after the page's idle fetch).
         await loadingOf([ProofRefusal]);
         setErrors(current => ({ ...current, [offerRef]: SITE_PROOF_REQUIRED }));
-        return;
+        return "proof_required";
       }
       if (!response.ok || result?.ok !== true) {
         setErrors(current => ({ ...current, [offerRef]: isPilotRequestRefusal(result?.reason)
@@ -100,7 +102,7 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
         if (result?.reason === "statement_not_current" && isIntroductionStatementVersion(result?.statementVersion))
           setStatementOverride(result.statementVersion);
         if (response.status === 409) onChanged?.();
-        return;
+        return "failed";
       }
       focusLineOf.current = offerRef;
       if (result.introduced === true) setAccepted(current => ({ ...current, [offerRef]: { state: "confirmed",
@@ -109,7 +111,8 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
         ...(typeof result.error === "string" && result.error ? { error: result.error } : {}) } }));
       else setRequested(current => ({ ...current, [offerRef]: String(result.requestedAtIso ?? new Date().toISOString()) }));
       onChanged?.();
-    } catch { setErrors(current => ({ ...current, [offerRef]: PILOT_REQUEST_FAILED })); }
+      return "sent";
+    } catch { setErrors(current => ({ ...current, [offerRef]: PILOT_REQUEST_FAILED })); return "failed"; }
     finally { setBusy(null); }
   }
   /** Everything one card shows of where the offer stands; the company's page reads the same (spec 10). */
@@ -148,7 +151,7 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
   function errorOf(offer: SitePilotOffer): ReactNode {
     const error = errors[offer.offerRef];
     return error ? (error === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" action={cardOf(offer).accepts ? "accept" : "meet"}
-      retry={() => request(offer.offerRef)} />
+      retry={async () => { await request(offer.offerRef); }} />
       : <p className="pilot-offer-error" role="alert">{error}</p>) : null;
   }
   return { waiting, busy, errors, accepted, requested, takeFocus, request, cardOf, actionOf, errorOf };
