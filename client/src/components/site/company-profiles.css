@@ -247,9 +247,13 @@
 .cp-work-all:focus-visible { outline: 2px solid var(--ms-ink); outline-offset: 2px; }
 .cp-print-head { display: none; }
 
-/* A company's page printed or saved as a PDF: its record, nothing to press, no site frame; cards whole on a page. */
+/*
+ * A company's page printed or saved as a PDF: its record, nothing to press, no site frame; cards whole on a page.
+ * The cookie panel and the phone menu by the site's shared dialog class (`.site-dialog`, `minimal-site.css`), never by a
+ * class only a component's own sheet styles (`route-styles.test.ts`).
+ */
 @media print {
-  body:has(.cp-page) .bare-site-head, body:has(.cp-page) .bare-site-foot, body:has(.cp-page) .ms-cookie-panel,
+  body:has(.cp-page) .bare-site-head, body:has(.cp-page) .bare-site-foot, body:has(.cp-page) .site-dialog,
   .cp-page .b-back, .cp-page .cp-action, .cp-page button, .cp-page .cd-filters { display: none !important; }
   .cp-page { max-width: none; padding: 0; }
   .cp-page .cp { display: block; }

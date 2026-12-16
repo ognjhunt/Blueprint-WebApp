@@ -33,7 +33,6 @@ import { CompanyStatementsBlock } from "@/components/workspace/CompanyStatements
 import { sanitizeStandsBehind, type StandsBehind } from "@/lib/standsBehind";
 import "@/components/workspace/workspaceStyles";
 import "@/components/workspace/offer-form.css";
-import "@/components/workspace/past-deployments.css";
 import { PAST_DEPLOYMENTS_PATH, PAST_DEPLOYMENTS_ROW_LABEL, PAST_DEPLOYMENTS_ROW_LINK, pastDeploymentsCountLine } from "@/lib/pastDeployments";
 
 /** The form's own words. */

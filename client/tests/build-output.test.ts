@@ -521,7 +521,7 @@ describe("build output", () => {
     const file = path.resolve(process.cwd(), "dist", "app-signed-in-preloads.json");
     const { preloads } = JSON.parse(fs.readFileSync(file, "utf8")) as { preloads: Record<string, string[]> };
     expect(fs.existsSync(distPath("app-signed-in-preloads.json"))).toBe(false);
-    expect(Object.keys(preloads)).toEqual(["/settings", "/settings/deployment-offer", "/app"]);
+    expect(Object.keys(preloads)).toEqual(["/settings", "/settings/deployment-offer", "/settings/past-deployments", "/app"]);
     // The shell every other path gets names none of them.
     const shell = fs.readFileSync(distPath("app-shell.html"), "utf8");
     expect(shell).not.toMatch(/firebase|Overview|styles-/);
@@ -541,7 +541,10 @@ describe("build output", () => {
     const pages: Array<[string, string, string[]]> = [
       // Settings' job preferences (`JobPreferencesSettings`) are drawn with the offer form's tiles, so it gets that sheet too.
       ["/settings", "Settings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
+      // The offer form draws its one past-deployments row from its own sheet, not the past deployments page's.
       ["/settings/deployment-offer", "PilotOfferSettings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-offer-form"]],
+      // Past deployments (owner, 2026-12-16): the offer form's sheet and its own, whose classes (`pd-`) no other sheet styles.
+      ["/settings/past-deployments", "PastDeploymentsSettings", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "PastDeploymentsSettings", "styles-offer-form"]],
       ["/app", "Overview", ["styles-job-lists", "styles-job", "styles-workspace", "styles-app-shell", "styles-company-home"]],
     ];
     for (const [pattern, page, stylesheets] of pages) {
@@ -609,7 +612,7 @@ describe("build output", () => {
 
     const { preloads } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-signed-in-preloads.json"), "utf8")) as { preloads: Record<string, string[]> };
     for (const [pattern, tags] of Object.entries(preloads)) {
-      expect(tags.some((tag) => tag.includes(`/assets/${chunk}"`)), pattern).toBe(pattern !== "/settings/deployment-offer");
+      expect(tags.some((tag) => tag.includes(`/assets/${chunk}"`)), pattern).toBe(!["/settings/deployment-offer", "/settings/past-deployments"].includes(pattern));
     }
   });
 

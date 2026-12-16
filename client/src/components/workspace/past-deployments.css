@@ -11,7 +11,3 @@
 .cw .pd-record-url { margin: 0; overflow-wrap: anywhere; font-size: 15px; }
 .cw .pd-record-actions { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
 .cw .pd-first { display: grid; gap: 12px; }
-/* The offer form's and the company home's one row for past deployments. */
-.cw .pd-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--site-line); }
-.cw .pd-row strong { font-weight: 700; }
-.cw .pd-row span { color: var(--site-muted); }
