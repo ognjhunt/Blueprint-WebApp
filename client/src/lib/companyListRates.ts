@@ -15,7 +15,8 @@ import type { JobOfferRow } from "./jobOffers";
 import {
   PAYS_NOT_STATED, fleetLines, itemsPerHourLine, sitePaysInWords, sitePaysMoreLines, type OfferJobType, type PilotOfferTerms,
 } from "./pilotOffers";
-import type { NotJoinedRate } from "../data/companiesNotJoined";
+import type { NotJoinedCompany, NotJoinedRate } from "../data/companiesNotJoined";
+import type { JobKindTodayKind } from "../data/jobKindToday";
 
 /** Money as the list reads it: whole dollars, with cents only under ten dollars. */
 export function money(n: number): string {
@@ -99,6 +100,23 @@ export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers, kind: 
     ? `${row.pastWorkOfKind} past ${row.pastWorkOfKind === 1 ? "deployment" : "deployments"} of this kind`
     : null;
   return { rate: offerRateWords(terms), pace: paceLine(terms, kind), figure: line, tone, past };
+}
+
+/**
+ * What a company not on Fullshift says, for the kind of job being looked at: its own-site line for that kind, else its
+ * general line. The company list and the post page both show this one line.
+ */
+export function notJoinedSays(company: Pick<NotJoinedCompany, "says" | "saysByKind">, kind: OfferJobType | null): string {
+  return (kind && kind !== "other" ? company.saysByKind[kind] : undefined) ?? company.says;
+}
+
+/**
+ * A not-joined company's published rate, only for a described job of a kind the company takes (owner, 2026-12-16: a rate
+ * shows once a person has described a job of a kind the company takes); null otherwise.
+ */
+export function notJoinedShownRate(company: Pick<NotJoinedCompany, "kinds" | "rate">, describedKind: OfferJobType | null | undefined): NotJoinedRate | null {
+  if (!company.rate || !describedKind || describedKind === "other") return null;
+  return company.kinds.includes(describedKind as JobKindTodayKind) ? company.rate : null;
 }
 
 /** A not-joined company's published rate: "$14 to $18 an hour · at least 80 hours a month · $10,000 set-up once". */

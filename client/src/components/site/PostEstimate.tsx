@@ -3,7 +3,7 @@ import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import {
-  breakEvenAnHour, breakEvenAnItem, hoursAMonth, itemNoun, offerAMonth, perHourLabel, savingAMonth, savingInWords, todayAMonth, usd, usdCents,
+  breakEvenAnHour, breakEvenAnItem, itemNoun, offerAMonth, perHourLabel, savingAMonth, savingInWords, todayAMonth, usd, usdCents,
   type EstimateNumbers, type MonthlyFigure, type Saving,
 } from "@/lib/jobEstimate";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
@@ -11,7 +11,8 @@ import {
   PILOT_OFFER_JOB_TYPES, US_STATE_NAMES, fleetRatesInWords, itemsPerHourLine, setUpLine, sitePaysInWords,
   type OfferJobType, type PilotOfferTerms,
 } from "@/lib/pilotOffers";
-import { notJoinedForKind, type NotJoinedCompany } from "@/data/companiesNotJoined";
+import { notJoinedForKind } from "@/data/companiesNotJoined";
+import { notJoinedMonthly, notJoinedRateWords, notJoinedSays, notJoinedShownRate } from "@/lib/companyListRates";
 
 /**
  * The post page's estimate and companies (owner, 2026-12-16: "Describe your job, estimate your savings and find companies
@@ -278,21 +279,6 @@ function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigu
   );
 }
 
-function notJoinedRate(company: NotJoinedCompany, numbers: EstimateNumbers): string | null {
-  const rate = company.rate;
-  if (!rate) return null;
-  const range = rate.low === rate.high ? usd(rate.low) : `${usd(rate.low)} to ${usd(rate.high)}`;
-  const unit = rate.unit === "hour" ? "an hour" : "a month";
-  let words = `${range} ${unit}`;
-  if (rate.minHoursAMonth) words += `, at least ${rate.minHoursAMonth} hours a month`;
-  if (rate.unit === "hour" && numbers.weekHours && numbers.weekHours > 0) {
-    const hours = Math.max(hoursAMonth(numbers.weekHours), rate.minHoursAMonth ?? 0);
-    words += `. About ${figureWords({ low: rate.low * hours, high: rate.high * hours, robots: 1 })}`;
-  } else if (rate.unit === "month") words += `. About ${figureWords({ low: rate.low, high: rate.high, robots: 1 })}`;
-  if (rate.setUp) words += `. ${setUpLine(rate.setUp)}`;
-  return `${words}.`;
-}
-
 /** Section 3. */
 export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
   kind: OfferJobType | null;
@@ -315,12 +301,16 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
       <h3 id="start-not-joined-heading">{NOT_JOINED_TITLE}</h3>
       <ul>
         {notJoined.map(company => {
-          const rate = notJoinedRate(company, numbers);
+          // The same line and rate words as the company list (`companyListRates.ts`). The rate shows only for a described
+          // job of a kind the company takes (owner, 2026-12-16); here every listed company takes the kind by construction.
+          const rate = notJoinedShownRate(company, kind);
+          const monthly = rate ? notJoinedMonthly(rate, numbers) : null;
           return <li key={company.name}>
             <p className="dj-not-joined-name">{company.name}</p>
-            {/* Its line is said for its first kind of job only; under another kind it would describe another job. */}
-            {company.kinds[0] === kind && <p>{company.says}</p>}
-            <p>{company.terms}{rate ? ` ${rate}` : ""}</p>
+            <p>{notJoinedSays(company, kind)}</p>
+            {rate && <p>{notJoinedRateWords(rate)}</p>}
+            {monthly && <p>{monthly}</p>}
+            <p>{company.terms}</p>
             <p className="dj-not-joined-source"><a href={company.website} target="_blank" rel="noreferrer">From its own website</a>, read {company.checked}.</p>
           </li>;
         })}

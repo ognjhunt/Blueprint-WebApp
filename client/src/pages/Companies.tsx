@@ -13,11 +13,13 @@ import {
   ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
   statesShort, type CompanyCard, type RobotKind,
 } from "@/lib/companyProfiles";
-import { cardRateLines, describedNumbersLine, notJoinedMonthly, notJoinedRateWords, numbersAreExample, todayLine, type CardRateLines } from "@/lib/companyListRates";
+import {
+  cardRateLines, describedNumbersLine, notJoinedMonthly, notJoinedRateWords, notJoinedSays, notJoinedShownRate, numbersAreExample, todayLine,
+  type CardRateLines,
+} from "@/lib/companyListRates";
 import { useDescribedJob, type DescribedJob } from "@/lib/describedJob";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
 import { COMPANIES_NOT_JOINED_CHECKED, notJoinedForKind, type NotJoinedCompany } from "@/data/companiesNotJoined";
-import type { JobKindTodayKind } from "@/data/jobKindToday";
 import "@/components/site/jobListStyles";
 
 type Filters = { kind: OfferJobType | ""; robot: RobotKind | ""; state: string };
@@ -124,9 +126,9 @@ function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedComp
       : <ul className="cd-not-joined-list" aria-label={NOT_JOINED_TITLE}>{companies.map(company => {
         // A published rate follows everyone's rule (owner, 2026-12-16): only once a job is described, and only for a
         // company that takes the described job's kind. Otherwise the row says its terms in words alone.
-        const rate = company.rate && job?.kind && company.kinds.includes(job.kind as JobKindTodayKind) ? company.rate : null;
+        const rate = notJoinedShownRate(company, job?.kind);
         const monthly = rate && job ? notJoinedMonthly(rate, job.numbers) : null;
-        const says = (kind && kind !== "other" ? company.saysByKind[kind] : undefined) ?? company.says;
+        const says = notJoinedSays(company, kind);
         return <li key={company.name}>
           <div className="cd-nj-who">
             <h3>{company.name}</h3>

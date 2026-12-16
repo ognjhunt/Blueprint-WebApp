@@ -7,14 +7,15 @@ import {
 } from "@/components/site/PostEstimate";
 import { EXAMPLE_NUMBERS, type EstimateNumbers } from "@/lib/jobEstimate";
 import type { JobOfferRow } from "@/lib/jobOffers";
-import type { PilotOfferTerms } from "@/lib/pilotOffers";
+import type { OfferJobType, PilotOfferTerms } from "@/lib/pilotOffers";
+import { notJoinedMonthly, notJoinedRateWords, notJoinedSays } from "@/lib/companyListRates";
 import { notJoinedForKind } from "@/data/companiesNotJoined";
 
 /** The kit's example companies (owner, 2026-12-16), as the public read would give them. */
 const terms = (t: Partial<PilotOfferTerms> & Pick<PilotOfferTerms, "sitePays">): PilotOfferTerms =>
   ({ weeks: 4, siteProvides: [], earliestStart: "within_month", afterPilot: "subscription", ...t });
 const row = (n: number, name: string, t: PilotOfferTerms, past = 0, states: JobOfferRow["offer"]["limits"]["states"] = "all_us"): JobOfferRow => ({
-  slug: `c-${String(n).repeat(20)}`, name, robots: ["arm"], pastWorkOfKind: past, pastWorkConfirmed: past,
+  slug: `c-${String(n).repeat(20)}`, name, robots: ["arm"], pastWorkOfKind: past,
   offer: { kinds: ["packing_kitting"], limits: { maxKg: null, maxSide: null, minHours: null, states }, terms: t },
 });
 const ROWS: JobOfferRow[] = [
@@ -95,7 +96,7 @@ describe("section 2, Estimate your savings", () => {
   });
 });
 
-function Companies({ offers, kind = "packing_kitting" }: { offers: OffersState; kind?: "packing_kitting" | null }) {
+function Companies({ offers, kind = "packing_kitting" }: { offers: OffersState; kind?: OfferJobType | null }) {
   const [picked, setPicked] = useState<PickedRow | null>(null);
   return <CompaniesSection kind={kind} offers={offers} numbers={EXAMPLE} picked={picked} onPick={setPicked} />;
 }
@@ -160,5 +161,17 @@ describe("section 3, the companies", () => {
     }
     expect(screen.getByText(NOT_JOINED_LINE)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Ask to meet/ })).toBeNull();
+  });
+
+  it("says what the company list says of a company not on Fullshift: the kind's own line and the same rate words", () => {
+    // One wording on both pages (`companyListRates.ts`): the line for the kind being looked at, and the published rate in
+    // the list's words, shown here because the job is described and the company takes its kind.
+    const { container } = render(<Companies kind="palletizing" offers={{ status: "ready", kind: "palletizing", rows: [] }} />);
+    const outside = notJoinedForKind("palletizing").slice(0, 3);
+    const rated = outside.find(company => company.rate);
+    expect(rated).toBeDefined();
+    for (const company of outside) expect(container).toHaveTextContent(notJoinedSays(company, "palletizing"));
+    expect(screen.getByText(notJoinedRateWords(rated!.rate!))).toBeInTheDocument();
+    expect(screen.getByText(notJoinedMonthly(rated!.rate!, EXAMPLE)!)).toBeInTheDocument();
   });
 });
