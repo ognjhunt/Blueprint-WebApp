@@ -2,7 +2,7 @@
 /**
  * The job brief (`server/utils/jobBrief.ts`, `server/agents/tasks/job-brief.ts`, `client/src/lib/jobBrief.ts`): written
  * once per job from the data Fullshift already holds, by a scripted writer in place of the small text model, and again
- * only when its inputs change; its cost held against the job's one $40 cap and settled; nothing for a withdrawn site;
+ * only when its inputs change; its cost held against the job's one $75 cap and settled; nothing for a withdrawn site;
  * and what a company reads of it screened for the site's identity (`companyFitSummary`).
  * OFFLINE: the real modules against the fake Firestore; the model is the scripted writer.
  */
@@ -193,7 +193,7 @@ describe("writing the brief", () => {
 
   it("starts no run when the job's spending cap leaves no room, and says so on the claim", async () => {
     await scripted();
-    patch({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    patch({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } });
     const { ensureJobBrief } = await import("../utils/jobBrief");
     expect(await ensureJobBrief(ID)).toBeNull();
     expect(inputs).toHaveLength(0);

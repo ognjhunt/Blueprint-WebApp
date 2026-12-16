@@ -4,7 +4,7 @@
  * best practices/best ui/ux and implement"). The job brief (`server/utils/jobBrief.ts`) is written for a job with no
  * video from its description and place: it reads a kind and an object from the description, chooses two to five
  * questions with a why-line for each of its own and at most two follow-ups, and a title for companies; a video reading
- * that lands later wins and the brief is written again. Each run is held against the job's one $40 cap; a run from a
+ * that lands later wins and the brief is written again. Each run is held against the job's one $75 cap; a run from a
  * description alone for a poster not proven yet also counts against a daily limit; `BLUEPRINT_JOB_BRIEF_AT_POSTING=off`
  * leaves such a job with today's questions. A follow-up is saved only after the choice that asks it, and a company's
  * lesson from a job with no video is kept under the kind its brief read.
@@ -181,7 +181,7 @@ describe("a job's brief at posting, from its description and place", () => {
 
   it("starts no run when the job's spending cap leaves no room, and none may come for the page to wait for", async () => {
     await scripted();
-    patch({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    patch({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } });
     const { ensureJobBrief, jobBriefPending } = await import("../utils/jobBrief");
     expect(await ensureJobBrief(ID)).toBeNull();
     expect(inputs).toHaveLength(0);

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * What a model lane holds against the job's one $40 cap before its call (`server/utils/jobLaneSpend.ts`): the most the
+ * What a model lane holds against the job's one $75 cap before its call (`server/utils/jobLaneSpend.ts`): the most the
  * call can cost on every model it may reach, a "no funds" switch and Anthropic's in-request fallback included; the
  * per-run cap for a lane that may send correction rounds; and a hold taken, refused at the cap, and settled.
  */
@@ -80,7 +80,7 @@ describe("the most a lane's call can cost", () => {
 
   // Owner, 2026-11-30: a job's description may run to 5,000 characters (`JOB_DESCRIPTION_MAX_LENGTH`). Every lane that
   // reads it holds a call at the adapters' input ceiling, which a 5,000-character description stays far below: the most a
-  // pass is held at, and so each lane's limit per job under the $40 cap, is the same as for a one-line description. Only
+  // pass is held at, and so each lane's limit per job under the $75 cap, is the same as for a one-line description. Only
   // what a pass is settled at grows with the text.
   it("holds a pass over a 5,000-character description at the same most as over one line", async () => {
     const { laneCallMaximumUsd } = await import("../utils/jobLaneSpend");
@@ -148,7 +148,7 @@ describe("a hold taken outside any other transaction", () => {
     expect(await holdJobLaneSpend(JOB, "site_task_follow_up", 0.002)).toEqual({ state: "no_job" });
     expect(await holdJobLaneSpend("a/b", "site_task_follow_up", 0.002)).toEqual({ state: "unavailable" });
     state.docs.set(`inboundRequests/${JOB}`, { requestId: JOB,
-      website_preparation_reservations: { a: { admission: { maximum_cost_usd: 39.999 } } } });
+      website_preparation_reservations: { a: { admission: { maximum_cost_usd: 74.999 } } } });
     const held = await holdJobLaneSpend(JOB, "site_task_follow_up", 0.001);
     expect(held).toMatchObject({ state: "held", reservationId: expect.stringMatching(/^site_task_follow_up-/) });
     expect(lanes()).toEqual([expect.objectContaining({ lane: "site_task_follow_up", request_id: JOB,

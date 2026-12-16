@@ -1,8 +1,8 @@
 /**
- * One cap per website job (owner decision 2026-11-19, "One cap at $40").
+ * One cap per website job (owner decision 2026-11-19, "One cap at $40"; raised to $75 on 2026-12-16 for SpAItial Proxima-1).
  *
  * A job may spend at most `WEBSITE_JOB_SPEND_CAP_USD` in total, across every paid provider (Gemini, Meta
- * SAM, World Labs, OpenAI including ARTISAN, Vast) and every retry. The figure has one source, the
+ * SAM, World Labs, OpenAI including ARTISAN, Vast, SpAItial) and every retry. The figure has one source, the
  * Pipeline's `config/website_job_spend_cap.v1.json`, mirrored here byte for byte
  * (`contracts/pipeline/website-job-spend-cap.v1.json`, checked by `npm run pipeline:website-job-spend-cap:verify`).
  * The account's monthly limit (Pipeline `account_monthly_spend`) still applies on top.

@@ -53,7 +53,7 @@ afterEach(() => { runAgentTask.mockReset(); vi.unstubAllEnvs(); vi.resetModules(
 describe("the brief-reading pass and the job's one cap", () => {
   it("makes no paid call for a job at its cap, or for an id with no job: nothing held", async () => {
     store.set("inboundRequests", new Map([["req-read", { requestId: "req-read",
-      website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } }]]));
+      website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } }]]));
     expect(await read()).toBe(false);
     expect(await read("req-unknown")).toBe(false);
     expect(runAgentTask).not.toHaveBeenCalled();

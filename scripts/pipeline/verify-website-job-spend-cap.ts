@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * The per-job spending cap (owner decision 2026-11-19, "One cap at $40") has one
+ * The per-job spending cap (owner decision 2026-11-19, "One cap at $40", raised to $75 on 2026-12-16) has one
  * source, the Pipeline's `config/website_job_spend_cap.v1.json`, mirrored here
  * byte for byte. A test pins `websiteJobCeiling.ts` to this mirror; this script
  * pins the mirror to the Pipeline file when a sibling checkout is present.

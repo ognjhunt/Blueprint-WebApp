@@ -317,7 +317,7 @@ describe("fail-safe: whenever the reviewer cannot be had, the chips plain code k
 
   it("the job's cap leaves no room for the review: no call, nothing held for it", async () => {
     // Other spending lands on the job while the pick runs.
-    script.onPick = () => patchJob({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 39.9999 } } } });
+    script.onPick = () => patchJob({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 74.9999 } } } });
     expect((await pickedAndReviewed()).summaryLine).toEqual(GOOD);
     expect(script.reviews).toEqual([]);
     expect(lanes("job_summary_review")).toEqual([]);

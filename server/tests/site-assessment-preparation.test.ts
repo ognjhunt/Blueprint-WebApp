@@ -562,9 +562,9 @@ it.each([["a new",false],["a pre-switch flagged",true]])("a scene intake past th
     expect((await send("visual-scene",{request_id:"one",scene_id:"site-one",task_context_digest:grant.task_context_digest,
       world_id:"SYNTHETIC-world",operation_id:"SYNTHETIC-operation",model:"marble-1.1-plus",thumbnail_url:null,pano_url:null,
       launch_url:"https://marble.worldlabs.ai/world/SYNTHETIC"})).status).toBe(200);
-    // The job already spent $39.50 of its $40; the intake's $1 construction allowance does not fit.
+    // The job already spent $74.50 of its $75; the intake's $1 construction allowance does not fit.
     const record=state.docs.get("inboundRequests/one") as any;
-    record.website_preparation_reservations={held:{admission:{maximum_cost_usd:39.5,request_count:1},settlement:{actual_cost_usd:39.5}}};
+    record.website_preparation_reservations={held:{admission:{maximum_cost_usd:74.5,request_count:1},settlement:{actual_cost_usd:74.5}}};
     // A call that still fits is admitted, flag or not, with no note.
     const spent=await send("preparation-spend",{request_id:"one",scene_id:"site-one",spend:{task_context_digest:grant.task_context_digest,
       allocation_binding_digest:`sha256:${"d".repeat(64)}`,resource_class:"gpu_render",provider:"vast",maximum_cost_usd:0.4,request_count:1}});
@@ -575,16 +575,16 @@ it.each([["a new",false],["a pre-switch flagged",true]])("a scene intake past th
     expect(alertRows()).toHaveLength(0);
   });
 });
-// What used to set or raise a job's figure no longer does: $40 for every job, a grant from before the switch included.
+// What used to set or raise a job's figure no longer does: one figure for every job ($40 when decided, $75 since 2026-12-16), a grant from before the switch included.
 const grantPolicy=(maximum_cost_usd:number)=>JSON.stringify({schema_version:"website_atlas_grant_policy.v1",maximum_cost_usd,
   maximum_requests:32,validity_seconds:604800,provider_retention:"account_does_not_retain",approval_reference:"owner",approved_by:"owner"});
 it.each([
   // label, pre-switch flagged grant, stored Atlas grant figure, policy figure (null: unset), held before, asked, admitted
-  ["$25 stored grant, to $40.00",false,25,100,39.4,0.6,true],
-  ["$25 stored grant, to $40.000001",false,25,100,39.4,0.600001,false],
-  ["flagged $25 stored grant, to $40.000001",true,25,100,39.4,0.600001,false],
-  ["$100 stored grant and policy, to $40.000001",false,100,100,39.4,0.600001,false],
-  ["policy unset, to $40.00",false,25,null,39.4,0.6,true],
+  ["$25 stored grant, to $75.00",false,25,100,74.4,0.6,true],
+  ["$25 stored grant, to $75.000001",false,25,100,74.4,0.600001,false],
+  ["flagged $25 stored grant, to $75.000001",true,25,100,74.4,0.600001,false],
+  ["$100 stored grant and policy, to $75.000001",false,100,100,74.4,0.600001,false],
+  ["policy unset, to $75.00",false,25,null,74.4,0.6,true],
   ["policy lowered to $2, past the old $25 figure",false,25,2,24.4,0.600001,true],
 ] as const)("a Pipeline reservation: %s",async(_label,flagged,stored,policy,heldUsd,askedUsd,admitted)=>{
   vi.stubEnv("BLUEPRINT_WEBSITE_ATLAS_GRANT_POLICY_JSON",policy===null?"":grantPolicy(policy));
@@ -606,7 +606,7 @@ it.each([
   expect(alertRows()).toHaveLength(0);
 });
 // Owner decision 2026-11-23: each object the build plan generates after its first (ARTISAN, $12) reserves its own row
-// through this same route (Pipeline website_build_budget), in the plan's order, only while it fits the job's $40.
+// through this same route (Pipeline website_build_budget), in the plan's order, only while it fits the job's cap ($75).
 it("an extra generated object reserves its own row, once, only while it fits the job's cap, and settles at its cost",async()=>{
   vi.stubEnv("BLUEPRINT_WEBSITE_SCENE_SPONSORSHIP_JSON",JSON.stringify({owner:{user_id:"blueprint",organization_id:"blueprint"},
     upstream_max_spend_usd:1,native_max_spend_usd:1,max_total_spend_usd:2,max_paid_attempts:8,ttl_seconds:3600,
@@ -614,9 +614,9 @@ it("an extra generated object reserves its own row, once, only while it fits the
   const {grant}=await budgetJob();
   vi.stubEnv("TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON",JSON.stringify(Object.fromEntries(["vast","openai"].map(p=>[p,
     {digest:grant.consent.provider_terms_reference,label:"Synthetic",url:"https://example.com/terms"}]))));
-  // The scan holds $8 and the scene intake (the first object) its $20 allowance: $12 is left.
+  // The scan holds $43 and the scene intake (the first object) its $20 allowance: $12 is left of the $75.
   const record=state.docs.get("inboundRequests/one") as any;
-  record.website_preparation_reservations={atlas:{admission:{maximum_cost_usd:8,request_count:1,provider:"world_labs_atlas",
+  record.website_preparation_reservations={atlas:{admission:{maximum_cost_usd:43,request_count:1,provider:"world_labs_atlas",
     atlas_authorization_digest:`sha256:${"a".repeat(64)}`}}};
   const intake={website_request_id:"one",state:"accepted",receipt:{},request:{task:{strategy:"pick_and_place"},
     execution:{max_total_spend_usd:20}}};
@@ -642,7 +642,7 @@ it("an extra generated object reserves its own row, once, only while it fits the
   });
   const spend=await websiteJobSpend({record:state.docs.get("inboundRequests/one") as any,
     reader:{sceneIntakes:async()=>[intake],screeningRuns:async()=>[],laneReservations:async()=>[],videoReadings:async()=>[]}});
-  expect(spend.total_micros).toBe(8_000_000+20_000_000+4_371_234);
+  expect(spend.total_micros).toBe(43_000_000+20_000_000+4_371_234);
   expect(alertRows()).toHaveLength(0);
 });
 it("a malformed hold is counted as unbounded, so nothing more is admitted, and it is reported once",async()=>{
@@ -1115,7 +1115,7 @@ it("a native paid reservation follows a verified intent window, on a completed i
     expect(await reserveWebsitePreparationSpend("one",gpu(grant,"d"))).toMatchObject({status:"admitted",
       sponsorship_digest:grant.authority_digest,maximum_cost_usd:.5,expires_at_epoch:grant.expires_at_epoch+86400});
     // The grant (digest, figures, attempts, raw expiry) is untouched, and its request limit (2) still binds. Its upstream
-    // figure ($1) no longer stops anything: the job's $40 cap is the only dollar stop (owner, 2026-11-19).
+    // figure ($1) no longer stops anything: the job's $75 cap is the only dollar stop (owner, 2026-11-19).
     expect(job().website_scene_sponsorship).toEqual(stored);
     expect(await reserveWebsitePreparationSpend("one",gpu(grant,"e",{maximum_cost_usd:.6}))).toMatchObject({status:"admitted"});
     await expect(reserveWebsitePreparationSpend("one",gpu(grant,"f",{maximum_cost_usd:.001})))

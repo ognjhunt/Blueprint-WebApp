@@ -5,7 +5,7 @@
  * by a scripted writer in place of the small text model, into one generic lesson filed under the job's kind; the
  * company's words through both identity passes before the model reads them, and the lesson through the word checks and
  * the passes again or dropped; each company counted once per job per topic; never an internal test job or the internal
- * test company; each run held against the answering job's one $40 cap and settled; and the job brief reading the top
+ * test company; each run held against the answering job's one $75 cap and settled; and the job brief reading the top
  * lessons of its kind, with its digest ignoring them.
  * OFFLINE: the real modules against the fake Firestore; the model is the scripted writer.
  */
@@ -394,7 +394,7 @@ describe("money", () => {
 
   it("starts no run when the job's cap leaves no room, and says so on the run record", async () => {
     await scripted(HOW_OFTEN);
-    patch({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    patch({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } });
     await answers(JOB, COMPANY, "needs_something", "How often is it moved?");
     const { ensureJobBriefLesson } = await import("../utils/jobBriefLessons");
     expect(await ensureJobBriefLesson(JOB, COMPANY)).toBeNull();

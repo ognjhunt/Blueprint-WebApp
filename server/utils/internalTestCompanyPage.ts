@@ -6,7 +6,7 @@
  * What a read does is what the test company's own page read does (`GET /api/site-worlds/jobs/:jobId`), and nothing more:
  * - the page is built by the page's own loader with the test company as its viewer (`loadCompanyJobPage`), so every check
  *   the page has stands, the site's words are screened as for any company, and a job with a video reading and no current
- *   brief starts its brief (`requestJobBrief`, held against the job's one $40 cap like any page read's);
+ *   brief starts its brief (`requestJobBrief`, held against the job's one $75 cap like any page read's);
  * - the test company's view is recorded, as the page route records a company's first open (`recordCompanyJobView`);
  * - the job summary is the PDF a company downloads from that page (`companyJobSummaryPdf`), read back as text
  *   (`pdfText.ts`).

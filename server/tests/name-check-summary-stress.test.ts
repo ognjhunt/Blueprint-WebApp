@@ -665,7 +665,7 @@ describe("money under repeated edits and failures", () => {
     expect(summaryRows().filter(row => row.status === "limit")).toHaveLength(25 - SUMMARY_LINE_PASSES_PER_JOB);
     expect(state.docs.get(`inboundRequests/${ID}/jobSummaryLines/budget`)).toMatchObject({ passes: SUMMARY_LINE_PASSES_PER_JOB });
     const held = laneRows().reduce((sum, row) => sum + Number(row.admission.maximum_cost_usd), 0);
-    expect(held).toBeLessThan(40);
+    expect(held).toBeLessThan(75);
     expect(laneRows().filter(row => row.lane === "job_summary_line")).toHaveLength(SUMMARY_LINE_PASSES_PER_JOB);
     // Reservation ids are never reused, so no hold overwrites another.
     const ids = [...state.docs.keys()].filter(key => key.includes("/modelLaneReservations/"));
@@ -692,7 +692,7 @@ describe("money under repeated edits and failures", () => {
   });
 
   it("a job with no room left in its cap starts neither pass, and its words and summary stay unread", async () => {
-    patchJob({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 39.999 } } } });
+    patchJob({ website_preparation_reservations: { a: { admission: { maximum_cost_usd: 74.999 } } } });
     setSentence("Stack cartons for maria off the conveyor onto the pallet.");
     script.redactor = copiesNames(["maria"]);
     const opened = await page();

@@ -1261,7 +1261,7 @@ describe("the name check for a described job, switched on", () => {
   });
 
   it("at the job's spending cap the success rule is not shown either, and the limit is said", async () => {
-    patchJob({ ...proven(), website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    patchJob({ ...proven(), website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } });
     withRule();
     const opened = await page();
     expect(opened.body.item).not.toHaveProperty("successRule");
@@ -1345,7 +1345,7 @@ describe("the name check for a described job, switched on", () => {
   });
 
   it("the job's one spending cap holds as for a video job", async () => {
-    patchJob({ ...proven(), website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    patchJob({ ...proven(), website_preparation_reservations: { a: { admission: { maximum_cost_usd: 75 } } } });
     expect((await page()).body.item.sentence).toBe("");
     expect((await siteStatus()).body.companyStatus.companiesRead).toEqual({ sentence: { limit: true } });
     expect(screeningRows().find(row => row.status === "limit")).toMatchObject({ limit: "job_spending_cap" });
