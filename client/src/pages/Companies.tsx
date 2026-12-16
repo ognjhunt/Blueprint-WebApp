@@ -1,17 +1,22 @@
 import { useEffect, useState } from "react";
 import { MapPin, Users } from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { AssemblyPlate } from "@/components/site/BenchArt";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { RobotDrawing } from "@/components/site/RobotDrawing";
 import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import {
-  COMPANIES_APPLY_HREF, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_NONE_MATCH, COMPANIES_PATH,
-  COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
+  COMPANIES_APPLY_HREF, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_PATH,
+  COMPANIES_RATES_NOTE, COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
+  FOR_YOUR_JOB, FOR_YOUR_JOB_CHANGE, FOR_YOUR_JOB_DESCRIBE, FOR_YOUR_JOB_EXAMPLE, FOR_YOUR_JOB_NONE, FOR_YOUR_JOB_PRIVATE, FOR_YOUR_JOB_TODAY,
+  NOT_JOINED_CLAIM, NOT_JOINED_NONE, NOT_JOINED_TITLE, NOT_JOINED_WEBSITE, notJoinedFoot, notJoinedIntro,
   ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
   statesShort, type CompanyCard, type RobotKind,
 } from "@/lib/companyProfiles";
+import { cardRateLines, describedNumbersLine, notJoinedMonthly, notJoinedRateWords, numbersAreExample, todayLine, type CardRateLines } from "@/lib/companyListRates";
+import { useDescribedJob, type DescribedJob } from "@/lib/describedJob";
+import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
+import { COMPANIES_NOT_JOINED_CHECKED, notJoinedForKind, type NotJoinedCompany } from "@/data/companiesNotJoined";
 import "@/components/site/jobListStyles";
 
 type Filters = { kind: OfferJobType | ""; robot: RobotKind | ""; state: string };
@@ -34,8 +39,12 @@ const queryOf = (filters: Filters, page = 0) => {
   return query.toString();
 };
 
-/** One company in the list: its mark, its name, three facts and one link (spec 10, as a directory card). */
-function Card({ company }: { company: CompanyCard }) {
+/**
+ * One company in the list: its mark, its name, three facts and one link (spec 10, as a directory card). With `rates`
+ * (only for a described job of a kind its offer takes: owner, 2026-12-16) its rate, its pace and what it comes to for
+ * the job; never otherwise.
+ */
+function Card({ company, rates }: { company: CompanyCard; rates?: CardRateLines }) {
   const jobs = firstFew(company.kinds, 3);
   return <li className="cd-card">
     <a className="cd-card-link" href={companyPagePath(company.slug)}>
@@ -49,6 +58,11 @@ function Card({ company }: { company: CompanyCard }) {
         {robotKindsShown(company.robots).map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul>}
       <p className="cd-fact"><MapPin size={15} aria-hidden="true" />{statesShort(company.states)}</p>
       {company.introductions && <p className="cd-fact"><Users size={15} aria-hidden="true" />{cardOnBlueprintLine(company.introductions)}</p>}
+      {rates && <div className="cd-rate">
+        <p className="cd-rate-terms">{[rates.rate, rates.pace].filter(Boolean).join(" · ")}</p>
+        <p className={`cd-rate-figure${rates.tone === "costs" ? " cd-rate-costs" : ""}`}>{rates.figure}</p>
+        {rates.past && <p className="cd-fact">{rates.past}</p>}
+      </div>}
       <span className="cd-open">{COMPANY_CARD_OPEN}</span>
     </a>
   </li>;
@@ -68,10 +82,70 @@ function Chips<T extends string>({ label, value, options, onChange }: { label: s
 }
 
 /**
+ * "For your job" (owner, 2026-12-16): the described job's numbers and what it costs today, with a way back to change
+ * them; with none described, one quiet line asking for them.
+ */
+function ForYourJob({ job }: { job: DescribedJob | null }) {
+  if (!job?.kind) return <p className="cd-job-none">{FOR_YOUR_JOB_NONE} <a className="b-link" href={POST_PATH}>{FOR_YOUR_JOB_DESCRIBE}</a></p>;
+  const numbers = describedNumbersLine(job);
+  const today = todayLine(job.numbers);
+  return <>
+    <div className="cd-job" role="group" aria-label={FOR_YOUR_JOB}>
+      <div className="cd-job-what">
+        <span className="cd-job-label">{FOR_YOUR_JOB}</span>
+        {numbers && <span>{numbers}</span>}
+        {numbersAreExample(job) && <span className="cd-job-example">{FOR_YOUR_JOB_EXAMPLE}</span>}
+        <a className="b-link" href={POST_PATH}>{FOR_YOUR_JOB_CHANGE}</a>
+      </div>
+      {today && <p>{FOR_YOUR_JOB_TODAY} <strong>{today}</strong></p>}
+    </div>
+    <p className="cd-job-private">{FOR_YOUR_JOB_PRIVATE}</p>
+  </>;
+}
+
+/**
+ * Companies not on Fullshift yet (owner, 2026-12-16), from the checked reference list (`companiesNotJoined.ts`): static,
+ * so it is in the prerendered page. Each with what it says, its robot, its published terms and, where it publishes a rate,
+ * that rate and, for a described job, what the rate comes to. No "Ask to meet" and no logo.
+ */
+function NotJoined({ companies, kindChosen, job }: { companies: readonly NotJoinedCompany[]; kindChosen: boolean; job: DescribedJob | null }) {
+  return <section className="cd-not-joined" aria-labelledby="cd-not-joined-title">
+    <h2 id="cd-not-joined-title">{NOT_JOINED_TITLE}</h2>
+    <p className="cd-not-joined-intro">{notJoinedIntro(kindChosen)}</p>
+    {companies.length === 0 ? <p className="cd-not-joined-none">{NOT_JOINED_NONE}</p>
+      : <ul className="cd-not-joined-list" aria-label={NOT_JOINED_TITLE}>{companies.map(company => {
+        const monthly = company.rate && job?.kind ? notJoinedMonthly(company.rate, job.numbers) : null;
+        return <li key={company.name}>
+          <div className="cd-nj-who">
+            <h3>{company.name}</h3>
+            <p>{company.robot}</p>
+            <p>{company.says}</p>
+          </div>
+          <div className="cd-nj-terms">
+            {company.rate && <p className="cd-nj-rate">{notJoinedRateWords(company.rate)}</p>}
+            {monthly && <p className="cd-nj-monthly">{monthly}</p>}
+            <p>{company.terms}</p>
+          </div>
+          <div className="cd-nj-links">
+            <a className="b-link" href={company.website} target="_blank" rel="noopener noreferrer">{NOT_JOINED_WEBSITE}
+              <span className="cd-visually-hidden"> ({company.name}, opens in a new tab)</span></a>
+            <a className="b-link" href={COMPANIES_APPLY_HREF}>{NOT_JOINED_CLAIM}</a>
+          </div>
+        </li>;
+      })}</ul>}
+    <p className="cd-note">{notJoinedFoot(COMPANIES_NOT_JOINED_CHECKED)}</p>
+  </section>;
+}
+
+/**
  * Deployment companies (/companies, spec 10): every listed company as a card, with filter chips across the top for the
  * kind of job, the robot and the state, as a directory people already know. Only companies listed under the offer
- * statement that says so; never a company's terms. With none listed at all: no filters and no count, one line, a link
- * for a company to apply and the "Post a job" button (2026-12-06 redesign).
+ * statement that says so. With none listed: no count, one line, "Post a job" and a link for a company to apply.
+ *
+ * Owner, 2026-12-16 (the approved mockup): a "For your job" bar from the job described in this browser; the kind filter
+ * starts on its kind; a card shows its company's rate only when a job is described and the filter is on its kind (the
+ * offers come from `/api/public/job-offers`, never from the list's own read); and a second section, "Not on Fullshift
+ * yet", always shows, so the page is never empty.
  */
 export default function Companies() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -80,7 +154,34 @@ export default function Companies() {
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  useEffect(() => { setFilters(filtersFromLocation()); }, []);
+  const [offers, setOffers] = useState<{ kind: OfferJobType; rows: JobOfferRow[] } | null>(null);
+  // The described job lives in this browser: read only once drawn, so the first draw matches the prerendered page.
+  const stored = useDescribedJob();
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => { setDrawn(true); }, []);
+  const job = drawn ? stored : null;
+  useEffect(() => {
+    const fromAddress = filtersFromLocation();
+    // The kind filter starts on the described job's kind (owner, 2026-12-16); the person can change it.
+    setFilters(fromAddress.kind || !stored?.kind ? fromAddress : { ...fromAddress, kind: stored.kind });
+    // Only the first draw: a later change to the stored job does not move a filter the person set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Rates only for a described job and only while the filter is on its kind: the offers of that kind, read once.
+  const ratesKind = job?.kind && filters.kind === job.kind ? job.kind : null;
+  useEffect(() => {
+    if (!ratesKind || offers?.kind === ratesKind) return;
+    let active = true;
+    fetch(jobOffersUrl(ratesKind)).then(response => response.ok ? response.json() : null)
+      .then(body => { if (active) setOffers({ kind: ratesKind, rows: sanitizeJobOfferRows(body) }); })
+      .catch(() => { if (active) setOffers({ kind: ratesKind, rows: [] }); });
+    return () => { active = false; };
+  }, [ratesKind, offers?.kind]);
+  const rowsBySlug = new Map((ratesKind && offers?.kind === ratesKind ? offers.rows : []).map(row => [row.slug, row]));
+  const ratesFor = (slug: string) => {
+    const row = rowsBySlug.get(slug);
+    return row && job ? cardRateLines(row, job.numbers) : undefined;
+  };
   useEffect(() => {
     let active = true;
     setFailed(false);
@@ -107,52 +208,49 @@ export default function Companies() {
     finally { setLoadingMore(false); }
   }
   const filtered = Boolean(filters.kind || filters.robot || filters.state);
-  // Filters and the count only once there is something to filter: never "0 companies" over an empty list.
-  const noneListed = companies !== null && !filtered && total === 0 && companies.length === 0;
-  const showFilters = filtered || (companies !== null && !noneListed);
+  const shown = (companies ?? []).map(company => ({ company, rates: ratesFor(company.slug) }));
+  const ratesShown = shown.some(card => card.rates);
+  // The companies not on Fullshift yet: by the kind filter, and by the robot filter where the list names the robot.
+  const notJoined = notJoinedForKind(filters.kind || null).filter(company => !filters.robot || !company.robotKind || company.robotKind === filters.robot);
   return <>
     <SEO title={`${COMPANIES_TITLE} | Fullshift`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} />
-    {/* Bench's page box and type (2026-12-11). With none listed at all: Bench's intro beside the drawing, the line, "Post a
-        job" and the way to apply. */}
+    {/* Bench's page box and type (2026-12-11), as the approved mockup lays it out (owner, 2026-12-16). */}
     <div className="cd-page bench-page bench-width b-pad">
-      {noneListed ? <section className="b-intro cd-none" aria-labelledby="cd-title">
-        <div className="b-intro-copy">
-          <h1 id="cd-title">{COMPANIES_TITLE}</h1>
-          <p className="b-lead" role="status">{COMPANIES_EMPTY}</p>
+      <header className="cd-intro">
+        <h1>{COMPANIES_TITLE}</h1>
+        <p className="b-lead">{COMPANIES_LEAD}</p>
+      </header>
+      <ForYourJob job={job} />
+      <div className="cd-filters">
+        <Chips label={FILTER_KIND_LABEL} value={filters.kind} onChange={kind => change({ ...filters, kind })}
+          options={PILOT_OFFER_JOB_TYPES.map(kind => ({ value: kind, label: jobKindLabel(kind) }))} />
+        <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
+          options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
+        <label className="cd-filter cd-state"><span className="cd-filter-label">{FILTER_STATE_LABEL}</span>
+          <select value={filters.state} onChange={event => change({ ...filters, state: event.target.value })}>
+            <option value="">{FILTER_ANY}</option>
+            {US_STATE_CODES.map(code => <option key={code} value={code}>{US_STATE_NAMES[code]}</option>)}
+          </select></label>
+      </div>
+      {failed && <p className="cd-status" role="alert">{COMPANIES_LOAD_FAILED}</p>}
+      {companies === null && !failed && <p className="cd-status" role="status">Loading…</p>}
+      {companies !== null && <>
+        {/* Never "0 companies" (2026-12-06 redesign). */}
+        {total > 0 && <p className="cd-count" role="status">{companiesCount(total)}</p>}
+        {companies.length === 0 ? <div className="cd-empty">
+          <p role="status">{COMPANIES_EMPTY}</p>
           <div className="b-actions cd-none-actions">
             <a className="cd-button" href={POST_PATH}>{POST_JOB}</a>
             <a className="b-link" href={COMPANIES_APPLY_HREF}>{COMPANIES_APPLY_LINK}</a>
-          </div>
-        </div>
-        <div className="b-diagram"><AssemblyPlate /></div>
-      </section> : <>
-        <header className="cd-intro">
-          <h1>{COMPANIES_TITLE}</h1>
-          <p className="b-lead">{COMPANIES_LEAD}</p>
-        </header>
-        {showFilters && <div className="cd-filters">
-          <Chips label={FILTER_KIND_LABEL} value={filters.kind} onChange={kind => change({ ...filters, kind })}
-            options={PILOT_OFFER_JOB_TYPES.map(kind => ({ value: kind, label: jobKindLabel(kind) }))} />
-          <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
-            options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
-          <label className="cd-filter cd-state"><span className="cd-filter-label">{FILTER_STATE_LABEL}</span>
-            <select value={filters.state} onChange={event => change({ ...filters, state: event.target.value })}>
-              <option value="">{FILTER_ANY}</option>
-              {US_STATE_CODES.map(code => <option key={code} value={code}>{US_STATE_NAMES[code]}</option>)}
-            </select></label>
-        </div>}
-        {failed && <p className="cd-status" role="alert">{COMPANIES_LOAD_FAILED}</p>}
-        {companies === null && !failed && <p className="cd-status" role="status">Loading…</p>}
-        {companies !== null && <>
-          <p className="cd-count" role="status">{companiesCount(total)}</p>
-          {companies.length === 0 ? <div className="cd-empty">
-            <p>{filtered ? COMPANIES_NONE_MATCH : COMPANIES_EMPTY}</p>
             {filtered && <button type="button" className="b-link cd-clear" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>}
-          </div> : <ul className="cd-grid" aria-label={COMPANIES_TITLE}>{companies.map(company => <Card key={company.slug} company={company} />)}</ul>}
-          {nextPage !== null && <button type="button" className="cd-more" onClick={() => void more()} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}
-        </>}
+          </div>
+        </div> : <ul className="cd-grid" aria-label={COMPANIES_TITLE}>{shown.map(({ company, rates }) =>
+          <Card key={company.slug} company={company} rates={rates} />)}</ul>}
+        {nextPage !== null && <button type="button" className="cd-more" onClick={() => void more()} disabled={loadingMore}>
+          {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}
+        {ratesShown && <p className="cd-note">{COMPANIES_RATES_NOTE}</p>}
       </>}
+      <NotJoined companies={notJoined} kindChosen={Boolean(filters.kind)} job={job} />
     </div>
   </>;
 }

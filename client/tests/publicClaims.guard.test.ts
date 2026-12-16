@@ -159,6 +159,8 @@ const FRAME_FILES = [
   "server/routes/public-companies.ts",
   // A company's offer for a kind of job, once a person has described one (owner, 2026-12-16).
   "client/src/lib/jobOffers.ts",
+  // The company list's rate lines for a described job (owner, 2026-12-16).
+  "client/src/lib/companyListRates.ts",
   "server/utils/publicJobOffers.ts",
   "server/routes/public-job-offers.ts",
 ] as const;

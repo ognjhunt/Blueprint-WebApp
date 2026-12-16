@@ -238,8 +238,9 @@ describe("the list of companies", () => {
     expect(await screen.findByText(COMPANIES_EMPTY)).toBeVisible();
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.getByRole("link", { name: COMPANIES_APPLY_LINK })).toHaveAttribute("href", "/jobs#partner-application");
-    // With none listed: no filters and no "0 companies" (2026-12-06 redesign).
-    expect(screen.queryByRole("group", { name: "Kind of job" })).toBeNull();
+    // With none listed: no "0 companies" (2026-12-06 redesign). Owner, 2026-12-16: the filters stay, since they also
+    // choose the companies not on Fullshift yet, listed below.
+    expect(screen.getByRole("group", { name: "Kind of job" })).toBeInTheDocument();
     expect(screen.queryByText("0 companies")).toBeNull();
     view.unmount();
     const fetchMock = vi.fn(async (url: string) => url.includes("page=1") ? json({ companies: [card(3, "Later Co")], total: 2, nextPage: null })

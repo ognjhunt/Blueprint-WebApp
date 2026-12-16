@@ -294,12 +294,13 @@ export function sanitizeCompanyList(value: unknown): CompanyListPage | null {
 /* ------------------------------------------------------------------ the words */
 
 export const COMPANIES_TITLE = "Deployment companies";
-export const COMPANIES_LEAD = "Companies that deploy robots, approved on Fullshift. See what each one does, then post your job.";
-export const COMPANIES_SEO_DESCRIPTION = "Browse robot deployment companies approved on Fullshift: the jobs each one takes, where it "
-  + "works and the robots it uses.";
-/** With none listed (2026-12-06 redesign): when one appears, as the code lists it (approved, and published under the offer
- * statement that says so: `companyProfiles.ts`). */
-export const COMPANIES_EMPTY = "Deployment companies appear here once they are approved and publish a deployment offer.";
+/** Owner, 2026-12-16 (the approved mockup's lead, without "AI robots", which the public claims guard keeps to "companies
+ * that deploy AI robots"). The page also lists companies not on Fullshift yet, so nothing here says every one is approved. */
+export const COMPANIES_LEAD = "Companies that put robots to work at sites. See who takes your kind of job and what they charge.";
+export const COMPANIES_SEO_DESCRIPTION = "Robot deployment companies that put robots to work at sites: the jobs each one takes, "
+  + "where it works and the robots it uses, and companies not on Fullshift yet.";
+/** When no listed company matches (owner, 2026-12-16): the list of companies not on Fullshift yet still shows below. */
+export const COMPANIES_EMPTY = "No approved company is listed for this yet.";
 export const COMPANIES_APPLY_LINK = "Get access to jobs";
 export const COMPANIES_APPLY_HREF = "/jobs#partner-application";
 export const COMPANIES_NONE_MATCH = "No company matches these filters.";
@@ -312,6 +313,27 @@ export const FILTER_ROBOT_LABEL = "Robot";
 export const FILTER_STATE_LABEL = "State";
 export const FILTER_ANY = "Any";
 export const companiesCount = (total: number) => `${total} ${total === 1 ? "company" : "companies"}`;
+
+/** The "For your job" bar (owner, 2026-12-16): the described job's numbers, or one quiet line asking for them. */
+export const FOR_YOUR_JOB = "For your job";
+export const FOR_YOUR_JOB_CHANGE = "Change";
+export const FOR_YOUR_JOB_EXAMPLE = "Example numbers";
+export const FOR_YOUR_JOB_TODAY = "Today:";
+export const FOR_YOUR_JOB_PRIVATE = "Your numbers stay in this browser. Companies never see your pay.";
+export const FOR_YOUR_JOB_NONE = "Describe your job to see each company's rate and what it would save you.";
+export const FOR_YOUR_JOB_DESCRIBE = "Describe your job";
+/** Under the grid when rates show. */
+export const COMPANIES_RATES_NOTE = "Rates are each company's own terms, not a quote. Fullshift does not check them.";
+
+/** The second section (owner, 2026-12-16): companies not on Fullshift yet, from the checked reference list. */
+export const NOT_JOINED_TITLE = "Not on Fullshift yet";
+export const notJoinedIntro = (kindChosen: boolean) => `These companies say on their own websites that they ${kindChosen
+  ? "take this kind of job" : "do jobs like these"}. They have not joined Fullshift, so you cannot ask to meet them here.`;
+export const NOT_JOINED_NONE = "None of the companies we checked says it takes this kind of job.";
+export const NOT_JOINED_WEBSITE = "Its website";
+export const NOT_JOINED_CLAIM = "Is this your company? Request access";
+export const notJoinedFoot = (checkedIso: string) => `From each company's own website, read ${checkedIso}. No estimate is shown `
+  + "where a company publishes no rate.";
 
 /** The header's one checked line: only what the approval checked (`server/utils/companyCheck.ts`). */
 export const APPROVED_LINE = "Approved by Fullshift";

@@ -470,7 +470,10 @@ describe("build output", () => {
   it("prerenders the list of deployment companies with its own title and description", () => {
     const html = fs.readFileSync(distPath("companies/index.html"), "utf8");
     expect(html).toMatch(/<title[^>]*>Deployment companies \| Fullshift<\/title>/);
-    expect(html).toContain("Browse robot deployment companies approved on Fullshift");
+    // Owner, 2026-12-16: the page also lists companies not on Fullshift yet, so its description no longer says every
+    // company here is approved; that section is static, so it is in the prerendered page.
+    expect(html).toContain("Robot deployment companies that put robots to work at sites");
+    expect(html).toContain("Not on Fullshift yet");
     expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
     expect(html).toContain('class="minimal-site"');
     expect(html).not.toMatch(/\bpilot\b/i);
