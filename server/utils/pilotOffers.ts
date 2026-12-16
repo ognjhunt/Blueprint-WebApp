@@ -44,7 +44,7 @@ import {
   ITEMS_PER_HOUR_MAX, PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
-  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
+  PILOT_WEEKS_MIN, PUBLIC_COMPANY_SLUG, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
   pilotRequestEmailSubject, sanitizePilotOfferBody, OFFER_STATES_NOT_STATED, sanitizeFleet, PILOT_PAY_KINDS, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_KEYS, FLEET_RUNS, FLEET_TEXT_MAX, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";

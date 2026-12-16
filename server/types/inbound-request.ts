@@ -1413,7 +1413,7 @@ export interface SubmitInboundRequestResponse {
   code?: string;
   /** The form field a refusal is about, when the site can fix it there (`email`, or a text field sent as anything but text,
    * `field_invalid`); `code` then names the reason. */
-  field?: "email" | "robotKinds" | "jobDates" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
+  field?: "email" | "robotKinds" | "jobDates" | "jobNumbers" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
   /**
    * The site's own link to this submission, issued whatever the screen said.
    *

@@ -318,7 +318,8 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
           const rate = notJoinedRate(company, numbers);
           return <li key={company.name}>
             <p className="dj-not-joined-name">{company.name}</p>
-            <p>{company.says}</p>
+            {/* Its line is said for its first kind of job only; under another kind it would describe another job. */}
+            {company.kinds[0] === kind && <p>{company.says}</p>}
             <p>{company.terms}{rate ? ` ${rate}` : ""}</p>
             <p className="dj-not-joined-source"><a href={company.website} target="_blank" rel="noreferrer">From its own website</a>, read {company.checked}.</p>
           </li>;
