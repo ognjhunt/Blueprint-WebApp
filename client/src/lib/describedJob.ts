@@ -8,7 +8,7 @@
  * and never the pay, go with a job when it posts (`jobNumbers.ts`).
  */
 import { useEffect, useState } from "react";
-import { COMPANY_SLUG } from "./companyProfiles";
+import { COMPANY_SLUG } from "./companySlug";
 import type { EstimateNumbers } from "./jobEstimate";
 import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "./pilotOffers";
 import { isIntroductionStatementVersion } from "./siteIntroductions";

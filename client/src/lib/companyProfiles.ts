@@ -251,8 +251,9 @@ export interface CompanyCard {
 }
 export interface CompanyListPage { companies: CompanyCard[]; total: number; nextPage: number | null }
 
-/** A public page's address part: opaque, generated once for this purpose, never the company's id or its email's hash. */
-export const COMPANY_SLUG = /^c-[a-f0-9]{20}$/;
+/** A public page's address part (`companySlug.ts`, a file of its own so `/post` can use it without this file). */
+import { COMPANY_SLUG } from "./companySlug";
+export { COMPANY_SLUG };
 export const companyPagePath = (slug: string) => `/companies/${slug}`;
 export const COMPANIES_PATH = "/companies";
 export const COMPANIES_PAGE_SIZE = 24;

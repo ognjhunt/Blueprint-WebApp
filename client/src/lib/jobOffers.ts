@@ -9,7 +9,8 @@
  * offer itself (kinds, limits, terms: the company's own terms, not a quote; Fullshift does not check them). Never an id
  * but the slug, never a contact detail, never a booking link, never anything of a site.
  */
-import { COMPANY_SLUG, ROBOT_KINDS, type RobotKind } from "./companyProfiles";
+import { COMPANY_SLUG } from "./companySlug";
+import { ROBOT_KINDS, type RobotKind } from "./robotKinds";
 import { sanitizePilotOfferBody, type OfferJobType, type PilotOfferBody } from "./pilotOffers";
 
 export interface JobOfferRow {
