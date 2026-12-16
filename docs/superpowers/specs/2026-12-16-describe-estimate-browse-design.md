@@ -65,11 +65,25 @@ Past deployments let it bring that history with it.
 | Rates shown to anyone, or only once a job is described | "START w/ SECOND" |
 | Number boxes blank, or example numbers | "USE EXAMPLE" |
 | A past customer confirming a deployment | "yes drop the customer confirm step for now" |
+| Rates before posting: a new offer statement, or read the current one as covering it | "new one" |
+| The Terms sentence on who sees a company's terms | "yes approve the terms sentence" |
 
 Two earlier lines are reversed by the first answer. The 2026-12-14 record
 listed "wages" and "calculators" under what we do not ask for or build. The
 approved screens ask for pay an hour and work out an estimate. The pay is
 optional, is used only in the browser, and is never sent.
+
+The last two answers settle rates before posting. Companies had agreed that
+their terms are shown to sites whose job fits the offer, and a person who
+has described a job but not posted it is not plainly such a site. The owner
+chose a new statement, `deployment-offer-2026-12-16.6`: statement `.5` word
+for word except its second sentence, which is now "Anyone who describes a
+job of a kind you take sees this offer's terms, before or after they post
+it." The owner approved the matching Terms sentence, published as Terms
+2026-12-16.1 (`docs/legal/terms-rates-before-posting-2026-12-16.md`). A
+company's rate shows before posting once that company publishes under `.6`.
+An offer published under `.1` to `.5` stays hidden before posting until its
+company publishes again.
 
 ## What holds
 
@@ -90,11 +104,13 @@ optional, is used only in the browser, and is never sent.
   forgets the pick and says the site can ask from the offers on the page.
 
 **Rights.**
-- No statement, Terms or Privacy Policy text changed.
+- One offer statement (`.6`) and one Terms sentence (Terms 2026-12-16.1)
+  were added, both approved by the owner on 2026-12-16. The Privacy Policy
+  did not change.
 - A company's offer is shown before a job is posted only if the statement the
-  company published it under says so. No statement in force says so, so the
-  read returns nothing today (`pilotOfferStatementShowsBeforePosting`). See
-  "Open with the owner".
+  company published it under says so, read from the statement's own words
+  (`pilotOfferStatementShowsBeforePosting`). Only `.6` says so: a company's
+  rate shows before posting once that company publishes under `.6`.
 - What we say about a company that has not joined comes from its own website,
   with the date read. Its published rate shows only for a described job of a
   kind it takes.
@@ -145,13 +161,5 @@ at a few), or a page of their own (built), or an upload of a spreadsheet
 
 ## Open with the owner
 
-**Rates before posting.** Companies agreed that their terms are shown to
-sites whose job fits the offer. A person who has described a job but not
-posted it is not plainly a "site whose job fits". Either the owner says the
-current statement already covers that person, or approves a new sentence for
-companies to agree to. Until then the post page and the company list show no
-joined company's rate before posting.
-
-Draft of the new sentence, in place of "Sites whose job fits see this offer's
-terms.": "Anyone who describes a job of a kind you take sees this offer's
-terms, before or after they post it."
+Nothing at the moment. Rates before posting was settled on 2026-12-16; see
+"The owner's decisions".
