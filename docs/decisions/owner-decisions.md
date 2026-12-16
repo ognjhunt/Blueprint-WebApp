@@ -9,6 +9,61 @@ here and change the check.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry, the newer entry is right.
 
+## 2026-12-16: the home button, the "Example numbers" tag, the claim link and numbers read from the words (owner)
+
+Asked "Should I add the three small fixes and the button change to the
+release being built?", the owner answered: "Add all four".
+
+**The home button.** The home page's job box button reads "See my estimate"
+(it read "Continue").
+
+**The "Example numbers" tag on `/companies`.** It follows the post page's
+rule: it shows while people, hours a week or pay is still the example's (it
+used to go as soon as any one number was changed). A number read from the
+job's words counts as the person's own.
+
+**The claim link.** "Is this your company? Request access" under "Not on
+Fullshift yet" carries a key for that listing (from its name). The
+application looks the key up in our own list and fills the company's name and
+website in empty fields only; nothing else from the address reaches the
+form. The key is kept through sign-in and sign-up on the way to the form.
+The application's arrival source names the listing ("companies-claim-{key}")
+only when the address carries no outside tag; no server field was added.
+
+**Numbers read from the words.** On the post page, people on the job, hours
+a week and the pace are read from what the person typed in the description
+box and the details under it, by fixed rules in the browser; never the pay,
+and nothing that reads as money is a pace. Only clear numbers are read: two
+values, a range or a bound for a box reads nothing. Each box: typed in the
+box, else read from the words, else the example. A number read from the
+words is the person's own: it goes with the job when posted and the company
+list shows it. The numbers sentence and the Privacy Policy sentence stay as
+they are.
+
+## 2026-12-16: the state line on the companies page and Company C's two robots on the home card (owner)
+
+Four wording drafts were shown to the owner. The owner answered: "approve 3
+and 4 keep 1 and 2 the same".
+
+**3, the state line.** The "Not on Fullshift yet" list on `/companies` is
+filtered by kind of job and robot only; the reference list holds nothing on
+where those companies work. With a state picked and at least one company
+listed, the intro gains a third sentence: "We have not checked whether they
+work in {state}." ("the District of Columbia" for DC). With no state picked,
+or no company listed, the intro is as before. The list itself is not filtered
+by state.
+
+**4, the home card.** The example card's Company C row reads "Company C · 2
+robots at $2,900 a month" (result unchanged: "Costs $1,467 more"), and the
+note under the rows reads "1 person packing 40 orders an hour, 40 hours a
+week at $25 an hour. Example figures." The robot count comes from the same
+maths as the figure; no figure changed.
+
+**1 and 2, kept as they are.** The owner chose to keep the sentence "Your
+numbers stay in this browser. Companies never see your pay." and the Privacy
+Policy sentence "Your terms are shown only to a site whose job fits your
+offer on paper." unchanged.
+
 ## 2026-12-16: the estimate starts on pay for the kind of job and an empty pace; "Deploy robots?" on the companies page (owner)
 
 **Starting numbers.** The post page's estimate started every job on one

@@ -284,7 +284,7 @@ export const HOME_US_ONLY = "U.S. sites only for now";
 /** The second action beside "Post a job" on the home page: the company's way in. */
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
 export const HERO_BOX_LABEL = "Describe the job";
-export const HERO_BOX_CONTINUE = "Continue";
+export const HERO_BOX_CONTINUE = "See my estimate";
 /** Short titles for the hero box's example buttons (C1, C2), by example key. */
 export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
   pack: "Pack orders", fold: "Fold towels", palletize: "Stack cases", portion: "Portion food", totes: "Move totes", sort: "Sort items",

@@ -9,7 +9,7 @@ import {
   COMPANIES_APPLY_HREF, COMPANIES_APPLY_LEAD, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_PATH,
   COMPANIES_RATES_NOTE, COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
   FOR_YOUR_JOB, FOR_YOUR_JOB_CHANGE, FOR_YOUR_JOB_DESCRIBE, FOR_YOUR_JOB_EXAMPLE, FOR_YOUR_JOB_NONE, FOR_YOUR_JOB_PRIVATE, FOR_YOUR_JOB_TODAY,
-  NOT_JOINED_CLAIM, NOT_JOINED_NONE, NOT_JOINED_TITLE, NOT_JOINED_WEBSITE, notJoinedFoot, notJoinedIntro,
+  NOT_JOINED_CLAIM, NOT_JOINED_NONE, NOT_JOINED_TITLE, NOT_JOINED_WEBSITE, notJoinedFoot, notJoinedIntro, notJoinedStateLine,
   ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
   statesShort, type CompanyCard, type RobotKind,
 } from "@/lib/companyProfiles";
@@ -20,6 +20,7 @@ import {
 import { useDescribedJob, type DescribedJob } from "@/lib/describedJob";
 import { jobOffersUrl, sanitizeJobOfferRows, type JobOfferRow } from "@/lib/jobOffers";
 import { COMPANIES_NOT_JOINED_CHECKED, notJoinedForKind, type NotJoinedCompany } from "@/data/companiesNotJoined";
+import { applicationHref, claimKeyOf } from "@/lib/claimListing";
 import "@/components/site/jobListStyles";
 
 type Filters = { kind: OfferJobType | ""; robot: RobotKind | ""; state: string };
@@ -124,11 +125,16 @@ function DateKeptWhole({ text, date }: { text: string; date: string }) {
  * so it is in the prerendered page. Each with what it says, its robot, its published terms and, where it publishes a rate,
  * that rate and, for a described job, what the rate comes to. No "Ask to meet" and no logo.
  */
-function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedCompany[]; kind: OfferJobType | null; job: DescribedJob | null }) {
+function NotJoined({ companies, kind, state, job }: {
+  companies: readonly NotJoinedCompany[]; kind: OfferJobType | null; state: string; job: DescribedJob | null;
+}) {
   const kindChosen = kind !== null;
+  // The list is never filtered by state (no data on where they work): with a state picked and a company listed, the
+  // intro says it was not checked (owner, 2026-12-16). The state is read from the address after the first draw.
+  const stateLine = state && companies.length > 0 ? notJoinedStateLine(state) : null;
   return <section className="cd-not-joined" aria-labelledby="cd-not-joined-title">
     <h2 id="cd-not-joined-title">{NOT_JOINED_TITLE}</h2>
-    <p className="cd-not-joined-intro">{notJoinedIntro(kindChosen)}</p>
+    <p className="cd-not-joined-intro">{notJoinedIntro(kindChosen)}{stateLine && ` ${stateLine}`}</p>
     {companies.length === 0 ? <p className="cd-not-joined-none">{NOT_JOINED_NONE}</p>
       : <ul className="cd-not-joined-list" aria-label={NOT_JOINED_TITLE}>{companies.map(company => {
         // A published rate follows everyone's rule (owner, 2026-12-16): only once a job is described, and only for a
@@ -151,7 +157,8 @@ function NotJoined({ companies, kind, job }: { companies: readonly NotJoinedComp
           <div className="cd-nj-links">
             <a className="b-link" href={company.website} target="_blank" rel="noopener noreferrer">{NOT_JOINED_WEBSITE}
               <span className="cd-visually-hidden"> ({company.name}, opens in a new tab)</span></a>
-            <a className="b-link" href={COMPANIES_APPLY_HREF}>{NOT_JOINED_CLAIM}</a>
+            {/* Carries this listing's key; the form prefills the name and website from our own list (owner, 2026-12-16). */}
+            <a className="b-link" href={applicationHref(claimKeyOf(company.name))}>{NOT_JOINED_CLAIM}</a>
           </div>
         </li>;
       })}</ul>}
@@ -273,7 +280,7 @@ export default function Companies() {
           {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}
         {ratesShown && <p className="cd-note"><span>{COMPANIES_RATES_NOTE}</span> Estimates assume the stated pace and full labor replacement, before set-up. Check availability at your site.</p>}
       </>}
-      <NotJoined companies={notJoined} kind={filters.kind || null} job={job} />
+      <NotJoined companies={notJoined} kind={filters.kind || null} state={filters.state} job={job} />
     </div>
   </>;
 }

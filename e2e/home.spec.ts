@@ -19,7 +19,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const hero = main.locator(".pp-hero");
   await expect(hero.getByRole("textbox", { name: "Describe the job" })).toBeVisible();
   await expect(hero.getByRole("group", { name: "Start from an example" }).getByRole("button")).toHaveCount(6);
-  await expect(hero.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "See my estimate" })).toBeVisible();
   await expect(main).not.toContainText("For now, jobs are shown to deployment companies only from sites in the United States.");
   const steps = main.getByRole("list", { name: "How it works for sites" }).getByRole("listitem");
   await expect(steps).toHaveCount(3);
@@ -56,6 +56,9 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   // still no count of views or responses, which the job page does not show.
   await expect(card.getByRole("list", { name: "Example estimate" })).toContainText("Today");
   await expect(card).toContainText("Example figures.");
+  // The two robots and the job's pace are on the card (owner, 2026-12-16).
+  await expect(card.getByRole("list", { name: "Example estimate" })).toContainText("Company C · 2 robots at $2,900 a month");
+  await expect(card).toContainText("1 person packing 40 orders an hour, 40 hours a week at $25 an hour. Example figures.");
   await expect(card.getByRole("list", { name: "Example responses" })).toHaveCount(0);
   await expect(card).not.toContainText("views");
   await card.getByRole("button", { name: "Next example" }).click();
@@ -71,7 +74,7 @@ test("the hero's example button fills the box and Continue opens /post with thos
   await expect(box).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size.");
   await box.press("Control+End");
   await box.pressSequentially(" Hotel laundry.");
-  await hero.getByRole("button", { name: "Continue" }).click();
+  await hero.getByRole("button", { name: "See my estimate" }).click();
   await expect(page).toHaveURL(/\/post$/);
   await expect(page.locator("#start-task")).toHaveValue("Fold clean towels and linens from a laundry cart and stack them by size. Hotel laundry.");
   // A full reload keeps the words through the saved draft.
@@ -81,7 +84,7 @@ test("the hero's example button fills the box and Continue opens /post with thos
 
 test("Continue with an empty box opens the plain posting form", async ({ page }) => {
   await page.goto("/");
-  await page.locator("main .pp-hero").getByRole("button", { name: "Continue" }).click();
+  await page.locator("main .pp-hero").getByRole("button", { name: "See my estimate" }).click();
   await expect(page).toHaveURL(/\/post$/);
   await expect(page.locator("#start-task")).toHaveValue("");
 });

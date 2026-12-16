@@ -191,12 +191,15 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
       <ul className="bare-example-answers" aria-label="Example estimate">
         <li><span>Today</span><strong>{today === null ? "-" : `${usd(today)} a month`}</strong></li>
         {estimate.companies.map(company => {
-          const saving = savingAMonth(today, offerAMonth(company.terms, n));
+          const offer = offerAMonth(company.terms, n);
+          const saving = savingAMonth(today, offer);
           const diff = saving ? Math.round(saving.low) : null;
           const rate = exampleRateWords(company.terms, noun);
+          // A robot slower than the job takes more than one: the label says how many, from the same maths as the figure.
+          const robots = company.terms.sitePays.kind === "by_robot" && offer && offer.robots > 1 ? offer.robots : null;
           return (
             <li key={company.name}>
-              <span>{rate ? `${company.name} · ${rate}` : company.name}</span>
+              <span>{rate ? `${company.name} · ${robots ? `${robots} robots at ${rate}` : rate}` : company.name}</span>
               <strong className={diff !== null && diff < 0 ? "clip-estimate-costs" : undefined}>
                 {diff === null ? "-" : diff < 0 ? `Costs ${usd(-diff)} more` : `Saves ${usd(diff)} a month`}
               </strong>
@@ -205,7 +208,8 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
         })}
       </ul>
       <p className="clip-estimate-note">
-        {`${n.people} ${n.people === 1 ? "person" : "people"}, ${n.weekHours} hours a week at ${usd(n.payAnHour ?? 0)} an hour. Example figures.`}
+        {`${n.people} ${n.people === 1 ? "person" : "people"}${estimate.verb && n.perHour
+          ? ` ${estimate.verb} ${n.perHour} ${noun}s an hour` : ""}, ${n.weekHours} hours a week at ${usd(n.payAnHour ?? 0)} an hour. Example figures.`}
       </p>
     </div>
   );

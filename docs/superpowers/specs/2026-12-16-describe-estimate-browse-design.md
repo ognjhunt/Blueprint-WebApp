@@ -22,9 +22,13 @@ Past deployments let it bring that history with it.
 ## What a site sees
 
 1. **Home.** The headline stays. Under it, the new line and three steps:
-   Describe your job, Estimate savings, Browse companies. The example card
+   Describe your job, Estimate savings, Browse companies. The job box's
+   button reads "See my estimate" (owner, 2026-12-16; it read "Continue"). The example card
    under the pack-orders clip shows one worked estimate (what the job costs
-   today and three example companies), marked "Example figures".
+   today and three example companies), marked "Example figures". A company
+   whose robot is slower than the job says how many robots ("Company C · 2
+   robots at $2,900 a month"), and the note gives the job's pace ("1 person
+   packing 40 orders an hour, …").
 2. **Post page**, one page in three parts.
    - *Describe your job.* The same box as before. Under it, the kind of job
      we read from the words, with "Change".
@@ -34,6 +38,12 @@ Past deployments let it bring that history with it.
      person, 40 hours a week, the kind's median pay from the Bureau of Labor
      Statistics, and the pace box empty with a hint "e.g. 40". A box the
      person has not changed follows the kind; a changed box keeps its number.
+     People, hours a week and the pace are also read from the words typed in
+     the box and the details under it (owner, 2026-12-16: "Add all four"):
+     typed in the box, else read from the words, else the example. A number
+     read from the words is the person's own (it goes with the job, and the
+     company list shows it) and follows the words; never the pay, and nothing
+     unclear (two values, a range, a bound, a day form) is read.
      The band shows what the job costs a month now, the hourly rate below
      which a robot saves money, and, once a pace is typed, the same per item.
    - *Companies that take this kind of job.* Each company that has published
@@ -42,10 +52,17 @@ Past deployments let it bring that history with it.
      picks one; the page's button then reads "Post my job and ask to meet".
      Under the list, the companies not on Fullshift yet.
 3. **Company list** (`/companies`), now in the header for everyone. A bar "For
-   your job" carries the described job. Rates show on cards only for a
+   your job" carries the described job, tagged "Example numbers" while
+   people, hours a week or pay is still the example's (the post page's own
+   rule; owner, 2026-12-16). Rates show on cards only for a
    described job of the kind being looked at. A section "Not on Fullshift yet"
    lists companies that do this kind of work and have not joined, each with
-   what it says on its own website, the date we read it, and no button.
+   what it says on its own website, the date we read it, and no button; its
+   "Is this your company? Request access" link carries a key for that
+   listing, and the application prefills the company's name and website from
+   our own list (empty fields only; kept through a sign-in). The
+   list is not filtered by state; with a state picked and a company listed,
+   its intro adds "We have not checked whether they work in {state}."
 
 ## What a deployment company sees
 

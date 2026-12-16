@@ -3,6 +3,8 @@ import { PRIVACY_URL } from "@/lib/legalAcceptance";
 import { applyForEarlyAccess, EarlyAccessApplicationError } from "@/lib/robotTeamAccess";
 import { companyJobReturnPath } from "@/lib/authReturnPath";
 import { applicantWebsiteWithScheme } from "@/lib/companyApplicant";
+import { claimArrivalRef, currentClaimKey } from "@/lib/claimListing";
+import { notJoinedByClaimKey } from "@/data/companiesNotJoined";
 
 /**
  * The saved access request: the same lines for every address (owner, 2026-12-02; what happens next, 2026-12-14). The form is unsigned, so the page
@@ -12,6 +14,11 @@ import { applicantWebsiteWithScheme } from "@/lib/companyApplicant";
  */
 export const APPLICATION_SAVED_LINES = "We've emailed you a link to follow it. We check that your company deploys robots; if it "
   + "does, we email you a link to accept the Terms and see every listed job.";
+
+/** A listing's website as the form takes it: its host name alone ("www.co.bot"), not the page the list quotes. */
+function websiteOf(address: string): string {
+  try { return new URL(address).hostname; } catch { return ""; }
+}
 
 /** What the form starts with: a declined company's own application, on its page, to apply again. */
 export type PartnerApplicationInitial = Partial<{ name: string; email: string; company: string; website: string }>;
@@ -29,7 +36,21 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Get access 
   const [error, setError] = useState("");
   const inFlight = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => setInteractive(true), []);
+  const companyField = useRef<HTMLInputElement>(null);
+  const websiteField = useRef<HTMLInputElement>(null);
+  // The listing a "Request access" link under "Not on Fullshift yet" named (owner, 2026-12-16): only a key found in our
+  // own list (`notJoinedByClaimKey`), read once drawn so the first draw matches the prerendered page.
+  const claimed = useRef<string | null>(null);
+  useEffect(() => {
+    setInteractive(true);
+    const key = currentClaimKey();
+    const listing = notJoinedByClaimKey(key);
+    if (!key || !listing) return;
+    claimed.current = key;
+    // Only an empty field: never what the person typed or what the form started with.
+    if (companyField.current && !companyField.current.value.trim()) companyField.current.value = listing.name;
+    if (websiteField.current && !websiteField.current.value.trim()) websiteField.current.value = websiteOf(listing.website);
+  }, []);
   useEffect(() => { if (state === "saved") savedHeading.current?.focus(); }, [state]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -42,15 +63,18 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Get access 
     setState("sending");
     setError("");
     try {
-      await applyForEarlyAccess({
-        partnerRole: "deployment",
+      const application = {
+        partnerRole: "deployment" as const,
         name: read("name"),
         email: read("email"),
         company: read("company"),
         // Typed without https:// ("example.com"), sent with it, as the server reads it too (C-6).
         website: applicantWebsiteWithScheme(read("website")),
         ...(returnToJob ? { returnToJob } : {}),
-      });
+      };
+      // From a listing's link: the listing is where the request came from, unless the address carries an outside tag.
+      if (claimed.current) await applyForEarlyAccess(application, { fallbackRef: claimArrivalRef(claimed.current) });
+      else await applyForEarlyAccess(application);
       setState("saved");
     } catch (failure) {
       setError(failure instanceof EarlyAccessApplicationError ? failure.message : "We could not confirm that your request was saved. Please try again.");
@@ -76,9 +100,9 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Get access 
           <label>Your name<input name="name" autoComplete="name" maxLength={120} required defaultValue={initial?.name} /></label>
           <label>Work email<input name="email" type="email" autoComplete="email" maxLength={320} required defaultValue={initial?.email} /></label>
         </div>
-        <label>Company<input name="company" autoComplete="organization" maxLength={160} required defaultValue={initial?.company} /></label>
+        <label>Company<input ref={companyField} name="company" autoComplete="organization" maxLength={160} required defaultValue={initial?.company} /></label>
         {/* A plain text field read as a website (C-6): "example.com" is taken, never refused by the browser for its missing https://. */}
-        <label>Company website<input name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false}
+        <label>Company website<input ref={websiteField} name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false}
           maxLength={300} required placeholder="example.com" defaultValue={initial?.website} /></label>
       </fieldset>
       {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}

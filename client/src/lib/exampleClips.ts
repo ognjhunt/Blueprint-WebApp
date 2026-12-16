@@ -77,6 +77,8 @@ export interface ClipEstimate {
   slug: string;
   numbers: EstimateNumbers;
   kind: OfferJobType;
+  /** What the people on the job do, for the note under the rows: "packing" (… 40 orders an hour). */
+  verb?: string;
   companies: readonly ClipEstimateCompany[];
 }
 const exampleTerms = (terms: Pick<PilotOfferTerms, "sitePays" | "fleet" | "itemsPerHour">): PilotOfferTerms =>
@@ -85,6 +87,7 @@ export const HOME_CLIP_ESTIMATE: ClipEstimate = {
   slug: "pack-orders",
   numbers: { people: 1, weekHours: 40, payAnHour: 25, perHour: 40 },
   kind: "packing_kitting",
+  verb: "packing",
   companies: [
     // An hourly robot that keeps up (45 an hour for the job's 40): one robot.
     { name: "Company A", terms: exampleTerms({ sitePays: { kind: "by_robot" }, fleet: [{ kind: "arm", rates: { hour: 18 } }], itemsPerHour: 45 }) },

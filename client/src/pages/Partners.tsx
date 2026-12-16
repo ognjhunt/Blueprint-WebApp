@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { BROWSE_JOBS_PATH, jobLibrarySignInHref } from "@/lib/robotTeamAccess";
+import { currentClaimKey } from "@/lib/claimListing";
 import { SEO } from "@/components/SEO";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { SampleJob } from "@/components/site/SampleJob";
@@ -28,6 +29,9 @@ export default function Partners() {
   const signedIn = Boolean(useOptionalAuth()?.currentUser);
   // Set once the open-jobs list has been read without a filter: true when no job is open and none is shown only to approved companies.
   const [noOpenJobs, setNoOpenJobs] = useState(false);
+  // A listing's claim key from the address (`claimListing.ts`), read once drawn so the first draw matches the prerendered page.
+  const [claimKey, setClaimKey] = useState<string | null>(null);
+  useEffect(() => { setClaimKey(currentClaimKey()); }, []);
   // The page loads after the browser has looked for the anchor, so /jobs#sample-job opens on the example jobs here.
   useEffect(() => {
     const hash = window.location.hash;
@@ -49,7 +53,7 @@ export default function Partners() {
           </div>
           {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
           <p className="fj-access find-jobs-access">Already approved? {signedIn
-            ? <a className="fj-link" href={BROWSE_JOBS_PATH}>See jobs</a> : <a className="fj-link" href={jobLibrarySignInHref()}>Sign in</a>}</p>
+            ? <a className="fj-link" href={BROWSE_JOBS_PATH}>See jobs</a> : <a className="fj-link" href={jobLibrarySignInHref(claimKey)}>Sign in</a>}</p>
         </div>
       </section>
 

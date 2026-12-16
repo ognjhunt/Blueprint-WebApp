@@ -66,7 +66,7 @@ describe("section 2, Estimate your savings", () => {
     expect(screen.getByLabelText("Orders an hour")).toHaveAttribute("placeholder", "e.g. 40");
     // No box has a name: the form never sends them.
     for (const input of container.querySelectorAll("input")) expect(input).not.toHaveAttribute("name");
-    expect(container).toHaveTextContent("Example numbers. Change them to yours. Your pay and calculations stay in this browser. If you post, the other numbers you edit go with the job.");
+    expect(container).toHaveTextContent("Example numbers. Change them to yours. Your numbers stay in this browser. Companies never see your pay.");
     const band = container.querySelector<HTMLElement>("[data-estimate-band]")!;
     expect(band).toHaveTextContent("$2,947a month: what this job costs you now");
     expect(band).toHaveTextContent("$17.00an hour to break even at the same output");
@@ -120,7 +120,7 @@ describe("section 2, Estimate your savings", () => {
     fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "60" } });
     expect(band).toHaveTextContent("$11,700a month");
     expect(container).not.toHaveTextContent("Example numbers.");
-    expect(container).toHaveTextContent("Your pay and calculations stay in this browser. If you post, the other numbers you edit go with the job.");
+    expect(container).toHaveTextContent("Your numbers stay in this browser. Companies never see your pay.");
   });
 
   it("says no rate saves with zero, and leaves the third figure out when no row has a figure", () => {

@@ -22,6 +22,17 @@ describe("the page for deployment companies", () => {
     expect(document.body.textContent).not.toMatch(/\btest (?:it|on|in)\b|to test\b|can test\b/i);
   });
 
+  // Owner, 2026-12-16 ("Add all four"): from a listing's claim link, the form starts with the listing's name and website from
+  // our own list, and the sign-in link keeps the key so the form after a sign-in is prefilled too.
+  it("from a listing's claim link: the form prefilled from our list and the key kept through the sign-in", async () => {
+    window.history.replaceState(null, "", "/jobs?claim=tutor-intelligence#partner-application");
+    render(<Partners />);
+    await waitFor(() => expect(screen.getByLabelText("Company")).toHaveValue("Tutor Intelligence"));
+    expect(screen.getByLabelText("Company website")).toHaveValue("tutorintelligence.com");
+    expect(screen.getByRole("link", { name: "Sign in" }))
+      .toHaveAttribute("href", `/sign-in?next=${encodeURIComponent("/contact/robot-team?claim=tutor-intelligence")}`);
+  });
+
   // Owner, 2026-12-10: six computer-made clips with made-up details replaced the five real sample jobs. Bench's look
   // (2026-12-11): the tabs across the top, then the player: "Example job" and "Computer-made, not a real site" over the
   // clip with its controls, and the job beside it; what a live job adds follows the section. `id="sample-job"` stays for
