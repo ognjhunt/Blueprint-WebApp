@@ -12,6 +12,8 @@ import { Box3, Color, DirectionalLight, GridHelper, HemisphereLight, Perspective
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { framingFor, scaleLine, usableBounds, type Framing } from "@/lib/simulationViewerFraming";
+// The view is downloaded on its own, so it brings the styles of the classes it names (`cw-link`, `company-job-download`).
+import "@/components/workspace/workspaceStyles";
 
 export const SIMULATION_VIEWER_LOADING = "Loading the 3D view.";
 export const SIMULATION_VIEWER_FAILED = "The 3D view did not load. You can still download the simulation.";

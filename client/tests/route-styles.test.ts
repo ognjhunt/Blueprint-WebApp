@@ -84,6 +84,8 @@ const IMPORTERS: Array<{ module: string; set: string; then?: string }> = [
   { module: "client/src/components/site/FinalTerms.tsx", set: JOB_LISTS },
   { module: "client/src/components/site/DeploymentRecord.tsx", set: JOB_LISTS },
   { module: "client/src/components/site/CompanyProfile.tsx", set: JOB_LISTS },
+  // The company job page's 3D view of the simulation, downloaded on its own when a company opens it.
+  { module: "client/src/components/site/SimulationViewer.tsx", set: WORKSPACE },
 ];
 
 function resolveImport(from: string, specifier: string): string | null {
