@@ -52,17 +52,22 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(card.locator("video:not([aria-hidden])")).toHaveCount(1);
   await expect(card.locator("video:not([aria-hidden])")).toBeVisible();
   await expect(card).toContainText("1 of 6");
-  // Owner, 2026-12-16: under the pack-orders clip, the example estimate in place of the example answers, marked as such;
+  // Owner, 2026-12-16: under each clip, its own example estimate in place of the example answers, marked as such;
   // still no count of views or responses, which the job page does not show.
-  await expect(card.getByRole("list", { name: "Example estimate" })).toContainText("Today");
+  const estimate = card.getByRole("list", { name: "Example estimate" });
+  await expect(estimate).toHaveCount(1);
+  await expect(estimate).toContainText("Today");
   await expect(card).toContainText("Example figures.");
   // The two robots and the job's pace are on the card (owner, 2026-12-16).
-  await expect(card.getByRole("list", { name: "Example estimate" })).toContainText("Company C · 2 robots at $2,900 a month");
-  await expect(card).toContainText("1 person packing 40 orders an hour, 40 hours a week at $25 an hour. Example figures.");
+  await expect(estimate).toContainText("Company C · 2 robots at $18 an hour");
+  await expect(card).toContainText("1 person packing 40 orders an hour, 80 hours a week at $17 an hour. Example figures.");
   await expect(card.getByRole("list", { name: "Example responses" })).toHaveCount(0);
   await expect(card).not.toContainText("views");
   await card.getByRole("button", { name: "Next example" }).click();
   await expect(card).toContainText("2 of 6");
+  // The second example shows its own estimate (owner, 2026-12-16: "Build the figures").
+  await expect(estimate).toHaveCount(1);
+  await expect(estimate).toContainText("Company B · $0.13 a piece");
   await expect(main).not.toContainText(/pick-up-and-put-down|safety check|which did best|top AI robots|pilot|vendor|integrator/);
 });
 

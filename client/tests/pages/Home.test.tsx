@@ -3,7 +3,8 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
 import { ClipEstimateRows } from "@/components/site/ExampleClips";
-import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATE } from "@/lib/exampleClips";
+import { EXAMPLE_CLIPS_HEAD_NOTE, EXAMPLE_CLIP_LOOP_SECONDS, HOME_CLIPS, HOME_CLIP_ESTIMATES } from "@/lib/exampleClips";
+import { EXAMPLE_PAY_BY_KIND } from "@/lib/jobEstimate";
 import { HOME_SEO_DESCRIPTION, HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
 import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, MORE_TYPED_STARTERS, TYPED_STARTERS } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
@@ -34,8 +35,8 @@ describe("Site-led homepage", () => {
     // The United States line left the hero (2026-12-10); the posting form still says it.
     expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);
-    // No price, no invented test result, no model or product names. The example card's estimate is the one place with
-    // dollar figures (owner, 2026-12-16: example figures, labelled as examples); everything outside it has none.
+    // No price, no invented test result, no model or product names. The example card's estimates are the one place with
+    // dollar figures (owner, 2026-12-16: example figures, labelled as examples); everything outside them has none.
     const outside = container.cloneNode(true) as HTMLElement;
     outside.querySelectorAll("[data-example-estimate]").forEach(block => block.remove());
     expect(outside.textContent).not.toMatch(/\$\s?\d/);
@@ -408,10 +409,9 @@ describe("Site-led homepage", () => {
   const next = () => fireEvent.click(within(card()).getByRole("button", { name: "Next example" }));
   const shownPanel = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>(".bare-example-panel")].find(panel => !panel.hidden)!;
 
-  // Owner, 2026-12-16: the card shows the example estimate under the pack-orders clip, the one clip its numbers are for;
-  // the other clips show their title and line alone (the agent's pick of the smaller honest version: no figures for a
-  // clip they were not worked out for). The answer rows are no longer on the home card.
-  it("shows the six clips of the example tiles in order, each marked as an example, the estimate only under the pack-orders clip", () => {
+  // Owner, 2026-12-16 ("Build the figures"): every one of the six examples has its own estimate under its title, worked
+  // out at run time from its own numbers. The answer rows are no longer on the home card.
+  it("shows the six clips of the example tiles in order, each marked as an example, each with its own estimate", () => {
     const { container } = render(<Home />);
     expect(within(card()).getByText("Example job")).toBeVisible();
     expect(within(card()).getByText("Computer-made, not a real site")).toBeVisible();
@@ -423,7 +423,8 @@ describe("Site-led homepage", () => {
       "Portion food into meal trays", "Move totes onto a conveyor", "Feed parcels onto a sorter"]);
     expect(within(card()).queryByText(/Computer-made examples, not real sites/)).toBeNull();
     expect(within(card()).getByText("1 of 6")).toBeVisible();
-    expect(container.querySelectorAll("[data-example-estimate]")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-example-estimate]")).toHaveLength(6);
+    expect(HOME_CLIP_ESTIMATES.map(e => e.slug)).toEqual(HOME_CLIPS.map(c => c.slug));
     HOME_CLIPS.forEach((clip, index) => {
       const panel = shownPanel(card());
       expect(panels.indexOf(panel)).toBe(index);
@@ -431,36 +432,67 @@ describe("Site-led homepage", () => {
       expect(panel).toHaveTextContent(clip.line);
       expect(panel).not.toHaveTextContent(/views|\d responses?|Sent its offer|Applied|Need more details/i);
       expect(panel).not.toHaveTextContent(/did best|AI robot|AI software|how sure|confidence|held|%|tries|Tested it|pilot/i);
-      if (clip.slug === HOME_CLIP_ESTIMATE.slug) expect(panel.querySelector("[data-example-estimate]")).not.toBeNull();
-      else expect(panel).not.toHaveTextContent(/\$/);
+      expect(panel.querySelectorAll("[data-example-estimate]")).toHaveLength(1);
       next();
     });
     expect(within(card()).getByText("1 of 6")).toBeVisible();
   });
 
-  it("works out the first example's estimate from its numbers: today, three example companies, and says they are example figures", () => {
+  // The figures the owner approved (2026-12-16), as the site's own maths works them out from each example's numbers.
+  const EXPECTED_ESTIMATES: Record<string, { rows: string[]; note: string }> = {
+    "pack-orders": { rows: ["Today$5,893 a month", "Company A · $14 an hourSaves $1,040 a month",
+      "Company B · $0.34 an orderSaves $1,179 a month", "Company C · 2 robots at $18 an hourCosts $6,587 more"],
+    note: "1 person packing 40 orders an hour, 80 hours a week at $17 an hour. Example figures." },
+    "fold-towels": { rows: ["Today$4,125 a month", "Company A · 2 robots at $14 an hourCosts $2,669 more",
+      "Company B · $0.13 a pieceSaves $971 a month", "Company C · 2 robots at $18 an hourCosts $4,611 more"],
+    note: "1 person folding 100 pieces an hour, 56 hours a week at $17 an hour. Example figures." },
+    palletize: { rows: ["Today$6,587 a month", "Company A · $14 an hourSaves $1,733 a month",
+      "Company B · $0.06 a caseSaves $1,387 a month", "Company C · $18 an hourSaves $347 a month"],
+    note: "1 person stacking 250 cases an hour, 80 hours a week at $19 an hour. Example figures." },
+    "portion-food": { rows: ["Today$5,893 a month", "Company A · $12 an hourSaves $1,733 a month",
+      "Company B · $0.01 a portionSaves $2,773 a month", "Company C · $16 an hourSaves $347 a month"],
+    note: "1 person making 900 portions an hour, 80 hours a week at $17 an hour. Example figures." },
+    "move-totes": { rows: ["Today$6,587 a month", "Company A · 2 robots at $2,500 a monthSaves $1,587 a month",
+      "Company B · $0.12 a tripSaves $1,595 a month", "Company C · 2 robots at $8,500 a monthCosts $10,413 more"],
+    note: "1 person making 120 trips an hour, 80 hours a week at $19 an hour. Example figures." },
+    "sort-parcels": { rows: ["Today$6,240 a month", "Company A · $2,500 a monthSaves $3,740 a month",
+      "Company B · $0.01 an itemSaves $2,080 a month", "Company C · 2 robots at $8,500 a monthCosts $10,760 more"],
+    note: "1 person feeding 1,200 items an hour, 80 hours a week at $18 an hour. Example figures." },
+  };
+
+  it("works out each example's estimate from its own numbers: today, three example companies, and says they are example figures", () => {
     render(<Home />);
-    const block = shownPanel(card()).querySelector<HTMLElement>("[data-example-estimate]")!;
-    const rows = within(block).getAllByRole("listitem").map(row => row.textContent);
-    expect(rows).toEqual([
-      "Today$4,333 a month",
-      "Company A · $18 an hourSaves $1,213 a month",
-      "Company B · $0.46 an orderSaves $1,144 a month",
-      // Company C's robot does 30 an hour for the job's 40: two robots, and the label says so (owner, 2026-12-16).
-      "Company C · 2 robots at $2,900 a monthCosts $1,467 more",
-    ]);
-    expect(within(block).getByText("Costs $1,467 more")).toHaveClass("clip-estimate-costs");
-    expect(within(block).getByText("Saves $1,213 a month")).not.toHaveClass("clip-estimate-costs");
-    // The note carries the job's pace, so the two robots can be read from the card (owner, 2026-12-16).
-    expect(block.querySelector(".clip-estimate-note")).toHaveTextContent(
-      /^1 person packing 40 orders an hour, 40 hours a week at \$25 an hour\. Example figures\.$/);
-    expect(HOME_CLIP_ESTIMATE.companies.map(c => c.name)).toEqual(["Company A", "Company B", "Company C"]);
+    expect(Object.keys(EXPECTED_ESTIMATES)).toEqual(HOME_CLIPS.map(c => c.slug));
+    HOME_CLIPS.forEach(clip => {
+      const block = shownPanel(card()).querySelector<HTMLElement>("[data-example-estimate]")!;
+      const expected = EXPECTED_ESTIMATES[clip.slug];
+      const rows = within(block).getAllByRole("listitem");
+      expect(rows.map(row => row.textContent)).toEqual(expected.rows);
+      for (const row of rows) {
+        const value = row.querySelector("strong")!;
+        if (/^Costs /.test(value.textContent ?? "")) expect(value).toHaveClass("clip-estimate-costs");
+        else expect(value).not.toHaveClass("clip-estimate-costs");
+      }
+      // The note carries the job's pace, so the robot counts can be read from the card (owner, 2026-12-16).
+      expect(block.querySelector(".clip-estimate-note")?.textContent).toBe(expected.note);
+      next();
+    });
+  });
+
+  it("names the example companies A, B and C in every example, and pays the post page's starting pay for each kind", () => {
+    expect(HOME_CLIP_ESTIMATES).toHaveLength(6);
+    for (const estimate of HOME_CLIP_ESTIMATES) {
+      expect(estimate.companies.map(c => c.name)).toEqual(["Company A", "Company B", "Company C"]);
+      expect(estimate.numbers.payAnHour).toBe(EXAMPLE_PAY_BY_KIND[estimate.kind]);
+      expect(estimate.numbers.people).toBe(1);
+    }
   });
 
   it("with no pace, the note keeps its old form and no robot count is shown", () => {
-    const estimate = { ...HOME_CLIP_ESTIMATE, numbers: { ...HOME_CLIP_ESTIMATE.numbers, perHour: null } };
+    const first = HOME_CLIP_ESTIMATES[0];
+    const estimate = { ...first, numbers: { ...first.numbers, perHour: null } };
     const { container } = render(<ClipEstimateRows estimate={estimate} />);
-    expect(container.querySelector(".clip-estimate-note")).toHaveTextContent(/^1 person, 40 hours a week at \$25 an hour\. Example figures\.$/);
+    expect(container.querySelector(".clip-estimate-note")).toHaveTextContent(/^1 person, 80 hours a week at \$17 an hour\. Example figures\.$/);
     expect(container).not.toHaveTextContent("robots at");
   });
 
