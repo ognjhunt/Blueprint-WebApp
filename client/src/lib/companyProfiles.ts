@@ -347,6 +347,15 @@ export const COMPANIES_RATES_NOTE = "Rates are each company's own terms, not a q
 export const NOT_JOINED_TITLE = "Not on Fullshift yet";
 export const notJoinedIntro = (kindChosen: boolean) => `These companies say on their own websites that they ${kindChosen
   ? "take this kind of job" : "do jobs like these"}. They have not joined Fullshift, so you cannot ask to meet them here.`;
+/**
+ * With a state picked (owner, 2026-12-16): the list is not filtered by state, since the reference list holds nothing on
+ * where these companies work, so the intro says so. "the District of Columbia" for DC; every other state by its name.
+ */
+export const notJoinedStateLine = (stateCode: string) => {
+  const name = US_STATE_NAMES[stateCode];
+  if (!name) return null;
+  return `We have not checked whether they work in ${stateCode === "DC" ? `the ${name}` : name}.`;
+};
 export const NOT_JOINED_NONE = "None of the companies we checked says it takes this kind of job.";
 export const NOT_JOINED_WEBSITE = "Its website";
 export const NOT_JOINED_CLAIM = "Is this your company? Request access";

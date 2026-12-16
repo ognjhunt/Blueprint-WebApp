@@ -11,6 +11,8 @@ import { DESCRIBED_JOB_KEY, type DescribedJob } from "@/lib/describedJob";
 import type { JobOfferRow } from "@/lib/jobOffers";
 import type { PilotOfferTerms } from "@/lib/pilotOffers";
 import { COMPANIES_NOT_JOINED, notJoinedForKind } from "@/data/companiesNotJoined";
+import { PILOT_OFFER_JOB_TYPES } from "@/lib/pilotOffers";
+import { ROBOT_KINDS_SHOWN } from "@/lib/robotKinds";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const slug = (n: number) => `c-${String(n).repeat(20)}`;
@@ -218,6 +220,54 @@ describe("Not on Fullshift yet", () => {
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.queryByText("0 companies")).toBeNull();
     expect(screen.getByRole("region", { name: "Not on Fullshift yet" })).toBeVisible();
+  });
+
+  it("with a state picked and companies listed, says the state was not checked; the list stays as it is", async () => {
+    window.history.replaceState(null, "", "/companies?kind=packing_kitting&state=TX");
+    serve();
+    render(<Companies />);
+    const section = screen.getByRole("region", { name: "Not on Fullshift yet" });
+    await waitFor(() => expect(section.querySelector(".cd-not-joined-intro")).toHaveTextContent(
+      "These companies say on their own websites that they take this kind of job. They have not joined Fullshift, so you "
+      + "cannot ask to meet them here. We have not checked whether they work in Texas."));
+    expect(within(section).queryAllByRole("heading", { level: 3 }).map(heading => heading.textContent))
+      .toEqual(notJoinedForKind("packing_kitting").map(company => company.name));
+    await screen.findByRole("list", { name: "Deployment companies" });
+  });
+
+  it("with no state picked, the intro is the two sentences alone", async () => {
+    window.history.replaceState(null, "", "/companies?kind=packing_kitting");
+    serve();
+    render(<Companies />);
+    await screen.findByRole("list", { name: "Deployment companies" });
+    const intro = screen.getByRole("region", { name: "Not on Fullshift yet" }).querySelector(".cd-not-joined-intro");
+    expect(intro).toHaveTextContent(/^These companies say on their own websites that they take this kind of job\. They have not joined Fullshift, so you cannot ask to meet them here\.$/);
+  });
+
+  it("with a state picked and no company listed, no state sentence", async () => {
+    const empty = PILOT_OFFER_JOB_TYPES.flatMap(kind => ROBOT_KINDS_SHOWN.map(robot => ({ kind, robot })))
+      .find(({ kind, robot }) => notJoinedForKind(kind).every(company => company.robotKind && company.robotKind !== robot));
+    expect(empty).toBeDefined();
+    window.history.replaceState(null, "", `/companies?kind=${empty!.kind}&robot=${empty!.robot}&state=TX`);
+    serve();
+    render(<Companies />);
+    const section = screen.getByRole("region", { name: "Not on Fullshift yet" });
+    await waitFor(() => expect(section).toHaveTextContent("None of the companies we checked says it takes this kind of job."));
+    expect(section).not.toHaveTextContent("We have not checked whether they work in");
+    await screen.findByRole("list", { name: "Deployment companies" });
+  });
+
+  it("names DC as the District of Columbia, and follows the state picked on the page", async () => {
+    window.history.replaceState(null, "", "/companies?state=DC");
+    serve();
+    render(<Companies />);
+    const section = screen.getByRole("region", { name: "Not on Fullshift yet" });
+    await waitFor(() => expect(section).toHaveTextContent("We have not checked whether they work in the District of Columbia."));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "MD" } });
+    expect(section).toHaveTextContent("We have not checked whether they work in Maryland.");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
+    expect(section).not.toHaveTextContent("We have not checked whether they work in");
+    await screen.findByRole("list", { name: "Deployment companies" });
   });
 
   it("draws before the list's read answers", () => {
