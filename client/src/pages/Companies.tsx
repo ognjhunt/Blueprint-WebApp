@@ -4,7 +4,7 @@ import { SEO } from "@/components/SEO";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { RobotDrawing } from "@/components/site/RobotDrawing";
 import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
-import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
+import { PAYS_NOT_STATED, PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import {
   COMPANIES_APPLY_HREF, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_PATH,
   COMPANIES_RATES_NOTE, COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
@@ -59,7 +59,9 @@ function Card({ company, rates }: { company: CompanyCard; rates?: CardRateLines 
       <p className="cd-fact"><MapPin size={15} aria-hidden="true" />{statesShort(company.states)}</p>
       {company.introductions && <p className="cd-fact"><Users size={15} aria-hidden="true" />{cardOnBlueprintLine(company.introductions)}</p>}
       {rates && <div className="cd-rate">
-        <p className="cd-rate-terms">{[rates.rate, rates.pace].filter(Boolean).join(" · ")}</p>
+        {/* "Determined after reviewing the job" is said once, by "No rate yet" below. */}
+        {(rates.rate !== PAYS_NOT_STATED || rates.pace) && <p className="cd-rate-terms">
+          {[rates.rate !== PAYS_NOT_STATED ? rates.rate : null, rates.pace].filter(Boolean).join(" · ")}</p>}
         <p className={`cd-rate-figure${rates.tone === "costs" ? " cd-rate-costs" : ""}`}>{rates.figure}</p>
         {rates.past && <p className="cd-fact">{rates.past}</p>}
       </div>}

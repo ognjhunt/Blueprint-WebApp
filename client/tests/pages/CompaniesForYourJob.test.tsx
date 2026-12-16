@@ -94,6 +94,7 @@ describe("rates on the cards", () => {
     const costs = within(cardOf("Company C")).getByText("Costs $1,467 more a month for your job");
     expect(costs).toHaveClass("cd-rate-costs");
     expect(cardOf("Company D")).toHaveTextContent("No rate yet");
+    expect(cardOf("Company D")).not.toHaveTextContent("Determined after reviewing the job");
     // A listed company with no offer of this kind shows no rate at all.
     expect(cardOf("Company E")).not.toHaveTextContent(/an hour|a month|No rate yet/);
     expect(screen.getByText("Rates are each company's own terms, not a quote. Fullshift does not check them.")).toBeVisible();
