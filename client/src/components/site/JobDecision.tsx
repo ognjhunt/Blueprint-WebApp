@@ -1,3 +1,4 @@
+import type { JobFacts } from "@/lib/jobAdvice";
 import type { followUp } from "@/lib/jobAssessment";
 import { itemNoun, todayAMonth, usd, usdCents, type EstimateNumbers } from "@/lib/jobEstimate";
 import type { OfferJobType } from "@/lib/pilotOffers";
@@ -9,8 +10,8 @@ import type { ReactNode } from "react";
 const labels = { output: "More output", cost: "Lower cost", nights: "Cover nights", staffing: "Staffing", quality: "Quality" };
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
 
-export function JobDecision({ check, goal, select, answer, onAnswer, follow, kind, numbers, example, reading, gap, children }: {
-  check: Check; goal: Goal | null; select: (goal: Goal) => void; answer: string; onAnswer: (s: string) => void;
+export function JobDecision({ check, facts, goal, select, answer, onAnswer, follow, kind, numbers, example, reading, gap, children }: {
+  check: Check; facts?: JobFacts; goal: Goal | null; select: (goal: Goal) => void; answer: string; onAnswer: (s: string) => void;
   follow: ReturnType<typeof followUp>; kind: OfferJobType | null; numbers: EstimateNumbers;
   gap?: ReturnType<typeof minimumGap>; example: boolean; reading: Reading | null; children: ReactNode;
 }) {
@@ -24,14 +25,15 @@ export function JobDecision({ check, goal, select, answer, onAnswer, follow, kin
   const period = check.targetPeriod;
   const extra = output && !check.conflict && target && perShift && current ? target - current : null;
   const rate = output && required;
+  const bottleneck = facts?.bottlenecks.join(" · ") || check.bottleneck;
   const headline = extra && extra > 0 && current ? `You need ${fmt(extra)} more ${units} per shift (${(extra / current * 100).toFixed(1)}%).`
     : rate && (period === "day" || period === "week") && target ? `Your target is ${fmt(target)} ${units} per ${period} (${fmt(rate)} an hour).`
     : rate ? `Your target is ${fmt(rate)} finished ${units} an hour.`
     : output && target && period ? `Your target is ${fmt(target)} ${units} per ${period}.`
-    : output ? "How much more could you finish?"
+    : output ? facts ? "Measure correctly finished work through stops." : "How much more could you finish?"
     : goal === "cost" ? shiftPay ? `${example ? "Example wages" : "Wages"} per shift come to ${usdCents(shiftPay)}.` : "Which paid hours could you save?"
-    : goal === "nights" ? answer === "No one until morning" ? "The night shift needs to run unattended." : "Who handles a stop at night?"
-    : goal === "staffing" ? "How much of the shift still needs a person?"
+    : goal === "nights" ? answer === "No one until morning" ? "The night shift needs to run unattended." : facts ? "Check night coverage through stops." : "Who handles a stop at night?"
+    : goal === "staffing" ? facts ? "Check what still needs a person." : "How much of the shift still needs a person?"
     : goal === "quality" ? "Count only work that passes inspection."
     : check.workflow === "bedding" ? "Can a robot remove the sheets?"
     : null;
@@ -40,6 +42,7 @@ export function JobDecision({ check, goal, select, answer, onAnswer, follow, kin
       {headline && <h3>{headline}</h3>}
       {gap && <p><strong>{gap.name}’s published minimum would cost about {usd(gap.gap)} more a month</strong> than {example ? "the example wages" : "your wages"}, before setup.
         You’d pay for {gap.minimum} hours at the lowest published rate and use about {Math.round(gap.hours)}. This is outside research. See the source below.</p>}
+      {bottleneck && <p>Where work slows down · {bottleneck}</p>}
       {check.conflict && <p>Some numbers disagree. Check the hours, pace and pay below before relying on this estimate.</p>}
       {rate && answer === "Sealing and labeling" && target && <p>Count only correctly sealed and labeled {units}. Test {fmt(target)} per {perShift ? "shift" : period === "hr" ? "hour" : period} with real stoppages.</p>}
       {rate && <p>{answer !== "Sealing and labeling" && "Allow for stops and rejects. "} {noHiring ? "Keep the same staffing." : "Check who needs to help."}</p>}
@@ -49,7 +52,7 @@ export function JobDecision({ check, goal, select, answer, onAnswer, follow, kin
           ...(shifts && shifts * hours === numbers.weekHours ? [["Per week", current * shifts, target * shifts]] : [])].map(([label, a, b]) =>
           <tr key={label}><th scope="row">{label}</th><td>{fmt(+a)}</td><td>{fmt(+b)}</td></tr>)}</tbody>
       </table> : output && !rate && target && period && !check.conflict ? <p>How many operating hours are in that {period}? Add the hours to your description to see the hourly target. {noHiring && "Keep the same staffing."}</p>
-        : output && !target ? <p>Include a target and time period, such as finished orders per eight-hour shift.</p> : null}
+        : output && !target && !facts ? <p>Include a target and time period, such as finished orders per eight-hour shift.</p> : null}
       {goal === "cost" && <p>{answer === "None" ? "Unchanged payroll means no direct wage savings." :
         "Only paid hours you can remove count as wage savings. Include setup, minimums and ongoing help in the comparison."}</p>}
       {(goal === "nights" || goal === "staffing") && <p>Ask for a full shift showing who replenishes supplies, clears jams and restarts the equipment.

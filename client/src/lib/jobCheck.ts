@@ -51,9 +51,14 @@ function money(text: string) {
 // Remove financial clauses without swallowing a schedule or a restriction
 // later in the sentence. The service maximum travels only as a reviewed field.
 export function withoutPay(text: string) {
+  // A staffing constraint contains no wage amount. Keep its meaning in the screened preview.
+  text = text.replace(/\bpaid hours\b/gi, "labor hours").replace(/\bpayroll (stays|remains) (the same|unchanged)\b/gi, "staffing $1 $2");
   if (!hasMoney(text)) return text.trim();
   return text.replace(/\b(?:we\s+(?:would|could|can|are willing to)|we['’]d)\s+pay\s*(?:up to|at most|no more than)?\s*(?=[$€£])/gi, "")
+    .replace(/\bwe (?:would |could |might )?consider pay(?:ing)? (?:up to )?[$£€]\d+(?:\.\d+)?\s+(?:per |an? )?robot[- ]?hour\b/gi, "We would consider robot service")
     .replace(wage, "")
+    .replace(/,\s*each(?=\s*[.!?,]|$)/gi, "")
+    .replace(/\b(?:a worker|an employee|we would consider)\s*(?=[.!?,]|$)/gi, "")
     .replace(/\b(?:we\s+(?:would|could|can)|we['’]d)\s*(?=[.,!?]|$)/gi, "")
     .replace(/\b(?:(?:our|the) )?(?:(?:maximum|max|robot|service|employee|hourly) )+(?:budget|price|pay|wage|cap|limit)\s*(?:(?:is|of|at)\s*)?(?=[$€£])/gi, "")
     .replace(/[$€£]\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:per|an?|\/)\s*(?:(?:completed|finished) )?(?:robot[- ]?hour|hour|hr|h|item|order|piece|unit)\b)?(?:\s+(?:at most|maximum|max))?(?:\s+for (?:a |the )?(?:robot service|robot|service|automation)\b)?/gi, "")
@@ -72,7 +77,8 @@ export function jobCheck(raw: string) {
   const matches = (pattern: RegExp) => [...text.matchAll(pattern)];
   const lengths = matches(/\b(\w+(?:\.\d+)?)\s*[- ]\s*(?:hours?|hrs?)\s+shifts?\b/g).map(m => count(m[1])).filter(v => v > 0 && v <= 24);
   const runs = matches(/\b(\w+)\s+shifts?\s*(?:per|a|each|every|\/)\s*week\b/g).map(m => count(m[1])).filter(v => v > 0);
-  const shifts = unique(runs);
+  const workdays = matches(/\b(\w+) days? (?:per|a|each|every) week\b/g).map(m => count(m[1])).filter(n => n > 0 && n <= 7);
+  const shifts = unique(runs.length ? runs : lengths.length && !/\b(?:multiple|two|three|\d+) shifts? (?:a|per|each) day\b/.test(text) ? workdays : []);
   const days = matches(/\b(\w+(?:\.\d+)?)\s*[- ]\s*(?:hours?|hrs?)\s+(?:a |per |each |every )?day\b/g)
     .map(m => count(m[1])).filter(v => v > 0 && v <= 24);
   const dailyHours = unique(days);
@@ -89,7 +95,7 @@ export function jobCheck(raw: string) {
   const explicit = numbersFromWords([current]);
   // A team total over an elapsed interval is one rate, regardless of crew size.
   // Never multiply it by the number of people or assume a weekly schedule.
-  const intervals = [...current.matchAll(/\b(\d[\d,]*)\s+(orders?|shirts?|meals?|items?|units?|cases?|trays?|boxes|towels?|pieces?|kits?)\s+(?:together |in total |as a team )?(?:in|over|during)\s+(\w+(?:\.\d+)?)\s+(?:hours?|hrs?)\b/g)]
+  const intervals = [...current.matchAll(/\b(\d[\d,]*)\s+(orders?|shirts?|meals?|items?|units?|cases?|trays?|boxes|towels?|pieces?|kits?)\s+(?:out |together |in total |as a team )?(?:in|over|during)\s+(\w+(?:\.\d+)?)\s+(?:hours?|hrs?)\b/g)]
     .filter(m => !/\b(?:each|per person|per worker)\b/.test(current.slice(Math.max(0, m.index - 36), m.index) + " " + current.slice(m.index + m[0].length, m.index + m[0].length + 10)));
   const elapsed = unique(intervals.map(m => count(m[3])).filter(n => n > 0 && n <= 24));
   const hours = unique(lengths);
@@ -119,10 +125,12 @@ export function jobCheck(raw: string) {
     : goalCount?.unit === "week" && figures.weekHours ? target / figures.weekHours
     : /^h(?:our|r)$/.test(goalCount?.unit ?? "") ? target : undefined : undefined;
   const workflow = inferWorkflow(text);
+  const retainCrew = /\b(?:cannot|can't|can’t|won't|won’t|will not|can not|not going to) (?:eliminate|cut|remove|reduce|replace|let go of) (?:any |our |the |existing |paid )*(?:employees|staff|jobs|people|hours|workers|payroll)\b|\b(?:no (?:paid )?hours (?:can|could) be (?:cut|removed|eliminated)|keep(?:ing)? (?:all |the |our )*(?:employees|staff|workers)|payroll (?:stays|remains) (?:the same|unchanged))\b/.test(text);
+  const bottleneck = raw.match(/\b(?:bottlenecks?|holdup|slowest (?:step|part))\s+(?:is|are|comes? from)\s+([^.!?\n]+)/i)?.[1]?.trim();
   const nights = /\b(?:overnight|nights?|graveyard)\b/.test(text);
   const cost = /\b(?:spend less|save money|(?:lower|cut|reduce) (?:our |the )?(?:labor |staffing |operating )?costs?)\b/.test(text);
   const goal: Goal | null = target ? "output" : nights ? "nights" : cost ? "cost" : inferGoal(text);
-  return { figures, hours, dailyHours, shifts, volume, pay, maximum, target, targetPeriod: goalCount?.unit, targetNoun: goalCount?.noun, required,
+  return { retainCrew, bottleneck, figures, hours, dailyHours, shifts, volume, pay, maximum, target, targetPeriod: goalCount?.unit, targetNoun: goalCount?.noun, required,
     perShift, workflow, goal, conflict: !!conflict || targets.length > 1 || ambiguous,
     noHiring: /\b(?:without (?:adding|hiring)|no (?:extra|additional|new) (?:workers|staff|people|hires))\b/.test(text),
     restrictions: raw.split(/[.!?\n]+/).filter(s => restriction.test(s)).map(s => s.trim()) };

@@ -1,11 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { z } from "zod";
 import { dbAdmin } from "../../client/src/lib/firebaseAdmin";
-import { containsContactDetails, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
-import { checkEmail } from "../../client/src/lib/emailAddress";
-import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES } from "../../client/src/lib/pilotOffers";
 import { jobKindLabel } from "../../client/src/lib/jobDetailKinds";
-import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { UPDATE_VERSION, type UpdateRequest } from "../../client/src/lib/taskUpdates";
 import { decryptBoundFieldValue, encryptBoundFieldValue } from "./field-encryption";
 import { appOrigin } from "./appOrigin";
@@ -19,25 +14,8 @@ import { getEmailTransportStatus, sendEmail } from "./email";
 import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
 import { digest, readChange, reviewPlaceholder, type Change } from "./taskUpdateChanges";
 
-const brief = (max: number) => z.string().trim().min(1).max(max).refine(s => /[a-z]/i.test(s)
-  && !/[\x00-\x1f$]|\b(?:wages?|salary|pay rate)\b/i.test(s) && !containsContactDetails(s)
-  && !identifyingDetailsRemoved(s, { names: [], contacts: [], addresses: [] }));
-const amount = z.number().finite().positive().max(1_000_000);
-export const stateCode = z.string().refine(code => US_STATE_CODES.includes(code));
-const storedRequest = z.object({
-  email: z.string().trim().toLowerCase().max(320).refine(s => !s.includes("/") && checkEmail(s).ok),
-  task: brief(JOB_DESCRIPTION_MAX_LENGTH), kind: z.enum(PILOT_OFFER_JOB_TYPES), state: stateCode.optional(),
-  source: z.enum(["accepted", "edited", "self"]), consent: z.literal(UPDATE_VERSION),
-  criterion: z.discriminatedUnion("barrier", [
-    z.object({ barrier: z.literal("price"), maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
-    z.object({ barrier: z.literal("pace"), minimum: z.object({ value: amount, unit: z.literal("good_units_hour") }).strict().optional() }).strict(),
-    z.object({ barrier: z.literal("step"), step: brief(100).optional() }).strict(),
-    z.object({ barrier: z.enum(["minimum", "coverage", "reliability", "timing", "other", "exploring"]) }).strict(),
-  ]).optional(),
-}).strict();
-
-// Older requests without a state remain readable and deletable.
-export const requestSchema = storedRequest.refine(r => r.criterion?.barrier !== "coverage" || !!r.state);
+import { storedRequest } from "./taskUpdateInput";
+export { requestSchema, stateCode } from "./taskUpdateInput";
 
 const collection = "privateTaskUpdates";
 const mailbox = "privateTaskUpdateTestMail";
@@ -169,7 +147,7 @@ export async function verifyUpdate(r: UpdateRequest, code: string) {
     if (row.status === "verified") {
       const { recheck, ...existing } = row;
       const previous = await unseal(ref.id, row);
-      if (digest([previous.state, previous.criterion]) === digest([r.state, r.criterion])) {
+      if (digest([previous.state, previous.criterion, previous.requirements, previous.context]) === digest([r.state, r.criterion, r.requirements, r.context])) {
         tx.set(ref, existing);
       } else {
         const sealed = await encryptBoundFieldValue(JSON.stringify(r), collection + "/" + ref.id);
@@ -204,11 +182,11 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   for (const doc of docs) {
     const row = doc.data() as RecordData;
     if (!active(row)) continue;
-    const { kind, state, criterion, task, source, email } = await unseal(doc.id, row);
+    const { kind, state, criterion, task, source, email, requirements, context } = await unseal(doc.id, row);
     if (await isEmailSuppressed(email, "optional_updates")) continue;
     if ((!filters.kind || filters.kind === kind) && (!filters.state || filters.state === state)
       && (!filters.barrier || filters.barrier === (criterion?.barrier ?? "unspecified"))) {
-      rows.push({ id: doc.id, kind, task, state, criterion, source, verifiedAt: row.verifiedAt,
+      rows.push({ id: doc.id, kind, task, state, criterion, source, requirements, context, verifiedAt: row.verifiedAt,
         alerts: row.sent.length, queued: !!row.delivery, failed: row.failed?.length ?? 0 });
     }
   }
@@ -230,9 +208,9 @@ export async function savedUpdate(token: string) {
   const id = token.split(".")[0];
   const row = (await database().collection(collection).doc(id).get()).data() as RecordData | undefined;
   if (!row || !same(stopCode(id, row.nonce), token)) return null;
-  const { kind, task, state, criterion } = await unseal(id, row);
+  const { kind, task, state, criterion, requirements, context } = await unseal(id, row);
   const verified = active(row);
-  return { kind, task, ...(state ? { state } : {}), ...(criterion ? { criterion } : {}),
+  return { kind, task, ...(requirements ? { requirements } : {}), ...(context ? { context } : {}), ...(state ? { state } : {}), ...(criterion ? { criterion } : {}),
     verified, ...(verified ? { until: row.verifiedAt + YEAR } : {}) };
 }
 

@@ -38,3 +38,27 @@ it("the directory can only recover the active account's matching draft and allow
   localStorage.removeItem(storageKey);
   expect(directoryCheck(job, "manager")).toBeUndefined();
 });
+
+it("reuses reviewed goals and constraints only for an unchanged tab draft", () => {
+  const recovery = newSiteCaptureRecovery();
+  const storageKey = siteCaptureDraftKey("manager", "default");
+  const task = "Pack skincare samples. Keep the team. Later we might run at night.";
+  Object.assign(recovery.draft, { kind: "packing_kitting", task });
+  const job: DescribedJob = {
+    draftId: recovery.requestId, kind: "packing_kitting", atIso: new Date().toISOString(),
+    numbers: { people: 1, payAnHour: 25, weekHours: 40, perHour: null },
+    touched: { people: false, payAnHour: false, weekHours: false, perHour: false },
+  };
+  localStorage.setItem(storageKey, JSON.stringify(recovery));
+  rememberCheck(storageKey, recovery.requestId, { priority: null, answer: "" }, "self", { task, review: {
+    kind: "packing_kitting", goal: "quality", test: "Check each item.", question: null,
+    facts: { steps: ["Pack skincare samples"], constraints: [], bottlenecks: [], quantities: [], exceptions: [],
+      secondary: [], retained: "Keep the team", future: ["Later we might run at night"] },
+  } });
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/skincare|Keep the team/);
+  expect(directoryCheck(job, "manager")).toMatchObject({ limitedSavings: true,
+    task: { task, requirements: { primary: "quality", retained: "Keep the team" } } });
+  recovery.draft.task = "Pack spare parts.";
+  localStorage.setItem(storageKey, JSON.stringify(recovery));
+  expect(directoryCheck(job, "manager")?.task.requirements).toBeUndefined();
+});

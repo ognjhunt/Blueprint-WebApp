@@ -1,15 +1,34 @@
 import type { OfferJobType } from "./pilotOffers";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Goal } from "./checkModel";
 
 // Independent of posting and email consent. A new purpose or provider needs a
 // new notice and version. Only the reviewed task is sent, never the form.
 export const ADVICE_VERSION = "job-advice-2026-12-16.1";
 export const ADVICE_NOTICE = "Fullshift sends only the text shown here to OpenAI for this check. Nothing is posted or emailed. Leave out names, contact details, pay and confidential information.";
-export type JobAdvice = { test: string; question: string; kind?: OfferJobType; goal?: Goal };
+// Leave room for the reviewed answers and explicit corrections on a full-length job.
+export const REVIEW_LIMIT = JOB_DESCRIPTION_MAX_LENGTH + 512;
+// Long, multi-step descriptions need more generation time. Both sides cancel
+// abandoned work. The browser adds time for CSRF, attestation and transport.
+export const reviewBudgetMs = (task: string) => task.length >= 1200 ? 15000 : 8000;
+export const goalValues = ["output", "cost", "nights", "staffing", "quality"] as const;
+export const factLabels = {
+  steps: "Work in order", bottlenecks: "Where work slows down", constraints: "Requirements",
+  exceptions: "Exceptions", quantities: "Staffing and output", future: "Later goals",
+};
+export type JobFacts = Record<keyof typeof factLabels, string[]> & {
+  secondary: Goal[]; retained: string | null;
+};
+export type OutputTarget = { value: number; period: "hour" | "shift" | "day" | "week"; unit?: string; quote: string };
+export type JobAdvice = {
+  target?: OutputTarget;
+  test: string | null; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
+  uncertain?: boolean; alternative?: OfferJobType;
+};
 
 export function safeAdviceText(raw: string) {
   const text = raw.normalize("NFKC");
-  return text.length >= 8 && text.length <= 1200 && /[a-z]/i.test(text)
+  return text.length >= 8 && text.length <= REVIEW_LIMIT && /[a-z]/i.test(text)
     && !/[\x00-\x1f$£€¥@<>]|\b(?:pay(?:ing|roll)?|paid|earn(?:s|ing)?|wages?|salar(?:y|ies)|dollars?|cents?|usd|compensation|budget|mailto|https?)\b/i.test(text)
     && !/(?:\d[\s().+-]*){7}|\b\d+\s+(?:[a-z]+\s+){1,4}(?:st|street|ave|avenue|rd|road|lane|ln|blvd|drive|dr)\b|\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }

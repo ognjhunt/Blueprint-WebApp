@@ -81,10 +81,10 @@ const RULES: ReadonlyArray<[OfferJobType, RegExp]> = [
   ["palletizing", /\bpalleti[sz]\w*|\bpallets?\b/i],
   ["machine_tending", /\bcnc\b|\blathes?\b|\bmilling\b|\binjection[- ]mold\w*|\bpress brakes?\b|\bstamping\b|\bmachine[- ]tend\w*|\btend(?:s|ing)?\s+(?:the |a |each )?machines?\b|\bload(?:s|ing)?\s+(?:the |a |each |every )?(?:machine|press|lathe|mill|oven|fixture)s?\b|\b(?:power|hydraulic|punch) press\b/i],
   ["cleaning", /\bmop\w*|\bvacuum\w*|\bscrub\w*|\bsweep\w*|\bwip(?:e|es|ed|ing)\b|\bdisinfect\w*|\bsaniti[sz]\w*|\bcleaning\b|\bclean(?:s|ed)?\s+(?:the|up|down|all|each|every|floors?|rooms?|restrooms?|bathrooms?|windows?|surfaces?|tables?|counters?|lobbies|lobby|halls?|hallways?)\b/i],
-  ["food_portioning", /\bportion\w*|\bingredients?\b/i],
+  ["food_portioning", /\bportion(?:s|ing|ed)?\b/i],
   ["laundry_folding", /\bfold(?:s|ed|ing)?\b/i],
   ["sorting", /\bsort(?:s|ed|ing)?\b/i],
-  ["packing_kitting", /\bpack(?:s|ed|ing)?\b|\bkit(?:s|ting)?\b|\bmailer\w*|\b(?:bottles?|slips?|tape|label)\b[\s\S]*\bcartons?\b|\bcartons?\b[\s\S]*\b(?:slips?|tape|label)\b/i],
+  ["packing_kitting", /\bpack(?:s|ed|ing)?\b|\bkit(?:s|ting)?\b|\bmailer\w*|\b(?:bottles?|slips?|tape|label)\b[^.!?]*\bcartons?\b|\bcartons?\b[^.!?]*\b(?:slips?|tape|label)\b/i],
   ["transport", /\bdeliver\w*|\bbring(?:s|ing)?\b|\bcarry(?:ing)?\b|\bcarries\b|\bcarried\b|\btransport\w*|\bshuttl\w*|\bfetch\w*|\bhaul\w*|\bbetween (?:floors|rooms|departments|buildings|stations|areas)\b|\belevators?\b|\broutes?\b|\bcarts?\b|\btotes?\b/i],
 ];
 
@@ -97,8 +97,15 @@ export function jobKindFromWords(words: string): OfferJobType | null {
   // A destination like a laundry cart is weak evidence of the primary action.
   const inferred = inferWorkflow(work);
   if (inferred === "bedding") return "other";
-  if (inferred === "transport" && /\bfolded\b/i.test(work)) return inferred;
-  if (inferred === "food_portioning" && /\b(?:scoop|fill|serv|add|dispens|portion|rice|chicken)/i.test(work)) return inferred;
+  // A directed move takes precedence over a package label or a destination.
+  const move = /\b(?:mov(?:e|ing)|carry|bring|transport|take|run|haul(?:ing)?|deliver)\b[^.!?]*\b(?:to|between)\b/i.test(work);
+  if (move && !/\b(?:stack|unload|palletize)\b/i.test(work)) return "transport";
+  if (/(?:^|[.!?] | to )(?:sort(?:ing)?|separate) /i.test(work) && !/\b(?:fold|pack|portion)\b/i.test(work)) return "sorting";
+  if (inferred === "packing_kitting" && !/\b(?:unload|palletize|sort|move|carry)\b/i.test(work)) return inferred;
+  if (inferred === "pick_and_place") return /\bpick\w*\b/i.test(work) ? inferred : null;
+  if (inferred === "machine_tending") return inferred;
+  if (inferred === "food_portioning" && /\b(?:scoop|fill|serv|dispens|portion|ladle)/i.test(work)) return inferred;
   for (const [kind, pattern] of RULES) if (pattern.test(work)) return kind;
-  return inferred;
+  if (inferred === "laundry_folding" && !/\b(?:fold\w*|stack|stain\w*)\b/i.test(work)) return null;
+  return inferred ?? (/\b(?:scoop|dispense|weigh|ladle)\b[^.!?]{0,50}\bingredients?\b/i.test(work) ? "food_portioning" : null);
 }

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
-import { ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type JobAdvice } from "@/lib/jobAdvice";
+import { reviewBudgetMs, factLabels, ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type JobAdvice } from "@/lib/jobAdvice";
 import { JOB_EXAMPLES } from "@/lib/jobExamples";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
 // Keyed to the current assessment. A change aborts the old request and never
 // sends the revised description without a new press.
-export function JobAdvicePanel({ task, description, kind, onKind }: {
-  task: string; description: string; kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
+export function JobAdvicePanel({ task, description, kind, onKind, onReviewed }: {
+  task: string; description: string; kind: OfferJobType | null; onKind: (kind: OfferJobType) => void; onReviewed?: (review: JobAdvice) => void;
 }) {
   const [status, setStatus] = useState<"idle" | "busy" | "slow" | "failed">("idle");
   const checking = status === "busy" || status === "slow";
@@ -25,7 +25,8 @@ export function JobAdvicePanel({ task, description, kind, onKind }: {
     const delay = window.setTimeout(() => setStatus(current => current === "busy" ? "slow" : current), 4000);
     return () => window.clearTimeout(delay);
   }, [status]);
-  if ((task === description && JOB_EXAMPLES.some(item => item.starter === description)) || !safeAdviceText(task) || !safeAdviceText(description)) return null;
+  if (task === description && JOB_EXAMPLES.some(item => item.starter === description)) return null;
+  if (!safeAdviceText(task) || !safeAdviceText(description)) return <p className="bare-helper">Your check stays local. To use AI, review the length and remove contact details, pay or links from the description.</p>;
 
   async function check() {
     if (active.current) return;
@@ -36,7 +37,7 @@ export function JobAdvicePanel({ task, description, kind, onKind }: {
       controller.abort();
       active.current = null;
       setStatus("failed");
-    }, 11000);
+    }, reviewBudgetMs(task) + 3000);
     try {
       // The full redactor uses newer regexp syntax. Keep it off the initial
       // iPhone path. If it cannot load, keep the entire check local.
@@ -54,10 +55,11 @@ export function JobAdvicePanel({ task, description, kind, onKind }: {
       });
       if (!response.ok) throw new Error();
       const result: JobAdvice = await response.json();
-      if (!result.question || !result.test) throw new Error();
+      if (!result.facts && (!result.test || !result.question)) throw new Error();
       if (!controller.signal.aborted) {
         setStatus("idle");
         setAdvice(result);
+        if (result.facts) onReviewed?.(result);
       }
     } catch {
       if (!controller.signal.aborted) setStatus("failed");
@@ -69,9 +71,20 @@ export function JobAdvicePanel({ task, description, kind, onKind }: {
 
   return <div className="dj-advice" aria-live="polite">
     {advice ? <>
-      <strong>What to test · AI suggestion</strong>
-      <p>{advice.test}</p>
-      <p>{advice.question}</p>
+      {advice.test ? <><strong>What to test · AI suggestion</strong>
+        <p>{advice.test}</p></> : <p>AI found the steps but couldn’t suggest a test that covers your answer.</p>}
+      {advice.question && <p>{advice.question}</p>}
+      {advice.facts && <details open={!advice.test || undefined}>
+        <summary>Review what AI understood</summary>
+        {advice.uncertain && <p>The type of work is uncertain. Check the category above.</p>}
+        {Object.entries(factLabels).map(([field, label]) => {
+          const items = advice.facts![field as keyof typeof factLabels];
+          return items.length ? <p key={field}><strong>{label}</strong> · {items.join(field === "steps" ? " → " : " · ")}</p> : null;
+        })}
+        {advice.facts.retained && <p>Keeping staff · {advice.facts.retained}</p>}
+        {advice.facts.secondary.length > 0 && <p>Other priorities · {advice.facts.secondary.join(", ")}</p>}
+        <p>Edit the job or choose a different priority above to change the assessment.</p>
+      </details>}
       {advice.kind && advice.kind !== kind && advice.kind !== "other" &&
         <button type="button" className="dj-skip" onClick={() => onKind(advice.kind!)}>
           Check as {jobKindLabel(advice.kind)}

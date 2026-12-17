@@ -5,13 +5,16 @@ import { scenarios } from "../../scripts/qa/job-advice-cases";
 import { comparison, costUsd, prepare } from "../../scripts/qa/job-advice-benchmark";
 
 it("screens every synthetic job without leaking reference labels, grading notes or pay", () => {
+  expect(new Set(scenarios.map(s => s.words)).size).toBeGreaterThanOrEqual(100);
+  expect(scenarios.filter(s => s.words.length >= 1500).length).toBeGreaterThanOrEqual(3);
+  expect(Math.max(...scenarios.map(s => s.words.length))).toBe(5000);
   expect(new Set(scenarios.map(s => s.id)).size).toBe(scenarios.length);
   expect(new Set(scenarios.map(s => s.kind))).toEqual(new Set(PILOT_OFFER_JOB_TYPES));
   for (const s of scenarios) {
     const { task } = prepare(s);
     expect(task).not.toContain(s.focus);
     if (s.answer) expect(task).toContain(s.answer);
-    if (s.words.includes("$")) expect(task).not.toMatch(/\b(?:17|18|25)\b|\$/);
+    for (const [, amount] of s.words.matchAll(/\$(\d+)/g)) expect(task).not.toMatch(new RegExp("\\b" + amount + "\\b|\\$"));
     if (s.overrides) expect(task).toContain("60 completed per hour as a team");
   }
 });

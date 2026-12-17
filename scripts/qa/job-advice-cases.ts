@@ -1,3 +1,4 @@
+import { challenges } from "./job-advice-challenges";
 // Invented cases only. No customer exports, contact information or real sites.
 // The reference and grading notes never go into the model request.
 import type { Goal } from "../../client/src/lib/checkModel";
@@ -9,6 +10,7 @@ export type Scenario = {
   kind: OfferJobType;
   goal: Goal | null;
   words: string;
+  selectedPriority?: Goal;
   answer?: string;
   overrides?: JobNumbers;
   // Minimum constraint for the trial. A reviewer also checks for contradictions.
@@ -17,6 +19,7 @@ export type Scenario = {
 
 const cases = "Take sealed cases from the end of our line and stack them on pallets. One person does it 10 hours a week at $17 an hour.";
 export const scenarios: Scenario[] = [
+  ...challenges,
   { id: "cases", kind: "palletizing", goal: "cost", words: cases + " We want lower costs.",
     focus: "Pallet stacking and how much human help remains." },
   { id: "spend", kind: "palletizing", goal: "cost", words: cases + " We want to spend less.",
@@ -46,7 +49,7 @@ export const scenarios: Scenario[] = [
   { id: "night", kind: "machine_tending", goal: "nights",
     words: "Feed blanks into a lathe and unload finished parts overnight. Sometimes a blank sticks in the chute. We need night coverage.",
     answer: "Remote help only", focus: "A jam or stoppage with only remote assistance or autonomous recovery." },
-  { id: "returns", kind: "sorting", goal: "quality",
+  { id: "returns", selectedPriority: "quality", kind: "sorting", goal: "quality",
     words: "Sort returned shoes into resell, repair or scrap. Too many pairs with split soles end up back on the shelf.",
     answer: "Missed defects", focus: "Catch split soles and keep them out of resale." },
   { id: "towels", kind: "laundry_folding", goal: "quality",
@@ -61,7 +64,7 @@ export const scenarios: Scenario[] = [
   { id: "gates", kind: "transport", goal: null,
     words: "Run full bins from molding to inspection and bring the empties back. There's a swing door halfway and forklifts use that aisle too.",
     focus: "Bin movement through the shared aisle or swing door." },
-  { id: "parts", kind: "pick_and_place", goal: "quality",
+  { id: "parts", selectedPriority: "quality", kind: "pick_and_place", goal: "quality",
     words: "Pick polished caps out of a tote and place each face up in a tray. We want to stop scratching them.",
     answer: "Damage", focus: "Cap handling without scratching or surface damage." },
   { id: "soup", kind: "food_portioning", goal: "quality",
@@ -76,7 +79,7 @@ export const scenarios: Scenario[] = [
   { id: "mail", kind: "sorting", goal: "output",
     words: "Sort our mail by department. Need 900 envelopes an hour, including the ones with hard to read handwriting.",
     focus: "Sustained sorting with hard-to-read handwriting." },
-  { id: "fragile", kind: "packing_kitting", goal: "quality",
+  { id: "fragile", selectedPriority: "quality", kind: "packing_kitting", goal: "quality",
     words: "Box the jam jars in sets of six. They look alike and folks keep putting the wrong flavors in the gift boxes.",
     answer: "Wrong items", focus: "Check flavor selection or mix in the box." },
   { id: "correction", kind: "packing_kitting", goal: "output",

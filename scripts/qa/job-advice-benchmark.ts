@@ -43,7 +43,9 @@ export function costUsd(model: Candidate, path: "decisions" | "responses", usage
 
 export function prepare(s: Scenario) {
   const kind = jobKindFromWords(s.words);
-  const a = assessJob(s.words, kind, { priority: null, answer: s.answer ?? "" }, s.overrides);
+  if (s.answer && !assessJob(s.words, kind, { priority: s.selectedPriority ?? null, answer: "" }, s.overrides).follow?.options.includes(s.answer))
+    throw new Error("Follow-up is not offered for " + s.id);
+  const a = assessJob(s.words, kind, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" }, s.overrides);
   if (s.answer && a.choice !== s.answer) throw new Error("Invalid answer for " + s.id);
   const { task } = adviceRequest.parse({ task: a.task, consent: ADVICE_VERSION });
   return { id: s.id, kind, goal: a.goal, task };

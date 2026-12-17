@@ -14,12 +14,16 @@ new version. Existing accounts, jobs, test records and marketing choices grant n
 
 This notice supplements the existing Privacy Policy for a new, voluntary service.
 The acceptance pair for accounts and the job posting statement stay unchanged.
-Only the email, reviewed task, kind, suggestion source, optional state and optional
-condition go to the service, with consent, verification, abuse limits and delivery
-metadata. The editable update description keeps up to 5,000 characters. Longer
-requests must be edited before sending. The optional state and service price
-can be filled from the description and are shown for review before submission.
-Calculator pay and derived amounts stay in the browser.
+The service receives the email, reviewed task and answers, kind, suggestion source,
+optional state and optional matching conditions, with consent, verification,
+abuse limits and delivery metadata. The editable description keeps up to 5,000
+characters. Up to 512 additional characters carry reviewed answers and
+corrections when they would overflow the description. With a separate AI review,
+the customer can include or remove extracted requirements and priorities.
+Quoted requirements must occur in the screened description or answers.
+The customer sees the suggested state, service ceiling and minimum pace before
+submission. If both price and pace are requested, staff must verify both.
+Calculator wages and financial projections stay in the browser.
 Use generic example links. Keep personal data out of links, logs and external AI prompts.
 
 ## Review a single request
