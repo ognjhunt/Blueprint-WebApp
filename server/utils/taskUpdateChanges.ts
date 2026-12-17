@@ -119,6 +119,8 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
       `The company reports ${good} good units an hour on similar work.\n`;
   } else if (change.proof) return null;
   if (c?.barrier === "price") {
+    const setup = "setUp" in terms.sitePays ? terms.sitePays.setUp : undefined;
+    if (c.setupMaximum && setup !== undefined && setup > c.setupMaximum) return null;
     const rate = publishedRate(terms);
     if (!rate || (c.maximum && (rate.unit !== c.maximum.unit || rate.value > c.maximum.value))) return null;
   }

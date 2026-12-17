@@ -30,7 +30,8 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   if (value && barrier === "step") return { barrier, step: value };
   if (barrier === "price") {
     const pace = Number(fields.get("minimum"));
-    return { barrier, ...(value ? { maximum: { value: Number(value),
+    const setupMaximum = Number(fields.get("setupMaximum"));
+    return { barrier, ...(setupMaximum ? { setupMaximum } : {}), ...(value ? { maximum: { value: Number(value),
       unit: fields.get("unit") === "usd_item" ? "usd_item" as const : "usd_robot_hour" as const } } : {}),
       ...(pace ? { minimum: { value: pace, unit: "good_units_hour" as const } } : {}) };
   }
@@ -156,7 +157,7 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
     if (preferences.current?.contains(event.target as Node)) preferences.current.open = true;
   }} autoComplete="off" method="post">
     <h3 id="updates-title" className={compact && !done && !pending ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : compact ? "Private updates" : "Email me when there’s a match"}</h3>
-    {(!compact || pending) && <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
+    {!compact && <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
       {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>}
     {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
       : <>
@@ -180,7 +181,6 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
             {(barrier || (knownState && area)) && " · Edit condition or state"}
           </>}</summary>
           <div className="dj-preferences-fields">
-            {compact && taskFields}
             <label>What would make this worth another look?
               <select className="bare-select" value={barrier} onChange={e => { choose(e.target.value as Barrier | ""); setChanged(undefined); }}>
                 <option value="">Optional</option>{Object.entries(BARRIERS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
@@ -199,6 +199,10 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
                 <input name="minimum" type="number" className="bare-input" min="0.0001" max="1000000" step="any" value={pace}
                   onChange={event => setChanged({ original: suggestedPace, text: event.target.value })} />
               </label>}
+              {barrier === "price" && suggested?.barrier === "price" && suggested.setupMaximum && <label>Maximum installation cost in dollars (optional)
+                <input name="setupMaximum" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
+                  key={suggested.setupMaximum} defaultValue={suggested.setupMaximum} inputMode="decimal" />
+              </label>}
               {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit" value={price.unit} onChange={event => setPrice({ ...price, unit: event.target.value })}>
                 <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
               </select>}
@@ -209,7 +213,8 @@ export function TaskUpdates({ task, compact, close, initialState = "", suggested
         <div className="dj-consent">
           <details><summary>What we save</summary>
             <p>{UPDATE_CONSENT}</p>
-            <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and source shown above, any answers you give and your permission.
+            {compact && <p className="dj-saved-preview" tabIndex={0}>{[brief, task.context].filter(Boolean).join(" ")}</p>}
+            <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and its source, any answers you give and your permission.
               Verifying the same task again replaces its optional answers. A different task gets its own updates.
               Match emails may include a private link. Anyone with it can see your task for seven days.
               We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.

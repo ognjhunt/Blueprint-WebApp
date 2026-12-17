@@ -100,7 +100,7 @@ it("keeps a 5,000-character description typed with spaces or a line break around
 it("keeps a description over the limit as a draft, up to the store's own bound, but never as a submission", () => {
     const key = siteCaptureDraftKey(null, "none");
     const row = make();
-    const over = ` ${"t".repeat(5001)} `;
+    const over = ` ${"t".repeat(10001)} `;
     expect(writeSiteCaptureRecovery(key, { ...row, draft: { ...row.draft, task: over } })).toBe(true);
     expect(readSiteCaptureRecovery(key)?.draft.task).toBe(over);
     expect(siteCaptureRecoveryFits({ ...row, draft: { ...row.draft, task: "t".repeat(20_000) } })).toBe(true);
@@ -109,23 +109,23 @@ it("keeps a description over the limit as a draft, up to the store's own bound, 
     expect(writeSiteCaptureRecovery(key, huge)).toBe(false);
     expect(readSiteCaptureRecovery(key)?.draft.task).toBe(over);
     localStorage.clear();
-    const task = "t".repeat(5001);
+    const task = "t".repeat(10001);
     localStorage.setItem(key, JSON.stringify({ ...row, draft: { ...row.draft, task }, pending: { endpoint: "/api/inbound-request", acknowledged: false,
       body: JSON.stringify({ requestId: row.requestId, retryToken: row.retryToken, buyerType: "site_operator", taskStatement: task,
         siteLocation: row.draft.location.trim(), captureRegion: row.draft.region }) } }));
     expect(readSiteCaptureRecovery(key)).toBeNull();
 });
 
-// Owner, 2026-11-30: a description may run to 5,000 characters, in paragraphs, with quotes and inch marks. A submission of
+// Owner, 2026-11-30: a description may run to 10,000 characters, in paragraphs, with quotes and inch marks. A submission of
 // one waiting to be sent again holds it twice (`taskStatement`, `taskDescription`), each written out by JSON; the store
 // keeps and reads back every such submission, so the form never says the browser cannot save a description within the
 // limit.
-it("keeps a submission of a 5,000-character description in paragraphs, with quotes and inch marks, waiting to be sent again", () => {
+it("keeps a submission of a 10,000-character description in paragraphs, with quotes and inch marks, waiting to be sent again", () => {
     const key = siteCaptureDraftKey(null, "none");
     const row = make();
     const paragraph = 'Each carton is 16" x 12" x 10", marked "FRAGILE", and lands on the conveyor every 20 seconds.\n\n';
-    const task = `${paragraph.repeat(60).slice(0, 4999)}.`;
-    expect(task.trim()).toHaveLength(5000);
+    const task = `${paragraph.repeat(120).slice(0, 9999)}.`;
+    expect(task.trim()).toHaveLength(10000);
     row.draft.task = task;
     const body = JSON.stringify({ requestId: row.requestId, retryToken: row.retryToken, firstName: "", lastName: "",
       email: row.draft.email, roleTitle: "Site operator", buyerType: "site_operator", accountSignup: false, acceptedTerms: true,

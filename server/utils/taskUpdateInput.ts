@@ -24,7 +24,7 @@ export const storedRequest = z.object({
   context: brief(512).optional(), requirements: requirements.optional(),
   source: z.enum(["accepted", "edited", "self"]), consent: z.literal(UPDATE_VERSION),
   criterion: z.discriminatedUnion("barrier", [
-    z.object({ barrier: z.literal("price"), minimum, maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
+    z.object({ barrier: z.literal("price"), setupMaximum: amount.optional(), minimum, maximum: z.object({ value: amount, unit: z.enum(["usd_robot_hour", "usd_item"]) }).strict().optional() }).strict(),
     z.object({ barrier: z.literal("pace"), minimum }).strict(),
     z.object({ barrier: z.literal("step"), step: brief(100).optional() }).strict(),
     z.object({ barrier: z.enum(["minimum", "coverage", "reliability", "timing", "other", "exploring"]) }).strict(),

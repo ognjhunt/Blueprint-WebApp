@@ -50,14 +50,13 @@ async function replay(s: Scenario) {
     expect(new URL(page.url()).search).toBe("");
     const check = (text: string) => ({ path: "/api/job-check", body: { consent: ADVICE_VERSION, task: text } });
     await expect.poll(() => writes).toEqual([check(original)]);
-    if (edited) await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-    if (s.selectedPriority) {
-      const labels = { quality: "Quality", output: "More output", cost: "Lower cost", nights: "Cover nights", staffing: "Staffing" };
-      await page.getByRole("button", { name: labels[s.selectedPriority], exact: true }).click();
+    if (edited) {
+      await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+      await page.getByRole("button", { name: "Edit job", exact: true }).click();
+      expect(task.startsWith(original)).toBe(true);
+      await page.locator("#start-task").fill(s.words + "\n" + task.slice(original.length).trim());
+      await page.getByRole("button", { name: "Check my job", exact: true }).click();
     }
-    if (s.answer) await page.locator(".dj-follow select").selectOption({ label: s.answer });
-    if (s.overrides?.perHour) await page.locator("#start-per-hour").fill(String(s.overrides.perHour));
-    if (edited) await page.getByRole("button", { name: "Check my job", exact: true }).click();
     if (advice?.capability) await expect(page.locator(".dj-advice")).toContainText(advice.capability);
     else if (advice?.facts) await expect(page.locator(".dj-result h1")).toBeVisible();
     else await expect(page.locator(".dj-advice")).toContainText("Try again");
@@ -69,7 +68,7 @@ async function replay(s: Scenario) {
       console.log(JSON.stringify({ id: s.id, mode: "clarification", categoryCorrect: advice.kind === s.kind }));
       return;
     }
-    if (advice?.facts) await page.locator(".dj-result-updates > summary").click();
+    await page.locator(".dj-result-updates > summary").click();
     if (s.siteState !== undefined && advice) {
       expect(advice.siteState).toBe(s.siteState);
       const field = page.getByLabel("Job state");
@@ -90,7 +89,7 @@ async function replay(s: Scenario) {
     if (s.id === "dallas") {
       expect(saved.state).toBe("TX");
       expect(saved.criterion).toMatchObject({ barrier: "price", maximum: { value: 35 }, minimum: { value: 112.5 } });
-      await expect(page.locator(".dj-answer")).toContainText("50.0%");
+      await expect(page.locator(".dj-goals-summary")).toContainText("50.0%");
       await expect(page.locator("#start-pay")).toHaveValue("22");
     }
     await page.getByRole("button", { name: "Verify my email" }).click();

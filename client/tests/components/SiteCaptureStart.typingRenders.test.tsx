@@ -106,16 +106,16 @@ it("shows the counter from 90% of the limit up to the limit, as before, and the 
   commits.length = 0;
   await type(`${below}x`);
   expect(commits.length).toBeGreaterThan(0);
-  expect(counter()).toBe("4,500 of 5,000 characters");
+  expect(counter()).toBe("9,000 of 10,000 characters");
   expect(document.querySelector("#start-task")!.getAttribute("aria-describedby")).toBe("start-task-count");
   await type(`  ${below}xx\n`);
-  expect(counter()).toBe("4,501 of 5,000 characters");
+  expect(counter()).toBe("9,001 of 10,000 characters");
   await type("x".repeat(JOB_DESCRIPTION_MAX_LENGTH));
-  expect(counter()).toBe("5,000 of 5,000 characters");
+  expect(counter()).toBe("10,000 of 10,000 characters");
   expect(document.querySelector("#start-task-error")).toBeNull();
   await type("x".repeat(JOB_DESCRIPTION_MAX_LENGTH + 1));
   expect(counter()).toBeNull();
-  expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.");
+  expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 10,001 characters. Shorten it to 10,000 characters or fewer.");
   await type(below);
   expect(counter()).toBeNull();
   expect(document.querySelector("#start-task-error")).toBeNull();
@@ -124,23 +124,23 @@ it("shows the counter from 90% of the limit up to the limit, as before, and the 
 
 it("counts the details and the kind that labels them with the words, as sent, and a restored draft the same", async () => {
   const view = await renderCounted();
-  const words = "x".repeat(4480);
+  const words = "x".repeat(8980);
   await type(words);
   expect(counter()).toBeNull();
   const group = screen.getByRole("group", { name: JOB_DETAILS_TITLE });
-  // 4480 + "." + "\n\n" + "Anything unusual: " + 10 characters + "." = 4512.
+  // 8980 + "." + "\n\n" + "Anything unusual: " + 10 characters + "." = 9012.
   await change(within(group).getByLabelText("Anything unusual"), "y".repeat(10));
-  expect(counter()).toBe("4,512 of 5,000 characters");
+  expect(counter()).toBe("9,012 of 10,000 characters");
   expect(counter()).toBe(jobDescriptionCount(composeJobDescription(words, { unusual: "y".repeat(10) }, null).length));
   // Another kind's questions label the same answer: the count is the description as it would be sent.
   fireEvent.click(within(group).getByRole("button", { name: "Change" }));
   await change(document.querySelector("#start-details-kind-select")!, "palletizing");
   expect(within(group).getByLabelText("The stacking pattern, and anything unusual")).toHaveValue("y".repeat(10));
   expect(counter()).toBe(jobDescriptionCount(composeJobDescription(words, { unusual: "y".repeat(10) }, "palletizing").length));
-  expect(counter()).toBe("4,538 of 5,000 characters");
+  expect(counter()).toBe("9,038 of 10,000 characters");
   // A letter typed in the box near the limit still updates the count with the details.
   await type(`${words}z`);
-  expect(counter()).toBe("4,539 of 5,000 characters");
+  expect(counter()).toBe("9,039 of 10,000 characters");
   // A reload puts the draft back with the same count.
   const key = siteCaptureDraftKey(null, "default");
   await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(`${words}z`));
@@ -148,7 +148,7 @@ it("counts the details and the kind that labels them with the words, as sent, an
   act(() => view.unmount());
   await renderCounted();
   await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(`${words}z`));
-  expect(counter()).toBe("4,539 of 5,000 characters");
+  expect(counter()).toBe("9,039 of 10,000 characters");
   // The answer cleared, the box's words alone are below the counter.
   await change(screen.getByLabelText("The stacking pattern, and anything unusual"), "");
   expect(counter()).toBeNull();

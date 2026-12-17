@@ -1268,17 +1268,17 @@ describe("the job's description invites detail", () => {
   it("shows a counter only once the description nears the limit, and the limit's line once it is over", async () => {
     await renderReady(<SiteCaptureStart />);
     const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
-    describeTask("Stack each carton onto the pallet. ".repeat(100).slice(0, 4499));
+    describeTask("Stack each carton onto the pallet. ".repeat(270).slice(0, 8999));
     expect(document.querySelector("#start-task-count")).toBeNull();
-    describeTask("Stack each carton onto the pallet. ".repeat(140).slice(0, 4600));
-    expect(document.querySelector("#start-task-count")).toHaveTextContent("4,600 of 5,000 characters");
+    describeTask("Stack each carton onto the pallet. ".repeat(280).slice(0, 9200));
+    expect(document.querySelector("#start-task-count")).toHaveTextContent("9,200 of 10,000 characters");
     expect(task.getAttribute("aria-describedby")!.split(" ")).toContain("start-task-count");
-    describeTask("x".repeat(5000));
-    expect(document.querySelector("#start-task-count")).toHaveTextContent("5,000 of 5,000 characters");
+    describeTask("x".repeat(10000));
+    expect(document.querySelector("#start-task-count")).toHaveTextContent("10,000 of 10,000 characters");
     expect(document.querySelector("#start-task-error")).toBeNull();
-    describeTask("x".repeat(5001));
+    describeTask("x".repeat(10001));
     expect(document.querySelector("#start-task-count")).toBeNull();
-    expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.");
+    expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 10,001 characters. Shorten it to 10,000 characters or fewer.");
   });
 
   it("grows the box with the text, from three lines, and scrolls inside it past its tallest", async () => {
@@ -1380,15 +1380,15 @@ it("asks for the sentence when it has no letter in it, and sends nothing until i
 
 // Stress test, 2026-11-24: one limit everywhere (`JOB_DESCRIPTION_MAX_LENGTH`), said under the box, never a silent cut;
 // 5,000 characters since the owner's 2026-11-30 direction ("as descriptive as possible").
-it("says a description over 5,000 characters is too long, keeps it whole and sends nothing until it is shorter", async () => {
+it("says a description over 10,000 characters is too long, keeps it whole and sends nothing until it is shorter", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
   const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
   expect(task).not.toHaveAttribute("maxlength");
-  describeTask("x".repeat(5001));
-  expect(screen.getByText("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.")).toHaveAttribute("id", "start-task-error");
-  expect(task.value).toHaveLength(5001);
+  describeTask("x".repeat(10001));
+  expect(screen.getByText("Your description is 10,001 characters. Shorten it to 10,000 characters or fewer.")).toHaveAttribute("id", "start-task-error");
+  expect(task.value).toHaveLength(10001);
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   await pickPlace("us");
@@ -1443,12 +1443,12 @@ it("sends just the words when no detail is filled", async () => {
 it("counts the limit on the combined text: the details push a description over it, with the error and the counter on the total", async () => {
   fetchMock.mockImplementation(async () => ({ ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/phone.signed" }) }));
   await renderReady(<SiteCaptureStart />);
-  describeTask("x".repeat(4990));
+  describeTask("x".repeat(9990));
   const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
   expect(document.querySelector("#start-task-error")).toBeNull();
-  // 4990 + "." + "\n\n" + "Anything unusual: " + 10 characters + "." = 4990 + 1 + 2 + 18 + 11.
+  // 9990 + "." + "\n\n" + "Anything unusual: " + 10 characters + "." = 9990 + 1 + 2 + 18 + 11.
   fireEvent.change(within(group).getByLabelText("Anything unusual"), { target: { value: "y".repeat(10) } });
-  expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 5,022 characters. Shorten it to 5,000 characters or fewer.");
+  expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 10,022 characters. Shorten it to 10,000 characters or fewer.");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
@@ -1488,8 +1488,8 @@ it("says only the limit's line while the description is over it, never that the 
   await renderReady(<SiteCaptureStart />);
   describeTask("Move sealed cartons to the dock.");
   await waitFor(() => expect(window.localStorage.length).toBeGreaterThan(0));
-  describeTask("x".repeat(5001));
-  expect(screen.getByText("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.")).toBeInTheDocument();
+  describeTask("x".repeat(10001));
+  expect(screen.getByText("Your description is 10,001 characters. Shorten it to 10,000 characters or fewer.")).toBeInTheDocument();
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
   expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
 });
@@ -1501,8 +1501,8 @@ it("keeps a description over the limit through a reload, with only the limit's l
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   const view = await renderReady(<SiteCaptureStart />);
-  const over = "Move sealed cartons to the dock. ".repeat(160).trim();
-  expect(over.length).toBeGreaterThan(5000);
+  const over = "Move sealed cartons to the dock. ".repeat(320).trim();
+  expect(over.length).toBeGreaterThan(10000);
   describeTask(over);
   const key = siteCaptureDraftKey(null, "default");
   await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(over));
@@ -1510,7 +1510,7 @@ it("keeps a description over the limit through a reload, with only the limit's l
   view.unmount();
   await renderReady(<SiteCaptureStart />);
   expect(document.querySelector("#start-task")).toHaveValue(over);
-  expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 5,000 characters or fewer.`)).toBeInTheDocument();
+  expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 10,000 characters or fewer.`)).toBeInTheDocument();
   expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });

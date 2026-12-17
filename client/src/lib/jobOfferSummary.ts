@@ -14,11 +14,12 @@ export function publishedRate(terms: PilotOfferTerms): Maximum | null {
     ? { unit: "usd_robot_hour", value: Math.max(...hourly as number[]) } : null;
 }
 
-export function jobOfferSummary(rows: JobOfferRow[], state: string, maximum?: Maximum, target?: number) {
+export function jobOfferSummary(rows: JobOfferRow[], state: string, maximum?: Maximum, target?: number, setupMaximum?: number) {
   const area = US_STATE_NAMES[state];
   const possible = rows.filter(({ offer: { limits: { states } } }) =>
     !area || !Array.isArray(states) || states.includes(state));
   const affordable = possible.filter(({ offer: { terms } }) => {
+    if (setupMaximum && "setUp" in terms.sitePays && (terms.sitePays.setUp ?? 0) > setupMaximum) return false;
     const rate = publishedRate(terms);
     return !maximum || rate?.unit !== maximum.unit || rate.value <= maximum.value;
   });

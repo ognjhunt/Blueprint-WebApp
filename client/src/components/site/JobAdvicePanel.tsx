@@ -90,7 +90,7 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify }: {
   if (status === "busy" || status === "slow") return <div className="dj-advice" role="status">
     <strong className="dj-thinking">{status === "slow" ? "Still checking your job…" : "Checking your job…"}</strong>
   </div>;
-  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. We couldn’t send this description for a full check.</p>;
+  if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Edit the job to remove any contact or pay details and try again.</p>;
   if (advice) return <div className="dj-advice" aria-live="polite">
     {advice.capability && <p>We haven’t confirmed whether a robot can {advice.capability}.</p>}
     {advice.question && clarify && <div className="dj-clarify">
@@ -115,7 +115,7 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify }: {
       </button>}
   </div>;
   return <div className="dj-advice">
-    {status === "failed" && <p role="status">Showing a basic estimate. The full check didn’t finish.</p>}
+    {status === "failed" && <p role="status">Your description is saved in this tab. You can retry or request a private update.</p>}
     <button className="dj-chip" type="button" aria-describedby="ai-notice" onClick={run}>
       {status === "failed" ? "Try again" : "Check my job"}
     </button>

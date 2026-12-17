@@ -402,29 +402,23 @@ for (const width of [390, 1440]) test(`goal-aware home check and private criteri
   await page.getByRole("button", { name: "Check my job" }).click();
   await expect(page.locator("#start-task")).toHaveValue(words);
   await expect(page.locator("#start-task-from-link")).toHaveCount(0);
-  const result = page.locator(".dj-decision");
-  await expect(result).toContainText("50 more orders per shift (16.7%)");
-  for (const value of ["37.5", "43.75", "1,500", "1,750", "$4,333", "Ultra"]) await expect(result).toContainText(value);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.locator("#start-task")).toBeHidden();
+  await expect(page.locator(".dj-goals")).toHaveCount(0);
+  await expect(page.locator(".dj-evidence")).toHaveCount(0);
+  await expect(page.locator(".dj-company")).toHaveCount(0);
+  const result = page.locator(".dj-goals-summary");
+  for (const value of ["16.7%", "37.5", "43.75", "300", "350"]) await expect(result).toContainText(value);
   await expect(page.locator("#start-pay")).toHaveValue("25");
   await expect(page.locator("#start-week-hours")).toHaveValue("40");
   await expect(page.locator("#start-per-hour")).toHaveValue("37.5");
+  await expect(page.locator(".dj-estimate")).toContainText("$4,333");
   const form = page.locator(".dj-updates");
-  await expect(form).toContainText("At least 43.75");
   await expect(form).not.toContainText("$25");
-  await expect(page.locator(".dj-company")).toContainText("Peak speed can overstate sustained output");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("output.png"), fullPage: true });
-  await page.getByRole("button", { name: "Lower cost" }).click();
-  await expect(result).toContainText("$200.00");
-  await expect(form).toContainText("Lower price");
-  await expect(form).not.toContainText("43.75");
-  await page.getByRole("button", { name: "Cover nights" }).click();
-  await expect(result).toContainText("Who handles a stop at night");
-  await page.getByLabel("Who can step in").selectOption("Remote help only");
-  await expect(form).toContainText("Remote help only");
-  await page.screenshot({ path: info.outputPath("nights.png"), fullPage: true });
-  await page.getByRole("button", { name: "More output" }).click();
-  await page.getByLabel("Where do orders pile up").selectOption("Packing");
+  await page.locator(".dj-result-updates > summary").click();
+  await expect(form.getByLabel("Minimum good units")).toHaveValue("43.75");
   await form.getByLabel("Email for updates").fill("orders@example.test");
   expect(writes).toEqual([]);
   await form.getByRole("button", { name: "Get updates" }).click();
@@ -553,7 +547,8 @@ test("a service cap stays out of AI and no avoidable hours means no replacement 
   await expect.poll(() => sent).toContain("Pack boxes");
   expect(sent).not.toMatch(/18|25|We would/);
   const form = page.locator(".dj-updates");
-  await expect(form.locator("summary").first()).toContainText("$18 per robot-hour");
+  await page.locator(".dj-result-updates > summary").click();
+  await expect(form.getByLabel("Maximum service price")).toHaveValue("18");
   await form.getByLabel("Email for updates").fill("cost@example.test");
   await form.getByRole("button", { name: "Get updates" }).click();
   await expect(form.getByRole("alert")).toContainText("try again");
@@ -676,7 +671,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(page.getByText("No offers for this work yet")).toBeVisible();
   await expect(page.getByText(/We haven’t confirmed whether a robot can spot torn towels/)).toBeVisible();
   await expect(page.getByText("What to test")).toHaveCount(0);
-  await expect(page.getByText(/email you if we find a match in Texas/)).toBeVisible();
+  await expect(page.getByText(/We’ll look in Texas/)).toBeVisible();
   await expect(page.getByLabel("Email for updates")).toBeHidden();
   const action = page.locator(".dj-result-updates > summary");
   await expect(action).toBeInViewport({ ratio: 1 });
@@ -691,7 +686,7 @@ test("without an offer the result leads to a private email request, with details
   await expect(privacy).toBeVisible();
   await page.getByText("What we save", { exact: true }).click();
   await page.locator(".dj-preferences > summary").click();
-  await expect(page.getByLabel("Description for private updates")).toHaveValue(task);
+  await expect(page.locator(".dj-saved-preview")).toHaveText(task);
   await expect(page.getByLabel("Job state")).toHaveValue("TX");
   await expect(page.getByLabel("Which step?")).toHaveValue("Keep torn ones separate.");
   expect(writes).toEqual([]);
@@ -720,7 +715,7 @@ test("one clarification rechecks the complete job and carries the answer to upda
   const field = page.getByLabel(question);
   await expect(field).toBeVisible();
   await expect(page.locator(".dj-availability")).toBeHidden();
-  await field.fill("a".repeat(5000));
+  await field.fill("a".repeat(10000));
   await field.press("Enter");
   await expect(page.getByRole("alert")).toContainText("Shorten");
   await field.fill(answer);
@@ -765,4 +760,67 @@ test("private updates offer a state with email when Texas is a destination, neve
   await expect(page.getByText("Email verified")).toBeVisible();
   expect(writes[2].body.request).toEqual(writes[0].body);
   expect(checks).toBe(1);
+});
+
+test("long inspection job stays intact through results, pricing, private request and verification", async ({ page, baseURL }, info) => {
+  const { readFileSync } = await import("node:fs");
+  const words = readFileSync("scripts/qa/fixtures/footwear-returns.txt", "utf8");
+  const { writes, leaks } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const checks: string[] = [];
+  await page.route("**/api/job-check", route => {
+    checks.push(route.request().postDataJSON().task);
+    return route.fulfill({ json: {
+      kind: "sorting", illustration: "shoe_sizes", errors: { current: 3, target: 1, below: true },
+      siteState: "KY", related: false, goal: "quality", uncertain: false, question: null,
+      capability: "judge wear across different materials reliably enough for resale",
+      facts: { steps: ["inspect the soles"], secondary: ["output"], quantities: ["below 1%"],
+        constraints: ["without adding employees"], exceptions: ["two left shoes"], future: ["returned electronics"],
+        retained: "not planning to eliminate any of the four current positions", bottlenecks: ["comparing the actual products"] }
+    } });
+  });
+  await page.goto("/");
+  const input = page.locator(".hero-box textarea");
+  await input.fill(words.padEnd(10001, "x"));
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.getByRole("alert")).toContainText("10,001");
+  await expect(input).toHaveValue(words.padEnd(10001, "x"));
+  await input.fill(words);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.getByRole("heading", { name: /mismatched shoes/ })).toBeVisible();
+  expect(checks).toHaveLength(1);
+  expect(checks[0]).toContain(words.slice(-200));
+  expect(checks[0]).not.toMatch(/21\.50|\$|40,000|32 per robot/);
+  const image = page.getByRole("img", { name: /mismatched pair/ });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator(".dj-goals-summary")).toContainText("200 → 300");
+  await expect(page.locator(".dj-goals-summary")).toContainText("3% → <1%");
+  await expect(page.locator("#start-task")).toBeHidden();
+  await expect(page.locator(".dj-result-updates > summary")).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("footwear.png"), fullPage: true });
+  await page.locator("summary").filter({ hasText: "Compare costs" }).click();
+  const costs = page.locator(".dj-estimate");
+  for (const s of ["$14,907", "$5,547", "$40,000", "wage savings are $0"]) await expect(costs).toContainText(s);
+  await expect(costs).not.toContainText("break even");
+  await page.locator(".dj-result-updates > summary").click();
+  await expect(page.getByLabel("Job state")).toHaveValue("KY");
+  await expect(page.getByLabel("Job state")).toBeHidden();
+  await page.getByLabel("Email for updates").fill("returns@example.test");
+  const send = page.getByRole("button", { name: "Get updates" });
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText("try again");
+  await send.click();
+  await page.getByLabel("Verification code").fill("123456");
+  expect(await page.locator("body").innerText()).not.toContain(words.slice(-120));
+  await page.getByRole("button", { name: "Verify my email" }).click();
+  await expect(page.getByText("Email verified")).toBeVisible();
+  expect(writes[1].body).toMatchObject({ kind: "sorting", state: "KY", task: checks[0],
+    criterion: { barrier: "price", maximum: { value: 32, unit: "usd_robot_hour" }, minimum: { value: 300 }, setupMaximum: 40000 },
+    requirements: { primary: "quality", secondary: ["output"], future: ["returned electronics"] } });
+  expect(writes[2].body.request).toEqual(writes[1].body);
+  await page.getByRole("button", { name: "Edit job", exact: true }).click();
+  await expect(page.locator("#start-task")).toHaveValue(words);
+  expect(leaks).toEqual([]);
 });

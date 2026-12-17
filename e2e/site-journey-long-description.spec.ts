@@ -1,7 +1,7 @@
 /**
  * A detailed description, end to end (owner, 2026-11-30: "we need to stop just asking for 1 sentence - the site should be
  * able to be as descriptive as possible"). A site describes its job in about 3,000 characters, in paragraphs, on the start
- * form ("Describe the job", a box that grows with the text, what helps, a counter only near the 5,000-character limit) and
+ * form ("Describe the job", a box that grows with the text, what helps, a counter only near the 10,000-character limit) and
  * posts it. A phone number sits in its last paragraph, past the 2,000 characters the old limit stopped at: the job is held
  * before any company reads a word, because the hold reads the whole text. Reworded on its job page, it is listed, and an
  * approved company reads every word on the job's page under "The job, in the site's words", folded after about six lines
@@ -39,7 +39,7 @@ function description(last: string, length = 3000) {
 const PHONE = "614 555 0134";
 const HELD = description(`\n\nCall the shift lead on ${PHONE} before you visit.`);
 const CLEAN = description("\n\nThe shift lead can show a visitor the line once we are introduced.");
-const NEAR_LIMIT = description("\n\nThe shift lead can show a visitor the line once we are introduced.", 4700);
+const NEAR_LIMIT = description("\n\nThe shift lead can show a visitor the line once we are introduced.", 9400);
 
 /** The box's height in lines, and whether it scrolls inside. */
 const boxLines = (box: Locator) => box.evaluate(element => {
@@ -103,7 +103,7 @@ test("a 3,000-character description posts, is held for a phone number in its las
 
   // Near the limit: the counter, and no error.
   await box.fill(NEAR_LIMIT);
-  await expect(page.locator("#start-task-count")).toHaveText("4,700 of 5,000 characters");
+  await expect(page.locator("#start-task-count")).toHaveText("9,400 of 10,000 characters");
   await expect(page.locator("#start-task-error")).toHaveCount(0);
   await shot(page, "start-near-limit-1280");
   await page.setViewportSize({ width: 390, height: 844 });

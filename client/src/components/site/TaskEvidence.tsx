@@ -52,7 +52,7 @@ const questions: Partial<Record<OfferJobType, string>> = {
 
 // The public directory is the authority for which outside sources may be named here.
 // The private job page retains its separate count-only rule.
-function relatedExample(kind: OfferJobType | null) {
+export function relatedExample(kind: OfferJobType | null) {
   const entry = jobKindTodayOf(kind);
   const example = entry?.state === "at_sites_today" && entry.examples.find(item =>
     item.basis === "own_site" && notJoinedForKind(kind).some(company => company.name === item.company));

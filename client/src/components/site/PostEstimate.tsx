@@ -112,8 +112,8 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
 
 /** Section 2: the four boxes, starting at the example numbers for the kind (the pace empty), and the band; its per-item
  * line shows only once a pace is typed. */
-export function EstimateSection({ kind, numbers, touched, onNumber, best, limitedHours, capacity, disabled = false }: {
-  limitedHours?: string; capacity?: { rate: number; target: number };
+export function EstimateSection({ kind, numbers, touched, onNumber, best, limitedHours, capacity, setupMaximum, disabled = false }: {
+  setupMaximum?: number; limitedHours?: string; capacity?: { rate: number; target: number };
   disabled?: boolean;
   kind: OfferJobType | null;
   numbers: EstimateNumbers;
@@ -140,6 +140,10 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
   const noun = itemNoun(kind);
   const showsExample = showsExampleNumbers(touched);
   const extra = capacity && numbers.perHour ? capacity.target - numbers.perHour : 0;
+  const service = capacity && extra > 0 && numbers.weekHours && !showsExample
+    ? capacity.rate * hoursAMonth(numbers.weekHours) : null;
+  const total = service !== null && today !== null ? today + service : null;
+  const wageShare = total && today !== null ? (today / total) * 100 + "%" : "0%";
   return (
     <section className="dj-section dj-estimate" aria-labelledby="start-estimate-heading">
       <PostSectionHeading n={2} id="start-estimate-heading">{/* Always "Compare costs" (site audit, 2026-12-17): there may be no savings. */}Compare costs</PostSectionHeading>
@@ -178,12 +182,19 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best, limite
         </div>
         {!limitedHours && anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${Number.isInteger(anItem * 100) ? usdCents(anItem) : anItem.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 5 })}.`}</p>}
       </div>
-      {capacity && extra > 0 && numbers.weekHours && !showsExample && <p>
+      {total !== null && today !== null && <div className="dj-cost-comparison">
+        <span>Current wages · {usd(today)} a month</span>
+        <div className="dj-cost-row"><div style={{ width: wageShare }} /></div>
+        <span>With one robot at your limit · {usd(total)} a month</span>
+        <div className="dj-cost-row dj-cost-total"><div style={{ width: wageShare }} /></div>
+      </div>}
+      {capacity && service !== null && <p>
         If one robot runs {numbers.weekHours} hours a week at your limit of {usdCents(capacity.rate)} an hour,
-        service would add {usd(capacity.rate * hoursAMonth(numbers.weekHours))} a month.
+        service would add {usd(service)} a month.
         At the target pace that’s {usdCents(capacity.rate / extra)} per additional {noun}, before setup or other expenses.
         This assumes unchanged payroll and the full increase in output.
       </p>}
+      {setupMaximum && <p>Your separate installation limit is {usd(setupMaximum)}.</p>}
       {limitedHours ? <p className="bare-helper">{limitedHours === "None"
         ? `Your wage savings are ${usd(0)}. Robot service and setup would be additional costs.`
         : "Only part of the shift can be removed. Compare the cost of those hours with service and setup."}</p>

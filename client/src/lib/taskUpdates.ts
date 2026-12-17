@@ -16,7 +16,7 @@ export const TASK_SOURCE = {
 } as const;
 export type UpdateTask = { kind: OfferJobType; task: string; context?: string; requirements?: JobFacts & { primary?: Goal }; source: keyof typeof TASK_SOURCE };
 export type Criterion =
-  | { barrier: "price"; minimum?: { value: number; unit: "good_units_hour" }; maximum?: { value: number; unit: "usd_robot_hour" | "usd_item" } }
+  | { barrier: "price"; setupMaximum?: number; minimum?: { value: number; unit: "good_units_hour" }; maximum?: { value: number; unit: "usd_robot_hour" | "usd_item" } }
   | { barrier: "pace"; minimum?: { value: number; unit: "good_units_hour" } }
   | { barrier: "step"; step?: string }
   | { barrier: Exclude<Barrier, "price" | "pace" | "step"> };
