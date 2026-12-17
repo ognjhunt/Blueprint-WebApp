@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 /**
  * A placeholder that types itself out, like a prompt box on a landing page (owner, 2026-12-11, "steady"). "e.g. " stays
@@ -11,6 +11,10 @@ import { useEffect, useRef, type RefObject } from "react";
  *   reads a sentence, not a fragment; on blur it erases and goes on.
  * - While the tab is hidden it pauses; when visible it goes on.
  * - Under reduced motion nothing is typed: whole sentences swap every `TYPING_REDUCED_SWAP_MS`.
+ *
+ * It returns a getter for the sentence it is on, without "e.g. " (2026-12-17): while the box has focus and is empty that is
+ * the sentence shown whole, which Tab in the home box takes as the visitor's words (`HeroJobBox`). A new list of the same
+ * length (the home box's fuller examples where it has room) goes on at the same place in it.
  */
 export const TYPING_PREFIX = "e.g. ";
 export const TYPING_TYPE_MS = 40;
@@ -100,4 +104,5 @@ export function useTypingPlaceholder(box: RefObject<HTMLTextAreaElement | null>,
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [box, sentences, hasText]);
+  return useCallback(() => sentences[index.current] ?? "", [sentences]);
 }

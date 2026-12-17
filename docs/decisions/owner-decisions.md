@@ -30,6 +30,23 @@ What changed here:
   would you like to improve?" and "Free. No email needed to check. Nothing gets
   posted." The moving example holds still while the visitor types. The example
   figures stay as decided on 2026-12-16.
+- **Tab takes the example.** The owner asked: "i want to be able to hit tab
+  and then basically it populates/keeps the writing of the placeholder (or
+  even adds more too it)", then "add the fuller version too". Tab in the empty
+  home box takes the example it shows as the visitor's words, without "e.g.",
+  and adds a sentence saying what that site wants to improve (no figures; each
+  reads as one goal and leaves the kind of job as it was). The next Tab moves
+  on, and Shift+Tab is never taken. A hint, "Tab to use this example", shows
+  only while the box is focused and empty on a device with a keyboard. The six
+  example buttons under the box add the same sentence to their example (owner:
+  "make the example buttons add the second sentence too"). Then the owner said
+  "just add the second sentence in genreal for the placeholders": where the box
+  has room (wider than 580 px) the placeholder types the fuller example, so Tab
+  takes what the visitor was reading. The box there rests tall enough for the
+  longest one and a free line for the hint, so it never changes height as the
+  placeholder types. Phones keep the short sentence and the box's height. On
+  /post an untouched fuller example is still treated as an example: a link may
+  replace it, and no AI check is offered for it.
 - **Names.** Signed out, the header says "Robot companies" and "For robot
   providers"; a signed-in company keeps "Find jobs". A company's first step is
   "Request access" everywhere, and it "responds to" a job. The trust card says

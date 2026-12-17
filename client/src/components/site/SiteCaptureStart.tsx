@@ -56,7 +56,7 @@ import { TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
 import type { ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
-import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, isUntouchedExample, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
 import { PILOT_OFFER_JOB_TYPES, type OfferJobType } from "@/lib/pilotOffers";
 import { JOB_DETAILS_LINE, JOB_DETAILS_TITLE, JOB_DETAIL_MAX_LENGTH, jobDetailFields, cleanJobDetails, composeJobDescription, composedLength, endsSentence, hasJobDetails, type JobDetails } from "@/lib/jobDetails";
@@ -273,7 +273,7 @@ export const JOB_FROM_LINK_WORDS_BUTTON = "Use these words";
 /** A draft a link may replace: no description or only an example's untouched starter words, and no details under it. */
 function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
   const words = draft.task.trim();
-  return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
+  return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || isUntouchedExample(words));
 }
 
 export function SiteCaptureStart({ onSavedChange, onHeadingChange, reviewed }: { reviewed?: ReviewedTask; onSavedChange?: (saved: boolean) => void;
