@@ -2,9 +2,8 @@
 
 ## Voluntary notice, effective with release
 
-Permission `task-updates-2026-12-16.v1` applies only to the new opt-in. The task, source
-and answers appear above the button. “What we save” explains retention and recovery.
-The button confirms both the work and the email request. The six-digit code proves
+Permission `task-updates-2026-12-16.v1` applies only to the new opt-in. The task and answers are available under **Edit job details** on the results page. **What we save** contains the private update notice and explains retention and recovery.
+The **Get updates** button requests private email updates for this work. The six-digit code proves
 control of the mailbox. The app pins the words and version together in
 `server/tests/task-updates.test.ts`. Changing what the permission covers requires a
 new version. Existing accounts, jobs, test records and marketing choices grant no permission.
@@ -18,7 +17,7 @@ The service receives the email, reviewed task and answers, kind, suggestion sour
 optional state and optional matching conditions, with consent, verification,
 abuse limits and delivery metadata. The editable description keeps up to 5,000
 characters. Up to 512 additional characters carry reviewed answers and
-corrections when they would overflow the description. With a separate AI review,
+corrections when they would overflow the description. After checking the job,
 the customer can include or remove extracted requirements and priorities.
 Quoted requirements must occur in the screened description or answers.
 The customer sees the suggested state, service ceiling and minimum pace before

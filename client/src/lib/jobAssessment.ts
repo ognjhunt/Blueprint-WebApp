@@ -57,19 +57,25 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
     choice && follow ? reviewedAnswer(follow, choice) : ""].filter(Boolean).join(" ");
   const task = [description, context].filter(Boolean).join(" ");
   const target = review?.target;
-  if (target && goal === "output" && !check.conflict && (!check.target || check.target === target.value)
+  const wantsOutput = goal === "output" || (!priority && review?.facts?.secondary.includes("output") && !!target);
+  if (target && wantsOutput && !check.conflict && (!check.target || check.target === target.value)
     && !check.required && description.includes(target.quote)) {
     const hours = target.period === "hour" ? 1 : target.period === "shift" ? check.hours
       : target.period === "day" ? check.dailyHours : overrides.weekHours ?? check.figures.weekHours;
     check = { ...check, target: target.value, targetPeriod: target.period, targetNoun: target.unit ?? check.targetNoun,
       perShift: target.period === "shift", required: hours ? target.value / hours : undefined };
   }
-  const pace = suggestedCriterion(goal, check.conflict ? undefined : check.required);
+  const targetPace = wantsOutput && !check.conflict ? check.required : undefined;
+  const pace = suggestedCriterion(targetPace ? "output" : goal, targetPace);
+  // Prefer the customer's actual exception or bottleneck. The staff review
+  // already receives all constraints, even when price or pace takes priority.
+  const step = review?.kind === kind && review?.facts &&
+    [...review.facts.exceptions, ...review.facts.bottlenecks].find(text => text.length <= 100 && (description.includes(text) || text === choice));
   const suggested: Criterion | undefined = check.maximum ? { barrier: "price", maximum: check.maximum,
-    ...(pace?.barrier === "pace" ? { minimum: pace.minimum } : {}) } : pace;
+    ...(pace?.barrier === "pace" ? { minimum: pace.minimum } : {}) } : step && (!pace || pace.barrier === "step") ? { barrier: "step", step } : pace;
   const requirements = review?.facts && review.kind === kind
     ? { ...review.facts, ...(goal ? { primary: goal } : {}) } : undefined;
-  return { check, goal, follow, choice, description, context, task, suggested, requirements, state: statedState(description),
+  return { check, goal, targetPace, follow, choice, description, context, task, suggested, requirements, state: review?.siteState === undefined ? statedState(description) : review.siteState ?? "",
     limitedSavings: !!review?.facts?.retained || check.retainCrew || choice === "None" || choice === "Some of the shift" };
 }
 

@@ -38,17 +38,20 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, close, initialState = "", suggested }: {
-  task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
+export function TaskUpdates({ task, compact, close, initialState = "", suggested }: {
+  compact?: boolean; task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
 }) {
   const long = task.task.length > 240;
   const [edited, setEdited] = useState<{ original: string; text: string }>();
   const brief = edited?.original === task.task ? edited.text : task.task;
   const [opened, setEditing] = useState(false);
-  const editing = opened || long || !brief;
+  const editing = opened || compact || long || !brief;
   const source = task.source === "accepted" && brief.trim() !== task.task ? "edited" : task.source;
   const [selectedArea, setArea] = useState<string>();
-  const area = selectedArea ?? initialState;
+  // The reviewed state belongs to the original job. Never infer a new one from
+  // an email address or send edits to the provider from this private form.
+  const knownState = brief === task.task ? initialState : "";
+  const area = selectedArea ?? knownState;
   const maximum = suggested?.barrier === "price" ? suggested.maximum : undefined;
   const priceKey = JSON.stringify(maximum);
   const [editPrice, setPrice] = useState<{ key?: string; value: string; unit: string }>();
@@ -58,6 +61,9 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
   const preferences = useRef<HTMLDetailsElement>(null);
   const [selected, choose] = useState<Barrier | "">();
   const barrier = selected ?? suggested?.barrier ?? "";
+  const suggestedStep = brief === task.task && suggested?.barrier === "step" ? suggested.step : undefined;
+  const [editStep, setStep] = useState<{ original?: string; text: string }>();
+  const step = editStep && editStep.original === suggestedStep ? editStep.text : suggestedStep ?? "";
   const suggestedPace = suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum?.value : undefined;
   const [changed, setChanged] = useState<{ original?: number; text: string }>();
   const pace = barrier === "pace" || barrier === "price" ? changed && changed.original === suggestedPace ? changed.text : String(suggestedPace ?? "") : "";
@@ -118,21 +124,13 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
     } catch { setError("We couldn’t confirm your request. Please try again."); }
     finally { setBusy(false); }
   }
-  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onInvalid={event => {
-    if (preferences.current?.contains(event.target as Node)) preferences.current.open = true;
-  }} autoComplete="off" method="post">
-    <h3 id="updates-title" ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : "Email me when there’s a match"}</h3>
-    <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
-      {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>
-    {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
-      : <>
-      {pending && <>
-        <p id="how-to-verify">Enter the latest six-digit code for this task. If it hasn’t arrived, check spam or retry after a minute.</p>
-        <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
-        <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
-        <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
-      </>}
-      <fieldset hidden={!!pending} disabled={!!pending || busy}>
+  const stateField = <label>Job state {barrier === "coverage" ? "(required)" : "(optional)"}
+    <select className="bare-select" name="state" value={area} onChange={event => setArea(event.target.value)} required={barrier === "coverage"}>
+      <option value="">{barrier === "coverage" ? "Choose a state" : "Any state"}</option>
+      {Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+    </select>
+  </label>;
+  const taskFields = <>
         {brief.length > JOB_DESCRIPTION_MAX_LENGTH && <p role="alert">Remove {brief.length - JOB_DESCRIPTION_MAX_LENGTH} characters before requesting updates.</p>}
         {editing ? <label>Description for private updates
           <textarea className="bare-input" required name="brief" rows={6}
@@ -153,20 +151,43 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
           {requirements.retained && <p>Keeping staff · {requirements.retained}</p>}
           <button type="button" className="bare-inline-link" onClick={() => setOmit(true)}>Use just my description</button>
         </details>}
+  </>;
+  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onInvalid={event => {
+    if (preferences.current?.contains(event.target as Node)) preferences.current.open = true;
+  }} autoComplete="off" method="post">
+    <h3 id="updates-title" className={compact && !done && !pending ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : compact ? "Private updates" : "Email me when there’s a match"}</h3>
+    {(!compact || pending) && <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
+      {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>}
+    {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
+      : <>
+      {pending && <>
+        <p id="how-to-verify">Enter the latest six-digit code for this task. If it hasn’t arrived, check spam or retry after a minute.</p>
+        <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
+        <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
+        <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
+      </>}
+      <fieldset hidden={!!pending} disabled={!!pending || busy}>
+        {!compact && taskFields}
         <label>Email for updates<input ref={emailField} className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
+        {!knownState && stateField}
         <details ref={preferences} className="dj-preferences">
-          <summary>{barrier === "pace" && pace ? `At least ${pace} good units an hour`
-            : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
-            : barrier ? BARRIERS[barrier] : area ? "Coverage" : "Add a condition or state (optional)"}
+          <summary>{compact ? <>Edit job details{knownState && area && ` · ${US_STATE_NAMES[area]}`}</> : <>
+            {barrier === "pace" && pace ? `At least ${pace} good units an hour`
+              : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
+              : barrier ? BARRIERS[barrier] : knownState && area ? "Coverage" : "Add a condition (optional)"}
             {barrier === "price" && pace && ` · At least ${pace} good units an hour`}
-            {area && ` in ${area}`}{(barrier || area) && " · Edit condition or state"}</summary>
+            {knownState && area && ` in ${area}`}
+            {(barrier || (knownState && area)) && " · Edit condition or state"}
+          </>}</summary>
           <div className="dj-preferences-fields">
+            {compact && taskFields}
             <label>What would make this worth another look?
               <select className="bare-select" value={barrier} onChange={e => { choose(e.target.value as Barrier | ""); setChanged(undefined); }}>
                 <option value="">Optional</option>{Object.entries(BARRIERS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
               </select>
             </label>
-            {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100} /></label>}
+            {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100}
+              value={step} onChange={e => setStep({ original: suggestedStep, text: e.target.value })} /></label>}
             {(barrier === "price" || barrier === "pace") && <div key={barrier}>
               <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
                 <input name="answer" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
@@ -182,14 +203,12 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
                 <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
               </select>}
             </div>}
-            <label>US state for coverage {barrier === "coverage" ? "(required)" : "(optional)"}
-              <select className="bare-select" name="state" value={area} onChange={event => setArea(event.target.value)} required={barrier === "coverage"}>
-              <option value="">{barrier === "coverage" ? "Choose a state" : "Any state"}</option>{Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-            </select></label>
+            {knownState && stateField}
           </div>
         </details>
-        <div className="dj-consent"><p>{UPDATE_CONSENT}</p>
+        <div className="dj-consent">
           <details><summary>What we save</summary>
+            <p>{UPDATE_CONSENT}</p>
             <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and source shown above, any answers you give and your permission.
               Verifying the same task again replaces its optional answers. A different task gets its own updates.
               Match emails may include a private link. Anyone with it can see your task for seven days.

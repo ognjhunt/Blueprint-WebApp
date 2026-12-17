@@ -138,7 +138,7 @@ it.each([
 
 it("applies the quoted target with deterministic math and respects a manager's correction", () => {
   const words = "Run an eight-hour shift. Our benchmark is 900 sealed pouches per shift. Staff stays.";
-  const review: JobAdvice = { kind: "packing_kitting", goal: "output", test: "Count seals.", question: null,
+  const review: JobAdvice = { kind: "packing_kitting", goal: "output", capability: "count seals", question: null,
     target: { value: 900, unit: "pouches", period: "shift", quote: "900 sealed pouches per shift" },
     facts: { retained: "Staff stays", steps: [], quantities: [], constraints: [], exceptions: [], bottlenecks: [], future: [], secondary: [] } };
   const check = (priority: "quality" | null) => assessJob(words, "packing_kitting", { priority, answer: "" }, {}, undefined, "nights", review);

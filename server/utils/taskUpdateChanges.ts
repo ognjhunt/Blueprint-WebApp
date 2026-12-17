@@ -1,3 +1,4 @@
+import { publishedRate } from "../../client/src/lib/jobOfferSummary";
 import { z } from "zod";
 import { COMPANY_SLUG } from "../../client/src/lib/companySlug";
 import { createHash } from "node:crypto";
@@ -118,11 +119,7 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
       `The company reports ${good} good units an hour on similar work.\n`;
   } else if (change.proof) return null;
   if (c?.barrier === "price") {
-    const pays = terms.sitePays;
-    const hourly = terms.fleet?.map(r => r.rates?.hour);
-    const rate = pays.kind === "per_item" ? { unit: "usd_item", value: pays.high }
-      : pays.kind === "by_robot" && hourly?.length && hourly.every(n => n && Number.isFinite(n))
-        ? { unit: "usd_robot_hour", value: Math.max(...hourly as number[]) } : null;
+    const rate = publishedRate(terms);
     if (!rate || (c.maximum && (rate.unit !== c.maximum.unit || rate.value > c.maximum.value))) return null;
   }
   const company = profile.name;

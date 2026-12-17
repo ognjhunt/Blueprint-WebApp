@@ -34,11 +34,11 @@ test("production lets a site explore a suggestion and choose private email updat
   await page.route("**/api/public/job-offers?*", route => route.fulfill({ json: { companies: [] } }));
   await page.goto(jobExampleHref(JOB_EXAMPLES.find(item => item.key === "pack")!));
   await expect(page.getByRole("region", { name: "What robots can do today" })).toContainText("set out");
-  await expect(page.getByRole("button", { name: "Continue to post", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Post a job", exact: true })).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Email me when there’s a match" })).toBeVisible();
   await expect(page.getByLabel("Email for updates")).toBeVisible();
   await page.goto("/post#stop-updates");
-  await expect(page.getByRole("button", { name: "Continue to post", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Post a job", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Stop code from your email")).toBeVisible();
   expect(writes).toEqual([]);
 });

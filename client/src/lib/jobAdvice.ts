@@ -4,8 +4,8 @@ import type { Goal } from "./checkModel";
 
 // Independent of posting and email consent. A new purpose or provider needs a
 // new notice and version. Only the reviewed task is sent, never the form.
-export const ADVICE_VERSION = "job-advice-2026-12-16.1";
-export const ADVICE_NOTICE = "Fullshift sends only the text shown here to OpenAI for this check. Nothing is posted or emailed. Leave out names, contact details, pay and confidential information.";
+export const ADVICE_VERSION = "job-advice-2026-12-17.1";
+export const ADVICE_NOTICE = "Checking sends your task to OpenAI.";
 // Leave room for the reviewed answers and explicit corrections on a full-length job.
 export const REVIEW_LIMIT = JOB_DESCRIPTION_MAX_LENGTH + 512;
 // Long, multi-step descriptions need more generation time. Both sides cancel
@@ -22,7 +22,8 @@ export type JobFacts = Record<keyof typeof factLabels, string[]> & {
 export type OutputTarget = { value: number; period: "hour" | "shift" | "day" | "week"; unit?: string; quote: string };
 export type JobAdvice = {
   target?: OutputTarget;
-  test: string | null; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
+  siteState?: string | null;
+  capability: string | null; related?: boolean; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
   uncertain?: boolean; alternative?: OfferJobType;
 };
 

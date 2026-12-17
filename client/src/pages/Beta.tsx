@@ -19,7 +19,7 @@ export default function Beta() {
     // Site audit, 2026-12-17: the private check first. Each answer is what the code and the notice do: checking needs no
     // email or account and posts nothing (`SiteCaptureStart`, "Post my job"); private requests are read only by verified
     // staff after the six-digit code, and each update email is one staff-approved match (docs/legal/private-task-updates.md);
-    // the AI check sends only the text shown above its button, on the visitor's press (`ADVICE_NOTICE`);
+    // the job check sends screened task text on the visitor’s press (`ADVICE_NOTICE`);
     // a stop code from any email at /post#stop-updates deletes the request; verified requests last 365 days, unverified
     // ones expire within 24 hours.
     { id: "checking", title: "Checking a job", rows: [
@@ -28,7 +28,7 @@ export default function Beta() {
       { key: "private-request", label: "Who sees my private request?",
         value: "Only Fullshift staff, and only after you verify your email with a six-digit code. Companies never see it." },
       { key: "ai", label: "What goes to AI?",
-        value: "Nothing unless you press the AI check. Then only the text shown above that button goes to OpenAI, so you see it first. Leave out names, contact details and pay." },
+        value: "When you press “Check my job”, we screen your description and send the task to OpenAI. Leave out names, contact details and confidential information. Pay stays in your browser." },
       { key: "emails", label: "What will trigger an email?",
         value: "A Fullshift staff member checks a newly published company offer or a reviewed public source against what you asked to hear about, and approves one email. No update is sent automatically." },
       { key: "stop", label: "How do I stop updates?",
