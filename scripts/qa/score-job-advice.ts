@@ -2,17 +2,19 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import type { JobAdvice } from "../../client/src/lib/jobAdvice";
-import { candidates, type Candidate, prepare } from "./job-advice-benchmark";
+import { comparison, type Candidate, prepare } from "./job-advice-benchmark";
 import { scenarios } from "./job-advice-cases";
 
-type Row = { id: string; model: Candidate; ms: number; calls: { usd: number | null }[]; advice?: JobAdvice; error?: string };
+type Row = { group: string; id: string; model: Candidate; ms: number; calls: { usd: number | null }[]; advice?: JobAdvice; error?: string };
 type Grade = { key: string; accurate: boolean | null; useful: boolean | null };
 const read = (path: string) => readFileSync(path, "utf8").trim().split("\n").map(line => JSON.parse(line));
 const rows: Row[] = read(process.argv[2]);
+const group = rows[0].group;
+const { candidates, effort } = comparison(group);
 const key = (r: Row) => createHash("sha256").update(JSON.stringify(r)).digest("hex").slice(0, 12);
 const expected = new Set(scenarios.flatMap(s => candidates.map(m => s.id + "/" + m)));
 for (const r of rows) {
-  if (!expected.delete(r.id + "/" + r.model) || !Number.isFinite(r.ms) || !!r.advice === !!r.error)
+  if (r.group !== group || !expected.delete(r.id + "/" + r.model) || !Number.isFinite(r.ms) || !!r.advice === !!r.error)
     throw new Error("Invalid or duplicate row");
 }
 if (expected.size) throw new Error("Incomplete run");
@@ -37,7 +39,7 @@ if (!process.argv[3]) {
     const calls = arm.flatMap(r => r.calls);
     const knownUsd = calls.reduce((sum, c) => sum + (c.usd ?? 0), 0);
     const useful = arm.filter(r => grades.get(key(r))?.useful).length;
-    console.log(JSON.stringify({ model, attempts: arm.length, delivered: arm.filter(r => r.advice).length,
+    console.log(JSON.stringify({ model, effort, attempts: arm.length, delivered: arm.filter(r => r.advice).length,
       accurate: arm.filter(r => grades.get(key(r))?.accurate).length, useful,
       p50: times[Math.ceil(times.length * .5) - 1], p95: times[Math.ceil(times.length * .95) - 1],
       knownUsd, missingUsage: calls.filter(c => c.usd == null).length,

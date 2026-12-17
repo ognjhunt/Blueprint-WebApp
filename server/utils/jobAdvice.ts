@@ -64,7 +64,7 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
   } catch { /* no hints */ }
   budget.throwIfAborted();
   const raw = await call("responses", {
-    model: "gpt-6.2-sol", reasoning: { effort: "medium" }, store: false, max_output_tokens: 650,
+    model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false, max_output_tokens: 650,
     text: { format: { type: "json_schema", name: "job_review", strict: true, schema: {
       type: "object", additionalProperties: false, required: ["test", "question"],
       properties: { test: { type: "string" }, question: { type: "string" } },

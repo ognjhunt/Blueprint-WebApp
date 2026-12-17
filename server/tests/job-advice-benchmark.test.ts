@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { scenarios } from "../../scripts/qa/job-advice-cases";
-import { costUsd, prepare } from "../../scripts/qa/job-advice-benchmark";
+import { comparison, costUsd, prepare } from "../../scripts/qa/job-advice-benchmark";
 
 it("screens every synthetic job without leaking reference labels, grading notes or pay", () => {
   expect(new Set(scenarios.map(s => s.id)).size).toBe(scenarios.length);
@@ -22,4 +22,13 @@ it("counts cache reads and writes once, excludes Decisions output and flags miss
   expect(costUsd("gpt-6.2-sol", "responses", usage)).toBeCloseTo((80 + 2 + 75 + 50 + 300) / 1e6, 10);
   expect(costUsd("gpt-6-luna", "decisions", usage)).toBeCloseTo((4 + 0.2 + 3.75 + 2.5) / 1e6, 10);
   expect(costUsd("gpt-6.1-terra", "responses")).toBeNull();
+});
+
+it("limits live runs to named arms and keeps Astra opt-in", () => {
+  expect(comparison("low").candidates).toEqual(["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]);
+  expect(comparison("medium").effort).toBe("medium");
+  expect(comparison("sol-high")).toEqual({ candidates: ["gpt-6.2-sol"], effort: "high" });
+  expect(comparison("astra-low")).toEqual({ candidates: ["gpt-6.3-astra"], effort: "low" });
+  expect(() => comparison("astra-high")).toThrow();
+  expect(costUsd("gpt-6.3-astra", "responses", { input_tokens: 100, output_tokens: 10 })).toBeCloseTo(.0012, 10);
 });

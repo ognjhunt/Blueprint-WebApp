@@ -24,12 +24,12 @@ it("only accepts the reviewed text and its separate current consent", () => {
     expect(safeAdviceText(task + " " + term), term).toBe(false);
   expect(privateWorkLogPath("/api/job-check?job=secret")).toBe("/api/job-check");
 });
-it("uses only constrained hints, a single medium review and no stored response", async () => {
+it("uses only constrained hints, a single low-effort review and no stored response", async () => {
   const call = vi.fn().mockResolvedValueOnce(decisions).mockResolvedValueOnce(answer({ test, question }));
   expect(await getJobAdvice(task, signal, call)).toEqual({ kind: "packing_kitting", goal: "output", test, question });
   expect(call.mock.calls.map(c => c[0])).toEqual(["decisions", "responses"]);
   expect(call.mock.calls[0][1]).toMatchObject({ model: "gpt-6-luna", input: task });
-  expect(call.mock.calls[1][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "medium" }, store: false, input: "Return JSON. Task: " + JSON.stringify({ task }) });
+  expect(call.mock.calls[1][1]).toMatchObject({ model: "gpt-6.2-sol", reasoning: { effort: "low" }, store: false, input: "Return JSON. Task: " + JSON.stringify({ task }) });
   expect(call.mock.calls[1][1].instructions).toContain("packing_kitting");
   expect(call.mock.calls[1][1].instructions).not.toContain(task);
 });

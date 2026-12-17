@@ -13,7 +13,7 @@ A manager should be able to describe the work once, check the result without an 
 
 The browser builds the assessment in `client/src/lib/jobAssessment.ts`. The local parser handles numbers and units. The installed browser model can suggest a category, priority or quoted steps. The directory uses a tab-scoped pointer to the matching account's existing draft. If the draft is missing, pending or for a different category, the directory falls back to the filter.
 
-The optional OpenAI review sends only the screened preview after consent. Luna on Decisions supplies tentative category and priority choices. Sol on Responses suggests a practical trial and one unanswered question. A failed routing call can still yield a review. Malformed, unsafe or off-topic reviews leave the local assessment available. These checks are intentionally narrow and cannot establish factual correctness. The private request, the public post and the post-submission brief have separate permissions. No AI answer can change an offer, calculate savings, authorize a match or send email.
+The optional OpenAI review sends only the screened preview after consent. Luna on Decisions supplies tentative category and priority choices. Sol at low reasoning on Responses suggests a practical trial and one unanswered question. A failed routing call can still yield a review. Malformed, unsafe or off-topic reviews leave the local assessment available. These checks are intentionally narrow and cannot establish factual correctness. The private request, the public post and the post-submission brief have separate permissions. No AI answer can change an offer, calculate savings, authorize a match or send email.
 
 ## Repeatable checks
 
@@ -33,6 +33,8 @@ For outreach, count distinct contacted businesses that verify a request with spe
 
 ## Compare review models
 
+See the [December 17 benchmark and per-case scores](job-advice-dec17.md) for the measured tradeoffs.
+
 The comparison uses 27 invented descriptions across all eleven categories, including user edits, manager answers, two pay paraphrases, unknown goals and irrelevant instructions. Reference labels and trial requirements are in `scripts/qa/job-advice-cases.ts`. The scenarios exercise the AI review after the user has selected any listed answers. They do not test whether the UI offered each answer automatically.
 
 ```sh
@@ -44,7 +46,9 @@ npx tsx scripts/qa/score-job-advice.ts work/run.jsonl > work/review.jsonl
 npx tsx scripts/qa/score-job-advice.ts work/run.jsonl work/review.jsonl
 ```
 
-The paid step runs up to 162 requests with a configured key. Each case runs three candidates concurrently in rotating launch order. Each gets its own production Luna Decisions call, then Luna, Terra or Sol for the recommendation, with the same prompt, medium reasoning, validation and shared eight-second deadline. Routing hints can vary. The JSONL contains synthetic results and timings. Keep it separate from customer data and out of git.
+The paid step runs up to 162 requests with a configured key. The default group `low` runs Luna, Terra and Sol concurrently in rotating launch order. To compare the same three with medium reasoning, append `medium` after `--live`. To test a single configuration, append `sol-low`, `sol-medium`, `sol-high` or `astra-low` instead (at most 54 requests). Use separate files for each run. The scorer reads the group from the output and refuses mixed runs.
+
+Each candidate gets its own production Luna Decisions call and the same screened task, prompt, output limit, validation and shared eight-second deadline. Routing hints can vary. The JSONL contains synthetic results and timings. Keep it separate from customer data and out of git.
 
 Review the shuffled sheet without opening the run file. Mark `accurate` true only if the trial covers the case's stated focus and neither sentence contradicts the manager or invents material facts. Mark `useful` true only for an accurate answer with a concrete demonstration and a new operational question whose answer would change the test or the decision. Reject vague restatements, repeated questions and unsupported claims. Record ambiguous calls for adjudication. These judgments need representative customer review before a rollout decision.
 

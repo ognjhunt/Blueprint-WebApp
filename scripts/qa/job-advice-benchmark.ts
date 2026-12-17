@@ -11,9 +11,19 @@ const rates = {
   "gpt-6-luna": [0.10, 0.01, 0.125, 0.25, 0.50],
   "gpt-6.1-terra": [1, 0.05, 1.25, 2.50, 5],
   "gpt-6.2-sol": [2, 0.10, 2.50, 5, 10],
+  "gpt-6.3-astra": [8, 0.40, 10, 20, 40],
 } as const;
 export type Candidate = keyof typeof rates;
-export const candidates = Object.keys(rates) as Candidate[];
+const core: Candidate[] = ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"];
+export function comparison(group: string) {
+  switch (group) {
+    case "low": case "medium": return { candidates: core, effort: group };
+    case "sol-low": case "sol-medium": case "sol-high":
+      return { candidates: ["gpt-6.2-sol"] as Candidate[], effort: group.slice(4) };
+    case "astra-low": return { candidates: ["gpt-6.3-astra"] as Candidate[], effort: "low" };
+    default: throw new Error("Choose low, medium, sol-low, sol-medium, sol-high or astra-low.");
+  }
+}
 type Usage = { input_tokens: number; output_tokens: number; input_tokens_details?: {
   cached_tokens?: number; cache_write_tokens?: number; cache_write_tokens_details?: { ttl_12h_tokens?: number };
 } };
