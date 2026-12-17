@@ -33,8 +33,10 @@ export const inferWorkflow = classifier({
   bedding: ["strip beds remove dirty sheets", "strip hotel bed linens", "remove fitted sheets from mattresses", "stripping king beds housekeeping"],
   food_portioning: ["scoop rice chicken onto meal trays", "fill vegetarian meals add chicken", "serve portions cafeteria trays", "dish ingredients into bowls", "dispense food lunch trays"],
   laundry_folding: ["fold laundry linen", "stack clean towels piles", "reject stained towels", "fold towels stack linens"],
-  transport: ["take carts to floors", "carry laundry carts", "move folded linens on carts", "deliver clean towels"],
-  packing_kitting: ["bag shirts in mailers", "pack orders into boxes", "assemble mixed kits", "box bottles seal cartons"],
+  transport: ["take carts to floors", "carry laundry carts", "move folded linens on carts", "deliver clean towels", "move sealed cartons between cold rooms", "carry unopened cases from receiving to shipping", "haul full pallets to storage", "run totes between receiving and packing"],
+  packing_kitting: ["bag shirts in mailers", "pack orders into boxes", "assemble mixed kits", "box bottles seal cartons", "pack skincare orders wrap bottles shipping label", "pack sealed pills with booklet in pouch", "box gift set mailer"],
+  machine_tending: ["load lathe unload parts", "feed blanks into press", "load unload laser cutter", "load CNC machine fixture"],
+  pick_and_place: ["pick then place in nest", "pick parts place in tray", "pick place face up on pin"],
   sorting: ["separate colors sizes", "sort items by size", "sort returns"],
 });
 export const inferGoal = classifier({
@@ -42,6 +44,6 @@ export const inferGoal = classifier({
   cost: ["reduce costs cut labor expenses", "save money reduce cost", "lower costs cheaper", "cut payroll spend wages", "reduce overtime savings"],
   nights: ["cover nights overnight", "staff night shift", "graveyard shift midnight", "work overnight", "staff nights unattended"],
   staffing: ["short staffed vacancies", "cannot hire find people", "staff shortage cover shifts", "hiring workers understaffed"],
-  quality: ["reduce errors damage", "prevent defects improve quality", "fewer mistakes rejects", "consistent accuracy avoid breakage"],
+  quality: ["reduce errors damage", "prevent defects improve quality", "fewer mistakes rejects", "consistent accuracy avoid breakage", "prevent scratches reduce damage", "catch stains before packing", "wrong items errors", "consistent portions improve quality"],
 });
 export type Goal = NonNullable<ReturnType<typeof inferGoal>>;

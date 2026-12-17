@@ -35,7 +35,8 @@ import { jobCheck, hasMoney, minimumGap, withoutPay } from "@/lib/jobCheck";
 import { readOnDevice, type Reading } from "@/lib/localJobReader";
 import { JobAdvicePanel } from "./JobAdvicePanel";
 import { rememberCheck } from "@/lib/checkedDraft";
-import { assessJob } from "@/lib/jobAssessment";
+import type { JobAdvice } from "@/lib/jobAdvice";
+import { assessJob, updateFor } from "@/lib/jobAssessment";
 import { JobDecision } from "./JobDecision";
 import type { Goal } from "@/lib/checkModel";
 import { parseJobNumbers, type JobNumbers } from "@/lib/jobNumbers";
@@ -53,7 +54,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
 import { TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import type { ReviewedTask, UpdateTask } from "@/lib/taskUpdates";
+import type { ReviewedTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -783,9 +784,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const [kindByHand, setKindByHandShown] = useState(() => initial.draft.kindByHand === true);
   const kindByHandNow = useRef(kindByHand);
   const [choosingKind, setChoosingKind] = useState(false);
-  function setKind(next: OfferJobType | null, byHand = false) {
+  // A change of task must clear conditions attached to the old category.
+  // A late AI result for the same text must preserve an in-progress verification.
+  const [updateScope, setUpdateScope] = useState(0);
+  function setKind(next: OfferJobType | null, byHand = false, fromReview = false) {
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
-    if (next !== kindNow.current) resetComparison();
+    if (next !== kindNow.current) {
+      resetComparison();
+      if (!fromReview) setUpdateScope(scope => scope + 1);
+    }
     kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand); showTaskCount();
   }
   // The counter under the box, shown only near the limit (owner, 2026-11-30). The limit counts the description as sent:
@@ -805,7 +812,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     if (kindTimer.current !== null) { window.clearTimeout(kindTimer.current); kindTimer.current = null; }
     if (suggestion.current) {
       const read = jobKindFromWords(box.value);
-      if (read !== kindNow.current && (!kindByHandNow.current || read)) setKind(read);
+      if (read !== kindNow.current && !kindByHandNow.current) setKind(read);
       return;
     }
     kindTimer.current = window.setTimeout(() => {
@@ -828,8 +835,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const draftId = requestId.current;
   const storedJob = interactive && describedJob?.draftId === draftId ? describedJob : null;
   const allWords = wordsForNumbers(reviewWords, details);
-  const check = useMemo(() => jobCheck(allWords), [allWords]);
-  const wordsReading = readingKey(check.figures);
+  const preview = useMemo(() => jobCheck(allWords), [allWords]);
+  const wordsReading = readingKey(preview.figures);
   const reading = local?.text === allWords ? local.reading : null;
   // Only use an already-installed device model after a deliberate check. A
   // suggestion opened from a link never needs a model session or a download.
@@ -858,8 +865,22 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     }
     return sent;
   }
-  const assessment = assessJob(allWords, kind, { priority, answer }, touchedJobNumbers(), check, reading?.goal);
-  const { goal, follow, choice, task: privateWords, limitedSavings } = assessment;
+  // Revisions include the text and corrections, never the inferred category. A
+  // category correction must not wipe the review, nor can a late review edit a new draft.
+  const overrides = touchedJobNumbers();
+  const revision = JSON.stringify([draftId, allWords, priority, answer, overrides]);
+  const [reviewedJob, setReviewedJob] = useState<{ revision: string; result: JobAdvice }>();
+  useEffect(() => { setReviewedJob(old => old?.revision === revision ? old : undefined); }, [revision]);
+  const review = reviewedJob?.revision === revision ? reviewedJob.result : undefined;
+  const assessment = assessJob(allWords, kind, { priority, answer }, overrides, preview, reading?.goal, review);
+  function applyReview(result: JobAdvice) {
+    setReviewedJob({ revision, result });
+    if (result.kind && (!result.uncertain || result.kind === "other") && !kindByHandNow.current && !hasJobDetails(detailsNow.current) && kindNow.current !== result.kind) {
+      setKind(result.kind, false, true);
+      retainDraft();
+    }
+  }
+  const { check, goal, follow, choice, task: privateWords, limitedSavings } = assessment;
   const comparisonNumbers = limitedSavings ? { ...numbers, payAnHour: null } : numbers;
   function setNumber(key: keyof EstimateNumbers, value: number | null) {
     writeDescribedJob({ draftId, payFromText: check.pay, kind: kindNow.current, numbers: { ...numbers, [key]: value },
@@ -880,7 +901,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       if (stored !== last) writeDescribedJob(stored);
       return;
     }
-    if (stored?.kind && kind && stored.kind !== kind && read.perHour === undefined) {
+    // A correction for the same reviewed job must keep the manager's pace.
+    // Clearing it would change the input revision and drop the review itself.
+    const reviewedPace = review?.kind === kind && !kindByHand && stored?.draftId === draftId && nextTouched.perHour;
+    if (stored?.kind && kind && stored.kind !== kind && read.perHour === undefined && !reviewedPace) {
       nextNumbers.perHour = null;
       nextTouched.perHour = false;
     }
@@ -900,7 +924,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       }
     }
     writeDescribedJob({ draftId, payFromText: check.pay, kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
-  }, [wordsReading, interactive, ready, kind, draftId, check.pay]);
+  }, [wordsReading, interactive, ready, kind, draftId, check.pay, review?.kind, kindByHand]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
   const offers = useJobOffers(kind);
   const [picked, setPicked] = useState<PickedRow | null>(null);
@@ -924,15 +948,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const heading = !pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job";
   useEffect(() => onHeadingChange?.(heading), [heading, onHeadingChange]);
   const suggested = suggestion.current;
-  const updateTask: UpdateTask = {
-    kind: kind ?? "other", task: privateWords,
-    source: !suggested ? "self" : suggested.words === privateWords && suggested.kind === kind ? "accepted" : "edited",
-  };
+  const updateTask = updateFor(assessment, kind,
+    !suggested ? "self" : suggested.words === privateWords && suggested.kind === kind ? "accepted" : "edited");
   const inlineTask = showPostChoice && reviewWords && ready ? updateTask : null;
   const source = ready && !pending && reviewWords ? updateTask.source : null;
   useEffect(() => {
-    if (storageKey && source) rememberCheck(storageKey, draftId, { priority, answer: choice }, source);
-  }, [storageKey, draftId, priority, choice, source]);
+    if (storageKey && source) rememberCheck(storageKey, draftId, { priority, answer: choice }, source,
+      review && { task: privateWords, review });
+  }, [storageKey, draftId, priority, review, privateWords, choice, source]);
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -1615,7 +1638,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
 
   const comparison = <>
         {/* Recovery may replace these inputs. Losing a selection mid-edit can turn 40 into 4010. */}
-        <EstimateSection limitedHours={limitedSavings ? choice : undefined} disabled={!ready} kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
+        <EstimateSection limitedHours={limitedSavings ? choice === "Some of the shift" ? choice : "None" : undefined} capacity={goal === "output" && limitedSavings && !check.conflict && check.maximum?.unit === "usd_robot_hour" && check.required ? { rate: check.maximum.value, target: check.required } : undefined} disabled={!ready} kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
         <CompaniesSection kind={kind} offers={offers} numbers={comparisonNumbers} picked={pickedShown} onPick={choice => { setUpdate(false); setPicked(choice); }}
           needsProof={needsProof} target={goal === "output" ? check.required : undefined} noHiring={check.noHiring}
           updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
@@ -1787,19 +1810,19 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               </details>
             </div>
           </div>
-          {!returning && !taskEmpty && <JobDecision check={check} goal={goal} select={chooseGoal}
+          {!returning && !taskEmpty && <JobDecision check={check} goal={goal} select={chooseGoal} facts={review?.facts}
             answer={choice} onAnswer={setAnswer} follow={follow} kind={kind} numbers={numbers}
-            example={showsExampleNumbers(touched)} reading={reading} gap={gap}>
-            {reading?.kind && !kind && !kindByHand && <button type="button" className="dj-skip"
+            example={showsExampleNumbers(touched)} reading={review ? null : reading} gap={gap}>
+            {!review && reading?.kind && !kind && !kindByHand && <button type="button" className="dj-skip"
               onClick={() => { setKind(reading.kind!, true); retainDraft(); }}>Use suggested category · {jobKindLabel(reading.kind)}</button>}
             {offers.status === "ready" && <p role="status">{offers.rows.length
               ? `${offers.rows.length} ${offers.rows.length === 1 ? "offer" : "offers"} in this category. Check coverage and requirements below.`
               : "No offer in this category on Fullshift yet."}
               {inlineTask && <> <button type="button" className="bare-inline-link"
                 onClick={() => document.getElementById("updates-title")?.focus()}>Review private updates</button></>}</p>}
-            <TaskEvidence kind={kind} steps={steps} bottleneck={choice} pace={goal === "output" && check.required ? check.required : numbers.perHour} />
+            <TaskEvidence kind={kind} steps={steps} bottleneck={choice || review?.facts?.bottlenecks.join(", ") || check.bottleneck} pace={goal === "output" && check.required ? check.required : numbers.perHour} />
           </JobDecision>}
-          {showPostChoice && ready && !reviewed && <JobAdvicePanel key={JSON.stringify([draftId, allWords, priority, answer, privateWords])}
+          {showPostChoice && ready && !reviewed && <JobAdvicePanel key={revision} onReviewed={applyReview}
             task={privateWords} description={assessment.description} kind={kind} onKind={next => { setKind(next, true); retainDraft(); }} />}
           </section>
 
@@ -1916,7 +1939,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
         </fieldset>
         </form>
         {inlineTask && <>
-          <TaskUpdates key={draftId + inlineTask.kind} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
+          <TaskUpdates key={draftId + ":" + updateScope} initialState={assessment.state} task={inlineTask} suggested={suggestedCondition} />
           {comparison}
         </>}
         {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"

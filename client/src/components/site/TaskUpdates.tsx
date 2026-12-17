@@ -1,4 +1,5 @@
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
+import { factLabels } from "@/lib/jobAdvice";
 import { hasMoney } from "@/lib/jobCheck";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
@@ -27,8 +28,12 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   if (!barrier) return;
   const value = String(fields.get("answer") ?? "").trim();
   if (value && barrier === "step") return { barrier, step: value };
-  if (value && barrier === "price") return { barrier, maximum: { value: Number(value),
-    unit: fields.get("unit") === "usd_item" ? "usd_item" : "usd_robot_hour" } };
+  if (barrier === "price") {
+    const pace = Number(fields.get("minimum"));
+    return { barrier, ...(value ? { maximum: { value: Number(value),
+      unit: fields.get("unit") === "usd_item" ? "usd_item" as const : "usd_robot_hour" as const } } : {}),
+      ...(pace ? { minimum: { value: pace, unit: "good_units_hour" as const } } : {}) };
+  }
   if (value && barrier === "pace") return { barrier, minimum: { value: Number(value), unit: "good_units_hour" } };
   return { barrier };
 }
@@ -53,12 +58,16 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
   const preferences = useRef<HTMLDetailsElement>(null);
   const [selected, choose] = useState<Barrier | "">();
   const barrier = selected ?? suggested?.barrier ?? "";
-  const suggestedPace = suggested?.barrier === "pace" ? suggested.minimum?.value : undefined;
+  const suggestedPace = suggested?.barrier === "pace" || suggested?.barrier === "price" ? suggested.minimum?.value : undefined;
   const [changed, setChanged] = useState<{ original?: number; text: string }>();
-  const pace = barrier === "pace" ? changed && changed.original === suggestedPace ? changed.text : String(suggestedPace ?? "") : "";
+  const pace = barrier === "pace" || barrier === "price" ? changed && changed.original === suggestedPace ? changed.text : String(suggestedPace ?? "") : "";
   const [pending, setPending] = useState<UpdateRequest | null>(null);
   const shownTask = pending?.task ?? brief;
-  const revision = JSON.stringify([task, suggested]);
+  const [omit, setOmit] = useState(false);
+  const requirements = !omit && brief === task.task ? task.requirements : undefined;
+  // A late AI review cannot replace a request already submitted for verification.
+  // Keep its exact snapshot until the customer edits their words or starts over.
+  const revision = JSON.stringify([task.task, task.context]);
   const current = useRef(revision);
   current.current = revision;
   useEffect(() => {
@@ -99,6 +108,7 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
       if (hasMoney(brief) || (barrier === "step" && hasMoney(String(fields.get("answer")))))
         return setError("Leave pay out of the task and step. Add a service price under Lower price.");
       const request: UpdateRequest = { kind: task.kind, task: brief.trim(), source,
+        ...(requirements ? { requirements } : {}), ...(task.context ? { context: task.context } : {}),
         email, ...(area ? { state: area } : {}),
         criterion: answer(barrier, fields), consent: UPDATE_VERSION };
       const requested = await send("request", request);
@@ -112,8 +122,8 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
     if (preferences.current?.contains(event.target as Node)) preferences.current.open = true;
   }} autoComplete="off" method="post">
     <h3 id="updates-title" ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : "Email me when there’s a match"}</h3>
-    <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[source]}
-      {(pending || !editing) && shownTask !== jobKindLabel(task.kind) && <><br />{shownTask}</>}</p>
+    <p><strong>{jobKindLabel(pending?.kind ?? task.kind)}</strong> · {TASK_SOURCE[pending?.source ?? source]}
+      {(pending || !editing) && shownTask !== jobKindLabel(pending?.kind ?? task.kind) && <><br />{shownTask}</>}</p>
     {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
       : <>
       {pending && <>
@@ -132,11 +142,23 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
           setEditing(true);
           requestAnimationFrame(() => form?.querySelector<HTMLTextAreaElement>("[name=brief]")?.focus());
         }}>Edit update description</button>}
+        {task.context && <p>{task.context}</p>}
+        {requirements && <details><summary>Requirements for staff to review</summary>
+          {requirements.primary && <p>Priority · {requirements.primary}</p>}
+          {requirements.secondary.length > 0 && <p>Other priorities · {requirements.secondary.join(", ")}</p>}
+          {Object.entries(factLabels).map(([field, label]) => {
+            const items = requirements[field as keyof typeof factLabels];
+            return items.length ? <p key={field}>{label} · {items.join(" · ")}</p> : null;
+          })}
+          {requirements.retained && <p>Keeping staff · {requirements.retained}</p>}
+          <button type="button" className="bare-inline-link" onClick={() => setOmit(true)}>Use just my description</button>
+        </details>}
         <label>Email for updates<input ref={emailField} className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
         <details ref={preferences} className="dj-preferences">
           <summary>{barrier === "pace" && pace ? `At least ${pace} good units an hour`
             : barrier === "price" && price.value ? `Up to $${price.value} per ${price.unit === "usd_item" ? "completed item" : "robot-hour"}`
             : barrier ? BARRIERS[barrier] : area ? "Coverage" : "Add a condition or state (optional)"}
+            {barrier === "price" && pace && ` · At least ${pace} good units an hour`}
             {area && ` in ${area}`}{(barrier || area) && " · Edit condition or state"}</summary>
           <div className="dj-preferences-fields">
             <label>What would make this worth another look?
@@ -152,6 +174,10 @@ export function TaskUpdates({ task, close, initialState = "", suggested }: {
                     setChanged({ original: suggestedPace, text: event.target.value }) } : {
                       value: price.value, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setPrice({ ...price, value: event.target.value }) })} inputMode="decimal" placeholder="Unknown" />
               </label>
+              {barrier === "price" && <label>Minimum good units per hour (optional)
+                <input name="minimum" type="number" className="bare-input" min="0.0001" max="1000000" step="any" value={pace}
+                  onChange={event => setChanged({ original: suggestedPace, text: event.target.value })} />
+              </label>}
               {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit" value={price.unit} onChange={event => setPrice({ ...price, unit: event.target.value })}>
                 <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
               </select>}

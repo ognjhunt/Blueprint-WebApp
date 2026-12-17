@@ -1,3 +1,5 @@
+import type { JobFacts } from "./jobAdvice";
+import type { Goal } from "./checkModel";
 import type { OfferJobType } from "./pilotOffers";
 
 // Separate permission for private updates. See docs/legal/private-task-updates.md.
@@ -12,9 +14,9 @@ export type Barrier = keyof typeof BARRIERS;
 export const TASK_SOURCE = {
   accepted: "Suggested task", edited: "Edited suggestion", self: "Your own description",
 } as const;
-export type UpdateTask = { kind: OfferJobType; task: string; source: keyof typeof TASK_SOURCE };
+export type UpdateTask = { kind: OfferJobType; task: string; context?: string; requirements?: JobFacts & { primary?: Goal }; source: keyof typeof TASK_SOURCE };
 export type Criterion =
-  | { barrier: "price"; maximum?: { value: number; unit: "usd_robot_hour" | "usd_item" } }
+  | { barrier: "price"; minimum?: { value: number; unit: "good_units_hour" }; maximum?: { value: number; unit: "usd_robot_hour" | "usd_item" } }
   | { barrier: "pace"; minimum?: { value: number; unit: "good_units_hour" } }
   | { barrier: "step"; step?: string }
   | { barrier: Exclude<Barrier, "price" | "pace" | "step"> };

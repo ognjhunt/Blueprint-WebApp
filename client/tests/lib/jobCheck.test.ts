@@ -1,3 +1,4 @@
+import type { JobAdvice } from "@/lib/jobAdvice";
 import { expect, it, vi } from "vitest";
 import { jobCheck, minimumGap, suggestedCriterion, withoutPay } from "@/lib/jobCheck";
 import { jobKindFromWords } from "@/lib/jobDetailKinds";
@@ -127,3 +128,21 @@ it.each(["We would pay 18 an hour.", "We would pay up to 18 an hour.", "Our empl
     expect(withoutPay("Move carts. " + words + " Weekends only.")).not.toContain("18");
     expect(withoutPay("Move carts. " + words + " Weekends only.")).toContain("Weekends only.");
   });
+
+it.each([
+  ["Pack skincare bottles in cartons. Check the ingredients printed on each label.", "packing_kitting"],
+  ["Pack sealed blister cards of pills into pouches with dose instructions.", "packing_kitting"],
+  ["Take sealed cartons of pasta from the freezer to shipping. The ingredients label is already applied.", "transport"],
+  ["Strip fitted sheets off beds. We never fold laundry here.", "other"],
+])("keeps the action ahead of incidental language in %s", (words, kind) => expect(jobKindFromWords(words)).toBe(kind));
+
+it("applies the quoted target with deterministic math and respects a manager's correction", () => {
+  const words = "Run an eight-hour shift. Our benchmark is 900 sealed pouches per shift. Staff stays.";
+  const review: JobAdvice = { kind: "packing_kitting", goal: "output", test: "Count seals.", question: null,
+    target: { value: 900, unit: "pouches", period: "shift", quote: "900 sealed pouches per shift" },
+    facts: { retained: "Staff stays", steps: [], quantities: [], constraints: [], exceptions: [], bottlenecks: [], future: [], secondary: [] } };
+  const check = (priority: "quality" | null) => assessJob(words, "packing_kitting", { priority, answer: "" }, {}, undefined, "nights", review);
+  expect(check(null)).toMatchObject({ goal: "output", limitedSavings: true, follow: null, check: { required: 112.5 },
+    suggested: { barrier: "pace", minimum: { value: 112.5 } } });
+  expect(check("quality")).toMatchObject({ goal: "quality", suggested: { barrier: "step" } });
+});

@@ -13,7 +13,13 @@ A manager should be able to describe the work once, check the result without an 
 
 The browser builds the assessment in `client/src/lib/jobAssessment.ts`. The local parser handles numbers and units. The installed browser model can suggest a category, priority or quoted steps. The directory uses a tab-scoped pointer to the matching account's existing draft. If the draft is missing, pending or for a different category, the directory falls back to the filter.
 
-The optional OpenAI review sends only the screened preview after consent. Luna on Decisions supplies tentative category and priority choices. Sol at low reasoning on Responses suggests a practical trial and one unanswered question. A failed routing call can still yield a review. Malformed, unsafe or off-topic reviews leave the local assessment available. These checks are intentionally narrow and cannot establish factual correctness. The private request, the public post and the post-submission brief have separate permissions. No AI answer can change an offer, calculate savings, authorize a match or send email.
+The optional OpenAI review sends only the screened preview after consent. Luna on Decisions supplies tentative category and priority choices. Sol at low reasoning on Responses reads the complete screened description, decides the category and priority independently, and suggests a practical trial. It may ask one material question or skip it. Sol extracts steps, constraints, bottlenecks, exceptions, quantities, retained staffing and future plans as quotes. The server checks each quote against the input. The browser uses a sourced output target to fill a missing pace when the period is explicit and the numbers agree. It computes the rate locally. A selected priority or category takes precedence.
+
+The provider budget is eight seconds for short tasks and fifteen seconds for tasks of at least 1,200 characters. The browser allows three more seconds for connection and attestation. The progress message changes after four seconds. A task can contain up to 5,000 characters plus 512 for reviewed corrections and answers. The site never shortens the text to meet the time budget.
+
+A returned review applies to the same draft and answers only. The directory can reuse the screened interpretation in memory while the tab stays open. A reload can recover the underlying draft without storing the AI response. Editing the private description removes stale AI annotations. A pending verification uses a snapshot of the original request.
+
+A failed routing call can still yield a review. Malformed, unsafe or off-topic reviews leave the local assessment available. These checks are intentionally narrow and cannot establish factual correctness. The private request, the public post and the post-submission brief have separate permissions. No AI answer can change an offer, calculate savings, authorize a match or send email.
 
 ## Repeatable checks
 
@@ -35,21 +41,45 @@ For outreach, count distinct contacted businesses that verify a request with spe
 
 See the [December 17 benchmark and per-case scores](job-advice-dec17.md) for the measured tradeoffs.
 
-The comparison uses 27 invented descriptions across all eleven categories, including user edits, manager answers, two pay paraphrases, unknown goals and irrelevant instructions. Reference labels and trial requirements are in `scripts/qa/job-advice-cases.ts`. The scenarios exercise the AI review after the user has selected any listed answers. They do not test whether the UI offered each answer automatically.
+The comparison uses 106 invented descriptions across all eleven categories, including user edits, manager answers, two pay paraphrases, unknown goals and irrelevant instructions. Reference labels and trial requirements are in `scripts/qa/job-advice-cases.ts`. The cases include three longer variants of a skincare job, up to the 5,000-character boundary. Preflight verifies that each simulated answer is actually offered, including cases where the manager selects a priority first. The browser replay needs a local build and a single-model results file. It exercises the homepage, local assessment, consent, model replay, editable update, server input validation and verification payload. External requests are intercepted. Real delivery, authentication and the database are outside the replay. Separate server tests exercise verification, storage, review and matching.
 
 ```sh
 npx vitest run server/tests/job-advice-benchmark.test.ts
 mkdir -p work
-npx tsx scripts/qa/compare-job-advice.ts --live > work/run.jsonl
+npx tsx scripts/qa/compare-job-advice.ts --live sol-low > work/run.jsonl
+npx tsx scripts/qa/score-job-advice.ts work/run.jsonl --metrics
+npm run build
+npx tsx scripts/qa/replay-job-advice.ts work/run.jsonl
 npx tsx scripts/qa/score-job-advice.ts work/run.jsonl > work/review.jsonl
 # Fill in both boolean grades on each line of review.jsonl.
 npx tsx scripts/qa/score-job-advice.ts work/run.jsonl work/review.jsonl
 ```
 
-The paid step runs up to 162 requests with a configured key. The default group `low` runs Luna, Terra and Sol concurrently in rotating launch order. To compare the same three with medium reasoning, append `medium` after `--live`. To test a single configuration, append `sol-low`, `sol-medium`, `sol-high` or `astra-low` instead (at most 54 requests). Use separate files for each run. The scorer reads the group from the output and refuses mixed runs.
+The paid step runs up to 636 requests with a configured key. The default group `low` runs Luna, Terra and Sol concurrently in rotating launch order. To compare the same three with medium reasoning, append `medium` after `--live`. To test a single configuration, append `sol-low`, `sol-medium`, `sol-high` or `astra-low` instead (at most 212 requests). Use separate files for each run. The scorer reads the group from the output and refuses mixed runs.
 
 Each candidate gets its own production Luna Decisions call and the same screened task, prompt, output limit, validation and shared eight-second deadline. Routing hints can vary. The JSONL contains synthetic results and timings. Keep it separate from customer data and out of git.
 
 Review the shuffled sheet without opening the run file. Mark `accurate` true only if the trial covers the case's stated focus and neither sentence contradicts the manager or invents material facts. Mark `useful` true only for an accurate answer with a concrete demonstration and a new operational question whose answer would change the test or the decision. Reject vague restatements, repeated questions and unsupported claims. Record ambiguous calls for adjudication. These judgments need representative customer review before a rollout decision.
 
 The scorer checks completeness and treats failures as zero for both grades. Compare nearest-rank median and p95 elapsed times across all attempts, including failed ones. USD estimates include returned usage from both calls at the documented standard token rates, including rejected responses. Missing usage makes the total and per-useful estimate lower bounds. Refresh the rate table before reusing. Report category and priority separately for the shared router, since changing the recommendation model cannot improve either.
+
+## Structured review benchmark on December 17
+
+The first 106-case pass used an eight-second deadline. Both models delivered 100 reviews. Sol timed out on two detailed jobs and Astra on one. The second pass added a sourced target field, allowed fifteen seconds for longer descriptions and discarded bad optional questions separately. The table uses only that second pass. Counts include failures in the denominator. Costs are estimates from reported usage for both provider calls, with no missing usage in this pass. Elapsed time includes routing and validation and excludes browser overhead.
+
+| Low reasoning | Delivered | Category | Primary goal | Median | 95th percentile | Total USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sol | 105/106 | 105/106 | 104/106 | 3.83 s | 4.88 s | $0.472 |
+| Astra | 105/106 | 105/106 | 104/106 | 3.89 s | 4.95 s | $1.643 |
+
+Sol missed the overnight priority on chilled freight. Its cooler trial failed the unattended recovery check. Astra inferred a quality priority on a plant job and lost the bakery floor review to validation. Later code preserves sourced steps on a weak trial and withholds the trial itself. These results precede that change and the explicit Quality selection added to three browser fixtures.
+
+In a qualitative spot check of 24 paired cases with model names hidden, Sol produced 24 usable trials and Astra 23. The missing Astra trial counted against it. A useful trial addressed the operational constraint, avoided unsupported supplier or savings claims and asked a relevant question only where information was missing. This was an internal review of a selected subset. It does not measure customer preference or establish a statistically reliable winner.
+
+Cases reviewed were serum, pills, pasta, pillow, shampoo, rice, lenses, king, fixed, rail, no-gap, janitor, uncertain, shirts, hotel, ceiling, night, correction, fragile, dallas, extended, detailed, boundary and washer. The two fully specified jobs got no additional questions from either model. On the 5,000-character job Sol took 10.99 seconds and Astra took 11.37 seconds. Keep Sol low as the default. Recheck with independent cases before adding an escalation call.
+
+### Browser verification
+
+Chromium exercised all 106 descriptions against a local production build across the initial replay and targeted retests. Four fixtures originally tried to select an answer that was unavailable. The shirt example now offers the bottleneck question even when shift duration is unclear. Three quality cases explicitly choose their priority before answering. Benchmark preflight now checks that the page can offer each answer. Two subsequent provider calls for those edited cases were rate-limited, so the retest also exercised the local fallback through private verification.
+
+The Dallas replay checked the $22 wage in the browser, a 50% increase in output, Texas, a $35 per robot-hour service ceiling and a minimum of 112.5 good orders an hour. The screened text reached the review and private request intact. The private endpoint was mocked and the request parsed by its actual schema. No production jobs, private requests or messages were created.

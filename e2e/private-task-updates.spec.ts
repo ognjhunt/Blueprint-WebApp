@@ -566,3 +566,32 @@ test("the matching directory keeps the current draft private and never carries i
   await expect(form).not.toContainText("bottles");
   expect(writes).toEqual([]);
 });
+
+test("a later AI category correction preserves the exact request being verified", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await openExample(page, "pack");
+  await page.locator("#start-task").fill("Pack customer returns by color into separate bins.");
+  await page.locator("#start-per-hour").fill("62");
+  await expect(page.locator("#ai-task")).toContainText("62 completed per hour");
+  await page.route("**/api/job-check", route => route.fulfill({ json: {
+    kind: "sorting", uncertain: false, test: "Test sorting the returns by color.", question: null,
+    facts: { steps: ["returns by color"], constraints: [], bottlenecks: [], quantities: [],
+      exceptions: [], secondary: [], future: [], retained: null },
+  } }));
+  const form = page.locator(".dj-updates");
+  await form.getByLabel("Email for updates").fill("verify@example.test");
+  const confirm = form.getByRole("button", { name: /Confirm this task/ });
+  await confirm.click();
+  await expect(form.getByRole("alert")).toContainText("try again");
+  await confirm.click();
+  await form.getByLabel("Verification code").fill("123456");
+  expect(writes[1].body.kind).toBe("packing_kitting");
+  await page.getByRole("button", { name: "Check these steps with AI" }).click();
+  await expect(page.locator("#start-kind-read")).toContainText("Sorting");
+  await expect(page.locator("#start-per-hour")).toHaveValue("62");
+  await expect(page.locator(".dj-advice")).toContainText("Test sorting the returns by color.");
+  await expect(form.getByLabel("Verification code")).toHaveValue("123456");
+  await form.getByRole("button", { name: "Verify my email" }).click();
+  await expect(form.getByText("Email verified")).toBeVisible();
+  expect(writes[2].body.request).toEqual(writes[1].body);
+});
