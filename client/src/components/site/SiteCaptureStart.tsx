@@ -1686,7 +1686,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
           {/* Section 1 (owner, 2026-12-16): the box keeps its id, label and placeholder; the heading carries the new words. */}
           <PostSectionHeading n={1} id="start-describe-heading">Describe your job</PostSectionHeading>
           <div className="bare-field dj-describe">
-            {ready && window.history.state?.bpCheck && !pending && <a className="dj-skip" href="/post">Resume previous job</a>}
+            {ready && window.history.state?.bpCheck && !pending && <button type="button" className="dj-skip" onClick={() => {
+              // The address is already /post. A same-URL navigation can keep the
+              // suggestion's history state. Keep it on Back, off the resumed job.
+              window.history.pushState(null, "", "/post");
+              window.location.reload();
+            }}>Resume previous job</button>}
             {linkOffer && !pending && <p className="bare-helper" id="start-task-link-offer">
               {jobFromLinkOffer(linkOffer.example ? jobExampleByKey(linkOffer.example)?.title ?? null : null)}{" "}
               <button type="button" className="bare-inline-link" onClick={takeLinkWords}>{linkOffer.example ? JOB_FROM_LINK_OFFER_BUTTON : JOB_FROM_LINK_WORDS_BUTTON}</button>

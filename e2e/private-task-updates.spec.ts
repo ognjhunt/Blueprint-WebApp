@@ -118,8 +118,9 @@ for (const width of [1440, 390]) {
     await expect(page.getByText("Resume previous job")).toBeVisible();
     await page.reload();
     await expect(box).toHaveValue(JOB_EXAMPLES[0].starter);
-    await page.getByText("Resume previous job").click();
+    await page.getByRole("button", { name: "Resume previous job" }).click();
     await expect(box).toHaveValue("Unload trucks");
+    await expect(page.locator("#start-pay")).toHaveValue("25");
     expect(writes.map(w => w.path)).toEqual(["/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/verify"]);
     expect(writes[0].body).toEqual({ kind: "unloading", task: "Unload trucks", source: "edited", email: "updates@example.test",
       state: "TX", consent: UPDATE_VERSION, criterion: { barrier: "price", maximum: { value: 19.73, unit: "usd_robot_hour" } } });
@@ -389,7 +390,7 @@ for (const width of [390, 1440]) test(`goal-aware home check and private criteri
   const form = page.locator(".dj-updates");
   await expect(form).toContainText("At least 43.75");
   await expect(form).not.toContainText("$25");
-  await expect(page.locator(".dj-company")).toContainText("stated peak");
+  await expect(page.locator(".dj-company")).toContainText("Peak speed can overstate sustained output");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("output.png"), fullPage: true });
   await page.getByRole("button", { name: "Lower cost" }).click();
