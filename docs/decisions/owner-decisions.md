@@ -58,6 +58,26 @@ What changed here:
   the owner, the way the uptime probe does. See
   [the runbook](../runbooks/capability-research.md).
 
+Added the same day, on top of the other tool's branch once it was merged in:
+
+- **Company list.** The page is named "Robot companies", as the header link
+  says. Kind of job and State come first; the robot filter sits behind "More
+  filters", which opens and says so when a robot is set. One line under the
+  filters counts the companies on Fullshift and links to those not on
+  Fullshift yet. The lead keeps the wording approved on 2026-12-16 ("what
+  they charge").
+- **Checking a job.** The form's name and the tab title follow the heading
+  ("Check your job" while a job is checked). The cost section is always
+  "Compare costs", since there may be no saving. The quiet button that opens
+  the posting step reads "Continue to post"; the final "Post my job" button
+  and its consent line are unchanged. "A presented item" became "an item set
+  out ready to pick up".
+- **Home headline.** The owner: "i want the header two lines if possible".
+  It is sized from its own column, so it reads "Could a robot" over "do your
+  job?" at every width; on wide screens that is 85 px, down from up to 99.
+  The longer box label now has its row to itself, and "U.S. sites only for
+  now" closes the small print under the buttons.
+
 Left as they were, by rule: the "Blueprint news and updates" opt-in label (a
 recorded statement; a new wording needs a new version and the owner's yes) and
 the Privacy and Terms pages.

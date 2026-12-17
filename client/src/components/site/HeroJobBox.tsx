@@ -84,17 +84,16 @@ export function HeroJobBox({ onTypingChange }: { onTypingChange?: (typing: boole
     <form className="hero-box" onSubmit={submit}>
       <div className="hero-box-describe">
         <label htmlFor={boxId}>{HERO_BOX_LABEL}</label>
-        <small id="home-us">{HOME_US_ONLY}</small>
       </div>
       <textarea id={boxId} ref={box} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH}
         onChange={event => setText(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        aria-describedby="home-us home-free" />
+        aria-describedby="home-free home-us" />
       <HeroExamples textareaId={boxId} />
       <div className="hero-box-row">
         <button type="submit" className="pp-button">{HERO_BOX_CONTINUE}</button>
         <a className="pp-button pp-button-quiet hero-box-link" href={FIND_JOBS_PATH}>{I_DEPLOY_ROBOTS}</a>
       </div>
-      <p className="pp-note hero-free" id="home-free">{FREE_FOR_BOTH}</p>
+      <p className="pp-note hero-free"><span id="home-free">{FREE_FOR_BOTH}</span>{" "}<span id="home-us">{HOME_US_ONLY}.</span></p>
     </form>
   );
 }

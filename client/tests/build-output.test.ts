@@ -693,7 +693,8 @@ describe("build output", () => {
     }
     // The list of companies is drawn from its set's rules (company-profiles.css) before any stylesheet has loaded.
     const companies = fs.readFileSync(distPath("companies/index.html"), "utf8").match(/<style data-critical-css>([^<]*)<\/style>/)?.[1] ?? "";
-    expect(companies.includes(".cd-intro{") && companies.includes(".cd-status{"), "the companies page's inline rules").toBe(true);
+    // Its "Loading…" line is the status line under the filters (`.cd-count`, 2026-12-17), so that rule is the one inlined.
+    expect(companies.includes(".cd-intro{") && companies.includes(".cd-count{"), "the companies page's inline rules").toBe(true);
   });
 
   // Every `import()` goes through the preload helper. `vite.config.ts` resolves Vite's helper to
