@@ -30,7 +30,7 @@ function strings(value: unknown, path: string[] = []): { path: string[], text: s
 describe('CI workflow shape', () => {
   it('decides on every run, with only read access', () => {
     expect(jobs['pull-request-result'].if).toBeUndefined();
-    expect(jobs['pull-request-result'].permissions).toEqual({actions:'read', contents:'read', 'pull-requests':'read'});
+    expect(jobs['pull-request-result'].permissions).toEqual({actions:'read', contents:'read', issues:'read', 'pull-requests':'read'});
   });
   it('pins the deciding job whole: no needs, nothing that may fail quietly, and its output read from its one step', () => {
     const job = jobs['pull-request-result'];
