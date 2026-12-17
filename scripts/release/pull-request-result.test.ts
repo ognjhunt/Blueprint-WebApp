@@ -54,7 +54,7 @@ describe('what main takes from a pull request',()=>{
   // Every pull request ever opened from the run's head branch, and each one's events: by default one against main, never rebased.
   const fakeApi=({pulls=[] as unknown[],jobNames=[record],polls=['completed'] as Poll[],headRepository={full_name:repo} as {full_name:string}|null,
     forkJobNames=null as string[]|null,headBranch='feature' as string|null,branchPulls=[mainPull()] as unknown,
-    events=(()=>[]) as (number:number,page:number)=>unknown,otherBranchRun=false}={})=>{
+    events=(()=>[]) as (number:number,page:number)=>unknown,otherBranchRun=false as boolean|'unfinished',laterRun=false}={})=>{
     let looks=0, pullLooks=0;
     return vi.fn(async(path:string)=>{
       if (path===`commits/${M}/pulls`) return pulls;
@@ -64,12 +64,16 @@ describe('what main takes from a pull request',()=>{
         if (poll==='malformed') return {message:'Server Error'};
         const runs=[{id:42,status:poll,conclusion:poll==='completed'?'success':null,head_repository:headRepository,repository:{full_name:repo},head_branch:headBranch}];
         if (forkJobNames) runs.push({...runs[0],id:43,head_repository:{full_name:'fork/r'}});
-        if (otherBranchRun) runs.push({...runs[0],id:44,status:'completed',conclusion:'success',head_branch:'other'});
+        if (otherBranchRun) runs.push({...runs[0],id:44,status:otherBranchRun==='unfinished'?'in_progress':'completed',
+          conclusion:otherBranchRun==='unfinished'?null:'success',head_branch:'other'});
+        // From the second poll on, a new run of the same head branch: completed, successful, holding the record.
+        if (laterRun && looks>=2) runs.push({...runs[0],id:45,status:'completed',conclusion:'success'});
         return {workflow_runs:runs};
       }
       if (path.startsWith('actions/runs/42/jobs?')) return {jobs:jobNames.map(name=>({name,status:'completed',conclusion:'success'}))};
       if (forkJobNames && path.startsWith('actions/runs/43/jobs?')) return {jobs:forkJobNames.map(name=>({name}))};
       if (otherBranchRun && path.startsWith('actions/runs/44/jobs?')) return {jobs:[{name:record}]};
+      if (laterRun && path.startsWith('actions/runs/45/jobs?')) return {jobs:[{name:record}]};
       if (path===`pulls?state=all&head=${encodeURIComponent(`o:${headBranch}`)}&per_page=100`) {
         const answer=typeof branchPulls==='function'?branchPulls(pullLooks++):branchPulls;
         if (answer instanceof Error) throw answer;
@@ -180,11 +184,49 @@ describe('what main takes from a pull request',()=>{
   it('fails the lookup when the events are not a list',async()=>{
     const api=fakeApi({events:()=>({message:'Server Error'})});
     expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:false,reason:'lookup_failed',error:'unexpected_event_list'});
+    expect(runsRead(api)).toBe(4);
   });
-  it('reads a head branch\'s pull requests once across polls',async()=>{
+  it('reads a head branch\'s pull requests once while waiting, and once more to confirm a pass',async()=>{
     const api=fakeApi({polls:['in_progress','in_progress','completed']});
     expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:true,reason:'passed',runId:42});
+    expect(pathsRead(api,'pulls?')).toHaveLength(2);
+  });
+  it('reads a head branch\'s pull requests once for a pass on the first poll',async()=>{
+    const api=fakeApi();
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:true,reason:'passed',runId:42});
     expect(pathsRead(api,'pulls?')).toHaveLength(1);
+  });
+  it('does not take a run that appeared after its branch was looked up, when a pull request against another base came with it',async()=>{
+    const branchPulls=(look:number)=>look===0?[mainPull()]:[mainPull(),mainPull(10,{base:{ref:'side',repo:{full_name:repo}}})];
+    const api=fakeApi({polls:['in_progress'],laterRun:true,branchPulls});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:false,reason:'no_passing_run',sought:record,found:[],
+      unbound:[{id:42,branch:'feature',why:'other_base'},{id:45,branch:'feature',why:'other_base'}]});
+  });
+  it('does not take a run that appeared after its branch was looked up, when a base change came with it',async()=>{
+    let reads=0;
+    const api=fakeApi({polls:['in_progress'],laterRun:true,events:()=>reads++===0?[]:[{event:'base_ref_changed'}]});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:false,reason:'no_passing_run',sought:record,found:[],
+      unbound:[{id:42,branch:'feature',why:'base_changed'},{id:45,branch:'feature',why:'base_changed'}]});
+  });
+  it('rides out a confirming lookup that fails once, and takes the run once it answers',async()=>{
+    const sleep=vi.fn(async()=>{});
+    const api=fakeApi({polls:['in_progress','completed'],branchPulls:(look:number)=>look===1?Error('github_request_failed:502'):[mainPull()]});
+    expect(await pullRequestResult({...base,parents:[B,H],api,sleep})).toEqual({passed:true,reason:'passed',runId:42});
+    expect([runsRead(api),pathsRead(api,'pulls?').length,sleep.mock.calls.length]).toEqual([3,3,2]);
+  });
+  it('never passes while the confirming lookup keeps failing',async()=>{
+    const api=fakeApi({polls:['in_progress','completed'],branchPulls:(look:number)=>look===0?[mainPull()]:Error('github_request_failed:502')});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:false,reason:'lookup_failed',error:'github_request_failed:502'});
+    expect(runsRead(api)).toBe(5);
+  });
+  it('reads every pull request\'s events, not only the first one\'s',async()=>{
+    const api=fakeApi({branchPulls:[mainPull(9),mainPull(10)],events:(number:number)=>number===10?[{event:'base_ref_changed'}]:[]});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual(unbound('base_changed'));
+  });
+  it('leaves a doubted run out of what it logs while waiting',async()=>{
+    const log=vi.fn();
+    await pullRequestResult({...base,parents:[B,H],log,api:fakeApi({polls:['in_progress','completed'],otherBranchRun:'unfinished'})});
+    expect(log.mock.calls).toEqual([[{waiting:true,record,runs:[42]}]]);
   });
   it('does not keep a failed branch lookup, and takes the run once a later one answers',async()=>{
     const api=fakeApi({branchPulls:(look:number)=>look===0?Error('github_request_failed:502'):[mainPull()]});

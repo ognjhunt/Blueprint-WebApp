@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url';
 // slow checks, but only when the pushed commit has the same tree and was made
 // on the same base. Anything else, including any doubt, runs everything. A run
 // counts only when every pull request ever opened from its head branch was always
-// against main, so the workflow file that named its jobs was merged onto main.
+// against main of this repository, so the workflow file that named its jobs was
+// merged onto main.
 const shaPattern = /^[a-f0-9]{40}$/;
 const recordPrefix = 'tested tree ';
 
@@ -85,7 +86,8 @@ const found = (runs, repository) => runs.filter(run => counts(run, repository)).
 /**
  * Whether main may take a pull request's result: `passed: true` only for a completed, successful run of this
  * repository holding the exact record, and only when every pull request ever opened from that run's head branch was
- * against main of this repository with its base never changed; every other path answers `passed: false`. While a run may still pass it polls,
+ * against main of this repository with its base never changed, as looked up after the poll that saw the run passing
+ * read its runs; every other path answers `passed: false`. While a run may still pass it polls,
  * for up to `waitMs`; up to `failuresAllowed` failed polls in a row are ridden out, the next one answers `lookup_failed`.
  */
 export async function pullRequestResult({ repository, sha, tree, base, parents, api, sleep, now, log = () => {},
@@ -101,10 +103,20 @@ export async function pullRequestResult({ repository, sha, tree, base, parents, 
     for (;;) {
       let runs = null;
       try {
-        const read = await pullRequestRuns(api, heads);
-        for (const run of read.filter(run => run.repository === repository)) {
-          if (!doubts.has(run.branch)) doubts.set(run.branch, await headBranchDoubt({ api, repository, branch: run.branch }));
+        const read = await pullRequestRuns(api, heads), ours = read.filter(run => run.repository === repository);
+        const lookedUp = new Set(), lookUp = async branch => {
+          doubts.set(branch, await headBranchDoubt({ api, repository, branch }));
+          lookedUp.add(branch);
+        };
+        for (const run of ours) {
+          if (!doubts.has(run.branch)) await lookUp(run.branch);
           run.doubt = doubts.get(run.branch);
+        }
+        // A pass rests only on a lookup made after this poll's runs were read: one made before a run appeared cannot
+        // see the pull request, or the base change, that created it.
+        for (let stale; (stale = ours.find(run => passing(run, options) && !lookedUp.has(run.branch)));) {
+          await lookUp(stale.branch);
+          for (const run of ours) if (run.branch === stale.branch) run.doubt = doubts.get(run.branch);
         }
         runs = read;
       } catch (error) {
