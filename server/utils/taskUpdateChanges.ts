@@ -31,6 +31,7 @@ export function evidenceChange(request: UpdateRequest, after: number, evidence: 
   if (!evidence || evidence.kind !== request.kind || !recent(evidence.published, after)
     || !/^https:\/\/[^?#\s]+$/.test(evidence.source) || !evidence.summary.trim()) return null;
   const c = request.criterion;
+  if (c?.barrier === "price") return null; // Only a verified offer can satisfy a price cap.
   if (c && c.barrier !== "exploring" && c.barrier !== evidence.barrier) return null;
   if (evidence.states && request.state && !evidence.states.includes(request.state)) return null;
   if (c?.barrier === "coverage" && (!request.state || !evidence.states?.includes(request.state))) return null;
@@ -110,7 +111,7 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
         "The company published new information about similar work.\n";
     }
   } else if (c && !["price", "coverage", "exploring", "pace"].includes(c.barrier)) return null;
-  if (c?.barrier === "pace") {
+  if (c?.barrier === "pace" || (c?.barrier === "price" && c.minimum)) {
     const good = change.proof?.goodUnitsPerHour;
     if (!good || good < (c.minimum?.value ?? 0) || (terms.itemsPerHour && good > terms.itemsPerHour)) return null;
     reason = (c.minimum ? `You asked for at least ${c.minimum.value} good units an hour. ` : "") +

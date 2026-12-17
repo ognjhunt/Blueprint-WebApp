@@ -5,6 +5,12 @@ import { pickSitePlace } from "./helpers/sitePlace";
 
 const example = (key: string) => jobExampleHref(JOB_EXAMPLES.find(job => job.key === key)!);
 const slug = "c-12345678901234567890";
+// The box takes typing before the saved copy is checked; words typed before then are kept as the person's own and the link's
+// example is not taken up (`takeUpSavedCopy`), so the check screen never opens. Type only once the link's words are in.
+async function openExample(page: Page, key: string) {
+  await page.goto(example(key));
+  await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES.find(job => job.key === key)!.starter);
+}
 async function fixtures(page: Page, origin: string) {
   const writes: { path: string; body: any }[] = [];
   const analytics: string[] = [], leaks: string[] = [];
@@ -480,7 +486,7 @@ test("a custom AI review shares just the preview after a press and stays separat
 
 test("a reviewed constraint reaches AI and the private request, even after accepting the suggested category", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
-  await page.goto(example("pack"));
+  await openExample(page, "pack");
   await page.locator("#start-task").fill("One person packs 300 shirts in mailers per eight-hour shift. We pay $25 an hour. We need 350 per shift without hiring.");
   await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
   const preview = page.locator("#ai-task");
@@ -509,7 +515,7 @@ test("a reviewed constraint reaches AI and the private request, even after accep
 
 test("hotel coverage and the chosen intervention survive an actual opt-in payload", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
-  await page.goto(example("fold"));
+  await openExample(page, "fold");
   const hotel = "Our housekeepers strip used sheets off king beds and put them in a laundry cart. Night shifts are hard to fill. We need coverage in Austin, Texas, on weekends.";
   await page.locator("#start-task").fill(hotel);
   await page.getByLabel("Who can step in").selectOption("No one until morning");
@@ -525,7 +531,7 @@ test("hotel coverage and the chosen intervention survive an actual opt-in payloa
 
 test("a service cap stays out of AI and no avoidable hours means no replacement savings", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
-  await page.goto(example("pack"));
+  await openExample(page, "pack");
   await page.locator("#start-task").fill("Pack boxes at 50 orders per hour. We pay $25 an hour. We would pay up to $18 an hour for a robot. We want lower costs.");
   await page.getByLabel("How many paid hours").selectOption("None");
   await expect(page.locator("#start-pay")).toHaveValue("25");
@@ -545,7 +551,7 @@ test("a service cap stays out of AI and no avoidable hours means no replacement 
 test("the matching directory keeps the current draft private and never carries it to a different category", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.route("**/api/public/companies?*", route => route.fulfill({ json: { companies: [], total: 0, nextPage: null } }));
-  await page.goto(example("pack"));
+  await openExample(page, "pack");
   await page.locator("#start-task").fill("Pack six glass bottles into each carton. Reject chipped bottles. We pay $22 an hour. We need 80 orders an hour.");
   await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
   await page.getByRole("navigation", { name: "Main navigation" }).getByText("Companies").click();
@@ -559,4 +565,33 @@ test("the matching directory keeps the current draft private and never carries i
   await expect(form).toContainText("Unloading");
   await expect(form).not.toContainText("bottles");
   expect(writes).toEqual([]);
+});
+
+test("a later AI category correction preserves the exact request being verified", async ({ page, baseURL }) => {
+  const { writes } = await fixtures(page, baseURL!);
+  await openExample(page, "pack");
+  await page.locator("#start-task").fill("Pack customer returns by color into separate bins.");
+  await page.locator("#start-per-hour").fill("62");
+  await expect(page.locator("#ai-task")).toContainText("62 completed per hour");
+  await page.route("**/api/job-check", route => route.fulfill({ json: {
+    kind: "sorting", uncertain: false, test: "Test sorting the returns by color.", question: null,
+    facts: { steps: ["returns by color"], constraints: [], bottlenecks: [], quantities: [],
+      exceptions: [], secondary: [], future: [], retained: null },
+  } }));
+  const form = page.locator(".dj-updates");
+  await form.getByLabel("Email for updates").fill("verify@example.test");
+  const confirm = form.getByRole("button", { name: /Confirm this task/ });
+  await confirm.click();
+  await expect(form.getByRole("alert")).toContainText("try again");
+  await confirm.click();
+  await form.getByLabel("Verification code").fill("123456");
+  expect(writes[1].body.kind).toBe("packing_kitting");
+  await page.getByRole("button", { name: "Check these steps with AI" }).click();
+  await expect(page.locator("#start-kind-read")).toContainText("Sorting");
+  await expect(page.locator("#start-per-hour")).toHaveValue("62");
+  await expect(page.locator(".dj-advice")).toContainText("Test sorting the returns by color.");
+  await expect(form.getByLabel("Verification code")).toHaveValue("123456");
+  await form.getByRole("button", { name: "Verify my email" }).click();
+  await expect(form.getByText("Email verified")).toBeVisible();
+  expect(writes[2].body.request).toEqual(writes[1].body);
 });

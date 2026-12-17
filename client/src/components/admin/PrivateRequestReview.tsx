@@ -124,7 +124,12 @@ export function PrivateRequestReview() {
       </> : <p>{page.rows.length} on this page</p>}
       {page.rows.map(row => <div key={row.id} className="bare-group">
         <p><strong>{jobKindLabel(row.kind)} · {row.state ?? "State unspecified"}</strong> · {new Date(row.verifiedAt).toLocaleDateString()}</p>
-        <p>{row.task}</p><p>{condition(row.criterion)}</p>
+        <p>{row.task}</p>{row.context && <p>{row.context}</p>}<p>{condition(row.criterion)}</p>
+        {row.criterion?.barrier === "price" && row.criterion.minimum && <p>Also requires {row.criterion.minimum.value} good units an hour.</p>}
+        {row.requirements && <details><summary>Review against the original task</summary>
+          {Object.entries(row.requirements).map(([name, value]) => value?.length ?
+            <p key={name}>{name} · {Array.isArray(value) ? value.join(" · ") : value}</p> : null)}
+        </details>}
         <p>Alerts sent {row.alerts} · Failed {row.failed}{row.queued && " · Queued"}</p>
         {selected !== row ? <button type="button" disabled={busy || row.queued} className="bare-quiet-button"
           onClick={() => { select(row); setPreview(undefined); say("");
@@ -137,7 +142,7 @@ export function PrivateRequestReview() {
               : <label>Fullshift company link<input required name="offer" className="bare-input" disabled={busy}
                 defaultValue={search && !search.evidence ? search.value : undefined} /></label>}
             {!evidence && <label><input type="checkbox" name="plain" disabled={busy} /> Send just the public company link without a saved task</label>}
-            {!evidence && row.criterion?.barrier === "pace" && <>
+            {!evidence && (row.criterion?.barrier === "pace" || (row.criterion?.barrier === "price" && row.criterion.minimum)) && <>
               <label>Measured good units per hour<input name="pace" className="bare-input" required disabled={busy} type="number" min="0.01" step="any" /></label>
               <label>Public source for that run<input name="source" className="bare-input" type="url" required disabled={busy} /></label>
             </>}

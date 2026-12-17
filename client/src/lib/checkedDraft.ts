@@ -1,4 +1,5 @@
-import { assessJob, type Selection } from "./jobAssessment";
+import type { JobAdvice } from "./jobAdvice";
+import { assessJob, updateFor, type Selection } from "./jobAssessment";
 import type { DescribedJob } from "./describedJob";
 import { cleanJobDetails } from "./jobDetails";
 import { parseJobNumbers, type JobNumbers } from "./jobNumbers";
@@ -8,7 +9,11 @@ import { TASK_SOURCE, type UpdateTask } from "./taskUpdates";
 // The directory needs a pointer to this tab's checked draft, not another
 // copy of its text, contact fields, or estimate. Never put it in a URL.
 const KEY = "fs-checked-draft:v1";
-export function rememberCheck(storageKey: string, draftId: string, selection: Selection, source: UpdateTask["source"]) {
+// The screened review lives only in this tab's memory, never in browser storage.
+let active: { storageKey: string; draftId: string; task: string; review: JobAdvice } | undefined;
+export function rememberCheck(storageKey: string, draftId: string, selection: Selection, source: UpdateTask["source"],
+  reviewed?: { task: string; review: JobAdvice }) {
+  active = reviewed && { storageKey, draftId, ...reviewed };
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ storageKey, draftId, ...selection, source }));
   } catch { /* Storage is optional. */ }
@@ -33,8 +38,11 @@ export function directoryCheck(job: DescribedJob, uid: string | null) {
       const value = job.numbers[key];
       if (job.touched[key] && value !== null && parseJobNumbers({ [key]: value }).ok) overrides[key] = value;
     }
-    const assessment = assessJob(words, job.kind, saved, overrides);
-    const task: UpdateTask = { task: assessment.task, source: saved.source, kind: job.kind };
+    const local = assessJob(words, job.kind, saved, overrides);
+    const assessment = active && active.draftId === job.draftId && active.storageKey === saved.storageKey &&
+      active.task === local.task && active.review.kind === job.kind
+      ? assessJob(words, job.kind, saved, overrides, local.check, undefined, active.review) : local;
+    const task = updateFor(assessment, job.kind, saved.source);
     return { task, state: assessment.state, suggested: assessment.suggested, limitedSavings: assessment.limitedSavings };
   } catch { return; }
 }

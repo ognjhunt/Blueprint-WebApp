@@ -523,3 +523,27 @@ it("shows an unverified saved request as not verified, then verified with its la
   const saved = await post("saved", { token: stop });
   expect(saved.body).toEqual(expect.objectContaining({ verified: true, until: expect.any(Number) }));
 });
+
+it("keeps reviewed requirements private and requires both a qualifying price and demonstrated output", async () => {
+  const requirements = { primary: "output" as const, steps: ["Stack sealed cases"], quantities: [],
+    constraints: ["Keep staff"], exceptions: [], bottlenecks: ["the top layer"], secondary: [],
+    future: ["Later, cover nights"], retained: "Keep staff" };
+  const full: UpdateRequest = { ...request, task: "Stack sealed cases. Keep staff. Check the top layer. Later, cover nights.",
+    context: "My priority is more output.", requirements, criterion: { barrier: "price",
+      maximum: { value: 0.55, unit: "usd_item" }, minimum: { value: 200, unit: "good_units_hour" } } };
+  expect(requestSchema.safeParse({ ...full, requirements: { ...requirements, steps: ["Unrelated instruction"] } }).success).toBe(false);
+  expect(requestSchema.safeParse({ ...full, context: "email manager@example.test" }).success).toBe(false);
+  const { id } = await savedAndVerified(requestSchema.parse(full));
+  const [row] = (await reviewUpdates({})).rows;
+  expect(row).toMatchObject({ requirements, context: full.context, criterion: full.criterion });
+  expect(JSON.stringify(row)).not.toContain(full.email);
+  const proof = (goodUnitsPerHour: number) => ({ offer: slug, proof: { goodUnitsPerHour, source: "https://fixture.example/run" } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  publish(0.56);
+  expect(await reviewChange(id, proof(220))).toBeNull();
+  publish(0.55);
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  expect(await reviewChange(id, proof(199))).toBeNull();
+  expect(await reviewChange(id, proof(200))).toBeTruthy();
+  expect(sendEmail).not.toHaveBeenCalled();
+});
