@@ -1,7 +1,8 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { collected, mergeCommand, publicSurfaceTouched, releaseScope, safetyTests, shardCommand, siteDecisionFiles, testShards }
+import { collected, mergeCommand, publicSurfaceTouched, releaseScope, safetyTests, shardCommand, shardReportsComplete,
+  siteDecisionFiles, testShards }
   from './checks.mjs';
 describe('public-surface copy contracts', () => {
   it('run for any public copy source even when the release scope is narrower than full', () => {
@@ -86,6 +87,29 @@ describe('the unit tests as shards', () => {
     expect(command[command.indexOf('--exclude') + 1]).toBe(exclude);
     expect(command).toContain('--reporter=blob');
     expect(command.find(arg => arg.startsWith('--outputFile.blob='))).toMatch(/^--outputFile\.blob=test-results\/vitest-blob\//);
+  });
+  it('pass every argument test:coverage passes vitest run', () => {
+    const [vitest, run, ...args] = coverageScript.split(/\s+/).filter(Boolean);
+    expect([vitest, run]).toEqual(['vitest', 'run']);
+    expect(args.length).toBeGreaterThan(0);
+    const command = shardCommand('1/4');
+    for (const arg of args) expect(command, arg).toContain(arg);
+  });
+  it('still annotate a failing test on the pull request, alongside the console and blob reporters', () => {
+    const reporters = shardCommand('1/4').filter(arg => arg.startsWith('--reporter='));
+    expect(reporters).toEqual(['--reporter=default', '--reporter=blob', '--reporter=github-actions']);
+  });
+  it('merge only when every shard wrote exactly its own report and nothing else is there', () => {
+    const blobs = (n: number) => Array.from({ length: n }, (_, i) => `blob-${i + 1}-${n}.json`);
+    expect(shardReportsComplete(blobs(4), 4)).toBe(true);
+    expect(shardReportsComplete([...blobs(4)].reverse(), 4)).toBe(true);
+    expect(shardReportsComplete(blobs(4).slice(1), 4)).toBe(false);
+    expect(shardReportsComplete([...blobs(4), 'stray.json'], 4)).toBe(false);
+    expect(shardReportsComplete([...blobs(4).slice(1), 'stray.json'], 4)).toBe(false);
+    expect(shardReportsComplete([...blobs(4).slice(1), 'blob-1-3.json'], 4)).toBe(false);
+    expect(shardReportsComplete([...blobs(4).slice(1), blobs(4)[1]], 4)).toBe(false);
+    for (const n of [0, -1, 1.5, NaN, Infinity]) expect(shardReportsComplete(blobs(4), n), String(n)).toBe(false);
+    expect(shardReportsComplete([], 0)).toBe(false);
   });
   it('apply the coverage floor once, to the merged shards, as vitest.config.ts sets it', () => {
     const command = mergeCommand();

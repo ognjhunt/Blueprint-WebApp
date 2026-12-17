@@ -65,9 +65,18 @@ export function collected({ gates, parts, mayBeSkipped }) {
 export const testShards = scope => scope === 'full' ? [1, 2, 3, 4] : [1];
 const blobs = 'test-results/vitest-blob';
 export const shardCommand = shard => ['vitest', 'run', '--coverage', '--exclude', 'client/tests/build-output.test.ts',
-  `--shard=${shard}`, '--reporter=default', '--reporter=blob', `--outputFile.blob=${blobs}/blob-${shard.replace('/', '-')}.json`,
+  // Naming reporters turns off vitest's default github-actions reporter in CI; it is named again so a failing test
+  // in a shard still shows as an annotation on the pull request.
+  `--shard=${shard}`, '--reporter=default', '--reporter=blob', '--reporter=github-actions',
+  `--outputFile.blob=${blobs}/blob-${shard.replace('/', '-')}.json`,
   ...['lines', 'functions', 'statements', 'branches'].map(metric => `--coverage.thresholds.${metric}=0`)];
 export const mergeCommand = () => ['vitest', 'run', `--merge-reports=${blobs}`, '--coverage'];
+/** True only when the names are exactly `blob-1-n.json` … `blob-n-n.json`, one per shard and nothing else. */
+export function shardReportsComplete(names, n) {
+  if (!Number.isInteger(n) || n < 1 || names.length !== n) return false;
+  const expected = new Set(Array.from({ length: n }, (_, i) => `blob-${i + 1}-${n}.json`));
+  return names.every(name => expected.has(name)) && new Set(names).size === n;
+}
 const results = value => (value ?? '').split(/\s+/).filter(Boolean);
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === 'collect') {
   const gates = results(process.env.GATES), parts = results(process.env.PARTS);
@@ -78,12 +87,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href &
   }
   console.log(JSON.stringify({ gates, parts, mayBeSkipped, collected: true }));
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === 'coverage') {
-  // Anything but exactly one blob per shard runs the whole suite with the floor, as before shards.
+  // Anything but exactly one blob per shard, under its own name and with nothing else there, runs the whole suite
+  // with the floor, as before shards.
   const shards = Number(process.env.RELEASE_TEST_SHARDS);
-  const found = existsSync(blobs) ? readdirSync(blobs, {withFileTypes:true}).filter(entry => entry.isFile()).length : 0;
-  if (Number.isInteger(shards) && shards > 0 && found === shards) execFileSync('npx', mergeCommand(), {stdio:'inherit'});
+  const found = existsSync(blobs) ? readdirSync(blobs) : [];
+  if (shardReportsComplete(found, shards)) execFileSync('npx', mergeCommand(), {stdio:'inherit'});
   else {
-    console.log(`::warning::${found} of ${process.env.RELEASE_TEST_SHARDS} shard reports found in ${blobs}; running the whole suite with coverage instead`);
+    const what = found.length ? found.map(name => name.replace(/[^\w.-]/g, '?')).join(', ') : 'nothing';
+    const n = process.env.RELEASE_TEST_SHARDS;
+    console.log(`::warning::Expected exactly blob-1-${n}.json … blob-${n}-${n}.json in ${blobs}, found ${what}; running the whole suite with coverage instead`);
     execFileSync('npm', ['run','test:coverage'], {stdio:'inherit'});
   }
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
