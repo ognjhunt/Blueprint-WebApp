@@ -255,3 +255,31 @@ it("keeps private updates out of redirects and logs and rechecks permission at h
   expect(transport).toHaveBeenCalledOnce();
   expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(/fixture.invalid|fixture-code/);
 });
+
+it("never addresses a private message to a test inbox, even when a test window is stale", async () => {
+  process.env.NODE_ENV = "production";
+  process.env.RESEND_API_KEY = "re_synthetic";
+  process.env.RESEND_FROM_EMAIL = "fixture@example.test";
+  process.env.RESEND_MAX_REQUESTS_PER_SECOND = "0";
+  process.env.BLUEPRINT_EMAIL_TEST_REDIRECT = "tester@example.test";
+  const transport = vi.fn(async (_url: unknown, _init?: RequestInit) =>
+    new Response(JSON.stringify({ id: "mock" }), { status: 200 }));
+  vi.stubGlobal("fetch", transport);
+  const { sendEmail } = await import("../utils/email");
+  const opts = { to: "private@fixture.invalid", subject: "Verify", text: "fixture-code", privateRecipient: async () => true };
+  process.env.BLUEPRINT_EMAIL_TEST_REDIRECT_UNTIL = new Date(Date.now() + 60000).toISOString();
+  expect((await sendEmail(opts)).sent).toBe(false);
+  expect(transport).not.toHaveBeenCalled();
+  for (const until of ["", new Date(Date.now() - 10000).toISOString()]) {
+    process.env.BLUEPRINT_EMAIL_TEST_REDIRECT_UNTIL = until;
+    expect((await sendEmail(opts)).sent).toBe(true);
+  }
+  expect(transport).toHaveBeenCalledTimes(2);
+  for (const [, init] of transport.mock.calls) {
+    const sent = JSON.parse(String(init?.body));
+    expect([sent.to].flat()).toEqual([opts.to]);
+    expect(sent.subject).toBe(opts.subject);
+    expect(JSON.stringify(sent)).not.toContain("tester@example.test");
+  }
+  expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(/fixture.invalid|fixture-code/);
+});

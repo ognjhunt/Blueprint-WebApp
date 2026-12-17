@@ -10,7 +10,8 @@ export const ADVICE_NOTICE = "Checking sends your task to OpenAI.";
 export const REVIEW_LIMIT = JOB_DESCRIPTION_MAX_LENGTH + 512;
 // Long, multi-step descriptions need more generation time. Both sides cancel
 // abandoned work. The browser adds time for CSRF, attestation and transport.
-export const reviewBudgetMs = (task: string) => task.length >= 1200 ? 15000 : 8000;
+export const detailedJob = (task: string) => task.length >= 1200;
+export const reviewBudgetMs = (task: string) => detailedJob(task) ? 15000 : 8000;
 export const goalValues = ["output", "cost", "nights", "staffing", "quality"] as const;
 export const factLabels = {
   steps: "Work in order", bottlenecks: "Where work slows down", constraints: "Requirements",
@@ -20,9 +21,13 @@ export type JobFacts = Record<keyof typeof factLabels, string[]> & {
   secondary: Goal[]; retained: string | null;
 };
 export type OutputTarget = { value: number; period: "hour" | "shift" | "day" | "week"; unit?: string; quote: string };
-export const activities = ["receive", "pick", "pack", "inspect", "scan", "sort", "move", "fold", "stack", "clean", "portion", "machine", "review"] as const;
+export const activities = [
+  "receive", "pick", "place", "pack", "inspect", "scan", "sort", "move", "fold", "stack", "clean", "portion",
+  "machine", "review", "count", "fasten", "label", "measure", "weigh", "cut", "assemble", "align", "wait", "other",
+] as const;
 export type WorkflowStep = { activity: typeof activities[number]; label: string };
 export type JobAdvice = {
+  focus?: string;
   workflow?: WorkflowStep[];
   illustration?: "shoe_sizes";
   errors?: { current: number; target: number; below: boolean; loss?: boolean };
@@ -30,7 +35,7 @@ export type JobAdvice = {
   target?: OutputTarget;
   siteState?: string | null;
   capability: string | null; related?: boolean; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;
-  uncertain?: boolean; alternative?: OfferJobType;
+  uncertain?: boolean;
 };
 
 export function safeAdviceText(raw: string) {
@@ -41,7 +46,7 @@ export function safeAdviceText(raw: string) {
     && !/(?:\d[\s().+-]*){7}|\b\d+\s+(?:[a-z]+\s+){1,4}(?:st|street|ave|avenue|rd|road|lane|ln|blvd|drive|dr)\b|\b\w+\.(?:com|org|net|io)\b/i.test(text);
 }
 
-// Only these fixed question/answer pairs can become routing hints. The cost
+// Recognize the follow-up answers included in the screened description. The cost
 // question is phrased without payroll terms so the same privacy screen applies.
 export const followUps = {
   cost: { question: "How many paid hours could you avoid?", options: ["None", "Some of the shift", "The whole shift"] },

@@ -5,9 +5,10 @@ import { reviewBudgetMs, ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type Job
 import { isUntouchedExample } from "@/lib/jobExamples";
 import { takeHomeCheck } from "@/lib/jobLink";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
+import type { Check } from "@/lib/jobCheck";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
-type Status = "idle" | "busy" | "slow" | "failed" | "local" | "done";
+type Status = "idle" | "busy" | "slow" | "failed" | "timeout" | "local" | "done";
 
 // A home press covers just the words typed there. Never add saved answers or
 // earlier calculator edits to that request. Later edits need their own press.
@@ -45,7 +46,7 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
     const timeout = window.setTimeout(() => {
       controller.abort();
       active.current = null;
-      setStatus("failed");
+      setStatus("timeout");
     }, reviewBudgetMs(input) + 3000);
     signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
     try {
@@ -61,6 +62,8 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
         method: "POST", headers, cache: "no-store", referrerPolicy: "no-referrer", signal,
         body: JSON.stringify({ consent: ADVICE_VERSION, task: input }),
       });
+      if (signal.aborted) return;
+      if (response.status === 504) return setStatus("timeout");
       if (!response.ok) throw new Error();
       const result: JobAdvice = await response.json();
       if (!result.facts && (!result.capability || !result.question)) throw new Error();
@@ -78,7 +81,20 @@ export function useJobReview(ready: boolean, enabled: boolean, words: string, re
   return { status, checking, exampleOnly, run: () => void check(task) };
 }
 
-export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify }: {
+// Only show explicit figures from this job while the assessment is pending.
+function JobSnapshot({ check }: { check?: Check }) {
+  if (!check || check.conflict) return null;
+  const { people } = check.figures;
+  const known = [
+    people && (people === 1 ? "1 person" : `${people} people`),
+    check.hours && `${check.hours}-hour shift`,
+    check.retainCrew && "Keeping current staff",
+  ].filter(Boolean);
+  return known.length ? <p className="dj-known">{known.join(" · ")}</p> : null;
+}
+
+export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify, check }: {
+  check?: Check;
   clarify?: (answer: string) => string | void; status: Status; run: () => void; advice?: JobAdvice;
   kind: OfferJobType | null; onKind: (kind: OfferJobType) => void;
 }) {
@@ -87,8 +103,10 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify }: {
   function submitAnswer() {
     if (answer.trim()) setError(clarify?.(answer.trim()) || "");
   }
+  const failed = status === "failed" || status === "timeout";
   if (status === "busy" || status === "slow") return <div className="dj-advice" role="status">
     <strong className="dj-thinking">{status === "slow" ? "Still checking your job…" : "Checking your job…"}</strong>
+    <JobSnapshot check={check} />
   </div>;
   if (status === "local") return <p className="bare-helper" role="status">Basic estimate only. Edit the job to remove any contact or pay details and try again.</p>;
   if (advice) return <div className="dj-advice" aria-live="polite">
@@ -115,9 +133,10 @@ export function JobAdvicePanel({ status, run, advice, kind, onKind, clarify }: {
       </button>}
   </div>;
   return <div className="dj-advice">
-    {status === "failed" && <p role="status">Your description is saved in this tab. You can retry or request a private update.</p>}
+    {failed && <JobSnapshot check={check} />}
+    {failed && <p role="status">Your description is saved in this tab. You can retry or request a private update.</p>}
     <button className="dj-chip" type="button" aria-describedby="ai-notice" onClick={run}>
-      {status === "failed" ? "Try again" : "Check my job"}
+      {failed ? "Try again" : "Check my job"}
     </button>
     <p id="ai-notice">{ADVICE_NOTICE}</p>
   </div>;

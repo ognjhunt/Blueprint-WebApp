@@ -1,5 +1,5 @@
 // Opt-in provider smoke test. No production data, Firebase, staff tools or customer email.
-// Each case makes at most one Decisions and one Responses request. No retries.
+// Each case makes one Responses request. No retries.
 import { ZodError } from "zod";
 import { getJobAdvice } from "../../server/utils/jobAdvice";
 import { getUsableOpenAiApiKey } from "../../server/utils/openaiApiHost";

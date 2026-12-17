@@ -1,13 +1,15 @@
-import { ArrowRight, Boxes, Cog, Forklift, Hand, Layers, PackageOpen,
+import { AlignCenter, Combine, ListOrdered, Pause, Paperclip, Ruler, Scale, Scissors, Tags, ArrowRight, Boxes, Cog, Forklift, Hand, HandHelping, Layers, PackageOpen,
   ScanBarcode, ScanSearch, Shirt, Soup, Sparkles, UserRoundCheck, type LucideIcon } from "lucide-react";
 import type { JobAdvice, WorkflowStep } from "@/lib/jobAdvice";
 import type { OfferJobType } from "@/lib/pilotOffers";
 import type { Check } from "@/lib/jobCheck";
 import type { JobKindTodayExample } from "@/data/jobKindToday";
 
-const icons: Record<WorkflowStep["activity"], LucideIcon> = {
+const icons: Record<WorkflowStep["activity"], LucideIcon | null> = {
   receive: PackageOpen, pick: Hand, pack: Boxes, inspect: ScanSearch, scan: ScanBarcode, sort: Layers,
-  move: Forklift, fold: Shirt, stack: Boxes, clean: Sparkles, portion: Soup, machine: Cog, review: UserRoundCheck,
+  move: Forklift, place: HandHelping, fold: Shirt, stack: Boxes, clean: Sparkles, portion: Soup, machine: Cog, review: UserRoundCheck,
+  count: ListOrdered, fasten: Paperclip, label: Tags, measure: Ruler, weigh: Scale, cut: Scissors,
+  assemble: Combine, align: AlignCenter, wait: Pause, other: null,
 };
 
 // No remote media requests or generated URLs. Reviewed clips must cover the
@@ -40,13 +42,17 @@ export function JobVisual({ review, example }: { review: JobAdvice; example?: Jo
     <figcaption>Different sizes → Send to staff for review</figcaption>
   </figure>;
   if (steps.length < 2) return null;
+  // One coherent numbered sequence is clearer than identical or guessed pictures.
+  const symbols = steps.map(step => icons[step.activity]);
+  const numbered = symbols.some(icon => !icon) || new Set(symbols).size !== steps.length;
   return <figure className="dj-job-visual dj-process">
     <figcaption>Example workflow</figcaption>
-    <ol>{steps.map(({ activity, label }, index) => {
-      const Icon = icons[activity];
+    <ol>{steps.map(({ label }, index) => {
+      const Icon = symbols[index];
       return <li key={index}>
         {index > 0 && <ArrowRight aria-hidden="true" className="dj-flow-arrow" />}
-        {Icon && <Icon aria-hidden="true" strokeWidth={1.6} />}
+        {numbered || !Icon ? <span className="dj-step-number" aria-hidden="true" data-step={index + 1} /> :
+          <Icon aria-hidden="true" strokeWidth={1.6} />}
         <span>{label}</span>
       </li>;
     })}</ol>

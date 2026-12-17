@@ -34,3 +34,15 @@ it("renders the team's current and requested output without multiplying by staff
   const { container } = render(<JobGoals review={review} check={check} pace={check.figures.perHour!} target={check.required} />);
   for (const phrase of ["25.0% more", "Books per hour", "960 → 1,200", "120 → 150"]) expect(container).toHaveTextContent(phrase);
 });
+
+it("distinguishes counting from fastening and numbers the steps for duplicate or unknown symbols", () => {
+  const steps = [{ activity: "count", label: "Count parts" }, { activity: "fasten", label: "Attach tag" }] as const;
+  const view = render(<JobVisual review={{ ...review, workflow: [...steps] }} />);
+  expect(view.container.querySelector(".lucide-list-ordered")).toBeInTheDocument();
+  expect(view.container.querySelector(".lucide-paperclip")).toBeInTheDocument();
+  for (const activity of ["count", "other"] as const) {
+    view.rerender(<JobVisual review={{ ...review, workflow: [steps[0], { activity, label: "Check totals" }] }} />);
+    expect([...view.container.querySelectorAll(".dj-step-number")].map(el => el.getAttribute("data-step"))).toEqual(["1", "2"]);
+    expect(screen.getAllByRole("listitem").map(li => li.textContent)).toEqual(["Count parts", "Check totals"]);
+  }
+});

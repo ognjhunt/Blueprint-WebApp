@@ -23,7 +23,7 @@ it("includes independent long jobs at both sides of the old cutoff and the full 
   expect(casesFor("full").some(s => s.words.length === 5000)).toBe(true);
   expect(() => casesFor("incomplete")).toThrow();
 });
-it.each(scenarios)("screens $id before calling a provider", s => {
+it.each([...scenarios, ...casesFor("validation")])("screens $id before calling a provider", s => {
   const { task } = prepare(s);
   expect(task).not.toContain(s.focus);
   if (s.answer) expect(task).toContain(s.answer);
@@ -104,5 +104,5 @@ it("counts fallback, wrong work, lost goals and missing rates as failures", () =
   expect(reviewMisses(s)).toEqual(["missing review"]);
   expect(reviewMisses(s, { kind: "transport", goal: "cost", siteState: "CO", capability: null, question: null,
     facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [], quantities: [], retained: null, secondary: [] } }))
-    .toEqual(expect.arrayContaining(["category", "priority", "state", "current pace", "target pace", "loss rate"]));
+    .toEqual(expect.arrayContaining(["category", "priority", "state", "current pace", "target pace", "loss rate", "supplier evidence", "missing job heading"]));
 });

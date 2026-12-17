@@ -371,7 +371,7 @@ async function sendViaResend({
   try {
     const resend = new Resend(config.apiKey);
     await waitForResendTurn();
-    if (privateRecipient && !(await privateRecipient())) {
+    if (privateRecipient && (!(await privateRecipient()) || !privateEmailAvailable())) {
       return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "permanent" };
     }
     // The SDK hands these options to fetch, so the signal closes the connection when time runs out. The race is what
@@ -589,11 +589,19 @@ export function resolveTestRedirect(to: string): { to: string; redirectedFrom?: 
   return { to: target, redirectedFrom: to };
 }
 
+// A saved test address alone does not activate a production redirect. Private
+// mail is paused for the entire active window and never enters the redirect path.
+export function privateEmailAvailable() {
+  const redirectActive = !!process.env.BLUEPRINT_EMAIL_TEST_REDIRECT?.trim() &&
+    (process.env.NODE_ENV !== "production" || productionRedirectWindow(Date.now()).armed);
+  return !redirectActive && getEmailTransportStatus().configured;
+}
+
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
-  if (options.privateRecipient && (process.env.BLUEPRINT_EMAIL_TEST_REDIRECT?.trim() || !getEmailTransportStatus().configured)) {
+  if (options.privateRecipient && !privateEmailAvailable()) {
     return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "permanent" };
   }
-  const redirect = resolveTestRedirect(options.to);
+  const redirect: ReturnType<typeof resolveTestRedirect> = options.privateRecipient ? { to: options.to } : resolveTestRedirect(options.to);
   const {
     to,
     subject,

@@ -48,7 +48,7 @@ if (process.argv[3] === "--metrics") {
   for (const r of delivered) {
     const s = scenarios.find(s => s.id === r.id)!;
     console.log(JSON.stringify({ key: key(r), id: r.id, task: prepare(s).task, focus: s.focus,
-      siteState: r.advice!.siteState, baseline: r.advice!.baseline, errors: r.advice!.errors, workflow: r.advice!.workflow, facts: r.advice!.facts, target: r.advice!.target, capability: r.advice!.capability, related: r.advice!.related, question: r.advice!.question, accurate: null, useful: null }));
+      heading: r.advice!.focus, siteState: r.advice!.siteState, baseline: r.advice!.baseline, errors: r.advice!.errors, workflow: r.advice!.workflow, facts: r.advice!.facts, target: r.advice!.target, capability: r.advice!.capability, related: r.advice!.related, question: r.advice!.question, accurate: null, useful: null }));
   }
 } else {
   const grades = new Map<string, Grade>();

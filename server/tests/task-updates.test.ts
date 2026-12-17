@@ -18,7 +18,9 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({
   },
 }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock("../utils/email", () => ({ sendEmail: vi.fn(), getEmailTransportStatus: () => ({ configured: true }) }));
+vi.mock("../utils/email", async importOriginal => ({
+  ...await importOriginal<typeof import("../utils/email")>(), sendEmail: vi.fn(),
+}));
 const { sendEmail } = await import("../utils/email");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
 const { default: router } = await import("../routes/task-updates");
@@ -271,6 +273,9 @@ it("ties the private opt-in words to the approved standalone permission", () => 
 const accepted = { sent: true, provider: "resend" as const, messageId: "fake" };
 const retry = { sent: false, provider: "resend" as const, messageId: null, failure: "unknown" as const };
 function fakeProduction() {
+  vi.stubEnv("RESEND_API_KEY", "re_synthetic");
+  vi.stubEnv("RESEND_FROM_EMAIL", "fixture@example.test");
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT", "");
   vi.stubEnv("FIRESTORE_EMULATOR_HOST", "");
   vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", "");
   vi.stubEnv("RENDER_SERVICE_ID", "srv-fixture");
@@ -280,6 +285,25 @@ function fakeProduction() {
     { RENDER_SERVICE_ID: "" }, { BLUEPRINT_DISABLE_OPS_AUTOMATION_SCHEDULER: "1" }])
     expect(productionUpdatesEnabled({ ...process.env, ...patch })).toBe(false);
 }
+it("accepts private signups with an inactive test inbox and pauses them only during an active test", async () => {
+  fakeProduction();
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT", "test-inbox@example.test");
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT_UNTIL", new Date(Date.now() + 60000).toISOString());
+  expect((await post("request", request)).status).toBe(503);
+  expect(record()).toBeUndefined();
+  expect(sendEmail).not.toHaveBeenCalled();
+
+  vi.stubEnv("BLUEPRINT_EMAIL_TEST_REDIRECT_UNTIL", "");
+  const send = vi.mocked(sendEmail).mockResolvedValue(accepted);
+  expect((await post("request", request)).status).toBe(202);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  const letter = send.mock.calls[0][0];
+  expect(letter.to).toBe(request.email);
+  const code = letter.text.match(/Enter (\d{6})/)![1];
+  expect((await post("verify", { request, code })).status).toBe(200);
+  expect(record()[1].status).toBe("verified");
+});
+
 async function retryNow() {
   await vi.waitFor(() => expect(record()[1].delivery).toMatchObject({ attempts: 1 }));
   const [path, saved] = record();

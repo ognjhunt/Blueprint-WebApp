@@ -1,3 +1,4 @@
+import { logger } from "../logger";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { consumeDailyCaps } from "../utils/durableDailyCaps";
@@ -22,9 +23,12 @@ router.post("/", rateLimit({ windowMs: 60000, limit: 5, legacyHeaders: false }),
     if (!cap.allowed) return res.sendStatus(429);
     if (controller.signal.aborted) return;
     res.json(await getJobAdvice(input.data.task, controller.signal));
-  } catch {
-    // No logging of provider errors, task text or generated advice.
-    if (!controller.signal.aborted) res.sendStatus(503);
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    // Only a coarse failure class. Never log the provider response or task.
+    const timeout = error instanceof Error && error.name === "TimeoutError";
+    logger.warn({ event: "job_review_failed", timeout }, "Job review unavailable");
+    res.sendStatus(timeout ? 504 : 503);
   }
 });
 export default router;
