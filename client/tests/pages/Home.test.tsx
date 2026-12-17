@@ -467,6 +467,7 @@ describe("Site-led homepage", () => {
       const block = shownPanel(card()).querySelector<HTMLElement>("[data-example-estimate]")!;
       const expected = EXPECTED_ESTIMATES[clip.slug];
       const rows = within(block).getAllByRole("listitem");
+      expect(block).toHaveTextContent("We assumed the robot costs and speeds.");
       expect(rows.map(row => row.textContent)).toEqual(expected.rows);
       for (const row of rows) {
         const value = row.querySelector("strong")!;
@@ -493,7 +494,7 @@ describe("Site-led homepage", () => {
     const estimate = { ...first, numbers: { ...first.numbers, perHour: null } };
     const { container } = render(<ClipEstimateRows estimate={estimate} />);
     expect(container.querySelector(".clip-estimate-note")).toHaveTextContent(/^1 person, 80 hours a week at \$17 an hour\. Example figures\.$/);
-    expect(container).not.toHaveTextContent("robots at");
+    expect(container).not.toHaveTextContent(/robots at|Saves|Costs .* more/);
   });
 
   // Loading (owner, 2026-12-10: faster clips, most of all on a phone). One video per clip, stacked in one frame. The first has

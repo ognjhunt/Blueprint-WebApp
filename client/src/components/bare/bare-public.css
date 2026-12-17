@@ -555,6 +555,7 @@ details.site-accordion > :not(summary) { padding: 8px 0 22px; }
 
 /* The home card's example estimate (owner, 2026-12-16): the answer rows' look, a figure that costs more in rust, and a
    small note under a rule. */
+.clip-assumptions { margin: 8px 0; color: var(--site-muted); font-size: 14px; line-height: 1.4; }
 .clip-estimate .bare-example-answers { min-height: 0; }
 .clip-estimate .bare-example-answers > li { font-size: 15px; line-height: 1.5; }
 .clip-estimate-costs { color: var(--site-action-mid); }

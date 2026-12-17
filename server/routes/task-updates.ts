@@ -71,12 +71,14 @@ router.post("/staff/preview", handle(async (req, res) => {
   if (!preview) return res.sendStatus(409);
   res.json(preview);
 }));
-router.post(["/staff/send", "/staff/send-test"], handle(async (req, res) => {
-  if (demoUpdatesEnabled() !== req.path.endsWith("-test")) return res.sendStatus(404);
+const approve = (test: boolean) => handle(async (req, res) => {
+  if (demoUpdatesEnabled() !== test) return res.sendStatus(404);
   const { id, change, preview } = candidate.extend({
     preview: z.string().regex(/^[a-f0-9]{64}$/), comparableWork: z.literal(true),
   }).parse(req.body);
   const queued = await reviewChange(id, change, preview, res.locals.firebaseUser?.uid);
-  res.sendStatus(queued ? (demoUpdatesEnabled() ? 204 : 202) : 409);
-}));
+  res.sendStatus(queued ? (test ? 204 : 202) : 409);
+});
+router.post("/staff/send", approve(false));
+router.post("/staff/send-test", approve(true));
 export default router;

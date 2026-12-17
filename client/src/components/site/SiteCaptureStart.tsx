@@ -353,7 +353,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   }
   function reviewTask() {
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
-    const words = box?.value.trim();
+    const words = box?.value.trim().replace(/[\r\n\t]+/g, " ");
     if (!words) {
       box?.focus();
       return;

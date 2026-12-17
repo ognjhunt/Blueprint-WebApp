@@ -134,7 +134,8 @@ describe("rates on the cards", () => {
     // The customer's confirmation was dropped for now (owner, 2026-12-16): never said.
     expect(cardOf("Company A")).not.toHaveTextContent(/confirmed/);
     expect(cardOf("Company B")).toHaveTextContent("$0.46 per item · One-time set-up: $1,500");
-    expect(cardOf("Company B")).toHaveTextContent("Saves $1,144 a month for your job");
+    expect(cardOf("Company B")).toHaveTextContent("$3,189 a month if it can keep up");
+    expect(cardOf("Company B")).not.toHaveTextContent("Saves");
     const costs = within(cardOf("Company C")).getByText("Costs $1,467 more a month for your job");
     expect(costs).toHaveClass("cd-rate-costs");
     expect(cardOf("Company D")).toHaveTextContent("No rate yet");

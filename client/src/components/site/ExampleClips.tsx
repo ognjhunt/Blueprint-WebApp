@@ -188,11 +188,12 @@ export function ClipEstimateRows({ estimate }: { estimate: ClipEstimate }) {
   const noun = itemNoun(estimate.kind);
   return (
     <div className="clip-estimate" data-example-estimate="">
+      <p className="clip-assumptions">Illustration only. We assumed the robot costs and speeds. Set-up is extra.</p>
       <ul className="bare-example-answers" aria-label="Example estimate">
         <li><span>Today</span><strong>{today === null ? "-" : `${usd(today)} a month`}</strong></li>
         {estimate.companies.map(company => {
           const offer = offerAMonth(company.terms, n);
-          const saving = savingAMonth(today, offer);
+          const saving = n.perHour ? savingAMonth(today, offer) : null;
           const diff = saving ? Math.round(saving.low) : null;
           const rate = exampleRateWords(company.terms, noun);
           // A robot slower than the job takes more than one: the label says how many, from the same maths as the figure.

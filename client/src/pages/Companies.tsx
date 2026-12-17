@@ -150,7 +150,7 @@ function NotJoined({ companies, kind, state, job }: {
           </div>
           <div className="cd-nj-terms">
             {rate && <p className="cd-nj-rate">{notJoinedRateWords(rate)}</p>}
-            {monthly && <p className="cd-fact">One robot, before set-up. Pace and local availability unknown.</p>}
+            {monthly && <p className="cd-fact">If one robot can keep up, before set-up. Pace and local availability unknown.</p>}
             {monthly && <p className="cd-nj-monthly">{monthly}</p>}
             <p>{company.terms}</p>
           </div>

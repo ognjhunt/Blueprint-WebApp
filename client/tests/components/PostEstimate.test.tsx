@@ -32,7 +32,7 @@ const UNTOUCHED = { people: false, weekHours: false, payAnHour: false, perHour: 
 describe("the estimate's maths over the company rows", () => {
   it("sorts by saving, best first, then rows with no figure by past work of the kind", () => {
     expect(sortFigures(companyFigures(ROWS, WORKED)).map(f => f.row.name))
-      .toEqual(["Company A", "Company B", "Company C", "Company D", "Company E"]);
+      .toEqual(["Company A", "Company C", "Company B", "Company D", "Company E"]);
   });
   it("gives the best year's saving, zero when none saves, and nothing when no row has a figure", () => {
     expect(Math.round(bestYear(companyFigures(ROWS, WORKED))!)).toBe(14560);
@@ -153,7 +153,7 @@ describe("section 3, the companies", () => {
     expect(container).toHaveTextContent("5 companies · Packing and kitting");
     expect(screen.getAllByRole("link", { name: "See all companies" })[0]).toHaveAttribute("href", "/companies");
     const rows = within(container.querySelector("ul")!).getAllByRole("listitem");
-    expect(rows.map(li => li.querySelector("h3")!.textContent)).toEqual(["Company A", "Company B", "Company C", "Company D", "Company E"]);
+    expect(rows.map(li => li.querySelector("h3")!.textContent)).toEqual(["Company A", "Company C", "Company B", "Company D", "Company E"]);
     expect(rows[0]).toHaveTextContent("Texas, Oklahoma · Can start within a month");
     expect(rows[0]).toHaveTextContent("2 past deployments of this kind");
     // owner, 2026-12-16: customer confirmation of past work is dropped for now; nothing says it.
@@ -162,12 +162,14 @@ describe("section 3, the companies", () => {
     expect(rows[0]).toHaveTextContent("Up to 45 an hour: one robot at that pace could cover your 40");
     expect(rows[0]).toHaveTextContent("$3,120 a month for your job");
     expect(rows[0]).toHaveTextContent("Saves $1,213 a month");
-    expect(rows[1]).toHaveTextContent("$0.46 an order");
-    expect(rows[1]).toHaveTextContent("Saves $1,144 a month");
-    expect(rows[1]).toHaveTextContent("Pace not stated");
-    expect(rows[1]).not.toHaveTextContent("past deployment");
-    expect(rows[2]).toHaveTextContent("Up to 30 an hour: at least 2 robots for your 40");
-    expect(within(rows[2]).getByText("Costs $1,467 more a month")).toHaveClass("dj-costs");
+    expect(rows[2]).toHaveTextContent("$0.46 an order");
+    expect(rows[2]).toHaveTextContent("$3,189 a month");
+    expect(rows[2]).toHaveTextContent("Check output first");
+    expect(rows[2]).not.toHaveTextContent("Saves");
+    expect(rows[2]).toHaveTextContent("Pace not stated");
+    expect(rows[2]).not.toHaveTextContent("past deployment");
+    expect(rows[1]).toHaveTextContent("Up to 30 an hour: at least 2 robots for your 40");
+    expect(within(rows[1]).getByText("Costs $1,467 more a month")).toHaveClass("dj-costs");
     expect(rows[3]).toHaveTextContent("No rate yet");
     expect(screen.getByText(COMPANIES_TERMS_NOTE)).toBeInTheDocument();
     expect(within(rows[0]).getByRole("link", { name: "Company A" })).toHaveAttribute("href", "/companies/c-11111111111111111111");
@@ -220,6 +222,7 @@ it("does not count an unknown pace, unmet volume or hidden staffing as a saving"
   expect(results[0]).toMatchObject({ saving: null, figure: null, note: expect.stringContaining("Output unknown") });
   expect(results[1]).toMatchObject({ saving: null, note: expect.stringContaining("provide a person") });
   expect(results[2]).toMatchObject({ saving: null, figure: null, note: expect.stringContaining("Below") });
+  expect(results[3].saving).toBeNull();
   expect(results[3].note).toMatch(/assumes your full volume/);
   expect(bestYear(results)).toBeNull();
   expect(companyFigures(ROWS, { ...WORKED, perHour: null }).every(r => !r.saving && !r.figure)).toBe(true);

@@ -105,6 +105,7 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
   return [...figures].sort((a, b) => {
     if ((a.saving === null) !== (b.saving === null)) return a.saving === null ? 1 : -1;
     if (a.saving && b.saving && a.saving.low !== b.saving.low) return b.saving.low - a.saving.low;
+    if (!!a.figure !== !!b.figure) return a.figure ? -1 : 1;
     return b.row.pastWorkOfKind - a.row.pastWorkOfKind;
   });
 }
@@ -174,7 +175,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
         </div>
         {anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${usdCents(anItem)}.`}</p>}
       </div>
-      <p className="bare-helper">{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>
+      <p className="bare-helper">{best === null && "Break-even is the most you could spend to match today’s labor cost. "}{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>
     </section>
   );
 }
@@ -274,7 +275,7 @@ function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigu
         {figure && <p>At that output, before set-up</p>}
         {figure && <p>{figureWords(figure)}</p>}
         <p className={said?.tone === "costs" ? "dj-company-saving dj-costs" : "dj-company-saving"}>
-          {said ? said.words : !figure && !rate ? "No rate yet" : !figure ? "No monthly figure for your job" : terms.siteProvides.includes("a_person") ? "Allow for help" : "Add your numbers"}
+          {said ? said.words : !figure && !rate ? "No rate yet" : !figure ? "No monthly figure for your job" : terms.siteProvides.includes("a_person") ? "Allow for help" : !terms.itemsPerHour ? "Check output first" : "Add your numbers"}
         </p>
         <button type="button" className={picked ? "dj-pick dj-picked" : "dj-pick"} aria-pressed={picked} onClick={onPick}
           aria-label={picked ? `Picked: ${row.name}` : `Ask to meet ${row.name}`}>{picked ? "Picked" : "Ask to meet"}</button>
@@ -319,7 +320,7 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
             <p className="dj-not-joined-name">{company.name}</p>
             <p>{notJoinedSays(company, kind)}</p>
             {rate && <p>{notJoinedRateWords(rate)}</p>}
-            {monthly && <><p>One robot, before set-up. Pace and local availability unknown.</p><p>{monthly}</p></>}
+            {monthly && <><p>If one robot can keep up, before set-up. Pace and local availability unknown.</p><p>{monthly}</p></>}
             {rate && minimum && hours && hours < minimum ? <p>
               At about {Math.round(hours)} hours a month, you’d pay for at least {minimum}.
               {labor !== null && rate.low * minimum > labor && " Even the low end exceeds your current labor cost."}

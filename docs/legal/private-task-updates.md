@@ -101,3 +101,9 @@ For a manual pilot, compare compatible reviewed requests to the qualified cohort
 and record a meeting outcome only when a real mutual introduction is confirmed.
 Keep unknown outcomes unknown. No open pixels, click identifiers, automatic joins
 to posted jobs or claims of campaign attribution. Never publish these counts.
+
+## Browser examples
+
+Synthetic Playwright captures show the [desktop task assessment](../qa/private-updates-2026-12-16/desktop.png)
+and the [mobile private form](../qa/private-updates-2026-12-16/mobile.png). Both are cropped
+from the rendered page. No real site or request is shown.

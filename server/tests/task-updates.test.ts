@@ -315,6 +315,9 @@ it("requires comparable good output for the right task and state, never just a p
 
 it("checks withdrawals again after provider pacing, before handing over a message", async () => {
   fakeProduction();
+  for (const path of ["staff/send-test", "staff/SEND-TEST/"]) {
+    expect((await post(path, {}, "reviewer")).status).toBe(404);
+  }
   let checked = false;
   vi.mocked(sendEmail).mockImplementation(async options => {
     expect(await options.privateRecipient!()).toBe(true);
