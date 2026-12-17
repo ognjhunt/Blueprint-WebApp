@@ -478,9 +478,16 @@ test("a custom AI review shares just the preview after a press and stays separat
   expect(writes).toEqual([]);
 });
 
+// These scenarios edit an example. Wait for the saved-draft check to load
+// that example before replacing it, since the empty editor appears first.
+async function openExampleToEdit(page: Page, key: string) {
+  await page.goto(example(key));
+  await expect(page.locator("#start-task")).toHaveValue(JOB_EXAMPLES.find(job => job.key === key)!.starter);
+}
+
 test("a reviewed constraint reaches AI and the private request, even after accepting the suggested category", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
-  await page.goto(example("pack"));
+  await openExampleToEdit(page, "pack");
   await page.locator("#start-task").fill("One person packs 300 shirts in mailers per eight-hour shift. We pay $25 an hour. We need 350 per shift without hiring.");
   await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
   const preview = page.locator("#ai-task");
@@ -509,7 +516,7 @@ test("a reviewed constraint reaches AI and the private request, even after accep
 
 test("hotel coverage and the chosen intervention survive an actual opt-in payload", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
-  await page.goto(example("fold"));
+  await openExampleToEdit(page, "fold");
   const hotel = "Our housekeepers strip used sheets off king beds and put them in a laundry cart. Night shifts are hard to fill. We need coverage in Austin, Texas, on weekends.";
   await page.locator("#start-task").fill(hotel);
   await page.getByLabel("Who can step in").selectOption("No one until morning");
@@ -525,7 +532,7 @@ test("hotel coverage and the chosen intervention survive an actual opt-in payloa
 
 test("a service cap stays out of AI and no avoidable hours means no replacement savings", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
-  await page.goto(example("pack"));
+  await openExampleToEdit(page, "pack");
   await page.locator("#start-task").fill("Pack boxes at 50 orders per hour. We pay $25 an hour. We would pay up to $18 an hour for a robot. We want lower costs.");
   await page.getByLabel("How many paid hours").selectOption("None");
   await expect(page.locator("#start-pay")).toHaveValue("25");
@@ -545,7 +552,7 @@ test("a service cap stays out of AI and no avoidable hours means no replacement 
 test("the matching directory keeps the current draft private and never carries it to a different category", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
   await page.route("**/api/public/companies?*", route => route.fulfill({ json: { companies: [], total: 0, nextPage: null } }));
-  await page.goto(example("pack"));
+  await openExampleToEdit(page, "pack");
   await page.locator("#start-task").fill("Pack six glass bottles into each carton. Reject chipped bottles. We pay $22 an hour. We need 80 orders an hour.");
   await page.getByLabel("Where do orders pile up").selectOption("Sealing and labeling");
   await page.getByRole("navigation", { name: "Main navigation" }).getByText("Companies").click();
@@ -563,7 +570,7 @@ test("the matching directory keeps the current draft private and never carries i
 
 test("a later AI category correction preserves the exact request being verified", async ({ page, baseURL }) => {
   const { writes } = await fixtures(page, baseURL!);
-  await page.goto(example("pack"));
+  await openExampleToEdit(page, "pack");
   await page.locator("#start-task").fill("Pack customer returns by color into separate bins.");
   await page.route("**/api/job-check", route => route.fulfill({ json: {
     kind: "sorting", uncertain: false, test: "Test sorting the returns by color.", question: null,
