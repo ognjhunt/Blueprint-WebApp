@@ -93,3 +93,19 @@ test("Continue with an empty box opens the plain posting form", async ({ page })
   await expect(page).toHaveURL(/\/post$/);
   await expect(page.locator("#start-task")).toHaveValue("");
 });
+
+test("the job form stays close to the subtitle even with a tall example card", async ({ page }) => {
+  await page.setViewportSize({ width: 1365, height: 800 });
+  await page.goto("/");
+  const hero = page.locator(".home-hero-left");
+  await expect(hero.getByRole("textbox", { name: "Describe the job" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const gap = () => hero.evaluate(column => {
+    const subtitle = column.querySelector(".pp-hero-sub")!.getBoundingClientRect();
+    const form = column.querySelector(".hero-box")!.getBoundingClientRect();
+    return Math.round(form.top - subtitle.bottom);
+  });
+  expect(await gap()).toBe(29);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await gap()).toBe(22);
+});
