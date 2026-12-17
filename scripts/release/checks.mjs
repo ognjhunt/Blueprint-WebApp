@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // Helpers that decide what a site sees on its job page or intake form, or
@@ -49,7 +49,56 @@ export function changedFiles(base) {
   return execFileSync('git', ['diff', '--name-only', '-z', base, 'HEAD'], {encoding:'utf8'})
     .split('\0').filter(Boolean);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// A job that collects other jobs' results passes only when every gate passed
+// and its parts either all passed, or were all skipped because main took the
+// pull request's result. A failed, cancelled or partly skipped set fails, so a
+// collector never reads as passed because its parts did not run.
+export function collected({ gates, parts, mayBeSkipped }) {
+  if (!gates.length || !parts.length) return false;
+  if (!gates.every(result => result === 'success')) return false;
+  return parts.every(result => result === 'success') || (mayBeSkipped === true && parts.every(result => result === 'skipped'));
+}
+// The full scope's unit tests run as four shards side by side; every other scope
+// runs its few tests whole. The floor is a measure of the whole suite, so a shard
+// collects coverage with the floor off and writes a blob; `coverage` merges the
+// blobs and applies the floor from vitest.config.ts once, to the whole.
+export const testShards = scope => scope === 'full' ? [1, 2, 3, 4] : [1];
+const blobs = 'test-results/vitest-blob';
+export const shardCommand = shard => ['vitest', 'run', '--coverage', '--exclude', 'client/tests/build-output.test.ts',
+  // Naming reporters turns off vitest's default github-actions reporter in CI; it is named again so a failing test
+  // in a shard still shows as an annotation on the pull request.
+  `--shard=${shard}`, '--reporter=default', '--reporter=blob', '--reporter=github-actions',
+  `--outputFile.blob=${blobs}/blob-${shard.replace('/', '-')}.json`,
+  ...['lines', 'functions', 'statements', 'branches'].map(metric => `--coverage.thresholds.${metric}=0`)];
+export const mergeCommand = () => ['vitest', 'run', `--merge-reports=${blobs}`, '--coverage'];
+/** True only when the names are exactly `blob-1-n.json` … `blob-n-n.json`, one per shard and nothing else. */
+export function shardReportsComplete(names, n) {
+  if (!Number.isInteger(n) || n < 1 || names.length !== n) return false;
+  const expected = new Set(Array.from({ length: n }, (_, i) => `blob-${i + 1}-${n}.json`));
+  return names.every(name => expected.has(name)) && new Set(names).size === n;
+}
+const results = value => (value ?? '').split(/\s+/).filter(Boolean);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === 'collect') {
+  const gates = results(process.env.GATES), parts = results(process.env.PARTS);
+  const mayBeSkipped = process.env.MAY_BE_SKIPPED === 'true';
+  if (!collected({ gates, parts, mayBeSkipped })) {
+    console.error(`collect: not passed (gates: ${gates.join(' ') || 'none'}; parts: ${parts.join(' ') || 'none'}; may be skipped: ${mayBeSkipped})`);
+    process.exit(1);
+  }
+  console.log(JSON.stringify({ gates, parts, mayBeSkipped, collected: true }));
+} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === 'coverage') {
+  // Anything but exactly one blob per shard, under its own name and with nothing else there, runs the whole suite
+  // with the floor, as before shards.
+  const shards = Number(process.env.RELEASE_TEST_SHARDS);
+  const found = existsSync(blobs) ? readdirSync(blobs) : [];
+  if (shardReportsComplete(found, shards)) execFileSync('npx', mergeCommand(), {stdio:'inherit'});
+  else {
+    const what = found.length ? found.map(name => name.replace(/[^\w.-]/g, '?')).join(', ') : 'nothing';
+    const n = process.env.RELEASE_TEST_SHARDS;
+    console.log(`::warning::Expected exactly blob-1-${n}.json … blob-${n}-${n}.json in ${blobs}, found ${what}; running the whole suite with coverage instead`);
+    execFileSync('npm', ['run','test:coverage'], {stdio:'inherit'});
+  }
+} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   const base = process.env.RELEASE_BASE;
   // A missing/zero push base is deliberately broad, never an empty green test run.
@@ -58,11 +107,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (mode === 'scope') {
     if (!process.env.GITHUB_OUTPUT) throw Error('github_output_missing');
     const publicSurface = publicSurfaceTouched(files);
-    appendFileSync(process.env.GITHUB_OUTPUT, `scope=${scope}\npublic_surface=${publicSurface}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT,
+      `scope=${scope}\npublic_surface=${publicSurface}\ntest_shards=${JSON.stringify(testShards(scope))}\n`);
     console.log(JSON.stringify({scope, publicSurface, changedFiles:files.length}));
   } else if (mode === 'test') {
-    const start = Date.now();
-    if (scope === 'full') execFileSync('npm', ['run','test:coverage'], {stdio:'inherit'});
+    const start = Date.now(), shard = process.env.RELEASE_TEST_SHARD || '1/1';
+    const [index, count] = (shard.match(/^(\d+)\/(\d+)$/) ?? []).slice(1).map(Number);
+    if (!(index >= 1 && index <= count)) throw Error(`release_test_shard_invalid:${shard}`);
+    if (count > 1 && scope !== 'full') throw Error(`release_test_shard_not_full:${shard}:${scope}`);
+    if (count > 1) execFileSync('npx', shardCommand(shard), {stdio:'inherit'});
+    else if (scope === 'full') execFileSync('npm', ['run','test:coverage'], {stdio:'inherit'});
     else {
       for (const file of [...files, ...safetyTests]) if (!existsSync(file)) throw Error(`release_file_missing:${file}`);
       // --passWithNoTests is deliberately absent: no related coverage fails closed.
@@ -72,6 +126,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (changedTests.length) execFileSync('npx', ['vitest','run',...changedTests], {stdio:'inherit'});
       execFileSync('npx', ['vitest','run',...safetyTests], {stdio:'inherit'});
     }
-    console.log(JSON.stringify({scope,elapsedMs:Date.now()-start}));
-  } else throw Error('usage: checks.mjs scope|test');
+    console.log(JSON.stringify({scope,shard,elapsedMs:Date.now()-start}));
+  } else throw Error('usage: checks.mjs scope|test|coverage|collect');
 }
