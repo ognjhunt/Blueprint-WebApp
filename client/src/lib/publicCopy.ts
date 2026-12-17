@@ -17,7 +17,7 @@
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 export const HOME_TITLE = "Could a robot do your job?";
-export const HOME_SUB_LINE = "See what’s possible today, what it could cost and who’s doing similar work.";
+export const HOME_SUB_LINE = "Describe repetitive work at your site. See what robots can do today, what it could cost and who’s doing similar work.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -43,7 +43,7 @@ export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could 
 export const FREE_FOR_EVERYONE = "Free for everyone.";
 /** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
 // Owner, 2026-12-16: the estimate comes before any email (`SiteCaptureStart`), so the line says so.
-export const FREE_FOR_BOTH = "Free. No email required. Nothing is posted without your approval.";
+export const FREE_FOR_BOTH = "Free. No email required. Get a private update when a company could help.";
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, example jobs, the application. */
 export const FIND_JOBS = "Find jobs";
 /**
@@ -246,10 +246,10 @@ export type HowStep = { key: string; title: string; fact?: string; line: string 
 // companies whose published offer takes the kind, each with its own terms and what they come to (`jobOffers.ts`).
 export const HOW_STEPS: readonly HowStep[] = [
   { key: "describe", title: "Describe your job", line: "Your own words. No account, no email." },
-  { key: "estimate", title: "Estimate savings",
-    line: "Add your hours and pay. See what the job costs you now and what a robot would have to cost to save you money. Your pay stays private." },
-  { key: "companies", title: "Browse companies",
-    line: "See who takes your kind of job, what they charge and what each would save you. Ask to meet the ones you like." },
+  { key: "estimate", title: "See what’s possible and what it could cost",
+    line: "See examples of similar work. Add your hours and pay to check what it would take to break even. Your pay stays private." },
+  { key: "companies", title: "Find a company or get notified",
+    line: "Compare available offers or ask for a private email when a company could help. Nothing is posted without your approval." },
 ] as const;
 export const HOW_COMPANY_STEPS: readonly HowStep[] = [
   { key: "apply", title: "Request access", fact: "Four fields.", line: "Your name, work email, company and website." },

@@ -6,7 +6,7 @@ import type { OfferJobType } from "@/lib/pilotOffers";
 const stepsByName = {
   kits: /\bkit(?:s|ting)?\b/i, fragile: /\b(?:glass|fragile|breakable)\b/i,
   carton: /\b(?:cartons?|cardboard)\b/i, bottle: /\bbottles?\b/i,
-  shirt: /\bt[ -]?shirts?\b/i, ready: /\b(?:pre[ -]?sorted|presented|pre[ -]?picked)\b/i,
+  shirt: /\bt[ -]?shirts?\b/i, ready: /\b(?:pre[\s\u2010-\u2015-]*sorted|presented|pre[ -]?picked)\b/i,
   check: /\b(?:check|verify|scan)\w*/i, slip: /\bslips?\b/i, tape: /\btap(?:e|ing)\b/i,
   label: /\blabel\w*/i, seal: /\bseal\w*/i, mixed: /\b(?:mixed|assorted|various)\b/i,
   wrap: /\bwrap\w*/i, tangled: /\b(?:tangled|unsorted)\b/i,

@@ -91,6 +91,8 @@ export function jobKindFromWords(words: string): OfferJobType | null {
   // Blank text (an empty draft, read as the form is first drawn) says no kind: every rule needs a letter. Answering at
   // once spares compiling the rules' patterns, which a first test does (~8 ms on a phone, in the post form's hydration).
   if (!words.trim()) return null;
-  for (const [kind, pattern] of RULES) if (pattern.test(words)) return kind;
+  // Already sorted stock describes an input. Keep actual sorting instructions elsewhere.
+  const work = words.replace(/\bpre[\s\u2010-\u2015-]*sorted\b/gi, " ");
+  for (const [kind, pattern] of RULES) if (pattern.test(work)) return kind;
   return null;
 }

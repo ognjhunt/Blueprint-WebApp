@@ -264,3 +264,24 @@
   .cp-page .cp-work > li, .cp-page .rb-band, .cp-page .cp-section > div, .cp-page .rb-claim { break-inside: avoid-page; }
   .cp-page a { color: inherit; }
 }
+
+/* The same private form appears in empty directory searches and job results. */
+.dj-updates { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); border: 1px solid var(--site-line); border-radius: var(--site-radius); padding: clamp(14px, 3vw, 26px); background: var(--site-sheet); overflow-wrap: anywhere; }
+.dj-updates label { display: block; font-weight: 600; }
+.dj-updates .bare-select, .dj-updates .bare-input { display: block; margin: 6px 0 0; width: 100%; min-height: 46px; font-size: 16px; font-weight: 400; }
+.dj-updates .dj-chip { justify-content: center; }
+.dj-updates .dj-skip { justify-self: start; }
+.dj-updates fieldset:not([hidden]) { display: grid; gap: 16px; min-width: 0; border: 0; padding: 0; margin: 0; }
+.dj-updates summary { cursor: pointer; color: var(--site-link); text-decoration: underline; text-underline-offset: 3px; }
+.dj-updates details { font-size: 15px; }
+.dj-preferences-fields { display: grid; gap: 14px; margin-top: 12px; }
+.dj-consent { font-size: 14px; line-height: 1.5; }
+.dj-consent p { margin: 0 0 5px; }
+.dj-updates .dj-preferences summary { font-size: 16px; min-height: 32px; }
+.cd-empty .dj-updates { width: 100%; min-width: 0; }
+.cd-empty .dj-updates h3 { font-size: 19px; margin: 0; }
+.cd-empty .dj-updates p { font-size: 16px; margin: 0; color: var(--site-ink); }
+.cd-empty .dj-updates .dj-consent p { font-size: 14px; }
+.cd-empty .dj-updates .dj-chip-solid { padding: 12px; border: 0; color: var(--site-sheet); background: var(--site-action); border-radius: var(--site-radius); font-weight: 700; }
+.cd-empty .dj-updates .dj-skip { text-decoration: underline; min-height: 44px; }
+.dj-updates .bare-inline-link { justify-self: start; }

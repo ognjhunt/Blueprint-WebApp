@@ -323,7 +323,9 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick, update
             {monthly && <><p>If one robot can keep up, before set-up. Pace and local availability unknown.</p><p>{monthly}</p></>}
             {rate && minimum && hours && hours < minimum ? <p>
               At about {Math.round(hours)} hours a month, you’d pay for at least {minimum}.
-              {labor !== null && rate.low * minimum > labor && " Even the low end exceeds your current labor cost."}
+              {labor !== null && rate.low * minimum > labor && <strong className="dj-minimum">
+                At the lowest published hourly rate, this minimum costs about {usd(rate.low * minimum - labor)} more a month than your current wages, before set-up.
+              </strong>}
               {" "}A lower minimum could help.
             </p> : null}
             <p>{company.terms}</p>

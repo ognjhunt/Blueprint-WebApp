@@ -73,7 +73,6 @@ const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
 /** The numbers a job may carry (`jobNumbers.ts`): never `payAnHour`. */
 const JOB_NUMBER_KEYS = ["people", "weekHours", "perHour"] as const satisfies ReadonlyArray<keyof JobNumbers & keyof EstimateNumbers>;
 const UNTOUCHED: Record<keyof EstimateNumbers, boolean> = { people: false, weekHours: false, payAnHour: false, perHour: false };
-type JobNumberKey = (typeof JOB_NUMBER_KEYS)[number];
 /** The box's words and each detail typed under it, one to a line, for `numbersFromWords`. */
 const wordsForNumbers = (task: string, details: JobDetails) =>
   [task, ...Object.values(details).filter((value): value is string => typeof value === "string")].join("\n");
@@ -346,6 +345,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const [fromLink, setFromLink] = useState(false);
   // A suggested example or a home check starts in exploration. Leave ordinary posts and recovered drafts alone.
   const [exploring, setExploring] = useState(false);
+  const [reviewWords, setReviewWords] = useState("");
   const suggestion = useRef<{ words: string; kind: OfferJobType | null } | null>(null);
   const [update, setUpdate] = useState<UpdateTask | null>(null);
   const [steps, setSteps] = useState(() => workSteps(initial.draft.task, cleanJobDetails(initial.draft.details) ?? {}));
@@ -376,8 +376,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     if (!box) return;
     if (clear) {
       suggestion.current = null;
-      const { bpSuggestion, ...rest } = window.history.state ?? {};
-      window.history.replaceState(rest, "", window.location.pathname);
+      const { bpSuggestion, bpJob, ...rest } = window.history.state ?? {};
+      window.history.replaceState({ ...rest, bpExploring: true }, "", window.location.pathname);
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, "");
       box.dispatchEvent(new Event("input", { bubbles: true }));
     }
@@ -504,13 +504,21 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
    */
   function fillFromLink(base: SiteCaptureRecovery): boolean {
     // Words from a link, else words the home page's job box handed over in the history state (never in the URL).
-    const shared = reviewed ? null : jobFromLink(suggestionSearch());
-    const words = reviewed?.task ?? shared ?? jobFromHandoff();
-    if (!words || base.pending) return false;
     const linked = reviewed ? null : exampleFromLink(suggestionSearch());
+    const shared = reviewed ? null : jobFromLink(suggestionSearch()) ?? (linked ? jobExampleByKey(linked)?.starter ?? null : null);
+    const words = reviewed?.task ?? shared ?? jobFromHandoff();
+    if (base.pending) return false;
+    if (!words) {
+      if (window.history.state?.bpExploring) {
+        setReviewWords(base.draft.task.trim());
+        setExploring(true);
+      }
+      return false;
+    }
     if (base.draft.task.trim() === words && (!reviewed || base.draft.kind === reviewed.kind)) {
       if (reviewed?.ask) setPicked({ slug: reviewed.slug, name: reviewed.company });
-      setExploring(Boolean(linked || !shared));
+      setReviewWords(words);
+      setExploring(true);
       if (shared) {
         suggestion.current = { words, kind: linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words) };
         setFromLink(true);
@@ -531,7 +539,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     setKind(kind ?? null);
     if (reviewed?.ask) setPicked({ slug: reviewed.slug, name: reviewed.company });
     suggestion.current = shared ? { words, kind: kind ?? null } : null;
-    setExploring(Boolean(linked || !shared));
+    setReviewWords(words);
+    setExploring(true);
     setFromLink(shared);
     setLinkOffer(null);
     // The redraw replaces every field: the one the person is in keeps the focus, or what they type next goes nowhere
@@ -693,6 +702,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const [taskEmpty, setTaskEmpty] = useState(() => initial.draft.task.trim().length === 0);
   function setTaskLength(length: number, words: string) {
     resetComparison();
+    if (exploring) setReviewWords(words.trim().replace(/[\r\n\t]+/g, " "));
     setSteps(workSteps(words, detailsNow.current));
     if (!length) {
       setKind(null);
@@ -784,52 +794,33 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
     return sent;
   }
   function setNumber(key: keyof EstimateNumbers, value: number | null) {
-    // A box the person types in is theirs from now on: the words no longer move it.
-    if (key !== "payAnHour") numbersFromWordsKeys.current?.delete(key);
-    writeDescribedJob({ kind: kindNow.current, numbers: { ...numbers, [key]: value }, touched: { ...touched, [key]: true }, atIso: new Date().toISOString() });
+    writeDescribedJob({ kind: kindNow.current, numbers: { ...numbers, [key]: value },
+      fromText: JSON.parse(wordsReading), touched: { ...touched, [key]: true }, atIso: new Date().toISOString() });
   }
-  // The described job's kind follows the form's, so the company list reads the same job.
+  // Wait for draft recovery. A blank first paint must not erase the previous reading.
+  // New explicit figures replace stale estimates. Keep manual corrections to unchanged
+  // figures, including a cleared pace, and never derive pay from the description.
   useEffect(() => {
-    if (!interactive) return;
-    if (describedJob && describedJob.kind === kind) return;
-    writeDescribedJob({ kind, numbers, touched, atIso: new Date().toISOString() });
-  }, [kind, interactive]); // eslint-disable-line react-hooks/exhaustive-deps
-  /**
-   * People, hours a week and the pace read from the words (owner, 2026-12-16: "Add all four"). For each box: typed in the
-   * box, else read from the words, else the kind's example. A number read from the words is the person's own: it is stored
-   * as changed (so it goes with the job, through the same check as a typed one, and the company list shows it), and it
-   * follows the words; with the words gone, the box goes back to the example (the pace to empty). Which boxes hold a number
-   * from the words is kept in memory only; on a fresh page, a stored number equal to what the restored words read is taken
-   * as read from them. Run once the page's script runs, after the kind's own write above, so the first draw matches the
-   * prerendered page.
-   */
-  const numbersFromWordsKeys = useRef<Set<JobNumberKey> | null>(null);
-  useEffect(() => {
-    if (!interactive) return;
+    if (!interactive || !ready) return;
     const read = JSON.parse(wordsReading) as JobNumbers;
     const stored = readDescribedJob();
-    const touchedNow = stored?.touched ?? UNTOUCHED;
-    const numbersNow = numbersWithExample(stored?.numbers, touchedNow, kindNow.current);
-    if (numbersFromWordsKeys.current === null) {
-      numbersFromWordsKeys.current = new Set(JOB_NUMBER_KEYS.filter(key => touchedNow[key] && read[key] !== undefined && numbersNow[key] === read[key]));
-    }
-    const fromWords = numbersFromWordsKeys.current;
-    const example = exampleNumbersFor(kindNow.current);
-    const nextNumbers = { ...numbersNow }, nextTouched = { ...touchedNow };
-    let changed = false;
+    const previous = stored?.fromText ?? {};
+    const nextTouched = { ...(stored?.touched ?? UNTOUCHED) };
+    const nextNumbers = numbersWithExample(stored?.numbers, nextTouched, kind);
+    if (stored?.kind === kind && readingKey(previous) === wordsReading) return;
     for (const key of JOB_NUMBER_KEYS) {
-      if (touchedNow[key] && !fromWords.has(key)) continue; // typed: never moves
       const value = read[key];
+      if (previous[key] === value) continue;
       if (value !== undefined) {
-        if (!touchedNow[key] || numbersNow[key] !== value) { nextNumbers[key] = value; nextTouched[key] = true; changed = true; }
-        fromWords.add(key);
-      } else if (fromWords.has(key)) {
-        nextNumbers[key] = example[key]; nextTouched[key] = false; changed = true;
-        fromWords.delete(key);
+        nextNumbers[key] = value;
+        nextTouched[key] = true;
+      } else if (nextNumbers[key] === previous[key]) {
+        nextNumbers[key] = exampleNumbersFor(kind)[key];
+        nextTouched[key] = false;
       }
     }
-    if (changed) writeDescribedJob({ kind: kindNow.current, numbers: nextNumbers, touched: nextTouched, atIso: new Date().toISOString() });
-  }, [wordsReading, interactive]);
+    writeDescribedJob({ kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
+  }, [wordsReading, interactive, ready, kind]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
   const offers = useJobOffers(kind);
   const [picked, setPicked] = useState<PickedRow | null>(null);
@@ -846,6 +837,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
   const needsProof = kind === "packing_kitting" && /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps);
   const emphasizeUpdates = !pickedShown && (!best || needsProof);
   const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
+  const suggested = suggestion.current;
+  const inlineTask: UpdateTask | null = showPostChoice && reviewWords && ready ? {
+    kind: kind ?? "other", task: reviewWords.replace(/[\r\n\t]+/g, " "),
+    source: !suggested ? "self" : suggested.words === reviewWords && suggested.kind === kind ? "accepted" : "edited",
+  } : null;
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -1679,7 +1675,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
         <EstimateSection kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
         <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
           needsProof={needsProof}
-          updates={!pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
+          updates={!showPostChoice && !pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
             {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
               <p>Just your email. Nothing gets posted.</p></div>}
             <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
@@ -1687,12 +1683,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
           </div>} /></>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
-        {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
-          aria-controls="post-details" onClick={() => {
-            // Move focus in this press. A delayed focus can close a new address lookup.
-            flushSync(() => setExploring(false));
-            document.getElementById("start-post-heading")?.focus();
-          }}>Post my job</button>}
         <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
           <h2 id="start-post-heading" tabIndex={-1}>{returning ? `Connect with ${pickedShown!.name}` : pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
@@ -1799,6 +1789,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewe
         </section>
         </fieldset>
         </form>
+        {inlineTask && <TaskUpdates key={JSON.stringify(inlineTask)} task={inlineTask} />}
+        {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
+          aria-controls="post-details" onClick={() => {
+            // Move focus in this press. A delayed focus can close a new address lookup.
+            flushSync(() => setExploring(false));
+            document.getElementById("start-post-heading")?.focus();
+          }}>Post my job</button>}
         {update && !pending && <TaskUpdates task={update} close={() => {
           flushSync(() => setUpdate(null));
           document.getElementById("request-updates")?.focus();

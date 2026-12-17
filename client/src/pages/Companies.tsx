@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MapPin, Users } from "lucide-react";
 import { SEO } from "@/components/SEO";
+import { TaskUpdates } from "@/components/site/TaskUpdates";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { RobotDrawing } from "@/components/site/RobotDrawing";
 import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
@@ -268,6 +269,8 @@ export default function Companies() {
         {total > 0 && <p className="cd-count" role="status">{companiesCount(total)}</p>}
         {companies.length === 0 ? <div className="cd-empty">
           <p role="status">{COMPANIES_EMPTY}</p>
+          {filters.kind && <TaskUpdates key={queryOf(filters)} initialState={filters.state}
+            task={{ kind: filters.kind, task: jobKindLabel(filters.kind), source: "accepted" }} />}
           <div className="b-actions cd-none-actions">
             <a className="cd-button" href={POST_PATH}>{POST_JOB}</a>
             {filtered && <button type="button" className="b-link cd-clear" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>}

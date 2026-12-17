@@ -31,10 +31,25 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => void }) {
+// Keep complete words and prefer complete sentences. Only this editable text is submitted.
+function shortTask(words: string) {
+  const start = words.slice(0, 240);
+  const end = Math.max(start.lastIndexOf(". "), start.lastIndexOf("? "), start.lastIndexOf("! "));
+  return end >= 60 ? start.slice(0, end + 1) : start.replace(/\s+\S*$/, "").trim();
+}
+
+export function TaskUpdates({ task, close, initialState = "" }: {
+  task: UpdateTask; close?: () => void; initialState?: string;
+}) {
   const long = task.task.length > 240;
+  const [brief, setBrief] = useState(() => long ? shortTask(task.task) : task.task);
+  const [editing, setEditing] = useState(long);
+  const source = task.source === "accepted" && brief.trim() !== task.task ? "edited" : task.source;
+  const [area, setArea] = useState(initialState);
+  const preferences = useRef<HTMLDetailsElement>(null);
   const [barrier, choose] = useState<Barrier | "">("");
   const [pending, setPending] = useState<UpdateRequest | null>(null);
+  const shownTask = pending?.task ?? brief;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -42,10 +57,10 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
   const emailField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (done || (long && !pending)) heading.current?.focus();
+    if (done) heading.current?.focus();
     else if (pending) codeField.current?.focus();
-    else emailField.current?.focus();
-  }, [pending, done, long]);
+    else if (close) emailField.current?.focus();
+  }, [pending, done]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || done) return;
@@ -61,36 +76,42 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
       const email = String(fields.get("email")).trim();
       const checked = checkEmail(email);
       if (!checked.ok) return setError(EMAIL_REFUSAL_SENTENCES[checked.reason]);
-      const state = String(fields.get("state") || "");
-      const brief = long ? String(fields.get("brief")).trim() : task.task;
-      if (!brief || brief.length > 240) return setError("Describe this task in 240 characters or fewer.");
-      const request: UpdateRequest = { kind: task.kind, task: brief, source: long && task.source === "accepted" ? "edited" : task.source,
-        email, ...(state ? { state } : {}),
+      if (barrier === "coverage" && !area) return setError("Choose a US state for local availability.");
+      if (!brief.trim() || brief.length > 240) return setError("Describe this task in 240 characters or fewer.");
+      const request: UpdateRequest = { kind: task.kind, task: brief.trim(), source,
+        email, ...(area ? { state: area } : {}),
         criterion: answer(barrier, fields), consent: UPDATE_VERSION };
       if (await send("request", request)) setPending(request);
       else setError("Check your answers. Leave addresses, contact details and pay out of the task and step.");
     } catch { setError("We couldn’t confirm your request. Please try again."); }
     finally { setBusy(false); }
   }
-  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} autoComplete="off" method="post">
+  return <form className="dj-updates" aria-labelledby="updates-title" onSubmit={submit} onInvalid={event => {
+    if (preferences.current?.contains(event.target as Node)) preferences.current.open = true;
+  }} autoComplete="off" method="post">
     <h3 id="updates-title" ref={heading} tabIndex={-1}>{done ? "Email verified" : pending ? "Check your email" : "Email me when there’s a match"}</h3>
-    <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[long && task.source === "accepted" ? "edited" : task.source]}
-      <br />{pending?.task ?? (!long && task.task)}</p>
+    <p><strong>{jobKindLabel(task.kind)}</strong> · {TASK_SOURCE[source]}
+      {(pending || !editing) && shownTask !== jobKindLabel(task.kind) && <><br />{shownTask}</>}</p>
     {done ? <p role="status">We’ll email you about relevant changes. No job was posted. Keep the stop code in your email.</p>
       : <>
       {pending && <>
-        <p id="how-to-verify">Enter the six digits we email you. Already verified? Your original request stays active.</p>
+        <p id="how-to-verify">Enter the latest six-digit code for this task. If it hasn’t arrived, check spam or retry after a minute.</p>
         <label>Verification code<input className="bare-input" name="code" ref={codeField} aria-describedby="how-to-verify" disabled={busy} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
         <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">Verify my email</button>
-        <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); }}>Review answers or retry</button>
+        <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
-        {long && <label>Short version for updates only (240 characters or fewer)
-          <textarea className="bare-input" required name="brief" rows={3} maxLength={240} />
-        </label>}
+        {editing ? <label>Short version for updates only (240 characters or fewer)
+          <textarea className="bare-input" required name="brief" rows={4} maxLength={240}
+            value={brief} onChange={event => setBrief(event.target.value)} />
+        </label> : <button type="button" className="bare-inline-link" onClick={event => {
+          const form = event.currentTarget.form;
+          setEditing(true);
+          requestAnimationFrame(() => form?.querySelector<HTMLTextAreaElement>("[name=brief]")?.focus());
+        }}>Edit update description</button>}
         <label>Email for updates<input ref={emailField} className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
-        <details className="dj-preferences">
-          <summary>Add a condition or state (optional)</summary>
+        <details ref={preferences} className="dj-preferences">
+          <summary>{area ? `US state: ${area} · Edit state or condition` : barrier ? `${BARRIERS[barrier]} · Edit condition or state` : "Add a condition or state (optional)"}</summary>
           <div className="dj-preferences-fields">
             <label>What would make this worth another look?
               <select className="bare-select" value={barrier} onChange={e => choose(e.target.value as Barrier | "")}>
@@ -106,14 +127,16 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
                 <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>
               </select>}
             </div>}
-            <label>US state for coverage (optional)<select className="bare-select" name="state" defaultValue="">
-              <option value="">Any state</option>{Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            <label>US state for coverage {barrier === "coverage" ? "(required)" : "(optional)"}
+              <select className="bare-select" name="state" value={area} onChange={event => setArea(event.target.value)} required={barrier === "coverage"}>
+              <option value="">{barrier === "coverage" ? "Choose a state" : "Any state"}</option>{Object.entries(US_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </select></label>
           </div>
         </details>
         <div className="dj-consent"><p>{UPDATE_CONSENT}</p>
           <details><summary>What we save</summary>
             <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and source shown above, any answers you give and your permission.
+              Verifying the same task again replaces its optional answers. A different task gets its own updates.
               Match emails may include a private link. Anyone with it can see your task for seven days.
               We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
               We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
@@ -122,7 +145,7 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
         <button type="submit" disabled={busy} className="dj-chip dj-chip-solid">{UPDATE_BUTTON}</button>
       </fieldset></>}
     {error && <p role="alert" className="bare-field-error">{error}</p>}
-    <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>
+    {close && <button type="button" className="dj-skip" disabled={busy} onClick={close}>Back to results</button>}
   </form>;
 }
 

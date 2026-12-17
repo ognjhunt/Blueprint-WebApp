@@ -34,6 +34,14 @@ Use generic example links. Keep personal data out of links, logs and external AI
    Fullshift company link. For pace, enter measured good units per hour and the public
    HTTPS source for a comparable run without query parameters. A listed peak is
    insufficient. Confirm the source and that the units describe the same finished item.
+   For minimum hours, reliability, a specific step, timing or other needs, enter the
+   date and public HTTPS page on the company's own website that documents the change.
+   Check that the evidence is newer than verification and applies to this offer and site.
+   Compare the same monthly minimum in hours or the same uptime measure in percent
+   before and after. For a step, check that the demonstration covers the requested
+   step. For timing or other needs, check that the new information addresses the
+   request. Skip ambiguous requests. Staff must read the source. The server checks
+   structured inputs and dates and does not retrieve or verify page contents.
 4. Choose **Preview email**. This has no delivery effect. Skip uncertain matches.
    Only a newly published eligible offer after verification and within 180 days can
    qualify. The server checks the current listing, approval, permission to display before
@@ -79,7 +87,10 @@ App Check and CSRF cookie/header under `/api/task-updates/staff/`. Review with
 `review` and e.g. `{"kind":"packing_kitting","state":"TX","barrier":"pace"}`.
 Preview with `preview` and
 `{"id":"<request id>","change":{"offer":"<public slug>","proof":{"goodUnitsPerHour":220,"source":"https://fixture.example/run"}}}`.
-Omit proof except for pace. Use `{"evidence":"<catalog key>"}` in place of the offer
+Omit proof except for pace. For a lower minimum, for example, include
+`"support":{"source":"https://fixture.example/terms","published":"2026-12-17","finding":{"barrier":"minimum","before":80,"now":40}}`
+with the offer, using the actual publication date and the listed company's host.
+Use `{"evidence":"<catalog key>"}` in place of the offer
 object for a reviewed source. Never put these inputs in URLs. The send endpoint requires
 the same request plus the returned preview digest and explicit comparable-work approval.
 
@@ -100,23 +111,34 @@ idempotency key within an hour. It cannot create matches. Investigate
 `task_update_dispatch_error` without logging recipients, codes or message text.
 A provider-accepted email cannot be recalled.
 
+Local availability requires a state. Earlier requests missing it remain deletable
+and cannot trigger a coverage alert. Different tasks in the same category can
+receive separate codes. A repeat request for the same task needs a fresh code to
+change any answers. Until verification the existing request stays in effect.
+Changing the answers starts a new review period and keeps the sent history.
+An unchanged repeat preserves the original verification and expiration dates.
+
 A challenge expires within 24 hours. Verified requests expire after 365 days.
 The web process removes expired records every minute in bounded batches.
 Enter the stop code from any email at `/post#stop-updates` to delete the record
 and any queued letter. The separate unsubscribe link suppresses all optional emails.
 Retain suppression and abuse protections separately. For a verified privacy request
 or lost code, follow the privacy team's identity checks and legal holds. Include
-`privateTaskUpdates` in the lookup for every job kind using `idFor` in
-`server/utils/taskUpdates.ts` with the normalized email and kind. Never ask for a
-password or a verification code.
+`privateTaskUpdates` in the lookup. For each job kind, compute `lookupKey` in
+`server/utils/taskUpdates.ts` with the normalized email and kind. Include both
+the legacy document with that ID and all documents whose `lookupKey` field equals
+it. Never ask for a password or a verification code.
 
 ## Internal counts
 
 Read all review pages until the cursor is null and count distinct request IDs by
-kind, state and barrier (use `unspecified` when absent). One normalized mailbox
-and kind has at most one active request. A repeat save, suggestion, click or
-pending challenge adds zero. Count a stated buying condition separately from
-exploring or blank answers. Separate active verified requests from published jobs
+kind, state and barrier (use `unspecified` when absent). Each ID represents one
+normalized mailbox, kind and short task. Case, extra whitespace and trailing
+sentence punctuation do not distinguish tasks. A repeat save, suggestion, click
+or pending challenge adds zero. For the primary qualified count, count an ID once
+if it has a state or a specific barrier (price, minimum, pace, step, reliability,
+coverage or timing). Keep blank, exploring and other answers without a state
+out of that subtotal. Separate active verified requests from published jobs
 and from actual mutual introductions. A mailbox cannot identify a distinct business.
 
 For a manual pilot, compare compatible reviewed requests to the qualified cohort

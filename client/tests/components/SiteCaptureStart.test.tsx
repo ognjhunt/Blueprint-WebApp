@@ -3348,13 +3348,16 @@ describe("the estimate's numbers read from the words", () => {
     await waitFor(() => expect(screen.getByLabelText("Cases an hour")).toHaveValue(720));
   });
 
-  it("a typed box wins; words removed take the box back to the example and the pace to empty", async () => {
+  it("manual edits survive unrelated text changes and new explicit figures replace stale values", async () => {
     answerNoOffers();
     await renderReady(<SiteCaptureStart />);
     describeTask(SENTENCE);
     await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(200));
     fireEvent.change(screen.getByLabelText("People on the job"), { target: { value: "5" } });
-    describeTask("3 people pack about 250 orders an hour, 80 hours a week.");
+    fireEvent.change(screen.getByLabelText("Orders an hour"), { target: { value: "40" } });
+    fireEvent.change(screen.getByLabelText("Hours a week"), { target: { value: "10" } });
+    describeTask("2 people pack about 250 orders an hour, 60 hours a week.");
+    await waitFor(() => expect(screen.getByLabelText("Hours a week")).toHaveValue(60));
     await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(250));
     expect(screen.getByLabelText("People on the job")).toHaveValue(5);
     describeTask("Pack orders into boxes.");

@@ -22,7 +22,7 @@ vi.mock("../utils/email", () => ({ sendEmail: vi.fn(), getEmailTransportStatus: 
 const { sendEmail } = await import("../utils/email");
 const { demoUpdatesEnabled, productionUpdatesEnabled } = await import("../utils/taskUpdateRuntime");
 const { default: router } = await import("../routes/task-updates");
-const { requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate } = await import("../utils/taskUpdates");
+const { reviewUpdates, requestSchema, requestUpdate, verifyUpdate, reviewChange, deliverOne, stopUpdate } = await import("../utils/taskUpdates");
 const { evidenceChange } = await import("../utils/taskUpdateChanges");
 const { publicJobPagesRouter } = await import("../routes/public-job-pages");
 const { publicJobOffers } = await import("../utils/publicJobOffers");
@@ -107,7 +107,7 @@ it("keeps one encrypted request, verifies only the submitted answers, excludes j
   expect((await post("verify", { ...proof, request: { ...request, task: "Another task" } })).status).toBe(400);
   expect((await post("verify", proof)).status).toBe(200);
   expect((await post("verify", proof)).status).toBe(400);
-  expect(await post("request", { ...request, task: "Overwrite" })).toEqual(receipt);
+  expect(await post("request", { ...request, state: "CA" })).toEqual(receipt);
   expect((await post("staff/review", {})).status).toBe(401);
   expect((await post("staff/review", {}, "company")).status).toBe(403);
   expect((await post("staff/review", {}, "other-ops")).status).toBe(200);
@@ -125,7 +125,7 @@ it("keeps one encrypted request, verifies only the submitted answers, excludes j
   const preview = await post("staff/preview", candidate, "reviewer");
   expect(preview.status, preview.raw).toBe(200);
   expect(preview.raw).not.toContain(token);
-  expect(mail()).toBe(original);
+  expect(mail()).toMatch(/Enter \d{6}/);
   expect((await post("staff/send-test", { ...candidate, preview: preview.body.preview }, "reviewer")).status).toBe(400);
   const signoff = { ...candidate, preview: preview.body.preview, comparableWork: true };
   expect((await post("staff/send", signoff, "reviewer")).status).toBe(404);
@@ -365,4 +365,82 @@ it("checks withdrawals again after provider pacing, before handing over a messag
   await requestUpdate(request, "local");
   await vi.waitFor(() => expect(checked).toBe(true));
   expect(record()).toBeUndefined();
+});
+
+it("requires a state only for local availability", () => {
+  const coverage = { ...request, criterion: { barrier: "coverage" } };
+  expect(requestSchema.safeParse(coverage).success).toBe(true);
+  expect(requestSchema.safeParse({ ...coverage, state: undefined }).success).toBe(false);
+  expect(requestSchema.safeParse({ ...request, state: undefined }).success).toBe(true);
+});
+
+it("preserves legacy task IDs, stop codes and delivery history on a repeat save", async () => {
+  const { encryptBoundFieldValue } = await import("../utils/field-encryption");
+  const { dailyCapSubjectKey } = await import("../utils/durableDailyCaps");
+  const id = dailyCapSubjectKey("private_task", JSON.stringify([request.email, request.kind]));
+  const path = "privateTaskUpdates/" + id;
+  const now = Date.now() - 5000;
+  state.docs.set(path, { status: "verified", version: request.consent, consentAt: now, verifiedAt: now,
+    sealed: await encryptBoundFieldValue(JSON.stringify(request), path), sent: ["previous"], nonce: "legacy",
+    expires_at: new Date(now + 86400000) });
+  await requestUpdate(request, "local");
+  const stop = mail().split("\n").at(-1)!;
+  expect(stop.startsWith(id + ".")).toBe(true);
+  expect(await verifyUpdate(request, code())).toBe(true);
+  expect((await reviewUpdates({})).rows).toEqual([expect.objectContaining({ id, alerts: 1, verifiedAt: now })]);
+  expect(await stopUpdate(stop)).toBe(true);
+});
+
+it("verifies separate tasks in one category independently and only changes answers after fresh proof", async () => {
+  await requestUpdate(request, "local");
+  const original = code();
+  const stop = mail().split("\n").at(-1)!;
+  expect(await verifyUpdate(request, original)).toBe(true);
+  const changed = { ...request, task: "  STACK   sealed cases ".trim(), state: "VA" };
+  await requestUpdate(changed, "local");
+  const fresh = code();
+  expect(await verifyUpdate({ ...changed, state: "CA" }, fresh)).toBe(false);
+  expect((await reviewUpdates({})).rows).toEqual([expect.objectContaining({ state: "TX" })]);
+  expect(await verifyUpdate(changed, fresh)).toBe(true);
+  expect(await verifyUpdate(changed, fresh)).toBe(false);
+  expect((await reviewUpdates({})).rows).toEqual([expect.objectContaining({ state: "VA" })]);
+  const second = { ...request, task: "Build mixed pallets by destination." };
+  await requestUpdate(second, "local");
+  const secondCode = String([...state.docs.entries()].filter(([k]) => k.startsWith("privateTaskUpdateTestMail/")).at(-1)![1].text).match(/Enter (\d{6})/)![1];
+  expect(await verifyUpdate(second, secondCode)).toBe(true);
+  expect((await reviewUpdates({})).rows).toHaveLength(2);
+  const keys = [...state.docs.entries()].filter(([k]) => k.startsWith("privateTaskUpdates/")).map(([, row]) => row.lookupKey);
+  expect(keys).toEqual([expect.any(String), keys[0]]);
+  expect(await stopUpdate(stop)).toBe(true);
+  expect((await reviewUpdates({})).rows).toEqual([expect.objectContaining({ task: second.task })]);
+});
+
+it.each([
+  { barrier: "minimum", before: 80, now: 40, words: "80 to 40 hours" },
+  { barrier: "reliability", before: 93, now: 98, words: "93% to 98%" },
+] as const)("reviews sourced $barrier improvements against a new eligible offer", async ({ barrier, before, now, words }) => {
+  const r: UpdateRequest = { ...request, criterion: { barrier } };
+  await requestUpdate(r, "local");
+  expect(await verifyUpdate(r, code())).toBe(true);
+  const [key, row] = record(), id = key.split("/")[1];
+  state.docs.set(key, { ...row, verifiedAt: Date.now() - 3 * 86400000 });
+  publish();
+  const support = { source: "https://fixture.example/results", published: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+    finding: { barrier, before, now } };
+  const params = { id, change: { offer: slug, support } };
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  for (const patch of [{ source: "https://other.example/results" }, { published: "2024-01-01" },
+    { finding: { barrier, before: now, now: before } }, { finding: { barrier: "timing" } }]) {
+    expect((await post("staff/preview", { id, change: { offer: slug, support: { ...support, ...patch } } }, "ops")).status).toBe(409);
+  }
+  const preview = await post("staff/preview", params, "ops");
+  expect(preview.body.text).toContain(words);
+  expect(preview.body.text).not.toContain("fixture.example");
+  const signoff = { ...params, preview: preview.body.preview, comparableWork: true };
+  expect((await post("staff/send-test", signoff, "ops")).status).toBe(204);
+  expect(mail()).toContain(words);
+  const token = mail().match(/#review-match=([a-f0-9]{64})/)![1];
+  expect((await post("match", { token })).body.summary).toContain(words);
+  expect((await post("staff/send-test", signoff, "ops")).status).toBe(409);
+  expect(sendEmail).not.toHaveBeenCalled();
 });
