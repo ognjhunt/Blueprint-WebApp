@@ -1,3 +1,4 @@
+import { hasMoney, shortTask } from "@/lib/jobCheck";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -31,25 +32,32 @@ function answer(barrier: Barrier | "", fields: FormData): Criterion | undefined 
   return { barrier };
 }
 
-// Keep complete words and prefer complete sentences. Only this editable text is submitted.
-function shortTask(words: string) {
-  const start = words.slice(0, 240);
-  const end = Math.max(start.lastIndexOf(". "), start.lastIndexOf("? "), start.lastIndexOf("! "));
-  return end >= 60 ? start.slice(0, end + 1) : start.replace(/\s+\S*$/, "").trim();
-}
-
-export function TaskUpdates({ task, close, initialState = "" }: {
-  task: UpdateTask; close?: () => void; initialState?: string;
+export function TaskUpdates({ task, close, initialState = "", suggested }: {
+  task: UpdateTask; suggested?: Criterion; close?: () => void; initialState?: string;
 }) {
   const long = task.task.length > 240;
-  const [brief, setBrief] = useState(() => long ? shortTask(task.task) : task.task);
-  const [editing, setEditing] = useState(long);
+  const [edited, setEdited] = useState<{ original: string; text: string }>();
+  const brief = edited?.original === task.task ? edited.text : shortTask(task.task);
+  const [opened, setEditing] = useState(false);
+  const editing = opened || long || !brief;
   const source = task.source === "accepted" && brief.trim() !== task.task ? "edited" : task.source;
   const [area, setArea] = useState(initialState);
   const preferences = useRef<HTMLDetailsElement>(null);
-  const [barrier, choose] = useState<Barrier | "">("");
+  const [selected, choose] = useState<Barrier | "">();
+  const barrier = selected ?? suggested?.barrier ?? "";
+  const suggestedPace = suggested?.barrier === "pace" ? suggested.minimum?.value : undefined;
+  const [changed, setChanged] = useState<{ original?: number; text: string }>();
+  const pace = barrier === "pace" ? changed && changed.original === suggestedPace ? changed.text : String(suggestedPace ?? "") : "";
   const [pending, setPending] = useState<UpdateRequest | null>(null);
   const shownTask = pending?.task ?? brief;
+  const revision = JSON.stringify([task, suggested]);
+  const current = useRef(revision);
+  current.current = revision;
+  useEffect(() => {
+    setPending(null);
+    setError("");
+    setDone(false);
+  }, [revision]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -69,7 +77,9 @@ export function TaskUpdates({ task, close, initialState = "" }: {
     setBusy(true);
     try {
       if (pending) {
-        if (await send("verify", { request: pending, code: fields.get("code") })) setDone(true);
+        const verified = await send("verify", { request: pending, code: fields.get("code") });
+        if (revision !== current.current) return;
+        if (verified) setDone(true);
         else setError("Check the code and task. If your code expired, request another.");
         return;
       }
@@ -78,10 +88,14 @@ export function TaskUpdates({ task, close, initialState = "" }: {
       if (!checked.ok) return setError(EMAIL_REFUSAL_SENTENCES[checked.reason]);
       if (barrier === "coverage" && !area) return setError("Choose a US state for local availability.");
       if (!brief.trim() || brief.length > 240) return setError("Describe this task in 240 characters or fewer.");
+      if (hasMoney(brief) || (barrier === "step" && hasMoney(String(fields.get("answer")))))
+        return setError("Leave pay out of the task and step. Add a service price under Lower price.");
       const request: UpdateRequest = { kind: task.kind, task: brief.trim(), source,
         email, ...(area ? { state: area } : {}),
         criterion: answer(barrier, fields), consent: UPDATE_VERSION };
-      if (await send("request", request)) setPending(request);
+      const requested = await send("request", request);
+      if (revision !== current.current) return;
+      if (requested) setPending(request);
       else setError("Check your answers. Leave addresses, contact details and pay out of the task and step.");
     } catch { setError("We couldn’t confirm your request. Please try again."); }
     finally { setBusy(false); }
@@ -101,9 +115,10 @@ export function TaskUpdates({ task, close, initialState = "" }: {
         <button type="button" disabled={busy} className="dj-skip" onClick={() => { setPending(null); setError(""); requestAnimationFrame(() => emailField.current?.focus()); }}>Review answers or retry</button>
       </>}
       <fieldset hidden={!!pending} disabled={!!pending || busy}>
+        {long && <p>We shortened this for updates. Check that it includes every requirement and exception.</p>}
         {editing ? <label>Short version for updates only (240 characters or fewer)
           <textarea className="bare-input" required name="brief" rows={4} maxLength={240}
-            value={brief} onChange={event => setBrief(event.target.value)} />
+            value={brief} onChange={event => setEdited({ original: task.task, text: event.target.value })} />
         </label> : <button type="button" className="bare-inline-link" onClick={event => {
           const form = event.currentTarget.form;
           setEditing(true);
@@ -111,17 +126,19 @@ export function TaskUpdates({ task, close, initialState = "" }: {
         }}>Edit update description</button>}
         <label>Email for updates<input ref={emailField} className="bare-input" type="email" name="email" autoComplete="email" required maxLength={320} /></label>
         <details ref={preferences} className="dj-preferences">
-          <summary>{area ? `US state: ${area} · Edit state or condition` : barrier ? `${BARRIERS[barrier]} · Edit condition or state` : "Add a condition or state (optional)"}</summary>
+          <summary>{barrier === "pace" && pace ? `At least ${pace} good units an hour${area ? " in " + area : ""} · Edit` : area ? `US state: ${area} · Edit state or condition` : barrier ? `${BARRIERS[barrier]} · Edit condition or state` : "Add a condition or state (optional)"}</summary>
           <div className="dj-preferences-fields">
             <label>What would make this worth another look?
-              <select className="bare-select" value={barrier} onChange={e => choose(e.target.value as Barrier | "")}>
+              <select className="bare-select" value={barrier} onChange={e => { choose(e.target.value as Barrier | ""); setChanged(undefined); }}>
                 <option value="">Optional</option>{Object.entries(BARRIERS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
               </select>
             </label>
             {barrier === "step" && <label>Which step? (optional)<input name="answer" className="bare-input" maxLength={100} /></label>}
             {(barrier === "price" || barrier === "pace") && <div key={barrier}>
               <label>{barrier === "price" ? "Maximum service price in dollars" : "Minimum good units per hour"} (optional)
-                <input name="answer" type="number" className="bare-input" min="0.01" max="1000000" step="0.01" inputMode="decimal" placeholder="Unknown" />
+                <input name="answer" type="number" className="bare-input" min="0.0001" max="1000000" step="any"
+                  {...(barrier === "pace" ? { value: pace, onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+                    setChanged({ original: suggestedPace, text: event.target.value }) } : {})} inputMode="decimal" placeholder="Unknown" />
               </label>
               {barrier === "price" && <select className="bare-select" name="unit" aria-label="Price unit">
                 <option value="usd_robot_hour">Per robot-hour</option><option value="usd_item">Per completed item</option>

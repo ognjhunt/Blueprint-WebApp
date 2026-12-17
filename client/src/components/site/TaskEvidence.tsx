@@ -9,6 +9,8 @@ const stepsByName = {
   shirt: /\bt[ -]?shirts?\b/i, ready: /\b(?:pre[\s\u2010-\u2015-]*sorted|presented|pre[ -]?picked)\b/i,
   check: /\b(?:check|verify|scan)\w*/i, slip: /\bslips?\b/i, tape: /\btap(?:e|ing)\b/i,
   label: /\blabel\w*/i, seal: /\bseal\w*/i, mixed: /\b(?:mixed|assorted|various)\b/i,
+  stained: /\bstain\w*/i, diet: /\b(?:vegetarian|allerg\w*)/i, bedding: /\b(?:beds?|sheets?|mattress)\b/i,
+  sealFirst: /\bseal\w*\b[\s\S]*\blabel\w*\b/i,
   wrap: /\bwrap\w*/i, tangled: /\b(?:tangled|unsorted)\b/i,
 };
 export function workSteps(task: string, details?: Record<string, string>) {
@@ -19,7 +21,7 @@ export function workSteps(task: string, details?: Record<string, string>) {
 function packingCheck(has: (step: keyof typeof stepsByName) => boolean) {
   const checks = [
     has("check") && "check the order", has("slip") && "insert the slip",
-    has("tape") && "tape the carton", has("label") && "apply the right label", has("seal") && "seal the package",
+    has("tape") && "tape the carton", has("sealFirst") && "seal the package", has("label") && "apply the right label", has("seal") && !has("sealFirst") && "seal the package",
   ].filter(Boolean);
   const extra = checks.length ? " Ask for a full run to see whether it can " + checks.join(", then ") + "." : "";
   if (has("kits")) return "Can it build mixed kits with the right count of each part and flag missing pieces?" + extra;
@@ -57,6 +59,8 @@ export function TaskEvidence({ kind, steps, pace }: { kind: OfferJobType | null;
   const question = kind === "packing_kitting" ? packingCheck(has)
     : kind === "palletizing" && has("mixed") ? "Ask to see mixed case sizes stacked in your pattern without crushing the lower layers."
     : kind === "palletizing" && has("wrap") ? "Who wraps the load and moves the finished pallet away?"
+    : kind === "food_portioning" && has("diet") ? "Check how restricted trays are identified and how the line prevents the wrong ingredient being added."
+    : kind === "laundry_folding" && has("stained") ? "Folding does not establish stain detection. Ask for a run that rejects stained pieces and stacks the clean ones to your count."
     : kind === "laundry_folding" && has("tangled") ? "Try a tangled load. How often does someone need to separate pieces before folding?"
     : kind && questions[kind];
   // Keep the step tied to its source if a different company becomes the first eligible example.
@@ -77,6 +81,6 @@ export function TaskEvidence({ kind, steps, pace }: { kind: OfferJobType | null;
         {kind === "packing_kitting" && pace !== null && pace > 0 && ` Count only complete, undamaged orders. Can it sustain ${pace} an hour including stops?`}</p>}
       <p className="bare-helper"><a href={example.source} target="_blank" rel="noreferrer">{example.company} website</a>
         {" · Checked "}<time dateTime={checked}>{checked}</time>. {current ? "Company report. We haven’t checked performance at your site." : "This report may be out of date. Current capability is unknown."}</p>
-    </> : <p>We don’t have a current company example for this work. Whether a robot could do it here is still open. Our sources were checked {checked}.</p>}
+    </> : <p>{has("bedding") && "Moving a cart doesn’t show a robot can remove fitted sheets. "}We don’t have a current company example for this work. Whether a robot could do it here is still open. Our sources were checked {checked}.</p>}
   </section>;
 }

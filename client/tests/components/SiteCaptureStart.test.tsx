@@ -2008,11 +2008,14 @@ describe("a link that carries the job", () => {
       await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("We fold towels from a laundry cart and stack them by size."));
     });
 
-    it("never goes over a person's own saved words", async () => {
+    it("opens the new home check and leaves the prior draft available", async () => {
       seedDraft(null, { task: "My own words for the job", location: "Austin, TX" });
       handOver("Words from the home page");
       await renderReady(<SiteCaptureStart />);
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("My own words for the job"));
+      await screen.findByText("Resume previous job");
+      expect(document.querySelector("#start-task")).toHaveValue("Words from the home page");
+      expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
+      expect(JSON.parse(localStorage.getItem(siteCaptureDraftKey(null, "default"))!).draft.task).toBe("My own words for the job");
     });
 
     it("ignores an empty, spaces-only, over-long or non-text hand-over", async () => {
@@ -2067,9 +2070,9 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: pack.starter, example: "pack", kind: "sorting", kindByHand: true });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByRole("button", { name: "Use this example" });
-      expect(document.querySelector("#start-task")).toHaveValue(pack.starter);
-      expect(document.querySelector("#start-details-kind")).toHaveTextContent(jobKindLabel("sorting"));
+      await screen.findByText("Resume previous job");
+      expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
+      expect(savedDraft()).toMatchObject({ task: pack.starter, kind: "sorting", kindByHand: true });
     });
 
     it("replaces a draft that holds an example's untouched starter, keeping place and email", async () => {
@@ -2091,26 +2094,25 @@ describe("a link that carries the job", () => {
       await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", kind: EXAMPLE_KIND.portion }));
     });
 
-    it("keeps the person's own words, offers the example above the box, and takes it on a press", async () => {
-      seedDraft(null, { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test", example: "pack", kind: "pick_place" });
+    it("shows a new example without copying the original task or contact information", async () => {
+      const previous = { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test" };
+      seedDraft(null, previous);
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText(`You have a job you started. Use the example "${portion.title}" instead?`);
-      expect(document.querySelector("#start-task")).toHaveValue("Load boxes onto our own cart");
-      fireEvent.click(screen.getByRole("button", { name: "Use this example" }));
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(portion.starter));
-      expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
-      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
-      expect(screen.queryByRole("button", { name: "Use this example" })).toBeNull();
-      await waitFor(() => expect(savedDraft()).toMatchObject({ task: portion.starter, example: "portion", kind: EXAMPLE_KIND.portion, location: "Austin, TX", email: "keep@example.test" }));
+      await screen.findByText("Resume previous job");
+      expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
+      expect(document.querySelector("#start-location")).toHaveValue("");
+      expect(document.querySelector("#start-email")).toHaveValue("");
+      expect(savedDraft()).toMatchObject(previous);
     });
 
     it("keeps a starter that has details typed under it", async () => {
       seedDraft(null, { task: pack.starter, example: "pack", kind: "pick_place", details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" } });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByRole("button", { name: "Use this example" });
-      expect(document.querySelector("#start-task")).toHaveValue(pack.starter);
+      await screen.findByText("Resume previous job");
+      expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
+      expect(savedDraft().details[JOB_DETAIL_FIELDS[0].key]).toBe("About 200 a day");
     });
 
     it("treats a link with words and no example key the same way", async () => {
@@ -2121,12 +2123,12 @@ describe("a link that carries the job", () => {
       expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
       cleanup();
       seedDraft(null, { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test" });
+      openLink("?job=Wrap+pallets+in+film");
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText("You have a job you started. Use the words from your link instead?");
-      expect(document.querySelector("#start-task")).toHaveValue("Load boxes onto our own cart");
-      fireEvent.click(screen.getByRole("button", { name: "Use these words" }));
-      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Wrap pallets in film"));
-      expect(document.querySelector("#start-email")).toHaveValue("keep@example.test");
+      await screen.findByText("Resume previous job");
+      expect(document.querySelector("#start-task")).toHaveValue("Wrap pallets in film");
+      expect(document.querySelector("#start-email")).toHaveValue("");
+      expect(savedDraft().email).toBe("keep@example.test");
     });
   });
 
@@ -3297,7 +3299,7 @@ describe("describe, estimate, companies", () => {
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     const body = postsTo("/api/inbound-request")[0][1].body as string;
-    expect(body).not.toMatch(/payAnHour|31\.5/);
+    expect(body).not.toMatch(/payAnHour|31\.5|24\.75/);
     // Only the numbers the person changed go with the job (hours a week stayed the example's).
     expect(JSON.parse(body).jobNumbers).toEqual({ people: 3, perHour: 120 });
     await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem("fs-picked-company:v1") ?? "null"))
@@ -3371,7 +3373,7 @@ describe("the estimate's numbers read from the words", () => {
   it("the posted job carries the numbers read from the words, and never the pay", async () => {
     answerNoOffers();
     await renderReady(<SiteCaptureStart />);
-    describeTask(SENTENCE);
+    describeTask(SENTENCE + " We pay $24.75 an hour.");
     await waitFor(() => expect(screen.getByLabelText("Orders an hour")).toHaveValue(200));
     fireEvent.change(screen.getByLabelText("Pay an hour ($)"), { target: { value: "31.5" } });
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
@@ -3380,7 +3382,7 @@ describe("the estimate's numbers read from the words", () => {
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     const body = postsTo("/api/inbound-request")[0][1].body as string;
-    expect(body).not.toMatch(/payAnHour|31\.5/);
+    expect(body).not.toMatch(/payAnHour|31\.5|24\.75/);
     expect(JSON.parse(body).jobNumbers).toEqual({ people: 2, weekHours: 80, perHour: 200 });
   });
 
@@ -3409,7 +3411,7 @@ describe("the estimate's numbers read from the words", () => {
     describeTask("Pack orders into boxes. We pay $18 an hour, 18 dollars an hour with overtime.");
     await waitFor(() => expect(document.querySelector("#start-kind-read")).toHaveTextContent("Packing"));
     expect(screen.getByLabelText("Orders an hour")).toHaveValue(null);
-    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(17);
+    expect(screen.getByLabelText("Pay an hour ($)")).toHaveValue(18);
   });
 });
 

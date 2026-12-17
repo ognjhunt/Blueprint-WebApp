@@ -502,3 +502,17 @@
 @media (max-width: 540px) { .dj-invite .dj-chip { width: 100%; } }
 .dj-post-choice { align-self: flex-start; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
 .dj-minimum { display: block; margin-top: 8px; font-size: 17px; color: var(--site-ink); }
+
+.dj-decision { margin-top: 20px; overflow-wrap: anywhere; }
+.dj-goals { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+.dj-goals span { font-weight: 600; width: 100%; }
+.dj-goals button { font: inherit; background: var(--site-sheet); border: 1px solid var(--site-line); border-radius: var(--site-radius); padding: 6px 10px; min-height: 44px; }
+.dj-goals button[aria-pressed="true"] { background: var(--site-ink); color: var(--site-sheet); }
+.dj-answer h3 { font-size: clamp(20px, 3vw, 26px); line-height: 1.15; letter-spacing: -.035em; margin: 18px 0 8px; }
+.dj-answer p { margin: 6px 0; }
+.dj-answer table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 10px 0; }
+.dj-answer th, .dj-answer td { padding: 6px 2px; font-size: 15px; text-align: right; border-bottom: 1px solid var(--site-line); }
+.dj-answer th:first-child { text-align: left; }
+.dj-answer tbody th { font-weight: 400; }
+.dj-follow { display: block; font-weight: 600; margin-top: 14px; }
+.dj-follow select { display: block; margin-top: 6px; width: 100%; font-weight: 400; font-size: 16px; }
