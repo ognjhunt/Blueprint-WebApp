@@ -25,7 +25,8 @@ export type WorkflowStep = { activity: typeof activities[number]; label: string 
 export type JobAdvice = {
   workflow?: WorkflowStep[];
   illustration?: "shoe_sizes";
-  errors?: { current: number; target: number; below: boolean };
+  errors?: { current: number; target: number; below: boolean; loss?: boolean };
+  baseline?: OutputTarget;
   target?: OutputTarget;
   siteState?: string | null;
   capability: string | null; related?: boolean; question: string | null; kind?: OfferJobType; goal?: Goal; facts?: JobFacts;

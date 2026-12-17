@@ -1,0 +1,63 @@
+We operate a commercial greenhouse that grows annual flowers, herbs and starter vegetable plants for independent garden centers, landscaping companies and a handful of regional grocery chains. We're trying to figure out whether robots could help us with one particular part of our production process that's becoming increasingly difficult to staff.
+
+Every spring we receive thousands of young plants in plastic propagation trays from several different growers. Most of these trays contain 128 individual plants, although we also receive trays with 72, 105 and 288 smaller plants depending on the variety.
+
+Our employees currently stand alongside a conveyor and manually remove each individual plant from its small growing cell, inspect it briefly and transplant it into a larger pot that's already been filled with potting soil by another machine.
+
+We already have equipment that fills the pots, creates a small hole in the soil and moves the finished pots down the conveyor. We're happy with those machines and have no interest in replacing them. It's the actual removal, inspection and transplanting of the young plants that we're interested in automating.
+
+The biggest complication is that the plants are living things and they're incredibly inconsistent.
+
+Some have strong, well-developed root systems that hold the soil together beautifully when you remove them. Others are younger and the soil falls apart almost immediately. Sometimes the roots have grown through the drainage holes underneath the tray and employees have to gently loosen them before removing the plant.
+
+With certain varieties, particularly petunias and trailing plants, the leaves and stems become tangled with neighboring plants. Pulling one out too aggressively can damage two or three other plants at the same time.
+
+We also receive trays where some of the cells are completely empty, some contain dead plants, some contain two seedlings instead of one and others contain plants that are technically alive but too small or unhealthy to sell.
+
+Our experienced employees can usually recognize these problems almost immediately.
+
+We don't necessarily expect a robot to make every one of those judgment calls. We'd be perfectly happy if it could handle the healthy, straightforward plants and leave questionable ones for an employee to inspect separately.
+
+What we absolutely cannot have is a system that continues putting empty soil plugs or obviously dead plants into expensive finished pots because it can't tell the difference.
+
+Another issue is transplanting depth. If the plant sits too high, the roots can dry out. If it's pushed too deep, the stem can rot. We generally want the top of the original root plug to sit roughly level with the surrounding soil, within about a quarter of an inch.
+
+The plants themselves range from approximately two inches tall to almost twelve inches tall. Some have very delicate stems while others are relatively sturdy. The foliage can extend considerably beyond the edge of the individual growing cell.
+
+Right now we typically have three employees working together on this station during an eight-hour shift. Between the three of them, we're averaging approximately 3,200 successfully transplanted plants per shift, including normal interruptions, tray changes, cleaning and breaks.
+
+On particularly good days we can get closer to 3,800, but that's usually when we're processing one consistent variety with very few problems.
+
+We need to reliably get 4,800 finished plants through this station during the same eight-hour shift without bringing in additional seasonal employees.
+
+We also currently lose approximately 6% of our plants within the first week after transplanting because of root damage, broken stems, incorrect planting depth or other handling problems. We'd like to get that below 2%, although I understand that some losses may be unrelated to the transplanting process itself.
+
+If we had to choose between hitting our production target and protecting the plants, protecting the plants would take priority. There's no point producing more finished pots if we end up throwing them away a week later.
+
+Our employees currently earn $21.50 an hour. Two of the three people working at this station would be moved to other responsibilities throughout the greenhouse if we introduced automation. We would still need all three employees on payroll, so we're not expecting to immediately save money by eliminating positions.
+
+The financial benefit would primarily come from avoiding additional seasonal hiring, reducing damaged inventory and being able to accept larger orders that we're currently turning down.
+
+We're currently operating this station five days a week for eight hours a day during our normal season. Between February and June, we operate six days a week and occasionally add a second shift when we're particularly busy.
+
+We would probably be comfortable spending up to $38 per operating hour for a robotic service if it could achieve the production and quality improvements we're looking for. We'd prefer to keep any initial installation and integration expenses below $25,000.
+
+We don't want to purchase a very expensive machine outright before we've established that it can handle our particular plants.
+
+There are also some environmental considerations. Our greenhouse regularly reaches temperatures of 95 degrees Fahrenheit, humidity can exceed 85%, and there's frequently loose soil, moisture and fertilizer residue around the equipment. Employees wash down the surrounding work area at the end of each day.
+
+We have standard electrical service, compressed air and reliable internet available at the station. The available floor space immediately alongside the existing conveyor is approximately eight feet by twelve feet. We could rearrange a couple of worktables if necessary, but we cannot relocate the entire production line.
+
+There would always be at least one trained employee nearby who could replenish trays, resolve unusual situations and take over manually if the equipment stopped working.
+
+One thing that's particularly important to us is variety changeover. We might process several thousand identical tomato plants in the morning and switch to smaller basil plants, ornamental grasses or delicate flowering plants in the afternoon. We can't afford to have a technician come out every time we change products.
+
+Eventually we'd also be interested in automating the placement of finished pots onto rolling greenhouse carts and transporting those carts to different growing areas. However, that's something we'd consider next year. We already have employees and equipment handling transportation adequately today.
+
+Our immediate priority is getting the young plants out of their original trays and into their new pots consistently, gently and quickly.
+
+Our corporate office is in Charlotte, but the actual greenhouse where we would install this equipment is located just outside Hendersonville, North Carolina.
+
+Ideally, we'd like to have something operating before our next February production ramp-up. We'd be open to starting with just one or two of our more consistent plant varieties before expanding to everything else, provided the equipment could eventually accommodate a wider range of plants without requiring a complete replacement.
+
+Is this something robots are actually capable of doing today, and are there companies that could help us?

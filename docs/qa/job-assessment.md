@@ -15,7 +15,7 @@ The browser builds the assessment in `client/src/lib/jobAssessment.ts`. The loca
 
 Pressing **Check my job** on the homepage starts one OpenAI review of the screened description. Typing, opening a link, editing and reloading do not send text. A new press after edits includes the current answers and corrections. Luna on Decisions supplies tentative category and priority choices. Sol at low reasoning on Responses reads the complete screened description, decides the category and priority independently, and identifies the specific capability that remains unconfirmed. A company report appears in the answer only when it supports a step in this job. A question appears only when an answer could change the recommendation. **Update answer** rechecks the screened job with the clarification and keeps both in the draft. Sol extracts steps, constraints, bottlenecks, exceptions, quantities, retained staffing and future plans as quotes. The server checks each quote against the input. The browser uses a sourced output target to fill a missing pace when the period is explicit and the numbers agree. It computes the rate locally. A selected priority or category takes precedence.
 
-The provider budget is eight seconds for short tasks and fifteen seconds for tasks of at least 1,200 characters. The browser allows three more seconds for connection and attestation. The progress message changes after four seconds. A task can contain up to 5,000 characters plus 512 for reviewed corrections and answers. The site never shortens the text to meet the time budget.
+The provider budget is eight seconds for short tasks and fifteen seconds for tasks of at least 1,200 characters. The browser allows three more seconds for connection and attestation. The progress message changes after four seconds. A task can contain up to 10,000 characters plus 512 for reviewed corrections and answers. The site never shortens the text to meet the time budget.
 
 The same Sol response selects the current work site’s state from the description. The server accepts only a US state name or code copied from the task. A city alone, a shipping destination or multiple current states should leave it blank. The optional job state appears alongside email when missing. Customers can correct a known state under **Edit details**. The email and any manually selected state stay out of the AI request.
 
@@ -45,7 +45,22 @@ For outreach, count distinct contacted businesses that verify a request with spe
 
 See the [December 17 benchmark and per-case scores](job-advice-dec17.md) for the measured tradeoffs.
 
-The comparison uses 114 invented descriptions across all eleven categories, including user edits, manager answers, two pay paraphrases, unknown goals and irrelevant instructions. Eight cases check work-site location against ambiguous cities, destinations, multiple sites and other common descriptions. Reference labels and key constraints are in `scripts/qa/job-advice-cases.ts`. The cases include three longer variants of a skincare job, up to the 5,000-character boundary. Preflight verifies that each simulated answer is actually offered, including cases where the manager selects a priority first. The browser replay needs a local build and a single-model results file. It exercises the homepage, local assessment, consent, model replay, editable update, server input validation and verification payload. External requests are intercepted. Real delivery, authentication and the database are outside the replay. Separate server tests exercise verification, storage, review and matching.
+The benchmark uses 126 synthetic descriptions. Run the screening suite before changing prompts. It checks the original jobs, 12 difficult scenarios and 192 permutations of ordinary staffing, price and workflow language. Sensitive details late in otherwise safe descriptions are negative controls. The Playwright fixtures exercise the real homepage and screen, intercept requests locally and validate private request and verification bodies. The greenhouse test uses the production response parser with simulated provider responses. These tests measure application behavior independently of model accuracy.
+
+### Long descriptions
+
+The long suite is part of the full set. Keep its results separate so short inputs cannot hide failures. Freeze the expected work, site, goals, critical constraints and exceptions before comparing models. Use additional unseen tasks for the next model selection. Mark changes to fixtures when comparing with past runs.
+
+| Case | Characters | What must survive |
+|---|---:|---|
+| Frozen cartons | 5,001 | Staffed freezer door, traffic, current site and future building |
+| Rental returns log | 5,394 | Normal team rate, ticket mismatch and site after 40 exceptions |
+| Footwear returns | 5,551 | Resale quality, output, current staff and separate limits |
+| School bindery | 7,090 | Sustained output, machine speed as a distractor, first copy held for a person |
+| Greenhouse | 7,402 | Seedling loss, normal output, current staff, service and setup limits |
+| Costume warehouse | 10,000 | Hidden tags, no intervention until morning, site near the end and no invented minimum rate |
+
+The commands below run the full set. To run just the six long jobs, change `--live sol-low` to `--live sol-low --long`. This smaller run makes at most twelve paid provider requests. The scorer and replay identify the suite from the rows. The metrics report includes separate counts for long jobs. A missing review, incorrect category or goal, wrong site or missing expected figures fails replay. Reviewers still grade usefulness independently. A simulated outage belongs in the offline tests and never counts as a successful model answer.
 
 ```sh
 npx vitest run server/tests/job-advice-benchmark.test.ts
@@ -59,7 +74,7 @@ npx tsx scripts/qa/score-job-advice.ts work/run.jsonl > work/review.jsonl
 npx tsx scripts/qa/score-job-advice.ts work/run.jsonl work/review.jsonl
 ```
 
-The paid step runs up to 684 requests with a configured key. The default group `low` runs Luna, Terra and Sol concurrently in rotating launch order. To compare the same three with medium reasoning, append `medium` after `--live`. To test a single configuration, append `sol-low`, `sol-medium`, `sol-high` or `astra-low` instead (at most 228 requests). Use separate files for each run. The scorer reads the group from the output and refuses mixed runs.
+The paid step runs up to 756 requests with a configured key. The default group `low` runs Luna, Terra and Sol concurrently in rotating launch order. To compare the same three with medium reasoning, append `medium` after `--live`. To test a single configuration, append `sol-low`, `sol-medium`, `sol-high` or `astra-low` instead (at most 252 requests). Use separate files for each run. The scorer reads the group from the output and refuses mixed runs.
 
 Each candidate gets its own production Luna Decisions call and the same screened task, prompt, output limit, validation and shared deadline of eight seconds for short tasks or fifteen seconds for longer tasks. Routing hints can vary. The JSONL contains synthetic results and timings. Keep it separate from customer data and out of git.
 

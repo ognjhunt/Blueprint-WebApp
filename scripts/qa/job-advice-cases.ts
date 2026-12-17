@@ -1,3 +1,4 @@
+import { stress } from "./job-advice-stress";
 import { challenges } from "./job-advice-challenges";
 // Invented cases only. No customer exports, contact information or real sites.
 // The reference and grading notes never go into the model request.
@@ -8,6 +9,8 @@ import type { JobNumbers } from "../../client/src/lib/jobNumbers";
 export type Scenario = {
   id: string;
   kind: OfferJobType;
+  alternateKinds?: OfferJobType[];
+  expected?: { perHour?: number; targetPace?: number; maximum?: number; setupMaximum?: number; retained?: boolean; loss?: [number, number] };
   goal: Goal | null;
   words: string;
   siteState?: string | null;
@@ -20,6 +23,7 @@ export type Scenario = {
 
 const cases = "Take sealed cases from the end of our line and stack them on pallets. One person does it 10 hours a week at $17 an hour.";
 export const scenarios: Scenario[] = [
+  ...stress,
   ...challenges,
   { id: "site-name", kind: "laundry_folding", goal: null, siteState: "TX",
     words: "Fold clean towels in Austin, Texas. Keep torn ones separate.", focus: "Torn towels at the Texas site." },
@@ -115,3 +119,11 @@ export const scenarios: Scenario[] = [
     words: "Unload sacks from the truck onto a conveyor. Need 500 per hour. When the scale is backed up the belt stops.",
     answer: "After this step", focus: "Unloading with downstream interruptions or scale congestion." },
 ];
+
+// Tag each run so that an incomplete full evaluation cannot silently score as
+// a complete long-only run. Older untagged rows default to the full set.
+export function casesFor(suite = "full") {
+  if (suite === "long") return scenarios.filter(s => s.words.length > 5000);
+  if (suite === "full") return scenarios;
+  throw new Error("Unknown job evaluation suite");
+}

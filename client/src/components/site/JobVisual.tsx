@@ -61,7 +61,7 @@ export function JobGoals({ review, check, pace, target }: {
   const errors = review?.errors;
   const unit = check.targetNoun || "units";
   const values: { label: string; now: string; goal: string }[] = [];
-  if (errors) values.push({ label: "Error rate", now: fmt(errors.current) + "%",
+  if (errors) values.push({ label: errors.loss ? "Loss rate" : "Error rate", now: fmt(errors.current) + "%",
     goal: (errors.below ? "<" : "") + fmt(errors.target) + "%" });
   if (target && pace && !check.conflict) {
     values.push({ label: unit[0].toUpperCase() + unit.slice(1) + " per hour", now: fmt(pace), goal: fmt(target) });

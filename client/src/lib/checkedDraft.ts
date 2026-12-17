@@ -38,10 +38,10 @@ export function directoryCheck(job: DescribedJob, uid: string | null) {
       const value = job.numbers[key];
       if (job.touched[key] && value !== null && parseJobNumbers({ [key]: value }).ok) overrides[key] = value;
     }
-    const local = assessJob(words, job.kind, saved, overrides);
-    const assessment = active && active.draftId === job.draftId && active.storageKey === saved.storageKey &&
-      active.task === local.task && active.review.kind === job.kind
-      ? assessJob(words, job.kind, saved, overrides, local.check, undefined, active.review) : local;
+    // Compare like for like. A pace read from the review is not a manual correction.
+    const checked = active && active.draftId === job.draftId && active.storageKey === saved.storageKey &&
+      active.review.kind === job.kind ? assessJob(words, job.kind, saved, overrides, undefined, undefined, active.review) : null;
+    const assessment = checked && checked.task === active?.task ? checked : assessJob(words, job.kind, saved, overrides);
     const task = updateFor(assessment, job.kind, saved.source);
     return { task, state: assessment.state, suggested: assessment.suggested, limitedSavings: assessment.limitedSavings };
   } catch { return; }

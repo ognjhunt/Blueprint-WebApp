@@ -1,21 +1,37 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
-import { scenarios } from "../../scripts/qa/job-advice-cases";
-import { comparison, costUsd, prepare } from "../../scripts/qa/job-advice-benchmark";
+import { casesFor, scenarios } from "../../scripts/qa/job-advice-cases";
+import { ADVICE_VERSION } from "../../client/src/lib/jobAdvice";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
+import { assessJob } from "../../client/src/lib/jobAssessment";
+import { adviceRequest } from "../utils/jobAdvice";
+import { comparison, costUsd, prepare, reviewMisses } from "../../scripts/qa/job-advice-benchmark";
 
-it("screens every synthetic job without leaking reference labels, grading notes or pay", () => {
+it("covers every job type and keeps IDs and descriptions distinct", () => {
   expect(new Set(scenarios.map(s => s.words)).size).toBeGreaterThanOrEqual(100);
   expect(scenarios.filter(s => s.words.length >= 1500).length).toBeGreaterThanOrEqual(3);
-  expect(Math.max(...scenarios.map(s => s.words.length))).toBe(5000);
+  expect(new Set(scenarios.map(s => s.words)).size).toBe(scenarios.length);
+  expect(Math.max(...scenarios.map(s => s.words.length))).toBeLessThanOrEqual(JOB_DESCRIPTION_MAX_LENGTH);
   expect(new Set(scenarios.map(s => s.id)).size).toBe(scenarios.length);
   expect(new Set(scenarios.map(s => s.kind))).toEqual(new Set(PILOT_OFFER_JOB_TYPES));
-  for (const s of scenarios) {
-    const { task } = prepare(s);
-    expect(task).not.toContain(s.focus);
-    if (s.answer) expect(task).toContain(s.answer);
-    for (const [, amount] of s.words.matchAll(/\$(\d+)/g)) expect(task).not.toMatch(new RegExp("\\b" + amount + "\\b|\\$"));
-    if (s.overrides) expect(task).toContain("60 completed per hour as a team");
+});
+it("includes independent long jobs at both sides of the old cutoff and the full current limit", () => {
+  const long = casesFor("long");
+  expect(long.map(s => s.id)).toEqual(expect.arrayContaining(["propagation", "footwear-grade", "rental-log", "book-bindery", "costume-night", "cold-route"]));
+  expect(long.map(s => s.words.length)).toEqual(expect.arrayContaining([5001, 5551, 7402, JOB_DESCRIPTION_MAX_LENGTH]));
+  expect(casesFor("full").some(s => s.words.length === 5000)).toBe(true);
+  expect(() => casesFor("incomplete")).toThrow();
+});
+it.each(scenarios)("screens $id before calling a provider", s => {
+  const { task } = prepare(s);
+  expect(task).not.toContain(s.focus);
+  if (s.answer) expect(task).toContain(s.answer);
+  for (const [, amount] of s.words.matchAll(/\$(\d+)/g)) expect(task).not.toMatch(new RegExp("\\b" + amount + "\\b|\\$"));
+  if (s.overrides) expect(task).toContain("60 completed per hour as a team");
+  if (s.words.length > 5000) {
+    const last = s.words.trim().split(/(?<=[.?!])\s+/).pop()!;
+    expect(task).toContain(last);
   }
 });
 it("counts cache reads and writes once, excludes Decisions output and flags missing usage", () => {
@@ -34,4 +50,59 @@ it("limits live runs to named arms and keeps Astra opt-in", () => {
   expect(comparison("astra-low")).toEqual({ candidates: ["gpt-6.3-astra"], effort: "low" });
   expect(() => comparison("astra-high")).toThrow();
   expect(costUsd("gpt-6.3-astra", "responses", { input_tokens: 100, output_tokens: 10 })).toBeCloseTo(.0012, 10);
+});
+
+const staffing = [
+  "Keep everyone on payroll.", "Everyone stays on the payroll.", "All three employees stay on our payroll through winter.",
+  "Payroll remains unchanged.", "Payroll won't change.", "Payroll is the same.", "No change to payroll.",
+  "We will not reduce payroll.", "We cannot cut wages.", "We aren't cutting payroll or hours.",
+];
+const operations = [
+  "We pay attention to frost.", "We only ship paid orders.", "We pay out the cable slowly.",
+  "No paid hours can be removed.", "Our service budget isn't settled.", "Our employees currently earn $21.50 an hour.",
+];
+const actions = ["Stack fragile cases.", "Fold linens.", "Inspect castings.", "Pack light bulbs."];
+const placements = ["first", "middle", "last"];
+const variants = actions.flatMap(action => [...staffing, ...operations].flatMap((phrase, i) =>
+  placements.map((position, n) => {
+    const chunks = [action, "Keep damaged pieces separate in Maine."];
+    chunks.splice(n, 0, phrase);
+    return { action, phrase, position, words: chunks.join(i % 2 ? "\n\n" : " ") };
+  })));
+
+it.each(variants)("keeps $action and $phrase ($position) eligible for review", ({ action, words, phrase }) => {
+  const a = assessJob(words, null, { priority: null, answer: "" });
+  expect(adviceRequest.safeParse({ task: a.description, consent: ADVICE_VERSION }).success).toBe(true);
+  expect(a.description).toContain(action);
+  expect(a.description).toContain("Keep damaged pieces separate in Maine.");
+  expect(a.description).not.toMatch(/21\.50|\$/);
+  if (staffing.includes(phrase)) expect(a.description).toMatch(/staff|labor costs/i);
+  if (phrase.includes("frost")) expect(a.description).toContain("frost");
+  if (phrase.includes("orders")) expect(a.description).toContain("orders");
+  if (phrase.includes("cable")) expect(a.description).toContain("cable");
+});
+
+// A phrase about keeping employees must not authorize an adjacent private detail.
+it.each(["owner@example.test", "555-222-9111", "12 Market Street", "payroll is 74000",
+  "employees on payroll at 29 an hour", "payroll is unchanged at 74000",
+  "we spend 58000 on payroll", "https://example.test", "compensation of 16500"])("still blocks %s late in an otherwise safe job", privateText => {
+  const words = "Fold towels. Everyone stays on payroll. " + "Check each seam. ".repeat(400) + privateText;
+  const a = assessJob(words, null, { priority: null, answer: "" });
+  expect(adviceRequest.safeParse({ task: a.description, consent: ADVICE_VERSION }).success).toBe(false);
+});
+
+it("keeps the last requirement at the full homepage limit", () => {
+  const last = " Keep damaged frames separate. Everyone stays on payroll.";
+  const words = "Inspect used bikes. ".padEnd(JOB_DESCRIPTION_MAX_LENGTH - last.length, "Check every wheel. ") + last;
+  const task = assessJob(words, null, { priority: null, answer: "" }).task;
+  expect(task).toContain("Keep damaged frames separate.");
+  expect(adviceRequest.safeParse({ task, consent: ADVICE_VERSION }).success).toBe(true);
+});
+
+it("counts fallback, wrong work, lost goals and missing rates as failures", () => {
+  const s = scenarios.find(s => s.id === "propagation")!;
+  expect(reviewMisses(s)).toEqual(["missing review"]);
+  expect(reviewMisses(s, { kind: "transport", goal: "cost", siteState: "CO", capability: null, question: null,
+    facts: { steps: [], constraints: [], exceptions: [], bottlenecks: [], future: [], quantities: [], retained: null, secondary: [] } }))
+    .toEqual(expect.arrayContaining(["category", "priority", "state", "current pace", "target pace", "loss rate"]));
 });

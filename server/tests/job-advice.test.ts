@@ -207,3 +207,16 @@ it("uses only sourced workflows and percentages and keeps unsafe optional copy o
   expect(result.capability).toBeNull();
   expect(safeAdviceText(input + " Budget is 3000")).toBe(false);
 });
+
+it("uses the stated average rather than a peak and discards an invented baseline without dropping the review", async () => {
+  const input = "A shift is long. The team averages 240 books per hour. Our target is 300 books per hour. Best day was 350.";
+  const baseline = { quote: "240 books per hour", value: 240, unit: "books", period: "hour" };
+  const review = (reading: unknown) => getJobAdvice(input, signal, vi.fn().mockResolvedValueOnce(decisions)
+    .mockResolvedValueOnce(answer({ capability, question: null, baseline: reading })));
+  expect((await review(baseline)).baseline).toEqual(baseline);
+  for (const invalid of [{ ...baseline, value: 350 }, { ...baseline, period: "shift" }, { ...baseline, quote: "100 books per hour" }]) {
+    const result = await review(invalid);
+    expect(result.baseline).toBeUndefined();
+    expect(result.capability).toBe(capability);
+  }
+});

@@ -828,3 +828,116 @@ test("long inspection job stays intact through results, pricing, private request
   await expect(page.locator("#start-task")).toHaveValue(words);
   expect(leaks).toEqual([]);
 });
+
+test("a greenhouse job with retained staff reaches review and keeps quality, capacity and both limits", async ({ page, baseURL }, info) => {
+  const { readFileSync } = await import("node:fs");
+  const { adviceRequest, getJobAdvice } = await import("../server/utils/jobAdvice");
+  const { requestSchema } = await import("../server/utils/taskUpdateInput");
+  const words = readFileSync("scripts/qa/fixtures/greenhouse.txt", "utf8").trim();
+  const { writes } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const checks: string[] = [];
+  const modelCalls: string[] = [];
+  await page.route("**/api/job-check", async route => {
+    const { task } = adviceRequest.parse(route.request().postDataJSON());
+    checks.push(task);
+    // Exercise both privacy screens, the actual model response parser and the
+    // resulting request. Only the provider responses and email service are fixtures.
+    const result = await getJobAdvice(task, new AbortController().signal, async (path, body) => {
+      modelCalls.push(path);
+      expect(JSON.stringify(body)).not.toMatch(/21\.50|\$38|25,000/);
+      if (path === "decisions") return { answers: [
+        { type: "choice", name: "kind", choice: "transport" }, { type: "choice", name: "goal", choice: "cost" },
+      ] };
+      const review = {
+        kind: "other", goal: "quality", siteState: "North Carolina", related: false, uncertain: false,
+        capability: "lift tangled seedlings without damaging their roots and plant each one at the right depth", question: null,
+        baseline: { quote: "3,200 successfully transplanted plants per shift", value: 3200, unit: "plants", period: "shift" },
+        target: { quote: "4,800 finished plants through this station during the same eight-hour shift", value: 4800, unit: "plants", period: "shift" },
+        facts: { steps: ["remove each individual plant", "inspect it briefly", "transplant it into a larger pot"],
+          secondary: ["output"], quantities: ["eight-hour shift", "within the first week", "below 2%"],
+          constraints: ["within about a quarter of an inch"], exceptions: ["leave questionable ones for an employee to inspect separately"],
+          future: ["transporting those carts to different growing areas"], retained: "still need all three employees on staff", bottlenecks: [] },
+        visual: { illustration: null, workflow: [
+          { activity: "pick", label: "Lift seedling", quote: "remove each individual plant" },
+          { activity: "inspect", label: "Check roots", quote: "inspect it briefly" },
+          { activity: "move", label: "Plant in pot", quote: "transplant it into a larger pot" },
+        ], errorRates: { currentQuote: "lose approximately 6% of our plants", targetQuote: "get that below 2%" } },
+      };
+      return { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(review) }] }] };
+    });
+    await route.fulfill({ json: result });
+  });
+  await page.goto("/");
+  await page.locator(".hero-box textarea").fill(words);
+  await page.getByRole("button", { name: "Check my job" }).click();
+  await expect(page.getByText(/lift tangled seedlings/)).toBeVisible();
+  expect(checks).toHaveLength(1);
+  expect(modelCalls).toEqual(["decisions", "responses"]);
+  expect(checks[0]).toContain(words.slice(-150).replace(/\s+/g, " "));
+  expect(checks[0]).not.toMatch(/\$|21\.50|25,000|payroll|Our employees currently\./);
+  await expect(page.locator(".dj-goals-summary")).toContainText("400 → 600");
+  await expect(page.locator(".dj-goals-summary")).toContainText("Loss rate");
+  await expect(page.locator(".dj-goals-summary")).toContainText("6% → <2%");
+  await expect(page.locator(".dj-process")).toContainText("Lift seedling");
+  await expect(page.getByText(/Basic estimate only|couldn’t finish|portioning food/)).toHaveCount(0);
+  await expect(page.locator(".dj-result-updates > summary")).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("greenhouse.png"), fullPage: true });
+  await page.locator("summary").filter({ hasText: "Compare costs" }).click();
+  await expect(page.locator(".dj-estimate")).toContainText("wage savings are $0");
+  await expect(page.locator(".dj-estimate")).not.toContainText("Break-even");
+  await page.locator(".dj-result-updates > summary").click();
+  await page.getByLabel("Email for updates").fill("grower@example.test");
+  const send = page.getByRole("button", { name: "Get updates" });
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText("try again");
+  await send.click();
+  await page.getByLabel("Verification code").fill("123456");
+  await page.getByRole("button", { name: "Verify my email" }).click();
+  await expect(page.getByText("Email verified")).toBeVisible();
+  expect(requestSchema.parse(writes[1].body)).toMatchObject({ task: checks[0], kind: "other", state: "NC",
+    criterion: { barrier: "price", maximum: { value: 38, unit: "usd_robot_hour" }, minimum: { value: 600 }, setupMaximum: 25000 },
+    requirements: { primary: "quality", secondary: ["output"], retained: "still need all three employees on staff",
+      future: ["transporting those carts to different growing areas"] } });
+  expect(writes[2].body.request).toEqual(writes[1].body);
+  await page.getByRole("button", { name: "Edit job", exact: true }).click();
+  await expect(page.locator("#start-task")).toHaveValue(words);
+});
+
+test("hard jobs reach the AI endpoint from the homepage, even when the provider is offline", async ({ page, baseURL }) => {
+  test.setTimeout(180000);
+  const { ADVICE_VERSION } = await import("../client/src/lib/jobAdvice");
+  const { requestSchema } = await import("../server/utils/taskUpdateInput");
+  const { stress } = await import("../scripts/qa/job-advice-stress");
+  const { prepare } = await import("../scripts/qa/job-advice-benchmark");
+  const { writes } = await fixtures(page, baseURL!);
+  await page.setViewportSize({ width: 1087, height: 680 });
+  for (const s of stress) await test.step(s.id, async () => {
+    await page.goto("/");
+    const before = writes.length;
+    await page.locator(".hero-box textarea").fill(s.words);
+    expect(writes).toHaveLength(before);
+    await page.getByRole("button", { name: "Check my job", exact: true }).click();
+    // The fixture sends an error for unhandled POSTs. An early local rejection
+    // has no request and no Retry. Both checks must hold for this case.
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    const { task } = prepare(s);
+    expect(writes.slice(before)).toEqual([{ path: "/api/job-check", body: { consent: ADVICE_VERSION, task } }]);
+    await expect(page.locator("#start-task")).toHaveValue(s.words);
+    if (s.words.length <= 5000) return;
+    await page.locator(".dj-result-updates > summary").click();
+    await page.getByLabel("Email for updates").fill("offline@example.test");
+    const send = page.getByRole("button", { name: "Get updates" });
+    await send.click();
+    if (before === 0) {
+      await expect(page.getByRole("alert")).toContainText("try again");
+      await send.click();
+    }
+    await page.getByLabel("Verification code").fill("123456");
+    const request = writes[writes.length - 1].body;
+    expect(requestSchema.parse(request).task).toBe(task);
+    await page.getByRole("button", { name: "Verify my email" }).click();
+    await expect(page.getByText("Email verified")).toBeVisible();
+    expect(writes[writes.length - 1].body.request).toEqual(request);
+  });
+});
