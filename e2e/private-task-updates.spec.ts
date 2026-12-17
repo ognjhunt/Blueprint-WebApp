@@ -572,6 +572,8 @@ test("a later AI category correction preserves the exact request being verified"
   const { writes } = await fixtures(page, baseURL!);
   await openExampleToEdit(page, "pack");
   await page.locator("#start-task").fill("Pack customer returns by color into separate bins.");
+  await page.locator("#start-per-hour").fill("62");
+  await expect(page.locator("#ai-task")).toContainText("62 completed per hour");
   await page.route("**/api/job-check", route => route.fulfill({ json: {
     kind: "sorting", uncertain: false, test: "Test sorting the returns by color.", question: null,
     facts: { steps: ["returns by color"], constraints: [], bottlenecks: [], quantities: [],
@@ -587,6 +589,8 @@ test("a later AI category correction preserves the exact request being verified"
   expect(writes[1].body.kind).toBe("packing_kitting");
   await page.getByRole("button", { name: "Check these steps with AI" }).click();
   await expect(page.locator("#start-kind-read")).toContainText("Sorting");
+  await expect(page.locator("#start-per-hour")).toHaveValue("62");
+  await expect(page.locator(".dj-advice")).toContainText("Test sorting the returns by color.");
   await expect(form.getByLabel("Verification code")).toHaveValue("123456");
   await form.getByRole("button", { name: "Verify my email" }).click();
   await expect(form.getByText("Email verified")).toBeVisible();

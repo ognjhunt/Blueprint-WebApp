@@ -901,7 +901,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       if (stored !== last) writeDescribedJob(stored);
       return;
     }
-    if (stored?.kind && kind && stored.kind !== kind && read.perHour === undefined) {
+    // A correction for the same reviewed job must keep the manager's pace.
+    // Clearing it would change the input revision and drop the review itself.
+    const reviewedPace = review?.kind === kind && !kindByHand && stored?.draftId === draftId && nextTouched.perHour;
+    if (stored?.kind && kind && stored.kind !== kind && read.perHour === undefined && !reviewedPace) {
       nextNumbers.perHour = null;
       nextTouched.perHour = false;
     }
@@ -921,7 +924,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       }
     }
     writeDescribedJob({ draftId, payFromText: check.pay, kind, numbers: nextNumbers, touched: nextTouched, fromText: read, atIso: new Date().toISOString() });
-  }, [wordsReading, interactive, ready, kind, draftId, check.pay]);
+  }, [wordsReading, interactive, ready, kind, draftId, check.pay, review?.kind, kindByHand]);
   // The companies whose published offer takes the kind of job, and the one picked to ask to meet (one at a time).
   const offers = useJobOffers(kind);
   const [picked, setPicked] = useState<PickedRow | null>(null);
