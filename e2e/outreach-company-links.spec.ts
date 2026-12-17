@@ -144,6 +144,9 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Acc
   // Signed in, the emailed "Find jobs" link goes straight to Find jobs.
   await page.goto(findJobs.replace("https://tryblueprint.io", ORIGIN));
   await expect(page).toHaveURL(/\/contact\/robot-team$/, { timeout: 30_000 });
+  // The redirect happens before Firebase finishes the account lookup. Verify
+  // the signed-in destination has loaded before closing its emulator routes.
+  await expect(page.getByRole("heading", { name: "No jobs yet." })).toBeVisible({ timeout: 30_000 });
   await context.close();
 
   // The same invitation opened again, after the account exists.

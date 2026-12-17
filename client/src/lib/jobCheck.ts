@@ -52,7 +52,7 @@ function money(text: string) {
 // later in the sentence. The service maximum travels only as a reviewed field.
 export function withoutPay(text: string) {
   // A staffing constraint contains no wage amount. Keep its meaning in the screened preview.
-  text = text.replace(/\bpaid hours\b/gi, "labor hours").replace(/\bpayroll (stays|remains) (the same|unchanged)\b/gi, "staffing $1 $2");
+  text = text.replace(/\bpaid hours\b/gi, "labor hours").replace(/\bpayroll(?= (?:stays|remains) (?:the same|unchanged)\b)/gi, "staffing");
   if (!hasMoney(text)) return text.trim();
   return text.replace(/\b(?:we\s+(?:would|could|can|are willing to)|we['’]d)\s+pay\s*(?:up to|at most|no more than)?\s*(?=[$€£])/gi, "")
     .replace(/\bwe (?:would |could |might )?consider pay(?:ing)? (?:up to )?[$£€]\d+(?:\.\d+)?\s+(?:per |an? )?robot[- ]?hour\b/gi, "We would consider robot service")
