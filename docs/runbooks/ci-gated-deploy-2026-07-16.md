@@ -64,7 +64,10 @@ security task is separate from deployment-owner activation.
 **When main runs everything.** `pull-request-result` answers `false`, and
 `main` runs every slow job its change's scope calls for, when the commit was
 pushed directly with no pull request; when the pull request comes from a fork
-(its runs never count); when the pull request's run wrote no record (it was
+(its runs never count); when the run's head branch has, or ever had, a pull
+request against a branch other than `main`, or one whose base was changed
+(GitHub's records cannot then say which base's workflow file a run of that
+branch used); when the pull request's run wrote no record (it was
 not a test merge of the pull request's head onto its base); when the pull
 request is stale (`main` moved on from the base its run tested, or its run
 tested other content); when the pull request's run failed or was cancelled;

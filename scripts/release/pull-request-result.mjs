@@ -5,7 +5,9 @@ import { pathToFileURL } from 'node:url';
 // A pull request's CI run names one job `tested tree <tree> on <base>`. On a
 // push to main, CI takes that run's passing result instead of re-running the
 // slow checks, but only when the pushed commit has the same tree and was made
-// on the same base. Anything else, including any doubt, runs everything.
+// on the same base. Anything else, including any doubt, runs everything. A run
+// counts only when every pull request ever opened from its head branch was always
+// against main, so the workflow file that named its jobs was merged onto main.
 const shaPattern = /^[a-f0-9]{40}$/;
 const recordPrefix = 'tested tree ';
 
@@ -21,7 +23,7 @@ export function testedRecord({ event, tree, parents, pullRequestHead, releaseBas
   return { tree, base: releaseBase };
 }
 
-const counts = (run, repository) => run.repository === repository;
+const counts = (run, repository) => run.repository === repository && !run.doubt;
 const holds = (run, record) => run.jobNames.includes(record);
 const passing = (run, { repository, record }) =>
   counts(run, repository) && run.status === 'completed' && run.conclusion === 'success' && holds(run, record);
@@ -41,11 +43,40 @@ async function pullRequestRuns(api, heads) {
     for (const run of workflow_runs) {
       const { jobs } = await api(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
       runs.push({ id: run.id, status: run.status, conclusion: run.conclusion,
-        repository: run.head_repository?.full_name, jobNames: jobs.map(job => job.name) });
+        repository: run.head_repository?.full_name, branch: run.head_branch, jobNames: jobs.map(job => job.name) });
     }
   }
   return runs;
 }
+
+/** Why a head branch's runs cannot be taken, or null when every pull request from it was always against main. */
+export async function headBranchDoubt({ api, repository, branch }) {
+  if (!branch) return 'no_head_branch';
+  const owner = repository.split('/')[0];
+  const pulls = await api(`pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=100`);
+  if (!Array.isArray(pulls) || pulls.some(pull => pull?.head?.ref !== branch)) throw Error('unexpected_pull_request_list');
+  if (!pulls.length) return 'no_pull_request';
+  if (pulls.length >= 100) return 'too_many_pull_requests';
+  if (pulls.some(pull => pull.base?.ref !== 'main' || pull.base?.repo?.full_name !== repository)) return 'other_base';
+  for (const { number } of pulls) {
+    for (let page = 1; ; page++) {
+      const events = await api(`issues/${number}/events?per_page=100&page=${page}`);
+      if (!Array.isArray(events)) throw Error('unexpected_event_list');
+      if (events.some(event => event?.event === 'base_ref_changed')) return 'base_changed';
+      if (events.length < 100) break;
+      if (page === 10) return 'too_many_events';
+    }
+  }
+  return null;
+}
+
+/** This repository's runs left out because their head branch cannot be vouched for, as `{ id, branch, why }`. */
+const unbound = (runs, repository) => runs.filter(run => run.repository === repository && run.doubt)
+  .map(run => ({ id: run.id, branch: run.branch, why: run.doubt }));
+const withUnbound = (answer, runs, repository) => {
+  const left = unbound(runs, repository);
+  return left.length ? { ...answer, unbound: left } : answer;
+};
 
 /** This repository's runs as the log may show them: never a fork's run, whose job names its own workflow chose. */
 const found = (runs, repository) => runs.filter(run => counts(run, repository)).map(run =>
@@ -53,7 +84,8 @@ const found = (runs, repository) => runs.filter(run => counts(run, repository)).
 
 /**
  * Whether main may take a pull request's result: `passed: true` only for a completed, successful run of this
- * repository holding the exact record; every other path answers `passed: false`. While a run may still pass it polls,
+ * repository holding the exact record, and only when every pull request ever opened from that run's head branch was
+ * against main of this repository with its base never changed; every other path answers `passed: false`. While a run may still pass it polls,
  * for up to `waitMs`; up to `failuresAllowed` failed polls in a row are ridden out, the next one answers `lookup_failed`.
  */
 export async function pullRequestResult({ repository, sha, tree, base, parents, api, sleep, now, log = () => {},
@@ -64,11 +96,17 @@ export async function pullRequestResult({ repository, sha, tree, base, parents, 
     if (!heads.size) return { passed: false, reason: 'no_pull_request' };
     const record = recordName(tree, base), options = { repository, record };
     const start = now();
+    const doubts = new Map();
     let lastRuns = [], failures = 0, saidWaiting = false;
     for (;;) {
       let runs = null;
       try {
-        runs = await pullRequestRuns(api, heads);
+        const read = await pullRequestRuns(api, heads);
+        for (const run of read.filter(run => run.repository === repository)) {
+          if (!doubts.has(run.branch)) doubts.set(run.branch, await headBranchDoubt({ api, repository, branch: run.branch }));
+          run.doubt = doubts.get(run.branch);
+        }
+        runs = read;
       } catch (error) {
         if (++failures > failuresAllowed) throw error;
       }
@@ -77,13 +115,13 @@ export async function pullRequestResult({ repository, sha, tree, base, parents, 
         lastRuns = runs;
         const answer = verdict(runs, options);
         if (answer === 'passed') return { passed: true, reason: 'passed', runId: runs.find(run => passing(run, options)).id };
-        if (answer === 'run') return { passed: false, reason: 'no_passing_run', sought: record, found: found(runs, repository) };
+        if (answer === 'run') return withUnbound({ passed: false, reason: 'no_passing_run', sought: record, found: found(runs, repository) }, runs, repository);
         if (!saidWaiting) {
           saidWaiting = true;
           log({ waiting: true, record, runs: found(runs, repository).filter(run => run.status !== 'completed').map(run => run.id) });
         }
       }
-      if (now() - start > waitMs) return { passed: false, reason: 'timeout', sought: record, found: found(lastRuns, repository) };
+      if (now() - start > waitMs) return withUnbound({ passed: false, reason: 'timeout', sought: record, found: found(lastRuns, repository) }, lastRuns, repository);
       await sleep(everyMs);
     }
   } catch (error) {

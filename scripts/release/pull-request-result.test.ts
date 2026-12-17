@@ -3,6 +3,7 @@ import { describe,it,expect,vi } from 'vitest';
 import { recordName,testedRecord,verdict,pullRequestResult,lookupWarning } from './pull-request-result.mjs';
 const T='a'.repeat(40), B='b'.repeat(40), H='c'.repeat(40), M='d'.repeat(40), repo='o/r';
 const record=recordName(T,B);
+const mainPull=(number=9,over:Record<string,unknown>={})=>({number,head:{ref:'feature'},base:{ref:'main',repo:{full_name:repo}},...over});
 const run=(over:Record<string,unknown>={})=>({id:7,status:'completed',conclusion:'success',repository:repo,jobNames:['build',record],...over});
 
 describe('the record a pull request run writes',()=>{
@@ -39,31 +40,52 @@ describe('the verdict on a pull request\'s runs',()=>{
   it('passes when one run failed and another passed',()=>{
     expect(verdict([run({id:6,conclusion:'failure'}),run()],opts)).toBe('passed');
   });
+  it('never takes a run whose head branch is in doubt, even a completed, successful one with the record',()=>{
+    expect(verdict([run({doubt:'other_base'})],opts)).toBe('run');
+  });
+  it('never waits on an unfinished run whose head branch is in doubt',()=>{
+    expect(verdict([run({status:'in_progress',conclusion:null,doubt:'other_base'})],opts)).toBe('run');
+  });
 });
 
 describe('what main takes from a pull request',()=>{
   type Poll='in_progress'|'completed'|'fail'|'malformed';
   // The real response shape: `head_repository` is where the pull request's head lives, `repository` is always this one.
+  // Every pull request ever opened from the run's head branch, and each one's events: by default one against main, never rebased.
   const fakeApi=({pulls=[] as unknown[],jobNames=[record],polls=['completed'] as Poll[],headRepository={full_name:repo} as {full_name:string}|null,
-    forkJobNames=null as string[]|null}={})=>{
-    let looks=0;
+    forkJobNames=null as string[]|null,headBranch='feature' as string|null,branchPulls=[mainPull()] as unknown,
+    events=(()=>[]) as (number:number,page:number)=>unknown,otherBranchRun=false}={})=>{
+    let looks=0, pullLooks=0;
     return vi.fn(async(path:string)=>{
       if (path===`commits/${M}/pulls`) return pulls;
       if (path.startsWith('actions/workflows/ci.yml/runs?')) {
         const poll=polls[Math.min(looks++,polls.length-1)];
         if (poll==='fail') throw Error('github_request_failed:502');
         if (poll==='malformed') return {message:'Server Error'};
-        const runs=[{id:42,status:poll,conclusion:poll==='completed'?'success':null,head_repository:headRepository,repository:{full_name:repo}}];
+        const runs=[{id:42,status:poll,conclusion:poll==='completed'?'success':null,head_repository:headRepository,repository:{full_name:repo},head_branch:headBranch}];
         if (forkJobNames) runs.push({...runs[0],id:43,head_repository:{full_name:'fork/r'}});
+        if (otherBranchRun) runs.push({...runs[0],id:44,status:'completed',conclusion:'success',head_branch:'other'});
         return {workflow_runs:runs};
       }
       if (path.startsWith('actions/runs/42/jobs?')) return {jobs:jobNames.map(name=>({name,status:'completed',conclusion:'success'}))};
       if (forkJobNames && path.startsWith('actions/runs/43/jobs?')) return {jobs:forkJobNames.map(name=>({name}))};
+      if (otherBranchRun && path.startsWith('actions/runs/44/jobs?')) return {jobs:[{name:record}]};
+      if (path===`pulls?state=all&head=${encodeURIComponent(`o:${headBranch}`)}&per_page=100`) {
+        const answer=typeof branchPulls==='function'?branchPulls(pullLooks++):branchPulls;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      }
+      if (otherBranchRun && path==='pulls?state=all&head=o%3Aother&per_page=100') return [mainPull(11,{head:{ref:'other'},base:{ref:'side',repo:{full_name:repo}}})];
+      const eventsPath=path.match(/^issues\/(\d+)\/events\?per_page=100&page=(\d+)$/);
+      if (eventsPath) return events(Number(eventsPath[1]),Number(eventsPath[2]));
       throw Error(`unexpected ${path}`);
     });
   };
   const base={repository:repo,sha:M,tree:T,base:B,sleep:async()=>{},now:()=>0};
   const runsRead=(api:ReturnType<typeof fakeApi>)=>api.mock.calls.filter(([path])=>path.startsWith('actions/workflows/')).length;
+  const pathsRead=(api:ReturnType<typeof fakeApi>,prefix:string)=>api.mock.calls.map(([path])=>path).filter(path=>path.startsWith(prefix));
+  const unbound=(why:string,branch:string|null='feature')=>({passed:false,reason:'no_passing_run',sought:record,found:[],unbound:[{id:42,branch,why}]});
+  const full=(event='labeled')=>Array.from({length:100},()=>({event}));
 
   it('takes a merge commit\'s passing run, reading the latest attempt\'s jobs',async()=>{
     const api=fakeApi();
@@ -115,6 +137,77 @@ describe('what main takes from a pull request',()=>{
       for (const name of [...forkJobNames,'fork chosen','fork/r']) expect(said,polls.join()).not.toContain(name);
       expect(said).not.toContain('43');
     }
+  });
+  it('does not take a run whose head branch also has a pull request against another base',async()=>{
+    const branchPulls=[mainPull(9),mainPull(10,{base:{ref:'side',repo:{full_name:repo}}})];
+    expect(await pullRequestResult({...base,parents:[B,H],api:fakeApi({branchPulls})})).toEqual(unbound('other_base'));
+  });
+  it('does not take a run whose head branch has a pull request against main of another repository',async()=>{
+    const branchPulls=[mainPull(9,{base:{ref:'main',repo:{full_name:'x/r'}}})];
+    expect(await pullRequestResult({...base,parents:[B,H],api:fakeApi({branchPulls})})).toEqual(unbound('other_base'));
+  });
+  it('does not take a run whose head branch has a pull request whose base was changed',async()=>{
+    const events=()=>[{event:'labeled'},{event:'base_ref_changed'}];
+    expect(await pullRequestResult({...base,parents:[B,H],api:fakeApi({events})})).toEqual(unbound('base_changed'));
+  });
+  it('finds a base change on a later page of events',async()=>{
+    const api=fakeApi({events:(_,page)=>page===1?full():[{event:'base_ref_changed'}]});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual(unbound('base_changed'));
+    expect(pathsRead(api,'issues/')).toEqual(['issues/9/events?per_page=100&page=1','issues/9/events?per_page=100&page=2']);
+  });
+  it('does not take a run whose pull request has more events than it reads',async()=>{
+    const api=fakeApi({events:()=>full()});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual(unbound('too_many_events'));
+    expect(pathsRead(api,'issues/')).toHaveLength(10);
+  });
+  it('does not take a run whose head branch lists no pull request',async()=>{
+    expect(await pullRequestResult({...base,parents:[B,H],api:fakeApi({branchPulls:[]})})).toEqual(unbound('no_pull_request'));
+  });
+  it('does not take a run whose head branch lists more pull requests than it reads',async()=>{
+    const branchPulls=Array.from({length:100},(_,i)=>mainPull(i+1));
+    expect(await pullRequestResult({...base,parents:[B,H],api:fakeApi({branchPulls})})).toEqual(unbound('too_many_pull_requests'));
+  });
+  it('does not take a run with no head branch, and asks for no pull requests',async()=>{
+    const api=fakeApi({headBranch:null});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual(unbound('no_head_branch',null));
+    expect(pathsRead(api,'pulls?')).toEqual([]);
+  });
+  it('fails the lookup when the list holds a pull request from another head branch',async()=>{
+    const api=fakeApi({branchPulls:[mainPull(9),mainPull(10,{head:{ref:'elsewhere'}})]});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:false,reason:'lookup_failed',error:'unexpected_pull_request_list'});
+    expect(runsRead(api)).toBe(4);
+  });
+  it('fails the lookup when the events are not a list',async()=>{
+    const api=fakeApi({events:()=>({message:'Server Error'})});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:false,reason:'lookup_failed',error:'unexpected_event_list'});
+  });
+  it('reads a head branch\'s pull requests once across polls',async()=>{
+    const api=fakeApi({polls:['in_progress','in_progress','completed']});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:true,reason:'passed',runId:42});
+    expect(pathsRead(api,'pulls?')).toHaveLength(1);
+  });
+  it('does not keep a failed branch lookup, and takes the run once a later one answers',async()=>{
+    const api=fakeApi({branchPulls:(look:number)=>look===0?Error('github_request_failed:502'):[mainPull()]});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:true,reason:'passed',runId:42});
+    expect(pathsRead(api,'pulls?')).toHaveLength(2);
+  });
+  it('asks nothing about a fork\'s head branch',async()=>{
+    const api=fakeApi({headRepository:{full_name:'fork/r'}});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:false,reason:'no_passing_run',sought:record,found:[]});
+    expect(pathsRead(api,'pulls?')).toEqual([]);
+  });
+  it('asks for the head branch\'s pull requests by owner and branch, and each one\'s events',async()=>{
+    const api=fakeApi({headBranch:'feat/x',branchPulls:[mainPull(9,{head:{ref:'feat/x'}})]});
+    expect(await pullRequestResult({...base,parents:[B,H],api})).toEqual({passed:true,reason:'passed',runId:42});
+    expect([...pathsRead(api,'pulls?'),...pathsRead(api,'issues/')])
+      .toEqual(['pulls?state=all&head=o%3Afeat%2Fx&per_page=100','issues/9/events?per_page=100&page=1']);
+  });
+  it('says which runs it left out for doubt when it gives up after the wait',async()=>{
+    let clock=0;
+    const result=await pullRequestResult({...base,parents:[B,H],api:fakeApi({polls:['in_progress'],otherBranchRun:true}),
+      now:()=>clock,sleep:async(ms:number)=>{clock+=ms*100;}});
+    expect(result).toEqual({passed:false,reason:'timeout',sought:record,
+      found:[{id:42,status:'in_progress',conclusion:null,records:[record]}],unbound:[{id:44,branch:'other',why:'other_base'}]});
   });
   it('runs everything when the lookup fails, saying why',async()=>{
     const api=vi.fn(async()=>{throw Error('github_request_failed:500');});
