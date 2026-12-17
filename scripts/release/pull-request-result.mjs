@@ -44,7 +44,7 @@ async function pullRequestRuns(api, heads) {
     for (const run of workflow_runs) {
       const { jobs } = await api(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
       runs.push({ id: run.id, status: run.status, conclusion: run.conclusion,
-        repository: run.head_repository?.full_name, branch: run.head_branch, jobNames: jobs.map(job => job.name) });
+        repository: run.head_repository?.full_name, branch: run.head_branch ?? null, jobNames: jobs.map(job => job.name) });
     }
   }
   return runs;
