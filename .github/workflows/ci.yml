@@ -217,7 +217,7 @@ jobs:
     if: needs.release-scope.outputs.scope != 'content' && needs.pull-request-result.outputs.passed != 'true'
     # Pinned: `ubuntu-latest` became Ubuntu 26.04 on 2026-11-17 and the pinned Playwright (1.57.0) installs
     # Chromium only on 20.04, 22.04 and 24.04. Back to `ubuntu-latest` once Playwright is on a version that
-    # knows 26.04. The same pin is on `e2e` and `public-copy-contracts`, the other two browser jobs.
+    # knows 26.04. The same pin is on `e2e-app`, `e2e-fixtures` and `public-copy-contracts`, the other browser jobs.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -382,7 +382,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  e2e:
+  # The browser tests, on the full scope, as two parts side by side: the app's specs against the built client, and
+  # the frontend-only fixture specs, which run on their own dev servers and need no build. `e2e` collects them.
+  e2e-app:
     needs: [release-scope, pull-request-result]
     if: needs.release-scope.outputs.scope == 'full' && needs.pull-request-result.outputs.passed != 'true'
     runs-on: ubuntu-24.04  # pinned for Playwright's Chromium install; see `core-journey`
@@ -442,6 +444,50 @@ jobs:
       - name: Verify minimal site and robot-team workspaces
         run: npm run test:workspace:browser
 
+      - name: Upload Playwright report
+        if: ${{ always() && hashFiles('playwright-report/**') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-app
+          path: playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e-fixtures:
+    needs: [release-scope, pull-request-result]
+    if: needs.release-scope.outputs.scope == 'full' && needs.pull-request-result.outputs.passed != 'true'
+    runs-on: ubuntu-24.04  # pinned for Playwright's Chromium install; see `core-journey`
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        # All configured browser checks use Chromium. Bound installation so a
+        # stalled runner fails with logs instead of holding the gate indefinitely;
+        # the script retries a slow Ubuntu mirror within that bound.
+        timeout-minutes: 20
+        run: bash scripts/ci/install-playwright-chromium.sh
+
+      - name: Verify Playwright install
+        run: npx playwright install --dry-run chromium
+
       - name: "Verify the frontend-only fixture specs: invited site beta, private site links, intake recovery and cross-tab authority, a lost create response, consent and privacy pages"
         run: npm run test:fixtures:browser
 
@@ -450,15 +496,30 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-fixtures
           path: playwright-report
           if-no-files-found: ignore
           retention-days: 7
 
+  # The required check: it passes only when the gates and both parts passed, or when the parts were skipped because
+  # main took the pull request's result or the scope is not `full`.
+  e2e:
+    needs: [release-scope, pull-request-result, e2e-app, e2e-fixtures]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The browser parts passed, or were skipped by the scope or the pull request's result
+        env:
+          GATES: ${{ needs.release-scope.result }} ${{ needs.pull-request-result.result }}
+          PARTS: ${{ needs.e2e-app.result }} ${{ needs.e2e-fixtures.result }}
+          MAY_BE_SKIPPED: ${{ needs.pull-request-result.outputs.passed == 'true' || needs.release-scope.outputs.scope != 'full' }}
+        run: node scripts/release/checks.mjs collect
+
 
   # The public-surface Playwright copy contract (pricing and Terms copy) runs
   # whenever public copy can change. A `full` scope already runs it inside
-  # `e2e`; this covers the narrower scopes (e.g. a client/src/lib or
+  # `e2e-app`; this covers the narrower scopes (e.g. a client/src/lib or
   # content-only change) with only this spec.
   public-copy-contracts:
     needs: [release-scope, pull-request-result]

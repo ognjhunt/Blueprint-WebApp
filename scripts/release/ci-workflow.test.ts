@@ -7,8 +7,11 @@ import { testShards } from './checks.mjs';
 
 const workflow = parse(fs.readFileSync('.github/workflows/ci.yml', 'utf8'));
 const jobs = workflow.jobs;
-const slowJobs = ['core-journey', 'test-shard', 'e2e', 'public-copy-contracts'];
+const slowJobs = ['core-journey', 'test-shard', 'e2e-app', 'e2e-fixtures', 'public-copy-contracts'];
 const mayBeSkipped = "${{ needs.pull-request-result.outputs.passed == 'true' }}";
+// The browser parts run only on the full scope, so on any other scope they are skipped too.
+const e2eMayBeSkipped = "${{ needs.pull-request-result.outputs.passed == 'true' || needs.release-scope.outputs.scope != 'full' }}";
+const browserPartCondition = "needs.release-scope.outputs.scope == 'full' && needs.pull-request-result.outputs.passed != 'true'";
 const record = 'tested tree ${{ needs.release-scope.outputs.tree }} on ${{ needs.release-scope.outputs.base }}';
 
 /** Every string in the workflow, keys included, with the path that leads to it. */
@@ -41,10 +44,12 @@ describe('CI workflow shape', () => {
     const reads = /pull-request-result\W*outputs|needs\s*\[|\(\s*needs\s*\)/;
     for (const { path, text } of strings(workflow)) {
       const inJobCondition = path.length === 3 && path[0] === 'jobs' && path[2] === 'if';
-      // The one other read: a collector's step tells `collect` its parts may have been skipped, in this exact value.
+      // The other reads: a collector's step tells `collect` its parts may have been skipped, each collector in its
+      // own exact value: `test` and `e2e`, and no other job.
       const [top, id, steps, index, env, key] = path;
+      const allowed = id === 'test' ? mayBeSkipped : id === 'e2e' ? e2eMayBeSkipped : undefined;
       const collectorMayBeSkipped = path.length === 6 && top === 'jobs' && steps === 'steps' && env === 'env' && key === 'MAY_BE_SKIPPED'
-        && jobs[id].steps[index].run === 'node scripts/release/checks.mjs collect' && text === mayBeSkipped;
+        && jobs[id].steps[index].run === 'node scripts/release/checks.mjs collect' && allowed !== undefined && text === allowed;
       if (collectorMayBeSkipped) continue;
       let rest = text;
       if (inJobCondition) rest = rest.replaceAll("needs.pull-request-result.outputs.passed != 'true'", '');
@@ -117,6 +122,29 @@ describe('CI workflow shape', () => {
     const coverage = steps.find(({ run }: { run?: string }) => run === 'node scripts/release/checks.mjs coverage');
     expect(String(coverage.env.RELEASE_TEST_SHARDS)).toBe(String(testShards('full').length));
     expect(steps.find(({ name }: { name?: string }) => name === 'Upload coverage').with.path).toBe('coverage');
+  });
+  it('runs the browser parts side by side, on the full scope only', () => {
+    for (const id of ['e2e-app', 'e2e-fixtures']) {
+      expect(jobs[id].needs, id).toEqual(['release-scope', 'pull-request-result']);
+      expect(jobs[id].if, id).toBe(browserPartCondition);
+      expect(jobs[id]['runs-on'], id).toBe('ubuntu-24.04');
+    }
+    expect(jobs['e2e-fixtures']['timeout-minutes']).toBe(25);
+  });
+  it('drops nothing e2e ran before it became parts, and runs each browser command once', () => {
+    const runs = ['e2e-app', 'e2e-fixtures'].flatMap((id) => jobs[id].steps.map(({ run }: { run?: string }) => run ?? ''));
+    for (const command of ['npm run test:e2e', 'npm run qa:operator', 'npm run test:workspace:browser',
+      'npm run test:fixtures:browser']) {
+      expect(runs.filter((run: string) => run.includes(command)), command).toHaveLength(1);
+    }
+  });
+  it('collects the browser parts in e2e, which passes only when they passed or were meant to be skipped', () => {
+    expect(jobs.e2e.if).toBe('always()');
+    expect(jobs.e2e.needs).toEqual(['release-scope', 'pull-request-result', 'e2e-app', 'e2e-fixtures']);
+    const collect = jobs.e2e.steps.find(({ run }: { run?: string }) => run);
+    expect(collect.run).toBe('node scripts/release/checks.mjs collect');
+    expect(collect.env).toEqual({ GATES: '${{ needs.release-scope.result }} ${{ needs.pull-request-result.result }}',
+      PARTS: '${{ needs.e2e-app.result }} ${{ needs.e2e-fixtures.result }}', MAY_BE_SKIPPED: e2eMayBeSkipped });
   });
   it('never fails a job because artifact storage refused an upload or a download', () => {
     for (const [id, job] of Object.entries(jobs) as [string, { steps?: { uses?: string, 'continue-on-error'?: boolean }[] }][]) {
