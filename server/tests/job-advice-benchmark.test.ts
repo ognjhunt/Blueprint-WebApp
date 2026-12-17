@@ -114,6 +114,8 @@ it.each([
 it.each([
   "payroll is 74000", "employees on payroll at 29 an hour", "payroll is unchanged at 74000",
   "we spend 58000 on payroll", "compensation of 16500", "We pay our operators 27.50",
+  "We pay each worker 200 per shift", "We pay every line technician 2300 a month",
+  "We pay assistants and technicians 25 per hour", "We pay each operator 175", "We pay machinists 1200 weekly",
   "We pay 25/hour", "A wage of twenty-five dollars", "The budget is 5000", "We pay 24 bucks an hour",
   "We pay $22 to 28", "We pay between 22 and 28", "Our hourly wage is roughly 24", "The salary is fifty thousand", "Hourly pay is 20USD",
 ])("keeps %s in a long AI check and out of a private match", privateText => {
@@ -126,6 +128,15 @@ it.each([
   expect(task).toContain("Everyone stays on payroll.");
   expect(task).toContain("Flag torn hems and finish 50 towels per hour.");
   expect(screens(task)).toEqual([true, true, true]);
+});
+
+it("removes per-worker pay without removing output in the same sentence", () => {
+  const words = "We pay each operator 200 per shift and pack 350 per shift.";
+  const a = assessJob(words, null, { priority: null, answer: "" });
+  expect(a.reviewTask).toBe(words);
+  expect(a.task).not.toContain("200");
+  expect(a.task).toContain("pack 350 per shift");
+  expect(screens(a.task)).toEqual([true, true, true]);
 });
 
 it("keeps business constraints while local calculations use the unscreened wage and both caps", () => {

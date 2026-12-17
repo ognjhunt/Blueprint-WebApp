@@ -10,7 +10,8 @@ const currencyBefore = /(?:\p{Sc}|\b(?:usd|gbp))\s*$/iu;
 const currency = new RegExp(String.raw`\p{Sc}|${unit}`, "iu");
 const currencyAfter = new RegExp(String.raw`^\s*${unit}\b`, "i");
 const financial = /\b(?:pay(?:s|ing|roll)?|paid|earn(?:s|ing)?|wages?|salar(?:y|ies)|compensation|budget|prices?|costs?|fees?)\b/i;
-const rate = /^\s*(?:(?:an?|per|\/)\s*(?:hour|hr|h|day|year)\b|hourly\b)/i;
+const rate = /(?:(?:an?|per|each|\/)\s*(?:hour|hr|h|shift|day|week|month|year)|hourly|daily|weekly|monthly|annually)\b/i;
+const startsWithRate = new RegExp("^\\s*" + rate.source, "i");
 const priceLink = /^(?:[\s:=,]|\b(?:is|of|at|about|around|up|to|most|under|below|over|max|unchanged|rate|them|each|per|[a-z]+ly)\b)*$/i;
 const measurement = /^[ -]?(?:%|(?:people|employees?|workers?|hours?|minutes?|days?|shifts?|[a-z-]+ (?:per|each|every|an?) (?:hour|day|shift|week))\b)/i;
 
@@ -26,8 +27,12 @@ function maskValues(sentence: string) {
     if (/^\s+(?:on|in|for|of)\s+(?:(?:our|the) )?(?:payroll|wages?|salary|compensation|fees?)\b/i.test(after)) return "…";
     if (!financial.test(before)) return value;
     const prefix = before.split(financial).pop()!;
-    const link = prefix.replace(/^\s+(?:our|the|a|an)\s+(?:[a-z-]+\s+){1,3}/i, " ");
-    return rate.test(after) || priceLink.test(link) ? "…" : value;
+    // The recipient can be any job title. A later production clause has
+    // its own rate, separate from the employee's compensation.
+    const link = prefix.replace(/^\s+(?:our|the|a|an|each|every)\s+(?:[a-z-]+\s+){1,3}/i, " ");
+    const laterClause = rate.test(prefix) && /(?:\b(?:and|but|while)\b|[,;])\s+[a-z]/i.test(prefix);
+    const payRate = startsWithRate.test(after) && !laterClause;
+    return payRate || priceLink.test(link) ? "…" : value;
   });
 }
 
