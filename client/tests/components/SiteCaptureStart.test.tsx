@@ -3213,9 +3213,9 @@ describe("example jobs on the posting form", () => {
     await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
-    await waitFor(() => expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Packing and kitting"));
+    await waitFor(() => expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Pick and place"));
     const key = siteCaptureDraftKey(null, "default");
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft).toMatchObject({ region: "us", kind: "packing_kitting" }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft).toMatchObject({ region: "us", kind: "pick_and_place" }));
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     expect(screen.queryByText(/can't save your job/)).toBeNull();

@@ -47,6 +47,11 @@ async function run(item: typeof prepared[number], model: Candidate) {
 }
 
 // Compare within the same time window and rotate launch order.
-for (const [i, item] of prepared.entries()) {
-  await Promise.all(candidates.map((_, j) => run(item, candidates[(i + j) % candidates.length])));
+async function batch(offset: number, stride: number) {
+  for (let i = offset; i < prepared.length; i += stride) {
+    const item = prepared[i];
+    await Promise.all(candidates.map((_, j) => run(item, candidates[(i + j) % candidates.length])));
+  }
 }
+const lanes = candidates.length === 1 ? 3 : 1;
+await Promise.all(Array.from({ length: lanes }, (_, offset) => batch(offset, lanes)));

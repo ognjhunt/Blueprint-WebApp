@@ -19,11 +19,28 @@ for (const r of rows) {
 }
 if (expected.size) throw new Error("Incomplete run");
 const delivered = rows.filter(r => r.advice).sort((a, b) => key(a).localeCompare(key(b)));
-if (!process.argv[3]) {
+if (process.argv[3] === "--metrics") {
+  // Exact labels are a regression signal. Do not conflate them with usefulness.
+  for (const model of candidates) {
+    const arm = rows.filter(r => r.model === model);
+    const reference = (r: Row) => scenarios.find(s => s.id === r.id)!;
+    const times = arm.map(r => r.ms).sort((a, b) => a - b);
+    const calls = arm.flatMap(r => r.calls);
+    console.log(JSON.stringify({ model, effort, attempts: arm.length,
+      delivered: arm.filter(r => r.advice).length, trials: arm.filter(r => r.advice?.test).length,
+      category: arm.filter(r => r.advice?.kind === reference(r).kind).length,
+      goal: arm.filter(r => r.advice && (r.advice.goal ?? null) === reference(r).goal).length,
+      unexpected: arm.filter(r => r.advice?.kind !== reference(r).kind ||
+        (r.advice?.goal ?? null) !== reference(r).goal).map(r => r.id),
+      p50: times[Math.ceil(times.length * .5) - 1], p95: times[Math.ceil(times.length * .95) - 1],
+      knownUsd: calls.reduce((sum, c) => sum + (c.usd ?? 0), 0),
+      missingUsage: calls.filter(c => c.usd == null).length }));
+  }
+} else if (!process.argv[3]) {
   for (const r of delivered) {
     const s = scenarios.find(s => s.id === r.id)!;
     console.log(JSON.stringify({ key: key(r), id: r.id, task: prepare(s).task, focus: s.focus,
-      test: r.advice!.test, question: r.advice!.question, accurate: null, useful: null }));
+      facts: r.advice!.facts, target: r.advice!.target, test: r.advice!.test, question: r.advice!.question, accurate: null, useful: null }));
   }
 } else {
   const grades = new Map<string, Grade>();
