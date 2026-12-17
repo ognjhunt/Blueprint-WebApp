@@ -213,6 +213,7 @@ jobs:
   # the journey, the site journeys (privacy and money), the gates, and the company links with the site-intake specs.
   # fail-fast is off so one lane's failure does not cancel the others' results.
   core-journey:
+    name: core-journey (${{ matrix.lane }})
     needs: [release-scope, pull-request-result]
     if: needs.release-scope.outputs.scope != 'content' && needs.pull-request-result.outputs.passed != 'true'
     # Pinned: `ubuntu-latest` became Ubuntu 26.04 on 2026-11-17 and the pinned Playwright (1.57.0) installs
@@ -515,7 +516,6 @@ jobs:
           PARTS: ${{ needs.e2e-app.result }} ${{ needs.e2e-fixtures.result }}
           MAY_BE_SKIPPED: ${{ needs.pull-request-result.outputs.passed == 'true' || needs.release-scope.outputs.scope != 'full' }}
         run: node scripts/release/checks.mjs collect
-
 
   # The public-surface Playwright copy contract (pricing and Terms copy) runs
   # whenever public copy can change. A `full` scope already runs it inside
