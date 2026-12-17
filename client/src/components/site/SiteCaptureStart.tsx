@@ -1681,8 +1681,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             the button as before. */}
         {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
           aria-controls="post-details" onClick={() => {
-            setExploring(false);
-            window.requestAnimationFrame(() => document.getElementById("start-post-heading")?.focus());
+            // Move focus in this press. A delayed focus can close a new address lookup.
+            flushSync(() => setExploring(false));
+            document.getElementById("start-post-heading")?.focus();
           }}>Post my job</button>}
         <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
@@ -1790,8 +1791,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         </fieldset>
         </form>
         {update && !pending && <TaskUpdates task={update} close={() => {
-          setUpdate(null);
-          window.requestAnimationFrame(() => document.getElementById("request-updates")?.focus());
+          flushSync(() => setUpdate(null));
+          document.getElementById("request-updates")?.focus();
         }} />}
         <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
         </div>

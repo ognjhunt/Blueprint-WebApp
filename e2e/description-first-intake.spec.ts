@@ -34,6 +34,7 @@ for (const device of ["desktop", "mobile"] as const) {
       // No line under the heading (owner, 2026-12-01): the fields say what the form asks.
       await expect(page.getByText(/No video needed/)).toHaveCount(0);
       await expect(page.locator("#start-footage")).toHaveCount(0);
+      await expect(page.locator("#start-post-heading")).toBeFocused();
       await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
@@ -135,6 +136,7 @@ for (const device of ["desktop", "mobile"] as const) {
         const save = () => page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
 
         await page.goto("/contact/site-operator");
+        await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeEnabled();
         await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
         await page.locator("#start-email").fill("qa@example.invalid");
         // Typing over a picked place drops its country and parts: the press asks for an address from the list, with the
