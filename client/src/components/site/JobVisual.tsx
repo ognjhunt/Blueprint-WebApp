@@ -83,7 +83,7 @@ const first = { quality: "Quality first", output: "Output first", staffing: "Sta
 export function JobGoals({ review, check, pace, target, goal = review?.goal }: {
   review?: JobAdvice; check: Check; pace: number | null; target?: number; goal?: JobAdvice["goal"] | null;
 }) {
-  const unit = check.targetNoun || "units";
+  const unit = check.targetNoun || review?.baseline?.unit || "units";
   const noun = unit[0].toUpperCase() + unit.slice(1);
   type Row = { label: string; now?: string; goal: string; priority: JobMeasure["goal"] };
   const values: Row[] = (review?.metrics ?? []).map(m => ({
@@ -108,11 +108,14 @@ export function JobGoals({ review, check, pace, target, goal = review?.goal }: {
   }
   if (!values.length) return null;
   values.sort((a, b) => Number(b.priority === goal) - Number(a.priority === goal));
-  const priority = review?.priorityQuote && goal && goal === review.goal ? first[goal] : null;
+  // If both columns describe the same output, show the size of the change.
+  // With competing measures, name the owner's priority and put it first.
+  const ranked = review?.priorityQuote && goal && goal === review.goal ? first[goal] : null;
+  const detail = !hasMeasures && target && pace && target > pace && (!ranked || goal === "output")
+    ? ((target / pace - 1) * 100).toFixed(1) + "% more" : ranked;
   return <section className="dj-goals-summary" aria-label="Performance goals">
     <h2>{values.some(v => v.now) ? "Today → Your goal" : "Your goal"}
-      {priority ? <small> · {priority}</small> : !hasMeasures && target && pace && target > pace &&
-        <small> · {((target / pace - 1) * 100).toFixed(1)}% more</small>}</h2>
+      {detail && <small> · {detail}</small>}</h2>
     <dl>{values.map(({ label, now, goal }, i) => <div key={i}>
       <dt>{label}</dt><dd>{now && <>{now} <span>→</span> </>}{goal}</dd>
     </div>)}</dl>

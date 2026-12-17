@@ -99,3 +99,12 @@ it("does not invent a starting value for a standalone target", () => {
   expect(view.container).toHaveTextContent("Waste<2%");
   expect(view.container).not.toHaveTextContent("→");
 });
+
+it("keeps the increase and known count unit when the owner prioritizes output and states only a target number", () => {
+  const check = jobCheck("600 parcels per shift. We need to get to 900 without new hires. Eight-hour shifts.");
+  const advice: JobAdvice = { ...review, goal: "output", priorityQuote: "Output comes first",
+    baseline: { value: 600, unit: "parcels", period: "shift", quote: "600 parcels per shift" } };
+  const view = render(<JobGoals review={advice} check={check} pace={75} target={112.5} />);
+  expect(view.container).toHaveTextContent("50.0% more");
+  expect(view.container).toHaveTextContent("Parcels per hour");
+});
