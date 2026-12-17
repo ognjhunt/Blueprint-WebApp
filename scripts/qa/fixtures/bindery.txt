@@ -1,0 +1,35 @@
+We print school yearbooks in short runs. Our distributor is in Chicago, Illinois. We already have people packing boxes and the printer deals with sorting pages. Where we really get stuck is feeding the binding machine. Someone has to take a block of pages from a stack, make sure the spine is facing the right way, jog it square against the guide, put it in the open clamp and get clear. The machine handles the glue and puts the cover on. Never reach into it while the clamp is moving.
+
+Each school has a different cover. The first block of a new batch has a colored slip on it. An operator must sign off on that one even if the camera can read it perfectly. Sometimes two blocks stick together after printing. In the afternoon the covers curl and the operator fans the stack. We need those exceptions left where someone can see them. We don't need a robot deciding whether a student's photo is correct.
+
+The brochure says the binder does 700 books an hour. Ignore that. It includes the time the machine is sitting there empty only in the fine print. Our actual average is 240 books per hour and we need 300 books per hour with the same crew. We're keeping everyone on our payroll through graduation. We aren't looking for wage savings.
+
+Some background because every machinery rep so far has tried to sell us another line. We have two digital presses. They are in a separate room that is kept cool and fairly damp to keep the paper stable. We move the pages under plastic covers to a warmer room where the finishing equipment lives. Each block is a complete run of the interior of one book. It arrives with the pages in the right order and the spine edge roughly lined up against one end of a cart. There are loose sheets here, no band or shrink wrap around an individual copy. The cart has a lip on three sides and the lip gets in the way when you get near the bottom. We can get different carts if that makes the rest of the problem easier.
+
+On the easy jobs we have a solid colored sheet between copies. On the difficult ones the last page is a blank sheet of the same stock as the rest. In a perfect world the press offsets each new copy by half an inch so you can see the edge. That offset can disappear when the cart comes across the seam between the two floors. Some of our customers also order a few blank autograph pages. If the last few sheets are blank on purpose, sending them to the waste bin because they look like separator sheets would ruin an otherwise good book.
+
+The bottom sheet catches on the one underneath it when there's a lot of toner coverage. There may be two full-page photos facing each other with very little white space, especially on the sports pages. The person feeding the machine currently holds the top of the block flat with one hand while lifting a corner just enough to check whether anything underneath is following. A suction cup mark in the middle of a printed face would be a problem. So would a dog-ear on the bottom corner. A generous trim allowance on the front edge doesn't give us permission to damage the page.
+
+We do elementary schools with thin books and high schools where one copy is thick enough that we carry it with two hands. It's rare to switch from one extreme to the other without warning. Our scheduling person could put a simple thickness and stock code on the cart ticket if the feeder could use that. The cart ticket can be read from the aisle. It doesn't contain any names or photos. We will not send scans of the pages to an outside service. A vendor can have samples of blank stock and dummy books printed with landscapes to work with.
+
+The clamp comes around to the operator as part of a chain. There's a ready light on the side and a separate signal in the controller. The light can be on when the operator has stopped the chain to clean the guide. We have a maintenance person who knows the equipment and will work with whoever supplies a feeder. We cannot have anyone fooling the guard switches to make the demo faster. The line needs to stay usable by hand for loose inserts and the little custom runs we do at the end of the season.
+
+The last automation quote assumed we could reject a whole stack on a bad read. It sounds reasonable until you look at what a short run means here. One small school might order only a few dozen copies. Having to send the rest back to the press room to be checked would eat up the time we saved. We'd like a suspect block parked with its job ticket, the feeder stopped if it loses its place, and the supervisor shown which cart to come to. Counts must be adjusted when the block is put back into production. Completed books are counted after the cover goes on, never when an empty clamp passes the sensor.
+
+I pulled a few examples from the finishing lead's notebook. This isn't another list of jobs for the robot.
+
+Monday morning, heavy coated paper. Feeder double-picked one sheet after the press was down for cleaning. Back of previous book looked fine until it was opened. The last sheet turned out to belong in the next copy. Discarded two finished books and made them again.
+
+Monday afternoon, regular uncoated. Cart loaded backwards. Caught by the operator because the color stripe on the edge of the block was on the wrong end. Turned the cart and checked the next two blocks before resuming. No reprint.
+
+Tuesday, short batch with a clear sheet at the front. Clear sheet slid off the stack on the turn into finishing. Press room confirmed that all the insides were present. The clear sheets are covers for transport only on this order. They never go in the binder.
+
+Wednesday, late shift. Cart was left uncovered during a break. The top block had a visible curl and the next few felt flatter. We took the top one off to settle under a weight, finished the rest, then fed that one manually. It was still part of that school's order.
+
+Thursday afternoon, mixed schools. Two different cover designs for the same interior. The slip between versions was present but folded under the corner of the first copy. Operator stopped to confirm the split with the schedule. This is why a person needs to release every new batch.
+
+Friday, repeat run of a job from last spring. Original job card was still in the slot on the cart behind this year's card. Someone reached in from the side and pulled the old one out first. We would be willing to change to a holder that only accepts one card.
+
+Our maintenance window is Saturday. The press room runs late during the spring rush but the binder doesn't run around the clock. We can give up a morning to try fake work and then we have to be able to get back to production that afternoon. An operator will always be in the room at the time the feeder is running.
+
+The city on the shipping label is the school. Our binding line is in Wisconsin. If that works, we'd look at palletizing boxes some other year. For now there is no space for a second binder. All we want to know is whether anyone can keep this one fed through ordinary changes and stops. The non-negotiable part is that the first book of every batch waits for a person to approve it.

@@ -5,13 +5,17 @@ import { readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { ADVICE_VERSION, type JobAdvice } from "../../client/src/lib/jobAdvice";
 import { requestSchema } from "../../server/utils/taskUpdateInput";
-import { scenarios, type Scenario } from "./job-advice-cases";
-import { prepare } from "./job-advice-benchmark";
+import { casesFor, type Scenario } from "./job-advice-cases";
+import { prepare, reviewMisses } from "./job-advice-benchmark";
 
 const root = resolve("dist/public");
 const origin = "http://127.0.0.1:4173";
-type Row = { id: string; advice?: JobAdvice; error?: string };
+type Row = { suite?: string; model?: string; group?: string; id: string; advice?: JobAdvice; error?: string };
 const rows: Row[] = readFileSync(process.argv[2], "utf8").trim().split("\n").map(x => JSON.parse(x));
+const suite = rows[0].suite ?? "full";
+const scenarios = casesFor(suite);
+if (rows.some(r => (r.suite ?? "full") !== suite || r.group !== rows[0].group || r.model !== rows[0].model))
+  throw Error("Mixed runs");
 const responses = new Map(rows.map(r => [r.id, r]));
 if (rows.length !== scenarios.length || scenarios.some(s => !responses.has(s.id))) throw Error("Expected one complete single-model run");
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
@@ -20,6 +24,11 @@ async function replay(s: Scenario) {
   const edited = !!(s.answer || s.selectedPriority || s.overrides);
   const original = edited ? prepare({ ...s, answer: undefined, selectedPriority: undefined, overrides: undefined }).task : task;
   const { advice } = responses.get(s.id)!;
+  const missed = reviewMisses(s, advice);
+  function finish(mode: string) {
+    console.log(JSON.stringify({ id: s.id, mode, missed }));
+    if (missed.length) process.exitCode = 1;
+  }
   const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: s.id === "dallas" ? 390 : 1280, height: 900 } });
   page.setDefaultTimeout(12000);
   try {
@@ -65,7 +74,8 @@ async function replay(s: Scenario) {
     if (advice?.uncertain && advice.question && !advice.facts?.steps.length) {
       await expect(page.getByLabel(advice.question)).toBeVisible();
       await expect(page.locator(".dj-availability")).toBeHidden();
-      console.log(JSON.stringify({ id: s.id, mode: "clarification", categoryCorrect: advice.kind === s.kind }));
+      if (s.expected) missed.push("unexpected clarification");
+      finish("clarification");
       return;
     }
     await page.locator(".dj-result-updates > summary").click();
@@ -86,6 +96,18 @@ async function replay(s: Scenario) {
       expect(saved.requirements).toMatchObject(advice.facts);
     }
     if (s.siteState !== undefined && advice) expect(saved.state ?? null).toBe(s.siteState);
+    const e = s.expected;
+    if (e && advice) {
+      const c = saved.criterion;
+      if (e.perHour && e.targetPace) {
+        const fmt = (n: number) => n.toLocaleString("en-US");
+        await expect(page.locator(".dj-goals-summary")).toContainText(fmt(e.perHour) + " → " + fmt(e.targetPace));
+        expect(c && "minimum" in c && c.minimum?.value).toBe(e.targetPace);
+      }
+      if (e.maximum) expect(c).toMatchObject({ maximum: { value: e.maximum, unit: "usd_robot_hour" } });
+      if (e.setupMaximum) expect(c).toMatchObject({ setupMaximum: e.setupMaximum });
+      if (e.retained) await expect(page.locator(".dj-estimate")).toContainText("wage savings are $0");
+    }
     if (s.id === "dallas") {
       expect(saved.state).toBe("TX");
       expect(saved.criterion).toMatchObject({ barrier: "price", maximum: { value: 35 }, minimum: { value: 112.5 } });
@@ -96,7 +118,9 @@ async function replay(s: Scenario) {
     await expect(page.getByText("Email verified")).toBeVisible();
     expect(writes.map(w => w.path)).toEqual([...checks.map(c => c.path), "/api/task-updates/request", "/api/task-updates/verify"]);
     expect(writes[checks.length + 1].body.request).toEqual(writes[checks.length].body);
-    console.log(JSON.stringify({ id: s.id, mode: advice ? "reviewed" : "local fallback", categoryCorrect: saved.kind === s.kind }));
+    if (saved.kind !== s.kind && !s.alternateKinds?.includes(saved.kind)) missed.push("saved category");
+    if (s.goal && saved.requirements?.primary !== s.goal) missed.push("saved priority");
+    finish(advice ? "reviewed" : "local fallback");
   } catch (err) {
     console.error(s.id, String(err).slice(0, 500));
     process.exitCode = 1;
@@ -104,6 +128,7 @@ async function replay(s: Scenario) {
 }
 try {
   const queue = scenarios.filter(s => !process.argv[3] || process.argv.slice(3).includes(s.id));
+  if (!queue.length) throw Error("No matching scenarios");
   await Promise.all([0, 1].map(async () => {
     for (let item = queue.shift(); item; item = queue.shift()) await replay(item);
   }));

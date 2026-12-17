@@ -160,3 +160,14 @@ it("recognizes boxing and keeps actual unloading separate in the local fallback"
   expect(jobKindFromWords("Box refurbished phones and match the warranty card.")).toBe("packing_kitting");
   expect(jobKindFromWords("Unload floor stacked cartons from trailers. Crushed boxes can be mixed in.")).toBe("unloading");
 });
+
+it("only derives a missing rate for compatible units with a known period", () => {
+  const words = "We average 320 carefully restored frames per shift. We need 400 frames per shift.";
+  const review: JobAdvice = { kind: "other", goal: "output", capability: null, question: null,
+    baseline: { value: 320, period: "shift", unit: "frames", quote: "320 carefully restored frames per shift" } };
+  const read = (text: string) => assessJob(text, "other", { priority: null, answer: "" }, {}, undefined, undefined, review);
+  expect(read(words).check.figures.perHour).toBeUndefined();
+  const complete = words + " It's an eight-hour shift.";
+  expect(read(complete).check.figures.perHour).toBe(40);
+  expect(read(complete.replace("400 frames", "400 crates")).check.conflict).toBe(true);
+});

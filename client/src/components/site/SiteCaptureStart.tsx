@@ -838,7 +838,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   const storedJob = interactive && describedJob?.draftId === draftId ? describedJob : null;
   const allWords = wordsForNumbers(reviewWords, details);
   const preview = useMemo(() => jobCheck(allWords), [allWords]);
-  const wordsReading = readingKey(preview.figures);
   const reading = local?.text === allWords ? local.reading : null;
   // Only use an already-installed device model after a deliberate check. A
   // suggestion opened from a link never needs a model session or a download.
@@ -884,6 +883,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     }
   }
   const { check, goal, follow, choice, task: privateWords, limitedSavings } = assessment;
+  const wordsReading = readingKey(check.figures);
   const comparisonNumbers = limitedSavings ? { ...numbers, payAnHour: null } : numbers;
   function setNumber(key: keyof EstimateNumbers, value: number | null) {
     writeDescribedJob({ draftId, payFromText: check.pay, kind: kindNow.current, numbers: { ...numbers, [key]: value },

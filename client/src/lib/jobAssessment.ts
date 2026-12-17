@@ -1,8 +1,8 @@
 import { jobCheck, suggestedCriterion, withoutPay, type Check } from "./jobCheck";
 import { US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
-import type { JobAdvice } from "./jobAdvice";
+import type { JobAdvice, OutputTarget } from "./jobAdvice";
 import type { Goal } from "./checkModel";
-import type { JobNumbers } from "./jobNumbers";
+import { parseJobNumbers, type JobNumbers } from "./jobNumbers";
 import { followUps, reviewedAnswer } from "./jobAdvice";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import type { Criterion, UpdateTask } from "./taskUpdates";
@@ -51,6 +51,22 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
 
   const choice = follow?.options.includes(answer) ? answer : "";
   const description = words.split(/\n+/).map(withoutPay).filter(Boolean).join(" ").replace(/[\r\t]+/g, " ");
+  // Use an extracted team total only to fill a missing pace. Leave arithmetic,
+  // unit compatibility, calculator edits and conflict handling in the app.
+  const baseline = review?.baseline;
+  const target = review?.target;
+  const hoursFor = (period: OutputTarget["period"]) => period === "hour" ? 1 : period === "shift" ? check.hours
+    : period === "day" ? check.dailyHours : overrides.weekHours ?? check.figures.weekHours;
+  if (baseline && !check.conflict && !check.figures.perHour && description.includes(baseline.quote)) {
+    const hours = hoursFor(baseline.period);
+    const unit = (s: string) => s.toLowerCase().replace(/s$/, "");
+    const targetUnit = check.targetNoun ?? target?.unit;
+    if (targetUnit && baseline.unit && unit(targetUnit) !== unit(baseline.unit)) {
+      check = { ...check, conflict: true };
+    } else if (hours && baseline.unit && parseJobNumbers({ perHour: baseline.value / hours }).ok) {
+      check = { ...check, figures: { ...check.figures, perHour: baseline.value / hours } };
+    }
+  }
   const corrections: string[] = [];
   if (overrides.people && overrides.people !== check.figures.people) corrections.push(`${overrides.people} people`);
   if (overrides.weekHours && overrides.weekHours !== check.figures.weekHours) corrections.push(`${overrides.weekHours} hours per week`);
@@ -59,12 +75,10 @@ export function assessJob(words: string, kind: OfferJobType | null, selection: S
     priority && `My priority is ${focus[priority]}.`,
     choice && follow ? reviewedAnswer(follow, choice) : ""].filter(Boolean).join(" ");
   const task = [description, context].filter(Boolean).join(" ");
-  const target = review?.target;
   const wantsOutput = goal === "output" || (!priority && (review?.facts ? review.facts.secondary.includes("output") || !!target : !!check.target));
   if (target && wantsOutput && !check.conflict && (!check.target || check.target === target.value)
     && !check.required && description.includes(target.quote)) {
-    const hours = target.period === "hour" ? 1 : target.period === "shift" ? check.hours
-      : target.period === "day" ? check.dailyHours : overrides.weekHours ?? check.figures.weekHours;
+    const hours = hoursFor(target.period);
     check = { ...check, target: target.value, targetPeriod: target.period, targetNoun: target.unit ?? check.targetNoun,
       perShift: target.period === "shift", required: hours ? target.value / hours : undefined };
   }

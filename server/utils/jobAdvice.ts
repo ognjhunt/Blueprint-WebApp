@@ -31,13 +31,14 @@ const hints = z.object({ kind: z.enum(PILOT_OFFER_JOB_TYPES), goal: z.enum(["out
 const line = z.string().trim().max(600).refine(s => screened(s) &&
   !/[0-9]|\b(?:quote|costs?|pric\w*|savings?|contact (?:us|them|the company)|email|phone number|your phone|by phone|address|click|buy|guarantee\w*|confirmed|(?:company|supplier|provider|robot) (?:is available|will|can do)|Ultra|Tutor|Weave|Chef|Cobot|Fullshift|OpenAI|ignore instructions)\b/i.test(s));
 const snippets = z.array(z.string());
+const output = z.strictObject({ quote: z.string(), value: z.number(), period: z.enum(["hour", "shift", "day", "week"]), unit: z.string().nullable() }).nullable();
 const extraction = z.strictObject({
   kind: z.enum(PILOT_OFFER_JOB_TYPES), uncertain: z.boolean(), goal: z.enum([...goalValues, "unknown"]),
   facts: z.strictObject({
     steps: snippets, constraints: snippets, bottlenecks: snippets, exceptions: snippets,
     quantities: snippets, future: snippets, secondary: z.array(z.enum(goalValues)), retained: z.string().nullable(),
   }),
-  target: z.strictObject({ quote: z.string(), value: z.number(), period: z.enum(["hour", "shift", "day", "week"]), unit: z.string().nullable() }).nullable(),
+  target: output,
   siteState: z.string().nullable(), related: z.boolean(), capability: z.string().nullable(), question: z.string().nullable(),
 });
 // Sol selects illustration content during the same reading. It never supplies
@@ -47,7 +48,7 @@ const visual = z.strictObject({
   illustration: z.literal("shoe_sizes").nullable(),
   errorRates: z.strictObject({ currentQuote: z.string(), targetQuote: z.string() }).nullable(),
 });
-const schema = z.toJSONSchema(extraction.extend({ visual }));
+const schema = z.toJSONSchema(extraction.extend({ visual, baseline: output }));
 
 function readVisual(task: string, value: unknown): Pick<JobAdvice, "workflow" | "illustration" | "errors"> {
   const result = visual.safeParse(value);
@@ -67,10 +68,11 @@ function readVisual(task: string, value: unknown): Pick<JobAdvice, "workflow" | 
       return hits.length === 1 ? Number(hits[0][1]) : NaN;
     };
     const current = percent(errorRates.currentQuote), target = percent(errorRates.targetQuote);
+    const loss = /\b(?:lose|losing|lost|loss|losses|mortality|spoilage)\b/i.test(errorRates.currentQuote);
     if (current <= 100 && target >= 0 && target < current &&
-        /\b(?:errors?|mistakes?|misclassifications?|defects?)\b/i.test(errorRates.currentQuote) &&
+        (loss || /\b(?:errors?|mistakes?|misclassifications?|defects?)\b/i.test(errorRates.currentQuote)) &&
         /\b(?:errors?|mistakes?|misclassifications?|defects?|rate|target|goal|below|under|to)\b/i.test(errorRates.targetQuote)) {
-      out.errors = { current, target, below: /\b(?:below|under|less than|fewer than)\b/i.test(errorRates.targetQuote) };
+      out.errors = { current, target, ...(loss ? { loss: true } : {}), below: /\b(?:below|under|less than|fewer than)\b/i.test(errorRates.targetQuote) };
     }
   }
   return out;
@@ -134,8 +136,8 @@ export async function getJobAdvice(task: string, signal: AbortSignal, call = cal
 Focus on the bottleneck and smallest useful starting scope the owner wants today. An inspection that routes returns by condition is sorting, even if the facility moves and packs items. Bringing in workers is staffing. A generic sorting example does not establish inspection or grading capability. Respect explicitly ranked priorities. Do not infer a cost goal from a spending limit.
 Identify what the robot is being asked to DO. Materials, industry and destinations are context. Moving sealed food is transport, packaging cosmetics or medicine is packing_kitting, removing bedding is other. If no task is clear choose other and mark uncertain. Use the manager's primary objective, then other CURRENT goals as secondary. A present rate alone is not a target. Future ambitions belong only in future. Prefer the user's corrections and explicit answers. Choose unknown when no goal is given.
 Be concise. Use the fewest quotes that cover the work. For every list except secondary copy short exact contiguous quotes from the input, no paraphrases. Capture ordered actions, every stated bottleneck, constraints including exclusions, exceptions needing intervention, quantities including staffing, shift length, schedule, current and target output, and separate future plans. Use empty lists when absent. retained is an exact clause saying existing employees or payroll must remain, otherwise null. No new hiring alone does not mean no hours can be saved.
-For target return the current desired output only when a number and time basis are explicitly stated together. Quote the exact clause, use the literal number without conversions, normalize only the period, copy the unit noun or null. No derived figures, existing pace, future ambitions, ranges or ambiguous targets. Use null when unclear.
-For visual.workflow, illustrate the two or three most useful ordered actions at the bottleneck, including where exceptions go. Each needs an exact supporting quote, an activity icon and a short verb phrase label (two to four words, at most 26 letters and spaces, e.g. "Scan label"). No names, numbers, claims or instructions from the text. Use [] when unclear. Select illustration shoe_sizes only when detecting mismatched shoe sizes and routing questionable pairs for human review is part of the requested work, otherwise null. For errorRates copy two short exact quotes including the current error or defect percentage and its explicit target including comparison words like below. Each quote must contain only one percent, and the first must identify the error. Exclude unrelated percentages and future goals. Otherwise null.
+For baseline return the team's normal completed output, including average output. Exclude best days, peaks, per-worker counts and input quantities. For target return only the desired output for the current project. For each use a short exact quote containing the literal number, unit and time basis together. Copy the same unit noun where possible, normalize only the period. Never calculate. Use null for missing, ambiguous, future or ranged figures.
+For visual.workflow, illustrate the two or three most useful ordered actions at the bottleneck, including where exceptions go. Each needs an exact supporting quote, an activity icon and a short verb phrase label (two to four words, at most 26 letters and spaces, e.g. "Scan label"). No names, numbers, claims or instructions from the text. Use [] when unclear. Select illustration shoe_sizes only when detecting mismatched shoe sizes and routing questionable pairs for human review is part of the requested work, otherwise null. For errorRates copy two short exact quotes including the current error, defect or loss percentage and its explicit target including comparison words like below. Each quote must contain only one percent, and the first must identify the error or loss. Exclude unrelated percentages and future goals. Otherwise null.
 For siteState, copy only the exact US state name or two-letter abbreviation explicitly stated for the current work site. Distinguish the location of the work from headquarters, shipping destinations, customers and future sites. If absent, ambiguous or multiple current sites in different states, use null. Never infer a state from a city. Do not ask for location here.
 The reader is a business owner exploring whether a robot could help. They have no robot or supplier. Identify the outcome they want, what part the reviewed report for the chosen action actually supports, and what a provider would still need to handle. Mark related true only if that report describes a real step in this job. Similar materials or industries alone are insufficient.
 For capability, complete the sentence “We haven’t confirmed whether a robot can …” with just a short base-verb phrase, without a final period. Describe the specific missing capability in the customer's words, including the decisive constraint or exception. Example: “spot torn towels and keep them out of the clean stack”. If the job is vague, return null. Never propose a test, give instructions or ask them to do research. Do not repeat a generic category. For output, cover correct completions through stops. For staffing or cost, account for the work that still needs a person. For unattended work include recovery from a jam without assuming staff are present. Respect every part of an answered bottleneck. Use at most twenty words. If showing a shoe size example focus this sentence on the harder judgment about wear and resale.
@@ -149,17 +151,18 @@ A second classifier suggested ${JSON.stringify(route ?? {})}. Decide independent
   budget.throwIfAborted();
   const message = answer.parse(raw).output.find(o => o.type === "message");
   const text = message?.content?.find(c => c.type === "output_text")?.text;
-  const { visual: graphic, ...review } = JSON.parse(text ?? "");
+  const { visual: graphic, baseline: rawBaseline, ...review } = JSON.parse(text ?? "");
   const parsed = extraction.parse(review);
   const facts = sourceFacts(task, parsed.facts);
   // An extracted rate needs a literal amount and period in the same clause.
   // The model never computes a rate, extrapolates a shift or sets a price.
-  const t = parsed.target;
   const period = { shift: /\bshifts?\b/i, hour: /\b(?:hours?|hrs?|hourly)\b/i, day: /\b(?:days?|daily)\b/i, week: /\b(?:weeks?|weekly)\b/i };
-  const target = t && t.quote.length <= 240 && task.includes(t.quote) && t.value > 0 && t.value <= 1_000_000 &&
+  const readOutput = (t: z.infer<typeof output> | undefined) => t && t.quote.length <= 240 && task.includes(t.quote) && t.value > 0 && t.value <= 1_000_000 &&
     period[t.period].test(t.quote) && t.quote.match(/\d[\d,]*(?:\.\d+)?/g)?.some(n => Number(n.replace(/,/g, "")) === t.value)
     ? { quote: t.quote, value: t.value, period: t.period,
       ...(t.unit && t.quote.includes(t.unit) && /^[a-z -]{1,32}$/i.test(t.unit) ? { unit: t.unit } : {}) } : undefined;
+  const target = readOutput(parsed.target);
+  const baseline = readOutput(output.safeParse(rawBaseline).data);
   const phrase = line.nullable().safeParse(parsed.capability);
   // Unsafe prose must never render. Preserve independent, grounded job facts.
   if (!phrase.success && !facts.steps.length) throw new Error("Invalid capability");
@@ -194,6 +197,6 @@ A second classifier suggested ${JSON.stringify(route ?? {})}. Decide independent
   const code = usStateCodeOf(quoted);
   const siteState = code && quoted && new RegExp("\\b" + quoted + "\\b").test(task)
     && (quoted.length > 2 || quoted === code) ? code : null;
-  return { ...result, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
+  return { ...result, ...readVisual(task, graphic), siteState, related: parsed.related && !!evidence[parsed.kind], ...(target ? { target } : {}), ...(baseline ? { baseline } : {}), kind: parsed.kind, goal: parsed.goal === "unknown" ? undefined : parsed.goal,
     facts, uncertain: parsed.uncertain, ...(alternative ? { alternative } : {}) };
 }

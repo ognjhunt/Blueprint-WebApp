@@ -1,4 +1,4 @@
-import { ADVICE_VERSION } from "../../client/src/lib/jobAdvice";
+import { ADVICE_VERSION, type JobAdvice } from "../../client/src/lib/jobAdvice";
 import { assessJob } from "../../client/src/lib/jobAssessment";
 import { jobKindFromWords } from "../../client/src/lib/jobDetailKinds";
 import { adviceRequest } from "../../server/utils/jobAdvice";
@@ -49,4 +49,28 @@ export function prepare(s: Scenario) {
   if (s.answer && a.choice !== s.answer) throw new Error("Invalid answer for " + s.id);
   const { task } = adviceRequest.parse({ task: a.task, consent: ADVICE_VERSION });
   return { id: s.id, kind, goal: a.goal, task };
+}
+
+// Independent expectations. A successful HTTP response can still leave the
+// customer with a wrong assessment. Compare the facts the app actually uses.
+export function reviewMisses(s: Scenario, advice?: JobAdvice): string[] {
+  if (!advice?.facts) return ["missing review"];
+  const missed: string[] = [];
+  if (!advice.kind || (advice.kind !== s.kind && !s.alternateKinds?.includes(advice.kind))) missed.push("category");
+  if ((advice.goal ?? null) !== s.goal) missed.push("priority");
+  if (s.siteState !== undefined && advice.siteState !== s.siteState) missed.push("state");
+  if (s.words.length > 5000 && !advice.capability) missed.push("missing assessment");
+  const e = s.expected;
+  if (!e) return missed;
+  const a = assessJob(s.words, advice.kind ?? null, { priority: s.selectedPriority ?? null, answer: s.answer ?? "" },
+    s.overrides, undefined, undefined, advice);
+  if (e.perHour !== undefined && a.check.figures.perHour !== e.perHour) missed.push("current pace");
+  if (e.targetPace !== undefined && a.targetPace !== e.targetPace) missed.push("target pace");
+  if (e.retained !== undefined && a.limitedSavings !== e.retained) missed.push("staff retention");
+  if (e.maximum !== undefined && (a.check.maximum?.unit !== "usd_robot_hour" || a.check.maximum.value !== e.maximum))
+    missed.push("hourly ceiling");
+  if (e.setupMaximum !== undefined && a.check.setupMaximum !== e.setupMaximum) missed.push("setup ceiling");
+  if (e.loss && (!advice.errors?.loss || !advice.errors.below || advice.errors.current !== e.loss[0] ||
+      advice.errors.target !== e.loss[1])) missed.push("loss rate");
+  return missed;
 }

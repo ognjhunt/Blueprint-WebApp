@@ -3,12 +3,14 @@
 import { ZodError } from "zod";
 import { getJobAdvice } from "../../server/utils/jobAdvice";
 import { getUsableOpenAiApiKey, OPENAI_API_BASE_URL } from "../../server/utils/openaiApiHost";
-import { scenarios } from "./job-advice-cases";
+import { casesFor } from "./job-advice-cases";
 import { comparison, type Candidate, costUsd, prepare } from "./job-advice-benchmark";
 
 const group = process.argv[3] ?? "low";
 const { candidates, effort } = comparison(group);
-const prepared = scenarios.map(prepare);
+const suite = process.argv[4] === "--long" ? "long" : "full";
+if (process.argv.length > 5 || (process.argv[4] && suite === "full")) throw new Error("Expected optional --long");
+const prepared = casesFor(suite).map(prepare);
 const key = getUsableOpenAiApiKey();
 if (process.argv[2] !== "--live" || !key) throw new Error("Requires --live and a configured OpenAI key.");
 
@@ -42,7 +44,7 @@ async function run(item: typeof prepared[number], model: Candidate) {
       ["HTTP", "Unresponsive review"].includes(err.message) ? err.message :
       err instanceof Error && err.name === "TimeoutError" ? "timeout" : "invalid or unavailable" };
   }
-  console.log(JSON.stringify({ id: item.id, group, model, ms: Math.round(performance.now() - started), calls, ...outcome }));
+  console.log(JSON.stringify({ id: item.id, suite, group, model, ms: Math.round(performance.now() - started), calls, ...outcome }));
   if (calls.some(c => c.status === 401 || c.status === 403)) throw new Error("Check model access.");
 }
 
