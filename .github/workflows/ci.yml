@@ -208,6 +208,9 @@ jobs:
   # deployment company sees it without the site's identity and answers, the site asks for an introduction (both emails
   # and one billable event, no price), the 14-day follow-up, and withdrawal. Real routers on the Firebase emulators.
   # Then its gates (owner, 2026-12-09): six stress lanes, each in its own emulator session (scripts/qa/run-core-journey-gates.sh).
+  # Four lanes side by side, one machine and one emulator set each, so the job takes as long as its longest lane:
+  # the journey, the site journeys (privacy and money), the gates, and the company links with the site-intake specs.
+  # fail-fast is off so one lane's failure does not cancel the others' results.
   core-journey:
     needs: [release-scope, pull-request-result]
     if: needs.release-scope.outputs.scope != 'content' && needs.pull-request-result.outputs.passed != 'true'
@@ -216,6 +219,23 @@ jobs:
     # knows 26.04. The same pin is on `e2e` and `public-copy-contracts`, the other two browser jobs.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: journey
+            run: ANSWER_JOURNEY_PART=journey-core npm run test:core-journey
+          - lane: site-journeys
+            run: ANSWER_JOURNEY_PART=site-journeys npm run test:core-journey
+          - lane: gates
+            run: npm run test:core-journey:gates
+          - lane: links-intake
+            # The company links spec (no GET, HEAD or scripted load spends an emailed link; a press does), then the
+            # site-intake backend and durability specs, each in its own emulator session.
+            run: |
+              npm run test:company-links
+              npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-emulator.config.ts --project intake-backend --trace off"
+              npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-emulator.config.ts --project intake-durability --trace off"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -255,20 +275,8 @@ jobs:
         # scripts/qa/reliability-local-app.ts keeps its Vite cache under /workspace/reliability-program.
         run: sudo mkdir -p /workspace && sudo chown "$(id -u):$(id -g)" /workspace
 
-      - name: Run the core-journey spec
-        run: npm run test:core-journey
-
-      - name: Run the company links spec (no GET, HEAD or scripted load spends an emailed link; a press does)
-        run: npm run test:company-links
-
-      - name: Run the core journey's gates (caps and daily limits, who sees what, link tokens, CSRF, withdrawal), one emulator session each
-        run: npm run test:core-journey:gates
-
-      - name: Run the site-intake backend spec against the emulators
-        run: npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-emulator.config.ts --project intake-backend --trace off"
-
-      - name: Run the site-intake durability spec against the emulators
-        run: npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability --config firebase.json "npx playwright test --config playwright.intake-emulator.config.ts --project intake-durability --trace off"
+      - name: Run the ${{ matrix.lane }} lane
+        run: ${{ matrix.run }}
 
   test:
     needs: [release-scope, pull-request-result]

@@ -61,6 +61,25 @@ describe('CI workflow shape', () => {
     expect(recordName('${{ needs.release-scope.outputs.tree }}', '${{ needs.release-scope.outputs.base }}'))
       .toBe(jobs['tested-content'].name);
   });
+  it('runs the core journey as lanes side by side, each to its end', () => {
+    const coreJourney = jobs['core-journey'];
+    expect(coreJourney.strategy['fail-fast']).toBe(false);
+    const lanes: { lane: string, run: string }[] = coreJourney.strategy.matrix.include;
+    expect(lanes.map(({ lane }) => lane)).toEqual(['journey', 'site-journeys', 'gates', 'links-intake']);
+    expect(coreJourney.steps.at(-1)).toEqual({ name: 'Run the ${{ matrix.lane }} lane', run: '${{ matrix.run }}' });
+  });
+  it('drops nothing the core journey ran before it became lanes', () => {
+    const runs = jobs['core-journey'].strategy.matrix.include.map(({ run }: { run: string }) => run).join('\n');
+    for (const command of ['test:core-journey', 'test:core-journey:gates', 'test:company-links',
+      '--project intake-backend', '--project intake-durability']) {
+      expect(runs, command).toContain(command);
+    }
+  });
+  it('keeps the core journey on its gates, machine and time limit', () => {
+    expect(jobs['core-journey'].needs).toEqual(expect.arrayContaining(['release-scope', 'pull-request-result']));
+    expect(jobs['core-journey']['timeout-minutes']).toBe(25);
+    expect(jobs['core-journey']['runs-on']).toBe('ubuntu-24.04');
+  });
   it('holds deployment admission on the decision and every check', () => {
     expect(jobs['deployment-admission'].needs).toEqual(expect.arrayContaining(['pull-request-result', 'test', 'e2e',
       'core-journey', 'public-copy-contracts', 'check', 'build', 'rules-emulator']));

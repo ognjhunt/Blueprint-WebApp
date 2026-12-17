@@ -5,11 +5,15 @@ import base from "./playwright.config";
 const port = Number(process.env.ANSWER_JOURNEY_APP_PORT ?? "4183");
 
 /**
- * The core journey lane in three parts, each run in its own emulator session (`package.json`, CI `core-journey`):
+ * The core journey lane in parts, each run in its own emulator session (`package.json`, CI `core-journey`):
  * - `journey` (the default): the core journey, then the flows the stress test of 2026-11-24 found broken, then the
  *   privacy and money journeys (`e2e/site-journey-*.spec.ts`), on the same harness. Files run in name order: the others
  *   sort after the journey, which needs a run with no approved company yet, and they approve several. The outreach
  *   audit's walk (`outreach-site-*.spec.ts`, 2026-11-27) sorts first and approves no company.
+ * - `journey-core` and `site-journeys`: `journey` cut in two so CI runs them side by side, each on its own machine
+ *   with its own emulators. `journey-core` is the walk, the journey and the stress flows; `site-journeys` is the
+ *   privacy and money journeys, which pass on a fresh emulator without the journey before them (2026-12-17).
+ *   `journey` stays the whole, for a local run in one session.
  * - `company-links`: the deployment company's emailed links (`e2e/outreach-company-links.spec.ts`). It approves
  *   companies, so it runs after the journey, in its own session.
  * - `gates`: six stress lanes kept as gates (owner, 2026-12-09): caps and daily limits, who sees what (two), link tokens,
@@ -22,6 +26,11 @@ const parts = {
     testMatch: ["outreach-site-*.spec.ts", "site-answer-journey.spec.ts", "site-answer-stress-flows.spec.ts", "site-journey-*.spec.ts"],
     timeout: 180_000,
   },
+  "journey-core": {
+    testMatch: ["outreach-site-*.spec.ts", "site-answer-journey.spec.ts", "site-answer-stress-flows.spec.ts"],
+    timeout: 180_000,
+  },
+  "site-journeys": { testMatch: ["site-journey-*.spec.ts"], timeout: 180_000 },
   "company-links": { testMatch: ["outreach-company-links.spec.ts"], timeout: 420_000 },
   gates: {
     testMatch: [/e2e\/qa-stress\/(qa-b-7-caps|qa-c-d-gates|qa-i-tokens|qa-i-csrf|qa-b-4-withdraw|qa-i-companies)\.spec\.ts$/],
