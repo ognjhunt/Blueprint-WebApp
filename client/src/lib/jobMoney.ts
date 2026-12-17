@@ -1,6 +1,9 @@
 // The AI review reads the original. Remove financial amounts only from
 // the separate posting and matching copies.
-const sentences = /(?<=[.!?;])\s+/;
+// Keep punctuation with the preceding sentence, including on older Safari.
+function sentences(text: string) {
+  return text.replace(/([.!?;])\s+/g, "$1\n").split("\n");
+}
 const digits = String.raw`(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)[km]?`;
 const unit = String.raw`(?:dollars?|bucks?|cents?|euros?|usd|gbp)`;
 const words = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million)`;
@@ -40,7 +43,7 @@ const normalize = (s: string) => s.normalize("NFKC").replace(/[\u200b-\u200d\ufe
 // Recheck outgoing text independently at the server boundary.
 export function hasMoney(raw: string) {
   const text = normalize(raw);
-  return /\p{Sc}/u.test(text) || text.split(sentences).some(s => maskValues(s) !== s);
+  return /\p{Sc}/u.test(text) || sentences(text).some(s => maskValues(s) !== s);
 }
 
 // Omit standalone price statements. Keep the rest of a mixed sentence,
@@ -61,5 +64,5 @@ function redactAmounts(sentence: string) {
 
 export function withoutPay(text: string) {
   if (!hasMoney(text)) return text.trim();
-  return normalize(text).split(sentences).map(redactAmounts).filter(Boolean).join(" ").trim();
+  return sentences(normalize(text)).map(redactAmounts).filter(Boolean).join(" ").trim();
 }
