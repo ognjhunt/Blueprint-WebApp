@@ -25,6 +25,7 @@ import { OFFER_STATES_NOT_STATED, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LA
   type PilotOfferStates } from "./pilotOffers";
 import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
 import { sanitizeStandsBehind, type StandsBehind } from "./standsBehind";
+import { ROBOT_COMPANIES_LABEL } from "./publicCopy";
 
 /* ------------------------------------------------------------------ what a company adds */
 
@@ -307,14 +308,19 @@ export function sanitizeCompanyList(value: unknown): CompanyListPage | null {
 
 /* ------------------------------------------------------------------ the words */
 
-export const COMPANIES_TITLE = "Deployment companies";
+/**
+ * The page's heading, tab title and the list's name: the words of the header and footer link to it (site audit,
+ * 2026-12-17), so a visitor lands on the page the link named.
+ */
+export const COMPANIES_TITLE = ROBOT_COMPANIES_LABEL;
 /** Owner, 2026-12-16 (the approved mockup's lead, without "AI robots", which the public claims guard keeps to "companies
  * that deploy AI robots"). The page also lists companies not on Fullshift yet, so nothing here says every one is approved. */
 export const COMPANIES_LEAD = "Companies that put robots to work at sites. See who takes your kind of job and what they charge.";
 export const COMPANIES_SEO_DESCRIPTION = "Robot deployment companies that put robots to work at sites: the jobs each one takes, "
   + "where it works and the robots it uses, and companies not on Fullshift yet.";
-/** When no listed company matches (owner, 2026-12-16): the list of companies not on Fullshift yet still shows below. */
-export const COMPANIES_EMPTY = "No approved company is listed for this yet.";
+/** When no listed company matches (owner, 2026-12-16): the list of companies not on Fullshift yet still shows below.
+ * The first part of the line under the filters (2026-12-17), so it carries no full stop. */
+export const COMPANIES_EMPTY = "No approved company is listed for this yet";
 /** Before the apply link, on a line of its own under the site's actions, so a site can tell the link is for deployment
  * companies (owner, 2026-12-16: "can we also make it more obvious 'access to jobs' is for deployment companies? like
  * Deploy robots? ________ or something"). */
@@ -330,7 +336,18 @@ export const FILTER_KIND_LABEL = "Kind of job";
 export const FILTER_ROBOT_LABEL = "Robot";
 export const FILTER_STATE_LABEL = "State";
 export const FILTER_ANY = "Any";
+/** The robot filter's closed disclosure (site audit, 2026-12-17): a site knows its job and its state before its robot. */
+export const FILTER_MORE = "More filters";
+/** On the disclosure's summary while a filter inside it is set, so a closed one never narrows the list unseen. */
+export const filterMoreOn = (count: number) => `${count} ${count === 1 ? "filter" : "filters"} on`;
 export const companiesCount = (total: number) => `${total} ${total === 1 ? "company" : "companies"}`;
+/**
+ * The line under the filters (site audit, 2026-12-17) that keeps the two lists apart: companies with an offer on
+ * Fullshift, then those read from their own websites. Never "0 companies" (2026-12-06 redesign): with none listed the
+ * line opens with `COMPANIES_EMPTY` instead, and with none read the second part is left out.
+ */
+export const companiesOnFullshift = (total: number) => `${companiesCount(total)} on Fullshift`;
+export const notJoinedCount = (count: number) => `${count} not on Fullshift yet`;
 
 /** The "For your job" bar (owner, 2026-12-16): the described job's numbers, or one quiet line asking for them. */
 export const FOR_YOUR_JOB = "For your job";
@@ -398,7 +415,8 @@ export const COMPANY_PROFILE_LOAD_FAILED = "This company's page could not be loa
 export const PUBLIC_PROFILE_LINE = "Post your job. Companies whose offer fits it can be asked from your job page.";
 export const COMPANY_NOT_FOUND = "This company page does not exist.";
 export const COMPANY_PAGE_LOAD_FAILED = "This company's page could not be loaded. Reload the page to try again.";
-export const BACK_TO_COMPANIES = "All deployment companies";
+/** Named as the page it leads back to (2026-12-17). */
+export const BACK_TO_COMPANIES = "All robot companies";
 
 export const jobKindLabel = (kind: OfferJobType) => PILOT_OFFER_JOB_TYPE_LABELS[kind];
 const listInWords = (items: readonly string[]) =>

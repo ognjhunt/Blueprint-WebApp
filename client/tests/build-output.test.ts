@@ -469,7 +469,7 @@ describe("build output", () => {
   // no company's terms or contact detail in what ships for it.
   it("prerenders the list of deployment companies with its own title and description", () => {
     const html = fs.readFileSync(distPath("companies/index.html"), "utf8");
-    expect(html).toMatch(/<title[^>]*>Deployment companies \| Fullshift<\/title>/);
+    expect(html).toMatch(/<title[^>]*>Robot companies \| Fullshift<\/title>/);
     // Owner, 2026-12-16: the page also lists companies not on Fullshift yet, so its description no longer says every
     // company here is approved; that section is static, so it is in the prerendered page.
     expect(html).toContain("Robot deployment companies that put robots to work at sites");

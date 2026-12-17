@@ -184,7 +184,7 @@ describe("the public company page", () => {
     // How the robot does the job is for a site whose job fits, never the public page.
     expect(container.textContent).not.toMatch(/How the robot works|remotely/);
     expect(screen.getByRole("link", { name: "On their website" })).toHaveAttribute("href", "https://north.example/w");
-    expect(screen.getByRole("link", { name: "All deployment companies" })).toHaveAttribute("href", "/companies");
+    expect(screen.getByRole("link", { name: "All robot companies" })).toHaveAttribute("href", "/companies");
     // On its own page the next step is an aside, at the top level (H-27 changes only the dialog).
     expect(screen.getByRole("complementary", { name: "Next step" })).toBeInTheDocument();
   });
@@ -211,7 +211,7 @@ describe("the list of companies", () => {
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState(null, "", "/companies");
     render(<Companies />);
-    const grid = await screen.findByRole("list", { name: "Deployment companies" });
+    const grid = await screen.findByRole("list", { name: "Robot companies" });
     const [north, cedar] = within(grid).getAllByRole("link");
     expect(north).toHaveAttribute("href", `/companies/c-${"1".repeat(20)}`);
     expect(north).toHaveTextContent("PalletizingPick and placeUnloading+2");
@@ -219,12 +219,25 @@ describe("the list of companies", () => {
     expect(north).toHaveTextContent("Agreed to meet sites on 4 Fullshift jobs");
     expect(cedar).toHaveTextContent("Ohio, Michigan +2");
     expect(cedar).not.toHaveTextContent("Agreed to meet");
-    expect(screen.getByRole("status")).toHaveTextContent("2 companies");
+    // Site audit, 2026-12-17: one line keeps the companies on Fullshift apart from those read from their own websites.
+    expect(screen.getByRole("status")).toHaveTextContent(/^2 companies on Fullshift · \. \d+ not on Fullshift yet$/);
+    expect(within(screen.getByRole("status")).getByRole("link", { name: /not on Fullshift yet$/ })).toHaveAttribute("href", "#cd-not-joined-title");
+    // The page is named as the header's link names it.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Robot companies");
+    // Kind of job, then State, then the robot behind "More filters", closed.
+    const filters = document.querySelector(".cd-filters")!;
+    expect([...filters.querySelectorAll(".cd-filter-label, summary")].map(label => label.textContent))
+      .toEqual(["Kind of job", "State", "More filters", "Robot"]);
+    const more = filters.querySelector("details")!;
+    expect(more.open).toBe(false);
     fireEvent.click(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name: "Palletizing" }));
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/public/companies?kind=palletizing"));
     expect(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name: "Palletizing" }))
       .toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByText("More filters"));
+    await waitFor(() => expect(more.open).toBe(true));
     fireEvent.click(within(screen.getByRole("group", { name: "Robot" })).getByRole("button", { name: "Humanoid" }));
+    expect(more.querySelector("summary")).toHaveTextContent("More filters · 1, 1 filter on");
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/public/companies?kind=palletizing&robot=humanoid"));
     fireEvent.change(screen.getByRole("combobox", { name: "State" }), { target: { value: "TX" } });
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/public/companies?kind=palletizing&robot=humanoid&state=TX"));
