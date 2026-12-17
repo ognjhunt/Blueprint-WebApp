@@ -3,7 +3,7 @@ import type { CompanyStartWindow } from "@/lib/companyResponses";
 import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import {
-  breakEvenAnHour, breakEvenAnItem, itemNoun, perHourLabel, savingInWords, showsExampleNumbers, todayAMonth,
+  breakEvenAnHour, breakEvenAnItem, hoursAMonth, itemNoun, perHourLabel, savingInWords, showsExampleNumbers, todayAMonth,
   usd, usdCents,
   type EstimateNumbers, type MonthlyFigure, type Saving,
 } from "@/lib/jobEstimate";
@@ -34,7 +34,7 @@ export const ESTIMATE_PRIVATE_NOTE = "Your numbers stay in this browser. Compani
 export const ESTIMATE_ASSUMES = "Assumes a robot takes over the whole job. If someone still has to help it, you save less.";
 export const COMPANIES_BEFORE_KIND = "Describe your job above to see the companies that take it.";
 export const COMPANIES_FAILED = "We could not load the companies. You can still post your job.";
-export const COMPANIES_NONE = "No offer is available here for this kind of job yet. Post your job and every approved company can see it.";
+export const COMPANIES_NONE = "No offer is available here for this kind of job yet.";
 export const COMPANIES_TERMS_NOTE = "Rates are each company's own terms, not a quote. Fullshift does not check them.";
 export const NOT_JOINED_TITLE = "Not on Fullshift yet";
 export const NOT_JOINED_LINE = "They have not joined Fullshift, so you cannot ask to meet them here.";
@@ -105,6 +105,7 @@ export function sortFigures(figures: readonly CompanyFigure[]): CompanyFigure[] 
   return [...figures].sort((a, b) => {
     if ((a.saving === null) !== (b.saving === null)) return a.saving === null ? 1 : -1;
     if (a.saving && b.saving && a.saving.low !== b.saving.low) return b.saving.low - a.saving.low;
+    if (!!a.figure !== !!b.figure) return a.figure ? -1 : 1;
     return b.row.pastWorkOfKind - a.row.pastWorkOfKind;
   });
 }
@@ -174,7 +175,7 @@ export function EstimateSection({ kind, numbers, touched, onNumber, best }: {
         </div>
         {anItem !== null && <p className="dj-band-per">{`Per ${noun}, the break-even is ${usdCents(anItem)}.`}</p>}
       </div>
-      <p className="bare-helper">{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>
+      <p className="bare-helper">{best === null && "Break-even is the most you could spend to match today’s labor cost. "}{ESTIMATE_ASSUMES} Break-even covers the whole crew’s pay before set-up. Check local availability, minimums and sustained output.</p>
     </section>
   );
 }
@@ -274,7 +275,7 @@ function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigu
         {figure && <p>At that output, before set-up</p>}
         {figure && <p>{figureWords(figure)}</p>}
         <p className={said?.tone === "costs" ? "dj-company-saving dj-costs" : "dj-company-saving"}>
-          {said ? said.words : !figure && !rate ? "No rate yet" : !figure ? "No monthly figure for your job" : terms.siteProvides.includes("a_person") ? "Allow for help" : "Add your numbers"}
+          {said ? said.words : !figure && !rate ? "No rate yet" : !figure ? "No monthly figure for your job" : terms.siteProvides.includes("a_person") ? "Allow for help" : !terms.itemsPerHour ? "Check output first" : "Add your numbers"}
         </p>
         <button type="button" className={picked ? "dj-pick dj-picked" : "dj-pick"} aria-pressed={picked} onClick={onPick}
           aria-label={picked ? `Picked: ${row.name}` : `Ask to meet ${row.name}`}>{picked ? "Picked" : "Ask to meet"}</button>
@@ -284,7 +285,9 @@ function CompanyRow({ item, numbers, kind, picked, onPick }: { item: CompanyFigu
 }
 
 /** Section 3. */
-export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
+export function CompaniesSection({ kind, offers, numbers, picked, onPick, updates, needsProof }: {
+  needsProof?: boolean;
+  updates?: ReactNode;
   kind: OfferJobType | null;
   offers: OffersState;
   numbers: EstimateNumbers;
@@ -301,6 +304,7 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
   else if (!figures.length && offers.status !== "ready") body = <p className="bare-helper" role="status">Loading the companies…</p>;
   else if (!figures.length) body = <>
     <p className="dj-companies-none">{COMPANIES_NONE}</p>
+    {updates}
     {notJoined.length > 0 && <div className="dj-not-joined" aria-labelledby="start-not-joined-heading">
       <h3 id="start-not-joined-heading">{NOT_JOINED_TITLE}</h3>
       <ul>
@@ -309,11 +313,19 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
           // job of a kind the company takes (owner, 2026-12-16); here every listed company takes the kind by construction.
           const rate = notJoinedShownRate(company, kind);
           const monthly = rate ? notJoinedMonthly(rate, numbers) : null;
+          const hours = numbers.weekHours && hoursAMonth(numbers.weekHours);
+          const minimum = rate?.unit === "hour" && rate.minHoursAMonth;
+          const labor = todayAMonth(numbers);
           return <li key={company.name}>
             <p className="dj-not-joined-name">{company.name}</p>
             <p>{notJoinedSays(company, kind)}</p>
             {rate && <p>{notJoinedRateWords(rate)}</p>}
-            {monthly && <><p>One robot, before set-up. Pace and local availability unknown.</p><p>{monthly}</p></>}
+            {monthly && <><p>If one robot can keep up, before set-up. Pace and local availability unknown.</p><p>{monthly}</p></>}
+            {rate && minimum && hours && hours < minimum ? <p>
+              At about {Math.round(hours)} hours a month, you’d pay for at least {minimum}.
+              {labor !== null && rate.low * minimum > labor && " Even the low end exceeds your current labor cost."}
+              {" "}A lower minimum could help.
+            </p> : null}
             <p>{company.terms}</p>
             <p className="dj-not-joined-source"><a href={company.website} target="_blank" rel="noreferrer">From its own website</a>, read <span className="dj-not-joined-date">{company.checked}</span>.</p>
           </li>;
@@ -335,11 +347,13 @@ export function CompaniesSection({ kind, offers, numbers, picked, onPick }: {
   return (
     <section className="dj-section dj-companies-section" aria-labelledby="start-companies-heading" aria-busy={offers.status === "loading" || undefined}>
       <PostSectionHeading n={3} id="start-companies-heading">Companies that take this kind of job</PostSectionHeading>
+      {needsProof && <p>These companies list packing or kitting. Check that they handle your items and every step before comparing costs.</p>}
       {kind && shownKind && figures.length > 0 && <div className="dj-companies-head">
         <p>{`${figures.length} ${figures.length === 1 ? "company" : "companies"} · ${jobKindLabel(shownKind)}`}</p>
         {seeAll}
       </div>}
       {body}
+      {(!kind || offers.status !== "ready" || figures.length > 0) && updates}
     </section>
   );
 }

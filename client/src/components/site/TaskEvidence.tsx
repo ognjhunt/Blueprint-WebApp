@@ -2,6 +2,37 @@ import { JOB_KIND_TODAY_CHECKED, jobKindTodayOf } from "@/data/jobKindToday";
 import { notJoinedForKind } from "@/data/companiesNotJoined";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
+// Only keep step flags in React state. Free text and calculator inputs stay in the browser.
+const stepsByName = {
+  kits: /\bkit(?:s|ting)?\b/i, fragile: /\b(?:glass|fragile|breakable)\b/i,
+  carton: /\b(?:cartons?|cardboard)\b/i, bottle: /\bbottles?\b/i,
+  shirt: /\bt[ -]?shirts?\b/i, ready: /\b(?:pre[ -]?sorted|presented|pre[ -]?picked)\b/i,
+  check: /\b(?:check|verify|scan)\w*/i, slip: /\bslips?\b/i, tape: /\btap(?:e|ing)\b/i,
+  label: /\blabel\w*/i, seal: /\bseal\w*/i, mixed: /\b(?:mixed|assorted|various)\b/i,
+  wrap: /\bwrap\w*/i, tangled: /\b(?:tangled|unsorted)\b/i,
+};
+export function workSteps(task: string, details?: Record<string, string>) {
+  const words = [task, ...Object.values(details ?? {})].join(" ");
+  return Object.entries(stepsByName).filter(([, pattern]) => pattern.test(words)).map(([name]) => name).join(" ");
+}
+
+function packingCheck(has: (step: keyof typeof stepsByName) => boolean) {
+  const checks = [
+    has("check") && "check the order", has("slip") && "insert the slip",
+    has("tape") && "tape the carton", has("label") && "apply the right label", has("seal") && "seal the package",
+  ].filter(Boolean);
+  const extra = checks.length ? " Ask for a full run to see whether it can " + checks.join(", then ") + "." : "";
+  if (has("kits")) return "Can it build mixed kits with the right count of each part and flag missing pieces?" + extra;
+  if (has("carton") || has("fragile")) {
+    const item = has("bottle") ? "each bottle" : "each item";
+    return "We have no comparable example for this whole order. Can it place " + item +
+      (has("carton") ? " in the carton" : "") + (has("fragile") ? " without breakage?" : " in the right count?") + extra;
+  }
+  if (has("ready") || has("shirt")) return "Try a presented " + (has("shirt") ? "shirt" : "item") +
+    " first. Does it go into your mailer without catching in the opening?" + extra;
+  return "Putting a presented item in a mailer is one step. Can it also pick assorted items, check the order and seal the bag?" + extra;
+}
+
 const questions: Partial<Record<OfferJobType, string>> = {
   palletizing: "Can it keep up with your line and stack each case size in the right pattern?",
   machine_tending: "Can it load your fixture and handle the door and controls between cycles?",
@@ -15,21 +46,23 @@ const questions: Partial<Record<OfferJobType, string>> = {
 
 // The public directory is the authority for which outside sources may be named here.
 // The private job page retains its separate count-only rule.
-export function TaskEvidence({ kind, kits }: { kind: OfferJobType | null; kits: boolean }) {
+export function TaskEvidence({ kind, steps, pace }: { kind: OfferJobType | null; steps: string; pace: number | null }) {
   const entry = jobKindTodayOf(kind);
   const example = entry?.state === "at_sites_today" && entry.examples.find(item =>
     item.basis === "own_site" && notJoinedForKind(kind).some(company => company.name === item.company));
   const checked = example ? example.checked : JOB_KIND_TODAY_CHECKED;
   const age = Date.now() - Date.parse(checked);
   const current = age >= 0 && age <= 180 * 86400000;
-  const question = kind === "packing_kitting" ? kits
-    ? "Can it build mixed kits with the right count of each part and flag missing pieces?"
-    : "Putting a presented item in a mailer is one step. Can it also pick assorted items, check the order and seal the bag?"
+  const has = (step: keyof typeof stepsByName) => steps.split(" ").includes(step);
+  const question = kind === "packing_kitting" ? packingCheck(has)
+    : kind === "palletizing" && has("mixed") ? "Ask to see mixed case sizes stacked in your pattern without crushing the lower layers."
+    : kind === "palletizing" && has("wrap") ? "Who wraps the load and moves the finished pallet away?"
+    : kind === "laundry_folding" && has("tangled") ? "Try a tangled load. How often does someone need to separate pieces before folding?"
     : kind && questions[kind];
   // Keep the step tied to its source if a different company becomes the first eligible example.
   let report = example && example.company + " reports the following. " + example.line;
   if (example && example.company === "Ultra" && kind === "packing_kitting") {
-    report = kits ? "Ultra lists kitting as a job its two-arm station does."
+    report = has("kits") ? "Ultra lists kitting as a job its two-arm station does."
       : "Ultra says its two-arm station packs items in plastic bags.";
   } else if (example && example.company === "Tutor Intelligence" && kind === "palletizing") {
     report = "Tutor Intelligence says its mobile arms stack goods on pallets.";
@@ -39,8 +72,9 @@ export function TaskEvidence({ kind, kits }: { kind: OfferJobType | null; kits: 
   return <section className="dj-evidence" aria-live="polite" aria-labelledby="today-heading">
     <h3 id="today-heading" tabIndex={-1}>What robots can do today</h3>
     {example ? <>
-      <p>{report}</p>
-      {question && <p><strong>Still to check</strong> · {question}</p>}
+      <p>{kind === "packing_kitting" && !has("kits") && (has("carton") || has("fragile")) ? "Related work only. " : ""}{report}</p>
+      {question && <p><strong>Still to check</strong> · {question}
+        {kind === "packing_kitting" && pace !== null && pace > 0 && ` Count only complete, undamaged orders. Can it sustain ${pace} an hour including stops?`}</p>}
       <p className="bare-helper"><a href={example.source} target="_blank" rel="noreferrer">{example.company} website</a>
         {" · Checked "}<time dateTime={checked}>{checked}</time>. {current ? "Company report. We haven’t checked performance at your site." : "This report may be out of date. Current capability is unknown."}</p>
     </> : <p>We don’t have a current company example for this work. Whether a robot could do it here is still open. Our sources were checked {checked}.</p>}

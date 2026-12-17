@@ -105,7 +105,7 @@ export function comparison(row: JobOfferRow, numbers: EstimateNumbers) {
   else if (!terms.itemsPerHour) notes.push("Output unknown. Any per-item example assumes your full volume.");
   const figure = !tooSmall && usable(pace) && (terms.itemsPerHour || terms.sitePays.kind === "per_item")
     ? offerAMonth(terms, numbers) : null;
-  const saving = help ? null : savingAMonth(todayAMonth(numbers), figure);
+  const saving = help || !terms.itemsPerHour ? null : savingAMonth(todayAMonth(numbers), figure);
   return { figure, saving, note: notes.join(" ") };
 }
 
@@ -115,7 +115,10 @@ export function cardRateLines(row: JobOfferRow, numbers: EstimateNumbers, kind: 
   const { figure, saving, note } = comparison(row, numbers);
   let line: string, tone: CardRateLines["tone"];
   if (saving) { const said = savingInWords(saving); line = `${said.words} for your job`; tone = said.tone; }
-  else if (figure) { line = `${range(figure.low, figure.high)} a month for your job`; tone = "none"; }
+  else if (figure) {
+    line = `${range(figure.low, figure.high)} a month if it can keep up`;
+    tone = "none";
+  }
   else {
     const noRate = terms.sitePays.kind === "after_review" || (terms.sitePays.kind === "by_robot" && !fleetLines(terms).some(robot => robot.rates));
     line = noRate ? "No rate yet" : "No monthly figure for your job"; tone = "none";

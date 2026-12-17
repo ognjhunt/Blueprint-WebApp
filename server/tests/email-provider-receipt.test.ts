@@ -238,3 +238,20 @@ describe("a Resend request that does not answer (audit R1, 2026-12-02)", () => {
     expect(resendRequestsPerSecond()).toBe(100);
   });
 });
+
+it("keeps private updates out of redirects and logs and rechecks permission at handoff", async () => {
+  process.env.RESEND_API_KEY = "re_synthetic";
+  process.env.RESEND_FROM_EMAIL = "fixture@example.test";
+  const transport = vi.fn(async () => new Response(JSON.stringify({ id: "mock" }), { status: 200 }));
+  vi.stubGlobal("fetch", transport);
+  const { sendEmail } = await import("../utils/email");
+  const opts = { to: "private@fixture.invalid", subject: "Verify", text: "fixture-code", privateRecipient: async () => true };
+  process.env.BLUEPRINT_EMAIL_TEST_REDIRECT = "tester@example.test";
+  expect((await sendEmail(opts)).sent).toBe(false);
+  delete process.env.BLUEPRINT_EMAIL_TEST_REDIRECT;
+  expect((await sendEmail({ ...opts, privateRecipient: async () => false })).sent).toBe(false);
+  expect(transport).not.toHaveBeenCalled();
+  expect((await sendEmail(opts)).sent).toBe(true);
+  expect(transport).toHaveBeenCalledOnce();
+  expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(/fixture.invalid|fixture-code/);
+});

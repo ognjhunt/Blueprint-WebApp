@@ -21,7 +21,6 @@ Object.assign(env, {
   GEMINI_API_KEY: 'harness-synthetic-not-a-key',
   // Company and staff accounts are real ID tokens from the local Auth emulator, verified by the product's middleware.
   FIREBASE_AUTH_EMULATOR_HOST: auth,
-  TASK_UPDATE_REVIEWER_UIDS: "demo-task-reviewer",
   TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET: 'harness-only-company-media-tickets',
 });
 // A smaller upload limit for a run that tests a video over it (`outreach-site-walk.spec.ts`, the 2026-11-29 stress test):

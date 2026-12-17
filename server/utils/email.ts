@@ -6,6 +6,8 @@ import { logger } from "../logger";
 import { BRAND } from "../../client/src/data/brand";
 
 interface SendEmailOptions {
+  /** Recheck private permission after waiting for a provider slot. Exclude the recipient from logs and redirects. */
+  privateRecipient?: () => Promise<boolean>;
   to: string;
   subject: string;
   text: string;
@@ -359,7 +361,7 @@ async function sendViaResend({
   sendGridCategories,
   sendGridCustomArgs,
   attachments,
-  idempotencyKey,
+  idempotencyKey, privateRecipient,
 }: SendEmailOptions): Promise<SendEmailResult> {
   const config = getResendConfig();
   if (!config.configured) {
@@ -369,6 +371,9 @@ async function sendViaResend({
   try {
     const resend = new Resend(config.apiKey);
     await waitForResendTurn();
+    if (privateRecipient && !(await privateRecipient())) {
+      return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "permanent" };
+    }
     // The SDK hands these options to fetch, so the signal closes the connection when time runs out. The race is what
     // bounds the wait, whatever a later SDK does with the signal; the timer is cleared as soon as either side answers.
     const controller = new AbortController();
@@ -395,7 +400,7 @@ async function sendViaResend({
     if (answer === "timed_out") {
       logger.error({
         ...buildEmailLogContext({ event: "email_dispatch_failed", provider: "resend",
-          to, subject, text, html, replyTo, attachments, sendGridCategories, sendGridCustomArgs }),
+          to: privateRecipient ? "" : to, subject, text, html, replyTo, attachments, sendGridCategories, sendGridCustomArgs }),
         failureReason: "provider_timeout",
         timeoutMs: RESEND_REQUEST_TIMEOUT_MS,
         outcome: "unknown",
@@ -417,7 +422,7 @@ async function sendViaResend({
       if (quota) reportResendQuotaExhausted(String(error?.name || "quota_exceeded"));
       logger.error({
         ...buildEmailLogContext({ event: "email_dispatch_failed", provider: "resend",
-          to, subject, text, html, replyTo, attachments, sendGridCategories, sendGridCustomArgs }),
+          to: privateRecipient ? "" : to, subject, text, html, replyTo, attachments, sendGridCategories, sendGridCustomArgs }),
         // Preserve the failure event without logging a raw provider payload,
         // which may echo recipient details or message content.
         failureReason: quota ? "provider_quota_exceeded"
@@ -436,7 +441,7 @@ async function sendViaResend({
       buildEmailLogContext({
         event: "email_dispatched",
         provider: "resend",
-        to,
+        to: privateRecipient ? "" : to,
         subject,
         text,
         html,
@@ -458,7 +463,7 @@ async function sendViaResend({
         ...buildEmailLogContext({
           event: "email_dispatch_failed",
           provider: "resend",
-          to,
+          to: privateRecipient ? "" : to,
           subject,
           text,
           html,
@@ -467,7 +472,7 @@ async function sendViaResend({
           sendGridCategories,
           sendGridCustomArgs,
         }),
-        err: serializeEmailError(error),
+        err: privateRecipient ? undefined : serializeEmailError(error),
       },
       "Failed to send email via Resend",
     );
@@ -585,6 +590,9 @@ export function resolveTestRedirect(to: string): { to: string; redirectedFrom?: 
 }
 
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
+  if (options.privateRecipient && (process.env.BLUEPRINT_EMAIL_TEST_REDIRECT?.trim() || !getEmailTransportStatus().configured)) {
+    return { sent: false, provider: null, messageId: null, outcome: "not_sent", failure: "permanent" };
+  }
   const redirect = resolveTestRedirect(options.to);
   const {
     to,
@@ -630,6 +638,7 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
   }
 
   return sendViaResend({
+    privateRecipient: options.privateRecipient,
     to,
     subject,
     text,

@@ -15,7 +15,7 @@ import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStruc
 
 /** A title's closing full stop in the accent colour, as the Fullshift concept screen sets it. The text is unchanged. */
 function Stop({ text }: { text: string }) {
-  return text.endsWith(".") ? <>{text.slice(0, -1)}<span className="pp-stop">.</span></> : <>{text}</>;
+  return /[.?]$/.test(text) ? <>{text.slice(0, -1)}<span className="pp-stop">{text.slice(-1)}</span></> : <>{text}</>;
 }
 
 /** A title broken before its last words on a wide screen (Bench's `<br>`): the space stays in the text, so it reads as one line. */
@@ -47,7 +47,7 @@ export default function Home() {
           <div className="home-width home-hero-grid">
             <div className="home-hero-left">
               <div className="home-headline">
-                <h1 id="home-title"><Broken text={HOME_TITLE} before="for " /></h1>
+                <h1 id="home-title"><Broken text={HOME_TITLE} before="do your" /></h1>
                 <p className="pp-hero-sub">{HOME_SUB_LINE}</p>
               </div>
               <HeroJobBox />

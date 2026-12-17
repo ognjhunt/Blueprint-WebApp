@@ -17,12 +17,12 @@ describe("Site-led homepage", () => {
   // the United States line under them. "AI robots" names the companies that answer (owner's focus, 2026-12-06).
   it("says the outcome and offers the site's button and the company's way in", () => {
     const { container } = render(<Home />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Post a job for robots.");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Could a robot do your job?");
     // The line under the headline (owner, 2026-12-16): describe, estimate, find companies.
-    expect(HOME_SUB_LINE).toBe("Describe your job, estimate your savings and find companies that could help.");
+    expect(HOME_SUB_LINE).toBe("See what’s possible today, what it could cost and who’s doing similar work.");
     expect(container).toHaveTextContent(HOME_SUB_LINE);
     // The hero holds the box and Continue (2026-12-10); the only "Post a job" link left is the closing band's.
-    expect(screen.getByRole("button", { name: "See my estimate" }).closest(".pp-hero")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Check my job" }).closest(".pp-hero")).not.toBeNull();
     const posts = screen.getAllByRole("link", { name: "Post a job" });
     expect(posts).toHaveLength(1);
     expect(posts[0]).toHaveAttribute("href", "/post");
@@ -31,7 +31,7 @@ describe("Site-led homepage", () => {
     expect(deploys).toHaveLength(2);
     for (const deploy of deploys) expect(deploy).toHaveAttribute("href", "/jobs");
     expect(deploys[0].closest(".pp-hero")).not.toBeNull();
-    expect(screen.getByText("Free for sites and for deployment companies. No email needed to see your estimate.").closest(".pp-hero")).not.toBeNull();
+    expect(screen.getByText("Free. No email required. Nothing is posted without your approval.").closest(".pp-hero")).not.toBeNull();
     // The United States line left the hero (2026-12-10); the posting form still says it.
     expect(container).not.toHaveTextContent("For now, jobs are shown to deployment companies only from sites in the United States.");
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);
@@ -85,7 +85,7 @@ describe("Site-led homepage", () => {
   it("Continue carries the words to /post in the history state, never in the address", () => {
     render(<Home />);
     fireEvent.change(box(), { target: { value: "We fold towels from a laundry cart and stack them by size." } });
-    fireEvent.click(screen.getByRole("button", { name: "See my estimate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
     expect(window.location.pathname).toBe("/post");
     expect(window.location.search).toBe("");
     expect(decodeURIComponent(window.location.href)).not.toContain("fold towels");
@@ -96,7 +96,7 @@ describe("Site-led homepage", () => {
   it("Continue with an empty box (or only spaces) goes to plain /post with nothing handed over", () => {
     render(<Home />);
     fireEvent.change(box(), { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "See my estimate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
     expect(window.location.pathname + window.location.search).toBe("/post");
     expect(jobFromHandoff()).toBeNull();
   });
@@ -104,7 +104,7 @@ describe("Site-led homepage", () => {
   it("keeps the page's ref and utm tags on the address Continue opens", () => {
     goTo("/?ref=Robot-Week&utm_source=newsletter");
     render(<Home />);
-    fireEvent.click(screen.getByRole("button", { name: "See my estimate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check my job" }));
     expect(window.location.pathname).toBe("/post");
     expect(window.location.search).toBe("?ref=robot-week&utm_source=newsletter");
   });
@@ -467,6 +467,7 @@ describe("Site-led homepage", () => {
       const block = shownPanel(card()).querySelector<HTMLElement>("[data-example-estimate]")!;
       const expected = EXPECTED_ESTIMATES[clip.slug];
       const rows = within(block).getAllByRole("listitem");
+      expect(block).toHaveTextContent("We assumed the robot costs and speeds.");
       expect(rows.map(row => row.textContent)).toEqual(expected.rows);
       for (const row of rows) {
         const value = row.querySelector("strong")!;
@@ -493,7 +494,7 @@ describe("Site-led homepage", () => {
     const estimate = { ...first, numbers: { ...first.numbers, perHour: null } };
     const { container } = render(<ClipEstimateRows estimate={estimate} />);
     expect(container.querySelector(".clip-estimate-note")).toHaveTextContent(/^1 person, 80 hours a week at \$17 an hour\. Example figures\.$/);
-    expect(container).not.toHaveTextContent("robots at");
+    expect(container).not.toHaveTextContent(/robots at|Saves|Costs .* more/);
   });
 
   // Loading (owner, 2026-12-10: faster clips, most of all on a phone). One video per clip, stacked in one frame. The first has

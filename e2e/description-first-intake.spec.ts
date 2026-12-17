@@ -73,18 +73,20 @@ for (const device of ["desktop", "mobile"] as const) {
       await page.goto("/?ref=Robot-Week&utm_source=newsletter&utm_medium=email&utm_campaign=dec&job=private-value", {
         referer: "https://news.example/some/path?id=9" });
       // The home page's Continue button (2026-12-10: the hero's box, to /post) carries the tags; its words go in the history state, not the address.
-      await page.locator("main .pp-hero").getByRole("button", { name: "See my estimate" }).click();
+      await page.locator("main .pp-hero").getByRole("button", { name: "Check my job" }).click();
       await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
       // An example button fills the box, and Continue hands the words over beside the tags; the job is the box's,
       // never the arriving address's.
       await page.goBack();
       const hero = page.locator("main .pp-hero");
       await hero.getByRole("button", { name: "Pack orders" }).click();
-      await hero.getByRole("button", { name: "See my estimate" }).click();
+      await hero.getByRole("button", { name: "Check my job" }).click();
       await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
       await expect(page.locator("#start-task")).toHaveValue("Pick the items for each order from bins and pack them into a box or mailer bag.");
       expect(page.url()).not.toContain("private-value");
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
+      await page.getByRole("button", { name: "Post my job", exact: true }).click();
+      await expect(page.locator("#start-post-heading")).toBeFocused();
       await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
@@ -134,6 +136,7 @@ for (const device of ["desktop", "mobile"] as const) {
         const save = () => page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
 
         await page.goto("/contact/site-operator");
+        await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeEnabled();
         await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
         await page.locator("#start-email").fill("qa@example.invalid");
         // Typing over a picked place drops its country and parts: the press asks for an address from the list, with the

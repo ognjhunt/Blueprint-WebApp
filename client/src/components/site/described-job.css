@@ -490,3 +490,26 @@
 .dj-updates .dj-chip { justify-content: center; }
 .dj-updates .dj-skip { justify-self: start; }
 .dj-updates fieldset:not([hidden]) { display: grid; gap: 16px; min-width: 0; border: 0; padding: 0; margin: 0; }
+
+.dj-invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 16px 0;
+  padding: clamp(16px, 3vw, 24px);
+  background: var(--site-action-pale);
+  border-radius: var(--site-radius);
+}
+.dj-invite strong { font-size: 18px; letter-spacing: -.02em; }
+.dj-invite p { margin: 4px 0 0; font-size: 15px; }
+.dj-invite .dj-chip { min-height: 46px; justify-content: center; white-space: normal; }
+.dj-updates summary { cursor: pointer; color: var(--site-link); text-decoration: underline; text-underline-offset: 3px; }
+.dj-updates details { font-size: 15px; }
+@media (max-width: 540px) { .dj-invite .dj-chip { width: 100%; } }
+.dj-post-choice { align-self: flex-start; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+.dj-preferences-fields { display: grid; gap: 14px; margin-top: 12px; }
+.dj-consent { font-size: 14px; line-height: 1.5; }
+.dj-consent p { margin: 0 0 5px; }
+.dj-updates .dj-preferences summary { font-size: 16px; min-height: 32px; }

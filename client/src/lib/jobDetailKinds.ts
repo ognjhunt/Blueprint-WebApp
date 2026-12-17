@@ -83,7 +83,7 @@ const RULES: ReadonlyArray<[OfferJobType, RegExp]> = [
   ["food_portioning", /\bportion\w*|\bingredients?\b/i],
   ["laundry_folding", /\bfold(?:s|ed|ing)?\b/i],
   ["sorting", /\bsort(?:s|ed|ing)?\b/i],
-  ["packing_kitting", /\bpack(?:s|ed|ing)?\b|\bkit(?:s|ting)?\b|\bmailer\w*/i],
+  ["packing_kitting", /\bpack(?:s|ed|ing)?\b|\bkit(?:s|ting)?\b|\bmailer\w*|\b(?:bottles?|slips?|tape|label)\b[\s\S]*\bcartons?\b|\bcartons?\b[\s\S]*\b(?:slips?|tape|label)\b/i],
   ["transport", /\bdeliver\w*|\bbring(?:s|ing)?\b|\bcarry(?:ing)?\b|\bcarries\b|\bcarried\b|\btransport\w*|\bshuttl\w*|\bfetch\w*|\bhaul\w*|\bbetween (?:floors|rooms|departments|buildings|stations|areas)\b|\belevators?\b|\broutes?\b|\bcarts?\b|\btotes?\b/i],
 ];
 

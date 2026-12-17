@@ -45,9 +45,9 @@ import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BarePro
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
-import { TaskEvidence } from "./TaskEvidence";
-import { TaskUpdates, localUpdates } from "./TaskUpdates";
-import type { UpdateTask } from "@/lib/taskUpdates";
+import { TaskEvidence, workSteps } from "./TaskEvidence";
+import { TaskUpdates } from "./TaskUpdates";
+import type { ReviewedTask, UpdateTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -270,7 +270,7 @@ function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
   return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
 }
 
-export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
+export function SiteCaptureStart({ onSavedChange, reviewed }: { reviewed?: ReviewedTask; onSavedChange?: (saved: boolean) => void } = {}) {
   const { currentUser, loading } = useAuth();
   const authoring = typeof window === "undefined" ? "default"
     : new URLSearchParams(window.location.search).get("authoring") || "default";
@@ -299,7 +299,7 @@ export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: bo
   const [form, setForm] = useState<{ generation: number; scope: string | null }>({ generation: 0, scope: null });
   if (form.scope !== null && form.scope !== storageKey) setForm({ generation: form.generation + 1, scope: null });
   else if (form.scope === null && checked !== null) setForm({ generation: form.generation, scope: checked });
-  return <SiteCaptureStartForm key={form.generation} storageKey={form.scope} onSavedChange={onSavedChange} />;
+  return <SiteCaptureStartForm key={form.generation} reviewed={form.generation === 0 ? reviewed : undefined} storageKey={form.scope} onSavedChange={onSavedChange} />;
 }
 
 /** The fields a person types or picks in, read from the form as it stands: whether any holds something. */
@@ -331,7 +331,7 @@ const draftHasMore = (draft: SiteCaptureDraft) => hasJobDetails(draft.details) |
  * in the prerendered page and the browser's first draw (a fresh draft), so it can be typed in before the page's script
  * runs.
  */
-function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: string | null; onSavedChange?: (saved: boolean) => void }) {
+function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewed?: ReviewedTask; storageKey: string | null; onSavedChange?: (saved: boolean) => void }) {
   const { currentUser, loading } = useAuth();
   const [initial] = useState(() => (storageKey ? readSiteCaptureRecovery(storageKey) : null) ?? newSiteCaptureRecovery());
   const recovery = useRef<SiteCaptureRecovery>(initial);
@@ -344,18 +344,19 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // The description box holds the words of a shared `?job=` link the person opened (`fillFromLink`): said under the box.
   // Words our own home page's box handed over are the person's own, and nothing is said (first-yes design, 3 and 11).
   const [fromLink, setFromLink] = useState(false);
+  // A suggested example or a home check starts in exploration. Leave ordinary posts and recovered drafts alone.
+  const [exploring, setExploring] = useState(false);
   const suggestion = useRef<{ words: string; kind: OfferJobType | null } | null>(null);
   const [update, setUpdate] = useState<UpdateTask | null>(null);
-  const [kits, setKits] = useState(() => /\bkit(?:s|ting)?\b/i.test(initial.draft.task));
-  const [longTask, setLongTask] = useState(initial.draft.task.trim().length > 240);
+  const [steps, setSteps] = useState(() => workSteps(initial.draft.task, cleanJobDetails(initial.draft.details) ?? {}));
   function resetComparison() {
     setPicked(null);
     setUpdate(null);
   }
   function reviewTask() {
     const box = formRef.current?.querySelector<HTMLTextAreaElement>("#start-task");
-    const words = box?.value.trim();
-    if (!words || words.length > 240) {
+    const words = box?.value.trim().replace(/[\r\n\t]+/g, " ");
+    if (!words) {
       box?.focus();
       return;
     }
@@ -503,11 +504,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
    */
   function fillFromLink(base: SiteCaptureRecovery): boolean {
     // Words from a link, else words the home page's job box handed over in the history state (never in the URL).
-    const shared = jobFromLink(suggestionSearch());
-    const words = shared ?? jobFromHandoff();
+    const shared = reviewed ? null : jobFromLink(suggestionSearch());
+    const words = reviewed?.task ?? shared ?? jobFromHandoff();
     if (!words || base.pending) return false;
-    const linked = exampleFromLink(suggestionSearch());
-    if (base.draft.task.trim() === words) {
+    const linked = reviewed ? null : exampleFromLink(suggestionSearch());
+    if (base.draft.task.trim() === words && (!reviewed || base.draft.kind === reviewed.kind)) {
+      if (reviewed?.ask) setPicked({ slug: reviewed.slug, name: reviewed.company });
+      setExploring(Boolean(linked || !shared));
       if (shared) {
         suggestion.current = { words, kind: linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words) };
         setFromLink(true);
@@ -518,7 +521,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     return putLinkWords(base, words, linked, shared !== null);
   }
   function putLinkWords(base: SiteCaptureRecovery, words: string, linked: string | null, shared: boolean): boolean {
-    const kind = linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words);
+    const kind = reviewed?.kind ?? (linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words));
     const { example: _example, kind: _kind, kindByHand: _byHand, ...kept } = base.draft;
     const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...kept, task: words, ...(linked ? { example: linked } : {}), ...(kind ? { kind } : {}) } };
     if (!siteCaptureRecoveryFits(next)) return false;
@@ -526,7 +529,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // The link may name an example whose hints go under the box (owner, 2026-12-07); the words stay in the box alone.
     exampleNow.current = linked; setExample(linked);
     setKind(kind ?? null);
+    if (reviewed?.ask) setPicked({ slug: reviewed.slug, name: reviewed.company });
     suggestion.current = shared ? { words, kind: kind ?? null } : null;
+    setExploring(Boolean(linked || !shared));
     setFromLink(shared);
     setLinkOffer(null);
     // The redraw replaces every field: the one the person is in keeps the focus, or what they type next goes nowhere
@@ -688,8 +693,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [taskEmpty, setTaskEmpty] = useState(() => initial.draft.task.trim().length === 0);
   function setTaskLength(length: number, words: string) {
     resetComparison();
-    setLongTask(length > 240);
-    setKits(/\bkit(?:s|ting)?\b/i.test(words));
+    setSteps(workSteps(words, detailsNow.current));
     if (!length) {
       setKind(null);
       exampleNow.current = null;
@@ -716,6 +720,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [example, setExample] = useState<string | null>(() => jobExampleByKey(initial.draft.example)?.key ?? null);
   const exampleNow = useRef<string | null>(example);
   function setDetails(next: JobDetails) {
+    setSteps(workSteps(taskWordsNow.current, next));
     detailsNow.current = next; setDetailsShown(next); showTaskCount(); readNumbersFrom(taskWordsNow.current, next);
   }
   // The kind of job whose four questions are shown (`jobDetailKinds.ts`): the example's, else read from the words by plain
@@ -830,9 +835,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [picked, setPicked] = useState<PickedRow | null>(null);
   // A pick holds only while its company is among the rows shown for the kind.
   const pickedShown = picked && offers.rows.some(row => row.slug === picked.slug) ? picked : null;
+  // A returning manager already reviewed this offer. Keep the editable task and
+  // posting consent, and restore the comparison as soon as the work changes.
+  const [showComparison, setShowComparison] = useState(false);
+  const returning = Boolean(!showComparison && !pending && reviewed?.ask && pickedShown?.slug === reviewed.slug
+    && kind === reviewed.kind && taskWordsNow.current.trim() === reviewed.task);
   const pickedCompanyNow = useRef<PickedRow | null>(null);
   pickedCompanyNow.current = pickedShown;
   const best = bestYear(companyFigures(offers.rows, numbers));
+  const needsProof = kind === "packing_kitting" && /\b(?:kits|fragile|carton|check|slip|label|tape)\b/.test(steps);
+  const emphasizeUpdates = !pickedShown && (!best || needsProof);
+  const showPostChoice = exploring && !pending && !taskEmpty && !pickedShown;
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -987,7 +1000,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
   async function submit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (update) return;
+    if (update || showPostChoice) return;
     // Nothing is sent before the account's saved copy is taken up: a job saved before is only ever sent again as itself.
     if (!ready) return;
     // A saved submission the server has not acknowledged is resent byte for byte only under the statements the form
@@ -1514,7 +1527,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <div className="dj-post-side">
           <BareBack href="/"><LineIcon name="prev" />Back</BareBack>
           {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-          <h1>Post a job</h1>
+          <h1>{!pending && !taskEmpty && !pickedShown ? "Check your job" : "Post a job"}</h1>
           {/* The page's own three steps (owner, 2026-12-16); the job page keeps Describe, A few taps, Live. */}
           <StartProgress step={0} steps={POST_PAGE_STEPS} />
           {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States
@@ -1643,6 +1656,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                       value={details[field.key] ?? ""} placeholder={hints[index]}
                       onChange={event => {
                         const next = { ...detailsNow.current, [field.key]: event.currentTarget.value };
+                        resetComparison();
                         setDetails(next);
                         const total = composedLength(taskLengthNow.current, taskClosedNow.current, next, kindNow.current);
                         if (total > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(total));
@@ -1658,23 +1672,32 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               </details>
             </div>
           </div>
-          {!taskEmpty && <TaskEvidence kind={kind} kits={kits} />}
+          {!returning && !taskEmpty && <TaskEvidence kind={kind} steps={steps} pace={numbers.perHour} />}
           </section>
 
+        {returning ? <button type="button" className="dj-skip" onClick={() => setShowComparison(true)}>Compare other options</button> : <>
         <EstimateSection kind={kind} numbers={numbers} touched={touched} onNumber={setNumber} best={best} />
-        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }} />
-
-        {localUpdates && !pending && !taskEmpty && !update && <div>
-          <button type="button" id="request-updates" className="dj-skip" onClick={reviewTask}
-            disabled={!ready || checkingPlace || state.status === "working"}>Email me when this changes</button>
-          {longTask && <p className="bare-helper">For updates, shorten the task above to 240 characters or fewer.</p>}
-        </div>}
+        <CompaniesSection kind={kind} offers={offers} numbers={numbers} picked={pickedShown} onPick={choice => { setUpdate(null); setPicked(choice); }}
+          needsProof={needsProof}
+          updates={!pending && !taskEmpty && !update && <div className={emphasizeUpdates ? "dj-invite" : ""}>
+            {emphasizeUpdates && <div><strong>Want to hear when a company can help?</strong>
+              <p>Just your email. Nothing gets posted.</p></div>}
+            <button type="button" id="request-updates" className={emphasizeUpdates ? "dj-chip dj-chip-solid" : "dj-skip"} onClick={reviewTask}
+              disabled={!ready || checkingPlace || state.status === "working"}>Email me when there’s a match</button>
+          </div>} /></>}
         {/* The post panel (owner, 2026-12-16): ask to meet the picked company, or post the job; the address, the email and
             the button as before. */}
-        <section hidden={Boolean(update)} className="dj-post-panel" aria-labelledby="start-post-heading">
+        {showPostChoice && !update && <button type="button" className="dj-skip dj-post-choice" aria-expanded="false"
+          aria-controls="post-details" onClick={() => {
+            // Move focus in this press. A delayed focus can close a new address lookup.
+            flushSync(() => setExploring(false));
+            document.getElementById("start-post-heading")?.focus();
+          }}>Post my job</button>}
+        <section id="post-details" hidden={Boolean(update) || showPostChoice} className="dj-post-panel" aria-labelledby="start-post-heading">
         <div className="dj-post-panel-head">
-          <h2 id="start-post-heading">{pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
-          <p>{pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
+          <h2 id="start-post-heading" tabIndex={-1}>{returning ? `Connect with ${pickedShown!.name}` : pickedShown ? `Ask to meet ${pickedShown.name}` : "Post your job"}</h2>
+          <p>{returning ? `We’ll list your job publicly without your name, address or contact details. Other approved companies can apply. If ${pickedShown!.name} agrees, we’ll exchange contact details. No call is required.`
+            : pickedShown ? `We post your job and ask ${pickedShown.name} to meet. Every other approved company can see it and apply too.`
             : "Every approved company can see it and apply or send you an offer."}</p>
         </div>
         <div className="dj-address">
@@ -1777,8 +1800,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         </fieldset>
         </form>
         {update && !pending && <TaskUpdates task={update} close={() => {
-          setUpdate(null);
-          window.requestAnimationFrame(() => document.getElementById("request-updates")?.focus());
+          flushSync(() => setUpdate(null));
+          document.getElementById("request-updates")?.focus();
         }} />}
         <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
         </div>

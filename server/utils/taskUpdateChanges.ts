@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { COMPANY_SLUG } from "../../client/src/lib/companySlug";
 import { createHash } from "node:crypto";
 import { pilotOfferStatementShowsBeforePosting, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { offerRateWords } from "../../client/src/lib/companyListRates";
@@ -38,7 +40,26 @@ export function evidenceChange(request: UpdateRequest, after: number, evidence: 
   return { key: digest([evidence.source, evidence.published]), revision: digest(evidence), text: `${evidence.summary}\n${evidence.source} (${evidence.published})` };
 }
 
-export type Change = { offer: string } | { evidence: string };
+// A reviewer checks the actual configuration against the public listing. A peak alone
+// is never measured output. A source is for staff review only, never a link in mail.
+export const reviewPlaceholder = "[Private review link]";
+export const changeSchema = z.union([
+  z.object({
+    offer: z.string().regex(COMPANY_SLUG),
+    plain: z.literal(true).optional(),
+    proof: z.object({
+      source: z.string().max(400).url().refine(value => {
+        try {
+          const u = new URL(value);
+          return u.protocol === "https:" && !u.search && !u.hash && !u.username && !u.password;
+        } catch { return false; }
+      }),
+      goodUnitsPerHour: z.number().positive().finite().max(1_000_000),
+    }).strict().optional(),
+  }).strict(),
+  z.object({ evidence: z.string().regex(/^[a-z0-9-]{1,64}$/) }).strict(),
+]);
+export type Change = z.infer<typeof changeSchema>;
 export async function readChange(tx: FirebaseFirestore.Transaction, request: UpdateRequest, after: number, change: Change) {
   if ("evidence" in change) return evidenceChange(request, after, reviewedEvidence[change.evidence]);
   // Bypass the one-minute public cache. Read listing, approval and the same first eligible offer together with consent.
@@ -52,7 +73,14 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
   if (request.state && states !== "all_us" && !(Array.isArray(states) && states.includes(request.state))) return null;
   const c = request.criterion;
   if (c?.barrier === "coverage" && !request.state) return null;
-  if (c && !["price", "coverage", "exploring"].includes(c.barrier)) return null;
+  if (c && !["price", "coverage", "exploring", "pace"].includes(c.barrier)) return null;
+  let reason = "";
+  if (c?.barrier === "pace") {
+    const good = change.proof?.goodUnitsPerHour;
+    if (!good || good < (c.minimum?.value ?? 0) || (terms.itemsPerHour && good > terms.itemsPerHour)) return null;
+    reason = (c.minimum ? `You asked for at least ${c.minimum.value} good units an hour. ` : "") +
+      `The company reports ${good} good units an hour on similar work.\n`;
+  } else if (change.proof) return null;
   if (c?.barrier === "price") {
     const pays = terms.sitePays;
     const hourly = terms.fleet?.map(r => r.rates?.hour);
@@ -61,9 +89,15 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
         ? { unit: "usd_robot_hour", value: Math.max(...hourly as number[]) } : null;
     if (!rate || (c.maximum && (rate.unit !== c.maximum.unit || rate.value > c.maximum.value))) return null;
   }
+  const company = offerCompanyShownToSite(listed.company)!.name;
+  const summary = offerRateWords(terms) + ".";
+  const next = change.plain
+    ? `Still interested? Describe your job at ${appOrigin()}/post and choose “Ask to meet”.`
+    : `Fullshift checked this offer against your request. The company hasn’t seen your job. Review the offer:\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
   return {
+    company, summary: change.proof ? `The company reports ${change.proof.goodUnitsPerHour} good units an hour on similar work. ${summary}` : summary,
     key: digest([change.offer, offer.index, offer.data.publishedAtIso]),
-    revision: digest(offer.body),
-    text: `${offerCompanyShownToSite(listed.company)!.name} published new terms. ${offerRateWords(terms)}.\nCheck minimums, staffing, local availability and output with the company. These terms are not a quote.\nOpen ${appOrigin()}/post and describe your job to compare.`,
+    revision: digest([offer.body, change.proof]),
+    text: `${company} published new terms${request.state ? " covering " + request.state : ""}.\n${reason}${summary}\nCheck minimums, staffing, local availability and output with the company. These terms are not a quote.\n\nReview the company at ${appOrigin()}/companies/${change.offer}\n${next} We haven’t shared your request.`,
   };
 }

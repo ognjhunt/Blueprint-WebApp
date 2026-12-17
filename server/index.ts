@@ -8,6 +8,7 @@ import { GLOBAL_RATE_LIMIT_SKIP_PATHS } from "./utils/globalRateLimitPolicy";
 import { registerRoutes } from "./routes";
 import { privateWorkLogPath } from "./utils/blueprintWorkLogPrivacy";
 import { startOutboxPump } from "./utils/captureOutbox";
+import { startTaskUpdateRecovery } from "./utils/taskUpdates";
 import { setupVite, serveStatic } from "./vite";
 import { redirectRemovedPublicAssets } from "./utils/removedPublicAssets";
 import { registerLegacyPublicRedirects } from "./utils/legacyPublicRedirects";
@@ -478,6 +479,7 @@ app.use((req, res, next) => {
   const PORT = env.PORT;
   // Customer email is delivered from this process; local QA that disables
   // the background loops sends nothing.
+  const stopTaskUpdates = startTaskUpdateRecovery();
   const stopOutboxPump = !disableOpsAutomationScheduler
     ? startOutboxPump()
     : () => undefined;
@@ -489,11 +491,12 @@ app.use((req, res, next) => {
     : () => undefined;
   server.on("close", () => {
     void stopOutboxPump();
+    void stopTaskUpdates();
     stopBetaOpsMonitor();
   });
   // A deploy replaces this instance with SIGTERM: new connections and passes stop at once, what is running finishes
   // within the grace, the ops lease is handed back for the new instance, then the process exits (`gracefulShutdown.ts`).
-  exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopBetaOpsMonitor] }));
+  exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopTaskUpdates, stopBetaOpsMonitor] }));
   server.listen(PORT, "0.0.0.0", () => {
     logger.info({ port: PORT }, "Server listening");
   });

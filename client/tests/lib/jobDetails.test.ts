@@ -102,6 +102,7 @@ describe("the kind of job read from the words", () => {
     ["Pick the items for each order from bins and pack them into a box or mailer bag.", "packing_kitting"],
     ["Place a measured portion of each ingredient into trays moving on a conveyor.", "food_portioning"],
     // Words that say nothing plain fall to generic.
+    ["Glass bottles\nCardboard carton\nCheck order, insert slip, tape and label", "packing_kitting"],
     ["Move boxes", null],
     ["Pick up parts from the bin and place them in the fixture", null],
     ["Press the green button to start", null],
