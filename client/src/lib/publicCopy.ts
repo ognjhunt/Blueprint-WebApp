@@ -330,6 +330,12 @@ export const HOME_US_ONLY = "U.S. sites only for now";
 /** Preview of the home hero with a job box (`?hero=b` or `?hero=c`): its label and button (the placeholder types itself out, `useTypingPlaceholder`). */
 export const HERO_BOX_LABEL = "What do you do, and what would you like to improve?";
 export const HERO_BOX_CONTINUE = "Check my job";
+// Owner, 2026-12-17: Tab in the empty home box takes the example the placeholder shows. The hint shows the key, then the
+// words ("Press" is read by a screen reader only); the status line is heard once after Tab fills the box.
+export const HERO_TAB_HINT_PRESS = "Press";
+export const HERO_TAB_HINT_KEY = "Tab";
+export const HERO_TAB_HINT = "to use this example";
+export const HERO_TAB_ADDED = "Example added. Press Tab again to move on.";
 /** Short titles for the hero box's example buttons (C1, C2), by example key. */
 export const HERO_EXAMPLE_SHORT_TITLES: Record<string, string> = {
   pack: "Pack orders", fold: "Fold towels", palletize: "Stack cases", portion: "Portion food", totes: "Move totes", sort: "Sort items",

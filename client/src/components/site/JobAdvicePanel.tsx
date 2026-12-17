@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { withCsrfHeader } from "@/lib/csrf";
 import { reviewBudgetMs, factLabels, ADVICE_NOTICE, ADVICE_VERSION, safeAdviceText, type JobAdvice } from "@/lib/jobAdvice";
-import { JOB_EXAMPLES } from "@/lib/jobExamples";
+import { isUntouchedExample } from "@/lib/jobExamples";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import type { OfferJobType } from "@/lib/pilotOffers";
 
@@ -25,7 +25,7 @@ export function JobAdvicePanel({ task, description, kind, onKind, onReviewed }: 
     const delay = window.setTimeout(() => setStatus(current => current === "busy" ? "slow" : current), 4000);
     return () => window.clearTimeout(delay);
   }, [status]);
-  if (task === description && JOB_EXAMPLES.some(item => item.starter === description)) return null;
+  if (task === description && isUntouchedExample(description)) return null;
   if (!safeAdviceText(task) || !safeAdviceText(description)) return <p className="bare-helper">Your check stays local. To use AI, review the length and remove contact details, pay or links from the description.</p>;
 
   async function check() {

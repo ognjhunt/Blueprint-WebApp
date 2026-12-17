@@ -89,6 +89,49 @@ export const MORE_TYPED_STARTERS = {
 /** The twelve sentences the home box types, in turn: each hero example's starter, then one of the more, alternating so the settings vary. */
 export const TYPED_STARTERS: readonly string[] = JOB_EXAMPLES.flatMap((example, index) => [example.starter, Object.values(MORE_TYPED_STARTERS)[index]]);
 
+/**
+ * What each typed sentence's site wants to improve, keyed like the sentences (owner, 2026-12-17: Tab in the home box takes
+ * the example and adds what the site wants to improve; no figures in them; the home page's six example buttons add it too,
+ * "make the example buttons add the second sentence too"). Each reads as one goal to `inferGoal`,
+ * leaves the kind read from the sentence as it was and adds no restriction to the check ("avoid" would read as one):
+ * client/tests/lib/typedExampleGoals.test.ts.
+ */
+export const TYPED_IMPROVEMENTS = {
+  "pack": "We have a backlog at peak and want to handle orders faster.",
+  "pharmacy": "We want fewer mistakes and consistent accuracy at busy times.",
+  "fold": "We're short staffed and cannot find people to hire.",
+  "machine-tending": "We want to cover nights and run the overnight shift unattended.",
+  "palletize": "We pay a lot of overtime here and want to cut labor costs.",
+  "hospital-carts": "We are short staffed and cannot hire porters.",
+  "portion": "We want consistent servings and fewer mistakes.",
+  "grocery-restock": "We struggle to staff the night shift.",
+  "totes": "We want to reduce overtime and cut labor costs.",
+  "hotel-rooms": "We're short staffed at weekends and want rooms ready sooner.",
+  "sort": "We want fewer errors and less damage.",
+  "trailer-loading": "It is our bottleneck and we want to speed up output.",
+} as const;
+
+const TYPED_BY_SENTENCE = new Map<string, string>([
+  ...JOB_EXAMPLES.map(example => [example.starter, example.key] as const),
+  ...Object.entries(MORE_TYPED_STARTERS).map(([key, sentence]) => [sentence, key] as const),
+]);
+
+/** A typed sentence and what its site wants to improve, one space between; any other words come back as they are. */
+export function fullerTypedExample(sentence: string): string {
+  const key = TYPED_BY_SENTENCE.get(sentence) as keyof typeof TYPED_IMPROVEMENTS | undefined;
+  return key ? `${sentence} ${TYPED_IMPROVEMENTS[key]}` : sentence;
+}
+
+/**
+ * Whether the words are one of the six examples, untouched: its starter, or the starter with what its site wants to improve
+ * (2026-12-17: the home buttons, Tab and the placeholder hand over the fuller text; an untouched example is still an
+ * example, so a link may replace it and no AI check is offered for it).
+ */
+export function isUntouchedExample(words: string): boolean {
+  const trimmed = words.trim();
+  return JOB_EXAMPLES.some(example => example.starter === trimmed || fullerTypedExample(example.starter) === trimmed);
+}
+
 /** The example with this key, or null. */
 export const jobExampleByKey = (key: unknown): JobExample | null => JOB_EXAMPLES.find(example => example.key === key) ?? null;
 
