@@ -121,10 +121,12 @@ for (const width of [1440, 390]) {
     await expect(page.locator("#start-email")).toBeHidden();
     await page.goto(example("pack"));
     await expect(box).toHaveValue(JOB_EXAMPLES[0].starter);
-    await expect(page.getByText("Resume previous job")).toBeVisible();
+    // Owner, 2026-12-17: the link names the earlier draft and how it starts (it was "Resume previous job").
+    const earlier = page.getByRole("button", { name: "Go back to your earlier draft: “Unload trucks”", exact: true });
+    await expect(earlier).toBeVisible();
     await page.reload();
     await expect(box).toHaveValue(JOB_EXAMPLES[0].starter);
-    await page.getByRole("button", { name: "Resume previous job" }).click();
+    await earlier.click();
     await expect(box).toHaveValue("Unload trucks");
     await expect(page.locator("#start-pay")).toHaveValue("25");
     expect(writes.map(w => w.path)).toEqual(["/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/request", "/api/task-updates/verify"]);

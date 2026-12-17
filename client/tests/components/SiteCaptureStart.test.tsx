@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { DESCRIBE_EXAMPLE, DEVELOPMENT_AUTHORING_LINKS, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, RESTORED_DRAFT_LINE, RESTORED_DRAFT_START_OVER, SiteCaptureStart, earlierDraftLink } from "@/components/site/SiteCaptureStart";
 import { GENERIC_DETAIL_HINTS, JOB_EXAMPLES, JOB_EXAMPLES_TITLE, fullerTypedExample } from "@/lib/jobExamples";
 import { jobFromHandoff } from "@/lib/jobLink";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
@@ -18,6 +18,7 @@ import { JOB_DETAILS_TITLE, JOB_DETAIL_FIELDS, composeJobDescription, jobDetailF
 import { EXAMPLE_KIND, jobDetailHints, jobKindLabel } from "@/lib/jobDetailKinds";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
+import { DESCRIBED_JOB_KEY, writeDescribedJob } from "@/lib/describedJob";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
 import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
 import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
@@ -2013,7 +2014,12 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: "My own words for the job", location: "Austin, TX" });
       handOver("Words from the home page");
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText("Resume previous job");
+      // Owner, 2026-12-17: "why do i see previous job when i didnt have any previous job??" The link names the earlier
+      // draft and shows how it starts, in the page only.
+      await screen.findByRole("button", { name: "Go back to your earlier draft: “My own words for the job”" });
+      expect(earlierDraftLink("My own words for the job")).toBe("Go back to your earlier draft: “My own words for the job”");
+      // The words just brought are this visit's: no "You wrote this here earlier" beside the link.
+      expect(screen.queryByText(RESTORED_DRAFT_LINE)).toBeNull();
       expect(document.querySelector("#start-task")).toHaveValue("Words from the home page");
       expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
       expect(JSON.parse(localStorage.getItem(siteCaptureDraftKey(null, "default"))!).draft.task).toBe("My own words for the job");
@@ -2071,7 +2077,7 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: pack.starter, example: "pack", kind: "sorting", kindByHand: true });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText("Resume previous job");
+      await screen.findByRole("button", { name: earlierDraftLink(pack.starter) });
       expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
       expect(savedDraft()).toMatchObject({ task: pack.starter, kind: "sorting", kindByHand: true });
     });
@@ -2102,7 +2108,7 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: own, location: "Austin, TX", email: "keep@example.test" });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText("Resume previous job");
+      await screen.findByRole("button", { name: earlierDraftLink(own) });
       expect(document.querySelector("#start-email")).toHaveValue("");
       expect(savedDraft()).toMatchObject({ task: own, email: "keep@example.test" });
     });
@@ -2119,7 +2125,7 @@ describe("a link that carries the job", () => {
       seedDraft(null, previous);
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText("Resume previous job");
+      await screen.findByRole("button", { name: earlierDraftLink(previous.task) });
       expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
       expect(document.querySelector("#start-location")).toHaveValue("");
       expect(document.querySelector("#start-email")).toHaveValue("");
@@ -2130,7 +2136,7 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: pack.starter, example: "pack", kind: "pick_place", details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" } });
       portionLink();
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText("Resume previous job");
+      await screen.findByRole("button", { name: earlierDraftLink(pack.starter) });
       expect(document.querySelector("#start-task")).toHaveValue(portion.starter);
       expect(savedDraft().details[JOB_DETAIL_FIELDS[0].key]).toBe("About 200 a day");
     });
@@ -2145,7 +2151,7 @@ describe("a link that carries the job", () => {
       seedDraft(null, { task: "Load boxes onto our own cart", location: "Austin, TX", email: "keep@example.test" });
       openLink("?job=Wrap+pallets+in+film");
       await renderReady(<SiteCaptureStart />);
-      await screen.findByText("Resume previous job");
+      await screen.findByRole("button", { name: earlierDraftLink("Load boxes onto our own cart") });
       expect(document.querySelector("#start-task")).toHaveValue("Wrap pallets in film");
       expect(document.querySelector("#start-email")).toHaveValue("");
       expect(savedDraft().email).toBe("keep@example.test");
@@ -2158,6 +2164,193 @@ describe("a link that carries the job", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
     expect(document.querySelector("#start-task")).toHaveValue("");
     expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
+  });
+});
+
+// Owner, 2026-12-17: "and why do i see previous job when i didnt have any previous job??", "but this is an incognito new
+// window...", then "Build all three". The earlier-draft link shows how the earlier draft starts, in the page only.
+describe("the earlier-draft link's words", () => {
+  it("takes about the first 40 characters, cut at a word, line breaks as spaces, with … only when cut", () => {
+    expect(earlierDraftLink("Fold cless asnd linens from a laundry cart and stack them by size."))
+      .toBe("Go back to your earlier draft: “Fold cless asnd linens from a laundry…”");
+    expect(earlierDraftLink("Move totes\nto the cart")).toBe("Go back to your earlier draft: “Move totes to the cart”");
+    expect(earlierDraftLink("  Pack orders.  ")).toBe("Go back to your earlier draft: “Pack orders.”");
+    // Exactly 40 is not cut; one past is, at the word before.
+    const forty = "Stack cases on the pallet by the dock ok";
+    expect(forty).toHaveLength(40);
+    expect(earlierDraftLink(forty)).toBe(`Go back to your earlier draft: “${forty}”`);
+    expect(earlierDraftLink(`${forty}!`)).toBe("Go back to your earlier draft: “Stack cases on the pallet by the dock…”");
+    // One long word is cut at 40.
+    expect(earlierDraftLink("x".repeat(60))).toBe(`Go back to your earlier draft: “${"x".repeat(40)}…”`);
+    for (const none of ["", "   ", null, undefined]) expect(earlierDraftLink(none)).toBe("Go back to your earlier draft");
+  });
+
+  it("names the main draft and still brings it back on a press", async () => {
+    const key = seedDraft(null, { task: "Fold cless asnd linens from a laundry cart and stack them by size.", location: "Austin, TX" });
+    window.history.replaceState({ bpJob: "Words from the home page" }, "", "/post");
+    try {
+      const view = await renderReady(<SiteCaptureStart />);
+      const link = await screen.findByRole("button", { name: "Go back to your earlier draft: “Fold cless asnd linens from a laundry…”" });
+      expect(document.querySelector("#start-task")).toHaveValue("Words from the home page");
+      // Never in the address.
+      expect(decodeURIComponent(window.location.href)).not.toContain("Fold");
+      const reload = vi.fn();
+      vi.stubGlobal("location", { ...window.location, reload, pathname: "/post", search: "", href: window.location.href });
+      fireEvent.click(link);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(window.history.state).toBeNull();
+      vi.unstubAllGlobals();
+      vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: { request: async (_key: string, action: () => unknown) => action() } });
+      vi.stubGlobal("fetch", (url: unknown, init?: unknown) => places.answer?.(String(url)) ?? fetchMock(url, init));
+      vi.stubGlobal("FormData", window.FormData);
+      view.unmount();
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Fold cless asnd linens from a laundry cart and stack them by size."));
+      expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Fold cless asnd linens from a laundry cart and stack them by size.");
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+});
+
+// Owner, 2026-12-17 (the same three questions, then "Build all three"): a draft this visit did not bring says it was
+// written here earlier and is kept only in this browser, with "Start over", which clears it from both of this browser's
+// stores, so a reload does not bring it back.
+describe("a draft written here earlier", () => {
+  const line = () => screen.queryByText(RESTORED_DRAFT_LINE);
+  const startOver = () => screen.getByRole("button", { name: RESTORED_DRAFT_START_OVER });
+  /** Every field of the form, as a browser shows it: by id, its value (and whether it is ticked). */
+  const fields = () => Array.from(document.querySelectorAll<HTMLInputElement>("form input, form textarea, form select"))
+    .map(field => [field.id || field.name, field.value, field.type === "checkbox" || field.type === "radio" ? field.checked : null]);
+  const stored = () => JSON.stringify([Object.entries(window.localStorage), [...durability.rows.entries()]]);
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("is said with the words, and Start over leaves the form as a fresh browser sees it, cleared from both stores", async () => {
+    // What a browser with nothing saved shows.
+    const fresh = await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+    expect(line()).toBeNull();
+    const freshFields = fields();
+    fresh.unmount();
+    window.localStorage.clear(); window.sessionStorage.clear(); durability.rows.clear();
+
+    const key = seedDraft(null, { task: "Fold cless asnd linens from a laundry cart and stack them by size.", location: "Austin, TX",
+      email: "earlier@example.test", kind: "sorting", kindByHand: true, details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" }, startDate: "2027-01-04" });
+    const earlier = JSON.parse(window.localStorage.getItem(key)!);
+    writeDescribedJob({ draftId: earlier.requestId, kind: "sorting", numbers: { people: 3, weekHours: 60, payAnHour: 31, perHour: 90 },
+      touched: { people: true, weekHours: true, payAnHour: true, perHour: true }, atIso: new Date().toISOString() });
+    const view = await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Fold cless asnd linens from a laundry cart and stack them by size."));
+    expect(line()).toBeInTheDocument();
+    // Above the description box.
+    expect(line()!.compareDocumentPosition(document.querySelector("#start-task")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stored()).toContain("Fold cless");
+
+    fireEvent.click(startOver());
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(""));
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveFocus());
+    expect(line()).toBeNull();
+    expect(screen.queryByRole("button", { name: RESTORED_DRAFT_START_OVER })).toBeNull();
+    // The example chips of an empty box, no details, no kind, the example numbers.
+    expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument();
+    expect(fields()).toEqual(freshFields);
+    expect(screen.queryByText(/We read this as/)).toBeNull();
+    // Gone from this browser's copy and its durable mirror, and the estimate's numbers with them.
+    await waitFor(() => expect(stored()).not.toMatch(/Fold cless|About 200|earlier@example|Austin|2027-01-04/));
+    const now = JSON.parse(window.localStorage.getItem(key)!);
+    expect(now.requestId).not.toBe(earlier.requestId);
+    expect(now.draft).toMatchObject({ task: "", location: "", email: "" });
+    expect(durability.rows.get(key)!.value).toMatchObject({ requestId: now.requestId, draft: { task: "", location: "", email: "" } });
+    expect(window.localStorage.getItem(DESCRIBED_JOB_KEY) ?? "").not.toContain(earlier.requestId);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // A reload brings nothing back, and says nothing.
+    view.unmount();
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+    expect(document.querySelector("#start-task")).toHaveValue("");
+    expect(line()).toBeNull();
+    expect(fields()).toEqual(freshFields);
+  });
+
+  it("goes once anything in the form is edited, and the words stay", async () => {
+    for (const edit of [
+      () => describeTask("Move totes to the cart, daily"),
+      () => fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Dallas" } }),
+    ]) {
+      seedDraft(null, { task: "Move totes to the cart", location: "Austin, TX" });
+      const view = await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(line()).toBeInTheDocument());
+      edit();
+      expect(line()).toBeNull();
+      expect((document.querySelector("#start-task") as HTMLTextAreaElement).value).toMatch(/^Move totes to the cart/);
+      view.unmount();
+      window.localStorage.clear(); durability.rows.clear();
+    }
+  });
+
+  it("is said for details alone, but not for a place and an email alone, nor in a fresh browser", async () => {
+    seedDraft(null, { task: "", details: { [JOB_DETAIL_FIELDS[0].key]: "About 200 a day" } });
+    let view = await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(line()).toBeInTheDocument());
+    view.unmount();
+    window.localStorage.clear(); durability.rows.clear();
+    seedDraft(null, { task: "", location: "Austin, TX", email: "kept@example.test" });
+    view = await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(document.querySelector("#start-location")).toHaveValue("Austin, TX"));
+    expect(line()).toBeNull();
+    view.unmount();
+    window.localStorage.clear(); durability.rows.clear();
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+    expect(line()).toBeNull();
+  });
+
+  it("is not said for words this visit brought: the home page's, a link's, an example link's, or with a saved job", async () => {
+    const visits: Array<[string, () => void, () => Promise<unknown>]> = [
+      ["home words over a draft", () => window.history.replaceState({ bpJob: "Words from the home page" }, "", "/post"),
+        () => screen.findByRole("button", { name: earlierDraftLink("Move totes to the cart") })],
+      ["a link's words over a draft", () => window.history.replaceState(null, "", "/post?job=Words+from+the+link"),
+        () => screen.findByRole("button", { name: "Use these words" })],
+      ["an example link over a draft", () => window.history.replaceState(null, "", "/post?job=x&example=portion"),
+        () => screen.findByRole("button", { name: earlierDraftLink("Move totes to the cart") })],
+      ["the same words handed over again", () => window.history.replaceState({ bpJob: "Move totes to the cart" }, "", "/post"),
+        () => waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Move totes to the cart"))],
+    ];
+    for (const [name, open, settled] of visits) {
+      seedDraft(null, { task: "Move totes to the cart", location: "Austin, TX" });
+      open();
+      const view = await renderReady(<SiteCaptureStart />);
+      await settled();
+      expect(line(), name).toBeNull();
+      view.unmount();
+      window.localStorage.clear(); window.sessionStorage.clear(); durability.rows.clear();
+      window.history.replaceState(null, "", "/");
+    }
+    // A saved job has its own buttons.
+    const key = siteCaptureDraftKey(null, "default");
+    const fresh = newSiteCaptureRecovery();
+    const draft = { ...fresh.draft, task: "Move totes to the cart", location: "Austin, TX", region: "us" as const };
+    const body = JSON.stringify({ requestId: fresh.requestId, retryToken: fresh.retryToken, buyerType: "site_operator",
+      taskStatement: composeJobDescription(draft.task, null), siteLocation: draft.location, captureRegion: draft.region });
+    const saved = { ...fresh, draft, pending: { body, endpoint: "/api/inbound-request", acknowledged: true } };
+    window.localStorage.setItem(key, JSON.stringify(saved));
+    durability.rows.set(key, { retired: false, value: JSON.parse(JSON.stringify(saved)) });
+    await renderReady(<SiteCaptureStart />);
+    await screen.findByRole("button", { name: "Return to saved job" });
+    expect(line()).toBeNull();
+    expect(screen.queryByRole("button", { name: RESTORED_DRAFT_START_OVER })).toBeNull();
+  });
+
+  it("keeps the words, and says nothing false, when this browser cannot save the reset", async () => {
+    const key = seedDraft(null, { task: "Move totes to the cart", location: "Austin, TX" });
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(line()).toBeInTheDocument());
+    vi.stubGlobal("navigator", { userAgent: navigator.userAgent, locks: { request: async () => { throw new Error("blocked"); } } });
+    fireEvent.click(startOver());
+    await screen.findByText(/This browser can't save your progress\./);
+    expect(document.querySelector("#start-task")).toHaveValue("Move totes to the cart");
+    expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Move totes to the cart");
+    // "It is saved only in this browser" may no longer hold: the line goes, and the browser's own line says what is true.
+    expect(line()).toBeNull();
   });
 });
 

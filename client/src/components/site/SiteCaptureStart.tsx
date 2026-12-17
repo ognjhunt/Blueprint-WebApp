@@ -271,6 +271,28 @@ export const jobFromLinkOffer = (title: string | null) => title
 export const JOB_FROM_LINK_OFFER_BUTTON = "Use this example";
 export const JOB_FROM_LINK_WORDS_BUTTON = "Use these words";
 
+/**
+ * Said above the box when the form opens holding words (or details) this visit did not bring: a draft this browser kept
+ * from an earlier visit (owner, 2026-12-17: "why do i see previous job when i didnt have any previous job??", "but this is
+ * an incognito new window...", then "Build all three"). "Start over" clears it from both of this browser's stores.
+ */
+export const RESTORED_DRAFT_LINE = "You wrote this here earlier. It is saved only in this browser.";
+export const RESTORED_DRAFT_START_OVER = "Start over";
+/**
+ * The link back to the draft kept before a check's words came (it was "Resume previous job" until 2026-12-17): it shows
+ * how that draft starts, about its first 40 characters cut at a word, on the page only, never in an address or a request.
+ */
+export const EARLIER_DRAFT_LINK = "Go back to your earlier draft";
+const EARLIER_DRAFT_EXCERPT = 40;
+export function earlierDraftLink(task: string | null | undefined): string {
+  const words = (task ?? "").replace(/\s+/g, " ").trim();
+  if (!words) return EARLIER_DRAFT_LINK;
+  if (words.length <= EARLIER_DRAFT_EXCERPT) return `${EARLIER_DRAFT_LINK}: “${words}”`;
+  const space = words.lastIndexOf(" ", EARLIER_DRAFT_EXCERPT);
+  const start = words.slice(0, space >= EARLIER_DRAFT_EXCERPT / 2 ? space : EARLIER_DRAFT_EXCERPT).replace(/[\s.,;:!?…-]+$/, "");
+  return `${EARLIER_DRAFT_LINK}: “${start}…”`;
+}
+
 /** A draft a link may replace: no description or only an example's untouched starter words, and no details under it. */
 function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
   const words = draft.task.trim();
@@ -488,6 +510,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // Set in the same update as a restored draft, so the button never comes on over fields about to be redrawn.
   const [readyScope, setReadyScope] = useState<string | null>(storageKey);
   const ready = storageKey !== null && readyScope === storageKey;
+  // The form opened holding a draft this visit did not bring (`RESTORED_DRAFT_LINE`), until anything is edited.
+  const [restored, setRestored] = useState(false);
+  // In a check's own slot (`bpCheck`), the link back names how the draft kept before it starts (`earlierDraftLink`).
+  const earlierDraft = useMemo(() => {
+    const check = typeof window === "undefined" ? null : window.history.state?.bpCheck;
+    if (!ready || typeof check !== "string" || !storageKey?.endsWith(`:${check}`)) return EARLIER_DRAFT_LINK;
+    return earlierDraftLink(readSiteCaptureRecovery(storageKey.slice(0, -check.length - 1))?.draft.task);
+  }, [ready, storageKey]);
   const typedBeforeSavedJob = useRef<SiteCaptureDraft | null>(null);
   // The field a person was in when a restored draft redrew the form: focus goes back to it.
   const refocus = useRef<string | null>(null);
@@ -515,6 +545,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       const focused = typeof document === "undefined" ? null : document.activeElement;
       if (restore && focused instanceof HTMLElement && focused.id && formRef.current?.contains(focused)) refocus.current = focused.id;
       adoptRecovery(saved, restore);
+      // Words or details this visit did not bring (not a link's, an example link's, the home page's, a check's or a
+      // reviewed task's): said above the box, with "Start over".
+      const brought = Boolean(reviewed || window.history.state?.bpCheck || jobFromLink(suggestionSearch())
+        || exampleFromLink(suggestionSearch()) || jobFromHandoff());
+      setRestored(restore && !saved.pending && !brought && (saved.draft.task.trim() !== "" || hasJobDetails(saved.draft.details)));
       // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
       const length = draftLength(saved.draft);
       setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null);
@@ -1057,7 +1092,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
       setTaskLength(String(other.draft.task ?? "").trim().length, String(other.draft.task ?? "")); setDraftDetails(other.draft);
-      setFootage(null); suggestion.current = null; resetComparison(); setFromLink(false); setLinkOffer(null); setResetVersion(value => value + 1);
+      setFootage(null); suggestion.current = null; resetComparison(); setFromLink(false); setLinkOffer(null); setRestored(false); setResetVersion(value => value + 1);
     }
   }
   function setDraftDetails(draft: SiteCaptureDraft) {
@@ -1109,8 +1144,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
   // A job this browser already saved stays one button away. Starting a different one replaces only this device's copy
   // of it: the saved job is not touched, and its private link still opens it. Nothing is shown until both stores hold
   // the fresh draft, and a failure part way puts the saved job's copy back, so "Return to saved job" still works.
+  // "Start over" beside a draft written here earlier (`RESTORED_DRAFT_LINE`) is the same reset: its words leave both
+  // stores, or, when they cannot, stay as they are and the line goes (it could no longer say where they are kept).
   async function startNewJob() {
-    if (operationInFlight.current || !recovery.current.pending?.acknowledged) return;
+    const overRestored = restored && !recovery.current.pending;
+    if (operationInFlight.current || !(recovery.current.pending?.acknowledged || overRestored)) return;
     operationInFlight.current = true;
     setStartingNew(true);
     const fresh = newSiteCaptureRecovery();
@@ -1121,9 +1159,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       const saved = await withSiteCaptureRecoveryLock(storageKey,
         () => active.current && replaceSiteCaptureRecoveryDurably(storageKey, recovery.current, fresh));
       if (!active.current) return;
-      if (!saved) { setStorageAvailable(false); return; }
+      if (!saved) { setStorageAvailable(false); setRestored(false); return; }
       setStorageAvailable(true);
       typedBeforeSavedJob.current = null;
+      setRestored(false);
+      if (overRestored) refocus.current = "start-task";
       clearDescribedJob();
       setExploring(false);
       choosePriority(null);
@@ -1141,7 +1181,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
       setFootage(null); setFootageError(null); setCaptureReceived(false);
       setResetVersion(value => value + 1);
     } catch {
-      if (active.current) setStorageAvailable(false);
+      if (active.current) { setStorageAvailable(false); setRestored(false); }
     } finally {
       operationInFlight.current = false;
       if (active.current) setStartingNew(false);
@@ -1725,7 +1765,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
           {!showPostChoice && <PrivacyPanel className={interactive ? "dj-post-privacy" : "dj-post-privacy dj-privacy-waits"} title={WHO_YOU_MEET_TITLE}>{`${WHO_YOU_MEET_LINE} ${POST_PAGE_PRIVACY_LINE_PAY}`}</PrivacyPanel>}
         </div>
         <div className="dj-post-form">
-        <form ref={formRef} className="contents" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label={heading}>
+        <form ref={formRef} className="contents" method="post" noValidate onSubmit={submit} onChange={() => { setRestored(false); retainDraft(); }} aria-label={heading}>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
@@ -1772,7 +1812,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange, onHeadingChange, revi
               // suggestion's history state. Keep it on Back, off the resumed job.
               window.history.pushState(null, "", "/post");
               window.location.reload();
-            }}>Resume previous job</button>}
+            }}>{earlierDraft}</button>}
+            {restored && ready && !pending && !linkOffer && !fromLink && !window.history.state?.bpCheck && <p className="bare-helper" id="start-task-restored">
+              {RESTORED_DRAFT_LINE}{" "}
+              <button type="button" className="bare-inline-link" disabled={startingNew} onClick={() => void startNewJob()}>{RESTORED_DRAFT_START_OVER}</button>
+            </p>}
             {linkOffer && !pending && <p className="bare-helper" id="start-task-link-offer">
               {jobFromLinkOffer(linkOffer.example ? jobExampleByKey(linkOffer.example)?.title ?? null : null)}{" "}
               <button type="button" className="bare-inline-link" onClick={takeLinkWords}>{linkOffer.example ? JOB_FROM_LINK_OFFER_BUTTON : JOB_FROM_LINK_WORDS_BUTTON}</button>

@@ -75,10 +75,11 @@ for (const device of ["desktop", "mobile"] as const) {
       });
       await page.goto("/?ref=Robot-Week&utm_source=newsletter&utm_medium=email&utm_campaign=dec&job=private-value", {
         referer: "https://news.example/some/path?id=9" });
-      // The home page's Continue button (2026-12-10: the hero's box, to /post) carries the tags; its words go in the history state, not the address.
-      await page.locator("main .pp-hero").getByRole("button", { name: "Check my job" }).click();
+      // The header's "Post a job" carries the tags (an empty hero box stays on the home page, owner 2026-12-17).
+      await page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Post a job" }).click();
       await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
-      // An example button fills the box, and Continue hands the words over beside the tags; the job is the box's,
+      // An example button fills the box, and Continue (2026-12-10: the hero's box, to /post) hands the words over in the
+      // history state beside the tags, not in the address; the job is the box's,
       // never the arriving address's.
       await page.goBack();
       const hero = page.locator("main .pp-hero");

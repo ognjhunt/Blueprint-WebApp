@@ -94,6 +94,22 @@ Added the same day, on top of the other tool's branch once it was merged in:
   job?" at every width; on wide screens that is 85 px, down from up to 99.
   The longer box label now has its row to itself, and "U.S. sites only for
   now" closes the small print under the buttons.
+- **An empty box, a restored draft, and the earlier-draft link.** The owner
+  asked "why is 'check my job' enabled with just placeholder text/without my
+  own input? and then when i click it why do i always see this" (/post holding
+  words typed earlier), then "and why do i see previous job when i didnt have
+  any previous job??" and "but this is an incognito new window...". Both were
+  the visitor's own unposted words, kept in that browser only. We proposed
+  three changes and their wording; the owner said "Build all three". "Check my
+  job" with an empty box stays on the home page, puts the cursor in the box
+  and says "Describe your job first, or press Tab to use the example." (where
+  the Tab hint can show) or "Describe your job first, or pick an example
+  below." (elsewhere); the button stays enabled, and the header's "Post a job"
+  still opens the plain form. On /post, a draft this visit did not bring says
+  "You wrote this here earlier. It is saved only in this browser." with
+  "Start over", which clears it from both of the browser's stores. "Resume
+  previous job" became "Go back to your earlier draft: “…”", showing how that
+  draft starts, on the page only.
 
 Left as they were, by rule: the "Blueprint news and updates" opt-in label (a
 recorded statement; a new wording needs a new version and the owner's yes) and
