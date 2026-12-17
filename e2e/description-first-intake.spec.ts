@@ -93,17 +93,21 @@ for (const device of ["desktop", "mobile"] as const) {
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
       await expect(page.locator("#start-post-heading")).toBeFocused();
-      await page.locator("#start-location").fill("Aust");
-      const [details] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === "/api/location-autocomplete/country"),
-        page.getByRole("listbox", { name: "Location suggestions" }).getByRole("option", { name: "Austin" }).click(),
-      ]);
-      expect(details.ok()).toBe(true);
-      await expect(page.locator("#start-location")).toHaveValue("Austin");
+      const address = page.locator("#start-location");
+      await address.fill("Aust");
+      const option = page.getByRole("listbox", { name: "Location suggestions" }).getByRole("option", { name: "Austin" });
+      await expect(option).toBeVisible();
+      // Use the field's keyboard path while the freshly opened panel settles into view.
+      // The separate provider scenarios below exercise pointer selection on both devices.
+      await address.press("ArrowDown");
+      await expect(option).toHaveAttribute("aria-selected", "true");
+      await address.press("Enter");
+      await expect(address).toHaveValue("Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
       await expect.poll(() => bodies.length).toBe(1);
+      expect(bodies[0].siteLocation).toBe("Austin");
       expect(bodies[0].context.arrivalSource).toEqual({ ref: "robot-week", utmSource: "newsletter", utmMedium: "email", utmCampaign: "dec" });
       expect(JSON.stringify(bodies[0].context.arrivalSource)).not.toMatch(/private-value|some\/path|id=9/);
     });
