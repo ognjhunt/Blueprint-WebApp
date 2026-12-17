@@ -6,6 +6,11 @@
     <script>(function () {
       if (!/^\/(post|contact\/site-operator)\/?$/i.test(location.pathname)) return;
       try {
+        if (/^#review-match=[a-f0-9]{64}$/.test(location.hash)) {
+          window.__fullshiftReview = location.hash.split("=")[1];
+          history.replaceState(history.state, "", location.pathname);
+          return;
+        }
         var query = new URLSearchParams(location.search);
         var job = query.get("job");
         if (!job) return;

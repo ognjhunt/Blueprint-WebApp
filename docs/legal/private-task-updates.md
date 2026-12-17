@@ -52,6 +52,27 @@ Use generic example links. Keep personal data out of links, logs and external AI
    acceptance does not establish receipt. The email points to the public company
    profile and the normal posting and meeting flow. No private data is sent to a company.
 
+### Returning from a match
+
+The default offer email includes a private review link valid for up to seven days.
+Anyone with the link can read the short task and company terms. Do not forward it.
+The browser removes the random secret from the fragment before loading the app.
+The server accepts it only in a POST body, stores a digest for lookup and checks
+delivery, current consent, suppression and the unchanged listing on each read.
+There is no click record. A stop deletes access. The preview shows a placeholder.
+Choosing **Edit and compare** or **Ask to meet** takes the task into the usual
+browser draft flow. The latter selects that eligible company for review. Posting,
+verification and mutual introduction still require the usual explicit steps.
+
+For a manual comparison, alternate comparable first offers within a task group
+between the default and **Send just the public company link without a saved task**
+before previewing. Never send both versions to a request. Tally provider acceptances
+and independently confirmed mutual introductions in aggregate by version for the same
+follow-up window. Report accepted meetings per 100 visitors only if separate visitor
+denominators and outcomes are independently known for each group. Otherwise use per
+100 accepted emails and mark outcomes without attribution as unknown. Do not link
+private requests to public jobs or collect identifiers to fill gaps.
+
 The same-origin staff API uses authenticated JSON POSTs with Firebase bearer token,
 App Check and CSRF cookie/header under `/api/task-updates/staff/`. Review with
 `review` and e.g. `{"kind":"packing_kitting","state":"TX","barrier":"pace"}`.

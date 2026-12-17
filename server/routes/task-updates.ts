@@ -7,7 +7,7 @@ import { BARRIERS } from "../../client/src/lib/taskUpdates";
 import { PILOT_OFFER_JOB_TYPES } from "../../client/src/lib/pilotOffers";
 import { requireExecutionRole } from "../middleware/requireAdminRole";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
-import { requestSchema, requestUpdate, reviewChange, reviewUpdates, stateCode, stopUpdate, verifyUpdate } from "../utils/taskUpdates";
+import { readMatch, requestSchema, requestUpdate, reviewChange, reviewUpdates, stateCode, stopUpdate, verifyUpdate } from "../utils/taskUpdates";
 
 const router = Router();
 
@@ -43,6 +43,11 @@ router.post("/verify", handle(async (req, res) => {
   const { request, code } = verify.parse(req.body);
   const ok = await padded(verifyUpdate(request, code));
   res.status(ok ? 200 : 400).json({ ok });
+}));
+router.post("/match", handle(async (req, res) => {
+  const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
+  const match = await readMatch(token);
+  res.status(match ? 200 : 404).json(match);
 }));
 router.post("/stop", handle(async (req, res) => {
   const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{40}\.[a-f0-9]{64}$/) }).strict().parse(req.body);

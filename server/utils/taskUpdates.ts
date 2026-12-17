@@ -16,7 +16,7 @@ import { posterEmailCodeHash, posterEmailKey } from "./sitePoster";
 import { logger } from "../logger";
 import { getEmailTransportStatus, sendEmail } from "./email";
 import { demoUpdatesEnabled, productionUpdatesEnabled } from "./taskUpdateRuntime";
-import { digest, readChange, type Change } from "./taskUpdateChanges";
+import { digest, readChange, reviewPlaceholder, type Change } from "./taskUpdateChanges";
 
 const brief = (max: number) => z.string().trim().min(1).max(max).refine(s => /[a-z]/i.test(s)
   && !/[\x00-\x1f$]|\b(?:wages?|salary|pay rate)\b/i.test(s) && !containsContactDetails(s)
@@ -49,7 +49,12 @@ const stopLine = (id: string, nonce: string) =>
   `Stop and delete this request at ${appOrigin()}/post#stop-updates with this stop code:\n${stopCode(id, nonce)}`;
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+type ReviewLink = {
+  hash: string; until: number; sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
+};
 type RecordData = {
+  reviewKeys?: string[];
+  reviews?: ReviewLink[];
   sealed: Awaited<ReturnType<typeof encryptBoundFieldValue>>;
   delivery?: Delivery; deliverAt?: number; expires_at: Date;
   nonce: string; consentAt: number; version: string;
@@ -69,7 +74,7 @@ type Delivery = {
   key: string; sealed: RecordData["sealed"]; until: number; attempts: number;
   lock?: string;
 };
-type Letter = { subject: string; text: string; match?: { change: Change; preview: string } };
+type Letter = { subject: string; text: string; match?: { change: Change; preview: string; link?: ReviewLink } };
 
 // Keep one encrypted letter with its consent. Deleting the request also cancels the queue.
 // A retry must use the original bytes, including unsubscribe token, within Resend’s 24-hour window.
@@ -163,11 +168,40 @@ export async function reviewUpdates(filters: { kind?: string; state?: string; ba
   return { rows, cursor: docs.length === 50 ? docs[49].id : null };
 }
 
+const subjectFor = (request: UpdateRequest) => `Fullshift update · ${jobKindLabel(request.kind)}`;
+
+// No open event. The capability reads only the short task and the still-current public match.
+export async function readMatch(token: string) {
+  const hash = digest(token), store = database();
+  const [doc] = (await store.collection(collection).where("reviewKeys", "array-contains", hash).limit(1).get()).docs;
+  if (!doc) return null;
+  return store.runTransaction(async tx => {
+    const row = (await tx.get(doc.ref)).data() as RecordData | undefined;
+    if (!active(row)) return null;
+    const link = row.reviews?.find(entry => entry.hash === hash);
+    if (!link || link.until <= Date.now()) return null;
+    const { change, preview } = JSON.parse(await decryptBoundFieldValue(link.sealed,
+      collection + "/" + doc.id + "/review/" + hash)) as { change: Extract<Change, { offer: string }>; preview: string };
+    const request = await unseal(doc.id, row);
+    if (await isEmailSuppressed(request.email, "optional_updates", tx)) return null;
+    const update = await readChange(tx, request, row.verifiedAt, change);
+    if (!update || !("company" in update) || !row.sent.includes(update.key) ||
+      digest([doc.id, row.nonce, update, subjectFor(request)]) !== preview) return null;
+    return { task: request.task, kind: request.kind, company: update.company, slug: change.offer, summary: update.summary };
+  });
+}
+
+function markSent(row: RecordData & { status: "verified" }, key: string, link?: ReviewLink) {
+  const reviews = (row.reviews ?? []).filter(item => item.until > Date.now());
+  if (link) reviews.push(link);
+  return { sent: [...row.sent, key], reviews, reviewKeys: reviews.map(item => item.hash) };
+}
+
 async function previewFor(tx: FirebaseFirestore.Transaction, id: string, row: RecordData, request: UpdateRequest, change: Change) {
   if (!active(row)) return null;
   const update = await readChange(tx, request, row.verifiedAt, change);
   if (!update || row.sent.includes(update.key) || row.failed?.includes(update.key)) return null;
-  const subject = `Fullshift update · ${jobKindLabel(request.kind)}`;
+  const subject = subjectFor(request);
   return { subject, text: update.text, key: update.key, preview: digest([id, row.nonce, update, subject]) };
 }
 
@@ -183,10 +217,18 @@ export async function reviewChange(id: string, change: Change, approval?: string
     const { subject, preview } = update;
     if (approval) {
       if (!reviewer || approval !== preview) return null;
-      const text = appendCommercialEmailFooter({ email: request.email, scope: "optional_updates",
-        text: update.text + "\n\n" + stopLine(id, row.nonce) });
       const now = Date.now();
-      tx.update(ref, { ...await enqueue(id, row.nonce, { subject, text, match: { change, preview } }, now),
+      let body = update.text;
+      let link: ReviewLink | undefined;
+      if ("offer" in change && !change.plain) {
+        const token = randomBytes(32).toString("hex"), hash = digest(token);
+        const sealed = await encryptBoundFieldValue(JSON.stringify({ change, preview }), collection + "/" + id + "/review/" + hash);
+        link = { hash, sealed, until: now + 7 * 86400000 };
+        body = body.replace(reviewPlaceholder, `${appOrigin()}/post#review-match=${token}`);
+      }
+      const text = appendCommercialEmailFooter({ email: request.email, scope: "optional_updates",
+        text: body + "\n\n" + stopLine(id, row.nonce) });
+      tx.update(ref, { ...await enqueue(id, row.nonce, { subject, text, match: { change, preview, link } }, now),
         lastReview: { by: digest(reviewer), at: now, preview } });
     }
     return { subject, text: update.text, preview };
@@ -233,7 +275,7 @@ export async function deliverOne(id: string) {
     const mail = { to: request.email, subject: letter.subject, text: letter.text };
     if (demo) {
       tx.set(store.collection(mailbox).doc(id), { ...mail, expires_at: row.expires_at });
-      tx.set(ref, { ...clearLetter(row), ...(match && active(row) ? { sent: [...row.sent, match.key] } : {}) });
+      tx.set(ref, { ...clearLetter(row), ...(match && active(row) ? markSent(row, match.key, letter.match?.link) : {}) });
       return;
     }
     tx.update(ref, { deliverAt: Date.now() + 90_000, delivery: { ...delivery, lock, attempts: delivery.attempts + 1 } });
@@ -261,7 +303,7 @@ export async function deliverOne(id: string) {
     }
     const final = clearLetter(row);
     if (claim.changeKey && final.status === "verified") {
-      if (result.sent) final.sent = [...final.sent, claim.changeKey];
+      if (result.sent) Object.assign(final, markSent(final, claim.changeKey, claim.reviewed?.link));
       else final.failed = [...(final.failed ?? []), claim.changeKey];
     }
     tx.set(ref, final);

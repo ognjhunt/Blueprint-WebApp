@@ -42,9 +42,11 @@ export function evidenceChange(request: UpdateRequest, after: number, evidence: 
 
 // A reviewer checks the actual configuration against the public listing. A peak alone
 // is never measured output. A source is for staff review only, never a link in mail.
+export const reviewPlaceholder = "[Private review link]";
 export const changeSchema = z.union([
   z.object({
     offer: z.string().regex(COMPANY_SLUG),
+    plain: z.literal(true).optional(),
     proof: z.object({
       source: z.string().max(400).url().refine(value => {
         try {
@@ -87,9 +89,15 @@ export async function readChange(tx: FirebaseFirestore.Transaction, request: Upd
         ? { unit: "usd_robot_hour", value: Math.max(...hourly as number[]) } : null;
     if (!rate || (c.maximum && (rate.unit !== c.maximum.unit || rate.value > c.maximum.value))) return null;
   }
+  const company = offerCompanyShownToSite(listed.company)!.name;
+  const summary = offerRateWords(terms) + ".";
+  const next = change.plain
+    ? `Still interested? Describe your job at ${appOrigin()}/post and choose “Ask to meet”.`
+    : `Your job is ready to review. Meet this company?\n${reviewPlaceholder}\nAnyone with this link can see your task for seven days. Keep it private.`;
   return {
+    company, summary: change.proof ? `The company reports ${change.proof.goodUnitsPerHour} good units an hour on similar work. ${summary}` : summary,
     key: digest([change.offer, offer.index, offer.data.publishedAtIso]),
     revision: digest([offer.body, change.proof]),
-    text: `${offerCompanyShownToSite(listed.company)!.name} published new terms${request.state ? " covering " + request.state : ""}.\n${reason}${offerRateWords(terms)}.\nCheck minimums, staffing, local availability and output with the company. These terms are not a quote.\n\nReview the company at ${appOrigin()}/companies/${change.offer}\nStill interested? Describe your job at ${appOrigin()}/post and choose “Ask to meet”. We haven’t shared your request.`,
+    text: `${company} published new terms${request.state ? " covering " + request.state : ""}.\n${reason}${summary}\nCheck minimums, staffing, local availability and output with the company. These terms are not a quote.\n\nReview the company at ${appOrigin()}/companies/${change.offer}\n${next} We haven’t shared your request.`,
   };
 }

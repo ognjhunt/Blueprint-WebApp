@@ -70,7 +70,7 @@ export function PrivateRequestReview() {
     }
     const offer = String(values.get("offer")).trim().replace(/\/$/, "").split("/").pop();
     const proof = values.has("source") ? { goodUnitsPerHour: Number(values.get("pace")), source: values.get("source") } : undefined;
-    void run("preview", { id: selected?.id, change: { offer, proof } });
+    void run("preview", { id: selected?.id, change: { offer, proof, ...(values.has("plain") ? { plain: true } : {}) } });
   }
   return <div className="bare-group">
     <p>Verified requests only. Keep these details inside Fullshift.</p>
@@ -104,6 +104,7 @@ export function PrivateRequestReview() {
             <label><input type="checkbox" checked={evidence} disabled={busy} onChange={event => setEvidence(event.target.checked)} /> Use a reviewed source instead</label>
             {evidence ? <label>Reviewed evidence key<input required name="evidence" className="bare-input" disabled={busy} /></label>
               : <label>Fullshift company link<input required name="offer" className="bare-input" disabled={busy} /></label>}
+            {!evidence && <label><input type="checkbox" name="plain" disabled={busy} /> Send just the public company link without a saved task</label>}
             {!evidence && row.criterion?.barrier === "pace" && <>
               <label>Measured good units per hour<input name="pace" className="bare-input" required disabled={busy} type="number" min="0.01" step="any" /></label>
               <label>Public source for that run<input name="source" className="bare-input" type="url" required disabled={busy} /></label>

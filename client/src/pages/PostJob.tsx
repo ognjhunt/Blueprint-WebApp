@@ -5,7 +5,8 @@
  */
 import { useEffect, useState } from "react";
 
-import { StopUpdates } from "@/components/site/TaskUpdates";
+import type { ReviewedTask } from "@/lib/taskUpdates";
+import { MatchReview, StopUpdates } from "@/components/site/TaskUpdates";
 import { SEO } from "@/components/SEO";
 import { loadCaptureLiveStatus } from "@/components/site/CaptureLiveStatusLater";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
@@ -17,6 +18,10 @@ export default function PostJob() {
   // The saved screen's live status line comes apart from the form's code; it is fetched at idle once the page has loaded,
   // so a saved job's screen draws it at once.
   useEffect(() => schedulePostLoadIdleTask(() => void loadCaptureLiveStatus()), []);
+  const [token] = useState(() => typeof window !== "undefined" &&
+    (window as Window & { __fullshiftReview?: string }).__fullshiftReview);
+  const [reviewed, setReviewed] = useState<ReviewedTask>();
+  useEffect(() => { delete (window as Window & { __fullshiftReview?: string }).__fullshiftReview; }, []);
   const [stop, setStop] = useState(() => typeof window !== "undefined" && window.location.hash === "#stop-updates");
   useEffect(() => {
     const read = () => setStop(window.location.hash === "#stop-updates");
@@ -28,7 +33,9 @@ export default function PostJob() {
     <>
       <SEO title={`${POST_JOB} | Fullshift`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
       <div className="bare-page dj-post-page">
-        {stop ? <div className="bare-screen"><StopUpdates /></div> : <SiteCaptureStart />}
+        {stop ? <div className="bare-screen"><StopUpdates /></div> : token && !reviewed
+          ? <div className="bare-screen"><MatchReview token={token} choose={setReviewed} /></div>
+          : <SiteCaptureStart reviewed={reviewed} />}
       </div>
     </>
   );

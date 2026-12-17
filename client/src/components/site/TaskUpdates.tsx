@@ -5,14 +5,18 @@ import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { jobKindLabel } from "@/lib/jobDetailKinds";
 import { US_STATE_NAMES } from "@/lib/pilotOffers";
 import { BARRIERS, TASK_SOURCE, UPDATE_BUTTON, UPDATE_CONSENT, UPDATE_VERSION,
-  type Barrier, type Criterion, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
+  type Barrier, type Criterion, type TaskMatch, type ReviewedTask, type UpdateRequest, type UpdateTask } from "@/lib/taskUpdates";
 
-async function send(action: "request" | "verify" | "stop", body: object) {
-  const response = await fetch(`/api/task-updates/${action}`, {
+async function api(action: "request" | "verify" | "stop" | "match", body: object) {
+  return fetch(`/api/task-updates/${action}`, {
     method: "POST", referrerPolicy: "no-referrer", cache: "no-store",
     headers: await withAppCheckHeader(await withCsrfHeader({ "Content-Type": "application/json" }, { refresh: true })),
     body: JSON.stringify(body),
   });
+}
+
+async function send(action: "request" | "verify" | "stop", body: object) {
+  const response = await api(action, body);
   if (!response.ok && response.status !== 400) throw new Error();
   return response.ok;
 }
@@ -110,6 +114,7 @@ export function TaskUpdates({ task, close }: { task: UpdateTask; close: () => vo
         <div className="dj-consent"><p>{UPDATE_CONSENT}</p>
           <details><summary>What we save</summary>
             <p>Leave out names, addresses and pay. No job will be posted. We save your email, the task and source shown above, any answers you give and your permission.
+              Match emails may include a private link. Anyone with it can see your task for seven days.
               We keep unverified requests for up to a day and verified requests for a year. Use the stop code in any email to delete sooner.
               We keep separate records to prevent abuse and honor unsubscribes. Lost your code? Contact privacy@tryblueprint.io.</p>
           </details>
@@ -135,4 +140,37 @@ export function StopUpdates() {
     <button className="dj-chip dj-chip-solid" type="submit">Stop updates and delete my request</button>
     <p role="status">{message}</p>
   </form>;
+}
+
+export function MatchReview({ token, choose }: { token: string; choose: (task: ReviewedTask) => void }) {
+  const [match, setMatch] = useState<TaskMatch>();
+  const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void api("match", { token }).then(async response => {
+      if (response.status === 404) {
+        if (active) setError("This link expired or the match changed.");
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (active) setMatch(data);
+    }).catch(() => { if (active) setError("We couldn’t load your task."); });
+    return () => { active = false; };
+  }, [token, attempt]);
+  if (!match) return <div className="dj-updates">
+    <p role="status">{error || "Checking the current offer…"}</p>
+    {error && <><button type="button" className="dj-chip" onClick={() => { setError(""); retry(attempt + 1); }}>Try again</button>
+      <a href="/post">Check a job</a></>}
+  </div>;
+  return <section className="dj-updates" aria-labelledby="match-title">
+    <h1 id="match-title">Your job is ready to review</h1>
+    <p><strong>{jobKindLabel(match.kind)}</strong><br />{match.task}</p>
+    <p><a className="bare-inline-link" href={`/companies/${match.slug}`} target="_blank" rel="noreferrer">{match.company}</a> published new terms. {match.summary}</p>
+    <p>Check minimums, staffing, availability and output with the company.</p>
+    <p>Your request is private. To ask for a meeting, review and post your job on the next screen.</p>
+    <button type="button" className="dj-chip dj-chip-solid" onClick={() => choose({ ...match, ask: true })}>Ask to meet {match.company}</button>
+    <button type="button" className="dj-skip" onClick={() => choose({ ...match, ask: false })}>Edit and compare</button>
+  </section>;
 }

@@ -168,6 +168,42 @@ it("rechecks version, suppression, area, units, the entire rate range and approv
   expect(record()).toBeUndefined();
 });
 
+it.each([true, false])("issues a revocable read-only link only for a delivered match, plain=%s", async plain => {
+  await requestUpdate(request, "local");
+  const stop = mail().split("\n").at(-1)!;
+  expect(await verifyUpdate(request, code())).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  publish();
+  const id = record()[0].split("/")[1];
+  const change = plain ? { offer: slug, plain: true as const } : { offer: slug };
+  const preview = await reviewChange(id, change);
+  expect(preview?.text).not.toContain("#review-match=");
+  expect(await reviewChange(id, plain ? { offer: slug } : { offer: slug, plain: true }, preview!.preview, "ops")).toBeNull();
+  await reviewChange(id, change, preview!.preview, "ops");
+  expect(await reviewChange(id, { offer: slug })).toBeNull();
+  if (plain) {
+    expect(mail()).not.toContain("#review-match=");
+    return;
+  }
+  const token = mail().match(/#review-match=([a-f0-9]{64})/)![1];
+  const before = JSON.stringify(record());
+  expect(before).not.toContain(token);
+  expect((await post("match", { token: "a".repeat(64) })).status).toBe(404);
+  const match = await post("match", { token });
+  expect(match.body).toEqual({ kind: request.kind, task: request.task, company: "Example Robotics", slug, summary: expect.any(String) });
+  expect(JSON.stringify(record())).toBe(before);
+  state.docs.set("email_suppressions/" + request.email, { global_suppressed: true });
+  expect((await post("match", { token })).status).toBe(404);
+  state.docs.delete("email_suppressions/" + request.email);
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 8 * 86400000);
+  expect((await post("match", { token })).status).toBe(404);
+  now.mockRestore();
+  publish(0.45, { statementVersion: PILOT_OFFER_STATEMENT_5_VERSION });
+  expect((await post("match", { token })).status).toBe(404);
+  await stopUpdate(stop);
+  expect((await post("match", { token })).status).toBe(404);
+});
+
 it("matches measured good output or a specific step, with current, relevant evidence only", () => {
   const evidence = { kind: request.kind, published: new Date().toISOString(), summary: "Synthetic test",
     source: "https://fixture.example/test", goodUnitsPerHour: 50, barrier: "pace" as const };

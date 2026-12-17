@@ -18,6 +18,8 @@ export type Criterion =
   | { barrier: "pace"; minimum?: { value: number; unit: "good_units_hour" } }
   | { barrier: "step"; step?: string }
   | { barrier: Exclude<Barrier, "price" | "pace" | "step"> };
+export type TaskMatch = Pick<UpdateTask, "kind" | "task"> & { company: string; slug: string; summary: string };
+export type ReviewedTask = TaskMatch & { ask: boolean };
 export type UpdateRequest = UpdateTask & {
   email: string; state?: string; criterion?: Criterion; consent: typeof UPDATE_VERSION;
 };

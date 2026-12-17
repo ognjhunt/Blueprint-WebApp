@@ -266,3 +266,33 @@ test("one email field is enough to confirm a suggested job and request a match",
   expect(writes[1].body).toEqual({ email: "fold@example.test", kind: "laundry_folding", task: JOB_EXAMPLES.find(job => job.key === "fold")!.starter,
     source: "accepted", consent: UPDATE_VERSION });
 });
+
+for (const ask of [true, false]) {
+  test(`a private match restores only the task after a choice, ask=${ask}`, async ({ page, baseURL }, info) => {
+    const { writes, leaks, analytics } = await fixtures(page, baseURL!);
+    await page.setViewportSize({ width: ask ? 390 : 1440, height: 880 });
+    const task = "Stack sealed cases on a pallet.", token = "b".repeat(64);
+    await page.route("**/api/task-updates/match", route => {
+      expect(route.request().postDataJSON()).toEqual({ token });
+      expect(route.request().headers().referer).toBeUndefined();
+      return route.fulfill({ json: { task, kind: "palletizing", slug, company: "Fixture Stacking", summary: "$18 per robot-hour." } });
+    });
+    await page.goto("/post#review-match=" + token);
+    const card = page.getByRole("region", { name: "Your job is ready to review" });
+    await expect(card).toContainText(task);
+    await expect(card).toContainText("$18 per robot-hour");
+    expect(new URL(page.url()).hash).toBe("");
+    expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(token);
+    await expect(page.locator("#start-task")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath("match.png") });
+    await card.getByRole("button", { name: ask ? "Ask to meet Fixture Stacking" : "Edit and compare" }).press("Enter");
+    await expect(page.locator("#start-task")).toHaveValue(task);
+    const meeting = page.getByRole("button", { name: "Post my job and ask to meet" });
+    if (ask) await expect(meeting).toBeVisible();
+    else await expect(page.locator("#start-location")).toBeHidden();
+    await page.locator("#start-task").fill("Fold clean laundry.");
+    await expect(meeting).toBeHidden();
+    expect({ writes, leaks, analytics }).toEqual({ writes: [], leaks: [], analytics: [] });
+  });
+}

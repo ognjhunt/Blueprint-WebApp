@@ -47,7 +47,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords
 import { exampleFromLink, jobFromHandoff, jobFromLink, suggestionSearch } from "@/lib/jobLink";
 import { TaskEvidence, workSteps } from "./TaskEvidence";
 import { TaskUpdates } from "./TaskUpdates";
-import type { UpdateTask } from "@/lib/taskUpdates";
+import type { ReviewedTask, UpdateTask } from "@/lib/taskUpdates";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
 import { JOB_EXAMPLES, jobExampleByKey } from "@/lib/jobExamples";
 import { EXAMPLE_KIND, isJobKind, jobDetailHints, jobKindFromWords, jobKindLabel } from "@/lib/jobDetailKinds";
@@ -270,7 +270,7 @@ function draftReplaceableByLink(draft: SiteCaptureDraft): boolean {
   return !draft.kindByHand && !hasJobDetails(draft.details) && (words === "" || JOB_EXAMPLES.some(example => example.starter.trim() === words));
 }
 
-export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
+export function SiteCaptureStart({ onSavedChange, reviewed }: { reviewed?: ReviewedTask; onSavedChange?: (saved: boolean) => void } = {}) {
   const { currentUser, loading } = useAuth();
   const authoring = typeof window === "undefined" ? "default"
     : new URLSearchParams(window.location.search).get("authoring") || "default";
@@ -299,7 +299,7 @@ export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: bo
   const [form, setForm] = useState<{ generation: number; scope: string | null }>({ generation: 0, scope: null });
   if (form.scope !== null && form.scope !== storageKey) setForm({ generation: form.generation + 1, scope: null });
   else if (form.scope === null && checked !== null) setForm({ generation: form.generation, scope: checked });
-  return <SiteCaptureStartForm key={form.generation} storageKey={form.scope} onSavedChange={onSavedChange} />;
+  return <SiteCaptureStartForm key={form.generation} reviewed={form.generation === 0 ? reviewed : undefined} storageKey={form.scope} onSavedChange={onSavedChange} />;
 }
 
 /** The fields a person types or picks in, read from the form as it stands: whether any holds something. */
@@ -331,7 +331,7 @@ const draftHasMore = (draft: SiteCaptureDraft) => hasJobDetails(draft.details) |
  * in the prerendered page and the browser's first draw (a fresh draft), so it can be typed in before the page's script
  * runs.
  */
-function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: string | null; onSavedChange?: (saved: boolean) => void }) {
+function SiteCaptureStartForm({ storageKey, onSavedChange, reviewed }: { reviewed?: ReviewedTask; storageKey: string | null; onSavedChange?: (saved: boolean) => void }) {
   const { currentUser, loading } = useAuth();
   const [initial] = useState(() => (storageKey ? readSiteCaptureRecovery(storageKey) : null) ?? newSiteCaptureRecovery());
   const recovery = useRef<SiteCaptureRecovery>(initial);
@@ -504,11 +504,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
    */
   function fillFromLink(base: SiteCaptureRecovery): boolean {
     // Words from a link, else words the home page's job box handed over in the history state (never in the URL).
-    const shared = jobFromLink(suggestionSearch());
-    const words = shared ?? jobFromHandoff();
+    const shared = reviewed ? null : jobFromLink(suggestionSearch());
+    const words = reviewed?.task ?? shared ?? jobFromHandoff();
     if (!words || base.pending) return false;
-    const linked = exampleFromLink(suggestionSearch());
-    if (base.draft.task.trim() === words) {
+    const linked = reviewed ? null : exampleFromLink(suggestionSearch());
+    if (base.draft.task.trim() === words && (!reviewed || base.draft.kind === reviewed.kind)) {
+      if (reviewed?.ask) setPicked({ slug: reviewed.slug, name: reviewed.company });
       setExploring(Boolean(linked || !shared));
       if (shared) {
         suggestion.current = { words, kind: linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words) };
@@ -520,7 +521,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     return putLinkWords(base, words, linked, shared !== null);
   }
   function putLinkWords(base: SiteCaptureRecovery, words: string, linked: string | null, shared: boolean): boolean {
-    const kind = linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words);
+    const kind = reviewed?.kind ?? (linked ? EXAMPLE_KIND[linked] : jobKindFromWords(words));
     const { example: _example, kind: _kind, kindByHand: _byHand, ...kept } = base.draft;
     const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...kept, task: words, ...(linked ? { example: linked } : {}), ...(kind ? { kind } : {}) } };
     if (!siteCaptureRecoveryFits(next)) return false;
@@ -528,6 +529,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // The link may name an example whose hints go under the box (owner, 2026-12-07); the words stay in the box alone.
     exampleNow.current = linked; setExample(linked);
     setKind(kind ?? null);
+    if (reviewed?.ask) setPicked({ slug: reviewed.slug, name: reviewed.company });
     suggestion.current = shared ? { words, kind: kind ?? null } : null;
     setExploring(Boolean(linked || !shared));
     setFromLink(shared);
